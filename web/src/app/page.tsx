@@ -37,7 +37,7 @@ import { setTypingPace } from "@/components/TypewriterText";
 import { isSoundOn, unlockOnFirstGesture } from "@/lib/sound";
 import { useGameState } from "@/hooks/useGameState";
 import { EARLY_STREAM } from "@/lib/api";
-import { NEXT_BUTTON, NEXT_STYLE, backToOverview, isPaging, pageBy, pageTo, pageToStats, resnap, scrollsInside, stopPaging, useScreen } from "@/components/Section";
+import { NEXT_BUTTON, NEXT_STYLE, OPEN_STATS, backToOverview, isPaging, pageBy, pageTo, pageToStats, resnap, scrollsInside, stopPaging, useScreen } from "@/components/Section";
 import { holdBoxes, useFillIn, useRememberedBox } from "@/lib/boxes";
 import { MUTED, BLUE } from "@/lib/stats";
 import { PHONE, isPhone, isDraftA } from "@/lib/layout";
@@ -408,6 +408,24 @@ export default function Home() {
     top();
     // A production build hydrates before the load event, and the browser still scrolls to the old anchor until then.
     if (document.readyState !== "complete") window.addEventListener("load", top, { once: true });
+  }, []);
+  // Asked for from another page (About's Open Stats, Section's OPEN_STATS): the Stats screen once the page has loaded and
+  // drawn it, as the Stats tab opens it.
+  useEffect(() => {
+    let asked = false;
+    try { asked = sessionStorage.getItem(OPEN_STATS) === '1'; } catch {}
+    if (!asked) return;
+    let tries = 0, t: ReturnType<typeof setTimeout> | undefined;
+    const go = () => {
+      if (!document.getElementById(isPhone() ? 'phone-stats' : 'stats') && tries++ < 40) { t = setTimeout(go, 100); return; }
+      try { sessionStorage.removeItem(OPEN_STATS); } catch {} // only now: an effect run twice (dev) asks once
+      if (!isPhone()) pageTo('stats', true);
+      else if (isDraftA()) pageToStats(true);
+      else pageTo('phone-stats', true);
+    };
+    const start = () => { t = setTimeout(go, 150); };
+    if (document.readyState === 'complete') start(); else window.addEventListener('load', start, { once: true });
+    return () => { clearTimeout(t); window.removeEventListener('load', start); };
   }, []);
   const drawerSlug = hash.startsWith('#model=') ? hash.slice('#model='.length) : null;
   // Mounted from the first time a model opens, then kept (it closes as a dialog does).

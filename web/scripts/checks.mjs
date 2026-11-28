@@ -6482,6 +6482,301 @@ group(() => check('about-no-system-design', 'About never mentions or links the s
   if (linked.length) bad.push(`links ${linked.join(', ')}`);
   return { pass: !bad.length, detail: bad.length ? bad.join(' | ') : `${got.links.length} links, none to a design doc` };
 }));
+// Owner, 2026-11-28: "the amount of text is just a little bit too much still ... reduce the amount of content ... and also
+// keep the table running." Three drafts of a shorter About on /about?about=a, b and c (about/drafts.tsx). In each, at
+// 1440x900 and 390x844: the six things About must say are each named by a heading, tab or button and open to their
+// words (how it works; the system prompt and the user prompt, each from its first line in lib/systemPrompt.ts; the
+// caveats; the hours; what's next); the live table is on the page and the stream moves it; nothing scrolls sideways; and
+// on a desktop the first screen holds at most 60 words of copy (everything but the nav, the footer, the live table, tab
+// labels, switches and buttons or links that only name an action).
+const DRAFT_ITEMS = () => [
+  ['how', /^how it works$/i, 'The engine (deals|checks)|Every model gets the same two prompts'],
+  ['system', /^(the )?system prompt$/i, PROMPT_LINES.SYSTEM_PROMPT.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')],
+  ['user', /^(the )?user prompt$/i, PROMPT_LINES.EXAMPLE_USER_PROMPT.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')],
+  ['caveats', /^caveats$/i, 'No memory between hands'],
+  ['hours', /^hours$/i, '9am to 9pm ET'],
+  ['next', /^what.s next$/i, 'open-source dataset'],
+];
+group(() => check('about-drafts', 'The About drafts (/about?about=a, b, c, d) at 1440x900 and 390x844: the six required items each named by a heading, tab or button and opening to their words (the prompts from lib/systemPrompt.ts), the live table present and moved by the stream, no sideways scroll, and at most 60 words of copy on the desktop\'s first screen; d also has the five steps as written, shows each step\'s own content in one box of one size (the prompts at step 2 only, the reply at step 3 only) with nothing on the page moving as the step changes, marks the game state at step 1, the caption\'s reasoning and the seat\'s action at step 3, the hand number and a dataset row matching the reply at step 4, the stats and a working Open Stats at step 5, lights each prompt part and its place on the table, and has no empty band over 80px at 1440x900 at any step', async () => {
+  // Draft d (owner, 2026-11-29, revised the same day): five steps, each one sentence; the content beside them is the step
+  // in focus's own (it follows the live hand; a click holds a step), in one box as tall as the tallest step's, so nothing
+  // on the page moves as the step changes (each step's box and the rest measured within 0.5px). The system and user
+  // prompts show, whole and with no further click, only at step 2; the reply only at step 3. Step 1 marks the felt, the
+  // pot, the bets, the cards, the stacks and the positions, each its own mark; step 3 the caption's reasoning and the
+  // seat's action; step 4 the hand number, beside one dataset row whose action is the reply's; step 5 shows the stats as
+  // numbers and its Open Stats link reaches the Stats screen. Hovering the system prompt marks every seat; hovering a part
+  // of the user prompt (the pot, the hole cards, the stacks, the action) marks that part and lights the part itself. At
+  // 1440x900 no empty band over 80px runs across the page at any step, and each step's first screen holds at most 60
+  // words (the prompt and dataset texts, and the labels of the exhibits in the step's box, not counted).
+  const PROMPT_FULL = Object.fromEntries([...readSrc('lib/systemPrompt.ts').matchAll(/^export const (\w+) = `([^`]*)`/gm)].map(m => [m[1], m[2]]));
+  const STEPS_D = ['A Go engine manages the game state.', 'Every model gets the same two prompts.', 'It sends back one standard reply.', 'Every hand is recorded in a dataset.', 'The stats are computed from every recorded hand.'];
+  const D = '[data-about-draft=d]';
+  // The first screen's words of copy (everything but the nav, the footer, the live table, tab labels, switches, buttons or
+  // links that only name an action, the prompt texts and the exhibits of d's step box).
+  const firstWords = () => {
+    const skip = 'nav, footer, [role=tab], [data-seg], [data-live-table], [data-prompt-text], [data-exhibit], dialog, [role=dialog], [aria-hidden=true], .sr-only, input, label, a:not(:has([data-copy])), button:not(:has([data-copy]))';
+    const out = [], tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const hidden = el => { for (let e = el; e; e = e.parentElement) { const c = getComputedStyle(e); if (c.visibility === 'hidden' || c.display === 'none' || +c.opacity === 0) return true; } return false; };
+    for (let n; (n = tw.nextNode());) {
+      const t = n.textContent.trim(), el = n.parentElement;
+      if (!t || !el || el.closest(skip) || hidden(el)) continue;
+      const r = document.createRange(); r.selectNodeContents(n); const b = r.getBoundingClientRect();
+      if (b.width && b.bottom > 0 && b.top < innerHeight) out.push(t);
+    }
+    return { words: out.join(' ').split(/\s+/).filter(x => /[\p{L}\p{N}]/u.test(x)).length, side: document.documentElement.scrollWidth - innerWidth };
+  };
+  // Holds step n (its button, pressed), or follows the live hand again (n = 0); then waits out the 200ms fade.
+  const pin = async (p, n) => {
+    await p.evaluate((D, n) => {
+      if (!n) { [...document.querySelectorAll(`${D} button`)].find(b => /^Follow the live hand$/.test(b.textContent.trim()))?.click(); return; }
+      const b = document.querySelector(`${D} [data-step="${n}"]`);
+      if (b && b.getAttribute('aria-pressed') !== 'true') b.click();
+    }, D, n);
+    await sleep(500);
+  };
+  // Which of the system prompt, the user prompt and the reply are shown (drawn, not hidden or transparent), and whether the
+  // prompts are whole, as in lib/systemPrompt.ts.
+  const shownD = p => p.evaluate((D, full) => {
+    const vis = el => { if (!el?.getClientRects().length) return false; for (let e = el; e; e = e.parentElement) { const c = getComputedStyle(e); if (c.visibility === 'hidden' || c.display === 'none' || +c.opacity === 0 || (e.tagName === 'DETAILS' && !e.open)) return false; } return true; };
+    const t = k => document.querySelector(`${D} [data-prompt="${k}"] [data-prompt-text]`);
+    return {
+      focus: document.querySelector(`${D} [data-step-focus]`)?.dataset.stepFocus,
+      system: vis(t('system')), user: vis(t('user')), reply: vis(t('reply')),
+      whole: ['system', 'user'].filter(k => t(k) && t(k).textContent !== full[{ system: 'SYSTEM_PROMPT', user: 'EXAMPLE_USER_PROMPT' }[k]]),
+    };
+  }, D, PROMPT_FULL);
+  // Where the page's parts are (at the top of the page): the step box, the live table, the steps, the tabs, the footer and
+  // the page's height; one string per part, to compare between steps.
+  const layoutD = p => p.evaluate(async D => {
+    scrollTo({ top: 0, behavior: 'instant' }); await new Promise(r => setTimeout(r, 120));
+    const at = sel => { const e = document.querySelector(sel); if (!e) return null; const r = e.getBoundingClientRect(); return [r.left, r.top + scrollY, r.width, r.height]; };
+    return {
+      box: at(`${D} [data-step-box]`), table: at(`${D} [data-live-table]`), steps: at(`${D} [data-item="how"]`),
+      tabs: at(`${D} [role=tablist]`), foot: at('footer'), page: [document.documentElement.scrollHeight, document.documentElement.scrollWidth],
+    };
+  }, D);
+  // The marks over the live table (Marks' [data-mark]) and what they cover: each target's centre inside some mark (`part`:
+  // only the marks of that part, [data-mark-part]). `$A` in a selector: the seat acting now; `$R`: the seat whose reply step
+  // 3 shows.
+  const covers = (p, want, part = '') => p.evaluate((D, want, part) => {
+    const box = r => ({ l: r.left, t: r.top, r: r.right, b: r.bottom });
+    const marks = [...document.querySelectorAll(`${D} [data-live-table] [data-mark]`)].filter(m => !part || m.dataset.markPart === part).map(m => box(m.getBoundingClientRect()));
+    const covered = el => { const r = el.getBoundingClientRect(), x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2; return marks.some(m => x >= m.l && x <= m.r && y >= m.t && y <= m.b); };
+    const sized = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+    const root = document.querySelector(`${D} [data-step-focus]`), table = document.querySelector(`${D} [data-live-table]`);
+    const sel = want.replaceAll('$A', root?.dataset.acting).replaceAll('$R', root?.dataset.replySeat);
+    const targets = sel.split(' || ').map(q => [...table.querySelectorAll(q)].filter(sized)).find(x => x.length) ?? [];
+    if (!targets.length) return `no ${sel} drawn on the table`;
+    const missed = targets.filter(t => !covered(t));
+    return missed.length ? `${missed.length} of ${targets.length} ${sel} not marked${part ? ` as ${part}` : ''} (${marks.length} marks)` : '';
+  }, D, want, part);
+  // Tries `fn` (a reason it failed, or '') up to `n` times, a moment apart: the live hand moves between a hover and a measure.
+  const retry = async (fn, n = 5, gap = 1500) => { let why = ''; for (let i = 0; i < n; i++) { why = await fn(); if (!why) return ''; await sleep(gap); } return why; };
+  const hoverOn = async (p, sel) => {
+    const el = await p.$(sel);
+    if (!el) return false;
+    await p.evaluate(e => e.scrollIntoView({ block: 'center', behavior: 'instant' }), el); // not the page's smooth scroll: it would move the part from under the pointer
+    await p.mouse.move(1, 1); await sleep(150);
+    await el.hover(); await sleep(700);
+    return true;
+  };
+  const litD = (p, sel) => p.evaluate(sel => !!document.querySelector(sel)?.closest('[data-lit]'), sel);
+  const actingD = p => p.waitForFunction(D => +document.querySelector(`${D} [data-step-focus]`)?.dataset.acting >= 0, { timeout: 30000, polling: 200 }, D).catch(() => {});
+
+  // Before anything on the page is clicked: the five steps as written, and the prompts at step 2 when the live hand is there.
+  async function draftDFirst(p, at) {
+    const bad = [];
+    const steps = await p.evaluate(D => [...document.querySelectorAll(`${D} [data-step]`)].map(b => b.querySelector('[data-copy]')?.textContent.trim()), D);
+    if (JSON.stringify(steps) !== JSON.stringify(STEPS_D)) bad.push(`the steps read ${JSON.stringify(steps)}`);
+    const live2 = await p.waitForFunction(D => document.querySelector(`${D} [data-step-focus]`)?.dataset.stepFocus === '2', { timeout: 60000, polling: 100 }, D).then(() => true, () => false);
+    if (!live2) bad.push('the live hand never reached step 2 in 60 s');
+    else {
+      await sleep(350);
+      const s = await shownD(p);
+      if (!s.system || !s.user) bad.push(`at step 2 (live, no click) the ${[!s.system && 'system', !s.user && 'user'].filter(Boolean).join(' and ')} prompt is not shown`);
+      if (s.whole.length) bad.push(`at step 2 the ${s.whole.join(' and ')} prompt is not as written`);
+    }
+    return bad.map(x => `${at}: ${x}`);
+  }
+  // Each step held in turn: what it shows, one box of one size, nothing else moving; at 1440x900 its words and bands.
+  async function draftDSteps(p, at, desk) {
+    const bad = [], lay = {};
+    for (const n of [1, 2, 3, 4, 5]) {
+      await pin(p, n);
+      const s = await shownD(p);
+      if (s.focus !== String(n)) { bad.push(`step ${n}: clicking it did not hold it (step ${s.focus} in focus)`); continue; }
+      if (n === 2 ? !s.system || !s.user : s.system || s.user) bad.push(`step ${n}: the prompts are ${n === 2 ? 'not ' : ''}shown`);
+      if (n === 3 ? !s.reply : s.reply) bad.push(`step ${n}: the reply is ${n === 3 ? 'not ' : ''}shown`);
+      lay[n] = await layoutD(p);
+      if (desk) {
+        const w = await p.evaluate(firstWords);
+        if (w.words > 60) bad.push(`step ${n}: ${w.words} words on the first screen (at most 60)`);
+        const band = await p.evaluate(async () => {
+          scrollTo({ top: 0, behavior: 'instant' }); await new Promise(r => setTimeout(r, 150));
+          const vis = el => { for (let e = el; e; e = e.parentElement) { const c = getComputedStyle(e); if (c.visibility === 'hidden' || c.display === 'none' || +c.opacity === 0) return false; } return true; };
+          const ys = [], add = r => { if (r.width > 0 && r.height > 0) ys.push([r.top + scrollY, r.bottom + scrollY]); };
+          const tw = document.createTreeWalker(document.querySelector('main') ?? document.body, NodeFilter.SHOW_TEXT);
+          for (let n; (n = tw.nextNode());) if (n.textContent.trim() && vis(n.parentElement)) { const g = document.createRange(); g.selectNodeContents(n); add(g.getBoundingClientRect()); }
+          document.querySelectorAll('main img, main svg, main input, main button, main pre, main [data-live-table], main [data-seat]').forEach(e => vis(e) && add(e.getBoundingClientRect()));
+          ys.sort((a, b) => a[0] - b[0]);
+          const top = document.querySelector('nav')?.getBoundingClientRect().bottom ?? 0, foot = Math.max(document.documentElement.scrollHeight, innerHeight);
+          let reach = top, worst = [0, 0];
+          for (const [t, b] of ys) { if (t - reach > worst[1] - worst[0]) worst = [reach, t]; reach = Math.max(reach, b); }
+          if (foot - reach > worst[1] - worst[0]) worst = [reach, foot];
+          return { gap: Math.round(worst[1] - worst[0]), at: Math.round(worst[0]), foot: Math.round(foot) };
+        });
+        if (band.gap > 80) bad.push(`step ${n}: an empty band of ${band.gap}px at y=${band.at} (page ${band.foot}px tall)`);
+      }
+    }
+    // One box of one size, and every other part where it was, at every step (within 0.5px).
+    const ref = lay[1];
+    if (ref && !ref.box) bad.push('no step box ([data-step-box])');
+    else if (ref) for (const n of [2, 3, 4, 5]) for (const k of Object.keys(ref)) {
+      const a = ref[k], b = lay[n]?.[k];
+      if (!a || !b) continue;
+      const d = Math.max(...a.map((v, i) => Math.abs(v - b[i])));
+      if (d > 0.5) bad.push(`step ${n}: the ${k} moved or resized by ${d.toFixed(1)}px from step 1 (${a.map(v => Math.round(v)).join(',')} -> ${b.map(v => Math.round(v)).join(',')})`);
+    }
+    return bad.map(x => `${at}: ${x}`);
+  }
+  // At 1440x900: what each step lights, the prompt parts and the table both ways, and Open Stats.
+  async function draftDLights(p, at) {
+    const bad = [], add = (what, why) => { if (why) bad.push(`${at}: ${what}: ${why}`); };
+    // Step 1: the game state, each part its own mark.
+    await pin(p, 1); await p.mouse.move(1, 1);
+    await p.waitForFunction(D => document.querySelector(`${D} [data-live-table] [data-bet]`)?.getBoundingClientRect().width > 0, { timeout: 60000, polling: 200 }, D).catch(() => {});
+    for (const [part, want] of [['felt', '[data-felt]'], ['pot', '[data-lod-pot] || [data-pot]'], ['bets', '[data-bet]'], ['cards', '[data-seat] [data-hole]'], ['stacks', '[data-seat] [data-seat-top] [data-chips] || [data-seat] [data-lcp="seat-stack"]'], ['positions', '[data-seat] [data-position]']]) {
+      add(`step 1 ${part}`, await retry(() => covers(p, want, part)));
+      if (!await litD(p, `${D} [data-state-part="${part}"]`)) add(`step 1 ${part}`, 'its list item is not lit');
+    }
+    // A list item lights its part alone; the part on the table lights its list item.
+    if (await hoverOn(p, `${D} [data-state-part="pot"]`)) {
+      const others = await p.evaluate(D => [...document.querySelectorAll(`${D} [data-live-table] [data-mark]`)].filter(m => m.dataset.markPart !== 'pot').length, D);
+      add('step 1 hovering Pot', (await covers(p, '[data-lod-pot] || [data-pot]', 'pot')) || (others ? `${others} other marks still shown` : ''));
+    } else add('step 1', 'no Pot list item');
+    if (await hoverOn(p, `${D} [data-live-table] [data-lod-pot]`)) {
+      const lit = await p.evaluate(D => [...document.querySelectorAll(`${D} [data-state-part][data-lit]`)].map(e => e.dataset.statePart), D);
+      if (lit.join() !== 'pot') add('step 1 hovering the pot on the table', `lit list items: ${lit.join(', ') || 'none'}`);
+    }
+    await p.mouse.move(1, 1);
+    // Step 2: hovering a prompt or a part of one marks its place on the table and lights the part.
+    await pin(p, 2);
+    for (const [label, sel, want] of [
+      ['system prompt', `${D} [data-prompt="system"] [data-prompt-text]`, '[data-seat]'],
+      ['pot', `${D} [data-part="pot"]`, '[data-lod-pot] || [data-pot]'],
+      ['hole cards', `${D} [data-part="hole"]`, '[data-seat="$A"] [data-hole]'],
+      ['stacks', `${D} [data-part="stacks"]`, '[data-seat] [data-seat-top] [data-chips] || [data-seat] [data-lcp="seat-stack"]'],
+      ['action', `${D} [data-part="action"]`, '[data-seat] [data-action]'],
+    ]) {
+      add(`step 2 ${label}`, await retry(async () => {
+        await actingD(p);
+        if (!await hoverOn(p, sel)) return `nothing matches ${sel}`;
+        return (await covers(p, want)) || (await litD(p, sel) ? '' : `${sel} itself not lit`);
+      }, 4));
+    }
+    await p.mouse.move(1, 1);
+    // Step 3: the reply, the caption's reasoning and the seat's action, then each part of the reply.
+    await pin(p, 3);
+    add('step 3', await retry(async () => {
+      const why = [await covers(p, '[data-lcp="caption-reason"]'), await covers(p, '[data-seat="$R"] [data-action]')].filter(Boolean).join(', ');
+      return why || (await litD(p, `${D} [data-prompt="reply"] [data-prompt-text]`) ? '' : 'the reply is not lit');
+    }, 12));
+    add('step 3 hovering the reason', await retry(async () => (await hoverOn(p, `${D} [data-reply-part="reason"]`)) ? (await covers(p, '[data-lcp="caption-reason"]')) || (await litD(p, `${D} [data-reply-part="reason"]`) ? '' : 'the reason not lit') : 'no reason part', 4));
+    add('step 3 hovering the action', await retry(async () => (await hoverOn(p, `${D} [data-reply-part="action"]`)) ? (await covers(p, '[data-seat="$R"] [data-action]')) : 'no action part', 8));
+    await p.mouse.move(1, 1);
+    // Step 4: the hand number, and one dataset row whose action is the reply's.
+    await pin(p, 4);
+    add('step 4 hand number', await retry(() => covers(p, '[data-hand-no]')));
+    const row = await p.evaluate(D => {
+      const vis = el => { if (!el?.getClientRects().length) return false; for (let e = el; e; e = e.parentElement) { const c = getComputedStyle(e); if (c.visibility === 'hidden' || c.display === 'none' || +c.opacity === 0) return false; } return true; };
+      const t = document.querySelector(`${D} [data-dataset-row]`), reply = document.querySelector(`${D} [data-prompt="reply"] [data-prompt-text]`)?.textContent ?? '';
+      let r = null; try { r = JSON.parse(t?.textContent ?? ''); } catch {}
+      return { shown: vis(t), row: r, reply: (reply.match(/^ACTION: (.*)$/m) ?? [])[1], hand: document.querySelector(`${D} [data-hand-no]`)?.textContent, lit: !!document.querySelector(`${D} [data-dataset-row] [data-lit]`) };
+    }, D);
+    if (!row.shown) add('step 4', 'no dataset row shown');
+    else if (!row.row) add('step 4', 'the dataset row is not one JSON object');
+    else {
+      const act = String(row.row.parsed?.action ?? '').toLowerCase().replace('_', '-');
+      if (!act || act !== String(row.reply ?? '').toLowerCase()) add('step 4', `the row's action ${act || 'missing'} is not the reply's ${row.reply}`);
+      for (const k of ['hand_number', 'table_key', 'street', 'seat', 'player', 'legal_actions', 'parsed', 'latency_ms', 'tokens_in', 'tokens_out']) if (!(k in row.row)) add('step 4', `the row has no ${k}`);
+      if (row.hand && !row.hand.includes(String(row.row.hand_number))) add('step 4', `the row's hand ${row.row.hand_number} is not the table's ${row.hand}`);
+      if (!row.lit) add('step 4', 'nothing in the row is lit');
+    }
+    // Step 5: the stats as numbers, the acting model's row lit, and Open Stats reaching the Stats screen.
+    await pin(p, 5);
+    const st = await p.evaluate(D => {
+      const rows = [...document.querySelectorAll(`${D} [data-stats-row]`)];
+      return { rows: rows.length, numbers: rows.filter(r => /\d/.test(r.textContent)).length, lit: rows.filter(r => r.hasAttribute('data-lit')).length, link: !![...document.querySelectorAll(`${D} a`)].find(a => /^Open Stats$/.test(a.textContent.trim())) };
+    }, D);
+    if (!st.numbers) add('step 5', `no stats shown (${st.rows} rows)`);
+    if (st.rows && st.lit !== 1) add('step 5', `${st.lit} rows lit (the acting model's alone)`);
+    if (!st.link) add('step 5', 'no Open Stats link');
+    else {
+      await Promise.all([p.waitForNavigation({ timeout: 30000 }).catch(() => {}), p.evaluate(D => [...document.querySelectorAll(`${D} a`)].find(a => /^Open Stats$/.test(a.textContent.trim())).click(), D)]);
+      const on = await p.waitForFunction(() => location.pathname === '/' && !location.hash && document.getElementById('stats') && Math.abs(document.getElementById('stats').getBoundingClientRect().top) < 80 && scrollY > 100, { timeout: 30000, polling: 250 }).then(() => true, () => false);
+      if (!on) add('step 5 Open Stats', `did not reach the Stats screen (${await p.evaluate(() => `${location.pathname}${location.hash}, at y ${Math.round(scrollY)}, #stats at ${Math.round(document.getElementById('stats')?.getBoundingClientRect().top ?? NaN)}`)})`);
+    }
+    return bad;
+  }
+  const bad = [], seen = [];
+  for (const d of ['a', 'b', 'c', 'd']) for (const [w, h] of [[1440, 900], [390, 844]]) {
+    const at = `${d} ${w}x${h}`, phone = w < 700;
+    const p = await newPage();
+    await p.setViewport({ width: w, height: h, isMobile: phone, hasTouch: phone, deviceScaleFactor: 1 });
+    await p.goto(`${BASE}/about?about=${d}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
+    const up = await p.waitForFunction(() => document.querySelector('[data-about-draft] [data-live-table] [data-seat]'), { timeout: 60000 }).then(() => true, () => false);
+    if (!up) { bad.push(`${at}: no live table`); await p.close(); continue; }
+    await sleep(2500);
+    // The stream moves the table: its seats, pot or board change within 15 s.
+    const moved = await p.evaluate(() => new Promise(res => {
+      const t = document.querySelector('[data-live-table]');
+      const mo = new MutationObserver(() => { mo.disconnect(); res(true); });
+      mo.observe(t, { subtree: true, childList: true, characterData: true });
+      setTimeout(() => { mo.disconnect(); res(false); }, 15000);
+    }));
+    if (!moved) bad.push(`${at}: the live table did not change in 15 s`);
+    const first = await p.evaluate(firstWords);
+    if (first.side > 0) bad.push(`${at}: scrolls ${first.side}px sideways`);
+    if (!phone && first.words > 60) bad.push(`${at}: ${first.words} words on the first screen (at most 60)`);
+    if (d === 'd') bad.push(...await draftDFirst(p, at)); // before anything on the page is clicked
+    const opened = [];
+    for (const [id, name, words] of DRAFT_ITEMS()) {
+      const r = await p.evaluate(async (id, nameSrc, wordsSrc) => {
+        const name = new RegExp(nameSrc, 'i'), re = new RegExp(wordsSrc);
+        const vis = el => { if (!el.getClientRects().length) return false; for (let e = el; e; e = e.parentElement) { const c = getComputedStyle(e); if (c.visibility === 'hidden' || c.display === 'none' || +c.opacity === 0) return false; } return true; };
+        const label = el => (el.getAttribute('aria-label') || el.textContent).trim().replace(/^Open /, '');
+        // Named before a click, or once open (d's prompts are headed in the step that shows them).
+        const isNamed = () => [...document.querySelectorAll('h1, h2, h3, [role=tab], button')].some(el => vis(el) && name.test(label(el)));
+        const before = isNamed();
+        const shows = () => [...document.querySelectorAll('[data-about-draft] *')].some(el => [...el.childNodes].some(n => n.nodeType === 3 && re.test(n.textContent)) && vis(el));
+        const on = el => ['aria-selected', 'aria-expanded', 'aria-pressed'].some(a => el.getAttribute(a) === 'true');
+        const tried = [];
+        for (let i = 0; i < 4 && !shows(); i++) {
+          const next = [...document.querySelectorAll(`[data-open~="${id}"]`)].find(el => vis(el) && !on(el) && !tried.includes(el))
+            ?? [...document.querySelectorAll('[role=tab], button')].find(el => vis(el) && !on(el) && !tried.includes(el) && name.test(label(el)));
+          if (!next) break;
+          tried.push(next); next.scrollIntoView({ block: 'center' }); next.click();
+          await new Promise(r => setTimeout(r, 400));
+        }
+        const ok = shows(), named = before || isNamed();
+        document.querySelectorAll('dialog[open]').forEach(dl => dl.close());
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        await new Promise(r => setTimeout(r, 300));
+        return { named, ok, clicks: tried.length };
+      }, id, name.source, words);
+      if (!r.named) bad.push(`${at}: nothing named ${id}`);
+      if (!r.ok) bad.push(`${at}: ${id} never showed its words`);
+      opened.push(`${id}${r.clicks ? `(${r.clicks})` : ''}`);
+    }
+    if (d === 'd') {
+      bad.push(...await draftDSteps(p, at, !phone));
+      if (!phone) bad.push(...await draftDLights(p, at));
+    }
+    seen.push(`${at}: ${first.words} words, ${opened.join(' ')}`);
+    await p.close();
+  }
+  return { pass: !bad.length, detail: bad.length ? bad.join(' | ') : seen.join('; ') };
+}));
 // Owner, 2026-11-09: "I do want a support section, and that should honestly be highlighted a bit better because that's the main
 // thing. I'm trying to get people to donate." The donate button (the GitHub Sponsors link) is in the window without scrolling at
 // 1440x900, on the home page's About screen (under the sticky bar) and on /about; and it is About's most prominent control:
