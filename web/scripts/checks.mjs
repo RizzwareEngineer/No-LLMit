@@ -72,6 +72,7 @@ const COVERS = [
   [/components\/(PokerTable|Player|TableFelt|TableMotion|ChipStack|Card|ReasoningPanel|WinningsPanel|SessionProgress|UsageIndicator|TypewriterText|SoundToggle|TabBar|StickyBar)\.tsx|hooks\/|lib\/(sound|amounts|phoneTable)\./, /^(seat-size|table-|phone-|no-currency|main-scroll|stats-type-scale|desktop-table-text|numbers-one-format|history-overtake-sound|a11y-axe|sound-switch-name)/],
   [/components\/CumulativeChart\.tsx|lib\/families\./, /^(history-|replay-|sync-|leader-|trends-|small-screens|stats-any-viewport|overview-history-leads|detail-alone|page-edges|handover-|glide-clean|numbers-one-format|a11y-axe|cards-top-aligned|segments-fill|no-stub-ellipsis|chart-text-11)/],
   [/lib\/timeline\./, /^(history-|replay-|sync-|leader-|profiles-rows-|matchups-cells-still)/],
+  [/components\/ReplayBar\.tsx|lib\/replayDraft\./, /^(replay-|history-|sync-|trends-)/],
   [/components\/StatsTable\.tsx/, /^(profiles-|glide-smooth|handover-|glide-clean|stats-|sync-|small-screens|detail-alone|cards-no-scope|leader-scope|page-edges|numbers-one-format|a11y-axe|cards-top-aligned|phone-profiles-rows-whole|phone-tables-scroll-cue|preview-rows-whole|no-stub-ellipsis)/],
   [/components\/HeadToHead\.tsx/, /^(matchups-|glide-smooth|handover-|glide-clean|stats-|sync-|small-screens|detail-alone|cards-no-scope|tiles-no-scroll|leader-scope|overview-history-leads|page-edges|numbers-one-format|a11y-axe|cards-top-aligned|phone-tables-scroll-cue|preview-rows-whole|no-stub-ellipsis)/],
   [/components\/About\.tsx|components\/about\/|app\/about\/|lib\/systemPrompt\./, /^(about-|pages-|page-edges|main-scroll|no-stats-hash|scroll-consistency|dialogs-close-and-captions|focus-ring-keyboard-only|numbers-one-format|a11y-axe|cards-top-aligned|no-stub-ellipsis)/],
@@ -4992,6 +4993,161 @@ main(() => check('history-number-style', 'The Trends hover readout uses the body
   return { pass: !r.length, detail: r.length ? r.join('; ') : 'readout: body sans, tabular, 14px on screen' };
 }));
 
+// Replay (?replay=a, the owner's pick of the two drafts; revised 2026-11-29): replay is a mode of the whole Stats screen,
+// one bar (data-stats-replay-bar) above the tiles (&bar=top, the default) or under them (&bar=foot) that turns into the
+// transport. The replay's state and hand show once, in the bar: no tile title says Replay. The bar covers no button in
+// either place; pressing play moves all three tiles (nothing before it: live stays live); entering and leaving replay
+// moves nothing outside the tiles (nor the tiles); Back to live brings the live figures back. ?replay=b is today's page.
+group(() => check('replay-drafts', 'At ?replay=a&bar=top|foot (1280x720, 1440x900, 1728x1117; top also 390x844): no tile title contains Replay; the replay hand shows exactly once, in the bar; the bar overlaps no button (About, Stats, sound, nav) live or replaying; live stays live until play; play moves Trends, Profiles and Matchups; nothing outside the tiles (nor a tile) moves over 1px on entering or leaving replay; Back to live restores the live figures; ?replay=b has no bar', async () => {
+  const bad = [], notes = [];
+  const runs = [];
+  for (const bar of ['top', 'foot']) for (const [w, h] of [[1280, 720], [1440, 900], [1728, 1117]]) runs.push({ bar, w, h });
+  runs.push({ bar: 'top', w: 390, h: 844 });
+  const fmt = n => n.toLocaleString('en-US');
+  const onScreenJs = 'e => { const r = e?.getBoundingClientRect(); return !!r && r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }); }';
+  for (const { bar, w, h } of runs) {
+    const at = `bar=${bar} ${w}x${h}`, phone = phoneAt(w, h);
+    const p = await newPage(); await p.setViewport(phone ? { width: w, height: h, isMobile: true, hasTouch: true } : { width: w, height: h });
+    try {
+      await p.evaluateOnNewDocument(() => { window.__replaySpeed = 4; });
+      await p.goto(`${BASE}/${withQuery(`replay=a&bar=${bar}`)}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
+      await waitStats(p); await sleep(2000); await goto(p, phone ? 'race' : 'stats'); await sleep(2500);
+      const TILES = phone ? ['race-panel', 'stats-panel', 'pairwise-card'] : ['race-panel', 'stats-panel', 'pairwise-panel'];
+      const read = () => p.evaluate((ids, onScreenSrc) => {
+        const onScreen = eval(onScreenSrc);
+        const box = e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(v => +v.toFixed(1)); };
+        const bar = [...document.querySelectorAll('[data-stats-replay-bar]')].find(onScreen);
+        // Every visible text node on screen, in order: the "hand N" readouts are counted in it.
+        const texts = [], barTexts = []; // outside the bar, in it
+        const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        for (let n; (n = walk.nextNode());) {
+          const el = n.parentElement;
+          if (!el || !n.textContent.trim() || el.closest('script, style, [aria-hidden=true] svg')) continue;
+          if (!onScreen(el)) continue;
+          (bar?.contains(n) ? barTexts : texts).push(n.textContent);
+        }
+        const scrub = bar?.querySelector('[data-replay-scrubber]');
+        // Buttons on screen not in the bar (sound, nav, About, the tiles' own), and the table screen's Stats button (page px).
+        const buttons = [...document.querySelectorAll('button, a[href], [role=button], [data-desk-bar], [data-phone-bar], nav')]
+          .filter(e => onScreen(e) && !bar?.contains(e) && !e.contains(bar))
+          .map(e => ({ label: (e.getAttribute('aria-label') || e.textContent.trim() || e.tagName).slice(0, 24), box: box(e), inTile: !!e.closest('.card-chrome, [id$=-panel]') }));
+        const statsBtn = [...document.querySelectorAll('main button')].find(e => /^Stats\b/.test(e.textContent.trim()) && e.getBoundingClientRect().width > 0);
+        const sb = statsBtn && box(statsBtn);
+        const titles = [...document.querySelectorAll(['race-panel', 'stats-panel', 'pairwise-panel', 'stats-card', 'pairwise-card', 'race', 'stats-table', 'pairwise'].map(id => `#${id} h2, #${id} h3`).join(','))].map(e => e.textContent.trim());
+        // What must not move: the bar, every on-screen button outside it, the Stats button (page px), the tiles.
+        const fixed = {};
+        if (bar) fixed.bar = box(bar);
+        for (const b of buttons) if (!b.inTile) fixed[`button ${b.label}`] = b.box;
+        if (sb) fixed['Stats button (page)'] = [sb[0], sb[1] + scrollY, sb[2], sb[3]];
+        return {
+          bar: bar ? box(bar) : null,
+          barPage: bar ? (r => [r.left, r.top + scrollY, r.width, r.height])(bar.getBoundingClientRect()) : null,
+          enter: !!bar?.querySelector('[data-stats-replay]') && onScreen(bar.querySelector('[data-stats-replay]')),
+          scrub: scrub ? +scrub.value : null,
+          text: texts.join(''), barText: barTexts.join(''),
+          buttons, stats: sb ? [sb[0], sb[1] + scrollY, sb[2], sb[3]] : null, titles, fixed,
+          tiles: ids.map(id => {
+            const el = document.getElementById(id), r = el?.getBoundingClientRect();
+            const hook = el?.querySelector('[data-sync-hand]');
+            return { id, box: r && [r.left, r.top, r.width, r.height].map(v => +v.toFixed(1)), hand: hook ? +hook.dataset.syncHand : null, step: hook ? +(hook.dataset.syncStep || 0) : 0 };
+          }),
+        };
+      }, TILES, onScreenJs);
+      const overlaps = (s, label) => {
+        if (!s.bar) return;
+        const hit = (a, b) => Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0]) > 0.5 && Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]) > 0.5;
+        const over = s.buttons.filter(b => hit(s.bar, b.box)).map(b => b.label);
+        if (s.stats && hit(s.barPage, s.stats)) over.push('Stats (page)');
+        if (over.length) bad.push(`${at} ${label}: the bar overlaps ${over.join(', ')}`);
+      };
+      const titleReplay = (s, label) => { const t = s.titles.filter(t => /replay/i.test(t)); if (t.length) bad.push(`${at} ${label}: tile titles ${JSON.stringify(t)}`); };
+      const shifted = (a, b, label) => {
+        const moved = Object.keys(a.fixed).filter(k => b.fixed[k]).map(k => [k, Math.max(...a.fixed[k].map((v, i) => Math.abs(v - b.fixed[k][i])))]).filter(([, d]) => d > 1);
+        const gone = ['bar', 'Stats button (page)'].filter(k => a.fixed[k] && !b.fixed[k]);
+        const tiles = a.tiles.map((t, i) => Math.max(...t.box.map((v, k) => Math.abs(v - b.tiles[i].box[k])))).filter(d => d > 1);
+        if (moved.length || gone.length || tiles.length) bad.push(`${at} ${label}: moved ${moved.map(([k, d]) => `${k} ${d.toFixed(1)}px`).concat(gone.map(k => `${k} gone`), tiles.map(d => `a tile ${d.toFixed(1)}px`)).join(', ')}`);
+      };
+      const live0 = await read();
+      if (!live0.bar || !live0.enter) { bad.push(`${at}: no Stats replay bar with its play control on screen`); continue; }
+      if (!phone) {
+        const top = Math.min(...live0.tiles.map(t => t.box[1])), bottom = Math.max(...live0.tiles.map(t => t.box[1] + t.box[3]));
+        const side = live0.bar[1] + live0.bar[3] <= top + 0.5 ? 'top' : live0.bar[1] >= bottom - 0.5 ? 'foot' : 'between';
+        if (side !== bar) bad.push(`${at}: the bar is at the ${side} of the tiles`);
+        if (live0.bar[1] < 44) bad.push(`${at}: the bar's top ${live0.bar[1]}px is under the 44px top bar`);
+      }
+      titleReplay(live0, 'live'); overlaps(live0, 'live');
+      await sleep(1500);
+      const live = await read();
+      if (live.scrub !== null) bad.push(`${at}: the transport shows before play`);
+      if (live.tiles.some((t, i) => t.hand === null || t.hand < live0.tiles[i].hand)) bad.push(`${at}: tiles moved before play (${live0.tiles.map(t => t.hand).join('/')} then ${live.tiles.map(t => t.hand).join('/')})`);
+      const liveHands = live.tiles.map(t => t.hand);
+      // Play (the bar's own control), then two reads while it plays.
+      await p.evaluate(src => { const on = eval(src); [...document.querySelectorAll('[data-stats-replay-bar] [data-stats-replay]')].find(on)?.click(); }, onScreenJs);
+      await sleep(700);
+      const r1 = await read();
+      await sleep(1500);
+      const r2 = await read();
+      // The hand: as "hand N" anywhere outside the bar (a tile's tag, the chart's clock), as the number N in the bar.
+      const handHit = s => {
+        const n = s.scrub; if (n === null) return null;
+        const num = `(?:${fmt(n).replace(/,/g, ',?')}|${n})(?![\\d,])`;
+        const out = (s.text.match(new RegExp(`hand\\s*#?${num}`, 'gi')) || []).length, inBar = (s.barText.match(new RegExp(`(?<![\\d,])${num}`, 'g')) || []).length;
+        return { all: out + inBar, inBar, n };
+      };
+      for (const [s, label] of [[r1, 'playing'], [r2, 'playing later']]) {
+        if (s.scrub === null) { bad.push(`${at} ${label}: no transport after play`); continue; }
+        const c = handHit(s);
+        if (c.all !== 1 || c.inBar !== 1) bad.push(`${at} ${label}: hand ${fmt(c.n)} shows ${c.all} times (${c.inBar} in the bar), want once, in the bar`);
+        if (/Replay/.test(s.text)) bad.push(`${at} ${label}: "Replay" shows outside the bar`);
+        titleReplay(s, label); overlaps(s, label);
+      }
+      const notMoved = r2.tiles.map((t, i) => (t.hand === liveHands[i] || t.hand === r1.tiles[i].hand ? t.id : null)).filter(Boolean);
+      if (notMoved.length) bad.push(`${at}: after play ${notMoved.join(', ')} did not move (live ${liveHands.join('/')}, ${r1.tiles.map(t => t.hand).join('/')} then ${r2.tiles.map(t => t.hand).join('/')})`);
+      shifted(live, r2, 'entering replay');
+      // Pause and scrub to 40%: the three tiles at that hand.
+      const seek = await p.evaluate(src => {
+        const on = eval(src), b = [...document.querySelectorAll('[data-stats-replay-bar]')].find(on);
+        const play = b?.querySelector('[data-replay-play]'), s = b?.querySelector('[data-replay-scrubber]');
+        if (!s) return null;
+        if (play?.getAttribute('aria-label') === 'Pause') play.click();
+        const v = Math.round(+s.max * 0.4);
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(s, String(v));
+        s.dispatchEvent(new Event('input', { bubbles: true })); s.dispatchEvent(new Event('change', { bubbles: true }));
+        return v;
+      }, onScreenJs);
+      if (seek === null) { bad.push(`${at}: no scrubber while replaying`); continue; }
+      await sleep(1200);
+      const rep = await read();
+      const [tr, pr, mu] = rep.tiles, step = pr.step || 25;
+      if (!(tr.hand !== null && Math.abs(tr.hand - seek) <= 1)) bad.push(`${at}: Trends at ${tr.hand}, not the scrubbed hand ${seek}`);
+      if (!(pr.hand !== null && tr.hand - pr.hand >= 0 && tr.hand - pr.hand <= step)) bad.push(`${at}: Profiles at ${pr.hand}, not the snapshot for ${tr.hand}`);
+      if (!(mu.hand !== null && Math.abs(mu.hand - tr.hand) <= 1)) bad.push(`${at}: Matchups at ${mu.hand}, not ${tr.hand}`);
+      const c = handHit(rep);
+      if (!c || c.all !== 1 || c.inBar !== 1) bad.push(`${at} paused: hand ${seek} shows ${c?.all} times (${c?.inBar} in the bar)`);
+      titleReplay(rep, 'paused'); overlaps(rep, 'paused');
+      // Back to live.
+      await p.evaluate(src => { const on = eval(src); [...document.querySelectorAll('[data-stats-live]')].find(on)?.click(); }, onScreenJs);
+      await sleep(1200);
+      const back = await read();
+      if (back.scrub !== null || !back.enter) bad.push(`${at}: Back to live left the transport`);
+      if (back.tiles.some((t, i) => !(t.hand >= liveHands[i]))) bad.push(`${at}: after Back to live, tiles at ${back.tiles.map(t => t.hand).join('/')} (live ${liveHands.join('/')})`);
+      titleReplay(back, 'back to live'); overlaps(back, 'back to live');
+      shifted(live, back, 'leaving replay');
+      notes.push(`${at}: bar ${live.bar.map(Math.round).join(',')}${live.stats ? `, Stats button page y ${Math.round(live.stats[1])}-${Math.round(live.stats[1] + live.stats[3])} vs bar page y ${Math.round(live.barPage[1])}` : ''}, live ${liveHands.join('/')}, playing ${r1.tiles.map(t => t.hand).join('/')}→${r2.tiles.map(t => t.hand).join('/')}`);
+    } finally { await p.close(); }
+  }
+  // ?replay=b is no longer a draft: today's page, no Stats bar.
+  {
+    const p = await newPage(); await p.setViewport({ width: 1440, height: 900 });
+    try {
+      await p.goto(`${BASE}/${withQuery('replay=b')}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
+      await waitStats(p); await sleep(1500);
+      const n = await p.evaluate(() => document.querySelectorAll('[data-stats-replay-bar], [data-replay-strip], [data-replay-tag]').length);
+      if (n) bad.push(`?replay=b: ${n} replay-draft elements (want today's page)`);
+    } finally { await p.close(); }
+  }
+  return { pass: !bad.length, detail: bad.length ? bad.join('; ') : notes.join('; ') };
+}));
 // The overview tile gets its own Replay once the lines have stopped (owner 2026-11-08): hidden while
 // the replay plays, it fades in after the replay ends or is skipped, restarts it, and never opens the card.
 group(() => check('history-overview-replay', 'The Trends tile shows Replay only once the replay has ended or been skipped; it is keyboard-focusable, restarts the replay and leaves the card closed', async () => {

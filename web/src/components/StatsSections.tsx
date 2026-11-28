@@ -17,6 +17,8 @@ import { MIN_HANDS, MUTED, ModelStats, TEXT, leaderBy, netColor, seatedModels, s
 import { remember, remembered, useRememberedBox } from '@/lib/boxes';
 import { ABOUT_PART, ABOUT_WINDOW, SCREENS, WINDOW } from '@/lib/statsScreens';
 import { Timeline, matchupsAt, playedAt, profilesAt, syncAttrs, useReplayHand, useReplaySnap, useTimeline } from '@/lib/timeline';
+import { useReplayDraft } from '@/lib/replayDraft';
+import { StatsReplayBar } from '@/components/ReplayBar';
 
 // Screens 2-6, each an empty full-height snap point in the page flow. Over them sits one layer:
 // the overview stage, About (the main scroll's last screen, under the overview in the flow: the two move
@@ -404,6 +406,11 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
   const hands = data?.scope.hands;
   const fetched = useTimeline(hands === undefined ? undefined : Math.floor(hands / 25));
   const tl = useMemo(() => (fetched && hands !== undefined && hands > fetched.hands ? { ...fetched, hands } : fetched), [fetched, hands]);
+  // Replay (?replay=a, lib/replayDraft): the Stats screen's one replay bar (StatsReplayBar), above the tiles (&bar=top) or
+  // under them (&bar=foot), its row reserved in the block (--rb), so no tile moves when it turns into the transport. It is
+  // in the stage and on each card at the same place, so it stays put through the glide and the cards.
+  const draft = useReplayDraft();
+  const replayBar = draft && <StatsReplayBar tl={tl} at={draft} />;
   // The leader, in one unit and one scope on every screen: bb/100 over the range shown, among the models shown.
   const lead = ready && <Leader tl={tl} models={field} />;
   // The Matchups card's lineup: the models seated now (the tile's, and Trends' default) or everyone with hands.
@@ -463,9 +470,9 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
     <div
       ref={room}
       className="stats-room relative isolate w-full"
-      style={{ timelineScope: '--card-stats, --card-pairwise' } as React.CSSProperties}
-      // A click on the page around a detail screen's card (not on the card) goes back to the overview.
-      onClick={e => !(e.target as Element).closest('.card-chrome') && backToOverview()}
+      style={{ timelineScope: '--card-stats, --card-pairwise', '--rb': draft ? '40px' : undefined } as React.CSSProperties}
+      // A click on the page around a detail screen's card (not on the card, nor the replay bar) goes back to the overview.
+      onClick={e => !(e.target as Element).closest('.card-chrome, [data-stats-replay-bar]') && backToOverview()}
     >
       {SCREENS.map(id => (
         <div
@@ -490,6 +497,7 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
               About band under it, exactly the window), so it is neither centred lower nor narrowed by a scrollbar. */}
           <div className={`@container ${BLOCK} ${WIDE} max-md:h-auto ${on && on !== 'race' ? '' : 'max-md:min-h-full'} max-md:pb-[var(--bar-h,0px)]`} style={WIDE_VARS}>
             <StatsZoom>
+            {replayBar}
             {/* Overview: three tiles, each a miniature of its screen, Trends on top (stacked on phones). Profiles
                 at its content's width, Matchups across the rest; the rows share the height (BLOCK_VARS). On a phone, a
                 focused tile's card takes the window's box (Trends: its own height), as the cards do. */}
@@ -571,11 +579,11 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
         {/* The History screen's scroll range: the stage stays as it is. */}
         <div className="h-svh" aria-hidden />
 
-        <Card id="stats-card" title="Profiles" aside={lead} by={pairwiseScreen} timeline="--card-pairwise" ref={statsCard} z="z-10" fit blank={blank || part < 3}>
+        <Card id="stats-card" title="Profiles" head={replayBar} aside={lead} by={pairwiseScreen} timeline="--card-pairwise" ref={statsCard} z="z-10" fit blank={blank || part < 3}>
           {part >= 3 && statsBody(true)}
         </Card>
 
-        <Card id="pairwise-card" title="Matchups" aside={muAside} z="z-20" fit="hug" blank={blank || part < 4} record={muLineup === 'seated'}>
+        <Card id="pairwise-card" title="Matchups" head={replayBar} aside={muAside} z="z-20" fit="hug" blank={blank || part < 4} record={muLineup === 'seated'}>
           {part >= 4 && pairwiseBody(true, muFold ? field : muModels)}
         </Card>
       </div>
@@ -637,6 +645,10 @@ function PhoneStats({ stats: data, error }: { stats: StatsResponse | null; error
   }, [open]);
   const shown = (id: Part) => !draftA || open === id;
   const aboutLayout = useAboutLayout();
+  // Replay (?replay=a): the bar's one row at the top of each stats window (each window is a whole screen here, its foot the
+  // tab bar's), the same bar in all three.
+  const replayD = useReplayDraft();
+  const phoneBar = replayD && <StatsReplayBar tl={tl} phone />;
 
   // The window crossing the middle of the screen is the page's screen (the tab bar's Stats or About).
   useEffect(() => {
@@ -711,11 +723,13 @@ function PhoneStats({ stats: data, error }: { stats: StatsResponse | null; error
       )}
       {shown('race') && <section id="race" data-screen aria-label="Trends" className={WINDOW}>
         {!draftA && <div id="stats" aria-hidden className="absolute top-0" />}
+        {phoneBar}
         {card('race-panel', 'Trends', ready && <Leader tl={tl} models={field} />, ready ? (
           <CumulativeChart race compact bigBlind={bigBlind} models={field} everyone={models} timeline={tl} />
         ) : message)}
       </section>}
       {shown('stats-table') && <section id="stats-table" data-screen aria-label="Profiles" className={WINDOW}>
+        {phoneBar}
         {card('stats-panel', 'Profiles', ready && <Leader tl={tl} models={field} />, !ready ? message : (
           <>
             <Definition>
@@ -729,6 +743,7 @@ function PhoneStats({ stats: data, error }: { stats: StatsResponse | null; error
         ))}
       </section>}
       {shown('pairwise') && <section id="pairwise" data-screen aria-label="Matchups" className={WINDOW}>
+        {phoneBar}
         {card('pairwise-card', 'Matchups', ready && (
           <>
             {/* Wraps (the switch under its label) where the row does not fit: never past the card's edge. */}
@@ -864,11 +879,15 @@ function leaderAt(tl: Timeline | null, models: ModelStats[], hand: number | null
 }
 
 // The Leader line: the model leaderAt names, its bb/100 and the scope; one plain line when none has MIN_HANDS
-// hands yet. The scope says when: "at hand N" while the replay plays, "all time" once it has finished or been
-// skipped; the same words on every card (one shared clock). `data-scope` carries it for the checks.
+// hands yet. The scope says when: "at hand N" while the replay plays (shown only without the Stats replay bar, which
+// says it), "all time" once it has finished or been skipped; the same words on every card (one shared clock). `data-scope`
+// carries it for the checks.
 function Leader({ tl, models }: { tl: Timeline | null; models: ModelStats[] }) {
   const hand = useReplayHand(tl);
   const scope = hand === null ? 'all time' : `at hand ${hand.toLocaleString('en-US')}`;
+  // With the Stats replay bar (?replay=a) the bar alone shows the replay's hand: the line drops its scope while replaying.
+  const bar = useReplayDraft();
+  const shown = hand !== null && bar ? '' : ` ${scope}`;
   const top = leaderAt(tl, models, hand);
   return (
     // One line: on a phone the name truncates rather than wrapping, so the header keeps its height as the leader changes.
@@ -877,8 +896,8 @@ function Leader({ tl, models }: { tl: Timeline | null; models: ModelStats[] }) {
       {top ? <>
         <LLMLogo model={top.m.name} size={18} />
         <span translate="no" className="font-bold truncate">{top.m.name}</span>
-        <span className="font-bold shrink-0" style={{ color: netColor(top.bb100) }}>{signedBrief(top.bb100)} bb/100 {scope}</span>
-      </> : <span className="truncate" style={{ color: MUTED }}>No model has {MIN_HANDS} hands yet{hand === null ? '' : ` ${scope}`}</span>}
+        <span className="font-bold shrink-0" style={{ color: netColor(top.bb100) }}>{signedBrief(top.bb100)} bb/100{shown}</span>
+      </> : <span className="truncate" style={{ color: MUTED }}>No model has {MIN_HANDS} hands yet{hand === null ? '' : shown}</span>}
     </span>
   );
 }
@@ -968,7 +987,8 @@ const BLOCK_VARS = {
 // 2026-11-15: "standardize this so that it doesn't change this drastically"). In the zoom a length is in layout px, so
 // the block's width and the window's room divide by --sz, and so does the page above and below it; the measured widths
 // (--prof-w, --mu-names) are layout px already. Phones keep BLOCK_VARS and PAD, unzoomed.
-const WIDE_ROOM = `((100svh - 44px - var(--bar-h, 0px) - ${MARGIN} - ${BELOW}) / var(--sz, 1))`;
+// --rb: the replay bar's row, above or under the tiles (lib/replayDraft), in layout px; unset (0) without the switch.
+const WIDE_ROOM = `((100svh - 44px - var(--bar-h, 0px) - ${MARGIN} - ${BELOW}) / var(--sz, 1) - var(--rb, 0px))`;
 const WIDE_VARS = { ...BLOCK_VARS, '--block-w': 'calc(var(--stage-w, 1264px) / var(--sz, 1))', '--rows': `calc(${WIDE_ROOM} - 12px)` } as React.CSSProperties;
 const WIDE = `pt-[calc(44px+var(--top))] pb-[calc(var(--below)+var(--bar-h,0px))] md:[zoom:var(--sz,1)] md:pt-[calc((44px+var(--top))/var(--sz,1))] md:pb-[calc((var(--below)+var(--bar-h,0px))/var(--sz,1))]`;
 // Phones (under md, lib/layout's PHONE: a phone, or a laptop past about 145% zoom) stack the tiles at their content's size: Trends
@@ -1031,11 +1051,13 @@ function Card({
   fit = false,
   blank = false,
   record = true,
+  head,
   children,
 }: {
   id: string;
   title: React.ReactNode;
   aside?: React.ReactNode;
+  head?: React.ReactNode; // the replay bar, over or under the card where it sits on the overview (its own order)
   by?: React.RefObject<HTMLElement | null>;
   timeline?: string;
   ref?: React.Ref<HTMLElement>;
@@ -1052,6 +1074,7 @@ function Card({
       <Recede by={by} timeline={timeline} className="h-full">
         <div className={`@container ${BLOCK} ${WIDE}`} style={WIDE_VARS}>
           <StatsZoom>
+          {head}
           {/* The overview's box, where its tile stands in for this card. */}
           <div className="relative h-full md:h-(--block-h)">
           <div ref={chrome} {...attrs} className={`${CARD} absolute ${fit === 'hug' ? HUG : `inset-x-0 inset-y-0 mb-auto max-h-full ${fit ? 'h-fit' : ''}`} ${blank ? '[&>*]:invisible' : ''}`} style={{ boxShadow: CARD_SHADOW, ...size }}>
