@@ -86,7 +86,7 @@ const (
 type TableNoticePayload struct {
 	Kind      NoticeKind `json:"kind"`
 	Message   string     `json:"message"`
-	ReopensAt string     `json:"reopensAt,omitempty"` // RFC3339
+	ReopensAt string     `json:"reopensAt,omitempty"`
 }
 
 // Turn numbers a hand's turns from 1; a turn's llm_thinking and llm_action share it.

@@ -8,8 +8,11 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "gate": "bash scripts/fast-gate.sh",
-    "gate:nightly": "bash scripts/fast-gate.sh --nightly"
+    "test:unit": "vitest run",
+    "gate": "bash ../scripts/gate.sh",
+    "gate:old-ui": "bash scripts/fast-gate.sh",
+    "gate:old-ui-nightly": "bash scripts/fast-gate.sh --nightly",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@number-flow/react": "^0.5.10",
@@ -20,6 +23,9 @@
     "react-dom": "^19.3.0"
   },
   "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "@stryker-mutator/core": "9.1.1",
+    "@stryker-mutator/vitest-runner": "9.1.1",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",
@@ -28,7 +34,8 @@
     "eslint-config-next": "^16.4.5",
     "puppeteer-core": "^23.11.1",
     "tailwindcss": "^4",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "3.2.4"
   },
   "browserslist": [
     "chrome >= 111",

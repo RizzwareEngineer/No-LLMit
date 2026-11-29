@@ -44,3 +44,13 @@ next-env.d.ts
 
 # written by next dev (Next.js agent rules)
 /AGENTS.md
+
+.e2e-fixture/
+.next-e2e/
+test-results/
+playwright-report/
+reports/
+.stryker-tmp/
+
+/reports
+/.stryker-tmp
