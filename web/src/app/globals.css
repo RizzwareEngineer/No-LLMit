@@ -29,6 +29,13 @@
   --text-title: 20px;
   --text-display: 28px;
   --table-text-rank: 18px;
+  --spacing-s1: 4px;
+  --spacing-s2: 8px;
+  --spacing-s3: 12px;
+  --spacing-s4: 16px;
+  --spacing-s6: 24px;
+  --spacing-s8: 32px;
+  --spacing-s12: 48px;
 }
 
 /* One treatment for numbers: tabular figures in the one family, everywhere. */
@@ -272,14 +279,7 @@ html:has([data-screen]) {
   html:has([data-screen]) { scroll-snap-type: y proximity; }
 }
 
-/* The stats block's page above it (--top) and the "About ↓" band below it (--below), StatsSections. A short window
-   gets a 16px top; the pill is always the full one, identical to "Stats ↓" (owner round 11: About and Stats one size),
-   with at least 8px clear above and below it: a 56px band (40 + 2 x 8). Both as drawn: the desktop's picture's px
-   times --k (1 on touch screens), and "tall" (960px or more) is the picture's (the tall variant above). */
-.stats-room { --top: calc(16px * var(--k, 1)); --below: calc(56px * var(--k, 1)); }
-@media ((((hover: hover) and (pointer: fine))) and (max-aspect-ratio: 3/2)) or ((not ((hover: hover) and (pointer: fine))) and (min-height: 960px)) {
-  .stats-room { --top: max(24px * var(--k, 1), 10svh - 66px * var(--k, 1)); --below: max(57px * var(--k, 1), var(--top) + 34px * var(--k, 1)); }
-}
+.stats-room { --top: calc(var(--spacing-s6) * var(--k, 1)); --below: calc((var(--spacing-s6) + 40px + var(--spacing-s4)) * var(--k, 1)); --below-edge: calc(var(--spacing-s4) * var(--k, 1)); }
 
 /* Stats panels scroll inside themselves with a scrollbar that stays visible. */
 .panel-scroll::-webkit-scrollbar { width: calc(8px * var(--bar-k)); height: calc(8px * var(--bar-k)); }

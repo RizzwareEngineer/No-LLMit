@@ -542,22 +542,13 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
               </Panel>
             </div>
             </StatsZoom>
+            <motion.div inert={on !== null} initial={false} animate={{ opacity: on === null ? 1 : 0 }} transition={GLIDE}
+              data-about-band className="shrink-0 flex justify-center mt-[calc(var(--spacing-s6)*var(--k,1)/var(--sz,1))] max-md:mt-s6">
+              <button onClick={() => pageBy(1)} data-pill data-about-next className={`${NEXT_BUTTON} ${PILL_MIN} md:[zoom:calc(var(--k,1)/var(--sz,1))]`} style={NEXT_STYLE}>
+                About <ArrowDown size={16} weight="bold" aria-hidden />
+              </button>
+            </motion.div>
           </div>
-          {/* "About ↓", centred in the band under the block, on the overview only (it pages like a gesture). */}
-          <motion.div
-            inert={on !== null}
-            initial={false}
-            animate={{ opacity: on === null ? 1 : 0 }}
-            transition={GLIDE}
-            className="absolute bottom-[var(--bar-h,0px)] inset-x-0 flex items-center justify-center max-md:relative max-md:bottom-auto"
-            style={{ height: BELOW }}
-          >
-            {/* The first screen's pill (owner round 11: About and Stats one size), in the band under the block (--below,
-                42px at least: globals.css). */}
-            <button onClick={() => pageBy(1)} className={`${NEXT_BUTTON} ${PILL_MIN} md:[zoom:var(--k,1)]`} style={NEXT_STYLE}>
-              About <ArrowDown size={16} weight="bold" aria-hidden />
-            </button>
-          </motion.div>
         </Recede>
 
         {/* About: the screen under the overview, its cards in the overview's block (width, centre, margins), centred in the
@@ -968,7 +959,7 @@ const BLOCK_VARS = {
 // --rb: the replay bar's row, above the tiles (lib/replayDraft), in layout px; unset (0) without the switch.
 const WIDE_ROOM = `((100svh - 44px * var(--k, 1) - var(--bar-h, 0px) - ${MARGIN} - ${BELOW}) / var(--sz, 1) - var(--rb, 0px))`;
 const WIDE_VARS = { ...BLOCK_VARS, '--block-w': 'calc(var(--stage-w, 1264px) / var(--sz, 1))', '--rows': `calc(${WIDE_ROOM} - 12px)` } as React.CSSProperties;
-const WIDE = `pt-[calc(44px*var(--k,1)+var(--top))] pb-[calc(var(--below)+var(--bar-h,0px))] md:[zoom:var(--sz,1)] md:[--bar-k:1] md:pt-[calc((44px*var(--k,1)+var(--top))/var(--sz,1))] md:pb-[calc((var(--below)+var(--bar-h,0px))/var(--sz,1))]`;
+const WIDE = `pt-[calc(44px*var(--k,1)+var(--top))] pb-[calc(var(--below-edge)+var(--bar-h,0px))] md:[zoom:var(--sz,1)] md:[--bar-k:1] md:pt-[calc((44px*var(--k,1)+var(--top))/var(--sz,1))] md:pb-[calc((var(--below-edge)+var(--bar-h,0px))/var(--sz,1))]`;
 // Phones (under md, lib/layout's PHONE: a phone, or a laptop past about 145% zoom) stack the tiles at their content's size: Trends
 // at its chart's shape (raceTile), Profiles at its rows, Matchups at a square that leaves its names 140px; the
 // overview scrolls inside its stage. An opened card takes the window's box under the sticky bar (PHONE_BOX), as

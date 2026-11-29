@@ -48,6 +48,7 @@ import { gridOf, neighbourKey, placeOf } from "@/lib/tableGrid";
 import { shellTables } from "@/lib/shells";
 import { SUPPORTED_TABLES } from "@/lib/tableSet";
 import { NavPill, useFadeIn } from "@/components/TableNav";
+import { SPACE } from "@/lib/spacing";
 import { NAV_MIN, NAV_SAFE, PILL_H, navPlace, type NavForm, type NavRoom } from "@/lib/navPlace";
 
 // The URL hash: #model=<slug> opens the model drawer, and Back closes it.
@@ -188,7 +189,7 @@ function fitStage(phone: string, nav: { h: number; min: number; gap: number; cos
 // The prerendered page, as parsed, before its first paint: the stage fitted and the blank boxes at their remembered sizes
 // (lib/boxes), as the effects set them once React has hydrated, so nothing changes size when it does. Run where the
 // parser has just passed the table screen, and again after the stats.
-const NAV = { h: PILL_H, min: NAV_MIN + NAV_SAFE, gap: 16 + NAV_SAFE, cost: 0.02, floor: 0.6, full: SUPPORTED_TABLES.map(t => `${t.smallBlind}/${t.bigBlind} · ${t.depth} bb`) };
+const NAV = { h: PILL_H, min: NAV_MIN + NAV_SAFE, gap: SPACE.s4 + NAV_SAFE, cost: 0.02, floor: 0.6, full: SUPPORTED_TABLES.map(t => `${t.smallBlind}/${t.bigBlind} · ${t.depth} bb`) };
 const BEFORE_PAINT = `(${fitStage})(${JSON.stringify(PHONE)},${JSON.stringify(NAV)});(${holdBoxes})(true)`;
 const fit = () => fitStage(PHONE, NAV);
 
@@ -271,7 +272,7 @@ function AboutPill() {
   return (
     <Link href="/about" data-about-pill data-pill
       onClick={e => { if (e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) { e.preventDefault(); pageTo('about', false); } }}
-      className={`absolute z-20 right-0 top-3 lg:top-4 max-md:hidden outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[rgb(31,111,196)] ${NEXT_BUTTON} ${PILL_MIN}`}
+      className={`absolute z-20 right-0 top-s4 max-md:hidden outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[rgb(31,111,196)] ${NEXT_BUTTON} ${PILL_MIN}`}
       style={NEXT_STYLE}>
       <Info size={16} weight="bold" aria-hidden style={{ color: BLUE }} /> About
     </Link>
@@ -998,7 +999,7 @@ export default function Home() {
           it never scrolls (fitStage fits it to the window, as one picture where it must), and a table sliding or zooming
           past its edges would have given it a scrollbar for the length of the animation (owner, round 9: the page
           shook going up or down a table). suppressHydrationWarning: BEFORE_PAINT may zoom it before React hydrates. */}
-      <section data-screen aria-label="Live table" suppressHydrationWarning className="relative w-full min-h-svh snap-start snap-always max-md:snap-normal md:overflow-clip max-md:overflow-x-clip flex flex-col items-center-safe justify-center-safe max-md:justify-start pt-3 max-md:pt-[calc(48px+env(safe-area-inset-top))] pb-[calc(1rem+var(--bar-h))] lg:pt-4">
+      <section data-screen aria-label="Live table" suppressHydrationWarning className="relative w-full min-h-svh snap-start snap-always max-md:snap-normal md:overflow-clip max-md:overflow-x-clip flex flex-col items-center-safe justify-center-safe max-md:justify-start pt-s4 max-md:pt-[calc(48px+env(safe-area-inset-top))] pb-[calc(var(--spacing-s4)+var(--bar-h))]">
       {/* Header - Title centered */}
         {desk && head('max-md:hidden')}
 
@@ -1009,12 +1010,12 @@ export default function Home() {
         {phone && draftA && fill === 'none' && !tall && <Fit w={MAC_TABLE_W} data-a-head><div className={`flex flex-col items-center pb-6 ${PICTURED_TAP}`}>{head('', true)}</div></Fit>}
 
         {/* Main content: a fixed gap under the header, not pushed to the middle of the screen */}
-        <div ref={mainRef} data-stage-main className="mt-6 max-md:mt-0 flex items-center-safe justify-center-safe w-full md:w-auto" suppressHydrationWarning>
+        <div ref={mainRef} data-stage-main className="mt-s6 max-md:mt-0 flex items-center-safe justify-center-safe w-full md:w-auto" suppressHydrationWarning>
           {/* suppressHydrationWarning: BEFORE_PAINT fits it before React hydrates. */}
           <div ref={stageRef} data-stage-key={overviewOn ? stageKey ?? '' : undefined} className="stage-zoom flex flex-col w-full md:w-auto" style={hidden ? { visibility: 'hidden' } : undefined} suppressHydrationWarning>
             {/* Row 1: Table + Winnings. On phones the row dissolves (contents) so the reasoning bar comes right under the
                 table and the sidebar after it (order). */}
-            <div id="table" ref={tableRef} className="flex flex-col md:flex-row gap-4 md:gap-6 items-stretch relative max-md:contents">
+            <div id="table" ref={tableRef} className="flex flex-col md:flex-row gap-s4 md:gap-s6 items-stretch relative max-md:contents">
               {/* Main game grid */}
               <CardLookContext.Provider value={cardLook}>
               <PokerTable
@@ -1044,7 +1045,7 @@ export default function Home() {
                 <div className="flex-1 flex flex-col min-h-0">
                   <WinningsPanel players={players} />
                 </div>
-                {desk && <div className="mt-4 max-md:hidden">
+                {desk && <div className="mt-s4 max-md:hidden">
                   <UsageIndicator usage={usage} error={usageError} />
                 </div>}
               </div>
@@ -1053,7 +1054,7 @@ export default function Home() {
             {/* Reasoning Panel - LLM thinking + reasoning; phones: the caption under the table (its shot clock is the ring
                 round the seat), the first screen's slack split above the table and under the caption. */}
             {/* suppressHydrationWarning: BEFORE_PAINT may set its margin (the band under the table for its down pill, fitStage). */}
-            {desk && <div data-reasoning className="mt-4 w-full max-md:hidden" suppressHydrationWarning>
+            {desk && <div data-reasoning className="mt-s4 w-full max-md:hidden" suppressHydrationWarning>
               <ReasoningPanel
                 displayState={displayState}
                 clock={clock}
@@ -1092,7 +1093,7 @@ export default function Home() {
           })}
         </>}
         </div>
-        {desk && <button ref={statsButton} onClick={() => pageBy(1)} className={`mt-6 max-md:hidden ${NEXT_BUTTON} ${PILL_MIN}`} data-pill data-stats-button style={NEXT_STYLE} suppressHydrationWarning>
+        {desk && <button ref={statsButton} onClick={() => pageBy(1)} className={`mt-s6 max-md:hidden ${NEXT_BUTTON} ${PILL_MIN}`} data-pill data-stats-button style={NEXT_STYLE} suppressHydrationWarning>
           Stats <ArrowDown size={16} weight="bold" aria-hidden />
         </button>}
 
