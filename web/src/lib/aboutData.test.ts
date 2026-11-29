@@ -159,7 +159,7 @@ test('the dataset has seven columns: model, table, hand, input, action, amount, 
   assert.deepEqual(DATA_COLS.map(c => c.label), ['Model', 'Table', 'Hand', 'Input', 'Action', 'Amount', 'Reason']);
   assert.deepEqual(datasetColumns([row()]), DATA_COLS.map(c => c.k));
   assert.deepEqual(datasetColumns([]), DATA_COLS.map(c => c.k), 'no rows yet: every header');
-  for (const gone of ['turn', 'street', 'position']) assert.ok(!datasetColumns([row()]).includes(gone), gone);
+  for (const gone of ['turn', 'street', 'position']) assert.ok(!(datasetColumns([row()]) as string[]).includes(gone), gone);
 });
 
 test('a column empty in every row is dropped, one filled in any row is kept, and the order stays', () => {
