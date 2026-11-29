@@ -96,7 +96,7 @@ function StatsHold({ phone, failed, ref }: { phone: boolean; failed: boolean; re
   const draftA = useSyncExternalStore(noSub, isDraftA, () => false);
   const split = useSyncExternalStore(noSub, () => aboutLayout() === 'split', () => false); // About as two windows
   // A failed load says so on every screen, one line in the middle (a reload fetches the page's current code).
-  const note = failed ? <p role="status" className="absolute inset-x-0 top-1/2 -translate-y-1/2 text-center text-[13px] leading-5 whitespace-nowrap" style={{ color: 'rgb(55, 53, 47)' }}>Stats did not load. Reload the page.</p> : null;
+  const note = failed ? <p role="status" className="absolute inset-x-0 top-1/2 -translate-y-1/2 text-center text-body leading-5 whitespace-nowrap" style={{ color: 'rgb(55, 53, 47)' }}>Stats did not load. Reload the page.</p> : null;
   // Phone draft A: one stats window (the overview), then About.
   if (phone) return (
     <div ref={ref} className="stats-room relative w-full">

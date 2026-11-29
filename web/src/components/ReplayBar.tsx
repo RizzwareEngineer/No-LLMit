@@ -15,7 +15,7 @@ import { Timeline, pauseReplay, playReplay, resumeReplay, seekReplay, skipReplay
 
 const LIVE_RED = 'rgb(220, 38, 38)'; // the page's Live dot (StickyBar)
 // 32px tall; with its 8px gap to the tiles, the 40px the stats' block reserves for it (StatsSections' --rb).
-const ROW = 'flex items-center justify-between gap-3 h-8 min-w-0 text-[14px] whitespace-nowrap tabular-nums';
+const ROW = 'flex items-center justify-between gap-3 h-8 min-w-0 text-body whitespace-nowrap tabular-nums';
 // A pill as the page's other small buttons in a header (white, hairline ring), 28px tall in the 32px row.
 const PILL = 'flex shrink-0 items-center gap-1.5 h-7 rounded-full px-3 font-medium bg-white hover:bg-[rgba(55,53,47,0.04)] disabled:opacity-40';
 const PILL_STYLE = { color: TEXT, boxShadow: 'rgba(15, 15, 15, 0.12) 0px 0px 0px 1px, rgba(15, 15, 15, 0.06) 0px 1px 2px' };

@@ -55,11 +55,11 @@ export default function ReasoningPanel({
 
   // Dynamic font size based on reason length
   const getReasonFontSize = (text: string | null | undefined) => {
-    if (!text) return 'text-sm';
+    if (!text) return 'text-body leading-5';
     const len = text.length;
-    if (len < 100) return 'text-sm';
-    if (len < 200) return 'text-xs';
-    return 'text-[11px]';
+    if (len < 100) return 'text-body leading-5';
+    if (len < 200) return 'text-small leading-4';
+    return 'text-fine';
   };
   const reasonFontSize = getReasonFontSize(reason);
   // Full text for screen readers, announced once per action (not the typewriter partials)
@@ -84,14 +84,14 @@ export default function ReasoningPanel({
         >
           <div className="flex items-center justify-center gap-2 w-full px-2">
             {!isIdle && <LLMLogo model={playerName} size={18} />}
-            <span data-actor className="text-sm font-bold truncate" style={{ color: 'rgb(55, 53, 47)' }}>{playerName}</span>
+            <span data-actor className="text-body leading-5 font-bold truncate" style={{ color: 'rgb(55, 53, 47)' }}>{playerName}</span>
           </div>
           
           {/* Shot clock countdown - visible during thinking and reasoning only. Its line is always
               reserved, so the name does not jump when the clock goes. */}
           {(
             <div className={`flex items-center gap-1 mt-1 ${showShotClock ? '' : 'invisible'}`}>
-              <span ref={clockRef} data-clock className="h-7 text-[20px] leading-7 font-bold tabular-nums" />
+              <span ref={clockRef} data-clock className="h-7 text-title leading-7 font-bold tabular-nums" />
             </div>
           )}
         </div>
@@ -99,7 +99,7 @@ export default function ReasoningPanel({
         {/* Right section - Thinking or Reasoning text */}
         <div className="flex-1 flex flex-col justify-center px-4 min-w-0">
           {isThinking && (
-            <div className="text-sm italic flex items-center gap-2" style={{ color: MUTED }}>
+            <div className="text-body leading-5 italic flex items-center gap-2" style={{ color: MUTED }}>
               <span className="inline-block w-2 h-2 rounded-full animate-pulse" style={{ background: MUTED }} />
               Thinking…
             </div>
@@ -111,13 +111,13 @@ export default function ReasoningPanel({
               {/* Reasoning label with action. A narrow phone puts the action (in big blinds, longer) under the label
                   rather than cutting it off. */}
               <div className="flex flex-wrap items-center gap-x-2 mb-1">
-                <span className="text-[11px] uppercase tracking-wider" style={{ color: BLUE }}>Reasoning</span>
+                <span className="text-fine uppercase tracking-wider" style={{ color: BLUE }}>Reasoning</span>
                 {action && (
                   // The same look as the action on each seat: mono, uppercase, bold, the amount muted.
                   <span className="flex flex-row items-center gap-1">
-                    <span className="text-[11px] uppercase font-bold tracking-wider" style={{ color: 'rgb(55, 53, 47)' }}>{action.replace('_', '-')}</span>
+                    <span className="text-fine uppercase font-bold tracking-wider" style={{ color: 'rgb(55, 53, 47)' }}>{action.replace('_', '-')}</span>
                     {amount > 0 && action !== 'FOLD' && action !== 'CHECK' && (
-                      <span data-chips={amount} className="text-[11px] tabular-nums whitespace-nowrap" style={{ color: MUTED }}>{formatAmount(amount, bb)}</span>
+                      <span data-chips={amount} className="text-fine tabular-nums whitespace-nowrap" style={{ color: MUTED }}>{formatAmount(amount, bb)}</span>
                     )}
                   </span>
                 )}
@@ -131,7 +131,7 @@ export default function ReasoningPanel({
           )}
           
           {isIdle && (
-            <div className="text-[13px] italic" style={{ color: MUTED }}>
+            <div className="text-body italic" style={{ color: MUTED }}>
               Waiting for next action…
             </div>
           )}
@@ -166,11 +166,11 @@ export function Caption({ displayState, blank = false, turnKey }: { displayState
       style={{ boxShadow: 'rgba(15, 15, 15, 0.1) 0px 0px 0px 1px, rgba(15, 15, 15, 0.1) 0px 2px 4px', color: 'rgb(55, 53, 47)' }}
     >
       <span className="sr-only" aria-live="polite">{shown && action ? `${d.playerName}: ${said}.${reason ? ` ${reason}` : ''}` : ''}</span>
-      <span className="flex items-center gap-1.5 h-5 text-[13px] whitespace-nowrap min-w-0">
+      <span className="flex items-center gap-1.5 h-5 text-body whitespace-nowrap min-w-0">
         {d ? <LLMLogo model={d.playerName} size={16} /> : null}
         <span data-lcp="caption-name" className="font-bold truncate">{d ? d.playerName : 'Waiting for the next action…'}</span>
         {action && (
-          <span className="flex items-center gap-1 shrink-0 text-[12px]">
+          <span className="flex items-center gap-1 shrink-0 text-small">
             <span className="uppercase font-bold tracking-wider">{action.replace('_', '-')}</span>
             {amount > 0 && action !== 'FOLD' && action !== 'CHECK' && <span data-chips={amount} className="tabular-nums" style={{ color: MUTED }}>{formatAmount(amount, bb)}</span>}
           </span>
@@ -179,7 +179,7 @@ export function Caption({ displayState, blank = false, turnKey }: { displayState
       {/* The second line fades out at its end when a long reason is cut (the mask's bottom line). */}
       <span
         data-lcp="caption-reason"
-        className={`block mt-1 text-[13px] leading-[18px] italic ${expanded ? '' : 'line-clamp-2'}`}
+        className={`block mt-1 text-body leading-[18px] italic ${expanded ? '' : 'line-clamp-2'}`}
         style={!expanded && reason && reason.length > 70 ? { maskImage: 'linear-gradient(#000, #000) top / 100% calc(100% - 18px) no-repeat, linear-gradient(to right, #000 55%, transparent) bottom / 100% 18px no-repeat' } : undefined}
       >
         {d?.phase === 'thinking' ? <span style={{ color: MUTED }}>Thinking…</span> : reason ? <TypewriterText key={`${turnKey}|${reason}`} text={reason} turn={turnKey} /> : null}

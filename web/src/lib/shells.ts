@@ -4,7 +4,7 @@ import { SUPPORTED_TABLES, type TableSpec } from '@/lib/tableSet';
 
 // ?tables=1&shells=N (a draft): the overview filled up to N tables with SHELLS: the real table drawn from a fixed,
 // made-up state (a plausible spot mid-hand), no stream, no motion, not a way into a live table. For trying out layouts
-// of many tables before there are that many. Each is one of the supported tables (lib/tableSet), in its order, under its
+// of many tables before there are that many. Each is one of the supported tables (lib/tableSet), the first ones in its priority order (drawn by stakes, then depth: lib/tableGrid), under its
 // own key. Deterministic: a shell is the same picture on every load.
 
 export type ShellTable = TableView & { key: string; shell: true };

@@ -9,6 +9,7 @@ import { MUTED, TEXT } from '@/lib/stats';
 import type { TableView } from '@/lib/stream';
 import { shellTables } from '@/lib/shells';
 import { parseShells, useShellsKey } from '@/lib/tableSwitches';
+import { GX, GY, LABEL_H, TABLE_H, TABLE_W, gridOf } from '@/lib/tableGrid';
 
 // The tables overview (lib/tableSwitches' ?tables=1): every table at once, each the desktop table itself drawn small
 // and seen from far away (PokerTable's lod: the text too small to read faded out, its logos and cards grown in place).
@@ -16,10 +17,6 @@ import { parseShells, useShellsKey } from '@/lib/tableSwitches';
 
 type KeyedTable = TableView & { key: string };
 
-// The desktop table's box in layout px: 1000 across, four rows of 128 and its frame (PokerTable).
-const TABLE_W = 1000, TABLE_H = 514;
-// The label line over each table; the gaps between tables, across and down the same.
-const LABEL_H = 24, GX = 20, GY = 20;
 const CARD = { boxShadow: 'rgba(15, 15, 15, 0.1) 0px 0px 0px 1px, rgba(15, 15, 15, 0.1) 0px 2px 4px' };
 const DOWN = 'rgb(200, 50, 50)';
 // The stats tile-to-card glide's curve (Section's glideEase), shorter: a table is one picture, not a card's content.
@@ -27,27 +24,18 @@ export const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
 export const ZOOM_MS = 360;
 
 const stakesOf = (t: TableView) => t.gameState?.stakes ?? { smallBlind: 0, bigBlind: 0 };
+// "5/10": the stakes alone (a compact arrow pill's label, TableNav).
+export const stakesLabel = (t: TableView) => { const { smallBlind, bigBlind } = stakesOf(t); return `${smallBlind}/${bigBlind}`; };
 // "5/10 · 200 bb": the stakes and the deepest a seat starts (the rebuy), in big blinds.
 export const tableLabel = (t: TableView) => {
   const { smallBlind, bigBlind } = stakesOf(t);
   return `${smallBlind}/${bigBlind}${t.startingStack && bigBlind ? ` · ${t.startingStack / bigBlind} bb` : ''}`;
 };
 
-// The overview's grid for `n` tables in a `w` x `h` box: the columns and rows, the small table's scale `s` and its
-// drawn width, and each cell's size (the table with its label). The largest tables win; about as large, the one with
-// more rows. The stage's edges use the same columns for their neighbours above and below.
+// The overview's grid for `n` tables in a `w` x `h` box (lib/tableGrid's gridOf, for n keys in one row of stakes:
+// the plain grid), for callers that have only a count.
 export function gridFor(n: number, w: number, h: number) {
-  let best = { cols: 1, rows: Math.max(1, n), s: 0, tw: 0, th: 0, cellW: 0, cellH: 0 };
-  for (let cols = 1; cols <= Math.max(1, n); cols++) {
-    const rows = Math.ceil(n / cols), across = (w - (cols - 1) * GX) / cols, down = (h - (rows - 1) * GY) / rows;
-    // One table may be drawn over its own size (seen from far away it is a picture, and it fills the screen); the zoom
-    // in then ends a little smaller, on the single-table page's table.
-    const tw = Math.floor(Math.min(TABLE_W * 1.6, across, ((down - LABEL_H) / TABLE_H) * TABLE_W));
-    if (tw < best.tw * 1.02 && !(tw > best.tw * 0.98 && rows > best.rows)) continue;
-    const th = Math.floor(TABLE_H * tw / TABLE_W);
-    best = { cols, rows, s: tw / TABLE_W, tw, th, cellW: tw, cellH: LABEL_H + th };
-  }
-  return best;
+  return gridOf(Array.from({ length: n }, (_, i) => `x${i}`), w, h);
 }
 
 // PokerTable's props for a table drawn small (page.tsx works out the focused table's own).
@@ -97,8 +85,8 @@ function Cell({ t, tw, th, far, farther = false, onOpen }: { t: KeyedTable; tw: 
       style={{ width: tw }}
     >
       <div data-cell-label className="flex items-center gap-2 whitespace-nowrap overflow-hidden" style={{ height: LABEL_H - 4, marginBottom: 4 }}>
-        <span className="text-[14px] leading-5 font-bold tabular-nums" style={{ color: TEXT }}>{label}</span>
-        {t.notice && <span className="text-[13px] leading-5 font-medium" style={{ color: DOWN }}>{t.notice.kind === 'closed' ? 'Closed' : 'Paused'}</span>}
+        <span className="text-body leading-5 font-bold tabular-nums" style={{ color: TEXT }}>{label}</span>
+        {t.notice && <span className="text-body leading-5 font-medium" style={{ color: DOWN }}>{t.notice.kind === 'closed' ? 'Closed' : 'Paused'}</span>}
       </div>
       {/* Hover and focus: it lifts a little with a blue ring, the cursor a hand: it opens. */}
       <div data-cell-table className="relative rounded transition-[transform,box-shadow] duration-150 ease-out group-hover:-translate-y-0.5 group-hover:shadow-[0_0_0_2px_rgba(31,111,196,0.6),0_8px_20px_rgba(15,15,15,0.14)] group-focus-visible:-translate-y-0.5 group-focus-visible:shadow-[0_0_0_2px_rgba(31,111,196,0.6),0_8px_20px_rgba(15,15,15,0.14)]" style={{ width: tw, height: th }}>
@@ -115,8 +103,8 @@ function ShellCell({ t, tw, th, far, farther = false }: { t: KeyedTable; tw: num
   return (
     <div data-overview-shell={t.key} aria-label={`Mock table ${label.replace(' · ', ', ')}, not live`} className="block cursor-default" style={{ width: tw }}>
       <div data-cell-label className="flex items-center gap-2 whitespace-nowrap overflow-hidden" style={{ height: LABEL_H - 4, marginBottom: 4 }}>
-        <span className="text-[14px] leading-5 font-bold tabular-nums" style={{ color: TEXT }}>{label}</span>
-        <span data-mock-tag className="rounded px-1 text-[11px] leading-4 font-bold uppercase tracking-wider" style={{ color: MUTED, boxShadow: 'inset 0 0 0 1px rgba(55, 53, 47, 0.25)' }}>mock</span>
+        <span className="text-body leading-5 font-bold tabular-nums" style={{ color: TEXT }}>{label}</span>
+        <span data-mock-tag className="rounded px-1 text-fine leading-4 font-bold uppercase tracking-wider" style={{ color: MUTED, boxShadow: 'inset 0 0 0 1px rgba(55, 53, 47, 0.25)' }}>mock</span>
       </div>
       <div data-cell-table className="relative rounded" style={{ width: tw, height: th }}>
         <SmallTable t={t} width={tw} far={far} farther={farther} />
@@ -134,20 +122,28 @@ export const READABLE_W = 300;
 // row's tables centred under the others, the gaps between them even, every table one size. Laid out from the box's size
 // as given, in the render that mounts it: the zoom out measures a cell straight away.
 // `nearW`: the page's own table's width; a small table drawn smaller than it is seen from far away (PokerTable's lod).
-export default function TablesOverview({ tables, w, h, nearW, onOpen }: { tables: KeyedTable[]; w: number; h: number; nearW: number; onOpen: (key: string) => void }) {
+// `k`: the screen's own zoom (fitStage's, where it draws the screen as one picture): READABLE_W is a width as drawn.
+export default function TablesOverview({ tables, w, h, nearW, k = 1, onOpen }: { tables: KeyedTable[]; w: number; h: number; nearW: number; k?: number; onOpen: (key: string) => void }) {
   const shells = parseShells(useShellsKey());
   const all: (KeyedTable & { shell?: true })[] = shells ? [...tables, ...shellTables(tables.map(t => t.key), shells.n - tables.length)] : tables;
-  const { cols, tw, th, cellW } = gridFor(all.length, w, h);
+  // Sorted by stakes, then depth, the live tables among the shells (lib/tableGrid); row by row as the grid lays them.
+  const byKey = new Map(all.map(t => [t.key, t]));
+  const { cols, tw, th, cellW, rows, byStake } = gridOf(all.map(t => t.key), w, h);
   // ?shells=N: &layout, else a while the tables are READABLE_W or more across, else c. Without it: the grid as it is.
-  const layout = shells ? shells.layout ?? (tw >= READABLE_W ? 'a' : 'c') : undefined, farther = layout === 'c' && tw < READABLE_W;
+  const layout = shells ? shells.layout ?? (tw * k >= READABLE_W ? 'a' : 'c') : undefined, farther = layout === 'c' && tw * k < READABLE_W;
+  const far = tw < nearW;
   return (
-    <div data-overview data-overview-layout={layout} data-overview-auto={shells && !shells.layout ? '' : undefined} className="absolute inset-0 flex items-center justify-center">
+    <div data-overview data-overview-layout={layout} data-overview-auto={shells && !shells.layout ? '' : undefined} data-overview-rows={byStake ? 'stakes' : 'grid'} className="absolute inset-0 flex items-center justify-center">
       {tw > 0 && (
-        <div data-overview-grid className="flex flex-wrap justify-center" style={{ width: cols * cellW + (cols - 1) * GX, columnGap: GX, rowGap: GY }}>
-          {all.map(t => {
-            const far = tw < nearW;
-            return t.shell ? <ShellCell key={t.key} t={t} tw={tw} th={th} far={far} farther={farther} /> : <Cell key={t.key} t={t} tw={tw} th={th} far={far} farther={farther} onOpen={onOpen} />;
-          })}
+        <div data-overview-grid className="flex flex-col items-center" style={{ width: cols * cellW + (cols - 1) * GX, rowGap: GY }}>
+          {rows.map((row, r) => (
+            <div key={r} data-overview-row={r} className="flex justify-center" style={{ columnGap: GX }}>
+              {row.map(k => {
+                const t = byKey.get(k)!;
+                return t.shell ? <ShellCell key={t.key} t={t} tw={tw} th={th} far={far} farther={farther} /> : <Cell key={t.key} t={t} tw={tw} th={th} far={far} farther={farther} onOpen={onOpen} />;
+              })}
+            </div>
+          ))}
         </div>
       )}
     </div>
@@ -163,7 +159,7 @@ export function Edge({ t, dir, variant, room, width, onGo }: {
   t: KeyedTable; dir: 'left' | 'right' | 'up' | 'down'; variant: 'live' | 'outline'; room: EdgeRoom; width: number; onGo: () => void;
 }) {
   const label = tableLabel(t), { box } = room, bw = box.width ?? 0, bh = box.height ?? 0;
-  const pill = `rounded bg-white px-1.5 text-[12px] leading-5 font-bold whitespace-nowrap tabular-nums`;
+  const pill = `rounded bg-white px-1.5 text-small leading-5 font-bold whitespace-nowrap tabular-nums`;
   const name = `Table ${label.replace(' · ', ', ')}`;
   if (room.tab) return (
     <button type="button" data-edge={dir} data-edge-tab aria-label={name} onClick={onGo} style={{ ...box, color: TEXT, ...CARD }}

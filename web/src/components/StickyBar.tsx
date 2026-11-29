@@ -49,7 +49,7 @@ function StickyBar({ show, slide = true, blank = false, pot, handNumber, display
         >
           {/* The page's padding, the stats column (--stage-w, page.tsx) and the cards' padding (16px from lg, at the stats' scale --sz), so the
               bar's text lines up with the card content below. */}
-          <div className="px-3 lg:px-4"><div ref={row} className={`max-w-(--stage-w) mx-auto h-11 px-3 lg:px-[calc(16px*var(--sz,1))] flex items-center gap-3 text-[13px] whitespace-nowrap ${blank ? '[&>*]:invisible' : ''}`} style={{ color: TEXT }}>
+          <div className="px-3 lg:px-4"><div ref={row} className={`max-w-(--stage-w) mx-auto h-11 px-3 lg:px-[calc(16px*var(--sz,1))] flex items-center gap-3 text-body whitespace-nowrap ${blank ? '[&>*]:invisible' : ''}`} style={{ color: TEXT }}>
             <span className="font-bold hidden sm:inline">No-LLMit</span>
             {handNumber > 0 && <span className="tabular-nums hidden sm:inline" style={{ color: MUTED }}>#{handNumber}</span>}
             <span className="tabular-nums shrink-0">
@@ -116,7 +116,7 @@ export function PhoneBar({ show = true, blank = false, live, watching, handNumbe
   useFillIn(row, !blank);
   return (
     <div data-phone-bar data-shown={(hydrated && show) || undefined} inert={hydrated && !show} className="md:hidden fixed top-0 inset-x-0 z-40 border-b border-notion bg-white pt-[env(safe-area-inset-top)] motion-safe:transition-transform motion-safe:duration-200" style={hydrated ? { transform: show ? 'none' : 'translateY(-100%)' } : undefined}>
-      <div ref={row} className={`h-11 px-3 flex items-center gap-3 text-[13px] whitespace-nowrap ${blank ? '[&>*]:invisible' : ''}`} style={{ color: TEXT }}>
+      <div ref={row} className={`h-11 px-3 flex items-center gap-3 text-body whitespace-nowrap ${blank ? '[&>*]:invisible' : ''}`} style={{ color: TEXT }}>
         {/* The site's name, as the desktop header's, then the live dot and how many watch (labelled: a bare number read as nothing). */}
         <span data-brand className="font-bold">No-LLMit</span>
         <span data-watching className="flex items-center gap-1.5 tabular-nums" title={watching === undefined ? undefined : `${watching.toLocaleString('en-US')} watching`}

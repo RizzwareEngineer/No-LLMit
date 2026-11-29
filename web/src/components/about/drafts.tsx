@@ -52,7 +52,7 @@ function Sponsor() {
       target="_blank"
       rel="noopener noreferrer"
       data-sponsor
-      className="flex items-center gap-2 rounded-full px-4 py-2 text-[15px] font-medium text-white shadow-sm hover:brightness-110 transition-[filter] whitespace-nowrap"
+      className="flex items-center gap-2 rounded-full px-4 py-2 text-body font-medium text-white shadow-sm hover:brightness-110 transition-[filter] whitespace-nowrap"
       style={{ background: BLUE }}
     >
       <Heart size={15} weight="fill" aria-hidden />
@@ -66,7 +66,7 @@ function Sponsor() {
 function HoursBody() {
   return (
     <div className="flex flex-col gap-1">
-      <p className="text-[20px] leading-8 font-bold tabular-nums">9am to 9pm ET</p>
+      <p className="text-title leading-8 font-bold tabular-nums">9am to 9pm ET</p>
       <p>Every day, about {HANDS_A_DAY} hands a day.</p>
       <Label>Every decision is a paid model call, so donations keep the models seated.</Label>
     </div>
@@ -103,7 +103,7 @@ function Rail({ s, as: H = 'h2', label = true }: { s: ReturnType<typeof useStep>
       <div className={`flex items-baseline gap-4 ${label ? 'justify-between' : 'justify-end'}`}>
         <H id="about-how" className={label ? LABEL : 'sr-only'} style={{ color: MUTED }}>How it works</H>
         {/* The live state or the way back to it, in one place of one width (no shift). */}
-        <span className="text-[13px] whitespace-nowrap min-w-[150px] text-right">
+        <span className="text-body whitespace-nowrap min-w-[150px] text-right">
           {s.pinned ? (
             <button type="button" onClick={() => s.setPinned(null)} className="font-medium hover:underline" style={{ color: BLUE }}>Follow the live hand</button>
           ) : (
@@ -126,14 +126,14 @@ function Rail({ s, as: H = 'h2', label = true }: { s: ReturnType<typeof useStep>
                 className="w-full flex items-start gap-3 rounded-md px-2 py-1.5 -mx-2 text-left hover:bg-[rgba(55,53,47,0.04)]"
               >
                 <span
-                  className="mt-px grid place-items-center size-6 shrink-0 rounded-full text-[13px] font-bold tabular-nums motion-safe:transition-colors"
+                  className="mt-px grid place-items-center size-6 shrink-0 rounded-full text-body font-bold tabular-nums motion-safe:transition-colors"
                   style={on ? { background: BLUE, color: 'white' } : { boxShadow: `inset 0 0 0 1.5px ${RULE}`, color: MUTED }}
                 >
                   {st.n}
                 </span>
                 <span className="flex flex-col min-w-0">
                   <span data-copy className={`font-bold whitespace-nowrap ${on ? '' : 'opacity-70'}`}>{st.title}</span>
-                  <span data-copy className={`text-[14px] leading-normal whitespace-nowrap ${on ? '' : 'invisible'}`} style={{ color: MUTED }}>{st.line}</span>
+                  <span data-copy className={`text-body leading-normal whitespace-nowrap ${on ? '' : 'invisible'}`} style={{ color: MUTED }}>{st.line}</span>
                 </span>
               </button>
             </li>
@@ -288,7 +288,7 @@ function Viewer({ onMarks }: { onMarks: (m: Mark[]) => void }) {
     <div className="flex flex-col min-h-0 max-md:flex-1 rounded-lg bg-white" style={{ boxShadow: CARD_SHADOW }}>
       <div className="flex items-center justify-between gap-3 px-3 py-2.5 border-b" style={{ borderColor: RULE }}>
         <Segmented label="Show" options={VIEWER} value={tab} onChange={v => { setTab(v); setHot(null); }} />
-        <button type="button" data-open={tab} onClick={setAll} className="text-[14px] font-medium hover:underline whitespace-nowrap" style={{ color: BLUE }}>
+        <button type="button" data-open={tab} onClick={setAll} className="text-body font-medium hover:underline whitespace-nowrap" style={{ color: BLUE }}>
           {all ? 'Collapse all' : 'Show all'}
         </button>
       </div>
@@ -308,8 +308,8 @@ function Viewer({ onMarks }: { onMarks: (m: Mark[]) => void }) {
                 style={lit === k ? { background: 'rgba(35, 131, 226, 0.06)' } : undefined}
               >
                 <CaretRight size={12} weight="bold" aria-hidden className="shrink-0 motion-safe:transition-transform" style={{ transform: on ? 'rotate(90deg)' : 'none', color: MUTED }} />
-                <span className="flex-1 font-medium text-[15px]">{p.title}</span>
-                <span className="text-[13px] tabular-nums" style={{ color: MUTED }}>{lineCount(p.text)}</span>
+                <span className="flex-1 font-medium text-body">{p.title}</span>
+                <span className="text-body tabular-nums" style={{ color: MUTED }}>{lineCount(p.text)}</span>
               </button>
               {on && <div className="px-3 pb-3"><Code>{p.text}</Code></div>}
             </div>
@@ -337,8 +337,8 @@ function MoreCard({ id, title, line, children }: { id: string; title: string; li
     <div ref={box} className="relative min-w-0">
       <section className="flex flex-col gap-0.5 rounded-lg bg-white px-3.5 py-2.5 h-full" style={{ boxShadow: CARD_SHADOW }}>
         <h2 className={LABEL} style={{ color: MUTED }}>{title}</h2>
-        <p className="text-[15px] whitespace-nowrap truncate">{line}</p>
-        <button ref={more} type="button" data-open={id} aria-expanded={open} onClick={() => setOpen(o => !o)} className="self-start text-[14px] font-medium hover:underline" style={{ color: BLUE }}>{open ? 'Less' : 'More'}</button>
+        <p className="text-body whitespace-nowrap truncate">{line}</p>
+        <button ref={more} type="button" data-open={id} aria-expanded={open} onClick={() => setOpen(o => !o)} className="self-start text-body font-medium hover:underline" style={{ color: BLUE }}>{open ? 'Less' : 'More'}</button>
       </section>
       {open && (
         <div role="dialog" aria-label={title} data-item={id} className="absolute z-40 left-0 bottom-full mb-2 w-[min(440px,calc(100vw-24px))] max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:mb-0 max-md:w-auto max-md:rounded-b-none max-md:max-h-[80svh] max-md:overflow-y-auto rounded-lg bg-white p-4 flex flex-col gap-3" style={{ boxShadow: 'rgba(15, 15, 15, 0.1) 0 0 0 1px, rgba(15, 15, 15, 0.2) 0 8px 24px' }}>
@@ -383,7 +383,7 @@ function MiniCards({ cards }: { cards: string[] }) {
   return (
     <span className="flex gap-1" aria-label={cards.join(' ')} role="img">
       {cards.map(c => (
-        <span key={c} aria-hidden className="grid place-items-center w-[26px] h-[34px] rounded bg-white text-[14px] font-bold leading-none" style={{ boxShadow: 'rgba(15, 15, 15, 0.12) 0 0 0 1px', color: SUIT[c[1]][1] }}>
+        <span key={c} aria-hidden className="grid place-items-center w-[26px] h-[34px] rounded bg-white text-body font-bold leading-none" style={{ boxShadow: 'rgba(15, 15, 15, 0.12) 0 0 0 1px', color: SUIT[c[1]][1] }}>
           <span>{c[0]}<br />{SUIT[c[1]][0]}</span>
         </span>
       ))}
@@ -394,7 +394,7 @@ function StepDots({ step }: { step: Step }) {
   return (
     <span className="flex items-center gap-1" aria-label={`Step ${step} of 4 in the live hand`} role="img">
       {STEPS.map(s => (
-        <span key={s.n} aria-hidden className="grid place-items-center size-6 rounded-full text-[13px] leading-none font-bold tabular-nums" style={s.n === step ? { background: BLUE, color: 'white' } : { boxShadow: `inset 0 0 0 1.5px ${RULE}`, color: MUTED }}>{s.n}</span>
+        <span key={s.n} aria-hidden className="grid place-items-center size-6 rounded-full text-body leading-none font-bold tabular-nums" style={s.n === step ? { background: BLUE, color: 'white' } : { boxShadow: `inset 0 0 0 1.5px ${RULE}`, color: MUTED }}>{s.n}</span>
       ))}
     </span>
   );
@@ -443,8 +443,8 @@ function DraftC() {
           {CARDS.map(c => (
             <article key={c.id} data-card={c.id} onPointerEnter={() => setHot(c.id)} onPointerLeave={() => setHot(h => (h === c.id ? null : h))} onFocus={() => setHot(c.id)} onBlur={() => setHot(h => (h === c.id ? null : h))} className="relative flex flex-col gap-2 rounded-lg bg-white p-3.5 hover:bg-[#fcfcfb] focus-within:[outline:2px_solid_rgb(35,131,226)] focus-within:[outline-offset:2px]" style={{ boxShadow: CARD_SHADOW }}>
               <h2 className={LABEL} style={{ color: MUTED }}>{c.title}</h2>
-              <div className="text-[20px] leading-8 font-bold min-h-[34px] flex items-center">{c.fig}</div>
-              <p className="text-[14px] leading-normal mt-auto" style={{ color: MUTED }}>{c.line}</p>
+              <div className="text-title leading-8 font-bold min-h-[34px] flex items-center">{c.fig}</div>
+              <p className="text-body leading-normal mt-auto" style={{ color: MUTED }}>{c.line}</p>
               {/* The whole card opens it (a stretched button), its words outside the button. */}
               <button
                 ref={el => { opener.current[c.id] = el; }}
@@ -702,7 +702,7 @@ function RailD({ s }: { s: ReturnType<typeof useStepD> }) {
       <div className="flex items-baseline justify-between gap-4">
         <h2 id="about-how" className={LABEL} style={{ color: MUTED }}>How it works</h2>
         {/* The live state or the way back to it, in one place of one width (no shift). */}
-        <span className="text-[13px] whitespace-nowrap min-w-[150px] text-right">
+        <span className="text-body whitespace-nowrap min-w-[150px] text-right">
           {s.pinned ? (
             <button type="button" onClick={() => s.setPinned(null)} className="font-medium hover:underline" style={{ color: BLUE }}>Follow the live hand</button>
           ) : (
@@ -732,7 +732,7 @@ function RailD({ s }: { s: ReturnType<typeof useStepD> }) {
               >
                 <span
                   aria-hidden
-                  className="grid place-items-center size-6 shrink-0 rounded-full text-[13px] font-bold tabular-nums motion-safe:transition-colors"
+                  className="grid place-items-center size-6 shrink-0 rounded-full text-body font-bold tabular-nums motion-safe:transition-colors"
                   style={on ? { background: BLUE, color: 'white' } : { boxShadow: `inset 0 0 0 1.5px ${RULE}`, color: MUTED, background: 'var(--page)' }}
                 >
                   {st.n}
@@ -743,7 +743,7 @@ function RailD({ s }: { s: ReturnType<typeof useStepD> }) {
           );
         })}
       </ol>
-      <p className="flex items-center gap-3 pl-6 text-[14px]" style={{ color: MUTED }}>
+      <p className="flex items-center gap-3 pl-6 text-body" style={{ color: MUTED }}>
         <ArrowsClockwise size={16} weight="bold" aria-hidden className="mx-1 shrink-0" />
         Then it repeats for the next decision.
       </p>
@@ -772,7 +772,7 @@ function PromptD({ id, title, lit, onHot, children }: { id: string; title: strin
       <pre
         data-prompt-text
         tabIndex={onHot ? 0 : undefined}
-        className="px-3 py-2.5 rounded-lg text-[12px] leading-[17px] whitespace-pre-wrap break-words font-mono outline-none focus-visible:[outline:2px_solid_rgb(35,131,226)]"
+        className="px-3 py-2.5 rounded-lg text-small leading-[17px] whitespace-pre-wrap break-words outline-none focus-visible:[outline:2px_solid_rgb(35,131,226)]"
         style={{ background: 'rgba(55, 53, 47, 0.04)', color: TEXT }}
       >
         {children}
@@ -822,7 +822,7 @@ function StatsRead({ acting, onHot, hot }: { acting: string | null; hot: string 
     <div className="flex flex-col gap-1">
       <div className="flex items-baseline justify-between gap-3">
         <h3 id="about-d-stats" className={LABEL} style={{ color: MUTED }}>bb/100 over every recorded hand</h3>
-        {stats && <span className="text-[13px] tabular-nums whitespace-nowrap" style={{ color: MUTED }}>{stats.scope.hands.toLocaleString('en-US')} hands</span>}
+        {stats && <span className="text-body tabular-nums whitespace-nowrap" style={{ color: MUTED }}>{stats.scope.hands.toLocaleString('en-US')} hands</span>}
       </div>
       <ol aria-labelledby="about-d-stats" data-stats-read className="flex flex-col">
         {rows.map((m, i) => (
@@ -832,14 +832,14 @@ function StatsRead({ acting, onHot, hot }: { acting: string | null; hot: string 
             data-lit={m.name === lit || undefined}
             onPointerEnter={() => onHot(m.name, true)}
             onPointerLeave={e => { if (e.pointerType !== 'touch') onHot(m.name, false); }}
-            className="flex items-center gap-2 h-7 px-1.5 -mx-1.5 rounded-md text-[14px] tabular-nums motion-safe:transition-[background-color,box-shadow]"
+            className="flex items-center gap-2 h-7 px-1.5 -mx-1.5 rounded-md text-body tabular-nums motion-safe:transition-[background-color,box-shadow]"
             style={m.name === lit ? LIT_PART : undefined}
           >
-            <span className="w-4 text-right text-[13px] font-bold" style={{ color: MUTED }}>{i + 1}</span>
+            <span className="w-4 text-right text-body font-bold" style={{ color: MUTED }}>{i + 1}</span>
             <LLMLogo model={m.name} size={16} />
             <span translate="no" className="flex-1 min-w-0 truncate font-bold">{m.name}</span>
             <span className="font-bold" style={{ color: netColor(m.bb100) }}>{signed(m.bb100, 1)}</span>
-            <span className="w-24 text-right text-[13px]" style={{ color: MUTED }}>{m.hands.toLocaleString('en-US')} hands</span>
+            <span className="w-24 text-right text-body" style={{ color: MUTED }}>{m.hands.toLocaleString('en-US')} hands</span>
           </li>
         ))}
       </ol>
@@ -847,7 +847,7 @@ function StatsRead({ acting, onHot, hot }: { acting: string | null; hot: string 
       <Link
         href="/"
         onClick={() => { try { sessionStorage.setItem(OPEN_STATS, '1'); } catch {} }}
-        className="self-start mt-1 inline-flex items-center gap-1 text-[14px] font-medium hover:underline"
+        className="self-start mt-1 inline-flex items-center gap-1 text-body font-medium hover:underline"
         style={{ color: BLUE }}
       >
         Open Stats
@@ -982,7 +982,7 @@ function DraftD() {
         </PromptD>
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
           <Label>Grey values are an example; this page doesn&apos;t get them.</Label>
-          <button type="button" onClick={openWaitlist} className="text-[14px] font-medium hover:underline whitespace-nowrap" style={{ color: BLUE }}>Join the dataset waitlist</button>
+          <button type="button" onClick={openWaitlist} className="text-body font-medium hover:underline whitespace-nowrap" style={{ color: BLUE }}>Join the dataset waitlist</button>
         </div>
       </div>
     ),
@@ -1033,7 +1033,7 @@ function DraftD() {
 function StatusRow() {
   const { gameState: gs } = useLive();
   return (
-    <div data-status-row className={`mb-1.5 flex items-center gap-2 h-5 text-[13px] tabular-nums whitespace-nowrap ${gs ? '' : 'invisible'}`} style={{ color: MUTED }}>
+    <div data-status-row className={`mb-1.5 flex items-center gap-2 h-5 text-body tabular-nums whitespace-nowrap ${gs ? '' : 'invisible'}`} style={{ color: MUTED }}>
       <span data-hand-no className="font-medium" style={{ color: TEXT }}>Hand #{gs?.handNumber ?? 0}</span>
       <span aria-hidden>·</span>
       <span>Blinds {gs?.stakes.smallBlind ?? 0}/{gs?.stakes.bigBlind ?? 0}</span>
@@ -1053,7 +1053,7 @@ export default function AboutDrafts({ draft }: { draft: Draft }) {
       <article
         data-about
         data-about-draft={draft}
-        className={`@container flex flex-col gap-6 md:gap-7 text-[16px] leading-normal ${WIDE} mx-auto`}
+        className={`@container flex flex-col gap-6 md:gap-7 text-lead leading-normal ${WIDE} mx-auto`}
         style={{ color: TEXT, '--tw': tableW(w, room, min) } as React.CSSProperties}
       >
         <div className="md:w-fit md:mx-auto flex flex-col gap-6 md:gap-7">

@@ -36,7 +36,7 @@ export default function DevPace() {
       .catch(() => {});
 
   return (
-    <label className="fixed bottom-3 right-3 z-50 flex flex-col gap-1 rounded border bg-white px-3 py-2 text-[11px] shadow-sm" style={{ borderColor: "rgba(55, 53, 47, 0.16)", color: "rgb(55, 53, 47)" }}>
+    <label className="fixed bottom-3 right-3 z-50 flex flex-col gap-1 rounded border bg-white px-3 py-2 text-fine shadow-sm" style={{ borderColor: "rgba(55, 53, 47, 0.16)", color: "rgb(55, 53, 47)" }}>
       <span className="tabular-nums">
         Pace <b>{pace.toFixed(2)}</b> <span style={{ color: MUTED }}>= {words(pace)}</span>
       </span>

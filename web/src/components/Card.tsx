@@ -1,6 +1,7 @@
 'use client'
 
 import { Club, Diamond, Heart, Spade } from '@phosphor-icons/react';
+import { TYPE } from '@/lib/type';
 import { motion } from "motion/react"
 import { useCardLook } from '@/lib/tableSwitches';
 
@@ -37,7 +38,9 @@ const Card = ({ value, className = "", rise = false, covered = 0 }: CardProps) =
   const label = !suitName ? 'hidden card' : `${rankName} of ${suitName}`;
   // b and c: the rank over its suit, sized to the card (its height in px from the class: phones' cards are under 50).
   const big = look === 'b' || look === 'c', small = /h-10\b|h-\[44px\]/.test(className);
-  const [rankPx, suitPx] = small ? [14, 11] : look === 'c' ? [21, 16] : [18, 14];
+  // The rank on the scale (lib/type): body on a phone's card, title on c's; b's 18px is the table's own locked size
+  // (globals.css's --table-text-rank).
+  const [rankPx, suitPx] = small ? [TYPE.body, 11] : look === 'c' ? [TYPE.title, 16] : ['var(--table-text-rank)', 14];
 
   return (
     <motion.div 
@@ -57,7 +60,7 @@ const Card = ({ value, className = "", rise = false, covered = 0 }: CardProps) =
         </div>
       ) : (
         <div aria-hidden className="flex flex-row gap-1 items-center justify-center w-full h-full" style={{ color: 'rgb(55, 53, 47)' }}>
-          <span className="font-bold text-xs sm:text-sm">{rank}</span>
+          <span className="font-bold text-small leading-4 sm:text-body">{rank}</span>
           {Suit && <Suit className={`w-3 h-3 shrink-0 ${suitColor}`} weight="fill" />}
         </div>
       )}

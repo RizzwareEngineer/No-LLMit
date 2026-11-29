@@ -5,12 +5,26 @@
 @custom-variant md (@media (((hover: hover) and (pointer: fine)) or ((min-width: 992px) and (min-height: 501px))));
 @custom-variant max-md (@media not all and (((hover: hover) and (pointer: fine)) or ((min-width: 992px) and (min-height: 501px))));
 
-/* The site's two families, defined once: Tailwind's `font-sans` is the page default and `font-mono` is for code and
-   model ids only. No web font is loaded. */
-@theme {
+/* The site's one family (owner round 11: one family for all text, numbers included), defined once: Tailwind's
+   `font-sans`, the page default. Code and model ids are in it too (no monospace). No web font is loaded.
+   The type scale: every size on the site is one of these steps, each a Tailwind utility (text-fine, text-small,
+   text-body, text-lead, text-title, text-display) and a CSS variable (var(--text-body)). Sizes off it were folded into
+   the nearest step. --table-text-*: the table's own locked size (a ?cards=b card's rank), off the scale and kept. */
+@theme static {
   --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, 'Apple Color Emoji', Arial, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-mono: var(--font-sans);
+  --text-fine: 11px;
+  --text-small: 12px;
+  --text-body: 14px;
+  --text-lead: 16px;
+  --text-title: 20px;
+  --text-display: 28px;
+  --table-text-rank: 18px;
 }
+
+/* One treatment for numbers: tabular figures in the one family, everywhere. */
+html { font-variant-numeric: tabular-nums; }
+pre, code, kbd, samp { font-family: inherit; }
 
 :root {
   color-scheme: light;
@@ -194,7 +208,7 @@ input:focus-visible {
   color: rgb(55, 53, 47);
   border: 1px solid rgba(55, 53, 47, 0.16);
   font-weight: 500;
-  font-size: 14px;
+  font-size: var(--text-body);
   line-height: 1;
   border-radius: 4px;
   transition: background 20ms ease-in;
@@ -391,7 +405,7 @@ html:has([data-screen]) {
     --win-min: 560px;
   }
   [data-phone-bar] { position: absolute; }
-  [data-tab-bar] button { height: min(40px, 15svh - 4px); flex-direction: row; gap: 6px; font-size: 12px; }
+  [data-tab-bar] button { height: min(40px, 15svh - 4px); flex-direction: row; gap: 6px; font-size: var(--text-small); }
   [data-tab-bar] svg { width: 18px; height: 18px; }
 }
 @media (max-height: 226px) {
@@ -432,7 +446,7 @@ html[data-overview] .stage-zoom { visibility: hidden; }
    Sound stand together in the middle before the page runs. */
 html[data-overview] [data-status-hand] { display: none; }
 html.phone-a [data-a-table] [data-hole] [role=img], html.phone-a [data-a-table] [data-felt-cards] [role=img] { width: 40px; height: 56px; }
-html.phone-a [data-a-table] [role=img] span { font-size: 14px; }
+html.phone-a [data-a-table] [role=img] span { font-size: var(--text-body); }
 html.phone-a [data-a-table] [role=img] svg { width: 12px; height: 12px; }
 html.phone-a [data-a-table] [data-bet] { display: flex !important; }
 html.phone-a section[aria-label="Live table"][data-screen] { padding-bottom: 0; }
@@ -462,3 +476,10 @@ html.phone-a [data-tall-room] { flex: 1; min-height: 0; }
 .replay-scrubber::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: white; box-shadow: 0 0 0 2px rgb(31, 111, 196), 0 1px 3px rgba(15, 15, 15, 0.2); }
 .replay-scrubber:focus-visible { outline: none; }
 .replay-scrubber:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px rgb(31, 111, 196), 0 0 0 5px rgba(31, 111, 196, 0.25); }
+
+/* Inside a table shown from the overview (html[data-nav-room], page.tsx): the band between the header and the table
+   holds the up pill (PILL_H 40 and NAV_GAP 8 each side), centred over the table, clear of today's session line. The band
+   under the table is the reasoning panel's margin (fitStage); the side gutters are fitStage's. */
+@media (((hover: hover) and (pointer: fine)) or ((min-width: 992px) and (min-height: 501px))) {
+  html[data-nav-room] [data-stage-main] { margin-top: 56px; }
+}

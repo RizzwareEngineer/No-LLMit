@@ -73,19 +73,19 @@ function TableNoticeCard({ notice }: { notice: TableNoticePayload }) {
       className="flex flex-col items-center gap-1 bg-white px-4 py-3 rounded text-center max-w-[360px]"
       style={{ boxShadow: 'rgba(15, 15, 15, 0.1) 0px 0px 0px 1px, rgba(15, 15, 15, 0.1) 0px 2px 4px', color: 'rgb(55, 53, 47)' }}
     >
-      <div className="flex items-center gap-2 text-[13px] font-bold">
+      <div className="flex items-center gap-2 text-body font-bold">
         <Moon size={14} weight="bold" aria-hidden />
         {headline}
       </div>
       {/* A notice with no reopen time and no headline of its own (saving) says its message once. */}
       {(reopens || headline !== notice.message) && (
-        <div className="text-[13px]">
+        <div className="text-body">
           {reopens
             ? <>Reopens at {formatLocalTime(reopens)} your time (in {formatDuration(reopens.getTime() - now)}).</>
             : notice.message}
         </div>
       )}
-      <Link href="/about" className="text-[12px] hover:underline" style={{ color: BLUE }}>
+      <Link href="/about" className="text-small hover:underline" style={{ color: BLUE }}>
         What is this? About No-LLMit
       </Link>
     </div>
@@ -102,7 +102,7 @@ export function BetStack({ seat, amount, style, compact }: { seat: number; amoun
     <div data-bet={seat} className={`absolute flex items-center ${compact ? 'gap-1' : far ? 'max-md:hidden' : 'gap-1.5 max-md:hidden'}`} style={style} title={`Bet ${formatAmount(amount, bb)}`}>
       {far ? <span className="relative flex"><span className="flex" style={{ opacity: 'var(--lod-o)' }}><ChipStack amount={amount} /></span><FarChips amount={amount} /></span>
         : <ChipStack amount={compact ? Math.min(amount, 9) : amount} />}
-      <span data-lod-text data-chips={amount} className="text-[12px] font-bold tabular-nums leading-5" style={{ color: 'rgb(55, 53, 47)', ...(far ? FAR_TEXT : null) }}>{formatAmount(amount, bb)}</span>
+      <span data-lod-text data-chips={amount} className="text-small font-bold tabular-nums leading-5" style={{ color: 'rgb(55, 53, 47)', ...(far ? FAR_TEXT : null) }}>{formatAmount(amount, bb)}</span>
     </div>
   );
 }
@@ -182,7 +182,7 @@ export default function TableFelt({
       <div className={`${compact ? 'h-[30px]' : 'h-[74px]'} w-full flex items-start justify-center`}>
         {winners.length > 0 && compact ? (
           // The phone: who won and how much in the pot's place; the hand under the board.
-          <div data-pot className={`h-[30px] max-w-[220px] px-3 flex items-center gap-1 bg-green-50 border border-green-500 text-xs whitespace-nowrap`}>
+          <div data-pot className={`h-[30px] max-w-[220px] px-3 flex items-center gap-1 bg-green-50 border border-green-500 text-small leading-4 whitespace-nowrap`}>
             <span className="text-green-700 font-bold truncate">{winners[0].name}</span>
             <span data-chips={winners[0].amount} className="text-green-700 tabular-nums">+{formatAmount(winners[0].amount, bb)}</span>
             {winners.length > 1 && <span className="text-green-700">+{winners.length - 1}</span>}
@@ -191,13 +191,13 @@ export default function TableFelt({
           <div data-pot data-lod-text className="flex flex-col items-center bg-green-50 border border-green-500 overflow-hidden p-2 px-3 max-w-full">
             {winners.slice(0, 1).map((w, i) => (
               <div key={i} className="text-center">
-                <span className="text-green-700 font-bold text-xs">{w.name}</span>
-                <span data-chips={w.amount} className="text-green-700 text-xs whitespace-nowrap tabular-nums"> +{formatAmount(w.amount, bb)}</span>
-                <div className="text-green-700 text-[11px] truncate">{w.handDesc}</div>
+                <span className="text-green-700 font-bold text-small leading-4">{w.name}</span>
+                <span data-chips={w.amount} className="text-green-700 text-small leading-4 whitespace-nowrap tabular-nums"> +{formatAmount(w.amount, bb)}</span>
+                <div className="text-green-700 text-fine truncate">{w.handDesc}</div>
               </div>
             ))}
             {winners.length > 1 && (
-              <span className="text-green-700 text-[11px]">+{winners.length - 1} more</span>
+              <span className="text-green-700 text-fine">+{winners.length - 1} more</span>
             )}
           </div>
         ) : (
@@ -206,15 +206,15 @@ export default function TableFelt({
           // stack with a bare amount, like the stacks in front of the seats; no second label.
           <div data-pot={compact || undefined} data-lod-potcol className={`flex flex-col items-center ${compact ? '' : 'gap-3'}`}>
             <div data-chips={pot} data-lod-pot className={`flex flex-row items-center gap-2 bg-white border-2 border-gray-700 shadow-sm ${compact ? 'h-[30px] px-3' : 'p-2 px-4'}`} aria-label={`Pot ${formatAmount(pot, bb)}`}>
-              <div data-lod-text data-lod-pot-label className={`${compact ? 'text-[11px]' : 'text-xs'} uppercase tracking-wider text-gray-600`}>POT</div>
-              <div className={`${compact ? 'text-[15px] leading-5' : 'text-[20px] leading-7'} text-gray-700 font-bold tabular-nums`}>
+              <div data-lod-text data-lod-pot-label className={`${compact ? 'text-fine' : 'text-small leading-4'} uppercase tracking-wider text-gray-600`}>POT</div>
+              <div className={`${compact ? 'text-body leading-5' : 'text-title leading-7'} text-gray-700 font-bold tabular-nums`}>
                 <NumberFlow animated={!still && view === potView} value={potIn.value} format={potIn.format} suffix={potIn.suffix} locales="en-US" />
               </div>
             </div>
             {/* data-pot: where TableMotion's chips land (the phone's: the pot itself; only the board is under it) */}
             {!compact && <div data-pot className={`flex items-center ${stackFar ? '' : 'gap-1.5'} h-[18px] ${collected > 0 ? '' : 'invisible'}`} aria-hidden={collected <= 0} title="Chips collected so far">
               {stackFar ? <span className="relative flex"><span className="flex" style={{ opacity: 'var(--lod-o)' }}><ChipStack amount={collected} /></span>{collected > 0 && <FarChips amount={collected} />}</span> : <ChipStack amount={collected} />}
-              <span data-lod-text data-chips={collected} className="text-[12px] font-bold tabular-nums leading-5" style={{ color: 'rgb(55, 53, 47)', ...(stackFar ? FAR_TEXT : null) }}>{formatAmount(collected, bb)}</span>
+              <span data-lod-text data-chips={collected} className="text-small font-bold tabular-nums leading-5" style={{ color: 'rgb(55, 53, 47)', ...(stackFar ? FAR_TEXT : null) }}>{formatAmount(collected, bb)}</span>
             </div>}
           </div>
         )}
@@ -232,13 +232,13 @@ export default function TableFelt({
               {buttonDetermination.cards.map((bc, i) => (
                 <div key={i} className="flex flex-col items-center gap-0.5">
                   <Card value={bc.card} className={cardClassOf(size, look)} rise={rises(`b${i}-${bc.card}`)} />
-                  <span data-lod-text className="text-[11px] text-gray-600 truncate max-w-[40px]">{bc.playerName.split(' ')[0]}</span>
+                  <span data-lod-text className="text-fine text-gray-600 truncate max-w-[40px]">{bc.playerName.split(' ')[0]}</span>
                 </div>
               ))}
             </div>
             {buttonDetermination.isComplete && buttonDetermination.winnerName && (
               <div data-lod-text className="bg-amber-100 border border-amber-500 px-3 py-1 rounded animate-pulse">
-                <span className="text-amber-700 font-bold text-xs">
+                <span className="text-amber-700 font-bold text-small leading-4">
                   🎯 {buttonDetermination.winnerName} gets the button!
                 </span>
               </div>
@@ -263,7 +263,7 @@ export default function TableFelt({
           bottom edge with the bottom seats' bets, which are gone by the time it shows. */}
       {compact ? (
         // The phone: two quiet lines under the board, clear of the seats around it: the winning hand, the next hand's time.
-        <div className="h-[36px] mt-1 flex flex-col items-center text-[12px] leading-[18px] whitespace-nowrap" style={{ color: 'rgb(55, 53, 47)' }}>
+        <div className="h-[36px] mt-1 flex flex-col items-center text-small leading-[18px] whitespace-nowrap" style={{ color: 'rgb(55, 53, 47)' }}>
           {winners[0]?.handDesc && <span className="max-w-[240px] truncate text-green-700">{winners[0].handDesc}</span>}
           {nextDealAt !== null && <span ref={countBox}>Next hand in <span ref={countText} className="font-bold tabular-nums" /></span>}
         </div>
@@ -275,7 +275,7 @@ export default function TableFelt({
           style={{ boxShadow: 'rgba(15, 15, 15, 0.1) 0px 0px 0px 1px, rgba(15, 15, 15, 0.1) 0px 2px 4px' }}
         >
           <CircleNotch size={14} className="animate-spin" style={{ color: BLUE }} />
-          <span className="text-[12px]" style={{ color: 'rgb(55, 53, 47)' }}>
+          <span className="text-small" style={{ color: 'rgb(55, 53, 47)' }}>
             Next hand in <span ref={countText} className="font-bold tabular-nums" />
           </span>
         </div>

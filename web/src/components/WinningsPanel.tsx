@@ -28,10 +28,10 @@ export default function WinningsPanel({ players }: WinningsPanelProps) {
       <div className="flex items-start justify-between p-3 border-b border-notion">
         <div className="flex flex-col">
           {/* Phones: a Stats window's title, as Trends, Profiles and Matchups (the desktop sidebar keeps its small label). */}
-          <h2 className="text-[13px] leading-4 font-medium uppercase tracking-wider max-md:text-[20px] max-md:leading-8 max-md:font-bold max-md:normal-case max-md:tracking-normal" style={{ color: 'rgb(55, 53, 47)' }}>Profits & Losses</h2>
+          <h2 className="text-body leading-4 font-medium uppercase tracking-wider max-md:text-title max-md:leading-8 max-md:font-bold max-md:normal-case max-md:tracking-normal" style={{ color: 'rgb(55, 53, 47)' }}>Profits & Losses</h2>
         </div>
         {/* In big blinds the column's unit sits here, so the rows stay as narrow as in chips and no name is cut shorter. */}
-        {bb && <span data-unit className="text-[13px] leading-4 font-medium uppercase tracking-wider" style={{ color: MUTED }}>BB</span>}
+        {bb && <span data-unit className="text-body leading-4 font-medium uppercase tracking-wider" style={{ color: MUTED }}>BB</span>}
       </div>
       {/* The desktop's never scrolls (its nine rows fit the table's height at every fit), so a row re-ranking (motion's
           layout slide, a table change) never gives it a scrollbar for the slide's length (owner, round 9). */}
@@ -52,12 +52,12 @@ function RankingItem({ player, rank }: { player: PlayerState; rank: number }) {
     // 4px between them: at 6px a five-digit figure left "DeepSeek Flash", the shortest form of "DeepSeek V4 Flash",
     // 100px of the 102 it needs (desktop-table-text), and it was cut.
     <div className="flex flex-row items-center gap-1 p-2 px-2">
-      <span className="text-[13px] min-w-3.5 font-bold tabular-nums shrink-0" style={{ color: MUTED }}>{rank}.</span>
+      <span className="text-body min-w-3.5 font-bold tabular-nums shrink-0" style={{ color: MUTED }}>{rank}.</span>
       <LLMLogo model={player.name} size={18} />
       <div className="flex-1 min-w-0">
-        <FitName name={player.name} className="text-[13px] font-bold" style={{ color: 'rgb(55, 53, 47)' }} />
+        <FitName name={player.name} className="text-body font-bold" style={{ color: 'rgb(55, 53, 47)' }} />
       </div>
-      <div className="flex flex-row items-center gap-0.5 shrink-0 text-[13px] font-bold tabular-nums" style={{ color }}>
+      <div className="flex flex-row items-center gap-0.5 shrink-0 text-body font-bold tabular-nums" style={{ color }}>
         {winnings > 0 && <CaretUp size={10} weight="bold" aria-hidden />}
         {winnings < 0 && <CaretDown size={10} weight="bold" aria-hidden />}
         <span data-chips={Math.abs(winnings)}>{winnings > 0 ? '+' : winnings < 0 ? '−' : ''}{formatAmount(Math.abs(winnings), bb, false)}</span>

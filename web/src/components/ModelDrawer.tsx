@@ -21,8 +21,8 @@ function findModel(models: ModelStats[], param: string) {
 function Fact({ label, value, color }: { label: string; value: React.ReactNode; color?: string }) {
   return (
     <div>
-      <dt className="text-[11px] uppercase tracking-wider" style={{ color: MUTED }}>{label}</dt>
-      <dd className="text-[15px] font-bold tabular-nums" style={{ color: color ?? TEXT }}>{value}</dd>
+      <dt className="text-fine uppercase tracking-wider" style={{ color: MUTED }}>{label}</dt>
+      <dd className="text-body font-bold tabular-nums" style={{ color: color ?? TEXT }}>{value}</dd>
     </div>
   );
 }
@@ -30,7 +30,7 @@ function Fact({ label, value, color }: { label: string; value: React.ReactNode; 
 function Block({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="mt-6">
-      <h3 className="text-xs font-bold uppercase tracking-wider mb-2" style={{ color: TEXT }}>{title}</h3>
+      <h3 className="text-small leading-4 font-bold uppercase tracking-wider mb-2" style={{ color: TEXT }}>{title}</h3>
       {children}
     </section>
   );
@@ -39,9 +39,9 @@ function Block({ title, children }: { title: string; children: React.ReactNode }
 // One model's opponents, by net chips.
 function Opponents({ m }: { m: ModelStats }) {
   const rows = Object.entries(m.vs ?? {}).sort((a, b) => b[1].net_chips - a[1].net_chips);
-  if (rows.length === 0) return <p className="text-[13px]" style={{ color: MUTED }}>No shared pots yet.</p>;
+  if (rows.length === 0) return <p className="text-body" style={{ color: MUTED }}>No shared pots yet.</p>;
   return (
-    <table className="w-full text-[12px] tabular-nums">
+    <table className="w-full text-small tabular-nums">
       <caption className="sr-only">{m.name} against each opponent</caption>
       <thead>
         <tr className="border-b border-notion" style={{ color: MUTED }}>
@@ -123,10 +123,10 @@ export default function ModelDrawer({
         <div className="flex items-start gap-3">
           {m && <LLMLogo model={m.name} size={36} />}
           <div className="flex-1 min-w-0">
-            <h2 id="drawer-title" className="text-[20px] font-bold leading-tight" style={{ color: TEXT }}>
+            <h2 id="drawer-title" className="text-title font-bold leading-tight" style={{ color: TEXT }}>
               {m?.name ?? 'Model'}
             </h2>
-            {m && <p className="text-[12px] font-mono truncate" style={{ color: MUTED }}>{m.model}</p>}
+            {m && <p className="text-small truncate" style={{ color: MUTED }}>{m.model}</p>}
           </div>
           <button onClick={onClose} aria-label="Close" className="p-1.5 -m-1 rounded hover:bg-[rgba(55,53,47,0.06)]">
             <X size={18} aria-hidden />
@@ -135,14 +135,14 @@ export default function ModelDrawer({
 
         {!m ? (
           <div className="mt-6">
-            {models.length ? <p className="text-[14px]" style={{ color: MUTED }}>No stats for this model yet.</p> : <StatsMessage error={error} />}
+            {models.length ? <p className="text-body" style={{ color: MUTED }}>No stats for this model yet.</p> : <StatsMessage error={error} />}
           </div>
         ) : (
           <>
             <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-3">
               <Fact
                 label="bb/100"
-                value={<>{signed(m.bb100)} <span className="font-normal text-[13px]" style={{ color: MUTED }}>±{ciHalf(m) === null ? DASH : grouped(ciHalf(m)!, 1)}</span></>}
+                value={<>{signed(m.bb100)} <span className="font-normal text-body" style={{ color: MUTED }}>±{ciHalf(m) === null ? DASH : grouped(ciHalf(m)!, 1)}</span></>}
                 color={netColor(m.bb100)}
               />
               <Fact label="Hands" value={m.hands.toLocaleString('en-US')} />
@@ -161,9 +161,9 @@ export default function ModelDrawer({
 
             <Block title="By position">
               {positions.length === 0 ? (
-                <p className="text-[13px]" style={{ color: MUTED }}>No position data yet.</p>
+                <p className="text-body" style={{ color: MUTED }}>No position data yet.</p>
               ) : (
-                <table className="w-full text-[12px] tabular-nums">
+                <table className="w-full text-small tabular-nums">
                   <caption className="sr-only">{m.name} results by table position</caption>
                   <thead>
                     <tr className="border-b border-notion" style={{ color: MUTED }}>

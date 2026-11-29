@@ -26,7 +26,7 @@ export default function SoundToggle() {
       aria-pressed={on}
       data-sound // one fixed name, its visible word "Sound" (as the phone bar's): aria-pressed, the icon and the colour carry the state
       title={on ? 'Sound on. Browsers start it after your first click or key press on the page.' : 'Sound off'}
-      className="flex items-center gap-1 rounded px-1.5 py-0.5 text-[14px] hover:bg-black/5"
+      className="flex items-center gap-1 rounded px-1.5 py-0.5 text-body hover:bg-black/5"
       style={{ color: on ? 'rgb(55, 53, 47)' : MUTED }}
     >
       <Icon size={14} weight="bold" aria-hidden />
@@ -41,7 +41,7 @@ export function UnitToggle({ bigBlind }: { bigBlind: number }) {
   const bb = useSyncExternalStore(subscribeAmounts, isBB, () => false);
   useEffect(() => setBigBlind(bigBlind), [bigBlind]);
   return (
-    <div role="group" aria-label="Amounts in" className="flex items-center rounded text-[14px]" style={{ background: 'rgba(55, 53, 47, 0.06)' }}>
+    <div role="group" aria-label="Amounts in" className="flex items-center rounded text-body" style={{ background: 'rgba(55, 53, 47, 0.06)' }}>
       {([['Chips', false], ['BB', true]] as const).map(([label, on]) => (
         <button
           key={label}

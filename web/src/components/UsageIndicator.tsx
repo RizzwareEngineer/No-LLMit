@@ -86,46 +86,46 @@ export default function UsageIndicator({ usage, error }: { usage: UsageData | nu
       {/* The card keeps its height (the sidebar sets the table's): py-2, mb-1 and the Sponsor row's mt-2 pt-2 plus one
           16.5px line add up to what the paddings and the paid-call sentence did. */}
       <div className="px-3 py-2">
-        <div className="flex items-center gap-2 text-[11px] mb-1" style={{ color: MUTED }}>
+        <div className="flex items-center gap-2 text-fine mb-1" style={{ color: MUTED }}>
           <Lightning size={11} weight="bold" style={{ color: barColor }} aria-hidden />
           <span className="uppercase font-bold">API Usage</span>
           {(error || isCritical) && <Warning size={11} weight="bold" style={{ color: error ? WARN_TEXT : 'rgb(235, 87, 87)' }} aria-hidden />}
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="text-[11px] shrink-0" style={{ color: MUTED }}>{barIsSpend ? 'Spend:' : 'Calls today'}</span>
+          <span className="text-fine shrink-0" style={{ color: MUTED }}>{barIsSpend ? 'Spend:' : 'Calls today'}</span>
           <div className="flex-1 h-2 bg-gray-200 rounded-full overflow-hidden">
             <div
               className="h-full rounded-full transition-all"
               style={{ width: error ? '0%' : `${Math.min(100, usedPct)}%`, background: barColor }}
             />
           </div>
-          <span className="text-[11px] font-bold tabular-nums" style={{ color: 'rgb(55, 53, 47)' }}>
+          <span className="text-fine font-bold tabular-nums" style={{ color: 'rgb(55, 53, 47)' }}>
             {error ? '???' : barIsSpend ? `$${usedUsd.toFixed(2)} / $${limitUsd!.toFixed(0)}` : calls}
           </span>
         </div>
 
         {barIsSpend && (
           <div className="flex items-center gap-2 mt-1">
-            <span className="text-[11px]" style={{ color: MUTED }}>Calls today:</span>
-            <span className="text-[11px] tabular-nums" style={{ color: 'rgb(55, 53, 47)' }}>{calls}</span>
+            <span className="text-fine" style={{ color: MUTED }}>Calls today:</span>
+            <span className="text-fine tabular-nums" style={{ color: 'rgb(55, 53, 47)' }}>{calls}</span>
           </div>
         )}
         {showSpend && !limitUsd && (
           <div className="flex items-center gap-2 mt-1">
-            <span className="text-[11px]" style={{ color: MUTED }}>Spend:</span>
-            <span className="text-[11px] tabular-nums" style={{ color: 'rgb(55, 53, 47)' }}>${usedUsd.toFixed(2)}</span>
+            <span className="text-fine" style={{ color: MUTED }}>Spend:</span>
+            <span className="text-fine tabular-nums" style={{ color: 'rgb(55, 53, 47)' }}>${usedUsd.toFixed(2)}</span>
           </div>
         )}
 
         {isMock && (
-          <div className="mt-1 text-[11px] whitespace-nowrap" style={{ color: WARN_TEXT }}>
+          <div className="mt-1 text-fine whitespace-nowrap" style={{ color: WARN_TEXT }}>
             Test mode: random moves, no LLM calls
           </div>
         )}
 
         {hours && (
-          <div className="mt-1 text-[11px]" style={{ color: table?.open ? MUTED : WARN_TEXT }}>
+          <div className="mt-1 text-fine" style={{ color: table?.open ? MUTED : WARN_TEXT }}>
             {table?.open ? 'Open' : 'Closed. Open'} daily {hours} your time
           </div>
         )}
@@ -138,7 +138,7 @@ export default function UsageIndicator({ usage, error }: { usage: UsageData | nu
             href={SPONSORS}
             target="_blank"
             rel="noopener noreferrer"
-            className="relative w-fit flex items-center gap-1 rounded-full px-1.5 text-[11px] font-medium text-white whitespace-nowrap hover:brightness-110 transition-[filter] after:absolute after:-inset-y-2.5 after:inset-x-0 after:content-['']"
+            className="relative w-fit flex items-center gap-1 rounded-full px-1.5 text-fine font-medium text-white whitespace-nowrap hover:brightness-110 transition-[filter] after:absolute after:-inset-y-3.5 after:inset-x-0 after:content-['']"
             style={{ background: BLUE }}
           >
             {!(error || isCritical) && <Heart size={11} weight="fill" aria-hidden />}

@@ -77,8 +77,8 @@ function Pnl({ players }: { players: PlayerState[] }) {
           <li key={p.id} className="flex items-center gap-2 min-w-0">
             <span aria-hidden className="w-[3px] h-4 rounded-full shrink-0" style={{ background: modelColor(p.name) }} />
             <LLMLogo model={p.name} size={16} />
-            <div className="flex-1 min-w-0"><FitName name={p.name} className="text-[13px] font-medium" style={{ color: 'rgb(55, 53, 47)' }} /></div>
-            <span data-chips={Math.abs(w)} className="text-[13px] font-bold tabular-nums shrink-0" style={{ color: w > 0 ? 'rgb(15, 123, 108)' : w < 0 ? 'rgb(200, 50, 50)' : MUTED }}>
+            <div className="flex-1 min-w-0"><FitName name={p.name} className="text-body font-medium" style={{ color: 'rgb(55, 53, 47)' }} /></div>
+            <span data-chips={Math.abs(w)} className="text-body font-bold tabular-nums shrink-0" style={{ color: w > 0 ? 'rgb(15, 123, 108)' : w < 0 ? 'rgb(200, 50, 50)' : MUTED }}>
               {w > 0 ? '+' : w < 0 ? '−' : ''}{formatAmount(Math.abs(w), bb, false)}
             </span>
           </li>

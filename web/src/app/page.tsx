@@ -37,14 +37,17 @@ import { setTypingPace } from "@/components/TypewriterText";
 import { isSoundOn, unlockOnFirstGesture } from "@/lib/sound";
 import { useGameState } from "@/hooks/useGameState";
 import { EARLY_STREAM } from "@/lib/api";
-import { NEXT_BUTTON, NEXT_STYLE, OPEN_STATS, backToOverview, isPaging, pageBy, pageTo, pageToStats, resnap, scrollsInside, stopPaging, useScreen } from "@/components/Section";
+import { NEXT_BUTTON, NEXT_STYLE, PILL_MIN, OPEN_STATS, backToOverview, isPaging, pageBy, pageTo, pageToStats, resnap, scrollsInside, stopPaging, useScreen } from "@/components/Section";
 import { holdBoxes, useFillIn, useRememberedBox } from "@/lib/boxes";
 import { MUTED, BLUE } from "@/lib/stats";
 import { PHONE, isPhone, isDraftA } from "@/lib/layout";
-import { parseShells, useShellsKey, CardLookContext, setPageCardLook, useCardLookParam, OVERVIEW_FIRST, backToTables as toAllTables, backToLanding, clearFocus, defaultTableOf, openAllTables, pushFocus, urlIsLanding, useEdges, useFocusParam, useLayout, useTablesOverview, useTallTable } from "@/lib/tableSwitches";
+import { parseShells, useShellsKey, CardLookContext, setPageCardLook, useCardLookParam, NAV_FIRST, OVERVIEW_FIRST, backToTables as toAllTables, backToLanding, clearFocus, defaultTableOf, openAllTables, pushFocus, urlIsLanding, useEdges, useFocusParam, useLayout, useTablesOverview, useTallTable } from "@/lib/tableSwitches";
 import { type Anim, nextAnim, stageKeyOf, targetOf } from "@/lib/overviewMachine";
-import TablesOverview, { EASE, Edge, ZOOM_MS, gridFor, tableLabel, type EdgeRoom } from "@/components/TablesOverview";
-import { NavPill, pillWidth, useFadeIn } from "@/components/TableNav";
+import TablesOverview, { EASE, Edge, ZOOM_MS, stakesLabel, tableLabel, type EdgeRoom } from "@/components/TablesOverview";
+import { gridOf, neighbourKey, placeOf } from "@/lib/tableGrid";
+import { shellTables } from "@/lib/shells";
+import { SUPPORTED_TABLES } from "@/lib/tableSet";
+import { NavPill, useFadeIn } from "@/components/TableNav";
 
 // The URL hash: #model=<slug> opens the model drawer, and Back closes it.
 // openedInPage: the drawer's history entry was pushed by a click here, not a deep link, so
@@ -85,8 +88,8 @@ const closeModel = () => {
 function TitleBlock({ as: H = 'h1', className, about = true }: { as?: 'h1' | 'p'; className: string; about?: boolean }) {
   return (
     <div className={className}>
-      <H className="text-[28px] font-bold text-balance" style={{ color: 'rgb(55, 53, 47)', lineHeight: 1.1 }}>No-LLMit</H>
-      <p className="text-[14px]" style={{ color: MUTED }}>
+      <H className="text-display font-bold text-balance" style={{ color: 'rgb(55, 53, 47)', lineHeight: 1.1 }}>No-LLMit</H>
+      <p className="text-body" style={{ color: MUTED }}>
         Spectate (or play against) SOTA LLMs in a No Limit Texas Hold&apos;em cash game.{about && ' '}
         {/* The home page's last screen; /about stays its own page (a new tab, a shared link). */}
         {about && <Link
@@ -113,11 +116,21 @@ function TitleBlock({ as: H = 'h1', className, about = true }: { as?: 'h1' | 'p'
 // The stage's width as drawn (at most the screen's) is --stage-w on the root: the
 // stats overview, its cards, About and the sticky bar take that column (StatsSections), so every screen has its margins.
 // Self-contained (nothing from outside its body): BEFORE_PAINT runs its source inline too.
-function fitStage(phone: string) {
+// Inside a table shown from the overview (html[data-nav-room], owner round 11) the fit makes the room for the ways to its
+// neighbours (page.tsx's navAt): a gutter each side of the stage for the left and right pills, as wide as the widest
+// (`nav.full`: every supported table's label, and the live tables' from the attribute: "label|label"), the band
+// under the table (the reasoning panel's margin, set here in the stage's px so it draws nav.h + 2 * nav.gap), and the
+// band over it (globals.css). Where the full pills' gutters would cost the table more than nav.cost of its size (or
+// take it under the floor), the compact (the arrow and the stakes), then the round arrow-only pill: data-nav-form.
+function fitStage(phone: string, nav: { h: number; gap: number; edge: number; cost: number; floor: number; full: string[] }) {
   const stage = document.querySelector<HTMLElement>('.stage-zoom'), screen = stage?.closest('section');
   if (!stage || !screen) return;
-  const FLOOR = 0.75, CAP = 1.25, box = (e: Element) => e.getBoundingClientRect();
-  let k = 1;
+  const root = document.documentElement, room = root.getAttribute('data-nav-room'), reason = stage.querySelector<HTMLElement>('[data-reasoning]');
+  // With the ways round a table the stage's floor is nav.floor: the bands over and under the table come out of the
+  // table's size (the fit) before the whole screen is drawn smaller (k), so the header, the pills and Stats keep theirs.
+  const FLOOR = room !== null ? nav.floor : 0.75, CAP = 1.25, box = (e: Element) => e.getBoundingClientRect();
+  let k = 1, form: string | null = null;
+  if (reason) reason.style.marginTop = '';
   if (window.matchMedia(phone).matches) stage.style.zoom = '';
   else {
     const cs = getComputedStyle(screen);
@@ -128,16 +141,41 @@ function fitStage(phone: string) {
     const chrome = (box(kids[kids.length - 1]).bottom - box(kids[0]).top - box(stage).height) / k0
       + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
     // The window's room as drawn; offsetWidth/offsetHeight are the stage's unzoomed size.
-    const W = box(screen).width, H = document.documentElement.clientHeight, sw = stage.offsetWidth, sh = stage.offsetHeight;
-    let s = Math.min(W / sw, (H - chrome) / sh);
+    const W = box(screen).width, H = root.clientHeight, sw = stage.offsetWidth;
+    // With the ways round: the band under the table in place of the reasoning panel's own margin (`down`, screen px).
+    const m0 = reason && room !== null ? parseFloat(getComputedStyle(reason).marginTop) || 0 : 0;
+    const sh = stage.offsetHeight - m0, down = room !== null ? nav.h + 2 * nav.gap : 0;
+    let gut = 0;
+    if (room !== null) {
+      // The pills' widths in the Stats button's font: text, the arrow, the gap between them, padding and border.
+      // (Its `font` shorthand is empty: the site's tabular figures have no place in it.) 4px over, for those figures.
+      const fs = getComputedStyle(screen.querySelector('[data-stats-button]') ?? screen), font = `${fs.fontWeight} ${fs.fontSize} ${fs.fontFamily}`;
+      const c = document.createElement('canvas').getContext('2d');
+      const width = (t: string) => { if (!c) return t.length * 9 + 66; c.font = font; return Math.ceil(c.measureText(t).width) + 16 + 8 + 40 + 2 + 4; };
+      const labels = [...nav.full, ...room.split('|').filter(Boolean)];
+      const wide = (f: (l: string) => string) => Math.max(...labels.map(l => width(f(l))));
+      const forms: [string, number][] = [['full', wide(l => l)], ['compact', wide(l => l.split(' · ')[0])], ['round', nav.h]];
+      // The table's drawn scale with gutters `g` each side: the stage's fit, and under its floor the screen drawn as one
+      // picture (k), as below. A form is taken while it costs the table no more than nav.cost of its size (of its own
+      // size, 1, where the window would draw it larger): the full one, else the compact, else the round.
+      const drawn = (g: number) => { const s = Math.min(CAP, (W - 2 * g) / sw, (H - chrome - down) / sh); return s >= FLOOR ? s : FLOOR * Math.min(1, W / (FLOOR * sw + 2 * g), H / (chrome + down + FLOOR * sh)); };
+      const enough = Math.min(1, drawn(0)) * (1 - nav.cost);
+      const pick = forms.find(([, w]) => drawn(w + nav.gap + nav.edge) >= enough - 1e-6) ?? forms[2];
+      form = pick[0]; gut = pick[1] + nav.gap + nav.edge;
+    }
+    let s = Math.min((W - 2 * gut) / sw, (H - chrome - down) / sh);
     if (s < FLOOR) {
       // The stage at its floor and the rest at their size need more than the window: the screen as one picture, k
       // the largest that fits both ways (floored, so it never runs over).
-      k = Math.floor(Math.min(W / (FLOOR * sw), H / (chrome + FLOOR * sh)) * 10000) / 10000;
+      k = Math.floor(Math.min(W / (FLOOR * sw + 2 * gut), H / (chrome + down + FLOOR * sh)) * 10000) / 10000;
       s = FLOOR;
     }
-    stage.style.zoom = String(Math.floor(Math.min(CAP, s) * 1000) / 1000);
+    const z = Math.floor(Math.min(CAP, s) * 1000) / 1000;
+    stage.style.zoom = String(z);
+    if (reason && room !== null) reason.style.marginTop = `${down / z}px`;
   }
+  if (form) { if (root.getAttribute('data-nav-form') !== form) { root.setAttribute('data-nav-form', form); dispatchEvent(new Event('navform')); } }
+  else if (root.hasAttribute('data-nav-form')) { root.removeAttribute('data-nav-form'); dispatchEvent(new Event('navform')); }
   screen.style.zoom = k < 1 ? String(k) : '';
   screen.style.minHeight = k < 1 ? `calc(100svh / ${k})` : '';
   const w = Math.min(box(stage).width, box(screen).width);
@@ -150,8 +188,12 @@ function fitStage(phone: string) {
 // The prerendered page, as parsed, before its first paint: the stage fitted and the blank boxes at their remembered sizes
 // (lib/boxes), as the effects set them once React has hydrated, so nothing changes size when it does. Run where the
 // parser has just passed the table screen, and again after the stats.
-const BEFORE_PAINT = `(${fitStage})(${JSON.stringify(PHONE)});(${holdBoxes})(true)`;
-const fit = () => fitStage(PHONE);
+// The pills' family (Section's NEXT_BUTTON): its height, the gap between a way round a table and the table, and the
+// least room between such a pill and the window's edge.
+const PILL_H = 40, NAV_GAP = 8, NAV_EDGE = 8, NAV_COST = 0.12;
+const NAV = { h: PILL_H, gap: NAV_GAP, edge: NAV_EDGE, cost: NAV_COST, floor: 0.65, full: SUPPORTED_TABLES.map(t => `${t.smallBlind}/${t.bigBlind} · ${t.depth} bb`) };
+const BEFORE_PAINT = `(${fitStage})(${JSON.stringify(PHONE)},${JSON.stringify(NAV)});(${holdBoxes})(true)`;
+const fit = () => fitStage(PHONE, NAV);
 
 const PAGE_KEYS: Record<string, 1 | -1> = { ArrowDown: 1, ArrowRight: 1, PageDown: 1, ArrowUp: -1, ArrowLeft: -1, PageUp: -1 };
 
@@ -221,34 +263,23 @@ function ghostOf(table: HTMLElement) {
   return g;
 }
 
-// Where the arrow buttons go, in the screen's px (measured in page.tsx's room). Every pill reads across (owner, round 9:
-// the right one drawn on its side was a fault). Up: on the table's left edge, GAP above it (the line between the status
-// row and the table, whose middle is today's session line, SessionProgress). Down: the owner's "at the bottom, with
-// Stats under it": centred over Stats where the window has the height for both (Stats moves down under it,
-// `statsShift`; the table never moves), else on Stats' line, to its left, Stats staying at the page's centre.
-// Left and right: on Stats' line as drawn (`shift`: Stats' own move down), at the stage's two ends, each on the side
-// it leads to: left under the table's left edge, right under the right edge of Profits & Losses. Beside the table they
-// had no room for a pill read across at the fit's floor (the table and the panel reach the window's sides there); the
-// line over the table holds the up pill at its left and the session line in its middle; Stats' line has room at both
-// ends at every size, beside a down pill too. `w`: the pill's width as drawn (NavPill measures it; until then the
-// canvas measure, with slack).
-type NavRoom = { table: Box; stageBottom: number; sideRight: number; h: number; font: string; stats: Box; foot: number };
-const NAV_GAP = 8, NAV_MARGIN = 8, BESIDE_STATS = 16;
-const downStacked = (r: NavRoom) => r.stageBottom + NAV_GAP + 2 * r.h + NAV_GAP + NAV_MARGIN <= r.foot;
-// How far Stats moves down inside a table whose neighbour below is stacked over it (0: it stays where it always is).
-const statsShift = (r: NavRoom) => (downStacked(r) ? Math.max(0, r.stageBottom + 2 * NAV_GAP + r.h - r.stats.top) : 0);
-function navAt(d: Dir, label: string, r: NavRoom, drawn?: number, shift = 0) {
-  const w = drawn ?? pillWidth(label, r.font) + 12, { table: t, h } = r;
-  if (d === 'up') return { left: t.left, top: t.top - NAV_GAP - h };
-  // Stats' line, lifted as the down pill is where Stats runs past the window's foot.
-  const line = Math.min(r.stats.top + shift, r.foot - NAV_MARGIN - h);
-  if (d === 'left') return { left: t.left, top: line };
-  if (d === 'right') return { left: r.sideRight - w, top: line };
-  return downStacked(r)
-    ? { left: r.stats.left + r.stats.width / 2 - w / 2, top: r.stageBottom + NAV_GAP }
-    // On Stats' line; where Stats itself runs past the window's foot, lifted just enough to be whole: a control cut
-    // off is worse than one a few px off the line. (The screen fits the window now, fitStage, so it no longer does.)
-    : { left: r.stats.left - BESIDE_STATS - w, top: Math.min(r.stats.top, r.foot - NAV_MARGIN - h) };
+// Where the arrow buttons go, in the screen's px (measured in page.tsx's room). Owner, round 11: a control sits on the
+// side it leads to, and where room is short the layout adjusts, never the control. Up: centred over the table, in the
+// room between the header (today's session line) and the table. Down: centred under the table, in the room between it
+// and the reasoning panel. Left: at the table's left, right: at the right of Profits & Losses, both centred on the
+// table's height. The room is made, whenever a table is shown from the overview (`navRoom`: html[data-nav-room]), by
+// fitStage: side gutters the width of the widest pill its fit leaves beside the stage, the band over the table
+// (globals.css) and the one under it (the reasoning panel's margin), so the stage is the same for every table whatever
+// its neighbours. Where the gutters would cost the table more than NAV_COST of its size, the left and right pills are
+// compact (the arrow and the stakes), then arrow-only rounds (fitStage's data-nav-form). Every pill reads across.
+type NavRoom = { table: Box; sideRight: number; reasonTop: number; secW: number; form: NavForm };
+type NavForm = 'full' | 'compact' | 'round';
+function navAt(d: Dir, r: NavRoom): CSSProperties {
+  const { table: t } = r, cx = t.left + t.width / 2, cy = t.top + t.height / 2;
+  if (d === 'up') return { left: cx, top: t.top - NAV_GAP - PILL_H, transform: 'translateX(-50%)' };
+  if (d === 'down') return { left: cx, top: (t.top + t.height + r.reasonTop) / 2 - PILL_H / 2, transform: 'translateX(-50%)' };
+  if (d === 'left') return { right: r.secW - t.left + NAV_GAP, top: cy - PILL_H / 2 };
+  return { left: r.sideRight + NAV_GAP, top: cy - PILL_H / 2 };
 }
 
 // About (the desktop's): the Stats button's pill at the page's top-right corner, across from "All tables", inside the
@@ -258,7 +289,7 @@ function AboutPill() {
   return (
     <Link href="/about" data-about-pill data-pill
       onClick={e => { if (e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) { e.preventDefault(); pageTo('about', false); } }}
-      className={`absolute z-20 right-0 top-3 lg:top-4 max-md:hidden outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[rgb(31,111,196)] ${NEXT_BUTTON}`}
+      className={`absolute z-20 right-0 top-3 lg:top-4 max-md:hidden outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[rgb(31,111,196)] ${NEXT_BUTTON} ${PILL_MIN}`}
       style={NEXT_STYLE}>
       <Info size={16} weight="bold" aria-hidden style={{ color: BLUE }} /> About
     </Link>
@@ -505,14 +536,15 @@ export default function Home() {
   const ghost = useRef<HTMLElement | null>(null);
   const dropGhost = () => { ghost.current?.remove(); ghost.current = null; };
   // Where the overview, the edges and the way back go, in the screen's px (measured below).
-  // Each arrow pill's width as drawn, by its label (NavPill reports it), for where it goes and whether it lies on its side.
-  const [pillW, setPillW] = useState<Record<string, number>>({});
-  const drawnPill = useCallback((label: string, w: number) => setPillW(m => (Math.abs((m[label] ?? 0) - w) < 0.5 ? m : { ...m, [label]: w })), []);
-  const [room, setRoom] = useState<{ overview: Box; edges: Partial<Record<Dir, EdgeRoom>>; back: { left: number; top: number }; w: number; nav: NavRoom } | null>(null);
-  // ?shells=N (a draft): the overview draws N tables, the live ones first (TablesOverview); its grid's columns are the
+  const [room, setRoom] = useState<{ overview: Box; edges: Partial<Record<Dir, EdgeRoom>>; back: { left: number; top: number }; k: number; w: number; nav: NavRoom } | null>(null);
+  // ?shells=N (a draft): the overview draws N tables, the live ones among the shells by stakes then depth (TablesOverview); its grid is the
   // neighbours' above and below, and its table's width where the zoom starts.
   const shellsN = parseShells(useShellsKey())?.n ?? 0;
-  const grid = room ? gridFor(Math.max(tables.length, shellsN), room.overview.width, room.overview.height) : null, cols = grid?.cols ?? 1;
+  // Every table the overview draws (the live ones and the shells), by stakes then depth (lib/tableGrid): the grid's rows
+  // are the neighbours round a table and a slide's direction.
+  const gridKeys = useMemo(() => [...keys, ...shellTables(keys, shellsN - keys.length).map(t => t.key)], [keys, shellsN]);
+  const grid = useMemo(() => (room ? gridOf(gridKeys, room.overview.width, room.overview.height) : null), [room, gridKeys]);
+  const gridRows = grid?.rows ?? null, placeAt = useCallback((k: string) => (gridRows ? placeOf(gridRows, k) : null), [gridRows]);
   // The header's per-table items (hand, stakes, clock) open as a table zooms in and fold away as it zooms out (StatusRow).
   const perTable = !overviewOn || !(anim ? anim.kind === 'out' : (shown === undefined ? target === null : shown === null));
   // In the zoom the stage's table is the overview's small one growing: it starts seen from far away, as the cell drew it,
@@ -530,6 +562,17 @@ export default function Home() {
     // A ?tables=1 load with one table: OVERVIEW_FIRST's hidden stage shown once the tables are known.
     if (tables.length || gaveUp) document.documentElement.removeAttribute('data-overview');
   }, [overviewOn, tables.length, gaveUp]);
+  // The room for the ways round a table (fitStage, navAt): whenever a table is shown from the overview, and under the
+  // overview itself, so a zoom in lands on the stage as it will stay; never on the landing's table. Before the
+  // animation's effect (declared after this), so a zoom starts from the stage as fitted.
+  const navRoom = overviewOn && !landingView;
+  const liveLabels = useMemo(() => tables.map(tableLabel).join('|'), [tables]);
+  useLayoutEffect(() => {
+    const root = document.documentElement, want = navRoom ? liveLabels : null;
+    if (root.getAttribute('data-nav-room') === want) return;
+    if (want === null) root.removeAttribute('data-nav-room'); else root.setAttribute('data-nav-room', want);
+    fit();
+  }, [navRoom, liveLabels]);
   // At rest and not where the URL says: start the next step. Before the paint, so no frame shows the stage between.
   useLayoutEffect(() => {
     if (!overviewOn) return;
@@ -539,9 +582,9 @@ export default function Home() {
     if (anim) return; // its end plans the next step
     // There: the landing's view or a table's as the URL says (the same table both ways: only the way round it changes).
     if (shown === target) { if (landingMode !== (shown !== null && urlLanding)) setLandingMode(shown !== null && urlLanding); return; }
-    const next = nextAnim(++animId.current, shown, target, keys, cols);
+    const next = nextAnim(++animId.current, shown, target, keys, gridRows ? placeAt : 1);
     if (next) setAnim(next);
-  }, [overviewOn, shown, anim, target, keys, cols, urlLanding, landingMode]);
+  }, [overviewOn, shown, anim, target, keys, gridRows, placeAt, urlLanding, landingMode]);
   // Each animation, run once (a new object each step); its end sets the next state only if it is still the running one.
   useLayoutEffect(() => {
     const stage = stageRef.current;
@@ -637,20 +680,13 @@ export default function Home() {
     const to = shown ? backButton.current : document.querySelector<HTMLElement>(`[data-overview-cell="${was}"]`);
     to?.focus({ preventScroll: true });
   }, [overviewOn, atRest, shown]);
-  const focusIdx = tables.findIndex(t => t.key === shown);
+  // The neighbour that way on the overview's grid as drawn at this window (lib/tableGrid); a shell there (?shells=N) is
+  // no way in: none.
   const neighbour = (d: Dir) => {
-    // The overview's columns at this window: its neighbours above and below are the overview's.
-    const [dx, dy] = STEP[d], col = focusIdx % cols, i = focusIdx + dx + dy * cols;
-    return focusIdx >= 0 && col + dx >= 0 && col + dx < cols && i >= 0 && i < tables.length ? tables[i] : null;
+    const k = shown && gridRows ? neighbourKey(gridRows, shown, d) : null;
+    return k ? tables.find(t => t.key === k) ?? null : null;
   };
   const openTable = pushFocus;
-  // Inside a table, where a table below has its pill stacked over Stats, Stats moves down under it (navAt). The same for
-  // every table of a grid with more than one row, and held through a slide, so a slide never moves it; it moves (glides)
-  // only with a zoom in or out, from the zoom's start.
-  // Not on the landing's table: it has no arrows, and its Stats stays where the single-table page draws it.
-  const inTable = overviewOn && !landingView && (anim ? anim.kind !== 'out' : !!shown);
-  const shift = inTable && room && edges === 'buttons' && cols < tables.length ? statsShift(room.nav) : 0;
-  const statsGlide = anim?.kind === 'in' || anim?.kind === 'out';
   const backToTables = () => { if (target !== null) toAllTables(); };
   // To a neighbour: only at rest on a table (an arrow held down steps one table per slide).
   const goTo = (d: Dir) => { const n = neighbour(d); if (n && atRest && shown === target) pushFocus(n.key); };
@@ -687,10 +723,7 @@ export default function Home() {
       const side = inPx(stage.querySelector('#phone-stats')!.getBoundingClientRect()), head = inPx(main.previousElementSibling!.getBoundingClientRect()), b = inPx(btn.getBoundingClientRect());
       // The window's edges in the same px.
       const winRight = (Math.min(innerWidth, document.documentElement.clientWidth) - s.left) / k, winLeft = -s.left / k, foot = (innerHeight - s.top) / k;
-      // Stats where it always is: inside a table it may be moved down under the table below's pill (statsShift).
-      // (Its translate as drawn now, not the shift asked for: mid-glide those differ, and the overview's box then chased it.)
-      // The translate is in the button's own px, the screen's.
-      const bTop = b.top - new DOMMatrixReadOnly(getComputedStyle(btn).transform === 'none' ? undefined : getComputedStyle(btn).transform).m42;
+      const bTop = b.top;
       // The screen's right edge in its px: it clips (overflow), so nothing past it shows.
       const sRight = Math.min(screen.offsetWidth, winRight);
       // Each neighbour's room: the free space beside the table and the sidebar, between the header and the table, under
@@ -715,13 +748,12 @@ export default function Home() {
         overview: { left: winLeft + 40 / k, top: head.bottom + 6, width: (document.documentElement.clientWidth - 80) / k, height: Math.min(foot, bTop) - head.bottom - 12 },
         edges,
         // "All tables": the page's top-left content corner (the screen's left edge, under its top padding).
-        back: { left: 0, top: pad },
+        back: { left: 0, top: pad }, k,
         w: t.width,
         nav: {
-          table: { left: t.left, top: t.top, width: t.width, height: t.height }, stageBottom: st.bottom, sideRight: side.right,
-          h: b.height, font: getComputedStyle(btn).font,
-          // Stats where it always is (its own shift taken off), and the window's foot.
-          stats: { left: b.left, top: bTop, width: b.width, height: b.height }, foot,
+          table: { left: t.left, top: t.top, width: t.width, height: t.height }, sideRight: side.right, secW: screen.offsetWidth,
+          reasonTop: inPx(stage.querySelector('[data-reasoning]')!.getBoundingClientRect()).top,
+          form: (document.documentElement.dataset.navForm ?? 'full') as NavForm,
         },
       };
       setRoom(r => (JSON.stringify(r) === JSON.stringify(next) ? r : next));
@@ -732,7 +764,9 @@ export default function Home() {
     for (const e of [screen, stage, ...main.parentElement!.children]) if (e !== main) ro.observe(e);
     let live = true;
     document.fonts?.ready.then(() => { if (live) measure(); });
-    return () => { live = false; ro.disconnect(); };
+    // fitStage's choice of pill (full, compact, round) can change with no box changing size.
+    addEventListener('navform', measure);
+    return () => { live = false; ro.disconnect(); removeEventListener('navform', measure); };
   }, [overviewOn, chrome, atRest]);
 
   const tableRef = useRef<HTMLDivElement>(null);
@@ -969,6 +1003,7 @@ export default function Home() {
       {/* The stream opens as this is parsed (lib/api's EARLY_STREAM), not once the page has hydrated. */}
       <script dangerouslySetInnerHTML={{ __html: EARLY_STREAM }} />
       <script dangerouslySetInnerHTML={{ __html: OVERVIEW_FIRST }} />
+      <script dangerouslySetInnerHTML={{ __html: NAV_FIRST }} />
       <main className="flex flex-col items-center-safe">
       {/* Phones: the page's top heading (the desktop one sits in the header phones hide; the phone bar shows the name). */}
       <h1 className="sr-only md:hidden">No-LLMit</h1>
@@ -991,7 +1026,7 @@ export default function Home() {
         {phone && draftA && fill === 'none' && !tall && <Fit w={MAC_TABLE_W} data-a-head><div className={`flex flex-col items-center pb-6 ${PICTURED_TAP}`}>{head('', true)}</div></Fit>}
 
         {/* Main content: a fixed gap under the header, not pushed to the middle of the screen */}
-        <div ref={mainRef} className="mt-6 max-md:mt-0 flex items-center-safe justify-center-safe w-full md:w-auto">
+        <div ref={mainRef} data-stage-main className="mt-6 max-md:mt-0 flex items-center-safe justify-center-safe w-full md:w-auto">
           {/* suppressHydrationWarning: BEFORE_PAINT fits it before React hydrates. */}
           <div ref={stageRef} data-stage-key={overviewOn ? stageKey ?? '' : undefined} className="stage-zoom flex flex-col w-full md:w-auto" style={hidden ? { visibility: 'hidden' } : undefined} suppressHydrationWarning>
             {/* Row 1: Table + Winnings. On phones the row dissolves (contents) so the reasoning bar comes right under the
@@ -1036,7 +1071,8 @@ export default function Home() {
 
             {/* Reasoning Panel - LLM thinking + reasoning; phones: the caption under the table (its shot clock is the ring
                 round the seat), the first screen's slack split above the table and under the caption. */}
-            {desk && <div data-reasoning className="mt-4 w-full max-md:hidden">
+            {/* suppressHydrationWarning: BEFORE_PAINT may set its margin (the band under the table for its down pill, fitStage). */}
+            {desk && <div data-reasoning className="mt-4 w-full max-md:hidden" suppressHydrationWarning>
               <ReasoningPanel
                 displayState={displayState}
                 clock={clock}
@@ -1060,7 +1096,7 @@ export default function Home() {
             box of its own (contents), there from the prerender on: the screen's children stay the same when they come. */}
         <div data-tables-ui className="contents">
         {overviewOn && room && overviewEver && <div ref={overlay} className="absolute z-20" style={{ ...room.overview, ...(showOverview ? null : { visibility: 'hidden', pointerEvents: 'none' }) }} aria-hidden={!showOverview || undefined}>
-          <TablesOverview tables={tables} w={room.overview.width} h={room.overview.height} nearW={room.w} onOpen={openTable} />
+          <TablesOverview tables={tables} w={room.overview.width} h={room.overview.height} nearW={room.w} k={room.k} onOpen={openTable} />
         </div>}
         {desk && <AboutPill />}
         {landingShown && room && <AllTables ref={backButton} open at={room.back} still={!atRest} onClick={openAll} warm={warm} />}
@@ -1070,13 +1106,12 @@ export default function Home() {
           {(Object.keys(STEP) as Dir[]).map(d => {
             const n = neighbour(d), r = room.edges[d];
             if (!n) return null;
-            if (edges === 'buttons') return <NavPill key={d} dir={d} label={tableLabel(n)} still={!atRest} onGo={() => goTo(d)} onMeasure={drawnPill} at={navAt(d, tableLabel(n), room.nav, pillW[tableLabel(n)], shift)} />;
+            if (edges === 'buttons') return <NavPill key={d} dir={d} label={tableLabel(n)} stakes={stakesLabel(n)} form={d === 'left' || d === 'right' ? room.nav.form : 'full'} still={!atRest} onGo={() => goTo(d)} at={navAt(d, room.nav)} />;
             return r && <Edge key={d} t={n} dir={d} variant={edges} room={r} width={room.w * (d === 'left' || d === 'right' ? 0.8 : 0.6)} onGo={() => goTo(d)} />;
           })}
         </>}
         </div>
-        {desk && <button ref={statsButton} onClick={() => pageBy(1)} className={`mt-6 max-md:hidden ${NEXT_BUTTON}`} data-pill data-shift={shift || undefined}
-          style={shift ? { ...NEXT_STYLE, transform: `translateY(${shift}px)`, transition: statsGlide ? `transform 220ms ${EASE}` : undefined } : overviewOn ? { ...NEXT_STYLE, transition: statsGlide ? `transform 220ms ${EASE}` : undefined } : NEXT_STYLE}>
+        {desk && <button ref={statsButton} onClick={() => pageBy(1)} className={`mt-6 max-md:hidden ${NEXT_BUTTON} ${PILL_MIN}`} data-pill data-stats-button style={NEXT_STYLE}>
           Stats <ArrowDown size={16} weight="bold" aria-hidden />
         </button>}
 
@@ -1098,7 +1133,7 @@ export default function Home() {
           back to the table's top, as a native tab bar's. */}
       {drawerEver && ModelDrawer && <ModelDrawer models={stats?.models ?? []} error={statsError} slug={drawerSlug} onClose={closeModel} />}
       {drawerFailed && !drawerEver && (
-        <p role="status" className="fixed left-1/2 -translate-x-1/2 z-50 rounded bg-white px-3 py-1.5 text-[13px] leading-5 whitespace-nowrap" style={{ top: 'calc(var(--top-h, 0px) + 8px)', color: 'rgb(55, 53, 47)', boxShadow: 'rgba(15, 15, 15, 0.1) 0px 0px 0px 1px, rgba(15, 15, 15, 0.1) 0px 2px 4px' }}>
+        <p role="status" className="fixed left-1/2 -translate-x-1/2 z-50 rounded bg-white px-3 py-1.5 text-body leading-5 whitespace-nowrap" style={{ top: 'calc(var(--top-h, 0px) + 8px)', color: 'rgb(55, 53, 47)', boxShadow: 'rgba(15, 15, 15, 0.1) 0px 0px 0px 1px, rgba(15, 15, 15, 0.1) 0px 2px 4px' }}>
           Model page did not load. Reload the page.
         </p>
       )}
@@ -1108,18 +1143,18 @@ export default function Home() {
         <div role="status" className="fixed bottom-0 left-0 right-0 px-4 py-2 flex items-center justify-center gap-4 z-50" style={{ bottom: 'var(--tab-h)', background: 'rgb(203, 145, 47)', color: 'rgb(30, 28, 24)' }}>
           <div className="flex items-center gap-2">
             {gaveUp ? (
-              <span className="text-sm font-medium">Can&apos;t reach the game server.</span>
+              <span className="text-body leading-5 font-medium">Can&apos;t reach the game server.</span>
             ) : (
               <>
                 <CircleNotch size={14} className="animate-spin" aria-hidden />
-                <span className="text-sm font-medium">Connecting to the game server…</span>
+                <span className="text-body leading-5 font-medium">Connecting to the game server…</span>
               </>
             )}
           </div>
           {gaveUp && (
             <button
               onClick={retry}
-              className="text-xs bg-white/40 hover:bg-white/60 px-3 py-1 max-md:min-h-11 max-md:min-w-11 rounded font-bold"
+              className="text-small leading-4 bg-white/40 hover:bg-white/60 px-3 py-1 max-md:min-h-11 max-md:min-w-11 rounded font-bold"
             >
               Retry
             </button>
@@ -1188,15 +1223,17 @@ function StatusRow({ className = '', statusKnown, handKnown, perTable = true, fo
   const handItems = (
     <div ref={handRef} data-status-hand className={`${fold ? 'flex items-center gap-x-4 shrink-0' : 'contents'} ${handKnown ? '' : '[&>*]:invisible'}`}>
       <div className="h-4 w-px" style={{ background: 'rgba(55, 53, 47, 0.09)' }} />
-      <span ref={handBox} {...handAttrs} className="text-[14px] tabular-nums" style={{ color: MUTED, ...handSize }}>{reserve ? held(`Hand #${handNumber || '0'}`, reserve.hands) : <>Hand #{handNumber || '0'}</>}</span>
+      <span ref={handBox} {...handAttrs} className="text-body tabular-nums" style={{ color: MUTED, ...handSize }}>{reserve ? held(`Hand #${handNumber || '0'}`, reserve.hands) : <>Hand #{handNumber || '0'}</>}</span>
       <div className="h-4 w-px" style={{ background: 'rgba(55, 53, 47, 0.09)' }} />
-      <span className="text-[14px]" style={{ color: MUTED }}>{reserve ? held(`${stakes.smallBlind}/${stakes.bigBlind}`, reserve.stakes) : <>{stakes.smallBlind}/{stakes.bigBlind}</>}</span>
+      <span className="text-body" style={{ color: MUTED }}>{reserve ? held(`${stakes.smallBlind}/${stakes.bigBlind}`, reserve.stakes) : <>{stakes.smallBlind}/{stakes.bigBlind}</>}</span>
       <div className="h-4 w-px" style={{ background: 'rgba(55, 53, 47, 0.09)' }} />
-      <span className="text-[14px] tabular-nums" style={{ color: MUTED }}>{elapsedTime}</span>
+      <span className="text-body tabular-nums" style={{ color: MUTED }}>{elapsedTime}</span>
     </div>
   );
   return (
-    <div className={`mb-1 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 ${className}`}>
+    // The switches' hit areas reach 6px over and under them (into the row's gaps), so they stay 24px or more where the
+    // screen is drawn as one picture (fitStage's k: a table shown from the overview at 1280x720).
+    <div className={`mb-1 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 [&_button]:relative [&_button]:after:absolute [&_button]:after:inset-x-0 [&_button]:after:-inset-y-1.5 [&_button]:after:content-[''] ${className}`}>
       {/* Live indicator */}
       <div ref={labelRef} className={`flex items-center gap-2 ${statusKnown ? '' : '[&>*]:invisible'}`}>
         <span
@@ -1204,7 +1241,7 @@ function StatusRow({ className = '', statusKnown, handKnown, perTable = true, fo
           className="inline-block w-2.5 h-2.5 rounded-full"
           style={{ background: isLive ? 'rgb(220, 38, 38)' : MUTED }}
         />
-        <span ref={labelBox} {...labelAttrs} className="text-[14px] font-medium tabular-nums" style={{ color: 'rgb(55, 53, 47)', ...labelSize }}>
+        <span ref={labelBox} {...labelAttrs} className="text-body font-medium tabular-nums" style={{ color: 'rgb(55, 53, 47)', ...labelSize }}>
           {label}
           {statusKnown && watching !== undefined && ` · ${watching.toLocaleString('en-US')} watching`}
         </span>

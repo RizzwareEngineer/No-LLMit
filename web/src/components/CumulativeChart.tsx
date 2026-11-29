@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { TYPE } from '@/lib/type';
 import { animate, motion, useReducedMotion } from 'motion/react';
 import { GLIDE_MS, SHADOW, Segmented } from '@/components/Section';
 import LLMLogo, { modelColor } from '@/components/LLMLogo';
@@ -650,9 +651,10 @@ export default function CumulativeChart({
   // is scaled: design units are screen px times u.
   // Never under 11px on screen (the owner's floor): a box under two thirds of the design size (a zoomed laptop) drew
   // the ticks and labels at 7-9px when the factor stopped at 1.5.
-  const u = race && !compact && s > 0 ? Math.max(Math.min(1.5, 1 / s), 11.5 / (13 * s)) : 1;
-  const fs = 14 * u; // the hover readout, as the Profiles cells
-  const ts = 13 * u; // everything else in the chart: ticks, axis titles, pills, the clock
+  // On the scale (lib/type): the chart's text is a step times u (data-type-unit on the chart, for the type-scale check).
+  const u = race && !compact && s > 0 ? Math.max(Math.min(1.5, 1 / s), TYPE.fine / (TYPE.body * s)) : 1;
+  const fs = TYPE.body * u; // the hover readout, as the Profiles cells
+  const ts = TYPE.body * u; // everything else in the chart: ticks, axis titles, pills, the clock
   const [pillH, pillRoom] = [PILL_H * u, compact ? Math.min(PILL_ROOM, Math.round(lw * 0.3)) : PILL_ROOM * u]; // a phone: a third of the plot at most
   const right = 12;
   const left = 10 + ts * 0.62 * (compact ? 7 : 8); // room for the widest y label ("−100,000"; a phone "−12,000"), so the plot never moves
@@ -958,7 +960,7 @@ export default function CumulativeChart({
     <div className="flex-1 min-h-0 flex flex-col" {...syncAttrs(race ? timeline ?? null : null, handNow === null ? null : Math.floor(handNow))}>
       {interactive && compact && (
         // A phone: one row, what the filters show now and a thumb-sized button that opens all of them in a sheet.
-        <div className="mb-2 flex items-center gap-3 text-[14px]" style={{ color: MUTED }}>
+        <div className="mb-2 flex items-center gap-3 text-body" style={{ color: MUTED }}>
           <span className="min-w-0 flex-1 truncate" data-filters-summary>{[rate ? 'bb/100' : 'Chips', filters || 'Seated now, every hand', luck && 'All-in EV'].filter(Boolean).join(' · ')}</span>
           <button
             type="button"
@@ -979,12 +981,12 @@ export default function CumulativeChart({
               const b = e.currentTarget.getBoundingClientRect();
               if (e.target === e.currentTarget && (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom)) sheet.current?.close();
             }}
-            className="phone-sheet outline-none fixed inset-x-0 bottom-0 top-auto m-0 w-full max-w-none max-h-[85svh] overflow-auto rounded-t-xl bg-white px-4 pt-3 pb-[calc(16px+env(safe-area-inset-bottom))] text-[14px] backdrop:bg-[rgba(15,15,15,0.35)]"
+            className="phone-sheet outline-none fixed inset-x-0 bottom-0 top-auto m-0 w-full max-w-none max-h-[85svh] overflow-auto rounded-t-xl bg-white px-4 pt-3 pb-[calc(16px+env(safe-area-inset-bottom))] text-body backdrop:bg-[rgba(15,15,15,0.35)]"
             style={{ color: MUTED }}
           >
             <div aria-hidden className="mx-auto mb-2 h-1 w-10 rounded-full" style={{ background: 'rgba(55, 53, 47, 0.2)' }} />
             <div className="mb-2 flex items-center justify-between">
-              <h3 className="text-[17px] font-bold" style={{ color: TEXT }}>Filters</h3>
+              <h3 className="text-lead font-bold" style={{ color: TEXT }}>Filters</h3>
               <div className="flex items-center gap-1">
                 <button type="button" onClick={() => { setMetric('bb100'); setRange(0); setZoom(null); setLuck(false); setLineup('seated'); setLicense('all'); setTop(0); setFams([]); }} className="h-11 px-3 font-medium" style={{ color: MUTED }}>Reset</button>
                 <button type="button" onClick={() => sheet.current?.close()} className="h-11 px-3 font-semibold" style={{ color: 'rgb(35, 131, 226)' }}>Done</button>
@@ -1005,7 +1007,7 @@ export default function CumulativeChart({
               </SheetRow>
               <SheetRow label="Family">
                 <Toggles label="Family" items={families.map(f => ({ label: f, on: fams.includes(f), disabled: !inPool.has(f) && !fams.includes(f), toggle: () => setFams(toggle(fams, f)) }))}>
-                  {fams.length > 0 && <button onClick={() => setFams([])} className="min-h-10 px-2 text-[14px] underline">Clear</button>}
+                  {fams.length > 0 && <button onClick={() => setFams([])} className="min-h-10 px-2 text-body underline">Clear</button>}
                 </Toggles>
               </SheetRow>
             </div>
@@ -1017,7 +1019,7 @@ export default function CumulativeChart({
         // widths: what is plotted first (metric, hands, all-in EV), then which models, Family on a row of its own. Every
         // control is 29px tall: one-of-a-kind choices sit in a tray, on/off toggles are chips, so a long row of chips
         // wraps into rows of the same height.
-        <motion.div {...appear} className="mb-2 flex flex-wrap items-start gap-x-4 gap-y-1.5 md:gap-x-6 md:gap-y-2.5 text-[14px]" style={{ color: MUTED }}>
+        <motion.div {...appear} className="mb-2 flex flex-wrap items-start gap-x-4 gap-y-1.5 md:gap-x-6 md:gap-y-2.5 text-body" style={{ color: MUTED }}>
           <Field label="Metric">
             <Segmented label="Metric" options={[{ label: 'bb/100', value: 'bb100' as const }, { label: 'Chips', value: 'chips' as const }]} value={metricPick} onChange={setMetric} />
           </Field>
@@ -1045,12 +1047,12 @@ export default function CumulativeChart({
           </Field>
           <Field label="Family" full>
             <Toggles label="Family" items={families.map(f => ({ label: f, on: fams.includes(f), disabled: !inPool.has(f) && !fams.includes(f), toggle: () => setFams(toggle(fams, f)) }))}>
-              {fams.length > 0 && <button onClick={() => setFams([])} className="py-1 text-[13px] underline">Clear</button>}
+              {fams.length > 0 && <button onClick={() => setFams([])} className="py-1 text-body underline">Clear</button>}
             </Toggles>
           </Field>
         </motion.div>
       )}
-      {race && mini && filters && <div className="-mt-1 mb-1 text-[12px] truncate" style={{ color: MUTED }}>{filters}</div>}
+      {race && mini && filters && <div className="-mt-1 mb-1 text-small truncate" style={{ color: MUTED }}>{filters}</div>}
       {/* The chart's box: its size comes from the panel, never the other way round. */}
       <div ref={area} className={`relative w-full flex-1 flex flex-col ${mini ? 'min-h-[100px]' : 'min-h-[160px]'}`}>
         <div className="relative shrink-0" style={{ height: lh * s }}>
@@ -1085,7 +1087,7 @@ export default function CumulativeChart({
           aria-label={interactive && onSelect ? `${label} Left and right arrows step through the hands.` : label}
         >
           <div className="absolute left-0 top-0 origin-top-left" style={{ width: lw, height: lh, transform: s === 1 ? undefined : `scale(${s})` }}>
-            <svg className="absolute inset-0" width={lw} height={lh} viewBox={`0 0 ${lw} ${lh}`} aria-hidden>
+            <svg data-type-unit={u} className="absolute inset-0" width={lw} height={lh} viewBox={`0 0 ${lw} ${lh}`} aria-hidden>
               <defs><clipPath id={clipId}><rect x={left} y={padTop - 2} width={leadW} height={plotH + 4} /></clipPath></defs>
               {/* Axis titles: the unit above the y labels, the hands under the x labels. */}
               {/* One type for the chart's furniture: x and y ticks alike, both titles alike (13px, muted). */}
@@ -1150,7 +1152,7 @@ export default function CumulativeChart({
               )}
             </svg>
             {race && !shown.length && (
-              <p className="absolute inset-0 flex items-center justify-center text-[14px]" style={{ color: MUTED }}>
+              <p className="absolute inset-0 flex items-center justify-center text-body" style={{ color: MUTED }}>
                 {listed.length ? 'Every line is switched off in the legend.' : 'No model matches these filters.'}
               </p>
             )}
@@ -1171,7 +1173,7 @@ export default function CumulativeChart({
                 tabIndex={interactive ? undefined : -1}
                 aria-hidden={interactive ? undefined : true}
                 data-ty={e.ty.toFixed(1)}
-                data-rank={i + 1}
+                data-rank={i + 1} data-type-unit={u}
                 data-emph={e.m.name === emphOn ? '' : undefined}
                 ref={el => { if (el) pillEls.current.set(e.m.name, el); else pillEls.current.delete(e.m.name); }}
                 className={`absolute flex items-center leading-none text-left tabular-nums ${interactive ? '' : 'pointer-events-none'}`}
@@ -1192,7 +1194,7 @@ export default function CumulativeChart({
             ))}
             {/* The race clock: the hand the lines have reached, with Skip while it plays and Replay after. */}
             {race && (playing || interactive) && (
-              <div className="absolute flex items-center gap-2 tabular-nums" style={{ right, top: 0, height: padTop - 4, fontSize: ts, color: MUTED }}>
+              <div data-type-unit={u} className="absolute flex items-center gap-2 tabular-nums" style={{ right, top: 0, height: padTop - 4, fontSize: ts, color: MUTED }}>
                 {playing && !draft && (
                   <span data-race-clock>
                     Hand <b style={{ color: TEXT }}>{(handNow === null ? Math.round(head) : Math.floor(handNow)).toLocaleString('en-US')}</b> of {(handNow === null ? lastHand : timeline!.hands).toLocaleString('en-US')}
@@ -1219,7 +1221,7 @@ export default function CumulativeChart({
               <div
                 ref={tipRef}
                 aria-hidden
-                data-readout
+                data-readout data-type-unit={u}
                 className="absolute z-10 pointer-events-none rounded bg-white tabular-nums"
                 style={{
                   fontSize: fs, padding: `${8 * u}px ${10 * u}px`,
@@ -1246,7 +1248,7 @@ export default function CumulativeChart({
         {race && mini && !playing && replayStarted() && !draft && (
           <div className="absolute pointer-events-none" style={{ left: (box.w - lw * s) / 2, top: 0, width: lw * s, height: lh * s }}>
             <div className="absolute left-0 top-0 origin-top-left" style={{ width: lw, height: lh, transform: s === 1 ? undefined : `scale(${s})` }}>
-              <div className="absolute flex items-center" style={{ right, top: 0, height: padTop - 4, fontSize: ts }}>
+              <div data-type-unit={u} className="absolute flex items-center" style={{ right, top: 0, height: padTop - 4, fontSize: ts }}>
                 <motion.button
                   data-tile-replay
                   aria-label="Replay the Trends race"
@@ -1268,7 +1270,7 @@ export default function CumulativeChart({
         {interactive && listed.length > 0 && (
           // It fills the room set aside under the plot (LEGEND_H, 4px of it the margin), its rows centred, so a short legend
           // leaves no band under it; never shorter than its rows (shrink-0: a flex item's set min-height would let it shrink).
-          <motion.div {...appear} ref={legendRef} role="group" aria-label="Lines shown" className="mt-1 flex shrink-0 flex-wrap content-center items-center gap-x-3 gap-y-0.5 text-[13px]" style={{ minHeight: LEGEND_H - 4 }}>
+          <motion.div {...appear} ref={legendRef} role="group" aria-label="Lines shown" className="mt-1 flex shrink-0 flex-wrap content-center items-center gap-x-3 gap-y-0.5 text-body" style={{ minHeight: LEGEND_H - 4 }}>
             {listed.map(m => {
               const shownNow = !hidden.includes(m.name);
               const inView = shown.includes(m); // the legend follows the lines in view: one out of the camera's window dims
@@ -1290,7 +1292,7 @@ export default function CumulativeChart({
           </motion.div>
         )}
       </div>
-      {!race && <p className="mt-2 text-[13px]" style={{ color: MUTED }}>Shaded: 95% band</p>}
+      {!race && <p className="mt-2 text-body" style={{ color: MUTED }}>Shaded: 95% band</p>}
 
       {/* The chart's numbers for screen readers; tables ignore sr-only's 1px box, so a div clips it. */}
       {sel && (
@@ -1328,14 +1330,14 @@ function Field({ label, children, full }: { label: string; children: React.React
 
 // A row of the phone's filter sheet: its name above its control.
 function SheetRow({ label, children }: { label: string; children: React.ReactNode }) {
-  return <div className="flex flex-col gap-1.5"><span className="text-[13px] font-medium uppercase tracking-wider">{label}</span>{children}</div>;
+  return <div className="flex flex-col gap-1.5"><span className="text-body font-medium uppercase tracking-wider">{label}</span>{children}</div>;
 }
 
 // On/off toggles as chips (Family, All-in EV), each pressed on its own: the tray's colours (grey off, white on), 29px
 // tall as a tray, 4px apart; a long row wraps chip by chip. `children` follow the chips (Family's Clear).
 function Toggles({ label, items, title, children }: { label: string; items: { label: string; on: boolean; disabled?: boolean; toggle: () => void }[]; title?: string; children?: React.ReactNode }) {
   return (
-    <div role="group" aria-label={label} className="flex min-w-0 flex-wrap items-start gap-1 text-[14px]">
+    <div role="group" aria-label={label} className="flex min-w-0 flex-wrap items-start gap-1 text-body">
       {items.map(o => (
         <button
           key={o.label}

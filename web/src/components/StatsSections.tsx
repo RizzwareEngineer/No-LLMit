@@ -7,7 +7,7 @@ import LLMLogo from '@/components/LLMLogo';
 import About, { useAboutLayout } from '@/components/About';
 import { PageStats } from '@/components/about/content';
 import { ArrowDown, CaretLeft, Warning } from '@phosphor-icons/react';
-import Panel, { Added, CARD, CARD_SHADOW, GLIDE, GLIDE_MS, HEADER, HUG, NEXT_BUTTON, NEXT_STYLE, OPEN, OUT, Segmented, StatsZoom, TITLE, backToOverview, currentScreen, hold, openPart, pageBy, setScreen, stopPaging, takePart } from '@/components/Section';
+import Panel, { Added, CARD, CARD_SHADOW, GLIDE, GLIDE_MS, HEADER, HUG, NEXT_BUTTON, NEXT_STYLE, PILL_MIN, OPEN, OUT, Segmented, StatsZoom, TITLE, backToOverview, currentScreen, hold, openPart, pageBy, setScreen, stopPaging, takePart } from '@/components/Section';
 import Fit from '@/components/Fit';
 import CumulativeChart, { H, LEGEND_H, W, sampleAt } from '@/components/CumulativeChart';
 import StatsTable, { MINI_CHROME, SLIDE, TABLE_VIEW, type TableView } from '@/components/StatsTable';
@@ -418,7 +418,7 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
   const muModels = muLineup === 'all' ? models : field;
   const muAside = ready && (
     <>
-      <div className="flex min-w-0 items-center gap-2 text-[14px]" style={{ color: MUTED }}>
+      <div className="flex min-w-0 items-center gap-2 text-body" style={{ color: MUTED }}>
         <span className="shrink-0">Lineup</span>
         <Segmented label="Lineup" options={[{ label: 'Seated now', value: 'seated' as const }, { label: 'All models', value: 'all' as const, disabled: models.length <= field.length }]} value={muLineup} onChange={setMuLineup} />
       </div>
@@ -554,8 +554,9 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
             className="absolute bottom-[var(--bar-h,0px)] inset-x-0 flex items-center justify-center max-md:relative max-md:bottom-auto"
             style={{ height: BELOW }}
           >
-            {/* Compact (same style, smaller) on a window too short for the full size beside 32px Matchups cells. */}
-            <button onClick={() => pageBy(1)} className={`${NEXT_BUTTON} [@media(max-height:959px)]:py-0.5 [@media(max-height:959px)]:text-[14px]`} style={NEXT_STYLE}>
+            {/* The first screen's pill (owner round 11: About and Stats one size), in the band under the block (--below,
+                42px at least: globals.css). */}
+            <button onClick={() => pageBy(1)} className={`${NEXT_BUTTON} ${PILL_MIN}`} style={NEXT_STYLE}>
               About <ArrowDown size={16} weight="bold" aria-hidden />
             </button>
           </motion.div>
@@ -747,7 +748,7 @@ function PhoneStats({ stats: data, error }: { stats: StatsResponse | null; error
         {card('pairwise-card', 'Matchups', ready && (
           <>
             {/* Wraps (the switch under its label) where the row does not fit: never past the card's edge. */}
-            <div className="flex flex-wrap min-w-0 items-center gap-x-2 gap-y-1 text-[14px]" style={{ color: MUTED }}>
+            <div className="flex flex-wrap min-w-0 items-center gap-x-2 gap-y-1 text-body" style={{ color: MUTED }}>
               <span className="shrink-0">Lineup</span>
               <Segmented label="Lineup" options={[{ label: 'Seated now', value: 'seated' as const }, { label: 'All models', value: 'all' as const, disabled: models.length <= field.length }]} value={muLineup} onChange={setMuLineup} />
             </div>
@@ -891,7 +892,7 @@ function Leader({ tl, models }: { tl: Timeline | null; models: ModelStats[] }) {
   const top = leaderAt(tl, models, hand);
   return (
     // One line: on a phone the name truncates rather than wrapping, so the header keeps its height as the leader changes.
-    <span className="flex items-center gap-1.5 min-w-0 whitespace-nowrap tabular-nums text-[14px]" style={{ color: TEXT }} data-scope={scope}>
+    <span className="flex items-center gap-1.5 min-w-0 whitespace-nowrap tabular-nums text-body" style={{ color: TEXT }} data-scope={scope}>
       <span style={{ color: MUTED }}>Leader</span>
       {top ? <>
         <LLMLogo model={top.m.name} size={18} />
@@ -1098,5 +1099,5 @@ function Card({
 // One muted line under a card title saying what the card counts.
 function Definition({ children }: { children: React.ReactNode }) {
   // Secondary text, 13px muted. Contained: it wraps to the card's width and never widens a card that hugs its content.
-  return <p className="mb-2 text-[13px] leading-snug [contain:inline-size]" style={{ color: MUTED }}>{children}</p>;
+  return <p className="mb-2 text-body leading-snug [contain:inline-size]" style={{ color: MUTED }}>{children}</p>;
 }

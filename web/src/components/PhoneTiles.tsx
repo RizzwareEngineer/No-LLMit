@@ -3,6 +3,7 @@
 // Phone draft A's landing tile (LandingFill): a small, still picture of a part under the table, a tap anywhere on it
 // opening the part (openPart). The stats overview under the first screen is the Mac's, scaled (StatsSections' MacOverview).
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { TYPE, stepAtMost } from '@/lib/type';
 import { CaretRight } from '@phosphor-icons/react';
 import LLMLogo, { modelColor } from '@/components/LLMLogo';
 import { openPart } from '@/components/Section';
@@ -18,8 +19,8 @@ export function Tile({ part, title, note, label, className = '', children }: { p
   return (
     <div className={`relative flex flex-col min-h-0 min-w-0 bg-white rounded p-3 ${className}`} style={RING}>
       <div className="h-5 flex items-center gap-1.5 min-w-0 whitespace-nowrap">
-        <span className="text-[14px] leading-5 font-bold" style={{ color: TEXT }}>{title}</span>
-        {note && <span className="min-w-0 truncate text-[13px] leading-5" style={{ color: MUTED }}>{note}</span>}
+        <span className="text-body leading-5 font-bold" style={{ color: TEXT }}>{title}</span>
+        {note && <span className="min-w-0 truncate text-body leading-5" style={{ color: MUTED }}>{note}</span>}
         <CaretRight size={14} weight="bold" className="ml-auto shrink-0" style={{ color: MUTED }} aria-hidden />
       </div>
       <div className="relative flex-1 min-h-0 mt-2">{children}</div>
@@ -55,7 +56,7 @@ export function LandingChart({ models }: { models: ModelStats[] }) {
   const span = hi - lo || 1;
   // The labels: one row per line down the box (16px and 13px in a tall box, 10px and 9px at the least).
   const n = shown.length, row = n > 1 ? Math.min(18, (size.h - 4) / n) : 18;
-  const logo = Math.max(10, Math.min(16, Math.floor(row - 2))), font = Math.max(9, Math.min(13, Math.floor(row - 4)));
+  const logo = Math.max(10, Math.min(16, Math.floor(row - 2))), font = stepAtMost(Math.min(TYPE.small, Math.floor(row - 4))); // a step (lib/type), 11 or 12
   const figs = shown.map(l => signed(Math.round(l.pts[l.pts.length - 1][1]), 0));
   const label = logo + 4 + Math.ceil(Math.max(...figs.map(f => f.length)) * font * 0.62);
   const R = label + 10;

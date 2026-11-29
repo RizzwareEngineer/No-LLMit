@@ -208,7 +208,7 @@ export default memo(function About({ heading = 'h1', part }: { heading?: 'h1' | 
   const o = ORDER[layout];
   const open = layout === '3' && phone; // How it works out of the dial, open
   return (
-    <article data-about data-about-layout={layout} className="@container flex flex-col gap-6 text-[16px] leading-normal" style={{ color: TEXT }}>
+    <article data-about data-about-layout={layout} className="@container flex flex-col gap-6 text-lead leading-normal" style={{ color: TEXT }}>
       <div className="flex flex-col gap-6 @4xl:grid @4xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] @4xl:gap-x-14">
         {/* Each column's parts join one stack on a phone (display: contents), in reading order there. */}
         <div className="contents @4xl:flex @4xl:flex-col @4xl:min-w-0">
@@ -253,7 +253,7 @@ function PhoneAbout({ part, as, sub }: { part: 'read' | 'ask'; as: 'h1' | 'h2'; 
     tabs.current[i]?.focus();
   };
   return (
-    <article data-about data-about-part={part} className="@container flex flex-col text-[16px] leading-normal [&_p]:text-balance" style={{ color: TEXT }}>
+    <article data-about data-about-part={part} className="@container flex flex-col text-lead leading-normal [&_p]:text-balance" style={{ color: TEXT }}>
       {part === 'read' ? <>
         <header className="flex flex-col gap-3">
           <Eyebrow />

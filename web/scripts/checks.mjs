@@ -84,7 +84,10 @@ const COVERS = [
   // TableFelt draws "Next hand in Ns" and PokerTable passes its deal time: only clock-after-load reads that figure.
   [/components\/(TableFelt|PokerTable)\.tsx/, /^(clock-after-load|countdown-follows-deal)$/],
   [/components\/TableMotion\.tsx/, /^table-shuffle-resume$/],
-  [/components\/(TablesOverview|PokerTable|Fit|StackGlyph)\.tsx|hooks\/|lib\/(tableSwitches|overviewMachine|stream|amounts|chips|tableSet|shells)\./, /^(tables-|no-scrollbar-flicker$|desk-zoom-keeps-table$|pills-clear-at-zoom$)/],
+  [/components\/(TablesOverview|PokerTable|Fit|StackGlyph)\.tsx|hooks\/|lib\/(tableSwitches|overviewMachine|stream|amounts|chips|tableSet|shells|tableGrid)\./, /^(tables-|no-scrollbar-flicker$|desk-zoom-keeps-table$|pills-clear-at-zoom$)/],
+  [/components\/(Section|TableNav)\.tsx/, /^buttons-one-size$/],
+  // Every page's text (app/page.tsx and StatsScreens.tsx are named by no row: an edit to either runs every check).
+  [/components\/(?!StatsScreens\.)|app\/(?!page\.tsx)|lib\/type\./, /^type-scale$/],
   [/components\/CumulativeChart\.tsx/, /^no-scrollbar-flicker$/],
   [/components\/CumulativeChart\.tsx/, /^zoom-tolerable$/],
   [/(^|\/)AGENTS\.md$/, /(?!)/], // the file next dev writes: no check covers it
@@ -1823,31 +1826,33 @@ group(() => check('tables-status-row', 'With ?tables=1 at 1440x790 and 1280x720:
   }
   return { pass: !bad.length, detail: bad.length ? bad.join('; ') : seen.join(' | ') };
 }));
-group(() => check('tables-stats-button', 'With ?tables=1 at 1280x720, 1440x790, 1440x900 and 1728x1117 the Stats button on the overview is the single-table page\'s, its box the same within 1px', async () => {
+// Owner, round 11: the overview and a table opened from it keep the room for the table's pills (the landing does not), so
+// Stats is compared with a table's, where the overview zooms in to.
+group(() => check('tables-stats-button', 'With ?tables=1 at 1280x720, 1440x790, 1440x900 and 1728x1117 the Stats button on the overview is the one inside a table opened from it (?tables=1&t=1-2-100bb), its box the same within 1px', async () => {
   const bad = [], seen = [];
   const statsBox = p => p.evaluate(() => { const b = [...document.querySelectorAll('button')].filter(b => /^Stats/.test(b.textContent.trim()) && b.getClientRects().length && getComputedStyle(b).visibility !== 'hidden'); return b.map(e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; }); });
   for (const [w, h] of OVERVIEW_SIZES) {
-    const plain = await scriptedTable(w, h), want = await statsBox(plain).finally(() => plain.close());
+    const plain = await scriptedTable(w, h, false, 'tables=1&t=1-2-100bb'), want = await statsBox(plain).finally(() => plain.close());
     const p = await scriptedTable(w, h, false, 'tables=1');
     try {
       const got = await statsBox(p);
-      if (got.length !== 1 || want.length !== 1 || got[0].some((v, i) => Math.abs(v - want[0][i]) > 1)) bad.push(`${w}x${h}: ${JSON.stringify(got.map(b => b.map(Math.round)))} vs the page's ${JSON.stringify(want.map(b => b.map(Math.round)))}`);
+      if (got.length !== 1 || want.length !== 1 || got[0].some((v, i) => Math.abs(v - want[0][i]) > 1)) bad.push(`${w}x${h}: ${JSON.stringify(got.map(b => b.map(Math.round)))} vs in 1/2 ${JSON.stringify(want.map(b => b.map(Math.round)))}`);
       seen.push(`${w}x${h}: ${got[0]?.map(Math.round)}`);
     } finally { await p.close(); }
   }
   return { pass: !bad.length, detail: bad.length ? bad.join('; ') : seen.join(' | ') };
 }));
-group(() => check('tables-zoom-lands', 'With ?tables=1 at 1440x790 and 1280x720, a click on the 5/10 cell ends with the table box the page without the switch draws (within 1px) and ?t=5-10-200bb in the URL; Esc, then Back after another click, return to the overview with no ?t', async () => {
+group(() => check('tables-zoom-lands', 'With ?tables=1 at 1440x790 and 1280x720, a click on the 5/10 cell ends with the table box a load of ?tables=1&t=5-10-200bb draws (within 1px; owner round 11: a table shown from the overview keeps the room for its pills, the landing does not) and ?t=5-10-200bb in the URL; Esc, then Back after another click, return to the overview with no ?t', async () => {
   const bad = [], seen = [];
   for (const [w, h] of TABLE_SIZES) {
-    const size = `${w}x${h}`, plain = await scriptedTable(w, h);
+    const size = `${w}x${h}`, plain = await scriptedTable(w, h, false, 'tables=1&t=5-10-200bb');
     const want = await deskBox(plain).finally(() => plain.close());
     const p = await scriptedTable(w, h, false, 'tables=1');
     try {
       const open = async () => { await clickCenter(p, '[data-overview-cell="5-10-200bb"] [data-small-table]'); await sleep(1200); };
       await open();
       const got = await deskBox(p), url = await p.evaluate(() => location.search);
-      if (got.some((v, i) => Math.abs(v - want[i]) > 1)) bad.push(`${size}: landed at ${got.map(Math.round)}, the page draws ${want.map(Math.round)}`);
+      if (got.some((v, i) => Math.abs(v - want[i]) > 1)) bad.push(`${size}: landed at ${got.map(Math.round)}, a load of the table draws ${want.map(Math.round)}`);
       if (!/[?&]t=5-10-200bb\b/.test(url)) bad.push(`${size}: URL ${url}`);
       for (const [how, back] of [['Esc', () => p.keyboard.press('Escape')], ['Back', () => p.goBack()]]) {
         if (how === 'Back') await open();
@@ -1860,13 +1865,15 @@ group(() => check('tables-zoom-lands', 'With ?tables=1 at 1440x790 and 1280x720,
   }
   return { pass: !bad.length, detail: bad.length ? bad.join('; ') : seen.join(' | ') };
 }));
-group(() => check('tables-edges', 'With ?tables=1&t=25-50-500bb at 1280x720, 1440x790, 1440x900 and 1728x1117, by default: an arrow button for every neighbour in the overview grid (named "Go to table …"), each as tall as the Stats button, none over a seat, a bet, the sidebar, the reasoning panel, the header, the Stats button or another button, every one at least 8px inside the window, no faded edge; "All tables" at the page\'s top-left (16,16) and About at its top-right (the page box\'s right edge, 16px down), neither cut, both clear of the header\'s text, one About link; every pill (arrows, Stats, All tables, About) the same height and type size; the table\'s box the page without the switch draws (within 1px). In 1/2 (a table below): its pill centred over Stats, 8px apart, where the window has the height for both, else on Stats\' line to its left (lifted to stay 8px inside the window where Stats runs past its foot), Stats where the page without the switch draws it across. At 1440x790 and 1280x720 with edges=live and edges=outline the faded edges show instead (the table faded, or a tab with its label), none over those. Every way: a click on the right one moves to 100/200 (?t=100-200-100bb), and ← back to 25/50', async () => {
+group(() => check('tables-edges', 'With ?tables=1&t=25-50-500bb at 1280x720, 1440x790, 1440x900 and 1728x1117, by default: an arrow button for every neighbour in the overview grid (named "Go to table …"), each as tall as the Stats button, none over a seat, a bet, the sidebar, the reasoning panel, the header, the Stats button or another button, every one at least 8px inside the window, no faded edge; "All tables" at the page\'s top-left (16,16) and About at its top-right (the page box\'s right edge, 16px down), neither cut, both clear of the header\'s text, one About link; every pill (arrows, Stats, All tables, About) the same height and type size; the table\'s box the one 1/2 draws (within 1px: the room for the pills is the same in every table). In 1/2 (a table below): its pill centred under the table, Stats where the overview draws it (within 1px). At 1440x790 and 1280x720 with edges=live and edges=outline the faded edges show instead (the table faded, or a tab with its label), none over those. Every way: a click on the right one moves to 100/200 (?t=100-200-100bb), and ← back to 25/50', async () => {
   const bad = [], seen = [];
   const runs = [...[[1280, 720], [1440, 790], [1440, 900], [1728, 1117]].map(s => [...s, 'buttons']), ...TABLE_SIZES.flatMap(s => ['live', 'outline'].map(v => [...s, v]))];
   const plainBox = {};
   for (const [w, h, variant] of runs) {
     const size = `${w}x${h} ${variant}`, buttons = variant === 'buttons';
-    if (buttons) { const plain = await scriptedTable(w, h); plainBox[size] = await deskBox(plain).finally(() => plain.close()); }
+    // The table's box: the one every table opened from the overview draws (owner, round 11: the room for its pills is
+    // kept whatever its neighbours), here 1/2's.
+    if (buttons) { const plain = await scriptedTable(w, h, false, 'tables=1&t=1-2-100bb'); plainBox[size] = await deskBox(plain).finally(() => plain.close()); }
     const p = await scriptedTable(w, h, false, `tables=1&t=25-50-500bb${buttons ? '' : `&edges=${variant}`}`);
     try {
       await sleep(700);
@@ -1889,7 +1896,7 @@ group(() => check('tables-edges', 'With ?tables=1&t=25-50-500bb at 1280x720, 144
             const head = [...main.parentElement.children].slice(0, [...main.parentElement.children].indexOf(main)).flatMap(x => [...x.querySelectorAll('h1, p, button, a, span, [role=group]')]).filter(x => x.getClientRects().length && !x.closest('[data-all-tables-button], [data-about-pill]') && x.offsetWidth < innerWidth * 0.8);
             const hit = r => r && head.filter(x => meets(box(x), [r.left, r.top, r.right, r.bottom])).map(x => x.textContent.trim().slice(0, 16));
             const sec = document.querySelector('section[data-screen]').getBoundingClientRect(), mine = (el, r) => r && [[r.left + 4, r.top + r.height / 2], [r.right - 4, r.top + r.height / 2]].every(([x, y]) => el.contains(document.elementFromPoint(x, y)));
-            return { all: a && [a.left, a.top], about: b && [sec.right - b.right, b.top], cut: !mine(document.querySelector('[data-all-tables-button]'), a) || !mine(document.querySelector('[data-about-pill]'), b), hits: [...(hit(a) ?? []), ...(hit(b) ?? [])],
+            return { k: document.querySelector('section[data-screen]').getBoundingClientRect().width / document.querySelector('section[data-screen]').offsetWidth || 1, all: a && [a.left, a.top], about: b && [sec.right - b.right, b.top], cut: !mine(document.querySelector('[data-all-tables-button]'), a) || !mine(document.querySelector('[data-about-pill]'), b), hits: [...(hit(a) ?? []), ...(hit(b) ?? [])],
               abouts: [...document.querySelectorAll('a[href="/about"]')].filter(x => x.getClientRects().length && getComputedStyle(x).visibility !== 'hidden' && x.getBoundingClientRect().bottom < innerHeight).length };
           })(),
           back: (() => { const b = document.querySelector('[data-all-tables-button]')?.getBoundingClientRect(), pg = document.querySelector('[data-page]'), sec = document.querySelector('section[data-screen]');
@@ -1919,14 +1926,16 @@ group(() => check('tables-edges', 'With ?tables=1&t=25-50-500bb at 1280x720, 144
         }
         for (const q of r.pills) if (Math.abs(q.h - r.stats) > 0.5 || q.font !== r.pills[0].font) bad.push(`${size}: ${q.name} ${q.h.toFixed(1)}px tall, type ${q.font} (Stats ${r.stats.toFixed(1)}px, ${r.pills[0].font})`);
         const c = r.corners;
-        if (!c.all || Math.abs(c.all[0] - 16) > 1 || Math.abs(c.all[1] - 16) > 1) bad.push(`${size}: All tables at ${c.all?.map(Math.round)} (want 16,16)`);
-        if (!c.about || Math.abs(c.about[0]) > 1 || Math.abs(c.about[1] - 16) > 1) bad.push(`${size}: About ${c.about?.map(Math.round)} from the page's top-right (want 0,16)`);
+        // The screen's top padding, drawn smaller where the screen is drawn as one picture (fitStage's k).
+        const top = 16 * c.k;
+        if (!c.all || Math.abs(c.all[0] - 16) > 1 || Math.abs(c.all[1] - top) > 1) bad.push(`${size}: All tables at ${c.all?.map(Math.round)} (want 16,${Math.round(top)})`);
+        if (!c.about || Math.abs(c.about[0]) > 1 || Math.abs(c.about[1] - top) > 1) bad.push(`${size}: About ${c.about?.map(Math.round)} from the page's top-right (want 0,${Math.round(top)})`);
         if (c.cut) bad.push(`${size}: a corner pill is cut or covered`);
         if (c.hits.length) bad.push(`${size}: a corner pill over the header's ${c.hits.join(', ')}`);
         if (c.abouts !== 1) bad.push(`${size}: ${c.abouts} About links on the first screen`);
         if (!r.back || Math.hypot(r.back.dx, r.back.dy) > 24) bad.push(`${size}: All tables ${r.back ? `${r.back.dx.toFixed(1)},${r.back.dy.toFixed(1)}px` : 'missing'} from the page's top-left content corner`);
         const got = await deskBox(p), wantBox = plainBox[size];
-        if (got.some((v, i) => Math.abs(v - wantBox[i]) > 1)) bad.push(`${size}: table at ${got.map(Math.round)}, the page without the switch ${wantBox.map(Math.round)}`);
+        if (got.some((v, i) => Math.abs(v - wantBox[i]) > 1)) bad.push(`${size}: table at ${got.map(Math.round)}, in 1/2 ${wantBox.map(Math.round)}`);
       }
       await clickCenter(p, buttons ? '[data-table-nav="right"]' : '[data-edge="right"]'); await sleep(1200);
       const moved = await p.evaluate(() => location.search);
@@ -1937,22 +1946,18 @@ group(() => check('tables-edges', 'With ?tables=1&t=25-50-500bb at 1280x720, 144
       seen.push(`${size}: ${r.edges.map(e => `${e.dir}${e.tab ? ' (tab)' : ''}${e.vertical ? ' (on its side)' : ''} ${e.name}${buttons ? ` ${Math.round(e.w)}x${Math.round(e.h)}` : ''}`).join(', ')}${buttons ? `; Stats ${r.stats.toFixed(1)}px, All tables at +${r.back?.dx.toFixed(0)},+${r.back?.dy.toFixed(0)}` : ''}`);
     } finally { await p.close(); }
     if (!buttons) continue;
-    // The table below (from 1/2): centred over Stats where both fit with 8px to spare under them, else on Stats' line.
-    const statsOf = q => q.evaluate(() => { const b = [...document.querySelectorAll('section[data-screen] button')].find(x => /^Stats/.test(x.textContent.trim())).getBoundingClientRect(); return [b.left, b.top, b.width, b.height]; });
-    const plain = await scriptedTable(w, h), plainStats = await statsOf(plain).finally(() => plain.close());
+    // The table below (from 1/2): owner round 11, centred under the table (tables-pills-in-place judges its place); Stats
+    // stays where it is on the overview (it no longer moves down under it).
+    const statsOf = q => q.evaluate(() => { const b = document.querySelector('[data-stats-button]').getBoundingClientRect(); return [b.left, b.top, b.width, b.height]; });
+    const ov = await scriptedTable(w, h, false, 'tables=1'), ovStats = await statsOf(ov).finally(() => ov.close());
     const q = await scriptedTable(w, h, false, 'tables=1&t=1-2-100bb');
     try {
       await sleep(900);
-      const st = await statsOf(q), d = await q.evaluate(() => { const e = document.querySelector('[data-table-nav="down"]'); if (!e) return null; const b = e.getBoundingClientRect(); return [b.left, b.top, b.width, b.height, document.querySelector('.stage-zoom').getBoundingClientRect().bottom, innerHeight]; });
-      const table = await deskBox(q), wantBox = plainBox[size];
-      if (table.some((v, i) => Math.abs(v - wantBox[i]) > 1)) bad.push(`${size} in 1/2: table at ${table.map(Math.round)}, the page without the switch ${wantBox.map(Math.round)}`);
+      const st = await statsOf(q), d = await q.evaluate(() => { const e = document.querySelector('[data-table-nav="down"]'); if (!e) return null; const b = e.getBoundingClientRect(), t = document.querySelector('.stage-zoom [data-desk-table]').getBoundingClientRect(); return [b.left, b.top, b.width, b.height, t.left + t.width / 2, t.bottom]; });
       if (!d) { bad.push(`${size} in 1/2: no button to the table below`); continue; }
-      const stacked = d[4] + 8 + 2 * d[3] + 8 + 8 <= d[5] + 0.5;
-      if (Math.abs(st[0] - plainStats[0]) > 1) bad.push(`${size} in 1/2: Stats moved across (${Math.round(st[0])}, the page's ${Math.round(plainStats[0])})`);
-      if (stacked) {
-        if (Math.abs(d[0] + d[2] / 2 - (st[0] + st[2] / 2)) > 1 || Math.abs(d[1] + d[3] + 8 - st[1]) > 1 || st[1] + st[3] > d[5] - 8 + 0.5) bad.push(`${size} in 1/2: down ${d.slice(0, 4).map(Math.round)} not centred 8px over Stats ${st.map(Math.round)} inside the window`);
-      } else if (Math.abs(d[1] - Math.min(st[1], d[5] - 8 - d[3])) > 1 || d[0] + d[2] > st[0] - 8 || Math.abs(st[1] - plainStats[1]) > 1) bad.push(`${size} in 1/2: down ${d.slice(0, 4).map(Math.round)} not on Stats' line to its left (Stats ${st.map(Math.round)}, the page's ${plainStats.map(Math.round)})`);
-      seen.push(`${size} in 1/2: down ${stacked ? 'over' : 'beside'} Stats at ${d.slice(0, 2).map(Math.round)}, Stats ${st.slice(0, 2).map(Math.round)}`);
+      if (st.some((v, i) => Math.abs(v - ovStats[i]) > 1)) bad.push(`${size} in 1/2: Stats at ${st.map(Math.round)}, on the overview ${ovStats.map(Math.round)}`);
+      if (Math.abs(d[0] + d[2] / 2 - d[4]) > 1 || d[1] < d[5] - 0.5) bad.push(`${size} in 1/2: down ${d.slice(0, 4).map(Math.round)} not centred under the table`);
+      seen.push(`${size} in 1/2: down at ${d.slice(0, 2).map(Math.round)}, Stats ${st.slice(0, 2).map(Math.round)}`);
     } finally { await q.close(); }
     // In every table: no button cut by the page's edge or closer than 8px to the window's.
     for (const key of ['1-2-100bb', '5-10-200bb', '100-200-100bb']) {
@@ -1989,7 +1994,7 @@ group(() => check('tables-pills-horizontal', 'Inside every table opened from the
         };
         return [...document.querySelectorAll('section[data-screen] [data-pill]')].filter(e => e.getClientRects().length).map(e => {
           const b = e.getBoundingClientRect(), all = [e, ...e.querySelectorAll('*')];
-          return { name: e.dataset.tableNav ? `${e.dataset.tableNav} "${e.textContent.trim()}"` : e.textContent.trim(), w: b.width, h: b.height,
+          return { name: e.dataset.tableNav ? `${e.dataset.tableNav} "${e.textContent.trim()}"` : e.textContent.trim(), w: b.width, h: b.height, round: e.dataset.pillForm === 'round',
             vertical: all.filter(x => getComputedStyle(x).writingMode !== 'horizontal-tb').length, turned: all.filter(turned).length };
         });
       });
@@ -1998,12 +2003,323 @@ group(() => check('tables-pills-horizontal', 'Inside every table opened from the
       for (const q of r) {
         if (q.vertical) bad.push(`${w}x${h} ${key}: ${q.name} has ${q.vertical} element(s) in a vertical writing mode`);
         if (q.turned) bad.push(`${w}x${h} ${key}: ${q.name} has ${q.turned} rotated element(s)`);
-        if (!(q.w > q.h)) bad.push(`${w}x${h} ${key}: ${q.name} is ${q.w.toFixed(1)}x${q.h.toFixed(1)} (not wider than tall)`);
+        // An arrow-only round pill (owner round 11, at the tightest sizes) is a circle: as wide as tall.
+        if (!(q.round ? q.w >= q.h - 0.5 : q.w > q.h)) bad.push(`${w}x${h} ${key}: ${q.name} is ${q.w.toFixed(1)}x${q.h.toFixed(1)} (not wider than tall)`);
       }
       seen.push(`${w}x${h} ${key}: ${arrows.map(q => `${q.name} ${Math.round(q.w)}x${Math.round(q.h)}`).join(', ')}`);
     } finally { await p.close(); }
   }
   return { pass: !bad.length, detail: bad.length ? bad.slice(0, 30).join('; ') : seen.join(' | ') };
+}));
+
+// Owner, round 11: more tables than the engine's four, so a table has four neighbours. MORE_TABLES copies the engine
+// snapshot's first table under every supported key the engine lacks (lib/tableSet's priority order: 100 bb at every
+// stake, then 200, 500, 1000 bb), its stakes, stacks and pot in that key's big blind, up to `n` tables. The copies are
+// still (no later message names them); the engine's own tables play on. Live tables, so each has its arrows.
+const MORE_TABLES = n => {
+  const KEYS = [100, 200, 500, 1000].flatMap(d => [[1, 2], [5, 10], [25, 50], [100, 200]].map(([sb, bb]) => `${sb}-${bb}-${d}bb`));
+  const Real = window.EventSource;
+  window.EventSource = class extends Real {
+    set onmessage(fn) {
+      super.onmessage = e => {
+        let m = null; try { m = JSON.parse(e.data); } catch { return fn(e); }
+        if (m.type === 'snapshot' && m.payload?.tables) {
+          const t = m.payload.tables, first = t[Object.keys(t)[0]];
+          for (const k of KEYS) {
+            if (Object.keys(t).length >= n) break;
+            if (t[k] || !first) continue;
+            const [sb, bb, d] = k.match(/^(\d+)-(\d+)-(\d+)bb$/).slice(1).map(Number), st = first.state, f = bb / (st.stakes?.bigBlind || bb);
+            t[k] = { ...first, key: k, startingStack: d * bb, turn: null, turnApplied: false, state: { ...st, stakes: { smallBlind: sb, bigBlind: bb }, pot: Math.round(st.pot * f),
+              players: st.players.map(q => ({ ...q, stack: Math.round(q.stack * f), currentBet: Math.round(q.currentBet * f) })) } };
+          }
+          return fn(new MessageEvent('message', { data: JSON.stringify(m), lastEventId: e.lastEventId }));
+        }
+        fn(e);
+      };
+    }
+    get onmessage() { return super.onmessage; }
+  };
+};
+// A page with `n` live tables at a window size (`fine`: desktop Chrome's fine pointer and scrollbars, deskPage), on `query`.
+const moreTablesAt = async (w, h, query, { fine = false, n = 16 } = {}) => {
+  const p = fine ? await deskPage(w, h) : await newPage();
+  if (!fine) await p.setViewport({ width: w, height: h });
+  if (n > 4) await p.evaluateOnNewDocument(MORE_TABLES, n);
+  await p.goto(`${BASE}/${withQuery(query)}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
+  await p.waitForFunction(() => document.querySelector('.stage-zoom [data-desk-table] [data-seat]'), { timeout: 120000 });
+  await p.waitForFunction(q => !/[?&]t=/.test(q) || document.querySelector('[data-table-nav]'), { timeout: 30000 }, query).catch(() => {});
+  await sleep(2000);
+  return p;
+};
+// The overview's cells as drawn (live and shells), row by row (by their tops), each row left to right; and each one's
+// neighbours on the grid as drawn: left and right in its row; up and down the cell of the row above or below nearest
+// across (two as near: the left one). With `live`, only the live tables (a shell is no way in).
+const GRID_AS_DRAWN = () => {
+  const cells = [...document.querySelectorAll('[data-overview-cell], [data-overview-shell]')].filter(e => e.getClientRects().length).map(e => {
+    const b = e.getBoundingClientRect();
+    return { key: e.dataset.overviewCell ?? e.dataset.overviewShell, live: e.dataset.overviewCell !== undefined, x: (b.left + b.right) / 2, y: Math.round(b.top), label: e.querySelector('[data-cell-label] span')?.textContent.trim() };
+  });
+  const ys = [...new Set(cells.map(c => c.y))].sort((a, b) => a - b);
+  const rows = ys.map(y => cells.filter(c => Math.abs(c.y - y) < 2).sort((a, b) => a.x - b.x));
+  const nb = {};
+  rows.forEach((row, r) => row.forEach((c, j) => {
+    const near = other => other?.length ? other.reduce((a, o) => (Math.abs(o.x - c.x) < Math.abs(a.x - c.x) - 1 ? o : a)) : null;
+    nb[c.key] = { left: row[j - 1] ?? null, right: row[j + 1] ?? null, up: near(rows[r - 1]), down: near(rows[r + 1]) };
+    for (const d of Object.keys(nb[c.key])) nb[c.key][d] = nb[c.key][d] && { key: nb[c.key][d].key, live: nb[c.key][d].live, label: nb[c.key][d].label };
+  }));
+  return { order: rows.flat().map(c => c.key), live: cells.filter(c => c.live).map(c => c.key), rows: rows.map(r => r.map(c => c.key)), nb, mode: document.querySelector('[data-overview]')?.dataset.overviewRows };
+};
+// Every pill round the table and what it must clear, as drawn.
+const PILLS_AS_DRAWN = () => {
+  const box = e => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; };
+  const shown = e => e && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden';
+  const turned = x => {
+    const cs = getComputedStyle(x);
+    if (cs.rotate && cs.rotate !== 'none') return true;
+    const t = cs.transform; if (!t || t === 'none') return false;
+    const v = t.match(/\(([^)]+)\)/)[1].split(',').map(Number);
+    return t.startsWith('matrix3d') ? Math.abs(v[1]) > 1e-3 || Math.abs(v[4]) > 1e-3 : Math.abs(v[1]) > 1e-3 || Math.abs(v[2]) > 1e-3;
+  };
+  const sec = document.querySelector('section[data-screen]'), stage = document.querySelector('.stage-zoom'), main = stage.parentElement;
+  const table = stage.querySelector('[data-desk-table]'), side = stage.querySelector('#phone-stats'), reason = stage.querySelector('[data-reasoning]');
+  const pills = [...document.querySelectorAll('[data-table-nav]')].filter(shown).map(e => ({ dir: e.dataset.tableNav, form: e.dataset.pillForm, text: e.textContent.trim(), name: e.getAttribute('aria-label'), title: e.title, b: box(e),
+    vertical: [e, ...e.querySelectorAll('*')].some(x => getComputedStyle(x).writingMode !== 'horizontal-tb'), turned: [e, ...e.querySelectorAll('*')].some(turned) }));
+  const parts = [];
+  const add = (name, e) => { if (shown(e)) parts.push({ name, b: box(e) }); };
+  add('the table', table); add('Profits & Losses', side.children[0]); add('the API usage', side.children[1]); add('the reasoning panel', reason);
+  // The header (the screen's children before the stage): each text run as drawn, its controls.
+  const head = [...sec.children].slice(0, [...sec.children].indexOf(main));
+  for (const k of head) {
+    const walk = document.createTreeWalker(k, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      if (!n.textContent.trim() || n.parentElement.closest('[data-pill], [data-session-progress]') || !shown(n.parentElement) || +getComputedStyle(n.parentElement).opacity === 0) continue;
+      const rg = document.createRange(); rg.selectNodeContents(n);
+      for (const b of rg.getClientRects()) if (b.width > 0.5) parts.push({ name: `header text "${n.textContent.trim().slice(0, 24)}"`, b: [b.left, b.top, b.right, b.bottom] });
+    }
+    for (const c of k.querySelectorAll('button, a, [role=group], [role=switch]')) if (!c.closest('[data-pill]')) add(`header control "${c.textContent.trim().slice(0, 16)}"`, c);
+  }
+  // Today's session line: its box whether or not it is shown (hidden while the table has no hours, as the local engine
+  // runs it; shown in production, in that box).
+  const sp = sec.querySelector('[data-session-progress]');
+  if (sp?.getClientRects().length) parts.push({ name: 'the session line', b: box(sp) });
+  add('Stats', sec.querySelector('[data-stats-button]')); add('About', sec.querySelector('[data-about-pill]')); add('All tables', sec.querySelector('[data-all-tables-button]'));
+  return { T: box(table), S: box(side), R: box(reason), ST: box(stage), pills, parts, cw: document.documentElement.clientWidth, ih: innerHeight, form: document.documentElement.dataset.navForm ?? null };
+};
+// The four judgements of a pill's place: up over the table, down under it (over the reasoning panel or under the stage),
+// left at its left, right at the right of Profits & Losses; centred on the cross axis within 8px.
+const judgePills = (tag, r, bad) => {
+  const [tl, tt, tr, tb] = r.T, cx = (tl + tr) / 2, cy = (tt + tb) / 2;
+  const meets = (a, b) => Math.min(a[2], b[2]) - Math.max(a[0], b[0]) > 0.5 && Math.min(a[3], b[3]) - Math.max(a[1], b[1]) > 0.5;
+  for (const q of r.pills) {
+    const [l, t, rr, b] = q.b, mx = (l + rr) / 2, my = (t + b) / 2, name = `${q.dir} "${q.text || q.title}"`;
+    if (q.dir === 'up' && !(b <= tt + 0.5 && Math.abs(mx - cx) <= 8)) bad.push(`${tag}: ${name} not centred above the table (${q.b.map(Math.round)}; table ${r.T.map(Math.round)})`);
+    if (q.dir === 'down' && !(t >= tb - 0.5 && Math.abs(mx - cx) <= 8 && (b <= r.R[1] + 0.5 || t >= r.ST[3] - 0.5))) bad.push(`${tag}: ${name} not centred below the table (${q.b.map(Math.round)}; table ${r.T.map(Math.round)}, reasoning top ${Math.round(r.R[1])})`);
+    if (q.dir === 'left' && !(rr <= tl + 0.5 && Math.abs(my - cy) <= 8)) bad.push(`${tag}: ${name} not at the table's left, centred (${q.b.map(Math.round)}; table ${r.T.map(Math.round)})`);
+    if (q.dir === 'right' && !(l >= r.S[2] - 0.5 && Math.abs(my - cy) <= 8)) bad.push(`${tag}: ${name} not right of Profits & Losses, centred on the table (${q.b.map(Math.round)}; P&L right ${Math.round(r.S[2])})`);
+    if (q.vertical || q.turned) bad.push(`${tag}: ${name} not horizontal`);
+    if (l < -0.5 || t < -0.5 || rr > r.cw + 0.5 || b > r.ih + 0.5) bad.push(`${tag}: ${name} outside the window`);
+    // Its label: the full "stakes · depth", the stakes alone (compact) or none (round); the full one its name and title.
+    const want = q.title.replace(' · ', ', ');
+    if (!/ · \d+ bb$/.test(q.title) || q.name !== `Go to table ${want}`) bad.push(`${tag}: ${name} named "${q.name}", title "${q.title}"`);
+    const okText = q.form === 'full' ? q.text === q.title : q.form === 'compact' ? q.text === q.title.split(' · ')[0] : q.form === 'round' ? q.text === '' : false;
+    if (!okText) bad.push(`${tag}: ${name} reads "${q.text}" as a ${q.form} pill`);
+    for (const x of r.parts) if (meets(q.b, x.b)) bad.push(`${tag}: ${name} over ${x.name}`);
+    for (const o of r.pills) if (o !== q && q.dir < o.dir && meets(q.b, o.b)) bad.push(`${tag}: ${name} over the ${o.dir} pill`);
+  }
+};
+const PLACE_SIZES = [...PILL_SIZES.map(([w, h]) => [w, h, '', false]), [1152, 720, ' (125%)', true], [960, 600, ' (150%)', true], [720, 450, ' (200%)', true], [480, 300, ' (300%)', true]];
+group(() => check('tables-pills-in-place', 'With 16 live tables, inside a table with four neighbours and one with two (opened from the overview) at 1280x720, 1440x790, 1440x900, 1728x1117 and 1000x625 and at browser zoom 125%, 150%, 200% and 300% of 1440x900 (desktop Chrome): the up pill above the table, the down pill below it (over the reasoning panel or under the stage), the left pill at the table\'s left and the right pill at the right of Profits & Losses, each centred on the table within 8px on the cross axis, reading across, whole inside the window, named and titled "stakes · depth" (its text that, the stakes alone when compact, none when round), and none over the table, a panel, the header\'s text and controls, the status row, today\'s session line (its box, shown or not), Stats, About, All tables or another pill; the stage\'s and the table\'s boxes the same (within 0.5px) in the table with four neighbours and the one with two', async () => {
+  const bad = [], seen = [];
+  for (const [w, h, z, fine] of PLACE_SIZES) {
+    const size = `${w}x${h}${z}`;
+    const o = await moreTablesAt(w, h, 'tables=1', { fine });
+    let four = null, two = null;
+    try {
+      await o.waitForFunction(() => document.querySelectorAll('[data-overview-cell]').length >= 16, { timeout: 30000 }).catch(() => {});
+      const g = await o.evaluate(GRID_AS_DRAWN), count = k => Object.values(g.nb[k]).filter(Boolean).length;
+      four = g.order.find(k => count(k) === 4); two = g.order.find(k => count(k) === 2);
+      if (!four || !two) { bad.push(`${size}: the grid (${g.rows.map(r => r.length).join('+')}) has no table with ${four ? 'two' : 'four'} neighbours`); continue; }
+    } finally { await o.close(); }
+    const boxes = {};
+    for (const key of [four, two]) {
+      const p = await moreTablesAt(w, h, `tables=1&t=${key}`, { fine });
+      try {
+        const r = await p.evaluate(PILLS_AS_DRAWN);
+        const tag = `${size} in ${key}`;
+        if (r.pills.length !== (key === four ? 4 : 2)) bad.push(`${tag}: ${r.pills.length} pills (${r.pills.map(q => q.dir)})`);
+        judgePills(tag, r, bad);
+        boxes[key] = [...r.ST, ...r.T];
+        seen.push(`${tag}: ${r.pills.map(q => `${q.dir} ${q.form} ${Math.round(q.b[2] - q.b[0])}x${Math.round(q.b[3] - q.b[1])}`).join(', ')}`);
+      } finally { await p.close(); }
+    }
+    if (boxes[four] && boxes[two] && boxes[four].some((v, i) => Math.abs(v - boxes[two][i]) > 0.5)) bad.push(`${size}: the stage and table at ${boxes[four].map(Math.round)} with four neighbours, ${boxes[two].map(Math.round)} with two`);
+  }
+  return { pass: !bad.length, detail: bad.length ? bad.slice(0, 40).join('; ') : seen.join(' | ') };
+}));
+// Owner, round 11: the overview reads by stakes (1/2, 5/10, 25/50, 100/200), then starting stack (100, 200, 500, 1000
+// bb), left to right, top to bottom, the live tables among the shells; which tables a draft of N has is the priority rule
+// (100 and 200 bb at every stake, then 500, then 1000 bb). The arrows round a table are its neighbours on that grid.
+const PRIORITY = [100, 200, 500, 1000].flatMap(d => [[1, 2], [5, 10], [25, 50], [100, 200]].map(([sb, bb]) => `${sb}-${bb}-${d}bb`));
+const byStakes = (a, b) => { const [x, y] = [a, b].map(k => k.match(/^(\d+)-(\d+)-(\d+)bb$/).slice(1).map(Number)); return x[1] - y[1] || x[2] - y[2]; };
+group(() => check('tables-order', 'The overview (?tables=1, the engine\'s four tables) and its drafts ?shells=5 to 16 at 1440x900 (10 and 16 also at 1280x720 and 1728x1117) draw their tables by stakes, then starting stack, left to right and top to bottom, the live tables among the shells; the tables of a draft of N are the engine\'s and the first of the supported tables in priority order; with 16 live tables, and with ?shells=10, the arrows of a corner, an edge and an inner table are its neighbours on the grid as drawn (a shell none), and an arrow key goes to that neighbour', async () => {
+  const bad = [], seen = [];
+  const runs = [[1440, 900, 0], ...Array.from({ length: 12 }, (_, i) => [1440, 900, i + 5]), [1280, 720, 10], [1280, 720, 16], [1728, 1117, 10], [1728, 1117, 16]];
+  for (const [w, h, n] of runs) {
+    const p = await moreTablesAt(w, h, n ? `tables=1&shells=${n}` : 'tables=1', { n: 4 });
+    try {
+      await p.waitForFunction(n => document.querySelectorAll('[data-overview-cell], [data-overview-shell]').length >= (n || 4), { timeout: 30000 }, n).catch(() => {});
+      const g = await p.evaluate(GRID_AS_DRAWN), live = await p.evaluate(() => [...document.querySelectorAll('[data-overview-cell]')].map(e => e.dataset.overviewCell));
+      const want = [...live, ...PRIORITY.filter(k => !live.includes(k))].slice(0, Math.max(n, live.length)).sort(byStakes);
+      const tag = `${w}x${h} ${n ? `shells=${n}` : 'tables=1'}`;
+      if (g.order.join() !== want.join()) bad.push(`${tag}: drawn ${g.order.join(' ')}, want ${want.join(' ')}`);
+      seen.push(`${tag}: ${g.rows.map(r => r.length).join('+')} (${g.mode})`);
+    } finally { await p.close(); }
+  }
+  // The arrows: every neighbour on the grid as drawn that is a live table, and only those; an arrow key goes there.
+  for (const [w, h, n, q] of [[1440, 900, 16, 'tables=1'], [1280, 720, 16, 'tables=1'], [1440, 900, 4, 'tables=1&shells=10']]) {
+    const o = await moreTablesAt(w, h, q, { n });
+    let g;
+    try { await o.waitForFunction(() => document.querySelectorAll('[data-overview-cell]').length >= 4, { timeout: 30000 }).catch(() => {}); g = await o.evaluate(GRID_AS_DRAWN); } finally { await o.close(); }
+    const isLive = k => g.live.includes(k), count = k => Object.values(g.nb[k]).filter(x => x?.live).length;
+    // A corner (the first), an edge (three live neighbours) and an inner table (four), where the grid has them.
+    const picks = [...new Set([g.order.find(isLive), g.order.find(k => isLive(k) && count(k) === 3), g.order.find(k => isLive(k) && count(k) === 4)])].filter(Boolean);
+    for (const key of picks) {
+      const p = await moreTablesAt(w, h, `${q}&t=${key}`, { n });
+      try {
+        const got = await p.evaluate(() => Object.fromEntries([...document.querySelectorAll('[data-table-nav]')].filter(e => e.getClientRects().length).map(e => [e.dataset.tableNav, e.title])));
+        const want = Object.fromEntries(Object.entries(g.nb[key]).filter(([, x]) => x?.live).map(([d, x]) => [d, x.label]));
+        const tag = `${w}x${h} ${q} in ${key}`;
+        if (JSON.stringify(Object.entries(got).sort()) !== JSON.stringify(Object.entries(want).sort())) bad.push(`${tag}: arrows ${JSON.stringify(got)}, the grid's ${JSON.stringify(want)}`);
+        const [d, x] = Object.entries(g.nb[key]).find(([, x]) => x?.live) ?? [];
+        if (d) {
+          await p.keyboard.press({ left: 'ArrowLeft', right: 'ArrowRight', up: 'ArrowUp', down: 'ArrowDown' }[d]); await sleep(1500);
+          const t = await p.evaluate(() => new URLSearchParams(location.search).get('t'));
+          if (t !== x.key) bad.push(`${tag}: ${d} arrow key went to ${t}, the grid's ${x.key}`);
+        }
+        seen.push(`${tag}: ${Object.keys(got).sort().join('/')}`);
+      } finally { await p.close(); }
+    }
+  }
+  return { pass: !bad.length, detail: bad.length ? bad.slice(0, 30).join('; ') : seen.join(' | ') };
+}));
+// Owner, round 11: About looked shorter than Stats. Their boxes as drawn (after every transform, CSS zoom and the
+// stage's scale): the same height, width, font size, padding and radius; All tables and the way back the same height
+// and font as Stats.
+group(() => check('buttons-one-size', 'On the landing, inside a table opened from the overview and on the overview, at 1280x720, 1440x790, 1440x900, 1728x1117 and 1000x625 and at browser zoom 125%, 150%, 200% and 300% of 1440x900 (desktop Chrome): About and Stats drawn the same height, width, font size, padding and radius (within 0.5px), and All tables and the way back to the landing the same drawn height and font size as Stats', async () => {
+  const bad = [], seen = [];
+  for (const [w, h, z, fine] of PLACE_SIZES) for (const [what, q] of [['landing', ''], ['table', 'tables=1&t=5-10-200bb'], ['overview', 'tables=1']]) {
+    const p = await moreTablesAt(w, h, q, { fine, n: 4 });
+    try {
+      const r = await p.evaluate(() => Object.fromEntries([['About', '[data-about-pill]'], ['Stats', '[data-stats-button]'], ['All tables', '[data-all-tables-button]'], ['back', '[data-landing-back]']].map(([k, sel]) => {
+        const pick = k === 'Stats' ? [...document.querySelectorAll('section[data-screen] button')].filter(b => /^Stats/.test(b.textContent.trim())) : [...document.querySelectorAll(sel)];
+        const e = pick.find(x => x.getClientRects().length && getComputedStyle(x).visibility !== 'hidden');
+        if (!e) return [k, null];
+        const b = e.getBoundingClientRect(), cs = getComputedStyle(e), zf = b.width / e.offsetWidth;
+        return [k, { h: b.height, w: b.width, font: parseFloat(cs.fontSize) * zf, pl: parseFloat(cs.paddingLeft) * zf, pr: parseFloat(cs.paddingRight) * zf, pt: parseFloat(cs.paddingTop) * zf, radius: Math.min(parseFloat(cs.borderTopLeftRadius) * zf, b.height / 2) }];
+      })));
+      const tag = `${w}x${h}${z} ${what}`, S = r.Stats, A = r.About;
+      if (!S || !A) { bad.push(`${tag}: ${S ? '' : 'no Stats '}${A ? '' : 'no About'}`); continue; }
+      for (const k of ['h', 'w', 'font', 'pl', 'pr', 'pt', 'radius']) if (Math.abs(A[k] - S[k]) > 0.5) bad.push(`${tag}: About ${k} ${A[k].toFixed(2)}, Stats ${S[k].toFixed(2)}`);
+      for (const k of ['All tables', 'back']) if (r[k]) for (const m of ['h', 'font']) if (Math.abs(r[k][m] - S[m]) > 0.5) bad.push(`${tag}: ${k} ${m} ${r[k][m].toFixed(2)}, Stats ${S[m].toFixed(2)}`);
+      if (what !== 'overview' && !r['All tables']) bad.push(`${tag}: no All tables`);
+      if (what === 'overview' && !r.back) bad.push(`${tag}: no way back`);
+      seen.push(`${tag}: About/Stats ${A.w.toFixed(1)}x${A.h.toFixed(1)} font ${A.font.toFixed(2)}`);
+    } finally { await p.close(); }
+  }
+  return { pass: !bad.length, detail: bad.length ? bad.slice(0, 40).join('; ') : seen.join(' | ') };
+}));
+
+// Owner, round 11: one type system for the whole site. Every visible text node on every page and draft kept: its family,
+// size, weight, letter spacing and figures (font-variant-numeric). One family; one treatment for numbers; every size a
+// step of the scale (globals.css's @theme --text-* tokens), the table's own locked sizes (--table-text-*) only inside the
+// table. TYPE_AUDIT=<file> writes the whole inventory there (value, where, count) for the report.
+const TYPE_STEPS = (() => {
+  const css = readSrc('app/globals.css');
+  const steps = [...css.matchAll(/--text-([\w-]+):\s*([\d.]+)px/g)].filter(m => !m[1].includes('--')).map(m => +m[2]);
+  const table = [...css.matchAll(/--table-text-([\w-]+):\s*([\d.]+)px/g)].map(m => +m[2]);
+  return { steps: [...new Set(steps)].sort((a, b) => a - b), table: [...new Set(table)].sort((a, b) => a - b) };
+})();
+const TYPE_READ = () => {
+  const out = [], hidden = el => { for (let e = el; e; e = e.parentElement) { const c = getComputedStyle(e); if (c.visibility === 'hidden' || c.display === 'none' || +c.opacity < 0.05) return true; } return false; };
+  // Where a text is: the nearest named part (an id, or one of the page's data-* markers), two deep.
+  const where = el => {
+    const names = [];
+    for (let e = el; e && names.length < 2; e = e.parentElement) {
+      if (e.id) names.push(`#${e.id}`);
+      else { const d = [...e.attributes].find(a => /^data-(desk-table|seat|felt|bet|pot|reasoning|overview|cell-label|status-hand|session-progress|pill|about-draft|stats-replay-bar|plot|row-name|cell|caption|oval|small-table|state-part|prompt|step|lcp|mock-tag|table-nav|hand-no)/.test(a.name)); if (d) names.push(`[${d.name}]`); }
+    }
+    return names.reverse().join(' ') || el.tagName.toLowerCase();
+  };
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    const t = n.textContent.trim(), el = n.parentElement;
+    if (!t || !el || el.closest('script, style, noscript, .sr-only, title') || hidden(el)) continue;
+    const rg = document.createRange(); rg.selectNodeContents(n);
+    const b = [...rg.getClientRects()].find(r => r.width > 1 && r.height > 1);
+    if (!b || b.bottom <= 0 || b.top >= innerHeight || b.right <= 0 || b.left >= innerWidth) continue;
+    const cs = getComputedStyle(el);
+    // A chart laid out in design units (CumulativeChart: its text a step times its unit u, drawn at the step) carries u.
+    const unit = +(el.closest('[data-type-unit]')?.getAttribute('data-type-unit') || 1);
+    out.push({ text: t.slice(0, 28), family: cs.fontFamily, size: Math.round(parseFloat(cs.fontSize) / unit * 1000) / 1000, weight: cs.fontWeight, ls: cs.letterSpacing, num: cs.fontVariantNumeric,
+      digits: /\d/.test(t), inTable: !!el.closest('[data-desk-table], [data-oval], [data-a-table]'), where: where(el) });
+  }
+  return { body: getComputedStyle(document.body).fontFamily, texts: out };
+};
+group(() => check('type-scale', 'On the landing, a table opened from the overview, the overview, Stats (the tiles, Trends, Profiles and Matchups cards, the model drawer), the Replay bar (?replay=a&bar=top), About draft d (each of its five steps) at 1440x900, and the phone layout (390x844: the table, Profits & Losses, Trends, About): every visible text node\'s computed font-family is the site\'s one family, its font size a step of the scale (globals.css\'s --text-* tokens; inside the table also its locked --table-text-* sizes), and every text with a figure has the one numeric treatment (tabular figures, the one family)', async () => {
+  const bad = [], seen = [], all = [];
+  const { steps, table } = TYPE_STEPS;
+  if (!steps.length) bad.push('no --text-* steps in globals.css');
+  const judge = (page, r) => {
+    for (const x of r.texts) {
+      x.page = page; all.push(x);
+      if (x.family !== r.body) bad.push(`${page}: "${x.text}" (${x.where}) in ${x.family}`);
+      const on = steps.some(s => Math.abs(s - x.size) < 0.01) || (x.inTable && table.some(s => Math.abs(s - x.size) < 0.01));
+      if (!on) bad.push(`${page}: "${x.text}" (${x.where}) at ${x.size}px, off the scale`);
+      if (x.digits && !/tabular-nums/.test(x.num)) bad.push(`${page}: "${x.text}" (${x.where}) figures ${x.num}`);
+    }
+    seen.push(`${page}: ${r.texts.length} texts`);
+  };
+  const desk = async (q, path = '/') => { const p = await newPage(); await p.setViewport({ width: 1440, height: 900 }); await p.goto(`${BASE}${path}${withQuery(q)}`, { waitUntil: 'domcontentloaded', timeout: 120000 }); await p.waitForFunction(() => document.querySelector('[data-seat]'), { timeout: 120000 }).catch(() => {}); await sleep(3000); return p; };
+  for (const [page, q] of [['landing', ''], ['table', 'tables=1&t=5-10-200bb'], ['overview', 'tables=1']]) {
+    const p = await desk(q);
+    try { await p.waitForFunction(q => !/t=/.test(q) || document.querySelector('[data-table-nav]'), { timeout: 20000 }, q).catch(() => {}); await sleep(800); judge(page, await p.evaluate(TYPE_READ)); } finally { await p.close(); }
+  }
+  {
+    const p = await desk('');
+    try {
+      await waitStats(p);
+      for (const [page, id] of [['Stats tiles', 'stats'], ['Trends', 'race'], ['Profiles', 'stats-table'], ['Matchups', 'pairwise']]) { await goto(p, id); await sleep(2500); judge(page, await p.evaluate(TYPE_READ)); }
+      await goto(p, 'stats'); await sleep(1500);
+      if (await p.evaluate(() => { const a = [...document.querySelectorAll('a[href^="#model="]')].find(e => e.getBoundingClientRect().width > 0); a?.click(); return !!a; })) { await sleep(2500); judge('model drawer', await p.evaluate(TYPE_READ)); }
+      else bad.push('no model link to open the drawer');
+    } finally { await p.close(); }
+  }
+  {
+    const p = await desk('replay=a&bar=top');
+    try { await waitStats(p); await goto(p, 'stats'); await sleep(2500); judge('Replay bar', await p.evaluate(TYPE_READ)); } finally { await p.close(); }
+  }
+  {
+    const p = await desk('about=d', '/about');
+    try {
+      for (const n of [1, 2, 3, 4, 5]) {
+        await p.evaluate(n => { const b = document.querySelector(`[data-about-draft=d] [data-step="${n}"]`); if (b && b.getAttribute('aria-pressed') !== 'true') b.click(); }, n);
+        await sleep(900); judge(`About d step ${n}`, await p.evaluate(TYPE_READ));
+      }
+    } finally { await p.close(); }
+  }
+  {
+    const p = await newPage(); await p.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
+    try {
+      await p.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 120000 });
+      await p.waitForFunction(() => document.querySelector('[data-oval] [data-seat]'), { timeout: 120000 }).catch(() => {});
+      await sleep(3000); judge('phone table', await p.evaluate(TYPE_READ));
+      await waitStats(p);
+      for (const [page, id] of [['phone P&L', 'phone-stats'], ['phone Trends', 'race'], ['phone About', 'about']]) { await goto(p, id); await sleep(2500); judge(page, await p.evaluate(TYPE_READ)); }
+    } finally { await p.close(); }
+  }
+  if (process.env.TYPE_AUDIT) (await import('node:fs')).writeFileSync(process.env.TYPE_AUDIT, JSON.stringify(all));
+  const uniq = [...new Set(bad)];
+  return { pass: !uniq.length, detail: uniq.length ? `${uniq.length} faults: ${uniq.slice(0, 40).join('; ')}` : `steps ${steps.join(', ')} (table also ${table.join(', ') || 'none'}); ${seen.join(' | ')}` };
 }));
 
 // Owner, round 9, faults 3 and 4: in desktop Chrome, browser zoom (Cmd +) brought the phone page with its oval table, and
@@ -2535,7 +2851,7 @@ const CONTROLS = () => {
     const hit = { w: reach(-1, 0) + reach(1, 0), h: reach(0, -1) + reach(0, 1) };
     return { name: (e.getAttribute('aria-label') || e.textContent.trim()).replace(/\s+/g, ' ').slice(0, 36), box: [r.left, r.top, r.right, r.bottom], w: r.width, h: r.height,
       pad: [c.paddingTop, c.paddingRight, c.paddingBottom, c.paddingLeft].join(' '), font: c.fontSize, radius: c.borderTopLeftRadius, border: c.borderTopWidth,
-      pill: e.matches('[data-pill]'), cell: e.matches('[data-overview-cell]'), seat: !!e.closest('[data-seat]'), hit, vertical: c.writingMode.startsWith('vertical') };
+      pill: e.matches('[data-pill]'), round: e.dataset.pillForm === 'round', cell: e.matches('[data-overview-cell]'), seat: !!e.closest('[data-seat]'), hit, vertical: c.writingMode.startsWith('vertical') };
   });
 };
 const launchViews = async (w, h, fn) => {
@@ -2560,7 +2876,8 @@ group(() => check('tables-button-family', 'At 1280x720, 1440x900 and 1728x1117, 
       const fam = cs.filter(c => /^(About|Stats|All tables)$/.test(c.name) || /^Go to table|^Back to/.test(c.name) || c.pill), ref = stats[0];
       for (const c of [about[0], ...fam]) {
         const hh = c.vertical ? c.w : c.h, pad = c.vertical ? c.pad.split(' ').slice(1).concat(c.pad.split(' ').slice(0, 1)).join(' ') : c.pad;
-        const why = [Math.abs(hh - ref.h) > 0.5 && `height ${hh.toFixed(1)} (Stats ${ref.h.toFixed(1)})`, !c.vertical && pad !== ref.pad && `padding ${pad} (Stats ${ref.pad})`,
+        // An arrow-only round pill (owner round 11) is a circle the family's height: no side padding.
+        const why = [Math.abs(hh - ref.h) > 0.5 && `height ${hh.toFixed(1)} (Stats ${ref.h.toFixed(1)})`, !c.vertical && !c.round && pad !== ref.pad && `padding ${pad} (Stats ${ref.pad})`,
           c.font !== ref.font && `font ${c.font} (Stats ${ref.font})`, c.radius !== ref.radius && `radius ${c.radius}`, c.border !== ref.border && `border ${c.border}`].filter(Boolean);
         if (why.length) bad.push(`${size} ${view} ${c.name}: ${why.join(', ')}`);
       }
@@ -3075,7 +3392,7 @@ const SHELL_MEASURE = () => {
 };
 const SUPPORTED_ORDER = [100, 200, 500, 1000].flatMap(d => [[1, 2], [5, 10], [25, 50], [100, 200]].map(([s, b]) => `${s}-${b}-${d}bb`));
 const READABLE = +readSrc('components/TablesOverview.tsx').match(/export const READABLE_W = (\d+)/)?.[1];
-group(() => check('tables-shells-draft', 'With ?tables=1&shells=10 and 16, with no &layout and with &layout=a and c, at 1280x720, 1440x790, 1440x900 and 1728x1117: exactly N tables drawn, all the same width (a wall, no featured table), none overlapping, each label one line; the live ones first, then shells for the supported tables (1/2, 5/10, 25/50, 100/200 at 100 bb, then at 200, 500, 1000 bb) in that order, none a live table\'s key and no key twice; no &layout picks a while every table is at least READABLE_W across, else c; &layout=a and c force theirs; with c (only) a table under READABLE_W is drawn farther; every shell carries a visible "mock" tag, is no link, has the default cursor, and a click on it leaves the URL as it was; the live tables are links, still live (their state changes), and a click on one opens it (?t=KEY); no horizontal scroll', async () => {
+group(() => check('tables-shells-draft', 'With ?tables=1&shells=10 and 16, with no &layout and with &layout=a and c, at 1280x720, 1440x790, 1440x900 and 1728x1117: exactly N tables drawn, all the same width (a wall, no featured table), none overlapping, each label one line; the shells the first supported tables (1/2, 5/10, 25/50, 100/200 at 100 bb, then at 200, 500, 1000 bb) the live ones leave out (drawn by stakes, then depth: tables-order), none a live table\'s key and no key twice; no &layout picks a while every table is at least READABLE_W across, else c; &layout=a and c force theirs; with c (only) a table under READABLE_W is drawn farther; every shell carries a visible "mock" tag, is no link, has the default cursor, and a click on it leaves the URL as it was; the live tables are links, still live (their state changes), and a click on one opens it (?t=KEY); no horizontal scroll', async () => {
   const bad = [], seen = [];
   if (!(READABLE > 0)) bad.push('no READABLE_W in TablesOverview.tsx');
   for (const n of [10, 16]) for (const layout of ['', 'a', 'c']) for (const [w, h] of OVERVIEW_SIZES) {
@@ -3091,10 +3408,10 @@ group(() => check('tables-shells-draft', 'With ?tables=1&shells=10 and 16, with 
       if (m.featured) bad.push(`${tag}: a featured table`);
       const tws = m.per.map(x => x.tw);
       if (Math.max(...tws) - Math.min(...tws) > 0.5) bad.push(`${tag}: tables ${Math.min(...tws).toFixed(1)} to ${Math.max(...tws).toFixed(1)}px across, not one size`);
-      const firstShell = m.per.findIndex(x => x.shell);
-      if (firstShell >= 0 && m.per.slice(firstShell).some(x => !x.shell)) bad.push(`${tag}: a live table after a shell`);
+      // Owner, round 11: which shells is the priority order; the order drawn is stakes, then depth, live and shells
+      // together (tables-order judges it).
       const shells = m.per.filter(x => x.shell).map(x => x.key), wantShells = SUPPORTED_ORDER.filter(k => !m.live.includes(k)).slice(0, n - m.live.length);
-      if (JSON.stringify(shells) !== JSON.stringify(wantShells)) bad.push(`${tag}: shells ${shells.join(',')}, want ${wantShells.join(',')}`);
+      if (JSON.stringify([...shells].sort()) !== JSON.stringify([...wantShells].sort())) bad.push(`${tag}: shells ${shells.join(',')}, want ${wantShells.join(',')}`);
       for (const x of m.per) if (x.shell && x.labelKey !== x.key) bad.push(`${tag}: shell ${x.key} labelled ${x.labelKey}`);
       const keys = m.per.map(x => x.key);
       if (new Set(keys).size !== keys.length) bad.push(`${tag}: a key twice (${keys.join(',')})`);
@@ -6055,37 +6372,38 @@ main(() => check('matchups-card-hugs', 'The opened Matchups card spans the table
 // Matchups tile's too), and every text drawn at 11px at least (its size times its zoom) at the window checked.
 main(() => check('stats-type-scale', 'Every text role on the stats tiles and cards uses the agreed family, size, weight and colour', async () => {
   const TEXT = 'rgb(55, 53, 47)', MUTED = 'rgba(55, 53, 47, 0.72)', BLUE = 'rgb(31, 111, 196)';
-  // [role, selector, size px, weights, colours (null: any), figures must be tabular]
+  // [role, selector, size px, weights, colours (null: any), figures must be tabular]. Owner round 11: 13px folded into
+  // the scale's 14 (globals.css's --text-body).
   const roles = {
     stats: [
       ['tile titles', '#race-panel h2, #stats-panel h2, #pairwise-panel h2', 20, [700], [TEXT]],
       ['Open ↓', '#race-panel h2 ~ div > span[aria-hidden], #stats-panel h2 ~ div > span[aria-hidden], #pairwise-panel h2 ~ div > span[aria-hidden]', 14, [500], [BLUE]],
       ['Leader line', '#race-panel h2 ~ div span.tabular-nums', 14, [400, 700], null, true],
-      ['Profiles headers', '#stats-panel thead th', 13, [500], [MUTED]],
-      ['Profiles names', '#stats-panel tbody th [translate=no]', 13, [500], [TEXT]],
-      ['Profiles figures', '#stats-panel tbody td', 13, [400], null, true],
-      ['Matchups names', '#pairwise-panel [data-row-name] [translate=no]', 13, [500], [TEXT]],
-      ['Matchups tile figures', '#pairwise-panel td[data-cell] [aria-hidden]', 13, [400], null, true],
+      ['Profiles headers', '#stats-panel thead th', 14, [500], [MUTED]],
+      ['Profiles names', '#stats-panel tbody th [translate=no]', 14, [500], [TEXT]],
+      ['Profiles figures', '#stats-panel tbody td', 14, [400], null, true],
+      ['Matchups names', '#pairwise-panel [data-row-name] [translate=no]', 14, [500], [TEXT]],
+      ['Matchups tile figures', '#pairwise-panel td[data-cell] [aria-hidden]', 14, [400], null, true],
     ],
     'stats-table': [
       ['card title', '#stats-card h2', 20, [700], [TEXT]],
       ['Leader line', '#stats-card h2 ~ div span.tabular-nums', 14, [400, 700], null, true],
-      ['definition', '#stats-card p', 13, [400], [MUTED]],
-      ['Profiles headers', '#stats-card thead th', 13, [500], [MUTED, TEXT]],
-      ['Profiles names', '#stats-card tbody th [translate=no]', 13, [500], [TEXT]],
-      ['Profiles figures', '#stats-card tbody td > span', 13, [400], null, true],
+      ['definition', '#stats-card p', 14, [400], [MUTED]],
+      ['Profiles headers', '#stats-card thead th', 14, [500], [MUTED, TEXT]],
+      ['Profiles names', '#stats-card tbody th [translate=no]', 14, [500], [TEXT]],
+      ['Profiles figures', '#stats-card tbody td > span', 14, [400], null, true],
       ['toggles', '#stats-card div.add-in > button', 14, [500], [BLUE]],
     ],
     pairwise: [
       ['card title', '#pairwise-card h2', 20, [700], [TEXT]],
       ['Leader line', '#pairwise-card h2 ~ div span.tabular-nums', 14, [400, 700], null, true],
-      ['Matchups names', '#pairwise-card a [translate=no]', 13, [500], [TEXT]],
-      ['Matchups Total header', '#pairwise-card [title^="Big blinds won from the models shown"]', 13, [500], [MUTED]],
-      ['Matchups figures', '#pairwise-card td[data-cell] [aria-hidden]', 13, [400], null, true],
-      ['Matchups totals', '#pairwise-card div[data-cell] [aria-hidden]', 13, [500], null, true],
+      ['Matchups names', '#pairwise-card a [translate=no]', 14, [500], [TEXT]],
+      ['Matchups Total header', '#pairwise-card [title^="Big blinds won from the models shown"]', 14, [500], [MUTED]],
+      ['Matchups figures', '#pairwise-card td[data-cell] [aria-hidden]', 14, [400], null, true],
+      ['Matchups totals', '#pairwise-card div[data-cell] [aria-hidden]', 14, [500], null, true],
     ],
     '': [
-      ['Profits & Losses', '#table ol li', 13, [700], null, true],
+      ['Profits & Losses', '#table ol li', 14, [700], null, true],
     ],
   };
   const bad = [], seen = [];

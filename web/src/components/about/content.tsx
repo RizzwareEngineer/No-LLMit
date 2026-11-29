@@ -16,7 +16,7 @@ import { joinWaitlist, waitlistCount } from '@/lib/waitlist';
 
 export const RULE = 'rgba(55, 53, 47, 0.16)'; // hairlines between sections
 // A small uppercase label (13px muted, the stats' label size): a section's name, an eyebrow.
-export const LABEL = 'text-[13px] leading-snug font-medium uppercase tracking-wider';
+export const LABEL = 'text-body leading-snug font-medium uppercase tracking-wider';
 
 // The day the open dataset ships: one constant, so moving it is a one-word change.
 export const DATASET_DATE = 'Wednesday, Nov 18';
@@ -25,7 +25,7 @@ type Heading = 'h1' | 'h2' | 'h3';
 
 // Secondary text: 14px muted, under About's 16px body.
 export function Label({ as: Tag = 'p', className = '', children, ...rest }: { as?: 'p' | 'li' | 'span'; className?: string; children: React.ReactNode } & React.HTMLAttributes<HTMLElement>) {
-  return <Tag {...rest} className={`text-[14px] leading-normal ${className}`} style={{ color: MUTED }}>{children}</Tag>;
+  return <Tag {...rest} className={`text-body leading-normal ${className}`} style={{ color: MUTED }}>{children}</Tag>;
 }
 
 export function Eyebrow() {
@@ -35,7 +35,7 @@ export function Eyebrow() {
 // The thesis: About's first heading, at the site title's size; where About is phone-narrow, smaller with its width (down
 // to 20px), so it keeps to one line on every phone.
 export function Thesis({ as: H }: { as: Heading }) {
-  return <H className="text-[clamp(20px,6.5cqw,24px)] @md:text-[28px] leading-[1.15] font-bold tracking-[-0.01em]">A pseudo benchmark for LLMs.</H>;
+  return <H className="text-title @md:text-display leading-[1.15] font-bold">A pseudo benchmark for LLMs.</H>;
 }
 
 export function Intro() {
@@ -160,7 +160,7 @@ export function Waitlist() {
           required
           autoComplete="email"
           placeholder="you@example.com"
-          className="min-w-0 flex-1 @md:flex-none @md:w-52 rounded px-2.5 py-1 text-[16px] bg-white border outline-none focus:border-[rgb(35,131,226)]"
+          className="min-w-0 flex-1 @md:flex-none @md:w-52 rounded px-2.5 py-1 text-lead bg-white border outline-none focus:border-[rgb(35,131,226)]"
           style={{ borderColor: 'rgba(55, 53, 47, 0.16)' }}
         />
         <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden className="sr-only" />
@@ -189,7 +189,7 @@ export function Support({ as: H, className = '' }: { as: Heading; className?: st
         href={SPONSORS}
         target="_blank"
         rel="noopener noreferrer"
-        className="self-start flex items-center gap-2 rounded-full px-5 py-2.5 text-[16px] font-medium text-white shadow-sm hover:brightness-110 transition-[filter]"
+        className="self-start flex items-center gap-2 rounded-full px-5 py-2.5 text-lead font-medium text-white shadow-sm hover:brightness-110 transition-[filter]"
         style={{ background: BLUE }}
       >
         <Heart size={16} weight="fill" aria-hidden />
@@ -208,7 +208,7 @@ export function Out({ href, children }: { href: string; children: React.ReactNod
 // The last row: the repo and the handle, centred, in a 29px row (its height when the owner picked this layout).
 export function Footer() {
   return (
-    <footer className="text-[14px]" style={{ color: MUTED }}>
+    <footer className="text-body" style={{ color: MUTED }}>
       <p className="min-h-[29px] flex items-center justify-center text-center">
         <span>
           <Out href="https://github.com/RizzwareEngineer/No-LLMit">Open source on GitHub</Out>
@@ -223,7 +223,7 @@ export function Footer() {
 // The prompts, as code.
 export function Code({ children }: { children: string }) {
   return (
-    <pre className="p-3 rounded-lg text-[13px] leading-relaxed overflow-x-auto whitespace-pre-wrap font-mono" style={{ background: 'rgba(55, 53, 47, 0.04)' }}>
+    <pre className="p-3 rounded-lg text-body leading-relaxed overflow-x-auto whitespace-pre-wrap" style={{ background: 'rgba(55, 53, 47, 0.04)' }}>
       {children}
     </pre>
   );
@@ -289,7 +289,7 @@ export function PromptDialog({ view, onView }: { view: View | null; onView: (v: 
         className={`m-auto p-0 border-0 overscroll-contain w-[min(760px,calc(100vw-32px))] ${view === 'user' ? 'lg:w-[min(1200px,calc(100vw-32px))]' : ''} max-w-none max-h-[min(86dvh,960px)] rounded-lg bg-white backdrop:bg-[rgba(15,15,15,0.3)] max-md:mb-0 max-md:w-screen max-md:rounded-b-none max-md:rounded-t-xl`}
         style={{ color: TEXT, boxShadow: 'rgba(15, 15, 15, 0.1) 0 0 0 1px, rgba(15, 15, 15, 0.2) 0 8px 24px' }}
       >
-        <div className="flex flex-col max-h-[inherit] text-[16px] leading-normal">
+        <div className="flex flex-col max-h-[inherit] text-lead leading-normal">
           {/* The title row: the title, and the close at the inner right edge (as the model drawer's); the switch on a row of
               its own under it, so a narrow or zoomed window never wraps the close into the middle. */}
           <div className="flex flex-col gap-3 px-5 pt-4 max-md:pt-3 pb-3 border-b" style={{ borderColor: RULE }}>
@@ -481,7 +481,7 @@ export function Race({ art, className = '' }: { art: string; className?: string 
           <div
             role="tooltip"
             data-race-tip
-            className="absolute z-10 pointer-events-none rounded bg-white px-2.5 py-2 text-[14px] leading-snug tabular-nums whitespace-nowrap"
+            className="absolute z-10 pointer-events-none rounded bg-white px-2.5 py-2 text-body leading-snug tabular-nums whitespace-nowrap"
             style={{
               left: tip.x, top: tip.y < 64 ? tip.y + 16 : tip.y - 16,
               transform: `translate(${-tip.f * 100}%, ${tip.y < 64 ? '0' : '-100%'})`,

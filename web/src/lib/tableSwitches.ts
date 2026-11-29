@@ -64,6 +64,10 @@ export const useShellsKey = () => useSyncExternalStore(noSub, shellsKey, () => '
 // Run as the page is parsed: landing on the overview, the stage is hidden until the overview is drawn over it (page.tsx),
 // so the first paint is not the single table.
 export const OVERVIEW_FIRST = `(${tablesOverview})(location.search)&&!new URLSearchParams(location.search).get('t')&&matchMedia(${JSON.stringify(DESK)}).matches&&document.documentElement.setAttribute('data-overview','')`;
+// Run as the page is parsed: a URL that names a table or the overview (not the landing) is drawn with the room for the
+// ways round a table from the first paint (html[data-nav-room]: fitStage, page.tsx), as the page will once it knows its
+// tables; the page sets it (with the live tables' labels) or drops it from then on.
+export const NAV_FIRST = `(()=>{const q=new URLSearchParams(location.search);(q.get('t')||q.get('tables')==='1')&&matchMedia(${JSON.stringify(DESK)}).matches&&document.documentElement.setAttribute('data-nav-room','')})()`;
 // How a table's neighbours show round it: by default an arrow button per neighbour (TableNav); ?edges=live their live
 // tables faded at the stage's edges, ?edges=outline only their outlines (TablesOverview's Edge).
 export type EdgesMode = 'buttons' | 'live' | 'outline';
