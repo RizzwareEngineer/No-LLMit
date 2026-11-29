@@ -57,6 +57,10 @@ export function pageBy(dir: 1 | -1) {
 
 // A smooth scroll to the screen `id` (the header's About link); `instant` jumps there (a phone's tab bar: a smooth scroll
 // from the table to About showed every window between, a flash of each).
+// Another page's "Open Stats" (About draft d's step 5) asks the home page for its Stats screen through this sessionStorage
+// key, read once when the page is up: the URL never names a screen.
+export const OPEN_STATS = 'open-stats';
+
 export function pageTo(id: string, instant = false) {
   const el = document.getElementById(id);
   if (el) scrollToTop(topOf(el), id, instant);
