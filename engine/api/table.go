@@ -48,7 +48,7 @@ func (c tableConfig) key() string {
 
 func (c tableConfig) startingStack() int { return c.Depth * c.BigBlind }
 
-var defaultTables = []tableConfig{{1, 2, 100}, {5, 10, 200}, {25, 50, 500}, {50, 100, 100}}
+var defaultTables = []tableConfig{{1, 2, 100}, {5, 10, 200}, {25, 50, 500}, {100, 200, 100}}
 
 // maxStartingStack bounds a table's depth times its big blind, so chip sums stay far from overflow.
 const maxStartingStack = 1_000_000_000

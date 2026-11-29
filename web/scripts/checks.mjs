@@ -1793,7 +1793,7 @@ group(() => check('tables-zoom-lands', 'With ?tables=1 at 1440x790 and 1280x720,
   }
   return { pass: !bad.length, detail: bad.length ? bad.join('; ') : seen.join(' | ') };
 }));
-group(() => check('tables-edges', 'With ?tables=1&t=25-50-500bb at 1280x720, 1440x790, 1440x900 and 1728x1117, by default: an arrow button for every neighbour in the overview grid (named "Go to table …"), each as tall as the Stats button, none over a seat, a bet, the sidebar, the reasoning panel, the header, the Stats button or another button, every one at least 8px inside the window, no faded edge; "All tables" at the page\'s top-left (16,16) and About at its top-right (the page box\'s right edge, 16px down), neither cut, both clear of the header\'s text, one About link; every pill (arrows, Stats, All tables, About) the same height and type size; the table\'s box the page without the switch draws (within 1px). In 1/2 (a table below): its pill centred over Stats, 8px apart, where the window has the height for both, else on Stats\' line to its left (lifted to stay 8px inside the window where Stats runs past its foot), Stats where the page without the switch draws it across. At 1440x790 and 1280x720 with edges=live and edges=outline the faded edges show instead (the table faded, or a tab with its label), none over those. Every way: a click on the right one moves to 50/100 (?t=50-100-100bb), and ← back to 25/50', async () => {
+group(() => check('tables-edges', 'With ?tables=1&t=25-50-500bb at 1280x720, 1440x790, 1440x900 and 1728x1117, by default: an arrow button for every neighbour in the overview grid (named "Go to table …"), each as tall as the Stats button, none over a seat, a bet, the sidebar, the reasoning panel, the header, the Stats button or another button, every one at least 8px inside the window, no faded edge; "All tables" at the page\'s top-left (16,16) and About at its top-right (the page box\'s right edge, 16px down), neither cut, both clear of the header\'s text, one About link; every pill (arrows, Stats, All tables, About) the same height and type size; the table\'s box the page without the switch draws (within 1px). In 1/2 (a table below): its pill centred over Stats, 8px apart, where the window has the height for both, else on Stats\' line to its left (lifted to stay 8px inside the window where Stats runs past its foot), Stats where the page without the switch draws it across. At 1440x790 and 1280x720 with edges=live and edges=outline the faded edges show instead (the table faded, or a tab with its label), none over those. Every way: a click on the right one moves to 100/200 (?t=100-200-100bb), and ← back to 25/50', async () => {
   const bad = [], seen = [];
   const runs = [...[[1280, 720], [1440, 790], [1440, 900], [1728, 1117]].map(s => [...s, 'buttons']), ...TABLE_SIZES.flatMap(s => ['live', 'outline'].map(v => [...s, v]))];
   const plainBox = {};
@@ -1839,7 +1839,7 @@ group(() => check('tables-edges', 'With ?tables=1&t=25-50-500bb at 1280x720, 144
       const got = r.edges.map(e => e.dir).sort();
       if (want.join() !== got.join()) bad.push(`${size}: neighbours ${want} but ${buttons ? 'buttons' : 'edges'} ${got}`);
       const right = r.edges.find(e => e.dir === 'right');
-      if (!right || right.name !== (buttons ? 'Go to table 50/100, 100 bb' : 'Table 50/100, 100 bb')) bad.push(`${size}: right ${right?.name}`);
+      if (!right || right.name !== (buttons ? 'Go to table 100/200, 100 bb' : 'Table 100/200, 100 bb')) bad.push(`${size}: right ${right?.name}`);
       for (const e of r.edges) if (e.over.length) bad.push(`${size}: the ${e.dir} ${buttons ? 'button' : 'edge'} covers ${e.over.join(', ')}`);
       if (buttons) {
         if (r.faded) bad.push(`${size}: ${r.faded} faded edges by default`);
@@ -1863,7 +1863,7 @@ group(() => check('tables-edges', 'With ?tables=1&t=25-50-500bb at 1280x720, 144
       }
       await clickCenter(p, buttons ? '[data-table-nav="right"]' : '[data-edge="right"]'); await sleep(1200);
       const moved = await p.evaluate(() => location.search);
-      if (!/t=50-100-100bb/.test(moved)) bad.push(`${size}: after the right ${buttons ? 'button' : 'edge'}, URL ${moved}`);
+      if (!/t=100-200-100bb/.test(moved)) bad.push(`${size}: after the right ${buttons ? 'button' : 'edge'}, URL ${moved}`);
       await p.keyboard.press('ArrowLeft'); await sleep(1200);
       const back = await p.evaluate(() => location.search);
       if (!/t=25-50-500bb/.test(back)) bad.push(`${size}: after ←, URL ${back}`);
@@ -1888,7 +1888,7 @@ group(() => check('tables-edges', 'With ?tables=1&t=25-50-500bb at 1280x720, 144
       seen.push(`${size} in 1/2: down ${stacked ? 'over' : 'beside'} Stats at ${d.slice(0, 2).map(Math.round)}, Stats ${st.slice(0, 2).map(Math.round)}`);
     } finally { await q.close(); }
     // In every table: no button cut by the page's edge or closer than 8px to the window's.
-    for (const key of ['1-2-100bb', '5-10-200bb', '50-100-100bb']) {
+    for (const key of ['1-2-100bb', '5-10-200bb', '100-200-100bb']) {
       const k = await scriptedTable(w, h, false, `tables=1&t=${key}`);
       try {
         await sleep(900);
@@ -2062,7 +2062,7 @@ group(() => check('tables-history', 'With ?tables=1 at 1440x790, Back and Forwar
     await step('Forward', () => p.evaluate(() => history.forward()), A);
     await step('Back', () => p.evaluate(() => history.back()), null);
     await step('click', () => clickCenter(p, `[data-overview-cell="${A}"] [data-small-table]`), A);
-    // 5/10 is the first row's right cell: down to 50/100, then left to 25/50.
+    // 5/10 is the first row's right cell: down to 100/200, then left to 25/50.
     await p.keyboard.press('ArrowDown'); let s = await settledOverview(p); const k1 = s.t;
     await p.keyboard.press('ArrowLeft'); s = await settledOverview(p); const k2 = s.t;
     walk.push(`↓ ${k1} ← ${k2}`);
