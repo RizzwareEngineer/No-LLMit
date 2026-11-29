@@ -345,8 +345,34 @@ func TestParseTables(t *testing.T) {
 	if got := tablesFromEnv(); len(got) != 2 || got[0].key() != "25-50-500bb" {
 		t.Errorf("TABLES: %v", got)
 	}
-	if want := []string{"1-2-100bb", "5-10-200bb", "25-50-500bb", "50-100-100bb"}; !reflect.DeepEqual(keys(defaultTables), want) {
+	if want := []string{"1-2-100bb", "5-10-200bb", "25-50-500bb", "100-200-100bb"}; !reflect.DeepEqual(keys(defaultTables), want) {
 		t.Errorf("default tables %v", keys(defaultTables))
+	}
+}
+
+// The owner's supported set: stakes 1/2, 5/10, 25/50, 100/200, each at a starting stack of 100, 200, 500 and 1000 bb.
+// Every one of the 16 parses alone to its key and starting stack, and all 16 parse together as one TABLES.
+func TestParseTablesSupportedSet(t *testing.T) {
+	var all []string
+	var want []tableConfig
+	for _, st := range [][2]int{{1, 2}, {5, 10}, {25, 50}, {100, 200}} {
+		for _, depth := range []int{100, 200, 500, 1000} {
+			item := fmt.Sprintf("%d/%d:%d", st[0], st[1], depth)
+			t.Run(item, func(t *testing.T) {
+				got, err := parseTables(item)
+				if err != nil || len(got) != 1 || got[0] != (tableConfig{st[0], st[1], depth}) {
+					t.Fatalf("got %v, %v", got, err)
+				}
+				if k, s := got[0].key(), got[0].startingStack(); k != fmt.Sprintf("%d-%d-%dbb", st[0], st[1], depth) || s != depth*st[1] {
+					t.Errorf("key %q, starting stack %d", k, s)
+				}
+			})
+			all = append(all, item)
+			want = append(want, tableConfig{st[0], st[1], depth})
+		}
+	}
+	if got, err := parseTables(strings.Join(all, ",")); err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("all 16 together: got %v, %v", got, err)
 	}
 }
 
@@ -767,8 +793,8 @@ func TestSnapshotAfterFallingBehindHasEachTablesLatestStats(t *testing.T) {
 				t.Errorf("%s: stats %s, want its latest %s", key, got, pnl(key, 3))
 			}
 		}
-		if s := snap.Tables["50-100-100bb"]; s.Stats != nil || s.Key != "50-100-100bb" {
-			t.Errorf("50/100, no stats yet: %+v", s)
+		if s := snap.Tables["100-200-100bb"]; s.Stats != nil || s.Key != "100-200-100bb" {
+			t.Errorf("100/200, no stats yet: %+v", s)
 		}
 	}
 }

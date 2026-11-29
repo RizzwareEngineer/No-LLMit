@@ -18,21 +18,33 @@ let progress = 1;
 let frame = 0;
 const subs = new Set<() => void>();
 let step = 0;
+const testSpeed = () => (window as { __replaySpeed?: number }).__replaySpeed;
 function tick(t: number) {
   ({ progress, step } = replayFrame(clock, t, progress));
   subs.forEach(f => f());
   cancelAnimationFrame(frame);
-  if (progress < 1) frame = requestAnimationFrame(tick);
+  if (progress < 1 && clock.held === null) frame = requestAnimationFrame(tick);
 }
-export const playReplay = () => { clock = replayClock(clock, { type: 'play', at: performance.now(), speed: (window as { __replaySpeed?: number }).__replaySpeed }); tick(clock.start!); };
+export const playReplay = () => { clock = replayClock(clock, { type: 'play', at: performance.now(), speed: testSpeed() }); tick(clock.start!); };
 export const skipReplay = () => { clock = replayClock(clock, { type: 'skip' }); tick(0); };
 export const replayStarted = () => clock.start !== null;
+// The Stats replay bar's transport, on the same clock: pause holds the progress it has reached, resume runs on from there,
+// seek moves to `p` (0..1, short of the end: the end is live) and keeps a held replay held. Under a minute's PLAY_MS as ever.
+export const pauseReplay = () => { if (progress < 1) { clock = replayClock(clock, { type: 'pause', progress }); tick(performance.now()); } };
+export const resumeReplay = () => {
+  if (clock.held === null) return;
+  clock = replayClock(clock, { type: 'resume', at: performance.now(), speed: testSpeed() }); tick(performance.now());
+};
+export const seekReplay = (p: number) => { clock = replayClock(clock, { type: 'seek', to: p, at: performance.now(), progress }); tick(performance.now()); };
+export const replayHeld = () => clock.held !== null;
 // The share of the replay its last frame moved (0 at rest): a slow frame's step is long, and what draws only per frame (the
 // Trends axis) must look that much further ahead.
 export const replayStep = () => step;
 const subscribe = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
 // `select` should return a primitive, so a component re-renders only when what it shows changes.
 export const useReplay = <T,>(select: (p: number) => T): T => useSyncExternalStore(subscribe, () => select(progress), () => select(1));
+// Whether the replay is held (paused) now: the replay bar's play/pause button.
+export const useReplayHeld = () => useSyncExternalStore(subscribe, replayHeld, () => false);
 
 // GET /api/stats/timeline, indexed for lookups at any hand.
 type Profile = Pick<ModelStats, 'hands' | 'bb100' | 'vpip' | 'pfr' | 'af'>;

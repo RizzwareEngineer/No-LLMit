@@ -1,6 +1,6 @@
 // What the stream's messages do to the page's state. Pure, so the stream test runs it under plain Node.
-import type { ButtonCardPayload, ButtonWinnerPayload, GameState, ServerMessage, TableNoticePayload } from './api';
-import type { LLMActionPayload, SnapshotTable as StreamSnapshotTable, TablePnLPayload } from './contract';
+import type { ButtonCardPayload, ButtonWinnerPayload, GameState, LLMActionPayload, LLMThinkingPayload, ServerMessage, TableNoticePayload } from './api';
+import type { SnapshotTable as StreamSnapshotTable, TablePnLPayload } from './contract';
 import type { ModelStats, StatsResponse } from './stats';
 
 // Display phases for each LLM turn
@@ -15,6 +15,8 @@ export interface DisplayState {
   reason: string | null;
   action: string | null;
   amount: number;
+  prompt?: string;
+  reply?: string;
 }
 
 // Button determination state
@@ -66,6 +68,11 @@ export type Tables = Record<string, TableView>;
 
 export const EMPTY_TABLE: TableView = { gameState: null, notice: null, display: null, clock: null, buttonDetermination: null, dealAt: null };
 
+export function tableFor<T extends TableView>(tables: readonly (T & { key: string })[], focus: string | null, fallback: string): (T & { key: string }) | null {
+  if (focus !== null) return tables.find(t => t.key === focus) ?? null;
+  return tables.find(t => t.key === fallback) ?? tables[0] ?? null;
+}
+
 type Turn = { type: 'llm_thinking' | 'llm_action'; payload: unknown };
 
 type SnapshotTable = Omit<StreamSnapshotTable, 'turn' | 'key' | 'index' | 'startingStack'> & { startingStack?: number; turn: Turn | null };
@@ -74,14 +81,15 @@ type SnapshotTable = Omit<StreamSnapshotTable, 'turn' | 'key' | 'index' | 'start
 // game_state with the action applied, each at the moment it should appear.
 function applyTurn(v: TableView, turn: Turn, now: number): TableView {
   if (turn.type === 'llm_thinking') {
-    const p = turn.payload as { turn: number; playerIdx: number; playerName: string; budgetMs?: number; elapsedMs?: number };
+    const p = turn.payload as LLMThinkingPayload;
     return {
       ...v,
-      display: { phase: 'thinking', turn: p.turn, playerIdx: p.playerIdx, playerName: p.playerName, reason: null, action: null, amount: 0 },
+      display: { phase: 'thinking', turn: p.turn, playerIdx: p.playerIdx, playerName: p.playerName, reason: null, action: null, amount: 0, ...(p.prompt ? { prompt: p.prompt } : {}) },
       clock: p.budgetMs ? { budgetMs: p.budgetMs, elapsedMs: p.elapsedMs ?? 0, received: now, running: true } : null,
     };
   }
-  const p = turn.payload as LLMDecision;
+  const p = turn.payload as LLMActionPayload;
+  const prompt = p.prompt || (v.display?.turn === p.turn ? v.display.prompt : undefined);
   return {
     ...v,
     clock: stopped(v.clock, now), // the move has arrived: the clock holds
@@ -93,6 +101,8 @@ function applyTurn(v: TableView, turn: Turn, now: number): TableView {
       reason: p.reason,
       action: p.action,
       amount: p.amount,
+      ...(prompt ? { prompt } : {}),
+      ...(p.reply ? { reply: p.reply } : {}),
     },
   };
 }
@@ -168,7 +178,7 @@ function fromSnapshot(prev: TableView | undefined, s: SnapshotTable, now: number
       : null,
   };
   if (!s.turn) return base;
-  const p = s.turn.payload as LLMDecision, d = sameHand && prev!.display?.turn === p.turn ? prev!.display : null;
+  const p = s.turn.payload as LLMActionPayload, d = sameHand && prev!.display?.turn === p.turn ? prev!.display : null;
   const kept = { ...base, display: d, clock: d && prev!.clock }; // this turn as it is on screen
   const onScreen = s.turn.type === 'llm_thinking' ? d?.phase === 'thinking' : d?.phase === 'reasoning' || d?.phase === 'revealed';
   const v = onScreen ? kept : applyTurn(d?.phase === 'thinking' ? kept : base, s.turn, now);

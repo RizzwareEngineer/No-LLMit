@@ -1,6 +1,7 @@
 'use client';
 
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { TYPE, stepAtMost } from '@/lib/type';
 import { createPortal } from 'react-dom';
 import { motion } from 'motion/react';
 import { GLIDE, NONE } from '@/components/Section';
@@ -33,7 +34,7 @@ export const NAMES = 140; // row names on a phone's tile, at most (from md: --na
 export const TOTALS = 72; // the card's Total column (14px figures; 13px from md)
 export const STRIP = 18; // the column logos' row (28 in the card: 24px logos)
 // The tile's figures: one size for every cell and total, whatever the window (the card's are 14px).
-const TILE_PX = 13; // one figure size, tile and card (the wide stats scale as one unit: StatsSections' WIDE)
+const TILE_PX = TYPE.body; // one figure size, tile and card (the wide stats scale as one unit: StatsSections' WIDE)
 // A figure keeps this much of its cell clear on each side: never edge to edge.
 const PAD = 2.5;
 // The Total column's definition, on its header.
@@ -98,7 +99,10 @@ export default memo(function HeadToHead({
   const [cell, setCell] = useState(0);
   // A phone's figures: the largest size up to 14px at which a four-digit figure's short form (+1.5k: never +1k, 31% off)
   // fits its cell whole, 5% over figureEms (drawn, +1.5k is 2.76em) and 2px short of the cell (it measures a little wide).
-  const px = phone ? Math.max(9, Math.min(14, Math.floor((cell - 3) / (figureEms('+1.5k') * 1.05)))) : mini ? TILE_PX : 14;
+  // On the scale (lib/type) where a step fits; a cell too narrow for the smallest step (a 375px phone's 29px cells) keeps
+  // the size that fits it, down to 9px (off the scale: owner round 11's known exception, REPORT).
+  const fit = Math.floor((cell - 3) / (figureEms('+1.5k') * 1.05));
+  const px = phone ? (fit >= TYPE.fine ? stepAtMost(Math.min(TYPE.body, fit)) : Math.max(9, fit)) : mini ? TILE_PX : TYPE.body;
   const totals = mini ? 0 : TOTALS;
   const room = cell - 1 - 2 * PAD; // the cell inside its 1px spacing and its padding
   const full = cell - 1; // the cell inside its spacing: a shortened figure (+1.5k) may use its padding (fitFigure)
@@ -152,7 +156,7 @@ export default memo(function HeadToHead({
   }, [tip]);
   // The replay keeps the grid from its first hand, empty or not.
   if (hand === null && !models.some(m => Object.keys(m.vs ?? {}).length > 0)) {
-    return <p className="text-[13px]" style={{ color: MUTED }}>No shared pots yet.</p>;
+    return <p className="text-body" style={{ color: MUTED }}>No shared pots yet.</p>;
   }
 
   const tint = pairTint(sorted.flatMap(row => sorted.map(col => cellOf(row, col.name))));
@@ -198,7 +202,7 @@ export default memo(function HeadToHead({
     <div ref={outer} className={`relative flex flex-col ${mini ? 'flex-1 min-h-0' : phone ? 'w-max flex-1' : 'w-max'} ${extras ? 'adds' : ''}`}>{/* w-max: as wide as the grid, so the pinned names can follow a sideways scroll */}
       {/* On the tile, a size container: the matrix takes what its names leave. No scroller of its own. */}
       {/* Centred, but never past the left edge: a card that scrolls (a phone, All models) keeps the names pinned. */}
-      <div className={`flex justify-center-safe tabular-nums ${mini ? 'flex-1 min-h-0' : 'text-[14px] md:text-[13px]'}`} style={{ containerType: mini ? 'size' : undefined, fontSize: mini || phone ? px : undefined }} onMouseLeave={() => setTip(null)}>
+      <div className={`flex justify-center-safe tabular-nums ${mini ? 'flex-1 min-h-0' : 'text-body md:text-body'}`} style={{ containerType: mini ? 'size' : undefined, fontSize: mini || phone ? px : undefined }} onMouseLeave={() => setTip(null)}>
         {/* No overflow-hidden: in the card it would make the column the sticky container of its own top spacer, and on the tile
             it cut the names gliding back from the card's wider column (a phone's: each name truncates itself). */}
         <div className={`shrink-0 flex flex-col ${mini ? '' : `${pin} left-0 z-[2]`}`} style={{ width: namesW }}>
@@ -208,7 +212,7 @@ export default memo(function HeadToHead({
           {sorted.map(row => (
             // One element on the tile and in the card (no remount as the glide runs): a real link (never an anchor without an href).
             // On the tile it is no tab stop and lets a click through to the tile, which opens the card.
-            <a key={row.name} data-row-name href={modelHref(row.name)} tabIndex={mini ? -1 : undefined} style={{ ...slot, color: TEXT }} title={row.name} aria-label={phone ? row.name : undefined} className={`${mini ? 'pointer-events-none' : ''} flex items-center justify-end min-w-0 pr-1 whitespace-nowrap ${mini ? 'text-[13px] font-medium' : 'text-[14px] font-bold md:font-medium md:text-[13px] hover:underline'} ${adds(row.name)}`}>
+            <a key={row.name} data-row-name href={modelHref(row.name)} tabIndex={mini ? -1 : undefined} style={{ ...slot, color: TEXT }} title={row.name} aria-label={phone ? row.name : undefined} className={`${mini ? 'pointer-events-none' : ''} flex items-center justify-end min-w-0 pr-1 whitespace-nowrap ${mini ? 'text-body font-medium' : 'text-body font-bold md:font-medium md:text-body hover:underline'} ${adds(row.name)}`}>
               <motion.span layout="position" layoutDependency={mini} transition={move} translate="no" className="truncate rounded-sm px-1" style={{ background: row.name === leader ? HOT : undefined }}>{phone ? <LLMLogo model={row.name} size={24} /> : row.name}</motion.span>
             </a>
           ))}
@@ -269,7 +273,7 @@ export default memo(function HeadToHead({
         {/* Pinned at the right from md; a phone's card is too narrow to give it a lane of its own (scroll to it, as before). */}
         {!mini && !phone && <motion.div layout="position" layoutDependency={mini} transition={move} className="add-in shrink-0 flex flex-col font-bold md:font-medium md:sticky md:right-0 md:bg-white z-[2]" style={{ width: totals }}>
           {/* A column header: 13px muted, like Profiles'. */}
-          <span style={{ height: strip, color: MUTED }} className={`shrink-0 flex items-end pl-2 text-[13px] leading-none font-medium ${pin} top-0`} title={TOTAL_TITLE}>Total</span>
+          <span style={{ height: strip, color: MUTED }} className={`shrink-0 flex items-end pl-2 text-body leading-none font-medium ${pin} top-0`} title={TOTAL_TITLE}>Total</span>
           {sorted.map(row => {
             const t = among.get(row.name)!;
             const none = row.hands === 0 || t.hands === 0; // no hands together yet at the replay's hand
@@ -289,7 +293,7 @@ export default memo(function HeadToHead({
           card's height left under the grid (StatsSections leaves it 116px under the matrix), its lines spread over it. Tight
           gaps and 14px logos: "Nemotron Super" and "DeepSeek Flash" fit whole at 375. */}
       {phone && (
-        <ol className="sticky left-0 w-[100cqw] flex-1 mt-2 grid grid-cols-2 content-evenly gap-x-2 gap-y-0.5 text-[12px] tabular-nums">
+        <ol className="sticky left-0 w-[100cqw] flex-1 mt-2 grid grid-cols-2 content-evenly gap-x-2 gap-y-0.5 text-small tabular-nums">
           {sorted.map(row => {
             const t = among.get(row.name)!;
             const none = row.hands === 0 || t.hands === 0;
@@ -308,7 +312,7 @@ export default memo(function HeadToHead({
         <div
           ref={tipEl}
           role="tooltip"
-          className="absolute z-10 pointer-events-none rounded bg-white px-2.5 py-2 text-[13px] leading-snug tabular-nums w-max"
+          className="absolute z-10 pointer-events-none rounded bg-white px-2.5 py-2 text-body leading-snug tabular-nums w-max"
           style={{ left: 0, top: 0, maxWidth: `min(${TIP_MAX}px, 100% - ${2 * TIP_M}px, 100vw - ${2 * TIP_M}px)`, color: TEXT, boxShadow: 'rgba(15, 15, 15, 0.1) 0px 0px 0px 1px, rgba(15, 15, 15, 0.2) 0px 3px 8px' }}
         >
           {tipCell.bb === null ? (

@@ -5,13 +5,13 @@ import type { CSSProperties } from "react";
 import { useReducedMotion } from "motion/react";
 import Player, { LOGO_RIM } from "@/components/Player";
 import TableFelt, { BetStack, FeltBet, GRID } from "@/components/TableFelt";
-import { StackDraftContext, useStackDraftFor } from "@/components/StackGlyph";
+import { FarContext } from "@/components/StackGlyph";
 import TableMotion, { CARD_FLIGHT, DeckPhase, dealStart } from "@/components/TableMotion";
 import { PlayerState, TableNoticePayload } from "@/lib/api";
 import { ModelStats } from "@/lib/stats";
 import { formatAmount, useBigBlind } from "@/lib/amounts";
 import { FELT, LOGO, MIDDLE, POT_TOP, type Spot, css, seatPlace, seatSpots } from "@/lib/phoneTable";
-import { useLayout, useStacksDraft, useTallTable } from "@/lib/tableSwitches";
+import { useLayout, useTallTable } from "@/lib/tableSwitches";
 import SeatStats from "@/components/SeatStats";
 import { isDraftA } from "@/lib/layout";
 import { SEAT, SEAT_CELL_CLASS, SEAT_ROW_CLASS } from "@/lib/sizes";
@@ -63,7 +63,7 @@ interface PokerTableProps {
 // room the faded text leaves; the pot's amount (20px) stays where it reads at minText or more on screen.
 // The board moves down by boardDown and the pot up by potUp (px of the table) as they do, so the grown board never
 // reaches the pot's chips (owner, round 5: "the pot is behind the cards").
-// fartherLogo: the logo seen farther still (a table under 300px across, ?shells=N&layout=c), as large as it grows before
+// fartherLogo: the logo seen farther still (a table under READABLE_W across with ?shells=N, layout c: TablesOverview), as large as it grows before
 // it would reach the hole cards.
 export const LOD = { logo: 2.8, hole: 1.3, board: 1.4, pot: 20, minText: 11, boardDown: 8, potUp: 6, fartherLogo: 3.2 } as const;
 
@@ -90,8 +90,6 @@ export default function PokerTable({
   view,
 }: PokerTableProps) {
   const layout = getPlayerLayout(players.length || 9);
-  // ?stacks=1|2 on the overview (a draft): seen from far away, each seat's stack as a glyph (StackGlyph).
-  const stackDraft = useStackDraftFor(useStacksDraft(), !!lod);
   const hidePositions = !!buttonDetermination; // the position badges wait for the button draw
   // The engine keeps each seat's last action until the hand ends; it shows only once taken on this street (the engine's
   // `acted`). Before that the seat says WAITING, then THINKING on its turn, never an earlier street's action.
@@ -216,11 +214,11 @@ export default function PokerTable({
   // The desktop table: seats round the felt; the table is only for layout. Phone draft A (app/a) draws it on a phone too,
   // at its own proportions (200x128 cells), scaled as one picture to the page's width (Fit).
   const deskTable = (cls: string) => (
-      <StackDraftContext.Provider value={stackDraft}>
+      <FarContext.Provider value={!!lod}>
       <div
         data-desk-table
         data-lod={lod ? (lod.morph ? 'morph' : 'far') : undefined}
-        data-lod-pot={lod ? (LOD.pot / lod.k >= LOD.minText ? 'show' : 'hide') : undefined}
+        data-lod-pot={lod ? 'hide' : undefined}
         data-lod-farther={lod?.farther || undefined}
         className={`${cls} relative bg-white shrink-0 self-stretch rounded`}
         style={{ width: tableWidth, ...cardStyle, ...(lod ? { '--lod-g': lod.farther ? LOD.fartherLogo : LOD.logo, '--lod-f': LOD.hole, '--lod-b': LOD.board, '--lod-bd': `${LOD.boardDown}px`, '--lod-pu': `${LOD.potUp}px` } as CSSProperties : null) }}
@@ -298,7 +296,7 @@ export default function PokerTable({
           </tbody>
         </table>
       </div>
-      </StackDraftContext.Provider>
+      </FarContext.Provider>
   );
 
   return (

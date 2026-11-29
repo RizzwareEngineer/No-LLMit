@@ -11,13 +11,16 @@ export type Anim = { id: number; kind: 'in' | 'out' | 'slideOut' | 'slideIn'; fr
 export const targetOf = (param: string | null, keys: readonly string[]) => (param && (!keys.length || keys.includes(param)) ? param : null);
 
 // The next animation from what the stage shows (`shown`; null: the overview) toward `target`; null when it is there.
-// `cols`: the overview's columns, for a slide's direction (the way the target lies on the overview's grid).
-export function nextAnim(id: number, shown: string | null, target: string | null, keys: readonly string[], cols: number): Anim | null {
+// `grid`: the overview's columns (`keys` laid out row by row), or where each key is drawn on it ([across, row]: lib/
+// tableGrid's placeOf), for a slide's direction (the way the target lies on the overview's grid).
+export function nextAnim(id: number, shown: string | null, target: string | null, keys: readonly string[], grid: number | ((key: string) => readonly [number, number] | null)): Anim | null {
   if (shown === target) return null;
   if (shown === null) return { id, kind: 'in', from: null, to: target, v: [0, 0] };
   if (target === null) return { id, kind: 'out', from: shown, to: null, v: [0, 0] };
-  const a = keys.indexOf(shown), b = keys.indexOf(target), c = Math.max(1, cols);
-  const v = a < 0 || b < 0 ? [1, 0] as const : [Math.sign((b % c) - (a % c)), Math.sign(Math.floor(b / c) - Math.floor(a / c))] as const;
+  const c = typeof grid === 'number' ? Math.max(1, grid) : 1;
+  const at = typeof grid === 'number' ? (k: string) => { const i = keys.indexOf(k); return i < 0 ? null : [i % c, Math.floor(i / c)] as const; } : grid;
+  const a = at(shown), b = at(target);
+  const v = !a || !b ? [1, 0] as const : [Math.sign(b[0] - a[0]), Math.sign(b[1] - a[1])] as const;
   return { id, kind: 'slideOut', from: shown, to: target, v };
 }
 

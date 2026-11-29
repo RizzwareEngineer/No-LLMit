@@ -1,6 +1,6 @@
 "use client";
 
-import { SeatStack } from "@/components/StackGlyph";
+import { SeatChips, SeatStack } from "@/components/StackGlyph";
 import Card from "@/components/Card";
 import FitName from "@/components/FitName";
 import LLMLogo from "@/components/LLMLogo";
@@ -127,7 +127,7 @@ export default function Player({ player, active, position, winAmount, winDesc, i
     <div
       data-position
       {...(position === 'BTN' ? { 'data-lod-btn': '' } : { 'data-lod-text': '' })}
-      className={`min-w-8 px-1 text-[11px] leading-4 rounded font-bold shrink-0 text-center whitespace-nowrap ${positionColor}`}
+      className={`min-w-8 px-1 text-fine leading-4 rounded font-bold shrink-0 text-center whitespace-nowrap ${positionColor}`}
       title={getPositionFullName(position)}
     >
       {position}
@@ -157,20 +157,20 @@ export default function Player({ player, active, position, winAmount, winDesc, i
         <a data-lcp="seat-logo" href={modelHref(player.name)} aria-label={player.name} aria-haspopup={onOpen ? 'dialog' : undefined}
           onClick={e => { if (onOpen && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) { e.preventDefault(); onOpen(); } }} className="absolute pointer-events-auto rounded-full bg-white flex items-center justify-center" style={{ left: ox - LOGO / 2, top: oy - LOGO / 2, width: LOGO, height: LOGO, ...LOGO_RIM }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          {logo ? <img src={logo} alt="" width={28} height={28} /> : <span className="text-[13px] font-bold" style={{ color: 'rgb(55, 53, 47)' }}>{player.name.slice(0, 2).toUpperCase()}</span>}
+          {logo ? <img src={logo} alt="" width={28} height={28} /> : <span className="text-body font-bold" style={{ color: 'rgb(55, 53, 47)' }}>{player.name.slice(0, 2).toUpperCase()}</span>}
         </a>
         {position && (
           // A tap on the chip (over the logo's lower edge) opens the seat's stats as a tap on the logo does.
-          <div data-position title={getPositionFullName(position)} onClick={onOpen} className={`absolute pointer-events-auto rounded text-[11px] leading-4 font-bold whitespace-nowrap text-center ${positionColor}`}
+          <div data-position title={getPositionFullName(position)} onClick={onOpen} className={`absolute pointer-events-auto rounded text-fine leading-4 font-bold whitespace-nowrap text-center ${positionColor}`}
             style={{ left: ox - CHIP.w / 2, top: oy + CHIP_TOP, width: CHIP.w, height: CHIP.h, boxShadow: '0 0 0 1.5px white' }}>
             {position}
           </div>
         )}
         <div className="absolute flex flex-col items-center pointer-events-auto tabular-nums whitespace-nowrap" style={{ left: ox + tb[0], top: oy + tb[1], width: tb[2] - tb[0] }}>
-          <div data-lcp="seat-stack" data-chips={player.stack} className="text-[12px] leading-[14px] font-bold" style={{ color: 'rgb(55, 53, 47)' }}>{formatAmount(player.stack, bb)}</div>
+          <div data-lcp="seat-stack" data-chips={player.stack} className="text-small leading-[14px] font-bold" style={{ color: 'rgb(55, 53, 47)' }}>{formatAmount(player.stack, bb)}</div>
           {isWinner
-            ? <div data-label data-lcp="seat-label" data-chips={winAmount} className="text-[11px] leading-[14px] font-bold" style={{ color: 'rgb(15, 123, 108)' }} aria-label={`won ${formatAmount(winAmount, bb)}, ${winDesc}`}>+{formatAmount(winAmount, bb)}</div>
-            : <div data-label data-lcp="seat-label" className="text-[11px] leading-[14px]" style={{ color: MUTED }}>{seatLabel(player.name)}</div>}
+            ? <div data-label data-lcp="seat-label" data-chips={winAmount} className="text-fine leading-[14px] font-bold" style={{ color: 'rgb(15, 123, 108)' }} aria-label={`won ${formatAmount(winAmount, bb)}, ${winDesc}`}>+{formatAmount(winAmount, bb)}</div>
+            : <div data-label data-lcp="seat-label" className="text-fine leading-[14px]" style={{ color: MUTED }}>{seatLabel(player.name)}</div>}
         </div>
         <div className="absolute pointer-events-auto" style={look === 'c' ? { left: ox + c[0] - (2 * 31 - overlap) / 2, top: oy + c[1] - 22 } : { left: ox + c[0] - 30, top: oy + c[1] - 20 }}>{hole}</div>
         {/* The action, for a moment, on the seat's side away from the middle, where its cards never are: over the logo
@@ -178,7 +178,7 @@ export default function Player({ player, active, position, winAmount, winDesc, i
             bottom half (its cards are over it) and for the side seats whose neighbour sits over them (phoneTable's
             bubbleAt). Never over its cards, logo, chip or stack, or over another seat. */}
         {bubble && (
-          <div data-bubble className={`absolute z-10 rounded-full bg-white px-2 text-[12px] leading-5 font-bold whitespace-nowrap ${say.align === 'center' ? '-translate-x-1/2' : ''} motion-safe:animate-[bubble_2s_ease-out_both]`}
+          <div data-bubble className={`absolute z-10 rounded-full bg-white px-2 text-small leading-5 font-bold whitespace-nowrap ${say.align === 'center' ? '-translate-x-1/2' : ''} motion-safe:animate-[bubble_2s_ease-out_both]`}
             style={{ left: ox + say.x, top: oy + say.top, color: 'rgb(55, 53, 47)', boxShadow: 'rgba(15, 15, 15, 0.12) 0px 0px 0px 1px, rgba(15, 15, 15, 0.12) 0px 2px 6px' }}>
             {bubble}
           </div>
@@ -202,7 +202,6 @@ export default function Player({ player, active, position, winAmount, winDesc, i
         onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = 'rgba(55, 53, 47, 0.03)'; }}
         onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'inherit'; }}
       >
-        {/* ?stacks=1|2 on the overview (a draft): the stack as a glyph, seen from far away only (StackGlyph). */}
         <SeatStack stack={player.stack} name={player.name} />
         {/* Top-left, as in the original seat: logo, then the name over the stack. The name has the
             whole row because the hole cards sit bottom-right, so it fits on one line. */}
@@ -212,8 +211,11 @@ export default function Player({ player, active, position, winAmount, winDesc, i
                 faded name and stack leave (globals.css); the hole cards grow from their bottom-right corner. */}
             <LLMLogo model={player.name} size={20} lodGrow />
             <div data-lod-text className="flex flex-col min-w-0">
-              <FitName name={player.name} className="text-[11px] font-bold" style={{ color: 'rgb(55, 53, 47)' }} />
-              <div data-chips={player.stack} className="text-[11px] tabular-nums whitespace-nowrap" style={{ color: MUTED }}>{formatAmount(player.stack, bb)}</div>
+              <FitName name={player.name} className="text-fine font-bold" style={{ color: 'rgb(55, 53, 47)' }} />
+              <div className="relative">
+                <div data-chips={player.stack} className="w-fit text-fine tabular-nums whitespace-nowrap" style={{ color: MUTED }}>{formatAmount(player.stack, bb)}</div>
+                <SeatChips stack={player.stack} name={player.name} text={formatAmount(player.stack, bb)} />
+              </div>
             </div>
           </div>
           {/* Position badge, top-right */}
@@ -225,25 +227,25 @@ export default function Player({ player, active, position, winAmount, winDesc, i
           <div data-lod-text className="flex items-center min-w-0 gap-2 mb-0.5">
             {isWinner ? (
               <div className="flex flex-row items-center gap-1 min-w-0">
-                <span data-chips={winAmount} className="font-bold text-[11px] shrink-0 tabular-nums" style={{ color: 'rgb(15, 123, 108)' }}>+{formatAmount(winAmount, bb)}</span>
-                <span className="text-[11px] truncate min-w-0" style={{ color: 'rgb(15, 123, 108)' }}>({winDesc})</span>
+                <span data-chips={winAmount} className="font-bold text-fine shrink-0 tabular-nums" style={{ color: 'rgb(15, 123, 108)' }}>+{formatAmount(winAmount, bb)}</span>
+                <span className="text-fine truncate min-w-0" style={{ color: 'rgb(15, 123, 108)' }}>({winDesc})</span>
               </div>
             ) : player.lastAction && showAction ? (
               <div className="flex flex-row items-center gap-1 min-w-0 overflow-hidden">
-                <div data-action className="text-[11px] uppercase font-bold tracking-wider shrink-0" style={{ color: 'rgb(55, 53, 47)' }}>
+                <div data-action className="text-fine uppercase font-bold tracking-wider shrink-0" style={{ color: 'rgb(55, 53, 47)' }}>
                   {player.lastAction}
                 </div>
                 {(player.lastAmount ?? 0) > 0 && (
-                  <div data-chips={player.lastAmount} className="text-[11px] shrink-0 tabular-nums" style={{ color: MUTED }}>{formatAmount(player.lastAmount ?? 0, bb)}</div>
+                  <div data-chips={player.lastAmount} className="text-fine shrink-0 tabular-nums" style={{ color: MUTED }}>{formatAmount(player.lastAmount ?? 0, bb)}</div>
                 )}
               </div>
             ) : player.currentBet > 0 ? (
               // Chips out with no action yet: the blinds. Their amount sits in front of the seat.
-              <div data-action className="text-[11px] uppercase tracking-wider truncate" style={{ color: MUTED }}>
+              <div data-action className="text-fine uppercase tracking-wider truncate" style={{ color: MUTED }}>
                 {position === 'SB' ? 'SMALL BLIND' : position === 'BB' ? 'BIG BLIND' : <>BET <span data-chips={player.currentBet}>{formatAmount(player.currentBet, bb)}</span></>}
               </div>
             ) : (
-              <div data-action className="text-[11px] uppercase truncate" style={{ color: isThinking ? BLUE : MUTED }}>
+              <div data-action className="text-fine uppercase truncate" style={{ color: isThinking ? BLUE : MUTED }}>
                 {player.status === 'folded' ? 'FOLD' : 
                  player.status === 'all-in' ? 'ALL-IN' :
                  player.status === 'eliminated' ? 'OUT' : 

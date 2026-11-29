@@ -107,3 +107,32 @@ func TestLLMServiceTokenIsSent(t *testing.T) {
 		t.Errorf("Authorization headers sent: %q", auths)
 	}
 }
+
+func TestRenderPromptPostsTheStateAndReadsThePrompt(t *testing.T) {
+	var got DecisionRequest
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/prompt" || r.Method != http.MethodPost {
+			t.Errorf("unexpected request %s %s", r.Method, r.URL)
+		}
+		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+			t.Error(err)
+		}
+		w.Write([]byte(`{"prompt_version":"v","prompt":"Blinds 5/10."}`))
+	}))
+	defer srv.Close()
+	old := llmServiceURL
+	defer func() { llmServiceURL = old }()
+	llmServiceURL = srv.URL
+
+	prompt, err := RenderPrompt(DecisionRequest{PlayerName: "Phi-4", Seat: 2, BigBlind: 10})
+	if err != nil || prompt != "Blinds 5/10." {
+		t.Fatalf("RenderPrompt = %q, %v", prompt, err)
+	}
+	if got.Seat != 2 || got.BigBlind != 10 || got.PlayerName != "Phi-4" {
+		t.Errorf("the service got %+v", got)
+	}
+	srv.Close()
+	if _, err := RenderPrompt(DecisionRequest{}); err == nil {
+		t.Error("expected an error when the service is down")
+	}
+}

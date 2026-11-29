@@ -37,8 +37,8 @@ export default function SeatStats({ name, stats: m, at, onClose }: { name: strin
   }, [at]);
   const fact = (label: string, value: React.ReactNode, color?: string) => (
     <div>
-      <dt className="text-[11px] uppercase tracking-wider" style={{ color: MUTED }}>{label}</dt>
-      <dd className="text-[15px] leading-5 font-bold tabular-nums" style={{ color: color ?? TEXT }}>{value}</dd>
+      <dt className="text-fine uppercase tracking-wider" style={{ color: MUTED }}>{label}</dt>
+      <dd className="text-body leading-5 font-bold tabular-nums" style={{ color: color ?? TEXT }}>{value}</dd>
     </div>
   );
   return createPortal(
@@ -55,25 +55,25 @@ export default function SeatStats({ name, stats: m, at, onClose }: { name: strin
       >
         <div className="flex items-center gap-2">
           <LLMLogo model={name} size={24} />
-          <h2 id="seat-stats-title" className="flex-1 min-w-0 truncate text-[15px] font-bold" style={{ color: TEXT }}>{name}</h2>
+          <h2 id="seat-stats-title" className="flex-1 min-w-0 truncate text-body font-bold" style={{ color: TEXT }}>{name}</h2>
           <button type="button" onClick={onClose} aria-label="Close" className="-mr-2 -my-2 w-11 h-11 flex items-center justify-center rounded" style={{ color: MUTED }}>
             <X size={18} weight="bold" aria-hidden />
           </button>
         </div>
         {m ? (
           <dl className="mt-2 grid grid-cols-2 max-[260px]:grid-cols-1 gap-x-4 gap-y-2">
-            {fact('bb/100', <>{signed(m.bb100)}{ciHalf(m) !== null && <span className="font-normal text-[12px]" style={{ color: MUTED }}> ±{grouped(ciHalf(m)!, 1)}</span>}</>, netColor(m.bb100))}
+            {fact('bb/100', <>{signed(m.bb100)}{ciHalf(m) !== null && <span className="font-normal text-small" style={{ color: MUTED }}> ±{grouped(ciHalf(m)!, 1)}</span>}</>, netColor(m.bb100))}
             {fact('Hands', grouped(m.hands))}
             {fact('Net', chips(m.net_chips), netColor(m.net_chips))}
             {fact('All-in EV bb/100', m.aiev_bb100 === null ? DASH : signed(m.aiev_bb100))}
           </dl>
         ) : (
-          <p className="mt-2 text-[13px]" style={{ color: MUTED }}>No stats yet.</p>
+          <p className="mt-2 text-body" style={{ color: MUTED }}>No stats yet.</p>
         )}
         <button
           type="button"
           onClick={() => { onClose(); if (isDraftA()) pageToStats(); else pageTo('phone-stats'); }}
-          className="sticky bottom-0 mt-3 w-full h-11 flex items-center justify-center gap-1.5 rounded bg-white text-[13px] font-bold"
+          className="sticky bottom-0 mt-3 w-full h-11 flex items-center justify-center gap-1.5 rounded bg-white text-body font-bold"
           style={{ color: BLUE, boxShadow: 'rgba(15, 15, 15, 0.1) 0px 0px 0px 1px inset' }}
         >
           More stats <ArrowRight size={14} weight="bold" aria-hidden />

@@ -1,0 +1,150 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { applyMessage } from './stream.ts';
+import {
+  EMPTY_LOG, LOG_MAX, amountText, actionWord, bandRange, barItems, barPlace, barStatus, chartModels, halfWidth, logDecisions, newestOn,
+  promptSections, rateBand, sectionOf, ticks,
+} from './aboutData.ts';
+import { EXAMPLE_USER_PROMPT } from './systemPrompt.ts';
+
+const player = (i, o = {}) => ({ id: `p${i}`, name: `M${i}`, stack: 2000, status: 'active', currentBet: 0, isButton: false, position: '', winnings: 0, ...o });
+const state = (hand = 7, street = 'preflop') => ({
+  handNumber: hand, street, pot: 15, communityCards: [], currentPlayerIdx: 2, buttonIdx: 8,
+  players: Array.from({ length: 9 }, (_, i) => player(i)), stakes: { smallBlind: 5, bigBlind: 10 }, gameStartTime: '',
+});
+const msg = (table, type, payload) => ({ seq: 1, table, type, payload });
+const asList = tables => Object.entries(tables).map(([key, v]) => ({ key, gameState: v.gameState, display: v.display }));
+
+function play(messages) {
+  let tables = {}, log = EMPTY_LOG;
+  const logs = [];
+  for (const m of messages) {
+    tables = applyMessage(tables, m, 1000);
+    log = logDecisions(log, asList(tables));
+    logs.push(log);
+  }
+  return { log, logs };
+}
+
+const think = (t, turn, idx) => msg(t, 'llm_thinking', { turn, playerIdx: idx, playerName: `M${idx}` });
+const act = (t, turn, idx, action, amount, reason = 'why') => msg(t, 'llm_action', { turn, playerIdx: idx, playerName: `M${idx}`, action, amount, reason });
+
+test('a decision becomes a row when its reply arrives, newest first, with the fields the engine records', () => {
+  const T = '5-10-200bb';
+  const { log, logs } = play([
+    msg(T, 'game_state', state(7)), think(T, 1, 2), act(T, 1, 2, 'RAISE', 30, 'Opens.'), msg(T, 'game_state', state(7)),
+    think(T, 2, 3), act(T, 2, 3, 'FOLD', 0, 'Weak.'),
+  ]);
+  assert.equal(logs[1].rows.length, 0);
+  assert.equal(logs[2].rows.length, 1);
+  assert.deepEqual(log.rows.map(r => [r.table, r.hand, r.turn, r.street, r.model, r.action, r.amount, r.reason]), [
+    [T, 7, 2, 'preflop', 'M3', 'FOLD', 0, 'Weak.'],
+    [T, 7, 1, 'preflop', 'M2', 'RAISE', 30, 'Opens.'],
+  ]);
+  assert.equal(newestOn(log, T), `${T}|7:2`);
+  assert.equal(newestOn(log, 'other'), null);
+});
+
+test('the reveal of a decision already logged adds nothing, and the same log comes back unchanged', () => {
+  const T = 'a';
+  const { logs } = play([msg(T, 'game_state', state(1)), think(T, 1, 0), act(T, 1, 0, 'CALL', 10), msg(T, 'game_state', state(1)), msg(T, 'game_state', state(2))]);
+  assert.equal(logs[2].rows.length, 1);
+  assert.equal(logs[3], logs[2]);
+  assert.equal(logs[4], logs[3]);
+});
+
+test('a decision already revealed when a table is first seen (the snapshot) is a row; later reveals are not', () => {
+  const T = 'b';
+  let tables = applyMessage({}, msg(T, 'game_state', state(4)), 0);
+  tables = applyMessage(tables, act(T, 3, 1, 'CHECK', 0), 0);
+  tables = applyMessage(tables, msg(T, 'game_state', state(4)), 0);
+  assert.equal(tables[T].display.phase, 'revealed');
+  const first = logDecisions(EMPTY_LOG, asList(tables));
+  assert.equal(first.rows.length, 1);
+  tables = applyMessage(tables, msg(T, 'game_state', state(5)), 0);
+  assert.equal(logDecisions(first, asList(tables)).rows.length, 1);
+  let ended = applyMessage({}, msg(T, 'game_state', state(4)), 0);
+  ended = applyMessage(ended, act(T, 3, 1, 'CALL', 10), 0);
+  ended = applyMessage(ended, msg(T, 'game_state', state(4, 'complete')), 0);
+  assert.equal(logDecisions(EMPTY_LOG, asList(ended)).rows.length, 0, 'its street is no longer known once the hand is over');
+});
+
+test('rows from every table, at most LOG_MAX kept', () => {
+  const ms = [];
+  for (let i = 0; i < 14; i++) {
+    const t = i % 2 ? 'x' : 'y';
+    ms.push(msg(t, 'game_state', state(1)), think(t, i, 0), act(t, i, 0, 'BET', 20 + i));
+  }
+  const { log } = play(ms);
+  assert.equal(log.rows.length, LOG_MAX);
+  assert.equal(log.rows[0].amount, 33);
+  assert.deepEqual(new Set(log.rows.map(r => r.table)), new Set(['x', 'y']));
+});
+
+test('action words and amounts as the table reads them', () => {
+  assert.equal(actionWord('ALL_IN'), 'all-in');
+  assert.equal(actionWord('RAISE'), 'raise');
+  assert.equal(amountText({ action: 'CHECK', amount: 0 }), '');
+  assert.equal(amountText({ action: 'FOLD', amount: 40 }), '');
+  assert.equal(amountText({ action: 'RAISE', amount: 1200 }), '1,200');
+});
+
+const model = (name, hands, bb100, ci, curve) => ({ name, hands, bb100, bb100_ci: ci, cumulative_bb: curve });
+
+test('the band is the engine interval at the last hand and wider earlier, by the square root of the hands', () => {
+  const curve = [[0, 0], [10, 1], [100, 5], [400, 20], [1600, 64]];
+  const m = model('A', 1600, 4, [-6, 14], curve);
+  assert.equal(halfWidth(m), 10);
+  const b = rateBand(m);
+  assert.deepEqual(b.map(p => p.n), [400, 1600]);
+  const last = b.at(-1), early = b[0];
+  assert.equal(last.mid, 4);
+  assert.equal(last.lo, -6);
+  assert.equal(last.hi, 14);
+  assert.equal(early.hi - early.lo, 2 * 10 * 2);
+  assert.ok(early.hi - early.lo > last.hi - last.lo);
+  assert.deepEqual(rateBand(model('B', 1, 0, null, [[0, 0], [1, 1]])), []);
+});
+
+test('the chart range holds every band and zero; ticks are round and inside it', () => {
+  const [lo, hi] = bandRange([[{ n: 1, mid: 5, lo: 2, hi: 8 }]]);
+  assert.ok(lo < 0 && hi > 8);
+  assert.deepEqual(bandRange([]), [-1, 1]);
+  assert.deepEqual(ticks(-12, 38), [-10, 0, 10, 20, 30]);
+  for (const t of ticks(lo, hi)) assert.ok(t >= lo && t <= hi);
+});
+
+test('the chart shows the leader by bb/100 among 500+ hands, and the acting model when it is another', () => {
+  const ms = [model('A', 900, 3, [0, 6], []), model('B', 200, 50, [10, 90], []), model('C', 700, 9, [1, 17], []), model('D', 1, 0, null, [])];
+  assert.deepEqual(chartModels(ms, null).map(m => m.name), ['C']);
+  assert.deepEqual(chartModels(ms, 'A').map(m => m.name), ['C', 'A']);
+  assert.deepEqual(chartModels(ms, 'C').map(m => m.name), ['C']);
+  assert.deepEqual(chartModels(ms, 'D').map(m => m.name), ['C']);
+  assert.deepEqual(chartModels([ms[1]], null).map(m => m.name), ['B']);
+  assert.deepEqual(chartModels([], 'A'), []);
+});
+
+test('the user prompt splits into the real prompt\'s sections, in order, text unchanged', () => {
+  const s = promptSections(EXAMPLE_USER_PROMPT);
+  assert.deepEqual(s.map(x => x.id), ['blinds', 'stacks', 'you', 'action', 'legal']);
+  assert.equal(s.map(x => x.text).join('\n\n'), EXAMPLE_USER_PROMPT);
+  assert.match(s[2].text, /holding As Kd/);
+  assert.match(s[3].text, /^Preflop:/);
+  assert.equal(sectionOf('Something else'), 'other');
+});
+
+test('the top bar reads Live with every table and the watching count; closed reads the closed state', () => {
+  assert.deepEqual(barStatus('Live', 4, 12), { live: true, text: 'Live · 4 tables · 12 watching' });
+  assert.deepEqual(barStatus('Live', 1, 1200), { live: true, text: 'Live · 1 table · 1,200 watching' });
+  assert.deepEqual(barStatus('Live', 4, undefined), { live: true, text: 'Live · 4 tables' });
+  assert.deepEqual(barStatus('Closed', 4, 3), { live: false, text: 'Closed · 3 watching' });
+  assert.deepEqual(barStatus('Offline', 0, undefined), { live: false, text: 'Offline' });
+});
+
+test('the top bar marks the screen the page is on and lists All tables only with more than one table', () => {
+  assert.equal(barPlace('about'), 'about');
+  for (const s of ['stats', 'race', 'stats-table', 'pairwise']) assert.equal(barPlace(s), 'stats');
+  assert.equal(barPlace(''), 'table');
+  assert.deepEqual(barItems(4), ['table', 'all', 'stats', 'about']);
+  assert.deepEqual(barItems(1), ['table', 'stats', 'about']);
+});

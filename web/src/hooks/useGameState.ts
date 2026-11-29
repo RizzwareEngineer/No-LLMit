@@ -3,8 +3,9 @@
 import { useState, useEffect, useRef } from 'react';
 import { GameStream, GameState, TableNoticePayload } from '@/lib/api';
 import { StatsResponse } from '@/lib/stats';
-import { ButtonDetermination, Clock, DisplayState, EMPTY_TABLE, TableView, Tables, applyMessage, applyStats, arrive } from '@/lib/stream';
-import { defaultTable, keyedTables } from '@/lib/tables';
+import { DEFAULT_TABLE } from '@/lib/tableSwitches';
+import { ButtonDetermination, Clock, DisplayState, EMPTY_TABLE, TableView, Tables, applyMessage, applyStats, arrive, tableFor } from '@/lib/stream';
+import { keyedTables } from '@/lib/tables';
 
 // How long the stream may be down before the page says Offline: the server ends every stream after 10 to 14 minutes,
 // and the reopen that follows should not flash the connection bar. A page load waits as long for its first open.
@@ -27,7 +28,8 @@ interface UseGameStateReturn {
   retry: () => void;
 }
 
-// `focus`: the table to describe (a key, as the stream names it); none, or one the stream does not have, is the 5/10 one.
+// `focus`: the table to describe (a key, as the stream names it); none, or one the stream does not have, is the default
+// (lib/tableSwitches' DEFAULT_TABLE, 5/10 at 200 bb), else the stream's first table.
 // Each table with its key, kept while the table is unchanged, so a small copy of it (the tables overview) skips a render.
 
 export function useGameState(focus: string | null = null): UseGameStateReturn {
@@ -39,8 +41,7 @@ export function useGameState(focus: string | null = null): UseGameStateReturn {
   const streamRef = useRef<GameStream | null>(null);
 
   const all = keyedTables(tables);
-  const focused = defaultTable(all, focus);
-  const table = focused ?? EMPTY_TABLE;
+  const table = tableFor(all, focus, DEFAULT_TABLE) ?? EMPTY_TABLE;
 
   // The shot clock runs from llm_thinking until the move arrives (llm_action), then holds the time left then. Its
   // seconds are drawn by the components that show it (useSecondsDraw), not rendered here each second.

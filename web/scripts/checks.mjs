@@ -69,9 +69,10 @@ const drain = (fns, n) => Promise.all(Array.from({ length: n }, async () => { wh
 // --changed: only the checks tied to the files changed against $BASE_REF (committed, uncommitted, untracked).
 // A web file no rule names, or a change to this script outside a check's own block, selects every check.
 const COVERS = [
-  [/components\/(PokerTable|Player|TableFelt|TableMotion|ChipStack|Card|ReasoningPanel|WinningsPanel|SessionProgress|UsageIndicator|TypewriterText|SoundToggle|TabBar|StickyBar)\.tsx|hooks\/|lib\/(sound|amounts|phoneTable)\./, /^(seat-size|table-|phone-|no-currency|main-scroll|stats-type-scale|desktop-table-text|numbers-one-format|history-overtake-sound|a11y-axe|sound-switch-name)/],
+  [/components\/(PokerTable|Player|TableFelt|TableMotion|StackGlyph|Card|ReasoningPanel|WinningsPanel|SessionProgress|UsageIndicator|TypewriterText|SoundToggle|TabBar|StickyBar)\.tsx|hooks\/|lib\/(sound|amounts|phoneTable)\./, /^(seat-size|table-|phone-|no-currency|main-scroll|stats-type-scale|desktop-table-text|numbers-one-format|history-overtake-sound|a11y-axe|sound-switch-name)/],
   [/components\/CumulativeChart\.tsx|lib\/families\./, /^(history-|replay-|sync-|leader-|trends-|small-screens|stats-any-viewport|overview-history-leads|detail-alone|page-edges|handover-|glide-clean|numbers-one-format|a11y-axe|cards-top-aligned|segments-fill|no-stub-ellipsis|chart-text-11)/],
   [/lib\/timeline\./, /^(history-|replay-|sync-|leader-|profiles-rows-|matchups-cells-still)/],
+  [/components\/ReplayBar\.tsx|lib\/replayDraft\./, /^(replay-|history-|sync-|trends-)/],
   [/components\/StatsTable\.tsx/, /^(profiles-|glide-smooth|handover-|glide-clean|stats-|sync-|small-screens|detail-alone|cards-no-scope|leader-scope|page-edges|numbers-one-format|a11y-axe|cards-top-aligned|phone-profiles-rows-whole|phone-tables-scroll-cue|preview-rows-whole|no-stub-ellipsis)/],
   [/components\/HeadToHead\.tsx/, /^(matchups-|glide-smooth|handover-|glide-clean|stats-|sync-|small-screens|detail-alone|cards-no-scope|tiles-no-scroll|leader-scope|overview-history-leads|page-edges|numbers-one-format|a11y-axe|cards-top-aligned|phone-tables-scroll-cue|preview-rows-whole|no-stub-ellipsis)/],
   [/components\/About\.tsx|components\/about\/|app\/about\/|lib\/systemPrompt\./, /^(about-|pages-|page-edges|main-scroll|no-stats-hash|scroll-consistency|dialogs-close-and-captions|focus-ring-keyboard-only|numbers-one-format|a11y-axe|cards-top-aligned|no-stub-ellipsis)/],
@@ -83,7 +84,13 @@ const COVERS = [
   // TableFelt draws "Next hand in Ns" and PokerTable passes its deal time: only clock-after-load reads that figure.
   [/components\/(TableFelt|PokerTable)\.tsx/, /^(clock-after-load|countdown-follows-deal)$/],
   [/components\/TableMotion\.tsx/, /^table-shuffle-resume$/],
-  [/components\/(TablesOverview|PokerTable|Fit)\.tsx|hooks\/|lib\/(tableSwitches|overviewMachine|stream|amounts)\./, /^tables-/],
+  [/components\/(TablesOverview|PokerTable|Fit|StackGlyph)\.tsx|hooks\/|lib\/(tableSwitches|overviewMachine|stream|amounts|chips|tableSet|shells|tableGrid)\./, /^(tables-|no-scrollbar-flicker$|desk-zoom-keeps-table$|pills-clear-at-zoom$)/],
+  [/components\/(Section|TableNav)\.tsx/, /^buttons-one-size$/],
+  // The desktop's picture (lib/layout's fitPicture, globals.css's --k): every screen at every zoom.
+  [/components\/(Section|TableNav|StatsSections|StickyBar|ReplayBar|ModelDrawer|About)\.tsx|components\/about\/|app\/(about\/|globals\.css|layout\.tsx)|lib\/layout\./, /^(zoom-controls-scale|zoom-scrollbar-size|desk-zoom-keeps-(stats|about|table))$/],
+  // Every page's text (app/page.tsx and StatsScreens.tsx are named by no row: an edit to either runs every check).
+  [/components\/(?!StatsScreens\.)|app\/(?!page\.tsx)|lib\/type\./, /^type-scale$/],
+  [/components\/CumulativeChart\.tsx/, /^no-scrollbar-flicker$/],
   [/components\/CumulativeChart\.tsx/, /^zoom-tolerable$/],
   [/(^|\/)AGENTS\.md$/, /(?!)/], // the file next dev writes: no check covers it
 ];
@@ -280,8 +287,73 @@ const rect = (p, sel) => p.evaluate(s => { const e = document.querySelector(s); 
 
 const browser = await puppeteer.launch({ executablePath: CHROME, headless: 'new', args: ['--mute-audio'] });
 // Never leave a headless Chrome behind: close it on a crash or Ctrl-C too.
-const bail = async e => { if (e) console.error(e); try { await browser.close(); } catch {} process.exit(1); };
+const bail = async e => { if (e) console.error(e); try { await browser.close(); } catch {} try { await (await deskBrowser)?.close(); } catch {} await closeZoomBrowsers(); process.exit(1); };
 process.on('uncaughtException', bail); process.on('unhandledRejection', bail); process.on('SIGINT', () => bail()); process.on('SIGTERM', () => bail());
+// Desktop Chrome as the owner runs it (round 9): a fine pointer that hovers, and scrollbars that take room. Headless
+// Chrome reports neither pointer nor hover (lib/layout's DESK then goes by the window's width alone, as a touch screen's
+// does) and puppeteer hides scrollbars; this second browser has both, so a check can see the desktop layout at any width
+// (browser zoom) and every scrollbar the page would show. Each page is a window of its own (its own context: a
+// background tab gets no frames), closed with it. `bars15`: scrollbars forced to 15px (the site draws them 10px), from
+// the document's first frame.
+const FINE_ARGS = ['--blink-settings=primaryPointerType=4,primaryHoverType=2,availablePointerTypes=4,availableHoverTypes=2'];
+let deskBrowser = null;
+const BARS_15 = () => {
+  const put = () => { if (!document.head) return false; const st = document.createElement('style'); st.textContent = '::-webkit-scrollbar{width:15px!important;height:15px!important}'; document.head.prepend(st); return true; };
+  if (!put()) new MutationObserver((_, o) => { if (put()) o.disconnect(); }).observe(document, { childList: true, subtree: true });
+};
+const deskPage = async (w, h, { bars15 = false } = {}) => {
+  deskBrowser ??= puppeteer.launch({ executablePath: CHROME, headless: 'new', ignoreDefaultArgs: ['--hide-scrollbars'], args: ['--mute-audio', ...FINE_ARGS] });
+  const ctx = await (await deskBrowser).createBrowserContext(), p = watchStream(await ctx.newPage()), close = p.close.bind(p);
+  p.close = async () => { await close().catch(() => {}); await ctx.close().catch(() => {}); };
+  await p.setViewport({ width: w, height: h });
+  if (bars15) await p.evaluateOnNewDocument(BARS_15);
+  return p;
+};
+// Every box that shows a scrollbar, per frame (the root's from the window's room it leaves, the rest from a scroll
+// container's box beyond its client box and borders), and the root's clientWidth, from the document's first frame.
+// Each box by its identity: a frame where a box present in the frame before shows another set of bars is a change.
+const BAR_REC = () => {
+  let n = 0; const ids = new WeakMap(), id = e => (ids.has(e) || ids.set(e, ++n), ids.get(e));
+  const name = e => {
+    if (e === document.documentElement) return 'html';
+    const own = e.id ? `#${e.id}` : `${e.tagName.toLowerCase()}${typeof e.className === 'string' && e.className ? '.' + e.className.trim().split(/\s+/).slice(0, 3).join('.') : ''}`;
+    const up = e.parentElement?.closest('[id]');
+    return `${up ? `#${up.id} > ` : ''}${own}`;
+  };
+  const sample = () => {
+    const de = document.documentElement, out = new Map(), seen = new Set();
+    const put = (e, v, h) => out.set(id(e), { name: name(e), bars: `${v ? 'v' : ''}${h ? 'h' : ''}` });
+    if (de) { seen.add(id(de)); put(de, innerWidth - de.clientWidth > 0, innerHeight - de.clientHeight > 0); }
+    for (const e of document.body ? document.body.querySelectorAll('*') : []) {
+      const dw = e.offsetWidth - e.clientWidth, dh = e.offsetHeight - e.clientHeight;
+      const cs = (dw > 0 || dh > 0) && (e.clientWidth || e.clientHeight) ? getComputedStyle(e) : null;
+      if (!cs || !/(auto|scroll)/.test(cs.overflowX + cs.overflowY)) { if (e.offsetParent !== undefined) seen.add(id(e)); continue; }
+      seen.add(id(e));
+      put(e, dw - parseFloat(cs.borderLeftWidth) - parseFloat(cs.borderRightWidth) > 0.5, dh - parseFloat(cs.borderTopWidth) - parseFloat(cs.borderBottomWidth) > 0.5);
+    }
+    return { out, seen };
+  };
+  const R = window.__bars = { frames: 0, changes: [], cw: [], on: true, t0: performance.now() };
+  let last = null;
+  R.reset = () => { R.frames = 0; R.changes = []; R.cw = []; R.t0 = performance.now(); };
+  const tick = () => {
+    if (R.on && document.documentElement) {
+      const now = sample(), cw = document.documentElement.clientWidth, t = Math.round(performance.now() - R.t0);
+      R.frames++;
+      if (!R.cw.length || R.cw.at(-1).cw !== cw) R.cw.push({ t, cw });
+      if (last) {
+        // A box in both frames whose bars changed; a box that mounts or unmounts takes its bars with it.
+        for (const [k, v] of now.out) { const was = last.out.get(k); if (last.seen.has(k) && (was?.bars ?? '') !== v.bars) R.changes.push(`${v.name}: ${was?.bars || 'none'} → ${v.bars || 'none'} at ${t} ms`); }
+        for (const [k, v] of last.out) if (!now.out.has(k) && now.seen.has(k) && v.bars) R.changes.push(`${v.name}: ${v.bars} → none at ${t} ms`);
+      }
+      last = now;
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+};
+const barsSince = p => p.evaluate(() => { const R = window.__bars, o = { frames: R.frames, changes: R.changes.slice(), cw: R.cw.slice() }; R.reset(); return o; });
+
 const pg = await newPage();
 main(async () => {
   await pg.setViewport({ width: 1440, height: 900 });
@@ -1816,8 +1888,13 @@ const statusParts = p => p.evaluate(() => {
   const title = document.querySelector('h1:not(.sr-only)').getBoundingClientRect();
   // The overview holds each per-table text at the widest table's (page.tsx's StatusRow `held`): what that adds to the row.
   const held = [...row.querySelectorAll('[data-status-hand] .inline-grid')].reduce((a, g) => a + g.getBoundingClientRect().width - g.firstElementChild.getBoundingClientRect().width, 0);
-  return { live: box(live), units: box(units), sound: box(sound), win: 2 * (title.left + title.width / 2), mid: document.querySelector('[data-status-table]')?.getBoundingClientRect().width ?? null, held };
+  // The screen's own zoom (fitStage's k, where it draws the screen as one picture): owner round 11's room for a table's
+  // pills can draw a table's screen at another k than the landing's, so rows are compared in the screen's own px.
+  const sec = document.querySelector('section[data-screen]'), k = sec.getBoundingClientRect().width / sec.offsetWidth || 1;
+  return { live: box(live), units: box(units), sound: box(sound), win: 2 * (title.left + title.width / 2), mid: document.querySelector('[data-status-table]')?.getBoundingClientRect().width ?? null, held, k };
 });
+// A status part across, in the screen's own px from the window's middle (x, width): the same row at any k.
+const ownPx = (s, k) => [(s[k][0] - s.win / 2) / s.k, s[k][2] / s.k];
 group(() => check('tables-status-row', 'With ?tables=1 at 1440x790 and 1280x720: on the overview the status row\'s Live, Chips/BB and Sound are one group centred under the title within 2px with the per-table items folded to nothing; inside a table (after the zoom) Live, Chips/BB and Sound are within 1px of where the page without the switch draws them, but for the room the row holds for the widest table\'s hand number and stakes (so a slide moves nothing; tables-view-stable): the row is that much wider, half each side', async () => {
   const bad = [], seen = [];
   for (const [w, h] of TABLE_SIZES) {
@@ -1831,40 +1908,44 @@ group(() => check('tables-status-row', 'With ?tables=1 at 1440x790 and 1280x720:
       await clickCenter(p, '[data-overview-cell="5-10-200bb"] [data-small-table]'); await sleep(1200);
       const t = await statusParts(p);
       // The held room: what the row grows by against the page's, which must be exactly the held texts' own.
-      const extra = (t.units[0] - t.live[0]) - (want.units[0] - want.live[0]);
-      if (Math.abs(extra - t.held) > 1) bad.push(`${size} in a table: the row is ${extra.toFixed(1)}px wider than the page's, its held texts ${t.held.toFixed(1)}px`);
-      const by = { live: -t.held / 2, units: t.held / 2, sound: t.held / 2 };
-      for (const k of ['live', 'units', 'sound']) if (t[k].some((v, i) => Math.abs(v - want[k][i] - (i ? 0 : by[k])) > 1)) bad.push(`${size} in a table: ${k} at ${t[k].map(Math.round)}, the page's ${want[k].map(Math.round)} (held room ${t.held.toFixed(1)}px)`);
+      // Across only, in the screen's own px (ownPx): the room for a table's pills (owner round 11) may draw the table's
+      // screen at another zoom and height than the landing's.
+      const held = t.held / t.k, extra = (ownPx(t, 'units')[0] - ownPx(t, 'live')[0]) - (ownPx(want, 'units')[0] - ownPx(want, 'live')[0]);
+      if (Math.abs(extra - held) > 1) bad.push(`${size} in a table: the row is ${extra.toFixed(1)}px wider than the page's, its held texts ${held.toFixed(1)}px`);
+      const by = { live: -held / 2, units: held / 2, sound: held / 2 };
+      for (const k of ['live', 'units', 'sound']) if (ownPx(t, k).some((v, i) => Math.abs(v - ownPx(want, k)[i] - (i ? 0 : by[k])) > 1)) bad.push(`${size} in a table: ${k} at ${ownPx(t, k).map(Math.round)}, the page's ${ownPx(want, k).map(Math.round)} (held room ${held.toFixed(1)}px)`);
       seen.push(`${size}: overview group ${Math.round(l)}..${Math.round(r)} (off ${off.toFixed(1)}); in a table units at ${Math.round(t.units[0])} (page ${Math.round(want.units[0])}, held room ${t.held.toFixed(1)}px)`);
     } finally { await p.close(); }
   }
   return { pass: !bad.length, detail: bad.length ? bad.join('; ') : seen.join(' | ') };
 }));
-group(() => check('tables-stats-button', 'With ?tables=1 at 1280x720, 1440x790, 1440x900 and 1728x1117 the Stats button on the overview is the single-table page\'s, its box the same within 1px', async () => {
+// Owner, round 11: the overview and a table opened from it keep the room for the table's pills (the landing does not), so
+// Stats is compared with a table's, where the overview zooms in to.
+group(() => check('tables-stats-button', 'With ?tables=1 at 1280x720, 1440x790, 1440x900 and 1728x1117 the Stats button on the overview is the one inside a table opened from it (?tables=1&t=1-2-100bb), its box the same within 1px', async () => {
   const bad = [], seen = [];
   const statsBox = p => p.evaluate(() => { const b = [...document.querySelectorAll('button')].filter(b => /^Stats/.test(b.textContent.trim()) && b.getClientRects().length && getComputedStyle(b).visibility !== 'hidden'); return b.map(e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; }); });
   for (const [w, h] of OVERVIEW_SIZES) {
-    const plain = await scriptedTable(w, h), want = await statsBox(plain).finally(() => plain.close());
+    const plain = await scriptedTable(w, h, false, 'tables=1&t=1-2-100bb'), want = await statsBox(plain).finally(() => plain.close());
     const p = await scriptedTable(w, h, false, 'tables=1');
     try {
       const got = await statsBox(p);
-      if (got.length !== 1 || want.length !== 1 || got[0].some((v, i) => Math.abs(v - want[0][i]) > 1)) bad.push(`${w}x${h}: ${JSON.stringify(got.map(b => b.map(Math.round)))} vs the page's ${JSON.stringify(want.map(b => b.map(Math.round)))}`);
+      if (got.length !== 1 || want.length !== 1 || got[0].some((v, i) => Math.abs(v - want[0][i]) > 1)) bad.push(`${w}x${h}: ${JSON.stringify(got.map(b => b.map(Math.round)))} vs in 1/2 ${JSON.stringify(want.map(b => b.map(Math.round)))}`);
       seen.push(`${w}x${h}: ${got[0]?.map(Math.round)}`);
     } finally { await p.close(); }
   }
   return { pass: !bad.length, detail: bad.length ? bad.join('; ') : seen.join(' | ') };
 }));
-group(() => check('tables-zoom-lands', 'With ?tables=1 at 1440x790 and 1280x720, a click on the 5/10 cell ends with the table box the page without the switch draws (within 1px) and ?t=5-10-200bb in the URL; Esc, then Back after another click, return to the overview with no ?t', async () => {
+group(() => check('tables-zoom-lands', 'With ?tables=1 at 1440x790 and 1280x720, a click on the 5/10 cell ends with the table box a load of ?tables=1&t=5-10-200bb draws (within 1px; owner round 11: a table shown from the overview keeps the room for its pills, the landing does not) and ?t=5-10-200bb in the URL; Esc, then Back after another click, return to the overview with no ?t', async () => {
   const bad = [], seen = [];
   for (const [w, h] of TABLE_SIZES) {
-    const size = `${w}x${h}`, plain = await scriptedTable(w, h);
+    const size = `${w}x${h}`, plain = await scriptedTable(w, h, false, 'tables=1&t=5-10-200bb');
     const want = await deskBox(plain).finally(() => plain.close());
     const p = await scriptedTable(w, h, false, 'tables=1');
     try {
       const open = async () => { await clickCenter(p, '[data-overview-cell="5-10-200bb"] [data-small-table]'); await sleep(1200); };
       await open();
       const got = await deskBox(p), url = await p.evaluate(() => location.search);
-      if (got.some((v, i) => Math.abs(v - want[i]) > 1)) bad.push(`${size}: landed at ${got.map(Math.round)}, the page draws ${want.map(Math.round)}`);
+      if (got.some((v, i) => Math.abs(v - want[i]) > 1)) bad.push(`${size}: landed at ${got.map(Math.round)}, a load of the table draws ${want.map(Math.round)}`);
       if (!/[?&]t=5-10-200bb\b/.test(url)) bad.push(`${size}: URL ${url}`);
       for (const [how, back] of [['Esc', () => p.keyboard.press('Escape')], ['Back', () => p.goBack()]]) {
         if (how === 'Back') await open();
@@ -1877,13 +1958,15 @@ group(() => check('tables-zoom-lands', 'With ?tables=1 at 1440x790 and 1280x720,
   }
   return { pass: !bad.length, detail: bad.length ? bad.join('; ') : seen.join(' | ') };
 }));
-group(() => check('tables-edges', 'With ?tables=1&t=25-50-500bb at 1280x720, 1440x790, 1440x900 and 1728x1117, by default: an arrow button for every neighbour in the overview grid (named "Go to table …"), each as tall as the Stats button, none over a seat, a bet, the sidebar, the reasoning panel, the header, the Stats button or another button, every one at least 8px inside the window, no faded edge; "All tables" at the page\'s top-left (16,16) and About at its top-right (the page box\'s right edge, 16px down), neither cut, both clear of the header\'s text, one About link; every pill (arrows, Stats, All tables, About) the same height and type size; the table\'s box the page without the switch draws (within 1px). In 1/2 (a table below): its pill centred over Stats, 8px apart, where the window has the height for both, else on Stats\' line to its left (lifted to stay 8px inside the window where Stats runs past its foot), Stats where the page without the switch draws it across. At 1440x790 and 1280x720 with edges=live and edges=outline the faded edges show instead (the table faded, or a tab with its label), none over those. Every way: a click on the right one moves to 50/100 (?t=50-100-100bb), and ← back to 25/50', async () => {
+group(() => check('tables-edges', 'With ?tables=1&t=25-50-500bb at 1280x720, 1440x790, 1440x900 and 1728x1117, by default: an arrow button for every neighbour in the overview grid (named "Go to table …"), each as tall as the Stats button (a small arrow, where its margin is narrower, between 28/40 of it and it), none over a seat, a bet, the sidebar, the reasoning panel, the header\'s text and controls, the Stats button or another button, every one at least 8px inside the window, no faded edge; "All tables" at the page\'s top-left (16,16) and About at its top-right (the page box\'s right edge, 16px down), neither cut, both clear of the header\'s text, one About link; every pill (arrows, Stats, All tables, About) the same height and type size; the table\'s box the one 1/2 draws (within 1px: the room for the pills is the same in every table). In 1/2 (a table below): its pill centred under the table, Stats where the overview draws it (within 1px). At 1440x790 and 1280x720 with edges=live and edges=outline the faded edges show instead (the table faded, or a tab with its label), none over those. Every way: a click on the right one moves to 100/200 (?t=100-200-100bb), and ← back to 25/50', async () => {
   const bad = [], seen = [];
   const runs = [...[[1280, 720], [1440, 790], [1440, 900], [1728, 1117]].map(s => [...s, 'buttons']), ...TABLE_SIZES.flatMap(s => ['live', 'outline'].map(v => [...s, v]))];
   const plainBox = {};
   for (const [w, h, variant] of runs) {
     const size = `${w}x${h} ${variant}`, buttons = variant === 'buttons';
-    if (buttons) { const plain = await scriptedTable(w, h); plainBox[size] = await deskBox(plain).finally(() => plain.close()); }
+    // The table's box: the one every table opened from the overview draws (owner, round 11: the room for its pills is
+    // kept whatever its neighbours), here 1/2's.
+    if (buttons) { const plain = await scriptedTable(w, h, false, 'tables=1&t=1-2-100bb'); plainBox[size] = await deskBox(plain).finally(() => plain.close()); }
     const p = await scriptedTable(w, h, false, `tables=1&t=25-50-500bb${buttons ? '' : `&edges=${variant}`}`);
     try {
       await sleep(700);
@@ -1892,11 +1975,11 @@ group(() => check('tables-edges', 'With ?tables=1&t=25-50-500bb at 1280x720, 144
         const meets = (a, b) => a[0] < b[2] - 0.5 && b[0] < a[2] - 0.5 && a[1] < b[3] - 0.5 && b[1] < a[3] - 0.5;
         const main = document.querySelector('.stage-zoom').parentElement;
         const stats = [...document.querySelectorAll('section[data-screen] button')].find(b => /^Stats/.test(b.textContent.trim()));
-        const keep = [...document.querySelectorAll('.stage-zoom [data-seat], .stage-zoom [data-bet], #phone-stats, [data-reasoning]'), ...[...main.parentElement.children].slice(0, [...main.parentElement.children].indexOf(main)).filter(e => e.offsetHeight), stats, ...document.querySelectorAll('[data-all-tables-button], [data-about-pill]')];
+        const keep = [...document.querySelectorAll('.stage-zoom [data-seat], .stage-zoom [data-bet], #phone-stats, [data-reasoning]'), ...[...main.parentElement.children].slice(0, [...main.parentElement.children].indexOf(main)).flatMap(e => [...e.querySelectorAll('h1, button, a, [data-status-row] > *, [data-session-progress]')]).filter(e => e.offsetHeight && !e.closest('[data-pill]')), stats, ...document.querySelectorAll('[data-all-tables-button], [data-about-pill]')];
         const els = [...document.querySelectorAll(sel)];
         return {
           stats: stats.getBoundingClientRect().height, faded: document.querySelectorAll('[data-edge]').length,
-          edges: els.map(e => ({ dir: e.dataset.edge ?? e.dataset.tableNav, tab: e.dataset.edgeTab !== undefined, name: e.getAttribute('aria-label'), h: e.getBoundingClientRect().height, w: e.getBoundingClientRect().width, vertical: getComputedStyle(e).writingMode !== 'horizontal-tb',
+          edges: els.map(e => ({ dir: e.dataset.edge ?? e.dataset.tableNav, form: e.dataset.pillForm, tab: e.dataset.edgeTab !== undefined, name: e.getAttribute('aria-label'), h: e.getBoundingClientRect().height, w: e.getBoundingClientRect().width, vertical: getComputedStyle(e).writingMode !== 'horizontal-tb',
             out: (([l, t, r, b]) => l < 8 - 0.5 || t < 8 - 0.5 || r > Math.min(document.documentElement.clientWidth, document.documentElement.getBoundingClientRect().right) - 8 + 0.5 || b > innerHeight - 8 + 0.5)(box(e)), font: getComputedStyle(e).fontSize,
             // Not cut by anything round it (a clipping parent): its four inner corners are its own.
             cut: (([l, t, r, b]) => [[l + 4, (t + b) / 2], [r - 4, (t + b) / 2], [(l + r) / 2, t + 4], [(l + r) / 2, b - 4]].some(([x, y]) => !e.contains(document.elementFromPoint(x, y))))(box(e)),
@@ -1906,7 +1989,7 @@ group(() => check('tables-edges', 'With ?tables=1&t=25-50-500bb at 1280x720, 144
             const head = [...main.parentElement.children].slice(0, [...main.parentElement.children].indexOf(main)).flatMap(x => [...x.querySelectorAll('h1, p, button, a, span, [role=group]')]).filter(x => x.getClientRects().length && !x.closest('[data-all-tables-button], [data-about-pill]') && x.offsetWidth < innerWidth * 0.8);
             const hit = r => r && head.filter(x => meets(box(x), [r.left, r.top, r.right, r.bottom])).map(x => x.textContent.trim().slice(0, 16));
             const sec = document.querySelector('section[data-screen]').getBoundingClientRect(), mine = (el, r) => r && [[r.left + 4, r.top + r.height / 2], [r.right - 4, r.top + r.height / 2]].every(([x, y]) => el.contains(document.elementFromPoint(x, y)));
-            return { all: a && [a.left, a.top], about: b && [sec.right - b.right, b.top], cut: !mine(document.querySelector('[data-all-tables-button]'), a) || !mine(document.querySelector('[data-about-pill]'), b), hits: [...(hit(a) ?? []), ...(hit(b) ?? [])],
+            return { k: document.querySelector('section[data-screen]').getBoundingClientRect().width / document.querySelector('section[data-screen]').offsetWidth || 1, all: a && [a.left, a.top], about: b && [sec.right - b.right, b.top], cut: !mine(document.querySelector('[data-all-tables-button]'), a) || !mine(document.querySelector('[data-about-pill]'), b), hits: [...(hit(a) ?? []), ...(hit(b) ?? [])],
               abouts: [...document.querySelectorAll('a[href="/about"]')].filter(x => x.getClientRects().length && getComputedStyle(x).visibility !== 'hidden' && x.getBoundingClientRect().bottom < innerHeight).length };
           })(),
           back: (() => { const b = document.querySelector('[data-all-tables-button]')?.getBoundingClientRect(), pg = document.querySelector('[data-page]'), sec = document.querySelector('section[data-screen]');
@@ -1923,56 +2006,54 @@ group(() => check('tables-edges', 'With ?tables=1&t=25-50-500bb at 1280x720, 144
       const got = r.edges.map(e => e.dir).sort();
       if (want.join() !== got.join()) bad.push(`${size}: neighbours ${want} but ${buttons ? 'buttons' : 'edges'} ${got}`);
       const right = r.edges.find(e => e.dir === 'right');
-      if (!right || right.name !== (buttons ? 'Go to table 50/100, 100 bb' : 'Table 50/100, 100 bb')) bad.push(`${size}: right ${right?.name}`);
+      if (!right || right.name !== (buttons ? 'Go to table 100/200, 100 bb' : 'Table 100/200, 100 bb')) bad.push(`${size}: right ${right?.name}`);
       for (const e of r.edges) if (e.over.length) bad.push(`${size}: the ${e.dir} ${buttons ? 'button' : 'edge'} covers ${e.over.join(', ')}`);
       if (buttons) {
         if (r.faded) bad.push(`${size}: ${r.faded} faded edges by default`);
         for (const e of r.edges) {
           const tall = e.vertical ? e.w : e.h;
-          if (Math.abs(tall - r.stats) > 0.5) bad.push(`${size}: the ${e.dir} button is ${tall.toFixed(1)}px, Stats ${r.stats.toFixed(1)}px`);
+          if (e.form === 'small' ? tall < r.stats * 28 / 40 - 0.5 || tall > r.stats + 0.5 : Math.abs(tall - r.stats) > 0.5) bad.push(`${size}: the ${e.dir} ${e.form} button is ${tall.toFixed(1)}px, Stats ${r.stats.toFixed(1)}px`);
           if (e.out) bad.push(`${size}: the ${e.dir} button is less than 8px inside the window`);
           if (e.cut) bad.push(`${size}: the ${e.dir} button is cut or covered`);
           if (e.font !== r.pills[0].font) bad.push(`${size}: the ${e.dir} button's type ${e.font}, Stats ${r.pills[0].font}`);
         }
         for (const q of r.pills) if (Math.abs(q.h - r.stats) > 0.5 || q.font !== r.pills[0].font) bad.push(`${size}: ${q.name} ${q.h.toFixed(1)}px tall, type ${q.font} (Stats ${r.stats.toFixed(1)}px, ${r.pills[0].font})`);
         const c = r.corners;
-        if (!c.all || Math.abs(c.all[0] - 16) > 1 || Math.abs(c.all[1] - 16) > 1) bad.push(`${size}: All tables at ${c.all?.map(Math.round)} (want 16,16)`);
-        if (!c.about || Math.abs(c.about[0]) > 1 || Math.abs(c.about[1] - 16) > 1) bad.push(`${size}: About ${c.about?.map(Math.round)} from the page's top-right (want 0,16)`);
+        // The screen's top padding, drawn smaller where the screen is drawn as one picture (fitStage's k).
+        const top = 16 * c.k;
+        if (!c.all || Math.abs(c.all[0] - 16) > 1 || Math.abs(c.all[1] - top) > 1) bad.push(`${size}: All tables at ${c.all?.map(Math.round)} (want 16,${Math.round(top)})`);
+        if (!c.about || Math.abs(c.about[0]) > 1 || Math.abs(c.about[1] - top) > 1) bad.push(`${size}: About ${c.about?.map(Math.round)} from the page's top-right (want 0,${Math.round(top)})`);
         if (c.cut) bad.push(`${size}: a corner pill is cut or covered`);
         if (c.hits.length) bad.push(`${size}: a corner pill over the header's ${c.hits.join(', ')}`);
         if (c.abouts !== 1) bad.push(`${size}: ${c.abouts} About links on the first screen`);
         if (!r.back || Math.hypot(r.back.dx, r.back.dy) > 24) bad.push(`${size}: All tables ${r.back ? `${r.back.dx.toFixed(1)},${r.back.dy.toFixed(1)}px` : 'missing'} from the page's top-left content corner`);
         const got = await deskBox(p), wantBox = plainBox[size];
-        if (got.some((v, i) => Math.abs(v - wantBox[i]) > 1)) bad.push(`${size}: table at ${got.map(Math.round)}, the page without the switch ${wantBox.map(Math.round)}`);
+        if (got.some((v, i) => Math.abs(v - wantBox[i]) > 1)) bad.push(`${size}: table at ${got.map(Math.round)}, in 1/2 ${wantBox.map(Math.round)}`);
       }
       await clickCenter(p, buttons ? '[data-table-nav="right"]' : '[data-edge="right"]'); await sleep(1200);
       const moved = await p.evaluate(() => location.search);
-      if (!/t=50-100-100bb/.test(moved)) bad.push(`${size}: after the right ${buttons ? 'button' : 'edge'}, URL ${moved}`);
+      if (!/t=100-200-100bb/.test(moved)) bad.push(`${size}: after the right ${buttons ? 'button' : 'edge'}, URL ${moved}`);
       await p.keyboard.press('ArrowLeft'); await sleep(1200);
       const back = await p.evaluate(() => location.search);
       if (!/t=25-50-500bb/.test(back)) bad.push(`${size}: after ←, URL ${back}`);
       seen.push(`${size}: ${r.edges.map(e => `${e.dir}${e.tab ? ' (tab)' : ''}${e.vertical ? ' (on its side)' : ''} ${e.name}${buttons ? ` ${Math.round(e.w)}x${Math.round(e.h)}` : ''}`).join(', ')}${buttons ? `; Stats ${r.stats.toFixed(1)}px, All tables at +${r.back?.dx.toFixed(0)},+${r.back?.dy.toFixed(0)}` : ''}`);
     } finally { await p.close(); }
     if (!buttons) continue;
-    // The table below (from 1/2): centred over Stats where both fit with 8px to spare under them, else on Stats' line.
-    const statsOf = q => q.evaluate(() => { const b = [...document.querySelectorAll('section[data-screen] button')].find(x => /^Stats/.test(x.textContent.trim())).getBoundingClientRect(); return [b.left, b.top, b.width, b.height]; });
-    const plain = await scriptedTable(w, h), plainStats = await statsOf(plain).finally(() => plain.close());
+    // The table below (from 1/2): owner round 11, centred under the table (tables-pills-in-place judges its place); Stats
+    // stays where it is on the overview (it no longer moves down under it).
+    const statsOf = q => q.evaluate(() => { const b = document.querySelector('[data-stats-button]').getBoundingClientRect(); return [b.left, b.top, b.width, b.height]; });
+    const ov = await scriptedTable(w, h, false, 'tables=1'), ovStats = await statsOf(ov).finally(() => ov.close());
     const q = await scriptedTable(w, h, false, 'tables=1&t=1-2-100bb');
     try {
       await sleep(900);
-      const st = await statsOf(q), d = await q.evaluate(() => { const e = document.querySelector('[data-table-nav="down"]'); if (!e) return null; const b = e.getBoundingClientRect(); return [b.left, b.top, b.width, b.height, document.querySelector('.stage-zoom').getBoundingClientRect().bottom, innerHeight]; });
-      const table = await deskBox(q), wantBox = plainBox[size];
-      if (table.some((v, i) => Math.abs(v - wantBox[i]) > 1)) bad.push(`${size} in 1/2: table at ${table.map(Math.round)}, the page without the switch ${wantBox.map(Math.round)}`);
+      const st = await statsOf(q), d = await q.evaluate(() => { const e = document.querySelector('[data-table-nav="down"]'); if (!e) return null; const b = e.getBoundingClientRect(), t = document.querySelector('.stage-zoom [data-desk-table]').getBoundingClientRect(); return [b.left, b.top, b.width, b.height, t.left + t.width / 2, t.bottom]; });
       if (!d) { bad.push(`${size} in 1/2: no button to the table below`); continue; }
-      const stacked = d[4] + 8 + 2 * d[3] + 8 + 8 <= d[5] + 0.5;
-      if (Math.abs(st[0] - plainStats[0]) > 1) bad.push(`${size} in 1/2: Stats moved across (${Math.round(st[0])}, the page's ${Math.round(plainStats[0])})`);
-      if (stacked) {
-        if (Math.abs(d[0] + d[2] / 2 - (st[0] + st[2] / 2)) > 1 || Math.abs(d[1] + d[3] + 8 - st[1]) > 1 || st[1] + st[3] > d[5] - 8 + 0.5) bad.push(`${size} in 1/2: down ${d.slice(0, 4).map(Math.round)} not centred 8px over Stats ${st.map(Math.round)} inside the window`);
-      } else if (Math.abs(d[1] - Math.min(st[1], d[5] - 8 - d[3])) > 1 || d[0] + d[2] > st[0] - 8 || Math.abs(st[1] - plainStats[1]) > 1) bad.push(`${size} in 1/2: down ${d.slice(0, 4).map(Math.round)} not on Stats' line to its left (Stats ${st.map(Math.round)}, the page's ${plainStats.map(Math.round)})`);
-      seen.push(`${size} in 1/2: down ${stacked ? 'over' : 'beside'} Stats at ${d.slice(0, 2).map(Math.round)}, Stats ${st.slice(0, 2).map(Math.round)}`);
+      if (st.some((v, i) => Math.abs(v - ovStats[i]) > 1)) bad.push(`${size} in 1/2: Stats at ${st.map(Math.round)}, on the overview ${ovStats.map(Math.round)}`);
+      if (Math.abs(d[0] + d[2] / 2 - d[4]) > 1 || d[1] < d[5] - 0.5) bad.push(`${size} in 1/2: down ${d.slice(0, 4).map(Math.round)} not centred under the table`);
+      seen.push(`${size} in 1/2: down at ${d.slice(0, 2).map(Math.round)}, Stats ${st.slice(0, 2).map(Math.round)}`);
     } finally { await q.close(); }
     // In every table: no button cut by the page's edge or closer than 8px to the window's.
-    for (const key of ['1-2-100bb', '5-10-200bb', '50-100-100bb']) {
+    for (const key of ['1-2-100bb', '5-10-200bb', '100-200-100bb']) {
       const k = await scriptedTable(w, h, false, `tables=1&t=${key}`);
       try {
         await sleep(900);
@@ -1985,6 +2066,692 @@ group(() => check('tables-edges', 'With ?tables=1&t=25-50-500bb at 1280x720, 144
     }
   }
   return { pass: !bad.length, detail: bad.length ? bad.join('; ') : seen.join(' | ') };
+}));
+// Owner, round 9, fault 1: the right (and left) neighbour's pill was drawn on its side ([writing-mode:vertical-rl]).
+const PILL_SIZES = [[1280, 720], [1440, 790], [1440, 900], [1728, 1117], [1000, 625]];
+const TABLE_KEYS = ['1-2-100bb', '5-10-200bb', '25-50-500bb', '100-200-100bb'];
+group(() => check('tables-pills-horizontal', 'Inside every table opened from the overview (?tables=1&t=KEY, each of the four) at 1280x720, 1440x790, 1440x900, 1728x1117 and 1000x625: no pill of the first screen (the arrows, All tables, About, Stats) nor anything in one has a writing mode other than horizontal-tb or a rotating transform, and every pill is wider than it is tall', async () => {
+  const bad = [], seen = [];
+  for (const [w, h] of PILL_SIZES) for (const key of TABLE_KEYS) {
+    const p = await scriptedTable(w, h, false, `tables=1&t=${key}`);
+    try {
+      await p.waitForFunction(() => document.querySelector('[data-table-nav]'), { timeout: 30000 }).catch(() => {});
+      await sleep(900);
+      const r = await p.evaluate(() => {
+        const turned = x => {
+          const cs = getComputedStyle(x);
+          if (cs.rotate && cs.rotate !== 'none') return true;
+          const t = cs.transform; if (!t || t === 'none') return false;
+          const v = t.match(/\(([^)]+)\)/)[1].split(',').map(Number);
+          return t.startsWith('matrix3d') ? Math.abs(v[1]) > 1e-3 || Math.abs(v[4]) > 1e-3 : Math.abs(v[1]) > 1e-3 || Math.abs(v[2]) > 1e-3;
+        };
+        return [...document.querySelectorAll('section[data-screen] [data-pill]')].filter(e => e.getClientRects().length).map(e => {
+          const b = e.getBoundingClientRect(), all = [e, ...e.querySelectorAll('*')];
+          return { name: e.dataset.tableNav ? `${e.dataset.tableNav} "${e.textContent.trim()}"` : e.textContent.trim(), w: b.width, h: b.height, round: e.dataset.pillForm === 'round' || e.dataset.pillForm === 'small',
+            vertical: all.filter(x => getComputedStyle(x).writingMode !== 'horizontal-tb').length, turned: all.filter(turned).length };
+        });
+      });
+      const arrows = r.filter(q => /^(left|right|up|down) /.test(q.name));
+      if (!arrows.length) bad.push(`${w}x${h} ${key}: no arrow pill`);
+      for (const q of r) {
+        if (q.vertical) bad.push(`${w}x${h} ${key}: ${q.name} has ${q.vertical} element(s) in a vertical writing mode`);
+        if (q.turned) bad.push(`${w}x${h} ${key}: ${q.name} has ${q.turned} rotated element(s)`);
+        // An arrow-only round pill (owner round 11, at the tightest sizes) is a circle: as wide as tall.
+        if (!(q.round ? q.w >= q.h - 0.5 : q.w > q.h)) bad.push(`${w}x${h} ${key}: ${q.name} is ${q.w.toFixed(1)}x${q.h.toFixed(1)} (not wider than tall)`);
+      }
+      seen.push(`${w}x${h} ${key}: ${arrows.map(q => `${q.name} ${Math.round(q.w)}x${Math.round(q.h)}`).join(', ')}`);
+    } finally { await p.close(); }
+  }
+  return { pass: !bad.length, detail: bad.length ? bad.slice(0, 30).join('; ') : seen.join(' | ') };
+}));
+
+// Owner, round 11: more tables than the engine's four, so a table has four neighbours. MORE_TABLES copies the engine
+// snapshot's first table under every supported key the engine lacks (lib/tableSet's priority order: 100 bb at every
+// stake, then 200, 500, 1000 bb), its stakes, stacks and pot in that key's big blind, up to `n` tables. The copies are
+// still (no later message names them); the engine's own tables play on. Live tables, so each has its arrows.
+const MORE_TABLES = n => {
+  const KEYS = [100, 200, 500, 1000].flatMap(d => [[1, 2], [5, 10], [25, 50], [100, 200]].map(([sb, bb]) => `${sb}-${bb}-${d}bb`));
+  const Real = window.EventSource;
+  window.EventSource = class extends Real {
+    set onmessage(fn) {
+      super.onmessage = e => {
+        let m = null; try { m = JSON.parse(e.data); } catch { return fn(e); }
+        if (m.type === 'snapshot' && m.payload?.tables) {
+          const t = m.payload.tables, first = t[Object.keys(t)[0]];
+          for (const k of KEYS) {
+            if (Object.keys(t).length >= n) break;
+            if (t[k] || !first) continue;
+            const [sb, bb, d] = k.match(/^(\d+)-(\d+)-(\d+)bb$/).slice(1).map(Number), st = first.state, f = bb / (st.stakes?.bigBlind || bb);
+            t[k] = { ...first, key: k, startingStack: d * bb, turn: null, turnApplied: false, state: { ...st, stakes: { smallBlind: sb, bigBlind: bb }, pot: Math.round(st.pot * f),
+              players: st.players.map(q => ({ ...q, stack: Math.round(q.stack * f), currentBet: Math.round(q.currentBet * f) })) } };
+          }
+          return fn(new MessageEvent('message', { data: JSON.stringify(m), lastEventId: e.lastEventId }));
+        }
+        fn(e);
+      };
+    }
+    get onmessage() { return super.onmessage; }
+  };
+};
+// A page with `n` live tables at a window size (`fine`: desktop Chrome's fine pointer and scrollbars, deskPage), on `query`.
+const moreTablesAt = async (w, h, query, { fine = false, n = 16 } = {}) => {
+  const p = fine ? await deskPage(w, h) : await newPage();
+  if (!fine) await p.setViewport({ width: w, height: h });
+  if (n > 4) await p.evaluateOnNewDocument(MORE_TABLES, n);
+  await p.goto(`${BASE}/${withQuery(query)}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
+  await p.waitForFunction(() => document.querySelector('.stage-zoom [data-desk-table] [data-seat]'), { timeout: 120000 });
+  await p.waitForFunction(q => !/[?&]t=/.test(q) || document.querySelector('[data-table-nav]'), { timeout: 30000 }, query).catch(() => {});
+  await sleep(2000);
+  return p;
+};
+// The overview's cells as drawn (live and shells), row by row (by their tops), each row left to right; and each one's
+// neighbours on the grid as drawn: left and right in its row; up and down the cell of the row above or below nearest
+// across (two as near: the left one). With `live`, only the live tables (a shell is no way in).
+const GRID_AS_DRAWN = () => {
+  const cells = [...document.querySelectorAll('[data-overview-cell], [data-overview-shell]')].filter(e => e.getClientRects().length).map(e => {
+    const b = e.getBoundingClientRect();
+    return { key: e.dataset.overviewCell ?? e.dataset.overviewShell, live: e.dataset.overviewCell !== undefined, x: (b.left + b.right) / 2, y: Math.round(b.top), label: e.querySelector('[data-cell-label] span')?.textContent.trim() };
+  });
+  const ys = [...new Set(cells.map(c => c.y))].sort((a, b) => a - b);
+  const rows = ys.map(y => cells.filter(c => Math.abs(c.y - y) < 2).sort((a, b) => a.x - b.x));
+  const nb = {};
+  rows.forEach((row, r) => row.forEach((c, j) => {
+    const near = other => other?.length ? other.reduce((a, o) => (Math.abs(o.x - c.x) < Math.abs(a.x - c.x) - 1 ? o : a)) : null;
+    nb[c.key] = { left: row[j - 1] ?? null, right: row[j + 1] ?? null, up: near(rows[r - 1]), down: near(rows[r + 1]) };
+    for (const d of Object.keys(nb[c.key])) nb[c.key][d] = nb[c.key][d] && { key: nb[c.key][d].key, live: nb[c.key][d].live, label: nb[c.key][d].label };
+  }));
+  return { order: rows.flat().map(c => c.key), live: cells.filter(c => c.live).map(c => c.key), rows: rows.map(r => r.map(c => c.key)), nb, mode: document.querySelector('[data-overview]')?.dataset.overviewRows };
+};
+// Every pill round the table and what it must clear, as drawn.
+const PILLS_AS_DRAWN = () => {
+  const box = e => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; };
+  const shown = e => e && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden';
+  const turned = x => {
+    const cs = getComputedStyle(x);
+    if (cs.rotate && cs.rotate !== 'none') return true;
+    const t = cs.transform; if (!t || t === 'none') return false;
+    const v = t.match(/\(([^)]+)\)/)[1].split(',').map(Number);
+    return t.startsWith('matrix3d') ? Math.abs(v[1]) > 1e-3 || Math.abs(v[4]) > 1e-3 : Math.abs(v[1]) > 1e-3 || Math.abs(v[2]) > 1e-3;
+  };
+  const sec = document.querySelector('section[data-screen]'), stage = document.querySelector('.stage-zoom'), main = stage.parentElement;
+  const table = stage.querySelector('[data-desk-table]'), side = stage.querySelector('#phone-stats'), reason = stage.querySelector('[data-reasoning]');
+  const pills = [...document.querySelectorAll('[data-table-nav]')].filter(shown).map(e => ({ dir: e.dataset.tableNav, form: e.dataset.pillForm, where: e.dataset.pillWhere, text: e.textContent.trim(), name: e.getAttribute('aria-label'), title: e.title, b: box(e),
+    vertical: [e, ...e.querySelectorAll('*')].some(x => getComputedStyle(x).writingMode !== 'horizontal-tb'), turned: [e, ...e.querySelectorAll('*')].some(turned) }));
+  const parts = [];
+  const add = (name, e) => { if (shown(e)) parts.push({ name, b: box(e) }); };
+  add('the table', table); add('Profits & Losses', side.children[0]); add('the API usage', side.children[1]); add('the reasoning panel', reason);
+  // The header (the screen's children before the stage): each text run as drawn, its controls.
+  const head = [...sec.children].slice(0, [...sec.children].indexOf(main));
+  for (const k of head) {
+    const walk = document.createTreeWalker(k, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      if (!n.textContent.trim() || n.parentElement.closest('[data-pill], [data-session-progress]') || !shown(n.parentElement) || +getComputedStyle(n.parentElement).opacity === 0) continue;
+      const rg = document.createRange(); rg.selectNodeContents(n);
+      for (const b of rg.getClientRects()) if (b.width > 0.5) parts.push({ name: `header text "${n.textContent.trim().slice(0, 24)}"`, b: [b.left, b.top, b.right, b.bottom] });
+    }
+    for (const c of k.querySelectorAll('button, a, [role=group], [role=switch]')) if (!c.closest('[data-pill]')) add(`header control "${c.textContent.trim().slice(0, 16)}"`, c);
+  }
+  // Today's session line: its box whether or not it is shown (hidden while the table has no hours, as the local engine
+  // runs it; shown in production, in that box).
+  const sp = sec.querySelector('[data-session-progress]');
+  if (sp?.getClientRects().length) parts.push({ name: 'the session line', b: box(sp) });
+  add('Stats', sec.querySelector('[data-stats-button]')); add('About', sec.querySelector('[data-about-pill]')); add('All tables', sec.querySelector('[data-all-tables-button]'));
+  return { T: box(table), S: box(side), R: box(reason), ST: box(stage), pills, parts, cw: document.documentElement.clientWidth, ih: innerHeight, form: document.documentElement.dataset.navForm ?? null };
+};
+// The four judgements of a pill's place: up over the table, down under it (over the reasoning panel or under the stage),
+// left at its left, right at the right of Profits & Losses; centred on the cross axis within 8px.
+const judgePills = (tag, r, bad) => {
+  const [tl, tt, tr, tb] = r.T, cx = (tl + tr) / 2, cy = (tt + tb) / 2;
+  const meets = (a, b) => Math.min(a[2], b[2]) - Math.max(a[0], b[0]) > 0.5 && Math.min(a[3], b[3]) - Math.max(a[1], b[1]) > 0.5;
+  for (const q of r.pills) {
+    const [l, t, rr, b] = q.b, mx = (l + rr) / 2, my = (t + b) / 2, name = `${q.dir} "${q.text || q.title}"`;
+    if (q.dir === 'up' && !(b <= tt + 0.5 && (Math.abs(mx - cx) <= 8 || q.where === 'status' || q.where === 'corner'))) bad.push(`${tag}: ${name} not centred above the table, nor on the status row's line or beside All tables (${q.b.map(Math.round)}; table ${r.T.map(Math.round)})`);
+    if (q.dir === 'down' && !(t >= tb - 0.5 && (Math.abs(mx - cx) <= 8 || q.where === 'stats') && (b <= r.R[1] + 0.5 || t >= r.ST[3] - 0.5))) bad.push(`${tag}: ${name} not centred below the table (${q.b.map(Math.round)}; table ${r.T.map(Math.round)}, reasoning top ${Math.round(r.R[1])})`);
+    if (q.dir === 'left' && !(rr <= tl + 0.5 && Math.abs(my - cy) <= 8)) bad.push(`${tag}: ${name} not at the table's left, centred (${q.b.map(Math.round)}; table ${r.T.map(Math.round)})`);
+    if (q.dir === 'right' && !(l >= r.S[2] - 0.5 && Math.abs(my - cy) <= 8)) bad.push(`${tag}: ${name} not right of Profits & Losses, centred on the table (${q.b.map(Math.round)}; P&L right ${Math.round(r.S[2])})`);
+    if (q.vertical || q.turned) bad.push(`${tag}: ${name} not horizontal`);
+    if (l < -0.5 || t < -0.5 || rr > r.cw + 0.5 || b > r.ih + 0.5) bad.push(`${tag}: ${name} outside the window`);
+    // Its label: the full "stakes · depth", the stakes alone (compact) or none (round); the full one its name and title.
+    const want = q.title.replace(' · ', ', ');
+    if (!/ · \d+ bb$/.test(q.title) || q.name !== `Go to table ${want}`) bad.push(`${tag}: ${name} named "${q.name}", title "${q.title}"`);
+    const okText = q.form === 'full' ? q.text === q.title : q.form === 'compact' ? q.text === q.title.split(' · ')[0] : q.form === 'round' || q.form === 'small' ? q.text === '' : false;
+    if (!okText) bad.push(`${tag}: ${name} reads "${q.text}" as a ${q.form} pill`);
+    for (const x of r.parts) if (meets(q.b, x.b)) bad.push(`${tag}: ${name} over ${x.name}`);
+    for (const o of r.pills) if (o !== q && q.dir < o.dir && meets(q.b, o.b)) bad.push(`${tag}: ${name} over the ${o.dir} pill`);
+  }
+};
+const PLACE_SIZES = [...PILL_SIZES.map(([w, h]) => [w, h, '', false]), [1152, 720, ' (125%)', true], [960, 600, ' (150%)', true], [720, 450, ' (200%)', true], [480, 300, ' (300%)', true]];
+group(() => check('tables-pills-in-place', 'With 16 live tables, inside a table with four neighbours and one with two (opened from the overview) at 1280x720, 1440x790, 1440x900, 1728x1117 and 1000x625 and at browser zoom 125%, 150%, 200% and 300% of 1440x900 (desktop Chrome): the up pill above the table (centred on it in a gap, else on the status row\'s line or beside All tables), the down pill below it (centred under the stage, or on the Stats line), the left pill at the table\'s left and the right pill at the right of Profits & Losses centred on the table within 8px, reading across, whole inside the window, named and titled "stakes · depth" (its text that, the stakes alone when compact, none when round or small), and none over the table, a panel, the header\'s text and controls, the status row, today\'s session line (its box, shown or not), Stats, About, All tables or another pill; the stage\'s and the table\'s boxes the same (within 0.5px) in the table with four neighbours and the one with two', async () => {
+  const bad = [], seen = [];
+  for (const [w, h, z, fine] of PLACE_SIZES) {
+    const size = `${w}x${h}${z}`;
+    const o = await moreTablesAt(w, h, 'tables=1', { fine });
+    let four = null, two = null;
+    try {
+      await o.waitForFunction(() => document.querySelectorAll('[data-overview-cell]').length >= 16, { timeout: 30000 }).catch(() => {});
+      const g = await o.evaluate(GRID_AS_DRAWN), count = k => Object.values(g.nb[k]).filter(Boolean).length;
+      four = g.order.find(k => count(k) === 4); two = g.order.find(k => count(k) === 2);
+      if (!four || !two) { bad.push(`${size}: the grid (${g.rows.map(r => r.length).join('+')}) has no table with ${four ? 'two' : 'four'} neighbours`); continue; }
+    } finally { await o.close(); }
+    const boxes = {};
+    for (const key of [four, two]) {
+      const p = await moreTablesAt(w, h, `tables=1&t=${key}`, { fine });
+      try {
+        const r = await p.evaluate(PILLS_AS_DRAWN);
+        const tag = `${size} in ${key}`;
+        if (r.pills.length !== (key === four ? 4 : 2)) bad.push(`${tag}: ${r.pills.length} pills (${r.pills.map(q => q.dir)})`);
+        judgePills(tag, r, bad);
+        boxes[key] = [...r.ST, ...r.T];
+        seen.push(`${tag}: ${r.pills.map(q => `${q.dir} ${q.form} ${Math.round(q.b[2] - q.b[0])}x${Math.round(q.b[3] - q.b[1])}`).join(', ')}`);
+      } finally { await p.close(); }
+    }
+    if (boxes[four] && boxes[two] && boxes[four].some((v, i) => Math.abs(v - boxes[two][i]) > 0.5)) bad.push(`${size}: the stage and table at ${boxes[four].map(Math.round)} with four neighbours, ${boxes[two].map(Math.round)} with two`);
+  }
+  return { pass: !bad.length, detail: bad.length ? bad.slice(0, 40).join('; ') : seen.join(' | ') };
+}));
+// Owner, round 11: the overview reads by stakes (1/2, 5/10, 25/50, 100/200), then starting stack (100, 200, 500, 1000
+// bb), left to right, top to bottom, the live tables among the shells; which tables a draft of N has is the priority rule
+// (100 and 200 bb at every stake, then 500, then 1000 bb). The arrows round a table are its neighbours on that grid.
+const PRIORITY = [100, 200, 500, 1000].flatMap(d => [[1, 2], [5, 10], [25, 50], [100, 200]].map(([sb, bb]) => `${sb}-${bb}-${d}bb`));
+const byStakes = (a, b) => { const [x, y] = [a, b].map(k => k.match(/^(\d+)-(\d+)-(\d+)bb$/).slice(1).map(Number)); return x[1] - y[1] || x[2] - y[2]; };
+group(() => check('tables-order', 'The overview (?tables=1, the engine\'s four tables) and its drafts ?shells=5 to 16 at 1440x900 (10 and 16 also at 1280x720 and 1728x1117) draw their tables by stakes, then starting stack, left to right and top to bottom, the live tables among the shells; the tables of a draft of N are the engine\'s and the first of the supported tables in priority order; with 16 live tables, and with ?shells=10, the arrows of a corner, an edge and an inner table are its neighbours on the grid as drawn (a shell none), and an arrow key goes to that neighbour', async () => {
+  const bad = [], seen = [];
+  const runs = [[1440, 900, 0], ...Array.from({ length: 12 }, (_, i) => [1440, 900, i + 5]), [1280, 720, 10], [1280, 720, 16], [1728, 1117, 10], [1728, 1117, 16]];
+  for (const [w, h, n] of runs) {
+    const p = await moreTablesAt(w, h, n ? `tables=1&shells=${n}` : 'tables=1', { n: 4 });
+    try {
+      await p.waitForFunction(n => document.querySelectorAll('[data-overview-cell], [data-overview-shell]').length >= (n || 4), { timeout: 30000 }, n).catch(() => {});
+      const g = await p.evaluate(GRID_AS_DRAWN), live = await p.evaluate(() => [...document.querySelectorAll('[data-overview-cell]')].map(e => e.dataset.overviewCell));
+      const want = [...live, ...PRIORITY.filter(k => !live.includes(k))].slice(0, Math.max(n, live.length)).sort(byStakes);
+      const tag = `${w}x${h} ${n ? `shells=${n}` : 'tables=1'}`;
+      if (g.order.join() !== want.join()) bad.push(`${tag}: drawn ${g.order.join(' ')}, want ${want.join(' ')}`);
+      seen.push(`${tag}: ${g.rows.map(r => r.length).join('+')} (${g.mode})`);
+    } finally { await p.close(); }
+  }
+  // The arrows: every neighbour on the grid as drawn that is a live table, and only those; an arrow key goes there.
+  for (const [w, h, n, q] of [[1440, 900, 16, 'tables=1'], [1280, 720, 16, 'tables=1'], [1440, 900, 4, 'tables=1&shells=10']]) {
+    const o = await moreTablesAt(w, h, q, { n });
+    let g;
+    try { await o.waitForFunction(() => document.querySelectorAll('[data-overview-cell]').length >= 4, { timeout: 30000 }).catch(() => {}); g = await o.evaluate(GRID_AS_DRAWN); } finally { await o.close(); }
+    const isLive = k => g.live.includes(k), count = k => Object.values(g.nb[k]).filter(x => x?.live).length;
+    // A corner (the first), an edge (three live neighbours) and an inner table (four), where the grid has them.
+    const picks = [...new Set([g.order.find(isLive), g.order.find(k => isLive(k) && count(k) === 3), g.order.find(k => isLive(k) && count(k) === 4)])].filter(Boolean);
+    for (const key of picks) {
+      const p = await moreTablesAt(w, h, `${q}&t=${key}`, { n });
+      try {
+        const got = await p.evaluate(() => Object.fromEntries([...document.querySelectorAll('[data-table-nav]')].filter(e => e.getClientRects().length).map(e => [e.dataset.tableNav, e.title])));
+        const want = Object.fromEntries(Object.entries(g.nb[key]).filter(([, x]) => x?.live).map(([d, x]) => [d, x.label]));
+        const tag = `${w}x${h} ${q} in ${key}`;
+        if (JSON.stringify(Object.entries(got).sort()) !== JSON.stringify(Object.entries(want).sort())) bad.push(`${tag}: arrows ${JSON.stringify(got)}, the grid's ${JSON.stringify(want)}`);
+        const [d, x] = Object.entries(g.nb[key]).find(([, x]) => x?.live) ?? [];
+        if (d) {
+          await p.keyboard.press({ left: 'ArrowLeft', right: 'ArrowRight', up: 'ArrowUp', down: 'ArrowDown' }[d]); await sleep(1500);
+          const t = await p.evaluate(() => new URLSearchParams(location.search).get('t'));
+          if (t !== x.key) bad.push(`${tag}: ${d} arrow key went to ${t}, the grid's ${x.key}`);
+        }
+        seen.push(`${tag}: ${Object.keys(got).sort().join('/')}`);
+      } finally { await p.close(); }
+    }
+  }
+  return { pass: !bad.length, detail: bad.length ? bad.slice(0, 30).join('; ') : seen.join(' | ') };
+}));
+// Owner, round 11: About looked shorter than Stats. Their boxes as drawn (after every transform, CSS zoom and the
+// stage's scale): the same height, width, font size, padding and radius; All tables and the way back the same height
+// and font as Stats.
+group(() => check('buttons-one-size', 'On the landing, inside a table opened from the overview and on the overview, at 1280x720, 1440x790, 1440x900, 1728x1117 and 1000x625 and at browser zoom 125%, 150%, 200% and 300% of 1440x900 (desktop Chrome): About and Stats drawn the same height, width, font size, padding and radius (within 0.5px), and All tables and the way back to the landing the same drawn height and font size as Stats', async () => {
+  const bad = [], seen = [];
+  for (const [w, h, z, fine] of PLACE_SIZES) for (const [what, q] of [['landing', ''], ['table', 'tables=1&t=5-10-200bb'], ['overview', 'tables=1']]) {
+    const p = await moreTablesAt(w, h, q, { fine, n: 4 });
+    try {
+      const r = await p.evaluate(() => Object.fromEntries([['About', '[data-about-pill]'], ['Stats', '[data-stats-button]'], ['All tables', '[data-all-tables-button]'], ['back', '[data-landing-back]']].map(([k, sel]) => {
+        const pick = k === 'Stats' ? [...document.querySelectorAll('section[data-screen] button')].filter(b => /^Stats/.test(b.textContent.trim())) : [...document.querySelectorAll(sel)];
+        const e = pick.find(x => x.getClientRects().length && getComputedStyle(x).visibility !== 'hidden');
+        if (!e) return [k, null];
+        const b = e.getBoundingClientRect(), cs = getComputedStyle(e), zf = b.width / e.offsetWidth;
+        return [k, { h: b.height, w: b.width, font: parseFloat(cs.fontSize) * zf, pl: parseFloat(cs.paddingLeft) * zf, pr: parseFloat(cs.paddingRight) * zf, pt: parseFloat(cs.paddingTop) * zf, radius: Math.min(parseFloat(cs.borderTopLeftRadius) * zf, b.height / 2) }];
+      })));
+      const tag = `${w}x${h}${z} ${what}`, S = r.Stats, A = r.About;
+      if (!S || !A) { bad.push(`${tag}: ${S ? '' : 'no Stats '}${A ? '' : 'no About'}`); continue; }
+      for (const k of ['h', 'w', 'font', 'pl', 'pr', 'pt', 'radius']) if (Math.abs(A[k] - S[k]) > 0.5) bad.push(`${tag}: About ${k} ${A[k].toFixed(2)}, Stats ${S[k].toFixed(2)}`);
+      for (const k of ['All tables', 'back']) if (r[k]) for (const m of ['h', 'font']) if (Math.abs(r[k][m] - S[m]) > 0.5) bad.push(`${tag}: ${k} ${m} ${r[k][m].toFixed(2)}, Stats ${S[m].toFixed(2)}`);
+      if (what !== 'overview' && !r['All tables']) bad.push(`${tag}: no All tables`);
+      if (what === 'overview' && !r.back) bad.push(`${tag}: no way back`);
+      seen.push(`${tag}: About/Stats ${A.w.toFixed(1)}x${A.h.toFixed(1)} font ${A.font.toFixed(2)}`);
+    } finally { await p.close(); }
+  }
+  return { pass: !bad.length, detail: bad.length ? bad.slice(0, 40).join('; ') : seen.join(' | ') };
+}));
+
+// Owner, round 11: one type system for the whole site. Every visible text node on every page and draft kept: its family,
+// size, weight, letter spacing and figures (font-variant-numeric). One family; one treatment for numbers; every size a
+// step of the scale (globals.css's @theme --text-* tokens), the table's own locked sizes (--table-text-*) only inside the
+// table. TYPE_AUDIT=<file> writes the whole inventory there (value, where, count) for the report.
+const TYPE_STEPS = (() => {
+  const css = readSrc('app/globals.css');
+  const steps = [...css.matchAll(/--text-([\w-]+):\s*([\d.]+)px/g)].filter(m => !m[1].includes('--')).map(m => +m[2]);
+  const table = [...css.matchAll(/--table-text-([\w-]+):\s*([\d.]+)px/g)].map(m => +m[2]);
+  return { steps: [...new Set(steps)].sort((a, b) => a - b), table: [...new Set(table)].sort((a, b) => a - b) };
+})();
+const TYPE_READ = () => {
+  const out = [], hidden = el => { for (let e = el; e; e = e.parentElement) { const c = getComputedStyle(e); if (c.visibility === 'hidden' || c.display === 'none' || +c.opacity < 0.05) return true; } return false; };
+  // Where a text is: the nearest named part (an id, or one of the page's data-* markers), two deep.
+  const where = el => {
+    const names = [];
+    for (let e = el; e && names.length < 2; e = e.parentElement) {
+      if (e.id) names.push(`#${e.id}`);
+      else { const d = [...e.attributes].find(a => /^data-(desk-table|seat|felt|bet|pot|reasoning|overview|cell-label|status-hand|session-progress|pill|about-draft|stats-replay-bar|plot|row-name|cell|caption|oval|small-table|state-part|prompt|step|lcp|mock-tag|table-nav|hand-no)/.test(a.name)); if (d) names.push(`[${d.name}]`); }
+    }
+    return names.reverse().join(' ') || el.tagName.toLowerCase();
+  };
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    const t = n.textContent.trim(), el = n.parentElement;
+    if (!t || !el || el.closest('script, style, noscript, .sr-only, title') || hidden(el)) continue;
+    const rg = document.createRange(); rg.selectNodeContents(n);
+    const b = [...rg.getClientRects()].find(r => r.width > 1 && r.height > 1);
+    if (!b || b.bottom <= 0 || b.top >= innerHeight || b.right <= 0 || b.left >= innerWidth) continue;
+    const cs = getComputedStyle(el);
+    // A chart laid out in design units (CumulativeChart: its text a step times its unit u, drawn at the step) carries u.
+    const unit = +(el.closest('[data-type-unit]')?.getAttribute('data-type-unit') || 1);
+    out.push({ text: t.slice(0, 28), family: cs.fontFamily, size: Math.round(parseFloat(cs.fontSize) / unit * 1000) / 1000, weight: cs.fontWeight, ls: cs.letterSpacing, num: cs.fontVariantNumeric,
+      digits: /\d/.test(t), inTable: !!el.closest('[data-desk-table], [data-oval], [data-a-table]'), where: where(el) });
+  }
+  return { body: getComputedStyle(document.body).fontFamily, texts: out };
+};
+group(() => check('type-scale', 'On the landing, a table opened from the overview, the overview, Stats (the tiles, Trends, Profiles and Matchups cards, the model drawer), the Replay bar (?replay=a&bar=top), About draft d (each of its five steps) at 1440x900, and the phone layout (390x844: the table, Profits & Losses, Trends, About): every visible text node\'s computed font-family is the site\'s one family, its font size a step of the scale (globals.css\'s --text-* tokens; inside the table also its locked --table-text-* sizes), and every text with a figure has the one numeric treatment (tabular figures, the one family)', async () => {
+  const bad = [], seen = [], all = [];
+  const { steps, table } = TYPE_STEPS;
+  if (!steps.length) bad.push('no --text-* steps in globals.css');
+  const judge = (page, r) => {
+    for (const x of r.texts) {
+      x.page = page; all.push(x);
+      if (x.family !== r.body) bad.push(`${page}: "${x.text}" (${x.where}) in ${x.family}`);
+      const on = steps.some(s => Math.abs(s - x.size) < 0.01) || (x.inTable && table.some(s => Math.abs(s - x.size) < 0.01));
+      if (!on) bad.push(`${page}: "${x.text}" (${x.where}) at ${x.size}px, off the scale`);
+      if (x.digits && !/tabular-nums/.test(x.num)) bad.push(`${page}: "${x.text}" (${x.where}) figures ${x.num}`);
+    }
+    seen.push(`${page}: ${r.texts.length} texts`);
+  };
+  const desk = async (q, path = '/') => { const p = await newPage(); await p.setViewport({ width: 1440, height: 900 }); await p.goto(`${BASE}${path}${withQuery(q)}`, { waitUntil: 'domcontentloaded', timeout: 120000 }); await p.waitForFunction(() => document.querySelector('[data-seat]'), { timeout: 120000 }).catch(() => {}); await sleep(3000); return p; };
+  for (const [page, q] of [['landing', ''], ['table', 'tables=1&t=5-10-200bb'], ['overview', 'tables=1']]) {
+    const p = await desk(q);
+    try { await p.waitForFunction(q => !/t=/.test(q) || document.querySelector('[data-table-nav]'), { timeout: 20000 }, q).catch(() => {}); await sleep(800); judge(page, await p.evaluate(TYPE_READ)); } finally { await p.close(); }
+  }
+  {
+    const p = await desk('');
+    try {
+      await waitStats(p);
+      for (const [page, id] of [['Stats tiles', 'stats'], ['Trends', 'race'], ['Profiles', 'stats-table'], ['Matchups', 'pairwise']]) { await goto(p, id); await sleep(2500); judge(page, await p.evaluate(TYPE_READ)); }
+      await goto(p, 'stats'); await sleep(1500);
+      if (await p.evaluate(() => { const a = [...document.querySelectorAll('a[href^="#model="]')].find(e => e.getBoundingClientRect().width > 0); a?.click(); return !!a; })) { await sleep(2500); judge('model drawer', await p.evaluate(TYPE_READ)); }
+      else bad.push('no model link to open the drawer');
+    } finally { await p.close(); }
+  }
+  {
+    const p = await desk('replay=a&bar=top');
+    try { await waitStats(p); await goto(p, 'stats'); await sleep(2500); judge('Replay bar', await p.evaluate(TYPE_READ)); } finally { await p.close(); }
+  }
+  {
+    const p = await desk('', '/about');
+    try {
+      for (const n of [1, 2, 3, 4, 5]) {
+        await p.evaluate(n => { const b = document.querySelector(`[data-about] [data-step="${n}"]`); if (b && b.getAttribute('aria-pressed') !== 'true') b.click(); }, n);
+        await sleep(900); judge(`About d step ${n}`, await p.evaluate(TYPE_READ));
+      }
+    } finally { await p.close(); }
+  }
+  {
+    const p = await newPage(); await p.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
+    try {
+      await p.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 120000 });
+      await p.waitForFunction(() => document.querySelector('[data-oval] [data-seat]'), { timeout: 120000 }).catch(() => {});
+      await sleep(3000); judge('phone table', await p.evaluate(TYPE_READ));
+      await waitStats(p);
+      for (const [page, id] of [['phone P&L', 'phone-stats'], ['phone Trends', 'race'], ['phone About', 'about']]) { await goto(p, id); await sleep(2500); judge(page, await p.evaluate(TYPE_READ)); }
+    } finally { await p.close(); }
+  }
+  if (process.env.TYPE_AUDIT) (await import('node:fs')).writeFileSync(process.env.TYPE_AUDIT, JSON.stringify(all));
+  const uniq = [...new Set(bad)];
+  return { pass: !uniq.length, detail: uniq.length ? `${uniq.length} faults: ${uniq.slice(0, 40).join('; ')}` : `steps ${steps.join(', ')} (table also ${table.join(', ') || 'none'}); ${seen.join(' | ')}` };
+}));
+
+// Owner, round 9, faults 3 and 4: in desktop Chrome, browser zoom (Cmd +) brought the phone page with its oval table, and
+// zoomed in, the bottom neighbour's pill and others lay over the page. Browser zoom N% of 1440x900 is a 1440/N x 900/N
+// window with the same fine pointer: the desktop layout, fitted, at every one. A touch screen (coarse pointer, no hover)
+// keeps the phone page.
+const ZOOMS = [[1440, 900, '100%'], [1152, 720, '125%'], [960, 600, '150%'], [720, 450, '200%'], [480, 300, '300%']];
+const ZOOM_PAGES = [['landing', ''], ['table 1/2', 'tables=1&t=1-2-100bb'], ['table 5/10', 'tables=1&t=5-10-200bb'], ['table 25/50', 'tables=1&t=25-50-500bb'], ['table 100/200', 'tables=1&t=100-200-100bb'], ['overview', 'tables=1']];
+const deskAt = async (w, h, query, opts) => {
+  const p = await deskPage(w, h, opts);
+  await p.goto(`${BASE}/${withQuery(query)}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
+  await p.waitForFunction(() => document.querySelector('[data-seat]') && (document.querySelector('[data-oval]') || document.querySelector('.stage-zoom')?.style.zoom), { timeout: 120000 }).catch(() => {});
+  await p.waitForFunction(q => !q.includes('t=') || document.querySelector('[data-table-nav]'), { timeout: 30000 }, query).catch(() => {});
+  await sleep(2500);
+  return p;
+};
+group(() => check('desk-zoom-keeps-table', 'With a fine pointer that hovers (desktop Chrome) at 1440x900, 1152x720, 960x600, 720x450 and 480x300 (browser zoom 100% to 300% of 1440x900), on the landing, inside a table opened from the overview and on the overview: the desktop table is mounted (the stage\'s [data-desk-table]), the phone\'s oval table is not, the page and the first screen do not scroll sideways, and the first screen fits the window (its Stats button whole inside it). With a touch screen at 390x844 (coarse pointer, no hover) the phone page is unchanged: the oval, no desktop table', async () => {
+  const bad = [], seen = [];
+  for (const [w, h, z] of ZOOMS) for (const [what, q] of [ZOOM_PAGES[0], ZOOM_PAGES[1], ZOOM_PAGES[5]]) {
+    const p = await deskAt(w, h, q);
+    try {
+      const r = await p.evaluate(() => {
+        const de = document.documentElement, sec = document.querySelector('section[data-screen]');
+        const stats = [...document.querySelectorAll('section[data-screen] button')].find(b => /^Stats/.test(b.textContent.trim()) && b.getClientRects().length)?.getBoundingClientRect();
+        return { fine: matchMedia('(hover: hover) and (pointer: fine)').matches, desk: !!document.querySelector('.stage-zoom [data-desk-table]'), oval: !!document.querySelector('[data-oval]'),
+          page: de.scrollWidth - de.clientWidth, screen: sec ? sec.scrollWidth - sec.clientWidth : 0, stats: stats ? [stats.left, stats.top, stats.right, stats.bottom] : null, cw: de.clientWidth, ih: innerHeight,
+          zoom: [sec?.style.zoom || '1', document.querySelector('.stage-zoom')?.style.zoom || '-'] };
+      });
+      const tag = `${w}x${h} (${z}) ${what}`;
+      if (!r.fine) bad.push(`${tag}: the page has no fine pointer (the check's browser)`);
+      if (!r.desk) bad.push(`${tag}: no desktop table`);
+      if (r.oval) bad.push(`${tag}: the phone's oval table is mounted`);
+      if (r.page > 0) bad.push(`${tag}: the page scrolls sideways by ${r.page}px`);
+      if (r.screen > 0) bad.push(`${tag}: the first screen scrolls sideways by ${r.screen}px`);
+      if (!r.stats) bad.push(`${tag}: no Stats button`);
+      else if (r.stats[0] < -0.5 || r.stats[2] > r.cw + 0.5 || r.stats[1] < -0.5 || r.stats[3] > r.ih + 0.5) bad.push(`${tag}: Stats at ${r.stats.map(Math.round)}, outside the ${r.cw}x${r.ih} window`);
+      seen.push(`${tag}: ${r.desk && !r.oval ? 'desktop' : r.oval ? 'phone' : 'none'}, screen ${r.zoom[0]}, stage ${r.zoom[1]}`);
+    } finally { await p.close(); }
+  }
+  const t = await deskPage(390, 844);
+  try {
+    await t.setViewport({ width: 390, height: 844, hasTouch: true });
+    await t.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 120000 });
+    await t.waitForFunction(() => document.querySelector('[data-oval] [data-seat]') || document.querySelector('.stage-zoom')?.style.zoom, { timeout: 120000 }).catch(() => {});
+    await sleep(1500);
+    const r = await t.evaluate(() => ({ coarse: matchMedia('(pointer: coarse)').matches, oval: !!document.querySelector('[data-oval]'), desk: !!document.querySelector('.stage-zoom [data-desk-table]') }));
+    if (!r.coarse || !r.oval || r.desk) bad.push(`390x844 touch: coarse ${r.coarse}, oval ${r.oval}, desktop table ${r.desk}`);
+    seen.push(`390x844 touch: ${r.oval && !r.desk ? 'phone' : 'not the phone page'}`);
+  } finally { await t.close(); }
+  return { pass: !bad.length, detail: bad.length ? bad.slice(0, 30).join('; ') : seen.join(' | ') };
+}));
+group(() => check('pills-clear-at-zoom', 'With a fine pointer that hovers at 1440x900, 1152x720, 960x600, 720x450 and 480x300 (browser zoom 100% to 300%), on the landing, inside each of the four tables opened from the overview and on the overview: the first screen shows its pills (All tables or its way back, About, Stats, and inside a table an arrow per neighbour), each whole inside the window, and no pill overlaps (by over 0.5px) the table, the overview\'s tables, Profits & Losses, the API usage, the reasoning panel, the header\'s title, subtitle and Play button, the status row\'s items, today\'s session line (shown or not), the Stats button or another pill', async () => {
+  const bad = [], seen = [];
+  for (const [w, h, z] of ZOOMS) for (const [what, q] of ZOOM_PAGES) {
+    const p = await deskAt(w, h, q);
+    try {
+      const r = await p.evaluate(() => {
+        const box = e => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; };
+        const meets = (a, b) => Math.min(a[2], b[2]) - Math.max(a[0], b[0]) > 0.5 && Math.min(a[3], b[3]) - Math.max(a[1], b[1]) > 0.5;
+        const shown = e => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden';
+        const sec = document.querySelector('section[data-screen]'), stage = document.querySelector('.stage-zoom'), main = stage?.parentElement;
+        const pills = [...sec.querySelectorAll('[data-pill]')].filter(shown).map(e => ({ e, name: e.dataset.tableNav ? `${e.dataset.tableNav} pill "${e.textContent.trim()}"` : `"${e.textContent.trim()}"`, b: box(e) }));
+        const parts = [];
+        const add = (name, e) => { if (e && shown(e)) parts.push({ e, name, b: box(e) }); };
+        if (stage && getComputedStyle(stage).visibility !== 'hidden') {
+          add('the table', stage.querySelector('[data-desk-table]'));
+          add('Profits & Losses', stage.querySelector('#phone-stats > div:first-child'));
+          add('API usage', stage.querySelector('#phone-stats > div:nth-child(2)'));
+          add('the reasoning panel', stage.querySelector('[data-reasoning]'));
+        }
+        for (const c of document.querySelectorAll('[data-overview-cell]')) if (getComputedStyle(c.closest('.absolute') ?? c).visibility !== 'hidden') add(`overview cell ${c.dataset.overviewCell}`, c);
+        // The header (the screen's children before the stage): its text as drawn (each text run's own box, not its
+        // block's full width) and its controls.
+        const head = main ? [...sec.children].slice(0, [...sec.children].indexOf(main)) : [];
+        for (const k of head) {
+          const walk = document.createTreeWalker(k, NodeFilter.SHOW_TEXT);
+          for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+            if (!n.textContent.trim() || n.parentElement.closest('[data-pill]') || !shown(n.parentElement) || +getComputedStyle(n.parentElement).opacity === 0) continue;
+            const rg = document.createRange(); rg.selectNodeContents(n);
+            for (const b of rg.getClientRects()) if (b.width > 0.5) parts.push({ name: `header text "${n.textContent.trim().slice(0, 24)}"`, b: [b.left, b.top, b.right, b.bottom] });
+          }
+          for (const c of k.querySelectorAll('button, a, [role=group], [role=switch]')) if (!c.closest('[data-pill]')) add(`header control "${c.textContent.trim().slice(0, 16)}"`, c);
+        }
+        // Today's session line (SessionProgress): hidden while the table has no opening hours (as the local engine runs
+        // it), shown in production, in the same box.
+        const sp = sec.querySelector('[data-session-progress]');
+        if (sp?.getClientRects().length) parts.push({ name: 'the session line', b: box(sp) });
+        const hits = [], out = [];
+        for (const pl of pills) {
+          const [l, t, rr, b] = pl.b;
+          if (l < -0.5 || t < -0.5 || rr > document.documentElement.clientWidth + 0.5 || b > innerHeight + 0.5) out.push(`${pl.name} at ${pl.b.map(Math.round)}`);
+          for (const x of parts) if (meets(pl.b, x.b)) hits.push(`${pl.name} over ${x.name}`);
+          for (const o of pills) if (o !== pl && pl.name < o.name && meets(pl.b, o.b)) hits.push(`${pl.name} over ${o.name}`);
+        }
+        return { pills: pills.map(x => x.name), arrows: pills.filter(x => / pill /.test(x.name)).length, hits, out, n: parts.length };
+      });
+      const tag = `${w}x${h} (${z}) ${what}`;
+      const want = what === 'overview' ? ['"About"', 'Stats'] : ['All tables', '"About"', 'Stats'];
+      for (const k of want) if (!r.pills.some(x => x.includes(k))) bad.push(`${tag}: no ${k} pill`);
+      if (what === 'overview' && !r.pills.some(x => x.includes('Back to'))) bad.push(`${tag}: no way back to the landing`);
+      if (/^table/.test(what) && r.arrows < 2) bad.push(`${tag}: ${r.arrows} arrow pills (each table here has two neighbours)`);
+      if (r.out.length) bad.push(`${tag}: outside the window: ${r.out.join(', ')}`);
+      if (r.hits.length) bad.push(`${tag}: ${[...new Set(r.hits)].join(', ')}`);
+      seen.push(`${tag}: ${r.pills.length} pills clear of ${r.n} parts`);
+    } finally { await p.close(); }
+  }
+  return { pass: !bad.length, detail: bad.length ? bad.slice(0, 40).join('; ') : seen.join(' | ') };
+}));
+
+// Owner, round 12: zoomed in all the way, one control (the scroll button: the page's own scrollbar, drawn 10px at every
+// zoom while the picture shrank) grew far larger than the table; and the Stats screens and About had to keep the desktop
+// layout as one picture too. Browser zoom Z of 1440x900 is a 1440/Z x 900/Z window with a fine pointer that hovers
+// (lengths there are drawn Z device-independent px each). Two emulations: `dsf`, a Chrome whose device scale factor is
+// Z (--force-device-scale-factor, devicePixelRatio Z, as Chrome's own zoom), which lays a page out as zoom does: a 1px
+// line drawn small inside the picture is a quarter px at 400%; and the window's size alone (devicePixelRatio 1, a
+// genuinely small window at 100%), where a line is never drawn under one CSS px, so a box ringed by lines grows by up to
+// 3 or 4 of its px against the picture (the table's cells at 400%: its stage 3.5% taller).
+const PIC_ZOOMS = [1, 1.5, 2, 3, 4];
+const zoomBrowsers = new Map();
+const closeZoomBrowsers = async () => { for (const b of zoomBrowsers.values()) try { await (await b).close(); } catch {} };
+const picAt = async (z, path, { dsf = false } = {}) => {
+  const w = Math.round(1440 / z), h = Math.round(900 / z);
+  let p;
+  if (dsf && z !== 1) {
+    if (!zoomBrowsers.has(z)) zoomBrowsers.set(z, puppeteer.launch({ executablePath: CHROME, headless: 'new', ignoreDefaultArgs: ['--hide-scrollbars'], args: ['--mute-audio', ...FINE_ARGS, `--force-device-scale-factor=${z}`] }));
+    const ctx = await (await zoomBrowsers.get(z)).createBrowserContext(); p = watchStream(await ctx.newPage());
+    const close = p.close.bind(p); p.close = async () => { await close().catch(() => {}); await ctx.close().catch(() => {}); };
+    await p.setViewport({ width: w, height: h, deviceScaleFactor: z });
+  } else p = await deskPage(w, h);
+  await p.goto(`${BASE}${path}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
+  await p.waitForFunction(() => document.querySelector('[data-seat]') || document.querySelector('[data-about-draft], [data-about-layout]'), { timeout: 120000 }).catch(() => {});
+  await p.waitForFunction(q => !q.includes('t=') || document.querySelector('[data-table-nav]'), { timeout: 30000 }, path).catch(() => {});
+  await sleep(2500);
+  return p;
+};
+// Each named box as drawn, in shares of the window (left and width of its width, top and height of its height), and the
+// pairs of them that overlap by over 0.5px. `sel`: [name, selector, text?] (the first visible match; with a text, the
+// first whose text starts so).
+const PIC_READ = sel => {
+  const vis = e => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && +getComputedStyle(e).opacity > 0.05;
+  const W = document.documentElement.clientWidth, H = innerHeight, out = {}, rects = [];
+  for (const [name, s, text] of sel) {
+    const e = [...document.querySelectorAll(s)].find(x => vis(x) && (!text || x.textContent.trim().startsWith(text)) && x.getBoundingClientRect().width > 0);
+    if (!e) continue;
+    const r = e.getBoundingClientRect();
+    out[name] = { l: r.left / W, t: r.top / H, w: r.width / W, h: r.height / H, px: r.height };
+    rects.push([name, r]);
+  }
+  const hits = [];
+  for (let i = 0; i < rects.length; i++) for (let j = i + 1; j < rects.length; j++) {
+    const [a, A] = rects[i], [b, B] = rects[j];
+    const ix = Math.min(A.right, B.right) - Math.max(A.left, B.left), iy = Math.min(A.bottom, B.bottom) - Math.max(A.top, B.top);
+    const inside = (P, Q) => P.left >= Q.left - 0.5 && P.right <= Q.right + 0.5 && P.top >= Q.top - 0.5 && P.bottom <= Q.bottom + 0.5;
+    if (ix > 0.5 && iy > 0.5 && !inside(A, B) && !inside(B, A)) hits.push(`${a} over ${b}`);
+  }
+  const de = document.documentElement;
+  return { boxes: out, hits, hs: de.scrollWidth - de.clientWidth, bar: innerWidth - de.clientWidth, phoneBar: !!document.querySelector('[data-phone-bar][data-shown]'), oval: !!document.querySelector('[data-oval]') };
+};
+// Every box's share of the window against the same box's at 100% (within `tol` of the window, and its size within tol of its own).
+// `loose`: only record the worst (by the window's size alone: lines never under one px, PIC_ZOOMS).
+const picCompare = (tag, base, now, tol, bad, loose) => {
+  for (const [n, b] of Object.entries(base)) {
+    const x = now[n];
+    if (!x) { bad.push(`${tag}: no ${n}`); continue; }
+    const off = Math.max(Math.abs(x.l - b.l), Math.abs(x.t - b.t)), size = Math.max(Math.abs(x.w / b.w - 1), Math.abs(x.h / b.h - 1));
+    if (loose) { if (Math.max(off, size) > (loose.off ?? -1)) Object.assign(loose, { off: Math.max(off, size), at: `${tag} ${n}` }); continue; }
+    if (off > tol || size > tol) bad.push(`${tag}: ${n} at ${[x.l, x.t, x.w, x.h].map(v => v.toFixed(3))} (100%: ${[b.l, b.t, b.w, b.h].map(v => v.toFixed(3))})`);
+  }
+};
+group(() => check('zoom-controls-scale', 'With a fine pointer that hovers at 1440x900 zoomed 100%, 150%, 200%, 300% and 400% (Chrome at that device scale factor, as its zoom draws; by the window\'s size alone, reported): on the landing, inside the 5/10 table opened from the overview and on the overview, each control (Stats, About, All tables, the way back to the landing, the table arrows) drawn at the same height over the table\'s drawn seat height as at 100% (within 3%); on the Stats screen (?replay=a) the top bar, the replay bar and About ↓ the same over the Trends tile\'s height', async () => {
+  const bad = [], seen = [];
+  const CONTROLS = [['Stats', '[data-stats-button]'], ['About', '[data-about-pill]'], ['All tables', '[data-all-tables-button]'], ['back', '[data-landing-back]'], ['left', '[data-table-nav=left]'], ['right', '[data-table-nav=right]'], ['up', '[data-table-nav=up]'], ['down', '[data-table-nav=down]']];
+  const pages = [['landing', '/', [['seat', '.stage-zoom [data-desk-table] [data-seat]'], ...CONTROLS]], ['table 5/10', '/?tables=1&t=5-10-200bb', [['seat', '.stage-zoom [data-desk-table] [data-seat]'], ...CONTROLS]],
+    ['overview', '/?tables=1', [['seat', '[data-overview-cell] [data-seat]'], ...CONTROLS]], ['stats', '/?replay=a', [['seat', '#race-panel'], ['top bar', '[data-desk-bar]'], ['replay bar', '[data-stats-replay-bar]'], ['About ↓', '.stats-room button', 'About']]]];
+  // Gated: browser zoom as Chrome draws it (dsf). Reported: the window's size alone (see PIC_ZOOMS), its worst ratio.
+  const loose = {};
+  for (const dsf of [true, false]) for (const [what, path, sel] of pages) {
+    let base = null;
+    for (const z of PIC_ZOOMS) {
+      const p = await picAt(z, path, { dsf });
+      try {
+        if (what === 'stats') { await waitStats(p); await goto(p, 'stats'); await sleep(2500); }
+        const r = await p.evaluate(PIC_READ, sel), seat = r.boxes.seat?.px, tag = `${what} ${z * 100}%${dsf ? ' (dsf)' : ''}`;
+        if (!seat) { bad.push(`${tag}: no ${sel[0][1]}`); continue; }
+        const ratios = Object.fromEntries(Object.entries(r.boxes).filter(([n]) => n !== 'seat').map(([n, b]) => [n, b.px / seat]));
+        if (!base) { base = ratios; if (dsf) seen.push(`${what}: ${Object.entries(ratios).map(([n, v]) => `${n} ${v.toFixed(3)}`).join(', ')}`); continue; }
+        for (const [n, v] of Object.entries(base)) {
+          if (ratios[n] === undefined) bad.push(`${tag}: no ${n}`);
+          else if (!dsf) { const off = Math.abs(ratios[n] / v - 1); if (off > (loose[what]?.off ?? -1)) loose[what] = { off, at: `${n} at ${z * 100}%` }; }
+          else if (Math.abs(ratios[n] / v - 1) > 0.03) bad.push(`${tag}: ${n} ${ratios[n].toFixed(3)} of the ${what === 'stats' ? 'Trends tile' : 'seat'} (100%: ${v.toFixed(3)}, ${((ratios[n] / v - 1) * 100).toFixed(0)}%)`);
+        }
+      } finally { await p.close(); }
+    }
+  }
+  seen.push(`by the window's size alone, worst: ${Object.entries(loose).map(([w, x]) => `${w} ${(x.off * 100).toFixed(1)}% (${x.at})`).join(', ')}`);
+  return { pass: !bad.length, detail: bad.length ? bad.slice(0, 40).join('; ') : seen.join(' | ') };
+}));
+group(() => check('zoom-scrollbar-size', 'With a fine pointer that hovers at 1440x900 zoomed 100%, 150%, 200%, 300% and 400% (by the window\'s size, and by the device scale factor), on the landing, the Stats screen, About (home) and /about: the page\'s scrollbar and every visible scroll box\'s scrollbar drawn at most 12 device-independent px wide (its CSS width times the zoom)', async () => {
+  const bad = [], seen = [];
+  for (const dsf of [false, true]) for (const z of PIC_ZOOMS) for (const [path, views] of [['/', [['landing', null], ['stats', 'stats'], ['About', 'about']]], ['/about', [['about', null]]]]) {
+    if (dsf && z === 1) continue;
+    const p = await picAt(z, path, { dsf });
+    try {
+     for (const [what, id] of views) {
+      if (id) { await waitStats(p); await goto(p, id); await sleep(2000); }
+      const r = await p.evaluate(() => {
+        const de = document.documentElement, bars = [['page', innerWidth - de.clientWidth]];
+        for (const e of document.querySelectorAll('body *')) {
+          const dw = e.offsetWidth - e.clientWidth; if (dw <= 0 || !e.clientHeight) continue;
+          const cs = getComputedStyle(e); if (!/(auto|scroll)/.test(cs.overflowY)) continue;
+          const r = e.getBoundingClientRect(); if (r.bottom <= 0 || r.top >= innerHeight) continue;
+          // One bar's width (a gutter kept on both edges counts twice in the box).
+          const zz = e.currentCSSZoom ?? 1, w = (dw - parseFloat(cs.borderLeftWidth) - parseFloat(cs.borderRightWidth)) * zz / (/both-edges/.test(cs.scrollbarGutter) ? 2 : 1);
+          if (w > 0.5) bars.push([e.id || e.className.toString().split(' ')[0] || e.tagName, w]);
+        }
+        return bars;
+      });
+      const tag = `${what} ${z * 100}%${dsf ? ' (dsf)' : ''}`;
+      for (const [n, w] of r) if (w * z > 12) bad.push(`${tag}: ${n}'s scrollbar ${w.toFixed(1)}px, drawn ${(w * z).toFixed(1)} device-independent px`);
+      seen.push(`${tag}: ${r.map(([n, w]) => `${n} ${(w * z).toFixed(1)}`).join(', ')}`);
+     }
+    } finally { await p.close(); }
+  }
+  return { pass: !bad.length, detail: bad.length ? bad.slice(0, 40).join('; ') : seen.join(' | ') };
+}));
+// 50% to 400% of 1440x900 (by the window's size), each view's main boxes against the same view's at 100%.
+const KEEP_ZOOMS = [1, 0.5, 1.25, 1.5, 2, 3, 4];
+const keepJudge = (tag, r, base, bad, { overlaps = true, loose } = {}) => {
+  if (r.oval || r.phoneBar) bad.push(`${tag}: the phone layout (${r.oval ? 'the oval table' : 'the phone bar'})`);
+  if (r.hs > 0) bad.push(`${tag}: the page scrolls sideways by ${r.hs}px`);
+  if (overlaps && r.hits.length) bad.push(`${tag}: ${r.hits.join(', ')}`);
+  if (base) picCompare(tag, base, r.boxes, 0.02, bad, loose);
+};
+// Each zoom in Chrome at that device scale factor (gated), then by the window's size alone (gated but for the boxes'
+// shares, whose worst is reported).
+const KEEP_RUNS = [...KEEP_ZOOMS.map(z => [z, true]), ...KEEP_ZOOMS.filter(z => z > 1).map(z => [z, false])];
+group(() => check('desk-zoom-keeps-stats', 'With a fine pointer that hovers at 1440x900 zoomed 50%, 100%, 125%, 150%, 200%, 300% and 400% (Chrome at that device scale factor; by the window\'s size alone too, the boxes\' shares there reported), on the Stats tiles (with ?replay=a\'s bar), the Trends, Profiles and Matchups cards opened and the model drawer: the desktop layout (the wide tiles, no phone bar), no sideways scroll, no two main boxes overlapping, and every main box (tiles or card, top bar, replay bar, About ↓, drawer) where it is at 100%, its share of the window within 2%', async () => {
+  const bad = [], seen = [], base = {}, loose = {};
+  const TOP = [['top bar', '[data-desk-bar]'], ['replay bar', '[data-stats-replay-bar]']];
+  const views = [
+    ['tiles', 'stats', [...TOP, ['Trends', '#race-panel'], ['Profiles', '#stats-panel'], ['Matchups', '#pairwise-panel'], ['About ↓', '.stats-room button', 'About']]],
+    ['Trends card', 'race', [...TOP, ['Trends', '#race-panel']]],
+    // Each card its own replay bar (the overview's stays under it).
+    ['Profiles card', 'stats-table', [TOP[0], ['replay bar', '#stats-card [data-stats-replay-bar]'], ['Profiles', '#stats-card div:has(> div > #stats-card-title)']]],
+    ['Matchups card', 'pairwise', [TOP[0], ['replay bar', '#pairwise-card [data-stats-replay-bar]'], ['Matchups', '#pairwise-card div:has(> div > #pairwise-card-title)']]],
+  ];
+  for (const [z, dsf] of KEEP_RUNS) {
+    const p = await picAt(z, '/?replay=a', { dsf });
+    try {
+      await waitStats(p);
+      for (const [what, id, sel] of views) {
+        await goto(p, id); await sleep(2500);
+        const r = await p.evaluate(PIC_READ, [...sel, ['wide grid', '#pairwise-panel']]);
+        if (!r.boxes['wide grid'] || r.boxes['wide grid'].w <= 0) bad.push(`${what} ${z * 100}%: no wide tiles`);
+        delete r.boxes['wide grid'];
+        keepJudge(`${what} ${z * 100}%${dsf ? '' : ' (size)'}`, r, base[what], bad, { loose: dsf ? undefined : loose });
+        if (z === 1) base[what] = r.boxes;
+      }
+      await goto(p, 'stats'); await sleep(1500);
+      const opened = await p.evaluate(() => { const a = [...document.querySelectorAll('a[href^="#model="]')].find(e => e.getBoundingClientRect().width > 0); a?.click(); return !!a; });
+      if (!opened) bad.push(`drawer ${z * 100}%: no model link`);
+      else {
+        await sleep(2000);
+        const r = await p.evaluate(PIC_READ, [['drawer', 'dialog[open]'], ['drawer title', 'dialog[open] h2']]);
+        keepJudge(`drawer ${z * 100}%${dsf ? '' : ' (size)'}`, r, base.drawer, bad, { overlaps: false, loose: dsf ? undefined : loose });
+        if (z === 1) base.drawer = r.boxes;
+      }
+      seen.push(`${z * 100}%${dsf ? '' : ' (size)'}`);
+    } finally { await p.close(); }
+  }
+  return { pass: !bad.length, detail: bad.length ? bad.slice(0, 40).join('; ') : `${seen.join(', ')}: desktop, no sideways scroll, no overlaps, boxes within 2% (by the window's size alone, worst ${((loose.off ?? 0) * 100).toFixed(1)}%: ${loose.at ?? '-'})` };
+}));
+// Owner, round 9, fault 2: going up or down a table, parts of the page shook: a scrollbar came and went. Filmed frame by
+// frame in desktop Chrome with scrollbars that take room (the site's 10px, and forced to 15px): from a load of the
+// landing's first frame, through each table move (right, down, left, up), the zoom out to the overview and back in, and
+// on the Stats screen Trends' tile as its lines play in, a hover across it, its card opened, a hover there, Skip and
+// Replay: no box that is there in two frames running shows a scrollbar in one and not the other, and the root's
+// clientWidth never changes.
+group(() => check('no-scrollbar-flicker', 'With scrollbars that take room (10px as the site draws them, and forced to 15px) at 1440x900 and 1000x625, per frame from the landing\'s first frame, through slides right, down, left and up from 1/2, the zoom out and the zoom back in, and Trends (the tile\'s lines playing, a hover, the card opened, a hover, Skip, Replay): the set of boxes with a visible scrollbar never changes (a box present in two frames running) and document.documentElement.clientWidth is constant', async () => {
+  const bad = [], seen = [];
+  const judge = (tag, r) => {
+    if (r.frames < 5) bad.push(`${tag}: only ${r.frames} frames`);
+    if (r.changes.length) bad.push(`${tag}: ${r.changes.length} scrollbar change(s): ${[...new Set(r.changes.map(c => c.replace(/ at \d+ ms$/, '')))].slice(0, 4).join('; ')} (first ${r.changes[0].match(/at (\d+) ms$/)?.[1]} ms)`);
+    if (r.cw.length > 1) bad.push(`${tag}: the root's clientWidth ${r.cw.map(c => `${c.cw} at ${c.t} ms`).join(' → ')}`);
+    seen.push(`${tag}: ${r.frames} frames`);
+  };
+  for (const [w, h] of [[1440, 900], [1000, 625]]) for (const bars15 of [false, true]) {
+    const size = `${w}x${h}${bars15 ? ' 15px' : ''}`;
+    // The landing's load, from its first frame.
+    const p = await deskPage(w, h, { bars15 });
+    try {
+      await p.evaluateOnNewDocument(BAR_REC);
+      await p.goto(`${BASE}/`, { waitUntil: 'domcontentloaded', timeout: 120000 });
+      await p.waitForFunction(() => document.querySelector('[data-seat]') && document.getElementById('race-panel'), { timeout: 120000 }).catch(() => {});
+      await sleep(2500);
+      judge(`${size} landing load`, await barsSince(p));
+      // Trends: the stats screen (its lines play in when first seen), a hover across the chart, the card, a hover, Skip, Replay.
+      await p.keyboard.press('PageDown');
+      await p.waitForFunction(() => document.querySelector('#race-panel [data-plot] svg'), { timeout: 60000 }).catch(() => {});
+      await sleep(4500);
+      judge(`${size} Trends playing`, await barsSince(p));
+      const hover = async () => {
+        const c = await chartBox(p); if (!c) return;
+        for (let i = 0; i <= 16; i++) { await p.mouse.move(c.x + c.w * i / 16, c.y + c.h * (0.25 + 0.5 * (i % 2))); await sleep(50); }
+        await p.mouse.move(c.x + c.w / 2, c.y - 40); await sleep(400);
+      };
+      await hover(); judge(`${size} Trends hover`, await barsSince(p));
+      await p.mouse.move(5, 5); await sleep(200);
+      const head = await p.evaluate(() => { const b = document.querySelector('#race-panel')?.getBoundingClientRect(); return b && [b.left + b.width / 2, b.top + 20]; });
+      if (!head) { bad.push(`${size}: no Trends tile`); continue; }
+      await p.mouse.click(head[0], head[1]); await sleep(1800);
+      judge(`${size} Trends card opened`, await barsSince(p));
+      await hover(); judge(`${size} Trends card hover`, await barsSince(p));
+      for (const name of ['Skip', 'Replay']) {
+        const did = await p.evaluate(() => { const b = [...document.querySelectorAll('button')].find(x => /^(Skip|Replay)$/.test(x.textContent.trim()) && x.getClientRects().length); b?.click(); return b?.textContent.trim() ?? null; });
+        await sleep(name === 'Replay' ? 6000 : 1200);
+        judge(`${size} Trends ${did ?? `(no ${name} button)`}`, await barsSince(p));
+      }
+    } finally { await p.close(); }
+    // The table moves and the zoom, from 1/2 (the grid's top-left): right, down, left, up, out, in.
+    const q = await deskPage(w, h, { bars15 });
+    try {
+      await q.evaluateOnNewDocument(BAR_REC);
+      await q.goto(`${BASE}/?tables=1&t=1-2-100bb`, { waitUntil: 'domcontentloaded', timeout: 120000 });
+      await q.waitForFunction(() => document.querySelector('[data-table-nav]'), { timeout: 120000 }).catch(() => {});
+      await sleep(2500);
+      judge(`${size} table load`, await barsSince(q));
+      for (const d of ['right', 'down', 'left', 'up']) {
+        const ok = await q.evaluate(d => { const e = document.querySelector(`[data-table-nav="${d}"]`); e?.click(); return !!e; }, d);
+        if (!ok) { bad.push(`${size}: no ${d} pill`); continue; }
+        await sleep(1600); judge(`${size} slide ${d}`, await barsSince(q));
+      }
+      await q.evaluate(() => document.querySelector('[data-all-tables-button]')?.click()); await sleep(1600);
+      judge(`${size} zoom out`, await barsSince(q));
+      await clickCenter(q, '[data-overview-cell="25-50-500bb"] [data-small-table]').catch(() => bad.push(`${size}: no 25/50 cell`)); await sleep(1600);
+      judge(`${size} zoom in`, await barsSince(q));
+    } finally { await q.close(); }
+  }
+  return { pass: !bad.length, detail: bad.length ? bad.slice(0, 40).join(' | ') : seen.join('; ') };
 }));
 // The overview's state as drawn, and whether it is the one the URL names: with ?t=KEY the stage visible on that table, the
 // overview hidden and the way back shown; without, the overview shown and the stage hidden. `moving`: an animation runs.
@@ -2146,7 +2913,7 @@ group(() => check('tables-history', 'With ?tables=1 at 1440x790, Back and Forwar
     await step('Forward', () => p.evaluate(() => history.forward()), A);
     await step('Back', () => p.evaluate(() => history.back()), null);
     await step('click', () => clickCenter(p, `[data-overview-cell="${A}"] [data-small-table]`), A);
-    // 5/10 is the first row's right cell: down to 50/100, then left to 25/50.
+    // 5/10 is the first row's right cell: down to 100/200, then left to 25/50.
     await p.keyboard.press('ArrowDown'); let s = await settledOverview(p); const k1 = s.t;
     await p.keyboard.press('ArrowLeft'); s = await settledOverview(p); const k2 = s.t;
     walk.push(`↓ ${k1} ← ${k2}`);
@@ -2157,12 +2924,249 @@ group(() => check('tables-history', 'With ?tables=1 at 1440x790, Back and Forwar
   } finally { await p.close(); }
   return { pass: !bad.length, detail: bad.length ? bad.join('; ') : seen.join(' | ') };
 }));
-group(() => check('tables-no-switch', 'Without ?tables=1 the page at 1440x790 shows no overview, no edges and no way to all tables: the single table, as before', async () => {
+// Owner, round 8: without ?tables=1 the landing is one table; "All tables" (tables-all-tables-entry) is its one way to the
+// others, and nothing of the overview is drawn until it is wanted.
+group(() => check('tables-no-switch', 'Without ?tables=1 the page at 1440x790 (the landing) draws no overview, no edges and no neighbour arrows: the single table, as before, with "All tables" its one way to the other tables', async () => {
   const p = await scriptedTable(1440, 790);
   try {
-    const r = await p.evaluate(() => [document.querySelectorAll('[data-overview], [data-overview-cell], [data-edge], [data-small-table]').length, [...document.querySelectorAll('button')].some(b => /All tables/.test(b.textContent)), document.querySelectorAll('[data-desk-table]').length]);
-    return { pass: !r[0] && !r[1] && r[2] === 1, detail: `${r[0]} overview parts, ${r[1] ? 'an' : 'no'} All tables control, ${r[2]} desktop table` };
+    const r = await p.evaluate(() => [document.querySelectorAll('[data-overview], [data-overview-cell], [data-edge], [data-small-table], [data-table-nav]').length, document.querySelectorAll('[data-desk-table]').length]);
+    return { pass: !r[0] && r[1] === 1, detail: `${r[0]} overview parts or arrows, ${r[1]} desktop table` };
   } finally { await p.close(); }
+}));
+// Owner, round 8 (the launch): the landing is ONE table, 5/10 at 200 bb (5-10-200bb; without it the engine's first),
+// never the overview. With more than one table the landing carries "All tables" (the overview of every table: a click
+// zooms into one, and a way back returns to 5-10-200bb), with no URL switch; with one table there is no "All tables" and
+// the page is the single-table page. ?tables=1 still opens the overview. About, Stats, "All tables", the way back and the
+// table arrows are one pill family. ONLY_TABLES keeps the engine's stream to the tables named (the snapshot and every
+// message), so one fixture engine stands in for an engine that runs one table, or runs no 5/10.
+const ONLY_TABLES = keys => {
+  const Real = window.EventSource;
+  window.EventSource = class extends Real {
+    set onmessage(fn) {
+      super.onmessage = e => {
+        let m = null; try { m = JSON.parse(e.data); } catch { return fn(e); }
+        if (m.type === 'snapshot' && m.payload?.tables) {
+          m.payload.tables = Object.fromEntries(Object.entries(m.payload.tables).filter(([k]) => keys.includes(k)));
+          return fn(new MessageEvent('message', { data: JSON.stringify(m), lastEventId: e.lastEventId }));
+        }
+        if (m.table && !keys.includes(m.table)) return;
+        fn(e);
+      };
+    }
+    get onmessage() { return super.onmessage; }
+  };
+};
+const LAUNCH_SIZES = [[1280, 720], [1440, 900], [1728, 1117]];
+const ENGINE_KEYS = ['1-2-100bb', '5-10-200bb', '25-50-500bb', '100-200-100bb'];
+const launchPage = async (w, h, keys = null, query = '') => {
+  const p = await newPage(); await p.setViewport({ width: w, height: h });
+  if (keys) await p.evaluateOnNewDocument(ONLY_TABLES, keys);
+  await scriptStream(p);
+  await p.goto(`${BASE}/${withQuery(query)}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
+  await p.waitForFunction(() => window.__stream?.last?.players?.length && document.querySelector('[data-seat]'), { timeout: 120000 });
+  await sleep(2500);
+  return p;
+};
+// What the first screen shows: the stage's table (its key, its stakes in the status row, its seats drawn), the overview
+// (cells drawn), the URL, and the pills.
+const LAUNCH_STATE = () => {
+  const shown = e => { if (!e || !e.getClientRects().length) return false; for (let x = e; x; x = x.parentElement) { const c = getComputedStyle(x); if (c.visibility === 'hidden' || c.display === 'none' || +c.opacity < 0.05) return false; } return true; };
+  const stage = document.querySelector('.stage-zoom'), q = new URLSearchParams(location.search);
+  const stakes = [...document.querySelectorAll('[data-status-hand] span')].filter(s => /^\d+\/\d+$/.test(s.textContent.trim()) && shown(s)).map(s => s.textContent.trim());
+  const pill = re => [...document.querySelectorAll('button, a')].filter(b => re.test(b.textContent.trim()) && shown(b));
+  return {
+    url: location.search, t: q.get('t'), tables: q.get('tables'), key: stage?.dataset.stageKey ?? null, stakes: stakes[0] ?? null,
+    stage: shown(stage) && !document.documentElement.hasAttribute('data-overview'), seats: [...document.querySelectorAll('.stage-zoom [data-desk-table] [data-seat]')].filter(shown).length,
+    cells: [...document.querySelectorAll('[data-overview-cell]')].filter(shown).length, arrows: [...document.querySelectorAll('[data-table-nav], [data-edge]')].filter(shown).length,
+    all: pill(/^All tables$/).length, back: [...document.querySelectorAll('[data-landing-back]')].filter(shown).length,
+  };
+};
+const launchState = p => p.evaluate(LAUNCH_STATE);
+group(() => check('tables-landing-default', 'At 1280x720, 1440x900 and 1728x1117, "/" with the engine\'s four tables opens on one table, 5/10 at 200 bb: the stage drawn (not hidden under an overview), its key 5-10-200bb (data-stage-key) and 5/10 in the status row, its seats drawn, no overview cell and no neighbour arrow or edge shown, no ?t or ?tables in the URL; the same 6 s later. With the engine running no 5-10-200bb (1/2, 25/50, 100/200) it opens on the first, 1-2-100bb, seats drawn: never an empty stage', async () => {
+  const bad = [], seen = [];
+  for (const [w, h] of LAUNCH_SIZES) for (const [keys, want, sb] of [[null, '5-10-200bb', '5/10'], [ENGINE_KEYS.filter(k => k !== '5-10-200bb'), '1-2-100bb', '1/2']]) {
+    const size = `${w}x${h}${keys ? ' without 5/10' : ''}`, p = await launchPage(w, h, keys);
+    try {
+      for (const when of ['at load', '6 s later']) {
+        if (when !== 'at load') await sleep(6000);
+        const s = await launchState(p);
+        const why = [s.key !== want && `stage key ${s.key}`, s.stakes !== sb && `status row ${s.stakes}`, !s.stage && 'stage hidden', s.seats < 2 && `${s.seats} seats`,
+          s.cells && `${s.cells} overview cells shown`, s.arrows && `${s.arrows} arrows or edges`, (s.t || s.tables) && `URL ${s.url}`].filter(Boolean);
+        if (why.length) bad.push(`${size} ${when}: ${why.join(', ')}`);
+      }
+      seen.push(`${size}: ${want}`);
+    } finally { await p.close(); }
+  }
+  return { pass: !bad.length, detail: bad.length ? bad.slice(0, 6).join(' | ') : seen.join(' | ') };
+}));
+group(() => check('tables-all-tables-entry', 'At 1280x720, 1440x900 and 1728x1117 on "/" with four tables: an "All tables" pill shown, its label on one line; a click opens the overview (every table\'s cell shown, the stage hidden, ?tables=1, no ?t); there a way back ([data-landing-back], naming 5/10 · 200 bb, no "All tables" text) returns to "/" on 5-10-200bb as one table ("All tables" shown again, no arrows); from the overview a click on 25/50 zooms in (?t=25-50-500bb, arrows shown), its "All tables" goes back to the overview and the way back to "/"; Forward and Back walk landing, overview, 25/50 as visited', async () => {
+  const bad = [], seen = [];
+  const pillOf = (p, re) => p.evaluate(src => { const re = new RegExp(src); const b = [...document.querySelectorAll('button, a')].find(e => re.test(e.textContent.trim()) && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden');
+    if (!b) return null; const r = b.getBoundingClientRect(), tops = [];
+    for (const w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT); w.nextNode();) { if (!w.currentNode.textContent.trim()) continue; const range = document.createRange(); range.selectNodeContents(w.currentNode); tops.push(...[...range.getClientRects()].filter(x => x.width > 1).map(x => Math.round(x.top))); }
+    const lines = new Set(tops).size; return { x: r.left + r.width / 2, y: r.top + r.height / 2, lines, text: b.textContent.trim() }; }, re.source);
+  for (const [w, h] of LAUNCH_SIZES) {
+    const size = `${w}x${h}`, p = await launchPage(w, h), steps = [];
+    const at = async (name, want) => {
+      const s = await launchState(p), why = Object.entries(want).filter(([k, v]) => (typeof v === 'function' ? !v(s[k]) : s[k] !== v)).map(([k]) => `${k} ${JSON.stringify(s[k])}`);
+      if (why.length) bad.push(`${size} ${name}: ${why.join(', ')}`);
+      steps.push(name);
+      return !why.length;
+    };
+    const landing = { key: '5-10-200bb', stage: true, cells: 0, arrows: 0, all: 1, t: null, tables: null, back: 0 };
+    const overview = { cells: 4, stage: false, tables: '1', t: null, all: 0, back: 1 };
+    try {
+      const all = await pillOf(p, /^All tables$/);
+      if (!all) { bad.push(`${size}: no "All tables" on the landing`); continue; }
+      if (all.lines !== 1) bad.push(`${size}: "All tables" on ${all.lines} lines`);
+      await at('landing', landing);
+      await p.mouse.click(all.x, all.y); await sleep(1500);
+      if (!await at('overview', overview)) continue;
+      const back = await p.evaluate(() => { const b = document.querySelector('[data-landing-back]'); const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, text: b.textContent.trim() }; });
+      if (!/5\/10 · 200 bb/.test(back.text) || /all tables/i.test(back.text)) bad.push(`${size}: the way back reads "${back.text}"`);
+      await p.mouse.click(back.x, back.y); await sleep(1500);
+      await at('back on the landing', landing);
+      const all2 = await pillOf(p, /^All tables$/); await p.mouse.click(all2.x, all2.y); await sleep(1500);
+      await at('overview again', overview);
+      await clickCenter(p, '[data-overview-cell="25-50-500bb"] [data-small-table]'); await sleep(1500);
+      await at('in 25/50', { t: '25-50-500bb', stage: true, key: '25-50-500bb', arrows: n => n >= 1, all: 1, cells: 0 });
+      const all3 = await pillOf(p, /^All tables$/); await p.mouse.click(all3.x, all3.y); await sleep(1500);
+      await at('overview from 25/50', overview);
+      // History: the landing, the overview (opened from it), 25/50; "All tables" went back to the overview's entry.
+      await p.goForward(); await sleep(1500);
+      await at('Forward: 25/50', { t: '25-50-500bb', key: '25-50-500bb', arrows: n => n >= 1 });
+      await p.goBack(); await sleep(1500);
+      await at('Back: overview', overview);
+      await p.goBack(); await sleep(1500);
+      await at('Back: the landing', landing);
+      seen.push(`${size}: ${steps.join(' → ')}`);
+    } finally { await p.close(); }
+  }
+  return { pass: !bad.length, detail: bad.length ? bad.slice(0, 8).join(' | ') : seen.join(' | ') };
+}));
+// The two pages fed one same state (the four-table page's 5/10 state, its bets out, played to both), the clock and the
+// status label (their seconds and the watching count run on their own) masked, and "All tables" masked on the four-table one.
+group(() => check('tables-one-table-same', 'At 1280x720, 1440x900 and 1728x1117, with the engine running one table (5-10-200bb only) there is no "All tables" control, no overview and no arrows, and the first screen equals the four-table landing pixel for pixel (at most 4 pixels off by 1-2 levels: antialiasing) outside "All tables" (which that one must show) and the live counts (the status row\'s clock and label, the shot clock\'s ring, the calls today): the same state played to both, every animation held at its start', async () => {
+  const bad = [], seen = [];
+  for (const [w, h] of LAUNCH_SIZES) {
+    const size = `${w}x${h}`, four = await launchPage(w, h), one = await launchPage(w, h, ['5-10-200bb']);
+    try {
+      const s1 = await launchState(one), s4 = await launchState(four);
+      if (s1.all || s1.cells || s1.arrows || s1.back ) bad.push(`${size} one table: ${s1.all} "All tables", ${s1.cells} cells, ${s1.arrows} arrows`);
+      if (!s4.all) { bad.push(`${size}: the four-table landing shows no "All tables"`); continue; }
+      const state = await four.evaluate(() => window.__stream.last);
+      for (const p of [four, one]) await p.evaluate(st => { window.__stream.last = st; window.__stream.bets(); }, state);
+      // A pulse's phase is the time since each page drew it: held at its start.
+      // Settled: no finite animation running for 1 s (a deal, a flight), then every endless one (a pulse) held at its start.
+      await sleep(3000);
+      const settle = async p => { await p.bringToFront(); await p.waitForFunction(() => { const busy = document.getAnimations().some(a => a.timeline === document.timeline && a.playState === 'running' && a.effect?.getComputedTiming().iterations !== Infinity); if (busy) window.__calm = 0; else window.__calm = (window.__calm || 0) + 1; return window.__calm >= 10; }, { polling: 100, timeout: 30000 }).catch(() => {}); await p.evaluate(() => document.getAnimations().forEach(a => { if (a.timeline === document.timeline && a.playState === 'running') { a.pause(); a.currentTime = 0; } })); };
+      await settle(four); await settle(one);
+      const masks = await Promise.all([four, one].map(p => p.evaluate(() => {
+        const box = (e, m = 2) => { const r = e.getBoundingClientRect(); return [r.left - m, r.top - m, r.right + m, r.bottom + m]; };
+        const m = [...document.querySelectorAll('[data-all-tables-button]')].map(e => box(e, 6)); // its shadow too
+        for (const s of document.querySelectorAll('span')) if (/^\d\d:\d\d:\d\d$/.test(s.textContent.trim()) && s.getClientRects().length) m.push(box(s));
+        const label = [...document.querySelectorAll('span')].find(s => /^(Live|Offline|Paused|Closed)/.test(s.textContent.trim()) && s.getClientRects().length);
+        if (label) m.push(box(label));
+        // The shot clock's ring (drawn from the time left, each frame) and the API card's calls today (the engine's count).
+        for (const r of document.querySelectorAll('[data-clock-ring]')) if (r.getClientRects().length) m.push(box(r, 3));
+        const calls = [...document.querySelectorAll('span, div')].find(e => e.children.length < 4 && /^Calls today/.test(e.textContent.trim()));
+        if (calls) m.push(box(calls));
+        return { m };
+      })));
+      // One at a time, each brought to the front (a background tab draws no frames).
+      const shot = async p => { await p.bringToFront(); await sleep(400); return png(await p.screenshot({ encoding: 'base64' })); };
+      const a = await shot(four), b = await shot(one);
+      const masked = [...masks[0].m, ...masks[1].m], inMask = (x, y) => masked.some(([l, t, r, bb]) => x >= l && x < r && y >= t && y < bb);
+      // Every pixel compared; a pixel off by 1 or 2 levels is a shadow's antialiasing drawn a hair apart (seen once in a few
+      // runs, on one pixel): up to 4 such are noted, not failed. Any pixel off by more fails.
+      let diff = 0, noise = 0, first = null;
+      for (let y = 0; y < a.h; y++) for (let x = 0; x < a.w; x++) {
+        const i = (y * a.w + x) * 4, d = Math.max(Math.abs(a.px[i] - b.px[i]), Math.abs(a.px[i + 1] - b.px[i + 1]), Math.abs(a.px[i + 2] - b.px[i + 2]));
+        if (!d || inMask(x, y)) continue;
+        if (d <= 2) noise++; else diff++;
+        first ??= [x, y, `rgb(${[...a.px.subarray(i, i + 3)]}) vs rgb(${[...b.px.subarray(i, i + 3)]})`];
+      }
+      if (diff || noise > 4) bad.push(`${size}: ${diff} px differ outside the masks, ${noise} by 1-2 levels (first at ${first})`);
+      seen.push(`${size}: ${diff} px differ${noise ? ` (${noise} by 1-2 levels at ${first})` : ''}, ${masked.length} masks`);
+    } finally { await Promise.all([four.close(), one.close()]); }
+  }
+  return { pass: !bad.length, detail: bad.length ? bad.join(' | ') : seen.join(' | ') };
+}));
+// Every control on the first screen with its box, its type (padding, font size, radius, border) and its hit area (the
+// element hit at its centre's edges: an ::after reach counts).
+const CONTROLS = () => {
+  const shown = e => { if (!e.getClientRects().length) return false; for (let x = e; x; x = x.parentElement) { const c = getComputedStyle(x); if (c.visibility === 'hidden' || c.display === 'none' || +c.opacity < 0.05) return false; } return true; };
+  return [...document.querySelectorAll('button, a, [role=switch], [data-overview-cell]')].filter(e => {
+    if (e.closest('[data-overview-cell]') && !e.matches('[data-overview-cell]')) return false; // a cell is one control
+    const r = e.getBoundingClientRect(); return r.width > 0 && r.bottom > 0 && r.top < innerHeight && shown(e);
+  }).map(e => {
+    const r = e.getBoundingClientRect(), c = getComputedStyle(e), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    const hits = (x, y) => { const t = document.elementFromPoint(x, y); return !!t && (t === e || e.contains(t)); };
+    // The hit area across and down: the widest span round the centre (in 0.5px steps, to 30px out) that still hits it.
+    const reach = (dx, dy) => { let n = 0; while (n < 30 && hits(cx + dx * (n + 0.5), cy + dy * (n + 0.5))) n += 0.5; return n; };
+    const hit = { w: reach(-1, 0) + reach(1, 0), h: reach(0, -1) + reach(0, 1) };
+    return { name: (e.getAttribute('aria-label') || e.textContent.trim()).replace(/\s+/g, ' ').slice(0, 36), box: [r.left, r.top, r.right, r.bottom], w: r.width, h: r.height,
+      pad: [c.paddingTop, c.paddingRight, c.paddingBottom, c.paddingLeft].join(' '), font: c.fontSize, radius: c.borderTopLeftRadius, border: c.borderTopWidth,
+      pill: e.matches('[data-pill]'), round: e.dataset.pillForm === 'round' || e.dataset.pillForm === 'small', small: e.dataset.pillForm === 'small', cell: e.matches('[data-overview-cell]'), seat: !!e.closest('[data-seat]'), hit, vertical: c.writingMode.startsWith('vertical') };
+  });
+};
+const launchViews = async (w, h, fn) => {
+  const p = await launchPage(w, h);
+  try {
+    await fn('landing', p);
+    const clickPill = async re => { const r = await p.evaluate(src => { const re = new RegExp(src); const b = [...document.querySelectorAll('button, a')].find(e => re.test(e.textContent.trim()) && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden'); if (!b) return null; const r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, re.source); if (!r) return false; await p.mouse.click(...r); await sleep(1500); return true; };
+    if (!await clickPill(/^All tables$/)) return 'no "All tables" on the landing';
+    await fn('overview', p);
+    await clickCenter(p, '[data-overview-cell="25-50-500bb"] [data-small-table]'); await sleep(1500);
+    await fn('in 25/50', p);
+    return null;
+  } finally { await p.close(); }
+};
+group(() => check('tables-button-family', 'At 1280x720, 1440x900 and 1728x1117, on the landing, the overview and inside a table: About and Stats are boxes of equal height, padding, font size, radius and border (the same within 0.5px), and so is every pill shown with them (All tables, the way back, the table arrows: an arrow on its side has the height across; a small arrow, in a margin too narrow for the round one, between 28/40 of the height and it); every control on the first screen (the toggles, the cells, a seat\'s model link, Sponsor) has a hit area 24px or more each way; at 390x844 (the phone layout) the tab bar\'s Table, Stats and About are 44px or more each way', async () => {
+  const bad = [], seen = [];
+  for (const [w, h] of LAUNCH_SIZES) {
+    const size = `${w}x${h}`;
+    const err = await launchViews(w, h, async (view, p) => {
+      const cs = await p.evaluate(CONTROLS), about = cs.filter(c => /^(ⓘ )?About$/.test(c.name)), stats = cs.filter(c => /^Stats$/.test(c.name));
+      if (about.length !== 1 || stats.length !== 1) { bad.push(`${size} ${view}: ${about.length} About, ${stats.length} Stats`); return; }
+      const fam = cs.filter(c => /^(About|Stats|All tables)$/.test(c.name) || /^Go to table|^Back to/.test(c.name) || c.pill), ref = stats[0];
+      for (const c of [about[0], ...fam]) {
+        const hh = c.vertical ? c.w : c.h, pad = c.vertical ? c.pad.split(' ').slice(1).concat(c.pad.split(' ').slice(0, 1)).join(' ') : c.pad;
+        // An arrow-only round pill (owner round 11) is a circle the family's height: no side padding.
+        const why = [(c.small ? hh < ref.h * 28 / 40 - 0.5 || hh > ref.h + 0.5 : Math.abs(hh - ref.h) > 0.5) && `height ${hh.toFixed(1)} (Stats ${ref.h.toFixed(1)})`, !c.vertical && !c.round && pad !== ref.pad && `padding ${pad} (Stats ${ref.pad})`,
+          c.font !== ref.font && `font ${c.font} (Stats ${ref.font})`, c.radius !== ref.radius && `radius ${c.radius}`, c.border !== ref.border && `border ${c.border}`].filter(Boolean);
+        if (why.length) bad.push(`${size} ${view} ${c.name}: ${why.join(', ')}`);
+      }
+      for (const c of cs) if (c.hit.w < 24 - 0.01 || c.hit.h < 24 - 0.01) bad.push(`${size} ${view} ${c.name}: hit area ${c.hit.w}x${c.hit.h}`);
+      seen.push(`${size} ${view}: ${fam.length} pills at ${ref.h.toFixed(1)}px, ${cs.length} controls`);
+    });
+    if (err) bad.push(`${size}: ${err}`);
+  }
+  const p = await launchPage(390, 844);
+  try {
+    const cs = (await p.evaluate(CONTROLS)).filter(c => /^(Table|Stats|About)$/.test(c.name));
+    if (cs.length !== 3) bad.push(`390x844: ${cs.length} tab bar items`);
+    for (const c of cs) if (c.w < 44 || c.h < 44) bad.push(`390x844 ${c.name}: ${c.w.toFixed(1)}x${c.h.toFixed(1)}`);
+    seen.push(`390x844: tab bar ${cs.map(c => `${c.name} ${c.w.toFixed(0)}x${c.h.toFixed(0)}`).join(', ')}`);
+  } finally { await p.close(); }
+  return { pass: !bad.length, detail: bad.length ? bad.slice(0, 10).join(' | ') + (bad.length > 10 ? ` (+${bad.length - 10})` : '') : seen.join(' | ') };
+}));
+group(() => check('tables-controls-no-overlap', 'At 1280x720, 1440x900 and 1728x1117, on the landing, the overview and inside a table, no two controls on the first screen overlap (buttons, links, switches, each overview cell as one; a control inside another\'s box is its part): boxes at least 0.5px apart', async () => {
+  const bad = [], seen = [];
+  for (const [w, h] of LAUNCH_SIZES) {
+    const size = `${w}x${h}`;
+    const err = await launchViews(w, h, async (view, p) => {
+      const cs = await p.evaluate(CONTROLS), hits = [];
+      for (let i = 0; i < cs.length; i++) for (let j = i + 1; j < cs.length; j++) {
+        const [a, b] = [cs[i].box, cs[j].box];
+        if (a[0] < b[2] - 0.5 && b[0] < a[2] - 0.5 && a[1] < b[3] - 0.5 && b[1] < a[3] - 0.5) hits.push(`${cs[i].name} × ${cs[j].name}`);
+      }
+      if (hits.length) bad.push(`${size} ${view}: ${hits.slice(0, 4).join(', ')}`);
+      seen.push(`${size} ${view}: ${cs.length} controls`);
+    });
+    if (err) bad.push(`${size}: ${err}`);
+  }
+  return { pass: !bad.length, detail: bad.length ? bad.join(' | ') : seen.join(' | ') };
 }));
 // Owner, round 5: a view change (a zoom in from the overview, a zoom out, a slide to a neighbour, a load of ?t=KEY, a
 // refresh inside a table) is no game event. Every table plays on the engine whether or not anyone looks, so the table
@@ -2242,9 +3246,11 @@ const VIEW_REC = () => {
   if (sessionStorage.getItem('__vrec') === 'load') R.start();
 };
 // A page on the tables switch with the stream able to be held and the frames filmed.
-const viewPage = async (w, h, query) => {
-  const p = await newPage(); await p.setViewport({ width: w, height: h });
+// `desk`: in desktop Chrome with scrollbars that take room (deskPage), every frame's scrollbars filmed too (BAR_REC).
+const viewPage = async (w, h, query, desk = false) => {
+  const p = desk ? await deskPage(w, h) : await newPage(); if (!desk) await p.setViewport({ width: w, height: h });
   await p.evaluateOnNewDocument(VIEW_HOLD); await p.evaluateOnNewDocument(VIEW_REC);
+  if (desk) await p.evaluateOnNewDocument(BAR_REC);
   await p.goto(`${BASE}/?${query}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
   await p.waitForFunction(() => document.querySelectorAll('[data-seat] [data-hole]').length > 8, { timeout: 120000 });
   await sleep(2500);
@@ -2260,12 +3266,12 @@ const quiet = async p => {
 };
 // Every view change, filmed with the stream held, at a window size: each { name, rec } (rec: VIEW_REC's frames).
 const VIEW_SIZES = [[1440, 790], [1728, 1117]];
-const filmViews = async (w, h, { load = true } = {}) => {
-  const out = [], p = await viewPage(w, h, 'tables=1');
+const filmViews = async (w, h, { load = true, desk = false } = {}) => {
+  const out = [], p = await viewPage(w, h, 'tables=1', desk);
   const filmed = async (name, act, ms = 1900) => {
-    await p.evaluate(() => { window.__vhold = true; window.__vrec.start(); });
+    await p.evaluate(() => { window.__vhold = true; window.__vrec.start(); window.__bars?.reset(); });
     await act(); await sleep(ms); await stageStill(p);
-    out.push({ name, rec: await p.evaluate(() => window.__vrec.stop()) });
+    out.push({ name, rec: await p.evaluate(() => window.__vrec.stop()), bars: desk ? await barsSince(p) : null });
   };
   try {
     const keys = await p.evaluate(() => [...document.querySelectorAll('[data-overview-cell]')].map(a => a.dataset.overviewCell));
@@ -2288,7 +3294,7 @@ const filmViews = async (w, h, { load = true } = {}) => {
         await sleep(1700);
         // From the frame the table is drawn (its snapshot): as on table-refresh-fades, it fills in where it sits.
         const rec = await p.evaluate(() => window.__vrec.stop());
-        out.push({ name, rec, load: true });
+        out.push({ name, rec, load: true, bars: desk ? await barsSince(p) : null });
         await p.evaluate(() => { sessionStorage.removeItem('__vhold'); sessionStorage.removeItem('__vrec'); });
       }
     }
@@ -2297,6 +3303,9 @@ const filmViews = async (w, h, { load = true } = {}) => {
 };
 let viewFilms = null;
 const viewFilmsOnce = () => (viewFilms ??= (async () => { const r = {}; for (const [w, h] of VIEW_SIZES) r[`${w}x${h}`] = await filmViews(w, h); return r; })());
+// The same in desktop Chrome with scrollbars that take room (owner, round 9: the page shook going up or down a table).
+let viewFilmsDesk = null;
+const viewFilmsDeskOnce = () => (viewFilmsDesk ??= (async () => { const r = {}; for (const [w, h] of VIEW_SIZES) r[`${w}x${h} scrollbars`] = await filmViews(w, h, { desk: true }); return r; })());
 group(() => check('tables-view-no-replay', 'With ?tables=1 at 1440x790 and 1728x1117 and the stream held (nothing new reaches the page), each view change (zoom in from the overview, slide right, down, left and up, zoom out, a load of ?tables=1&t=KEY, a refresh there) and the 1.5 s after it start no card or chip flight, no deal, no peel, no shuffle and no deck: every card the state has dealt is face up at its own box (its own opacity 1, no transform of its own) from the first frame its table is drawn, and no seat or felt part fades as if the hand had just started (a load fills in as on a refresh); after a zoom in or a slide the reasoning text is drawn whole at once (its length never grows frame to frame on the table landed on)', async () => {
   const bad = [], seen = [];
   const all = await viewFilmsOnce();
@@ -2329,10 +3338,10 @@ group(() => check('tables-view-no-replay', 'With ?tables=1 at 1440x790 and 1728x
   }
   return { pass: !bad.length, detail: bad.length ? bad.slice(0, 40).join(' | ') : seen.join('; ') };
 }));
-group(() => check('tables-view-stable', 'With ?tables=1 at 1440x790 and 1728x1117, filmed frame by frame through each view change (zoom in, slides right, down, left and up, zoom out, a load of ?t=KEY, a refresh there): every part outside the moving table keeps its box within 1px from the first frame to the last and in every frame between (only its opacity may change): the title, the status row\'s items (Live, Hand #, stakes, clock, Chips/BB, Sound), the pills (an arrow pill replaced by another fades, never moves while drawn), All tables, About, the Stats button, the P&L and reasoning panels\' outer boxes; the page\'s scroll size stays and no scrollbar appears. The zoom in and out open and fold the status row\'s per-table items and move the Stats button by design (tables-status-row, tables-stats-button): there those are judged only while they do not glide', async () => {
+group(() => check('tables-view-stable', 'With ?tables=1 at 1440x790 and 1728x1117, as headless Chrome draws it and again in desktop Chrome with scrollbars that take room (a fine pointer, 10px bars), filmed frame by frame through each view change (zoom in, slides right, down, left and up, zoom out, a load of ?t=KEY, a refresh there): every part outside the moving table keeps its box within 1px from the first frame to the last and in every frame between (only its opacity may change): the title, the status row\'s items (Live, Hand #, stakes, clock, Chips/BB, Sound), the pills (an arrow pill replaced by another fades, never moves while drawn), All tables, About, the Stats button, the P&L and reasoning panels\' outer boxes; the page\'s scroll size stays and no scrollbar appears (with scrollbars that take room: no box present in two frames running shows a scrollbar in one and not the other, and the root\'s clientWidth stays). The zoom in and out open and fold the status row\'s per-table items and move the Stats button by design (tables-status-row, tables-stats-button): there those are judged only while they do not glide', async () => {
   const bad = [], seen = [];
-  const all = await viewFilmsOnce();
-  for (const [size, films] of Object.entries(all)) for (const { name, rec, load } of films) {
+  const all = { ...(await viewFilmsOnce()), ...(await viewFilmsDeskOnce()) };
+  for (const [size, films] of Object.entries(all)) for (const { name, rec, load, bars: barRec } of films) {
     const tag = `${size} ${name}`, s = load ? rec.s.filter(x => x.cards.length) : rec.s;
     if (s.length < 5) { bad.push(`${tag}: only ${s.length} frames`); continue; }
     const zoom = /^zoom/.test(name), glides = k => zoom && (/^status /.test(k) || k === 'Stats button');
@@ -2351,8 +3360,16 @@ group(() => check('tables-view-stable', 'With ?tables=1 at 1440x790 and 1728x111
     if (moved.length) bad.push(`${tag}: ${moved.length} moved: ${moved.slice(0, 5).join('; ')}`);
     const sc = s.filter(x => x.scroll.some((v, i) => Math.abs(v - s[0].scroll[i]) > 1));
     if (sc.length) bad.push(`${tag}: the page's scroll size ${s[0].scroll} → ${sc[0].scroll} at ${Math.round(sc[0].t)} ms`);
-    const bars = s.filter(x => x.bar.some(v => v > 0));
-    if (bars.length) bad.push(`${tag}: a scrollbar in ${bars.length} frames (from ${Math.round(bars[0].t)} ms)`);
+    if (barRec) {
+      // Scrollbars that take room: the root's is always drawn (its page is taller than the window); no box's comes or goes.
+      if (barRec.changes.length) bad.push(`${tag}: ${barRec.changes.length} scrollbar change(s): ${[...new Set(barRec.changes.map(c => c.replace(/ at \d+ ms$/, '')))].slice(0, 4).join('; ')}`);
+      if (barRec.cw.length > 1) bad.push(`${tag}: the root's clientWidth ${barRec.cw.map(c => c.cw).join(' → ')}`);
+      const bars = s.filter(x => x.bar.some((v, i) => Math.abs(v - s[0].bar[i]) > 0.5));
+      if (bars.length) bad.push(`${tag}: the window's scrollbar room changed in ${bars.length} frames (from ${Math.round(bars[0].t)} ms)`);
+    } else {
+      const bars = s.filter(x => x.bar.some(v => v > 0));
+      if (bars.length) bad.push(`${tag}: a scrollbar in ${bars.length} frames (from ${Math.round(bars[0].t)} ms)`);
+    }
     seen.push(`${tag}: ${keys.size} parts still over ${s.length} frames`);
   }
   return { pass: !bad.length, detail: bad.length ? bad.slice(0, 40).join(' | ') : seen.join('; ') };
@@ -2425,129 +3442,38 @@ group(() => check('tables-slide-continuous', 'With ?tables=1 at 1440x790 and 172
   if (seen.length + bad.length < 8) bad.push(`only ${seen.length + bad.length} slides filmed`);
   return { pass: !bad.length, detail: bad.length ? bad.join(' | ') : seen.join('; ') };
 }));
-// Owner, round 6: "how can we visually display the stack sizes ... no numbers, but just stack sizes? Where can we put
-// that?" ?stacks=1|2 (a draft): each seat of the overview's far tables shows its stack as a glyph in big blinds. Every
-// table is scripted to the same spread of depths (in its own big blind, rotated round its seats), bets out at four seats.
-const STACK_BBS = [0, 1, 5, 20, 50, 100, 300, 1000, 1500];
-group(() => check('tables-stacks-draft', 'With ?tables=1&stacks=1, 2 and 3 at 1440x790 (and 1728x1117), every seat of every far table has one stack glyph inside its seat box that overlaps neither its logo nor its hole cards; the glyph\'s measured size (its drawn chips\' or fill\'s area) never shrinks as the stack in big blinds grows, across all four tables, and 20, 100, 300 and 1000 bb each draw larger than the one before by at least a quarter at 1440x790; a busted seat (0) draws an outline; with 3 a seat under its table\'s starting stack draws the chips it is short of as outlines and one at or over it none; with 1 and 3 the bets\' chips grow with the bet in big blinds; without the switch no glyph is drawn, and the page\'s own table (zoomed in) draws none', async () => {
+// Owner, round 6: "how can we visually display the stack sizes ... no numbers, but just stack sizes?"; round 7: stacks=1
+// (stepped columns), in real chips, the fewest (greedy), one column per denomination, highest first, a column at most CAP
+// high (lib/chips.ts); round 13: the Lodge's new-set chips as its photos show them (a base, a 6-arm swirl in the pattern
+// colour, a black inlay, the edge in alternating base and pattern bands), $1 and $5 from the catalogue, a large $25,000
+// in the owner's orange (lib/chips.ts's one table, with each colour's source). Every table is
+// scripted through rounds of stacks from 10 bb to 1000 bb (in its own big blind, rotated round its seats; some a chip
+// short of a round number, so every column shows), bets out at four seats.
+const STACK_ROUNDS = [[0, 10, 20, 50, 100, 200, 300, 500, 1000], [10, 20, 50, 100, 200, 300, 500, 1000, 1000].map(b => -b), [15, 37, 75, 137, 250, 437, 640, 875, 999]];
+const STACK_CAP = +readSrc('lib/chips.ts').match(/export const CAP = (\d+)/)[1];
+group(() => check('tables-shells-draft', 'With ?tables=1&shells=10 and 16, with no &layout and with &layout=a and c, at 1280x720, 1440x790, 1440x900 and 1728x1117: exactly N tables drawn, all the same width (a wall, no featured table), none overlapping, each label one line; the shells the first supported tables (1/2, 5/10, 25/50, 100/200 at 100 bb, then at 200, 500, 1000 bb) the live ones leave out (drawn by stakes, then depth: tables-order), none a live table\'s key and no key twice; no &layout picks a while every table is at least READABLE_W across, else c; &layout=a and c force theirs; with c (only) a table under READABLE_W is drawn farther; every shell carries a visible "mock" tag, is no link, has the default cursor, and a click on it leaves the URL as it was; the live tables are links, still live (their state changes), and a click on one opens it (?t=KEY); no horizontal scroll', async () => {
   const bad = [], seen = [];
-  for (const [v, w, h] of [[1, 1440, 790], [2, 1440, 790], [3, 1440, 790], [1, 1728, 1117], [2, 1728, 1117], [3, 1728, 1117], [0, 1440, 790]]) {
-    const tag = `stacks=${v || 'off'} ${w}x${h}`, p = await scriptedTable(w, h, false, `tables=1${v ? `&stacks=${v}` : ''}`);
-    try {
-      await p.waitForFunction(() => document.querySelectorAll('[data-overview-cell]').length >= 2 && [...document.querySelectorAll('[data-overview-cell] [data-felt-cards]')].every(e => e.querySelectorAll('[role=img]').length <= 5), { timeout: 150000, polling: 500 }).catch(() => {});
-      await p.evaluate(BBS => {
-        const s = window.__stream; s.scripted = true;
-        s.keys().forEach((key, ti) => {
-          const l = s.by[key], bb = l.stakes?.bigBlind ?? 10;
-          const payload = { ...l, street: 'flop', communityCards: ['Kh', '7d', '2c'], pot: 30 * bb, winners: undefined, nextHandInMs: undefined,
-            players: l.players.map((q, i) => ({ ...q, status: 'active', stack: BBS[(i + ti * 2) % BBS.length] * bb, currentBet: [1, 5, 20, 100][i] !== undefined ? [1, 5, 20, 100][i] * bb : 0, acted: false })) };
-          s.by[key] = payload; s.feed({ table: key, type: 'game_state', payload });
-        });
-      }, STACK_BBS);
-      await sleep(1200);
-      const r = await p.evaluate(() => {
-        const R = e => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; };
-        const hit = (a, b) => a[0] < b[2] - 0.5 && b[0] < a[2] - 0.5 && a[1] < b[3] - 0.5 && b[1] < a[3] - 0.5;
-        const vis = e => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden';
-        const area = es => es.filter(vis).reduce((a, e) => { const b = e.getBoundingClientRect(); return a + b.width * b.height; }, 0);
-        const seats = [], bets = [];
-        for (const cell of document.querySelectorAll('[data-overview-cell]')) for (const seat of cell.querySelectorAll('[data-desk-seat]')) {
-          const gs = [...seat.querySelectorAll('[data-stack-glyph]')], s = R(seat), why = [];
-          const logo = seat.querySelector('[data-lod-logo]'), hole = [...seat.querySelectorAll('[data-hole] [role=img]')].filter(vis);
-          const g = gs[0];
-          if (g) {
-            const parts = [g, ...g.querySelectorAll('*')].filter(vis).map(R).filter(b => b[2] > b[0] && b[3] > b[1]);
-            if (parts.some(b => b[0] < s[0] - 0.5 || b[1] < s[1] - 0.5 || b[2] > s[2] + 0.5 || b[3] > s[3] + 0.5)) why.push('outside its seat box');
-            if (logo && parts.some(b => hit(b, R(logo)))) why.push('over the logo');
-            if (hole.some(c => parts.some(b => hit(b, R(c))))) why.push('over a hole card');
-          }
-          seats.push({ table: cell.dataset.overviewCell, n: gs.length, bbs: g ? +g.dataset.bbs : null, size: g ? area([...g.querySelectorAll('[data-glyph-fill]')]) : 0, empty: !!g?.querySelector('[data-glyph-empty]') || (g?.dataset.stackGlyph === '2' && !!g.querySelector('[data-glyph-fill]') && area([...g.querySelectorAll('[data-glyph-fill]')]) === 0), why });
-        }
-        for (const b of document.querySelectorAll('[data-overview-cell] [data-far-chips]')) bets.push({ bbs: +b.dataset.farChips, size: area([...b.querySelectorAll('[data-glyph-fill]')]), bet: !!b.closest('[data-bet]') });
-        const short = [...document.querySelectorAll('[data-overview-cell] [data-stack-glyph]')].map(g => ({ bbs: +g.dataset.bbs, n: g.querySelectorAll('[data-glyph-short]').length, start: (() => { const l = g.closest('[data-overview-cell]').querySelector('[data-cell-label]').textContent.match(/· (\d+) bb/); return l ? +l[1] : 0; })() }));
-        return { short, seats, bets, stageGlyphs: document.querySelectorAll('.stage-zoom [data-stack-glyph]').length, any: document.querySelectorAll('[data-stack-glyph], [data-far-chips]').length };
-      });
-      if (!v) { if (r.any) bad.push(`${tag}: ${r.any} glyphs drawn without the switch`); else seen.push(`${tag}: no glyph`); continue; }
-      if (r.seats.length < 18) bad.push(`${tag}: only ${r.seats.length} seats`);
-      for (const s of r.seats) {
-        if (s.n !== 1) bad.push(`${tag} ${s.table}: a seat with ${s.n} glyphs`);
-        for (const y of s.why) bad.push(`${tag} ${s.table} ${s.bbs} bb: the glyph ${y}`);
-      }
-      const by = [...r.seats].filter(s => s.n === 1).sort((a, b) => a.bbs - b.bbs);
-      for (let i = 1; i < by.length; i++) if (by[i].size < by[i - 1].size - 0.5) bad.push(`${tag}: ${by[i].bbs} bb (${by[i].table}) drawn smaller than ${by[i - 1].bbs} bb (${by[i].size.toFixed(0)} < ${by[i - 1].size.toFixed(0)} px²)`);
-      const at = b => by.find(s => s.bbs === b)?.size ?? 0, steps = [20, 100, 300, 1000].map(at);
-      if (w === 1440) for (let i = 1; i < 4; i++) if (steps[i] < steps[i - 1] * 1.25) bad.push(`${tag}: ${[20, 100, 300, 1000][i]} bb is not a quarter larger than ${[20, 100, 300, 1000][i - 1]} bb (${steps[i].toFixed(0)} vs ${steps[i - 1].toFixed(0)} px²)`);
-      const busted = by.filter(s => s.bbs === 0);
-      if (!busted.length || busted.some(s => !s.empty)) bad.push(`${tag}: a busted seat draws no outline`);
-      // 3: a seat short of its table's starting stack draws the chips it is short of as outlines, one deeper draws none.
-      if (v === 3 && !r.short.some(x => x.bbs < x.start && x.n > 0)) bad.push(`${tag}: no seat under its buy-in draws its missing chips`);
-      if (v === 3 && r.short.some(x => x.bbs >= x.start && x.n > 0)) bad.push(`${tag}: a seat at or over its buy-in draws missing chips`);
-      if (v !== 2) {
-        const bets = r.bets.filter(b => b.bet).sort((a, b) => a.bbs - b.bbs);
-        if (bets.length < 8) bad.push(`${tag}: only ${bets.length} bets drawn far`);
-        for (let i = 1; i < bets.length; i++) if (bets[i].size < bets[i - 1].size - 0.5) bad.push(`${tag}: a ${bets[i].bbs} bb bet drawn smaller than a ${bets[i - 1].bbs} bb one`);
-      }
-      // A real stack change from the stream eases (the chips added drop in, the meter's fill grows); the draw above, a
-      // first draw, did not animate (nothing ran a second after it).
-      const still0 = await p.evaluate(() => [...document.querySelectorAll('[data-stack-glyph], [data-stack-glyph] *')].some(e => e.getAnimations().length));
-      if (still0) bad.push(`${tag}: a glyph animating with no stack change`);
-      const eased = await p.evaluate(() => new Promise(res => {
-        const s = window.__stream, key = s.keys()[0], l = s.by[key], bb = l.stakes?.bigBlind ?? 10;
-        const payload = { ...l, players: l.players.map((q, i) => (i === 0 ? { ...q, stack: 700 * bb } : q)) };
-        s.by[key] = payload; s.feed({ table: key, type: 'game_state', payload });
-        requestAnimationFrame(() => requestAnimationFrame(() => {
-          const g = document.querySelector(`[data-overview-cell="${key}"] [data-seat="0"] [data-stack-glyph]`);
-          res(!!g && ([...g.querySelectorAll('*')].some(e => e.getAnimations().length) || /height/.test(getComputedStyle(g.querySelector('[data-glyph-fill]') ?? g).transitionProperty)));
-        }));
-      }));
-      if (!eased) bad.push(`${tag}: a stack change from the stream did not ease`);
-      seen.push(`${tag}: ${by.length} seats, 20/100/300/1000 bb = ${steps.map(x => x.toFixed(0)).join('/')} px²`);
-      // Zoomed in, the page's own table draws no glyph.
-      const key = r.seats[0].table;
-      await clickCenter(p, `[data-overview-cell="${key}"] [data-small-table]`); await sleep(1200); await stageStill(p);
-      const st = await p.evaluate(() => document.querySelectorAll('.stage-zoom [data-stack-glyph], .stage-zoom [data-far-chips]').length);
-      if (st) bad.push(`${tag}: ${st} glyphs on the page's own table`);
-    } finally { await p.close(); }
-  }
-  return { pass: !bad.length, detail: bad.length ? bad.slice(0, 30).join(' | ') : seen.join('; ') };
-}));
-// Owner, round 6: "explore views where we have 10 tables going on ... they can just be mock tables ... just shells".
-// ?tables=1&shells=10 with each layout (a: the grid as it is; b: the most active live table large, a wall of the rest;
-// c: the grid, tables under 300px drawn farther) at the four overview sizes. Also measured for the report: each table's
-// width, the logo's and the hole card's drawn size, the space the tables leave.
-const SHELL_MEASURE = () => {
-  const vis = e => { if (!e.getClientRects().length) return false; for (let x = e; x; x = x.parentElement) { const c = getComputedStyle(x); if (c.visibility === 'hidden' || c.display === 'none' || +c.opacity < 0.05) return false; } return true; };
-  const items = [...document.querySelectorAll('[data-overview-cell], [data-overview-shell]')];
-  const R = e => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; };
-  const ov = document.querySelector('[data-overview]').getBoundingClientRect();
-  const per = items.map(e => {
-    const t = e.querySelector('[data-small-table]'), label = e.querySelector('[data-cell-label]');
-    const logos = [...e.querySelectorAll('[data-lod-logo]')].filter(vis).map(x => x.getBoundingClientRect().width);
-    const holes = [...e.querySelectorAll('[data-hole] [role=img]')].filter(vis).map(x => x.getBoundingClientRect().width);
-    const board = [...e.querySelectorAll('[data-felt-cards] [role=img]')].filter(vis).map(x => x.getBoundingClientRect().width);
-    return { key: e.dataset.overviewCell ?? e.dataset.overviewShell, shell: e.matches('[data-overview-shell]'), box: R(e), tw: t.getBoundingClientRect().width,
-      logo: Math.min(...logos), hole: holes.length ? Math.min(...holes) : null, board: board.length ? Math.min(...board) : null,
-      tag: !!e.querySelector('[data-mock-tag]') && vis(e.querySelector('[data-mock-tag]')), link: e.tagName === 'A', farther: !!e.querySelector('[data-lod-farther]'),
-      cursor: getComputedStyle(t).cursor, oneLine: label.getBoundingClientRect().height <= 21 && label.scrollWidth <= label.clientWidth + 1 };
-  });
-  const used = per.reduce((a, x) => a + (x.box[2] - x.box[0]) * (x.box[3] - x.box[1]), 0);
-  const de = document.documentElement;
-  return { per, empty: 1 - used / (ov.width * ov.height), hscroll: de.scrollWidth > de.clientWidth + 0.5, live: per.filter(x => !x.shell).map(x => x.key), featured: document.querySelector('[data-overview-featured]')?.dataset.overviewFeatured ?? null };
-};
-group(() => check('tables-shells-draft', 'With ?tables=1&shells=10 and each of &layout=a, b, c, d at 1280x720, 1440x790, 1440x900 and 1728x1117: exactly 10 tables drawn (the live ones first, then shells), none overlapping, each label one line; every shell carries a visible "mock" tag, is no link, has the default cursor, and a click on it leaves the URL as it was; the live tables are links, still live (their state changes), and a click on one opens it (?t=KEY); no horizontal scroll', async () => {
-  const bad = [], seen = [];
-  for (const layout of ['a', 'b', 'c', 'd']) for (const [w, h] of OVERVIEW_SIZES) {
-    const tag = `${layout} ${w}x${h}`, p = await newPage();
+  if (!(READABLE > 0)) bad.push('no READABLE_W in TablesOverview.tsx');
+  for (const n of [10, 16]) for (const layout of ['', 'a', 'c']) for (const [w, h] of OVERVIEW_SIZES) {
+    const tag = `${n} ${layout || 'auto'} ${w}x${h}`, p = await newPage();
     try {
       await p.setViewport({ width: w, height: h });
-      await p.goto(`${BASE}/?tables=1&shells=10&layout=${layout}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
+      await p.goto(`${BASE}/?tables=1&shells=${n}${layout ? `&layout=${layout}` : ''}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
       await p.waitForFunction(() => document.querySelectorAll('[data-overview-cell] [data-seat] [data-hole]').length > 8, { timeout: 120000 });
       await sleep(1500);
       const m = await p.evaluate(SHELL_MEASURE);
       const hit = (a, b) => a[0] < b[2] - 0.5 && b[0] < a[2] - 0.5 && a[1] < b[3] - 0.5 && b[1] < a[3] - 0.5;
-      if (m.per.length !== 10) bad.push(`${tag}: ${m.per.length} tables drawn, not 10`);
-      const firstShell = m.per.findIndex(x => x.shell);
-      if (layout !== 'b' && layout !== 'd' && firstShell >= 0 && m.per.slice(firstShell).some(x => !x.shell)) bad.push(`${tag}: a live table after a shell`);
+      if (m.per.length !== n) bad.push(`${tag}: ${m.per.length} tables drawn, not ${n}`);
+      if (m.featured) bad.push(`${tag}: a featured table`);
+      const tws = m.per.map(x => x.tw);
+      if (Math.max(...tws) - Math.min(...tws) > 0.5) bad.push(`${tag}: tables ${Math.min(...tws).toFixed(1)} to ${Math.max(...tws).toFixed(1)}px across, not one size`);
+      // Owner, round 11: which shells is the priority order; the order drawn is stakes, then depth, live and shells
+      // together (tables-order judges it).
+      const shells = m.per.filter(x => x.shell).map(x => x.key), wantShells = SUPPORTED_ORDER.filter(k => !m.live.includes(k)).slice(0, n - m.live.length);
+      if (JSON.stringify([...shells].sort()) !== JSON.stringify([...wantShells].sort())) bad.push(`${tag}: shells ${shells.join(',')}, want ${wantShells.join(',')}`);
+      for (const x of m.per) if (x.shell && x.labelKey !== x.key) bad.push(`${tag}: shell ${x.key} labelled ${x.labelKey}`);
+      const keys = m.per.map(x => x.key);
+      if (new Set(keys).size !== keys.length) bad.push(`${tag}: a key twice (${keys.join(',')})`);
       for (let i = 0; i < m.per.length; i++) for (let j = i + 1; j < m.per.length; j++) if (hit(m.per[i].box, m.per[j].box)) bad.push(`${tag}: ${m.per[i].key} and ${m.per[j].key} overlap`);
       for (const x of m.per) {
         if (x.box[0] < -0.5 || x.box[2] > w + 0.5 || x.box[1] < -0.5 || x.box[3] > h + 0.5) bad.push(`${tag}: ${x.key} runs out of the window`);
@@ -2556,26 +3482,28 @@ group(() => check('tables-shells-draft', 'With ?tables=1&shells=10 and each of &
         if (!x.shell && !x.link) bad.push(`${tag}: live ${x.key} is no link`);
       }
       if (m.hscroll) bad.push(`${tag}: horizontal scroll`);
-      // b and d feature a live table; c and d draw a table under 300px farther (and only those), a and b never.
-      const featuring = layout === 'b' || layout === 'd', farLevel = layout === 'c' || layout === 'd';
-      if (featuring !== !!m.featured || (m.featured && !m.live.includes(m.featured))) bad.push(`${tag}: featured ${m.featured ?? 'none'}`);
-      const wrongLevel = m.per.filter(x => x.farther !== (farLevel && x.tw < 300));
+      // The layout: forced, or a while every table is READABLE_W or more across, else c.
+      const wantLayout = layout || (Math.min(...tws) >= READABLE ? 'a' : 'c');
+      if (m.layout !== wantLayout || m.auto !== !layout) bad.push(`${tag}: layout ${m.layout}${m.auto ? ' (auto)' : ''}, want ${wantLayout}${layout ? '' : ' (auto)'}`);
+      const wrongLevel = m.per.filter(x => x.farther !== (wantLayout === 'c' && x.tw < READABLE));
       if (wrongLevel.length) bad.push(`${tag}: ${wrongLevel.length} tables at the wrong level of detail (${wrongLevel.map(x => `${x.key} ${x.tw.toFixed(0)}px ${x.farther ? 'farther' : 'far'}`).slice(0, 3).join(', ')})`);
-      // A click on a shell: nothing.
-      const shell = m.per.find(x => x.shell), url0 = p.url();
-      if (shell) { await clickCenter(p, `[data-overview-shell="${shell.key}"] [data-cell-table]`); await sleep(500); if (p.url() !== url0) bad.push(`${tag}: a click on shell ${shell.key} changed the URL to ${p.url()}`); }
-      // Live: the live tables' state changes within a few seconds (the stream plays on).
-      const snap = () => p.evaluate(() => [...document.querySelectorAll('[data-overview-cell]')].map(e => e.querySelector('[data-desk-table]').innerHTML.length + ':' + e.textContent).join('|'));
-      const s0 = await snap(); let moved = false;
-      for (let i = 0; i < 20 && !moved; i++) { await sleep(500); moved = (await snap()) !== s0; }
-      if (!moved) bad.push(`${tag}: the live tables did not change in 10 s`);
-      await clickCenter(p, `[data-overview-cell="${m.live[0]}"] [data-cell-table]`); await sleep(900);
-      if (new URL(p.url()).searchParams.get('t') !== m.live[0]) bad.push(`${tag}: a click on live ${m.live[0]} did not open it (${p.url()})`);
-      const tws = m.per.map(x => x.tw), f = v => (v === null || !isFinite(v) ? '-' : v.toFixed(1));
-      seen.push(`${tag}: tables ${f(Math.min(...tws))}${Math.max(...tws) > Math.min(...tws) + 1 ? `-${f(Math.max(...tws))}` : ''}px, logo ${f(Math.min(...m.per.map(x => x.logo)))}px, hole ${f(Math.min(...m.per.map(x => x.hole ?? Infinity)))}px, board ${f(Math.min(...m.per.map(x => x.board ?? Infinity)))}px, empty ${(m.empty * 100).toFixed(0)}%`);
+      if (n === 10) {
+        // A click on a shell: nothing.
+        const shell = m.per.find(x => x.shell), url0 = p.url();
+        if (shell) { await clickCenter(p, `[data-overview-shell="${shell.key}"] [data-cell-table]`); await sleep(500); if (p.url() !== url0) bad.push(`${tag}: a click on shell ${shell.key} changed the URL to ${p.url()}`); }
+        // Live: the live tables' state changes within a few seconds (the stream plays on).
+        const snap = () => p.evaluate(() => [...document.querySelectorAll('[data-overview-cell]')].map(e => e.querySelector('[data-desk-table]').innerHTML.length + ':' + e.textContent).join('|'));
+        const s0 = await snap(); let moved = false;
+        for (let i = 0; i < 20 && !moved; i++) { await sleep(500); moved = (await snap()) !== s0; }
+        if (!moved) bad.push(`${tag}: the live tables did not change in 10 s`);
+        await clickCenter(p, `[data-overview-cell="${m.live[0]}"] [data-cell-table]`); await sleep(900);
+        if (new URL(p.url()).searchParams.get('t') !== m.live[0]) bad.push(`${tag}: a click on live ${m.live[0]} did not open it (${p.url()})`);
+      }
+      const f = v => (v === null || !isFinite(v) ? '-' : v.toFixed(1));
+      seen.push(`${tag}: ${m.layout}, tables ${f(Math.min(...tws))}px, logo ${f(Math.min(...m.per.map(x => x.logo)))}px, hole ${f(Math.min(...m.per.map(x => x.hole ?? Infinity)))}px, board ${f(Math.min(...m.per.map(x => x.board ?? Infinity)))}px, empty ${(m.empty * 100).toFixed(0)}%`);
     } finally { await p.close(); }
   }
-  return { pass: !bad.length, detail: bad.length ? bad.slice(0, 30).join(' | ') : seen.join('; ') };
+  return { pass: !bad.length, detail: bad.length ? bad.slice(0, 30).join(' | ') + (bad.length > 30 ? ` (+${bad.length - 30})` : '') : seen.join('; ') };
 }));
 // Owner, round 5: "for the 50/100 100bb game (in the four-table overview) the pot is behind the cards". Seen from far
 // away (PokerTable's lod) the board grows x1.4 from its centre (LOD.board), and it reached over the pot's box. Each small
@@ -2637,41 +3565,6 @@ group(() => check('tables-pot-clear', 'With ?tables=1 at 1280x720, 1440x790, 144
   if (!gaps.length) bad.push('no pot drawn beside a board at any size: nothing judged');
   return { pass: !bad.length, detail: bad.length ? bad.slice(0, 24).join(' | ') : `every table, every street at ${OVERVIEW_SIZES.length + 1} sizes: the pot box, where drawn (${seen.length} table-streets), at least ${Math.min(...gaps).toFixed(1)}px from the board` };
 }));
-// The sticky bar's pot is a table amount too, so it follows the same switch: in big blinds it reads as the felt's pot does,
-// back in chips it reads in chips, and only its text changes (same height and place; its width moves by the text's alone).
-// Read as a screen reader hears it (NumberFlow's accessible name), once its roll has settled. Bets out are scripted (pot 50).
-group(() => check('sticky-pot-bb', 'The sticky bar\'s pot follows the Chips/BB switch: in BB it reads in big blinds, the same as the felt\'s pot; back in Chips it reads in chips; its box changes size by no more than its text', async () => {
-  const p = await scriptedTable(1440, 900);
-  try {
-    await p.evaluate(() => window.__stream.bets());
-    await goto(p, 'stats');
-    await p.waitForFunction(() => { const bar = [...document.querySelectorAll('div.fixed')].find(d => d.textContent.includes('Back to table')); return bar && Math.abs(bar.getBoundingClientRect().top) < 0.5; }, { timeout: 10000, polling: 100 }).catch(() => {});
-    // The switch as table-bb-toggle drives it, then the bar's pot: what it says, its box, its text's box, the bar, the felt's pot.
-    const read = async t => {
-      const clicked = await p.evaluate(t => { const b = [...document.querySelectorAll('[role=group][aria-label="Amounts in"] button')].find(b => b.textContent.trim() === t); b?.click(); return !!b; }, t);
-      await sleep(1200); // NumberFlow rolls for 900 ms
-      const flow = (await p.evaluateHandle(() => [...document.querySelectorAll('div.fixed')].find(d => d.textContent.includes('Back to table'))?.querySelector('number-flow-react'))).asElement();
-      if (!clicked || !flow) return null;
-      const said = (await p.accessibility.snapshot({ root: flow }))?.name ?? '';
-      return { said, ...(await flow.evaluate(f => {
-        const box = e => { const r = e.getBoundingClientRect(); return { l: r.left, w: r.width, h: r.height }; };
-        const felt = document.querySelector('[data-felt] [aria-label^="Pot "]');
-        return { box: box(f.parentElement.parentElement), text: box(f), bar: box(f.closest('div.fixed')), felt: felt?.getAttribute('aria-label').replace(/^Pot /, ''), pot: +felt?.dataset.chips };
-      })) };
-    };
-    const chips = await read('Chips'), big = await read('BB'), back = await read('Chips');
-    if (!chips || !big || !back) return { pass: false, detail: 'no Chips/BB switch, or no pot in the sticky bar once the table scrolled away' };
-    const bad = [], want = chips.pot.toLocaleString('en-US'), px = b => `${b.w.toFixed(1)}x${b.h.toFixed(1)} at ${b.l.toFixed(1)}`;
-    if (chips.said !== want) bad.push(`Chips: the bar's pot reads "${chips.said}", not "${want}"`);
-    if (!big.said.endsWith(' BB') || big.said !== big.felt) bad.push(`BB: the bar's pot reads "${big.said}", the felt's "${big.felt}"`);
-    if (back.said !== want) bad.push(`back in Chips: the bar's pot reads "${back.said}", not "${want}"`);
-    const more = (big.box.w - chips.box.w) - (big.text.w - chips.text.w);
-    if (Math.abs(more) > 1 || Math.abs(big.box.h - chips.box.h) > 0.5 || Math.abs(big.box.l - chips.box.l) > 0.5 || Math.abs(big.bar.h - chips.bar.h) > 0.5)
-      bad.push(`the pot's box went ${px(chips.box)} to ${px(big.box)} (bar ${chips.bar.h.toFixed(1)} to ${big.bar.h.toFixed(1)}px tall) for text ${chips.text.w.toFixed(1)} to ${big.text.w.toFixed(1)}px wide`);
-    return { pass: !bad.length, detail: bad.length ? bad.join('; ') : `pot ${chips.pot}: "${chips.said}" in chips, "${big.said}" in BB (the felt's "${big.felt}"), "${back.said}" back in chips; box ${px(chips.box)} to ${px(big.box)}, by its text alone` };
-  } finally { await p.close(); }
-}));
-
 // The deal and the shuffle (owner 2026-11-08: "what happened to the shuffling process and the sound effects? ... let's try
 // the dealing animation, the dealing sounds, the shuffle animation, and the shuffle sounds"). Scripted (scriptStream): a
 // hand ends with the next due in 4 s, and the next is dealt on time. A second page with reduced motion watches the same.
@@ -4247,7 +5140,7 @@ group(() => check('history-overtake-sound', 'Trends overtakes sound through the 
   } finally { await p.close(); }
 }));
 // One type for the chart's furniture (owner: "the y axis and x axis of history is not same font").
-main(() => check('history-type', 'Trends type: x and y ticks alike, axis titles alike (13px muted body sans), pills 13px (names medium, values tabular)', async () => {
+main(() => check('history-type', 'Trends type: x and y ticks alike, axis titles alike (14px muted body sans: owner round 11 folded 13 into the scale\'s 14), pills 14px (names medium, values tabular)', async () => {
   const r = await pg.evaluate(() => {
     const plot = [...document.querySelectorAll('[data-plot]')].find(e => e.getBoundingClientRect().width > 0);
     // k in layout px: from md the stats are zoomed as one unit (StatsSections' WIDE), and these are its design sizes;
@@ -4268,10 +5161,10 @@ main(() => check('history-type', 'Trends type: x and y ticks alike, axis titles 
     for (const [k, v] of Object.entries(want)) if (xs[0][k] !== v) bad.push(`${role} ${k} ${xs[0][k]} (want ${v})`);
   };
   const MUTED = 'rgba(55, 53, 47, 0.72)';
-  one('ticks', [...r.y, ...r.x], { family: 'body', px: 13, color: MUTED, tab: true });
-  one('axis titles', r.titles, { family: 'body', px: 13, color: MUTED });
-  one('pill names', r.names.map(({ color, ...s }) => s), { family: 'body', px: 13, weight: '500' }); // each in its line's colour (trends-labels-plain)
-  for (const v of r.values) if (v.family !== 'body' || v.px !== 13 || !v.tab) { bad.push(`pill value ${JSON.stringify(v)}`); break; }
+  one('ticks', [...r.y, ...r.x], { family: 'body', px: 14, color: MUTED, tab: true });
+  one('axis titles', r.titles, { family: 'body', px: 14, color: MUTED });
+  one('pill names', r.names.map(({ color, ...s }) => s), { family: 'body', px: 14, weight: '500' }); // each in its line's colour (trends-labels-plain)
+  for (const v of r.values) if (v.family !== 'body' || v.px !== 14 || !v.tab) { bad.push(`pill value ${JSON.stringify(v)}`); break; }
   const s = o => o ? `${o.family} ${o.px}px ${o.weight} ${o.color ?? ''}${o.tab ? ' tabular' : ''}` : 'none';
   return { pass: !bad.length, detail: bad.length ? bad.join('; ') : `ticks ${s(r.y[0])}; titles ${s(r.titles[0])}; pill names ${s(r.names[0])}; values ${s(r.values[0])}` };
 }));
@@ -4299,6 +5192,163 @@ main(() => check('history-number-style', 'The Trends hover readout uses the body
   return { pass: !r.length, detail: r.length ? r.join('; ') : 'readout: body sans, tabular, 14px on screen' };
 }));
 
+// Replay (?replay=a, the owner's pick of the two drafts; revised 2026-11-29): replay is a mode of the whole Stats screen,
+// one bar (data-stats-replay-bar) above the tiles that turns into the transport (round 13: the owner chose the top; the
+// foot and the &bar switch are gone, so &bar=foot, or &bar=top, shows the same top bar). The replay's state and hand show once, in the bar: no tile title says Replay. The bar covers no button in
+// either place; pressing play moves all three tiles (nothing before it: live stays live); entering and leaving replay
+// moves nothing outside the tiles (nor the tiles); Back to live brings the live figures back. ?replay=b is today's page.
+group(() => check('replay-drafts', 'At ?replay=a (1280x720, 1440x900, 1728x1117, 390x844), and with &bar=foot and &bar=top (no switch now: the same page) at 1440x900: the bar is above the tiles (data-at top, never foot); no tile title contains Replay; the replay hand shows exactly once, in the bar; the bar overlaps no button (About, Stats, sound, nav) live or replaying; live stays live until play; play moves Trends, Profiles and Matchups; nothing outside the tiles (nor a tile) moves over 1px on entering or leaving replay; Back to live restores the live figures; ?replay=b has no bar', async () => {
+  const bad = [], notes = [];
+  const runs = [];
+  for (const [w, h] of [[1280, 720], [1440, 900], [1728, 1117], [390, 844]]) runs.push({ bar: '', w, h });
+  for (const bar of ['foot', 'top']) runs.push({ bar, w: 1440, h: 900 });
+  const fmt = n => n.toLocaleString('en-US');
+  const onScreenJs = 'e => { const r = e?.getBoundingClientRect(); return !!r && r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }); }';
+  for (const { bar, w, h } of runs) {
+    const at = `${bar ? `bar=${bar}` : 'no bar='} ${w}x${h}`, phone = phoneAt(w, h);
+    const p = await newPage(); await p.setViewport(phone ? { width: w, height: h, isMobile: true, hasTouch: true } : { width: w, height: h });
+    try {
+      await p.evaluateOnNewDocument(() => { window.__replaySpeed = 4; });
+      await p.goto(`${BASE}/${withQuery(`replay=a${bar ? `&bar=${bar}` : ''}`)}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
+      await waitStats(p); await sleep(2000); await goto(p, phone ? 'race' : 'stats'); await sleep(2500);
+      const TILES = phone ? ['race-panel', 'stats-panel', 'pairwise-card'] : ['race-panel', 'stats-panel', 'pairwise-panel'];
+      const read = () => p.evaluate((ids, onScreenSrc) => {
+        const onScreen = eval(onScreenSrc);
+        const box = e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(v => +v.toFixed(1)); };
+        const bar = [...document.querySelectorAll('[data-stats-replay-bar]')].find(onScreen);
+        // Every visible text node on screen, in order: the "hand N" readouts are counted in it.
+        const texts = [], barTexts = []; // outside the bar, in it
+        const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        for (let n; (n = walk.nextNode());) {
+          const el = n.parentElement;
+          if (!el || !n.textContent.trim() || el.closest('script, style, [aria-hidden=true] svg')) continue;
+          if (!onScreen(el)) continue;
+          (bar?.contains(n) ? barTexts : texts).push(n.textContent);
+        }
+        const scrub = bar?.querySelector('[data-replay-scrubber]');
+        // Buttons on screen not in the bar (sound, nav, About, the tiles' own), and the table screen's Stats button (page px).
+        const buttons = [...document.querySelectorAll('button, a[href], [role=button], [data-desk-bar], [data-phone-bar], nav')]
+          .filter(e => onScreen(e) && !bar?.contains(e) && !e.contains(bar))
+          .map(e => ({ label: (e.getAttribute('aria-label') || e.textContent.trim() || e.tagName).slice(0, 24), box: box(e), inTile: !!e.closest('.card-chrome, [id$=-panel]') }));
+        const statsBtn = [...document.querySelectorAll('main button')].find(e => /^Stats\b/.test(e.textContent.trim()) && e.getBoundingClientRect().width > 0);
+        const sb = statsBtn && box(statsBtn);
+        const titles = [...document.querySelectorAll(['race-panel', 'stats-panel', 'pairwise-panel', 'stats-card', 'pairwise-card', 'race', 'stats-table', 'pairwise'].map(id => `#${id} h2, #${id} h3`).join(','))].map(e => e.textContent.trim());
+        // What must not move: the bar, every on-screen button outside it, the Stats button (page px), the tiles.
+        const fixed = {};
+        if (bar) fixed.bar = box(bar);
+        for (const b of buttons) if (!b.inTile) fixed[`button ${b.label}`] = b.box;
+        if (sb) fixed['Stats button (page)'] = [sb[0], sb[1] + scrollY, sb[2], sb[3]];
+        return {
+          ats: [...document.querySelectorAll('[data-stats-replay-bar]')].map(e => e.dataset.at),
+          bar: bar ? box(bar) : null,
+          barPage: bar ? (r => [r.left, r.top + scrollY, r.width, r.height])(bar.getBoundingClientRect()) : null,
+          enter: !!bar?.querySelector('[data-stats-replay]') && onScreen(bar.querySelector('[data-stats-replay]')),
+          scrub: scrub ? +scrub.value : null,
+          text: texts.join(''), barText: barTexts.join(''),
+          buttons, stats: sb ? [sb[0], sb[1] + scrollY, sb[2], sb[3]] : null, titles, fixed,
+          tiles: ids.map(id => {
+            const el = document.getElementById(id), r = el?.getBoundingClientRect();
+            const hook = el?.querySelector('[data-sync-hand]');
+            return { id, box: r && [r.left, r.top, r.width, r.height].map(v => +v.toFixed(1)), hand: hook ? +hook.dataset.syncHand : null, step: hook ? +(hook.dataset.syncStep || 0) : 0 };
+          }),
+        };
+      }, TILES, onScreenJs);
+      const overlaps = (s, label) => {
+        if (!s.bar) return;
+        const hit = (a, b) => Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0]) > 0.5 && Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]) > 0.5;
+        const over = s.buttons.filter(b => hit(s.bar, b.box)).map(b => b.label);
+        if (s.stats && hit(s.barPage, s.stats)) over.push('Stats (page)');
+        if (over.length) bad.push(`${at} ${label}: the bar overlaps ${over.join(', ')}`);
+      };
+      const titleReplay = (s, label) => { const t = s.titles.filter(t => /replay/i.test(t)); if (t.length) bad.push(`${at} ${label}: tile titles ${JSON.stringify(t)}`); };
+      const shifted = (a, b, label) => {
+        const moved = Object.keys(a.fixed).filter(k => b.fixed[k]).map(k => [k, Math.max(...a.fixed[k].map((v, i) => Math.abs(v - b.fixed[k][i])))]).filter(([, d]) => d > 1);
+        const gone = ['bar', 'Stats button (page)'].filter(k => a.fixed[k] && !b.fixed[k]);
+        const tiles = a.tiles.map((t, i) => Math.max(...t.box.map((v, k) => Math.abs(v - b.tiles[i].box[k])))).filter(d => d > 1);
+        if (moved.length || gone.length || tiles.length) bad.push(`${at} ${label}: moved ${moved.map(([k, d]) => `${k} ${d.toFixed(1)}px`).concat(gone.map(k => `${k} gone`), tiles.map(d => `a tile ${d.toFixed(1)}px`)).join(', ')}`);
+      };
+      const live0 = await read();
+      if (!live0.bar || !live0.enter) { bad.push(`${at}: no Stats replay bar with its play control on screen`); continue; }
+      if (!phone) {
+        const top = Math.min(...live0.tiles.map(t => t.box[1])), bottom = Math.max(...live0.tiles.map(t => t.box[1] + t.box[3]));
+        const side = live0.bar[1] + live0.bar[3] <= top + 0.5 ? 'top' : live0.bar[1] >= bottom - 0.5 ? 'foot' : 'between';
+        if (side !== 'top') bad.push(`${at}: the bar is at the ${side} of the tiles`);
+        if (live0.bar[1] < 44) bad.push(`${at}: the bar's top ${live0.bar[1]}px is under the 44px top bar`);
+      }
+      if (live0.ats.some(a => a !== 'top')) bad.push(`${at}: a bar placed ${live0.ats.join(', ')} (want top)`);
+      titleReplay(live0, 'live'); overlaps(live0, 'live');
+      await sleep(1500);
+      const live = await read();
+      if (live.scrub !== null) bad.push(`${at}: the transport shows before play`);
+      if (live.tiles.some((t, i) => t.hand === null || t.hand < live0.tiles[i].hand)) bad.push(`${at}: tiles moved before play (${live0.tiles.map(t => t.hand).join('/')} then ${live.tiles.map(t => t.hand).join('/')})`);
+      const liveHands = live.tiles.map(t => t.hand);
+      // Play (the bar's own control), then two reads while it plays.
+      await p.evaluate(src => { const on = eval(src); [...document.querySelectorAll('[data-stats-replay-bar] [data-stats-replay]')].find(on)?.click(); }, onScreenJs);
+      await sleep(700);
+      const r1 = await read();
+      await sleep(1500);
+      const r2 = await read();
+      // The hand: as "hand N" anywhere outside the bar (a tile's tag, the chart's clock), as the number N in the bar.
+      const handHit = s => {
+        const n = s.scrub; if (n === null) return null;
+        const num = `(?:${fmt(n).replace(/,/g, ',?')}|${n})(?![\\d,])`;
+        const out = (s.text.match(new RegExp(`hand\\s*#?${num}`, 'gi')) || []).length, inBar = (s.barText.match(new RegExp(`(?<![\\d,])${num}`, 'g')) || []).length;
+        return { all: out + inBar, inBar, n };
+      };
+      for (const [s, label] of [[r1, 'playing'], [r2, 'playing later']]) {
+        if (s.scrub === null) { bad.push(`${at} ${label}: no transport after play`); continue; }
+        const c = handHit(s);
+        if (c.all !== 1 || c.inBar !== 1) bad.push(`${at} ${label}: hand ${fmt(c.n)} shows ${c.all} times (${c.inBar} in the bar), want once, in the bar`);
+        if (/Replay/.test(s.text)) bad.push(`${at} ${label}: "Replay" shows outside the bar`);
+        titleReplay(s, label); overlaps(s, label);
+      }
+      const notMoved = r2.tiles.map((t, i) => (t.hand === liveHands[i] || t.hand === r1.tiles[i].hand ? t.id : null)).filter(Boolean);
+      if (notMoved.length) bad.push(`${at}: after play ${notMoved.join(', ')} did not move (live ${liveHands.join('/')}, ${r1.tiles.map(t => t.hand).join('/')} then ${r2.tiles.map(t => t.hand).join('/')})`);
+      shifted(live, r2, 'entering replay');
+      // Pause and scrub to 40%: the three tiles at that hand.
+      const seek = await p.evaluate(src => {
+        const on = eval(src), b = [...document.querySelectorAll('[data-stats-replay-bar]')].find(on);
+        const play = b?.querySelector('[data-replay-play]'), s = b?.querySelector('[data-replay-scrubber]');
+        if (!s) return null;
+        if (play?.getAttribute('aria-label') === 'Pause') play.click();
+        const v = Math.round(+s.max * 0.4);
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(s, String(v));
+        s.dispatchEvent(new Event('input', { bubbles: true })); s.dispatchEvent(new Event('change', { bubbles: true }));
+        return v;
+      }, onScreenJs);
+      if (seek === null) { bad.push(`${at}: no scrubber while replaying`); continue; }
+      await sleep(1200);
+      const rep = await read();
+      const [tr, pr, mu] = rep.tiles, step = pr.step || 25;
+      if (!(tr.hand !== null && Math.abs(tr.hand - seek) <= 1)) bad.push(`${at}: Trends at ${tr.hand}, not the scrubbed hand ${seek}`);
+      if (!(pr.hand !== null && tr.hand - pr.hand >= 0 && tr.hand - pr.hand <= step)) bad.push(`${at}: Profiles at ${pr.hand}, not the snapshot for ${tr.hand}`);
+      if (!(mu.hand !== null && Math.abs(mu.hand - tr.hand) <= 1)) bad.push(`${at}: Matchups at ${mu.hand}, not ${tr.hand}`);
+      const c = handHit(rep);
+      if (!c || c.all !== 1 || c.inBar !== 1) bad.push(`${at} paused: hand ${seek} shows ${c?.all} times (${c?.inBar} in the bar)`);
+      titleReplay(rep, 'paused'); overlaps(rep, 'paused');
+      // Back to live.
+      await p.evaluate(src => { const on = eval(src); [...document.querySelectorAll('[data-stats-live]')].find(on)?.click(); }, onScreenJs);
+      await sleep(1200);
+      const back = await read();
+      if (back.scrub !== null || !back.enter) bad.push(`${at}: Back to live left the transport`);
+      if (back.tiles.some((t, i) => !(t.hand >= liveHands[i]))) bad.push(`${at}: after Back to live, tiles at ${back.tiles.map(t => t.hand).join('/')} (live ${liveHands.join('/')})`);
+      titleReplay(back, 'back to live'); overlaps(back, 'back to live');
+      shifted(live, back, 'leaving replay');
+      notes.push(`${at}: bar ${live.bar.map(Math.round).join(',')}${live.stats ? `, Stats button page y ${Math.round(live.stats[1])}-${Math.round(live.stats[1] + live.stats[3])} vs bar page y ${Math.round(live.barPage[1])}` : ''}, live ${liveHands.join('/')}, playing ${r1.tiles.map(t => t.hand).join('/')}→${r2.tiles.map(t => t.hand).join('/')}`);
+    } finally { await p.close(); }
+  }
+  // ?replay=b is no longer a draft: today's page, no Stats bar.
+  {
+    const p = await newPage(); await p.setViewport({ width: 1440, height: 900 });
+    try {
+      await p.goto(`${BASE}/${withQuery('replay=b')}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
+      await waitStats(p); await sleep(1500);
+      const n = await p.evaluate(() => document.querySelectorAll('[data-stats-replay-bar], [data-replay-strip], [data-replay-tag]').length);
+      if (n) bad.push(`?replay=b: ${n} replay-draft elements (want today's page)`);
+    } finally { await p.close(); }
+  }
+  return { pass: !bad.length, detail: bad.length ? bad.join('; ') : notes.join('; ') };
+}));
 // The overview tile gets its own Replay once the lines have stopped (owner 2026-11-08): hidden while
 // the replay plays, it fades in after the replay ends or is skipped, restarts it, and never opens the card.
 group(() => check('history-overview-replay', 'The Trends tile shows Replay only once the replay has ended or been skipped; it is keyboard-focusable, restarts the replay and leaves the card closed', async () => {
@@ -5315,7 +6365,7 @@ group(() => check('page-edges-match', 'The overview, every opened card and About
       const got = { overview: await edges(p, '#race-panel, #stats-panel, #pairwise-panel') };
       // The bar's first text (its "No-LLMit") against the Trends tile's title.
       const bar = await p.evaluate(() => {
-        const el = [...document.querySelectorAll('div.fixed')].find(d => d.textContent.includes('Back to table'));
+        const el = document.querySelector('[data-desk-bar]');
         const t = el && [...el.querySelectorAll('span')].find(e => e.textContent.trim() && e.getBoundingClientRect().width > 0);
         const title = document.querySelector('#race-panel h2');
         return t && title ? t.getBoundingClientRect().left - title.getBoundingClientRect().left : null;
@@ -5361,37 +6411,38 @@ main(() => check('matchups-card-hugs', 'The opened Matchups card spans the table
 // Matchups tile's too), and every text drawn at 11px at least (its size times its zoom) at the window checked.
 main(() => check('stats-type-scale', 'Every text role on the stats tiles and cards uses the agreed family, size, weight and colour', async () => {
   const TEXT = 'rgb(55, 53, 47)', MUTED = 'rgba(55, 53, 47, 0.72)', BLUE = 'rgb(31, 111, 196)';
-  // [role, selector, size px, weights, colours (null: any), figures must be tabular]
+  // [role, selector, size px, weights, colours (null: any), figures must be tabular]. Owner round 11: 13px folded into
+  // the scale's 14 (globals.css's --text-body).
   const roles = {
     stats: [
       ['tile titles', '#race-panel h2, #stats-panel h2, #pairwise-panel h2', 20, [700], [TEXT]],
       ['Open ↓', '#race-panel h2 ~ div > span[aria-hidden], #stats-panel h2 ~ div > span[aria-hidden], #pairwise-panel h2 ~ div > span[aria-hidden]', 14, [500], [BLUE]],
       ['Leader line', '#race-panel h2 ~ div span.tabular-nums', 14, [400, 700], null, true],
-      ['Profiles headers', '#stats-panel thead th', 13, [500], [MUTED]],
-      ['Profiles names', '#stats-panel tbody th [translate=no]', 13, [500], [TEXT]],
-      ['Profiles figures', '#stats-panel tbody td', 13, [400], null, true],
-      ['Matchups names', '#pairwise-panel [data-row-name] [translate=no]', 13, [500], [TEXT]],
-      ['Matchups tile figures', '#pairwise-panel td[data-cell] [aria-hidden]', 13, [400], null, true],
+      ['Profiles headers', '#stats-panel thead th', 14, [500], [MUTED]],
+      ['Profiles names', '#stats-panel tbody th [translate=no]', 14, [500], [TEXT]],
+      ['Profiles figures', '#stats-panel tbody td', 14, [400], null, true],
+      ['Matchups names', '#pairwise-panel [data-row-name] [translate=no]', 14, [500], [TEXT]],
+      ['Matchups tile figures', '#pairwise-panel td[data-cell] [aria-hidden]', 14, [400], null, true],
     ],
     'stats-table': [
       ['card title', '#stats-card h2', 20, [700], [TEXT]],
       ['Leader line', '#stats-card h2 ~ div span.tabular-nums', 14, [400, 700], null, true],
-      ['definition', '#stats-card p', 13, [400], [MUTED]],
-      ['Profiles headers', '#stats-card thead th', 13, [500], [MUTED, TEXT]],
-      ['Profiles names', '#stats-card tbody th [translate=no]', 13, [500], [TEXT]],
-      ['Profiles figures', '#stats-card tbody td > span', 13, [400], null, true],
+      ['definition', '#stats-card p', 14, [400], [MUTED]],
+      ['Profiles headers', '#stats-card thead th', 14, [500], [MUTED, TEXT]],
+      ['Profiles names', '#stats-card tbody th [translate=no]', 14, [500], [TEXT]],
+      ['Profiles figures', '#stats-card tbody td > span', 14, [400], null, true],
       ['toggles', '#stats-card div.add-in > button', 14, [500], [BLUE]],
     ],
     pairwise: [
       ['card title', '#pairwise-card h2', 20, [700], [TEXT]],
       ['Leader line', '#pairwise-card h2 ~ div span.tabular-nums', 14, [400, 700], null, true],
-      ['Matchups names', '#pairwise-card a [translate=no]', 13, [500], [TEXT]],
-      ['Matchups Total header', '#pairwise-card [title^="Big blinds won from the models shown"]', 13, [500], [MUTED]],
-      ['Matchups figures', '#pairwise-card td[data-cell] [aria-hidden]', 13, [400], null, true],
-      ['Matchups totals', '#pairwise-card div[data-cell] [aria-hidden]', 13, [500], null, true],
+      ['Matchups names', '#pairwise-card a [translate=no]', 14, [500], [TEXT]],
+      ['Matchups Total header', '#pairwise-card [title^="Big blinds won from the models shown"]', 14, [500], [MUTED]],
+      ['Matchups figures', '#pairwise-card td[data-cell] [aria-hidden]', 14, [400], null, true],
+      ['Matchups totals', '#pairwise-card div[data-cell] [aria-hidden]', 14, [500], null, true],
     ],
     '': [
-      ['Profits & Losses', '#table ol li', 13, [700], null, true],
+      ['Profits & Losses', '#table ol li', 14, [700], null, true],
     ],
   };
   const bad = [], seen = [];
@@ -5515,40 +6566,6 @@ async function step(p, kind, dir, under) {
     return { id: hit ? (hit.id || 'table') : null, y: Math.round(scrollY), ms: m.first === null ? 0 : Math.round(m.last - m.first), fade: m.hi !== null && m.lo !== null ? Math.round(Math.abs(m.lo - m.hi)) : null, hash: location.hash };
   });
 }
-// Owner, 2026-11-08: "include the same down arrow for about as we do for stats". Under the overview, "About ↓"
-// in the Stats ↓ button's exact style, in the band under the tiles (not over them), landing on About like a gesture.
-group(() => check('about-button', '"About ↓" sits under the overview in the band below the tiles, 8px clear: identical to "Stats ↓" at 1728x1117, the same pill compact at 1440x900; it lands on About', async () => {
-  const bad = [], seen = [];
-  const STYLE = ['fontSize', 'fontWeight', 'fontFamily', 'color', 'backgroundColor', 'borderTopColor', 'borderTopWidth', 'borderTopLeftRadius', 'paddingTop', 'paddingLeft', 'boxShadow', 'height'];
-  for (const [w, h] of [[1440, 900], [1728, 1117]]) {
-    const p = await pageAt(w, h);
-    const r = await p.evaluate(STYLE => {
-      const find = t => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === t && b.getBoundingClientRect().width > 0 && b.getBoundingClientRect().top >= 0 && b.getBoundingClientRect().bottom <= innerHeight);
-      const about = find('About'), stats = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Stats');
-      if (!about || !stats) return { missing: !about ? 'About ↓' : 'Stats ↓' };
-      const st = e => { const c = getComputedStyle(e); return Object.fromEntries(STYLE.map(k => [k, c[k]])); };
-      // The compact pill (a short window) differs only in its height, padding and text size.
-      const compact = innerHeight < 960, SIZE = ['fontSize', 'paddingTop', 'height'];
-      const a = st(about), s = st(stats), diff = STYLE.filter(k => !(compact && SIZE.includes(k)) && a[k] !== s[k]).map(k => `${k} ${a[k]} vs ${s[k]}`);
-      if (compact && !(parseFloat(a.height) < parseFloat(s.height) && a.fontSize === '14px')) diff.push(`not the compact pill (${a.height}, ${a.fontSize})`);
-      const arrow = !!about.querySelector('svg');
-      const b = about.getBoundingClientRect(), tiles = Math.max(...['#race-panel', '#stats-panel', '#pairwise-panel'].map(q => document.querySelector(q).getBoundingClientRect().bottom));
-      return { diff, arrow, compact, h: b.height, clear: b.top - tiles, below: innerHeight - b.bottom, x: b.left + b.width / 2 - document.body.clientWidth / 2 }; // centred in the page, not over a classic scrollbar's reserved gutter
-    }, STYLE);
-    if (r.missing) { bad.push(`${w}x${h}: no ${r.missing} button on screen`); await p.close(); continue; }
-    seen.push(`${w}x${h}: ${r.compact ? 'compact' : 'full-size'} ${r.h.toFixed(1)}px, ${r.clear.toFixed(0)}px under the tiles, ${r.below.toFixed(0)}px above the window's edge`);
-    if (r.diff.length) bad.push(`${w}x${h}: style differs: ${r.diff.join(', ')}`);
-    if (!r.arrow) bad.push(`${w}x${h}: no ↓ arrow`);
-    // 8px clear, less subpixel rounding.
-    if (r.clear < 7.5 || r.below < 7.5 || Math.abs(r.x) > 2) bad.push(`${w}x${h}: ${r.clear.toFixed(0)}px under the tiles, ${r.below.toFixed(0)}px above the edge, ${r.x.toFixed(0)}px off centre`);
-    const clicked = await clickText(p, 'About');
-    // Up to 5 s: a loaded machine can stretch the smooth scroll.
-    const on = await p.waitForFunction(() => Math.abs(document.getElementById('about').getBoundingClientRect().top) < 2 && !location.hash, { timeout: 5000 }).then(() => true, () => false);
-    if (!on) bad.push(`${w}x${h}: the click did not land on About (clicked ${clicked}; ${await p.evaluate(() => `y ${Math.round(scrollY)}, About at ${Math.round(document.getElementById('about').getBoundingClientRect().top)}, hash '${location.hash}', inert: ${[...document.querySelectorAll('[inert]')].map(e => e.id || e.className.toString().slice(0, 30)).join(' / ')}`)})`);
-    await p.close();
-  }
-  return { pass: !bad.length, detail: bad.length ? bad.join('; ') : seen.join(' | ') };
-}));
 // Owner, 2026-11-08: "the background color for the table page is different from the background color for the stats page
 // and the About page. Why is it like a whole new window that shows up?" One page colour behind the table screen, the
 // overview and About: the colour painted at the page's side margins (every box hit there composited over the canvas), at
@@ -5648,7 +6665,7 @@ late(() => check('pages-move', 'The main screens move like pages: table → over
 // uppercase labels (the eyebrow, a row's name) stay as they were; a button's own 14px label (the waitlist's) may stay.
 // React has taken over the page (its props are on About's first button): the server's HTML ignores clicks until then.
 const aboutReady = p => p.waitForFunction(() => { const b = document.querySelector('[data-about] button'); return !!b && Object.keys(b).some(k => k.startsWith('__react')); }, { timeout: 60000, polling: 100 }).catch(() => {});
-main(() => check('about-fits', 'About is on the stats type scale (thesis 28px bold, titles and figures 20px bold, section labels 13px muted uppercase, body 16px, labels 14px muted, the filled donate button white, body sans), any card in it is a stats card, no heading has an emoji, and it fits one window at the overview\'s width and centre at 1440x900 and 1728x1117', async () => {
+main(() => check('about-fits', 'About is on the stats type scale (thesis 28px bold, titles and figures 20px bold, section labels 14px muted uppercase (owner round 11: 13 folded into the scale\'s 14), body 16px, labels 14px muted, the filled donate button white, body sans), any card in it is a stats card, no heading has an emoji, and it fits one window at the overview\'s width and centre at 1440x900 and 1728x1117', async () => {
   const bad = [], seen = [];
   for (const [w, h] of [[1440, 900], [1728, 1117]]) {
     const p = await sharedAt(w, h, 'about');
@@ -5675,11 +6692,10 @@ main(() => check('about-fits', 'About is on the stats type scale (thesis 28px bo
         const filled = !!control && getComputedStyle(control).backgroundColor === BLUE;
         if (s.fontFamily !== body) why.add(`${name} in ${s.fontFamily.split(',')[0]}`);
         const ok = e.closest('h1, h2, h3, h4, h5, h6')
-          ? ((size === 28 || size === 20) && bold && s.color === TEXT) || (size === 13 && s.color === MUTED && s.textTransform === 'uppercase')
+          ? ((size === 28 || size === 20) && bold && s.color === TEXT) || (size === 14 && s.color === MUTED && s.textTransform === 'uppercase')
           : size === 20 ? bold && s.color === TEXT
           : size === 16 ? s.color === TEXT || (control && s.color === BLUE) || (filled && s.color === WHITE) || (number && NET.includes(s.color))
           : size === 14 ? s.color === MUTED || (control && (s.color === BLUE || s.color === TEXT))
-          : size === 13 ? s.color === MUTED && s.textTransform === 'uppercase'
           : false;
         if (!ok) why.add(`${e.closest('h1, h2, h3, h4, h5, h6') ? 'heading ' : ''}${name} ${size}px ${s.fontWeight} ${s.color}${s.textTransform === 'none' ? '' : ` ${s.textTransform}`}`);
       }
@@ -5793,6 +6809,21 @@ group(() => check('about-no-system-design', 'About never mentions or links the s
   if (linked.length) bad.push(`links ${linked.join(', ')}`);
   return { pass: !bad.length, detail: bad.length ? bad.join(' | ') : `${got.links.length} links, none to a design doc` };
 }));
+// Owner, 2026-11-28: "the amount of text is just a little bit too much still ... reduce the amount of content ... and also
+// keep the table running." Three drafts of a shorter About on /about?about=a, b and c (about/drafts.tsx). In each, at
+// 1440x900 and 390x844: the six things About must say are each named by a heading, tab or button and open to their
+// words (how it works; the system prompt and the user prompt, each from its first line in lib/systemPrompt.ts; the
+// caveats; the hours; what's next); the live table is on the page and the stream moves it; nothing scrolls sideways; and
+// on a desktop the first screen holds at most 60 words of copy (everything but the nav, the footer, the live table, tab
+// labels, switches and buttons or links that only name an action).
+const DRAFT_ITEMS = () => [
+  ['how', /^how it works$/i, 'The engine (deals|checks)|Every model gets the same two prompts'],
+  ['system', /^(the )?system prompt$/i, PROMPT_LINES.SYSTEM_PROMPT.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')],
+  ['user', /^(the )?user prompt$/i, PROMPT_LINES.EXAMPLE_USER_PROMPT.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')],
+  ['caveats', /^caveats$/i, 'No memory between hands'],
+  ['hours', /^hours$/i, '9am to 9pm ET'],
+  ['next', /^what.s next$/i, 'open-source dataset'],
+];
 // Owner, 2026-11-09: "I do want a support section, and that should honestly be highlighted a bit better because that's the main
 // thing. I'm trying to get people to donate." The donate button (the GitHub Sponsors link) is in the window without scrolling at
 // 1440x900, on the home page's About screen (under the sticky bar) and on /about; and it is About's most prominent control:
@@ -5882,11 +6913,11 @@ group(() => check('about-home-no-fetch', 'On the home page About\'s race is draw
   } finally { await p.close(); }
 }));
 // Owner, 2026-11-09: what's next shows the dataset with a waitlist under it: a labelled email input (type email, required) and a
-// "Join the waitlist" button that is not filled (the Sponsor button stays the only filled one), then how many have joined ("N on
+// "Join the dataset waitlist" button that is not filled (the Sponsor button stays the only filled one), then how many have joined ("N on
 // the waitlist", or "Be the first on the waitlist." at 0). The engine's /api/waitlist is intercepted here (GET → {count}, POST
 // {email} → 201 {count}), so the form is tested whatever the engine has: an invalid email says so and sends nothing; a valid one is
 // posted and says "You're on the list.", the count refreshed.
-group(() => check('about-waitlist', 'About\'s dataset waitlist: a labelled email input and an unfilled "Join the waitlist" button; the count reads "Be the first on the waitlist." at 0 and "12 on the waitlist" at 12; an invalid email shows "That doesn\'t look like an email." with no request, a valid one is posted and shows "You\'re on the list."', async () => {
+group(() => check('about-waitlist', 'About\'s dataset waitlist (step 4, under the dataset table): a labelled email input and an unfilled "Join the dataset waitlist" button; the count reads "Be the first on the waitlist." at 0 and "12 on the waitlist" at 12; an invalid email shows "That doesn\'t look like an email." with no request, a valid one is posted and shows "You\'re on the list."', async () => {
   const bad = [], seen = [];
   const open = async count => {
     const p = await newPage(); await p.setViewport({ width: 1440, height: 900 });
@@ -5901,6 +6932,8 @@ group(() => check('about-waitlist', 'About\'s dataset waitlist: a labelled email
     });
     await p.goto(`${BASE}/about`, { waitUntil: 'domcontentloaded', timeout: 120000 });
     await aboutReady(p);
+    await p.evaluate(() => document.querySelector('[data-about] [data-step="4"]')?.click());
+    await sleep(400);
     return { p, posts };
   };
   const form = 'form[aria-label="Dataset waitlist"]';
@@ -5919,7 +6952,7 @@ group(() => check('about-waitlist', 'About\'s dataset waitlist: a labelled email
   else {
     if (!parts.input || !parts.required) bad.push('no required email input');
     if (!parts.label) bad.push('the email input has no label');
-    if (parts.button !== 'Join the waitlist') bad.push(`button says "${parts.button}"`);
+    if (parts.button !== 'Join the dataset waitlist') bad.push(`button says "${parts.button}"`);
     if (parts.bg === 'rgb(31, 111, 196)') bad.push('the button is filled blue');
   }
   if (!(await wait(p, 'Be the first on the waitlist.'))) bad.push(`at 0 it says "${await said(p)}"`);
@@ -5982,280 +7015,6 @@ group(() => check('about-race-fill', 'Every ridge area in About\'s race is fille
   const off = fills.filter(([, f]) => f !== 'var(--page)');
   return { pass: !off.length, detail: off.length ? off.map(([m, f]) => `${m} filled ${f || 'none'}`).join(', ') : `${fills.length} ridges on var(--page)` };
 }));
-// Owner, 2026-11-09: "when I hover over the end graph in the About page I expect to see the names of the models." Hovering a
-// ridge (its wide invisible hit area) or its logo shows a tooltip naming that LLM with its bb/100 and hands; focusing a logo
-// does too; leaving clears it; nothing on the page moves or resizes meanwhile (the tooltip floats).
-group(() => check('about-race-hover', 'Hovering each ridge\'s hit area and each logo in About\'s race, or focusing a logo, shows a tooltip naming that LLM with its bb/100 and hands; leaving clears it; nothing else moves or resizes', async () => {
-  const p = await newPage(); await p.setViewport({ width: 1440, height: 900 });
-  await p.goto(`${BASE}/about`, { waitUntil: 'domcontentloaded', timeout: 120000 });
-  await aboutReady(p);
-  await p.waitForFunction(() => document.querySelector('[data-about] figure [data-race-hit]'), { timeout: 60000, polling: 250 }).catch(() => {});
-  await sleep(2200); // the reveal and the logos' fade
-  // Every element's box now, to compare while hovered (the tooltip and the front line are new, so not among them).
-  const boxes = () => p.evaluate(() => { window.__els ??= [...document.querySelectorAll('body *')]; return window.__els.map(e => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round).join(','); }); });
-  const tip = () => p.evaluate(() => document.querySelector('[data-about] [data-race-tip]')?.innerText.replace(/\s+/g, ' ').trim() ?? '');
-  const base = await boxes();
-  const moved = async () => { const now = await boxes(); return now.filter((b, i) => b !== base[i]).length; };
-  // A point on each hit area that the hit area itself gets (ridges cross): along its path, in screen pixels.
-  const targets = await p.evaluate(() => [...document.querySelectorAll('[data-about] figure [data-race-hit]')].map(e => {
-    const m = e.getScreenCTM(), L = e.getTotalLength();
-    for (let k = 0.5; k < 1; k += 0.02) for (const dy of [0, 4, -4]) {
-      const q = e.getPointAtLength(L * k), x = m.a * q.x + m.e, y = m.d * q.y + m.f + dy;
-      if (document.elementFromPoint(x, y) === e) return [e.dataset.raceHit, x, y];
-    }
-    return [e.dataset.raceHit, null, null];
-  }));
-  const logos = await p.evaluate(() => [...document.querySelectorAll('[data-about] figure [data-race-row]')].map(e => { const r = e.getBoundingClientRect(); return [e.dataset.raceRow, r.left + r.width / 2, r.top + r.height / 2]; }));
-  const bad = [];
-  if (!targets.length) bad.push('no hit areas');
-  for (const [kind, list] of [['line', targets], ['logo', logos]]) for (const [name, x, y] of list) {
-    if (x === null) { bad.push(`${name}'s line has no point it gets hovered at`); continue; }
-    await p.mouse.move(x, y); await sleep(200);
-    const t = await tip(), n = await moved();
-    if (!t.includes(name) || !/bb\/100 over [\d,]+ hands/.test(t)) bad.push(`${kind} ${name}: tooltip "${t}"`);
-    if (n) bad.push(`${kind} ${name}: ${n} elements moved or resized`);
-    await p.mouse.move(5, 5); await sleep(150);
-    if (await tip()) bad.push(`${kind} ${name}: the tooltip stays after leaving`);
-  }
-  for (const [name] of logos) {
-    await p.evaluate(n => document.querySelector(`[data-about] [data-race-row="${CSS.escape(n)}"]`).focus(), name); await sleep(100);
-    if (!(await tip()).includes(name)) bad.push(`focused logo ${name}: tooltip "${await tip()}"`);
-  }
-  await p.close();
-  return { pass: !bad.length, detail: bad.length ? bad.join('; ') : `${targets.length} lines and ${logos.length} logos each name their LLM; nothing moved` };
-}));
-// Opens a card from the overview the way a visitor does (a click on its tile), and waits for the glide.
-const median = a => { if (!a.length) return 0; const b = [...a].sort((x, y) => x - y); return Math.round(b[b.length >> 1]); };
-const openTile = async (p, tile) => { await goto(p, 'stats'); await sleep(900); await clickCenter(p, tile); await sleep(1300); await p.mouse.move(p.viewport().width / 2, p.viewport().height / 2); };
-// Owner, 2026-11-12: "make the how it works, caveats, hours and what's next a scroll carousel. Or like the Apple Watch dial
-// ... how it works is first and the rows below it can still be seen but it's blurry ... then you scroll down like a wheel";
-// "if I put my cursor closer to the dial then scrolling up or down or just clicking should bring it up and down. Then if
-// cursor elsewhere then scroll normally". The four topics on a dial: one row sharp in front, the others blurred behind.
-// Each dial row as painted: its index, whether it is the focused one, its words' opacity and blur (the row's and its body's
-// together), its label's (the row's alone), scale, and its box against the dial's.
-const dialRows = p => p.evaluate(() => {
-  const dial = document.querySelector('[data-dial]');
-  if (!dial) return null;
-  const b = dial.getBoundingClientRect();
-  const blurOf = s => +(s.filter.match(/blur\(([\d.]+)px\)/)?.[1] ?? 0);
-  return [...dial.querySelectorAll('[data-dial-row]')].map((e, i) => {
-    const s = getComputedStyle(e), r = e.getBoundingClientRect(), m = new DOMMatrix(s.transform === 'none' ? undefined : s.transform);
-    const body = e.querySelector('[data-dial-body]'), own = body ? getComputedStyle(body) : { filter: 'none', opacity: 1 };
-    return {
-      i, title: e.dataset.dialRow, current: e.getAttribute('aria-current') === 'true', opacity: Math.round(+s.opacity * +own.opacity * 1000) / 1000,
-      blur: blurOf(s) + blurOf(own), labelOpacity: +s.opacity, labelBlur: blurOf(s), scale: Math.round(Math.hypot(m.a, m.b) * 1000) / 1000,
-      inside: r.top >= b.top - 1 && r.bottom <= b.bottom + 1 && r.left >= b.left - 1 && r.right <= b.right + 1,
-    };
-  });
-});
-const dialAt = async p => (await dialRows(p))?.findIndex(r => r.current) ?? -1;
-// The dial's own box and a point on its focused row (the pointer "on the dial").
-const dialPoint = p => p.evaluate(() => { const e = document.querySelector('[data-dial] [aria-current="true"]') ?? document.querySelector('[data-dial]'); const r = e.getBoundingClientRect(); return [r.left + r.width / 2, Math.max(r.top, 0) + Math.min(r.height, innerHeight - r.top) / 2]; });
-// The blue pixels painted in boxes of the window (a focus ring), counted on one screenshot of the window drawn on a canvas.
-const bluePixels = async (p, boxes) => {
-  const png = await p.screenshot({ encoding: 'base64' });
-  return p.evaluate(async (src, boxes) => {
-    const img = new Image(); img.src = `data:image/png;base64,${src}`; await img.decode();
-    const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
-    const g = c.getContext('2d'); g.drawImage(img, 0, 0);
-    const k0 = img.width / innerWidth;
-    return boxes.map(b => {
-      const d = g.getImageData(Math.round(b.x * k0), Math.round(b.y * k0), Math.max(1, Math.round(b.width * k0)), Math.max(1, Math.round(b.height * k0))).data; let n = 0;
-      for (let k = 0; k < d.length; k += 4) if (d[k + 2] > 180 && d[k] < 120 && d[k + 2] - d[k] > 80) n++;
-      return n;
-    });
-  }, png, boxes);
-};
-// The page's /about, or the home page paged to About.
-const dialPage = async (w, h, path, opts = {}) => {
-  if (path === '/') return pageAt(w, h, 'about');
-  const p = await newPage();
-  if (opts.touch) await p.emulate({ viewport: { width: w, height: h, isMobile: true, hasTouch: true, deviceScaleFactor: 1 }, userAgent: (await browser.userAgent()) });
-  else await p.setViewport({ width: w, height: h });
-  if (opts.reduce) await p.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
-  await p.goto(`${BASE}${path}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
-  await aboutReady(p); await sleep(1500);
-  return p;
-};
-group(() => check('about-dial', 'About\'s four topics are a dial at 1440x900, 1728x1117 and 390x844 (home page About screen and /about): it opens on How it works; exactly one row is sharp (no blur, opacity 1, unscaled) and fully inside the dial\'s box; the others are scaled down, their words faded (opacity 0.5 or less) and softly blurred (more than 0, at most 1.5px, still readable), their label unblurred at opacity 0.45 or more; a focus ring is painted round it when it has keyboard focus', async () => {
-  const bad = [], seen = [];
-  for (const [w, h] of [[1440, 900], [1728, 1117], [390, 844]]) for (const path of ['/', '/about']) {
-    const at = `${w}x${h} ${path}`;
-    const p = await dialPage(w, h, path);
-    await p.evaluate(() => document.querySelector('[data-dial]')?.scrollIntoView({ block: 'nearest', behavior: 'instant' })); await sleep(600);
-    const rows = await dialRows(p);
-    if (!rows) { bad.push(`${at}: no dial`); await p.close(); continue; }
-    const sharp = rows.filter(r => r.blur === 0 && r.opacity === 1 && r.scale === 1);
-    if (sharp.length !== 1 || !sharp[0].current) bad.push(`${at}: sharp rows ${sharp.map(r => r.title).join(', ') || 'none'}`);
-    if (rows[0].current !== true) bad.push(`${at}: opens on ${rows.find(r => r.current)?.title ?? 'nothing'}`);
-    if (sharp[0] && !sharp[0].inside) bad.push(`${at}: the focused row is cut by the dial's box`);
-    // Owner, 2026-11-13: "the text is a bit too blurry. at least make the left column words a bit less blurry": the words
-    // behind softly blurred (1.5px at most), the labels never, faded only.
-    const soft = rows.filter(r => !r.current && !(r.blur > 0 && r.blur <= 1.5 && r.opacity <= 0.5 && r.scale < 1 && r.labelBlur === 0 && r.labelOpacity >= 0.45));
-    if (soft.length) bad.push(`${at}: not softly behind: ${soft.map(r => `${r.title} blur ${r.blur} opacity ${r.opacity} label blur ${r.labelBlur} opacity ${r.labelOpacity} scale ${r.scale}`).join(', ')}`);
-    // Keyboard focus (no pointer has touched this page, so a scripted focus shows as keyboard focus), then the ring's blue round its box.
-    await p.focus('[data-dial]');
-    const focused = await p.evaluate(() => document.activeElement?.matches('[data-dial]:focus-visible'));
-    if (!focused) bad.push(`${at}: the dial takes no keyboard focus`);
-    else {
-      await sleep(700);
-      const b = await p.evaluate(() => { const r = document.querySelector('[data-dial]').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
-      // The ring's four sides: strips 10px either side of each edge (the ring sits 6px outside it, clear of the rows' text:
-      // fix-polish), in the window.
-      const strip = (x, y, cw, ch) => ({ x: Math.max(0, x), y: Math.max(0, y), width: Math.max(1, Math.min(cw, w - Math.max(0, x))), height: Math.max(1, Math.min(ch, h - Math.max(0, y))) });
-      const sides = [strip(b.x + 8, b.y - 10, b.w - 16, 20), strip(b.x + 8, b.y + b.h - 10, b.w - 16, 20), strip(b.x - 10, b.y + 8, 20, b.h - 16), strip(b.x + b.w - 10, b.y + 8, 20, b.h - 16)];
-      const inWindow = s => s.y + s.height <= h && s.x + s.width <= w && s.y < h - 1;
-      const counts = await bluePixels(p, sides.filter(inWindow));
-      const n = sides.map(s => (inWindow(s) ? counts.shift() : -1));
-      if (n.filter(v => v >= 0).some(v => v < 10)) bad.push(`${at}: focus ring blue pixels by side (top, bottom, left, right) ${n.join('/')}`);
-      seen.push(`${at}: ring ${n.join('/')}`);
-    }
-    seen.push(`${at}: ${rows.map(r => `${r.title}${r.current ? '*' : ''} ${r.blur}px ${r.opacity}`).join(', ')}`);
-    await p.close();
-  }
-  return { pass: !bad.length, detail: bad.length ? bad.join('; ') : seen.join(' | ') };
-}));
-// One gesture at the pointer, then the page at rest (still for 450 ms on a screen edge, 5 s at most): its screen and scrollY.
-const DIAL_GESTURES = Object.fromEntries(['wheel notch', 'trackpad swipe', 'phased gesture'].map(k => [k, GESTURES[k]]));
-const dialStep = async (p, kind, dir, x, y) => {
-  await p.evaluate(() => { const m = (window.__dm = { y: scrollY, last: performance.now(), done: false }); const f = () => { if (scrollY !== m.y) { m.y = scrollY; m.last = performance.now(); } if (!m.done) requestAnimationFrame(f); }; requestAnimationFrame(f); });
-  await DIAL_GESTURES[kind](p, dir, Math.round(x), Math.round(y));
-  await sleep(600);
-  await atRest(p, '__dm');
-  return p.evaluate(() => { __dm.done = true; const hit = [...document.querySelectorAll('[data-screen]')].find(e => Math.abs(e.getBoundingClientRect().top) < 2); return { id: hit ? (hit.id || 'table') : null, y: Math.round(scrollY) }; });
-};
-late(() => check('about-dial-wheel', 'With the pointer on About\'s dial (1440x900), one wheel gesture (notch, trackpad swipe, phased) turns it exactly one row and the page stays (scrollY unchanged): down to What’s next, where down stays on About; up back to How it works, where up pages to the overview. With the pointer in the side margin the page pages and the dial does not turn', async () => {
-  const bad = [], seen = [];
-  const p = await pageAt(1440, 900, 'about');
-  for (const kind of Object.keys(DIAL_GESTURES)) {
-    await goto(p, 'about'); await sleep(900);
-    const [x, y] = await dialPoint(p);
-    await p.mouse.move(x, y);
-    const got = [];
-    let at = await dialAt(p);
-    if (at !== 0) { bad.push(`${kind}: starts on row ${at}`); continue; }
-    for (const [dir, want] of [[1, 1], [1, 2], [1, 3], [1, 'about'], [-1, 2], [-1, 1], [-1, 0], [-1, 'stats']]) {
-      const y0 = Math.round(await p.evaluate(() => scrollY));
-      const res = await dialStep(p, kind, dir, x, y);
-      at = await dialAt(p);
-      got.push(`${dir > 0 ? '↓' : '↑'}${typeof want === 'number' ? at : res.id}`);
-      if (typeof want === 'number') {
-        if (at !== want || res.y !== y0) { bad.push(`${kind}: ${dir > 0 ? '↓' : '↑'} turned to row ${at} (want ${want}), scrollY ${y0} → ${res.y}`); break; }
-      } else if (res.id !== want || at !== (dir > 0 ? 3 : 0)) { bad.push(`${kind}: ${dir > 0 ? '↓' : '↑'} past the end → ${res.id ?? `mid-way (y ${res.y})`}, dial on row ${at}`); break; }
-      await sleep(900);
-    }
-    seen.push(`${kind}: ${got.join(' ')}`);
-  }
-  // Pointer in the side margin of About: the page has the wheel (up pages to the overview), the dial stays.
-  for (const kind of Object.keys(DIAL_GESTURES)) {
-    await goto(p, 'about'); await sleep(900);
-    await p.mouse.move(20, 450);
-    const r = await dialStep(p, kind, -1, 20, 450), at = await dialAt(p);
-    seen.push(`margin ${kind} ↑: ${r.id}, row ${at}`);
-    if (r.id !== 'stats' || at !== 0) bad.push(`margin ${kind} ↑ → ${r.id ?? `mid-way (y ${r.y})`}, dial on row ${at}`);
-    await sleep(900);
-  }
-  await p.close();
-  return { pass: !bad.length, detail: bad.length ? bad.join('; ') : seen.join(' | ') };
-}));
-group(() => check('about-dial-click-keys', 'On About\'s dial (/about, 1440x900): a click on a blurred row brings it forward and does nothing else (no dialog, no navigation); a click on "Read the system prompt" in the focused row opens it; ArrowDown and ArrowUp on the focused dial turn it; Tab into a blurred row\'s control brings that row forward', async () => {
-  const bad = [], seen = [];
-  const p = await dialPage(1440, 900, '/about');
-  const url = p.url();
-  const opened = () => p.evaluate(() => !!document.querySelector('dialog[open]'));
-  const read = () => p.evaluate(() => { const b = [...document.querySelectorAll('[data-dial] button')].find(e => /^Read the system prompt/.test(e.textContent.trim())); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, row: [...document.querySelectorAll('[data-dial-row]')].indexOf(b.closest('[data-dial-row]')) }; });
-  // ArrowDown then ArrowUp with focus on the dial.
-  await p.focus('[data-dial]');
-  await p.keyboard.press('ArrowDown'); await sleep(600);
-  const down = await dialAt(p);
-  await p.keyboard.press('ArrowUp'); await sleep(600);
-  const up = await dialAt(p);
-  seen.push(`↓ row ${down}, ↑ row ${up}`);
-  if (down !== 1 || up !== 0) bad.push(`ArrowDown → row ${down}, ArrowUp → row ${up}`);
-  // A click on the next row (blurred): it comes forward, nothing else.
-  const pt = await p.evaluate(() => { const e = document.querySelectorAll('[data-dial-row]')[1], d = document.querySelector('[data-dial]').getBoundingClientRect(), r = e.getBoundingClientRect(); return [r.left + 160, Math.min(r.top + 30, d.bottom - 10)]; });
-  await p.mouse.click(pt[0], pt[1]); await sleep(600);
-  const clicked = await dialAt(p);
-  seen.push(`click on row 1 → row ${clicked}`);
-  if (clicked !== 1) bad.push(`a click on the blurred row 1 → row ${clicked}`);
-  // The prompt button now sits in a blurred row: a click on it only brings its row back, opening nothing.
-  const btn = await read();
-  if (!btn) bad.push('no "Read the system prompt" button in the dial');
-  else {
-    await p.mouse.click(btn.x, btn.y); await sleep(600);
-    const a = await dialAt(p), o = await opened();
-    seen.push(`click on the blurred prompt button → row ${a}, dialog ${o}`);
-    if (a !== btn.row || o) bad.push(`a click on the blurred row's prompt button → row ${a}, dialog ${o ? 'opened' : 'closed'}`);
-    if (o) { await p.keyboard.press('Escape'); await sleep(300); }
-    const b2 = await read();
-    await p.mouse.click(b2.x, b2.y); await sleep(600);
-    const o2 = await opened();
-    seen.push(`click on it in the focused row → dialog ${o2}`);
-    if (!o2) bad.push('a click on "Read the system prompt" in the focused row opens nothing');
-    await p.keyboard.press('Escape'); await sleep(400);
-  }
-  if (p.url() !== url) bad.push(`the page navigated to ${p.url()}`);
-  // Tab from the dial into the rows: the first stop in a row behind brings that row forward.
-  await p.focus('[data-dial]');
-  let moved = null;
-  for (let k = 0; k < 20 && !moved; k++) {
-    await p.keyboard.press('Tab'); await sleep(50);
-    const r = await p.evaluate(() => { const e = document.activeElement?.closest('[data-dial-row]'); return e ? [...document.querySelectorAll('[data-dial-row]')].indexOf(e) : -1; });
-    if (r < 0) break;
-    if (r !== 0) moved = r;
-  }
-  await sleep(600);
-  const tabbed = await dialAt(p);
-  seen.push(`Tab into row ${moved} → row ${tabbed}`);
-  if (moved === null || tabbed !== moved) bad.push(`Tab into row ${moved} left the dial on row ${tabbed}`);
-  await p.close();
-  return { pass: !bad.length, detail: bad.length ? bad.join('; ') : seen.join('; ') };
-}));
-// Owner, 2026-11-13: "when i click read system prompt read user prompt nothing should be moving in the background." With a
-// prompt open (home page About screen and /about, 1440x900): wheel on the backdrop, on the dialog's header and past both
-// ends of its text, and the page's keys, move nothing behind it (the page's scroll, About's own, the dial, every box in the
-// window outside the dialog), every CSS animation behind it is paused, and on close all is where it was.
-group(() => check('about-prompt-holds', 'With a prompt dialog open on About (home page About screen and /about, 1440x900), wheel on the backdrop, the dialog\'s header and past both ends of its text, and PageDown, ArrowDown, End and PageUp, move nothing behind it (page scroll, About\'s scroll, the dial, every box in the window outside the dialog) and its CSS animations are paused; closing it leaves all where it was', async () => {
-  const bad = [], seen = [];
-  for (const path of ['/', '/about']) {
-    const p = await dialPage(1440, 900, path);
-    await p.waitForFunction(() => document.querySelector('[data-about] figure [data-race-hit]'), { timeout: 60000, polling: 250 }).catch(() => {});
-    await sleep(2200); // the race's reveal and the logos' fade
-    // The page's scroll, About's own, the dial's row, and every visible box outside an open dialog.
-    const state = () => p.evaluate(() => {
-      const panel = document.querySelector('section[aria-label=About] .panel-scroll');
-      const boxes = [...document.querySelectorAll('body *')].filter(e => !e.closest('dialog[open]')).map(e => e.getBoundingClientRect()).filter(r => r.width > 0 && r.bottom > 0 && r.top < innerHeight).map(r => [r.x, r.y, r.width, r.height].map(Math.round).join(','));
-      return { y: Math.round(scrollY), panel: Math.round(panel?.scrollTop ?? 0), at: [...document.querySelectorAll('[data-dial-row]')].findIndex(e => e.getAttribute('aria-current') === 'true'), boxes };
-    });
-    const before = await state();
-    const btn = await p.evaluate(() => { const b = [...document.querySelectorAll('[data-dial] button')].find(e => /^Read the system prompt/.test(e.textContent.trim())); const r = b?.getBoundingClientRect(); return r && [r.left + r.width / 2, r.top + r.height / 2]; });
-    if (!btn) { bad.push(`${path}: no "Read the system prompt" button`); await p.close(); continue; }
-    await p.mouse.click(btn[0], btn[1]); await sleep(600);
-    const open = await p.evaluate(() => !!document.querySelector('dialog[open]') && document.documentElement.hasAttribute('data-hold'));
-    if (!open) { bad.push(`${path}: the dialog did not open with <html data-hold>`); await p.close(); continue; }
-    const held = await state();
-    // Where to wheel: the backdrop (the side margin), the dialog's header, and its text (to its bottom and past, then back).
-    const spots = await p.evaluate(() => { const d = document.querySelector('dialog[open]').getBoundingClientRect(), t = document.querySelector('dialog[open] .overflow-y-auto').getBoundingClientRect(); return { head: [d.left + 40, d.top + 20], text: [t.left + t.width / 2, t.top + t.height / 2] }; });
-    for (const [x, y, dir, n] of [[20, 450, 1, 3], [20, 450, -1, 3], [...spots.head, 1, 3], [...spots.text, 1, 12], [...spots.text, -1, 12], [...spots.head, -1, 3]]) {
-      await p.mouse.move(x, y);
-      for (let k = 0; k < n; k++) { await p.mouse.wheel({ deltaY: 400 * dir }); await sleep(40); }
-      await sleep(300);
-    }
-    for (const key of ['PageDown', 'ArrowDown', 'End', 'PageUp']) { await p.keyboard.press(key); await sleep(200); }
-    await sleep(500);
-    const after = await state();
-    const moved = after.boxes.filter(b => !held.boxes.includes(b)).length + held.boxes.filter(b => !after.boxes.includes(b)).length;
-    const running = await p.evaluate(() => document.getAnimations().filter(a => a instanceof CSSAnimation && a.playState === 'running' && !a.effect?.target?.closest?.('dialog')).map(a => `${a.animationName} on ${a.effect.target.className || a.effect.target.tagName}`.slice(0, 60)));
-    if (after.y !== held.y || after.panel !== held.panel || after.at !== held.at || moved) bad.push(`${path}: open, the page moved (scrollY ${held.y} → ${after.y}, About ${held.panel} → ${after.panel}, dial row ${held.at} → ${after.at}, ${moved} boxes changed)`);
-    if (running.length) bad.push(`${path}: CSS animations still running behind the dialog: ${running.slice(0, 4).join(', ')}`);
-    await p.keyboard.press('Escape'); await sleep(500);
-    const closed = await state(), hold = await p.evaluate(() => document.documentElement.hasAttribute('data-hold') || !!document.querySelector('dialog[open]'));
-    if (hold || closed.y !== before.y || closed.panel !== before.panel || closed.at !== before.at) bad.push(`${path}: closed, ${hold ? 'still held or open; ' : ''}scrollY ${before.y} → ${closed.y}, About ${before.panel} → ${closed.panel}, dial row ${before.at} → ${closed.at}`);
-    seen.push(`${path}: scrollY ${held.y}, dial row ${held.at}, ${held.boxes.length} boxes held, ${running.length} animations running`);
-    await p.close();
-  }
-  return { pass: !bad.length, detail: bad.length ? bad.join('; ') : seen.join(' | ') };
-}));
 // Owner, 2026-11-14, on "Read the user prompt": "ideally we don't have to scroll down to see the reply, right? Or the callout
 // message in the reply." The reply's code block (its callout) shows whole in the dialog as it opens, with no scroll.
 group(() => check('about-prompt-reply-shows', 'On /about at 1440x900, 1512x982 and 1728x1117, "Read the user prompt" opens a dialog that shows the user prompt and the reply\'s code block whole without a scroll: with its text scrolled to the top, both blocks\' bottoms are inside the dialog\'s visible area and the window', async () => {
@@ -6278,55 +7037,6 @@ group(() => check('about-prompt-reply-shows', 'On /about at 1440x900, 1512x982 a
     await p.close();
   }
   return { pass: !bad.length, detail: bad.length ? bad.join('; ') : seen.join(' | ') };
-}));
-group(() => check('about-dial-touch-motion', 'At 390x844 with touch, one vertical swipe on About\'s dial turns it exactly one row (swipe up: the next) and the page stays; past How it works the page scrolls instead. Under reduced motion a turn shows the new row in focus at once, with no transition', async () => {
-  const bad = [], seen = [];
-  const p = await dialPage(390, 844, '/about', { touch: true });
-  const cdp = await p.target().createCDPSession();
-  await p.evaluate(() => document.querySelector('[data-dial]').scrollIntoView({ block: 'center', behavior: 'instant' })); await sleep(500);
-  // A finger's swipe on the dial (up: dir 1): touch start, 160px of moves 16 ms apart, release.
-  const swipe = async dir => {
-    const [x, y] = await dialPoint(p), at = dy => [{ x: Math.round(x), y: Math.round(y + dy) }];
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0) });
-    for (let k = 1; k <= 10; k++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(-16 * k * dir) }); await sleep(16); }
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    await sleep(800);
-  };
-  const got = [];
-  // Past How it works (a swipe down there): not the dial's, the page scrolls up.
-  {
-    const y0 = await p.evaluate(() => scrollY);
-    await swipe(-1);
-    const at = await dialAt(p), y1 = await p.evaluate(() => scrollY);
-    got.push(`down at the top: row ${at}, scrolled ${Math.round(y1 - y0)}`);
-    if (at !== 0 || y0 - y1 < 8) bad.push(`a swipe down on How it works: row ${at}, the page scrolled ${Math.round(y1 - y0)}px`);
-    await p.evaluate(() => document.querySelector('[data-dial]').scrollIntoView({ block: 'center', behavior: 'instant' })); await sleep(500);
-  }
-  for (const want of [1, 2, 3]) {
-    const y0 = await p.evaluate(() => scrollY);
-    await swipe(1);
-    const at = await dialAt(p), y1 = await p.evaluate(() => scrollY);
-    got.push(`row ${at}${y1 !== y0 ? ` (scrolled ${Math.round(y1 - y0)})` : ''}`);
-    if (at !== want || Math.abs(y1 - y0) > 1) { bad.push(`swipe ${want}: row ${at} (want ${want}), scrollY ${Math.round(y0)} → ${Math.round(y1)}`); break; }
-  }
-  seen.push(`swipes: ${got.join(', ')}`);
-  await p.close();
-  // Reduced motion: the frame after ArrowDown already shows Caveats sharp and How it works behind, nothing animating.
-  const q = await dialPage(1440, 900, '/about', { reduce: true });
-  await q.focus('[data-dial]');
-  const frame = await q.evaluate(() => new Promise(res => {
-    document.querySelector('[data-dial]').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      const rows = [...document.querySelectorAll('[data-dial-row]')];
-      // A row's words: the row's opacity times its body's, and the body's blur (the row itself is never blurred).
-      const words = e => { const b = e.querySelector('[data-dial-body]') ?? e; return { o: +getComputedStyle(e).opacity * (b === e ? 1 : +getComputedStyle(b).opacity), f: getComputedStyle(b).filter }; };
-      res({ at: rows.findIndex(e => e.getAttribute('aria-current') === 'true'), o: words(rows[1]).o, f: words(rows[1]).f, back: words(rows[0]).o, anims: document.querySelector('[data-dial]').getAnimations({ subtree: true }).length });
-    }));
-  }));
-  seen.push(`reduced motion, next frame: row ${frame.at}, opacity ${frame.o}, filter ${frame.f}, behind ${frame.back}, ${frame.anims} animations`);
-  if (frame.at !== 1 || frame.o !== 1 || frame.f !== 'none' || frame.back > 0.5 || frame.anims) bad.push(`reduced motion: the frame after ArrowDown shows row ${frame.at} at opacity ${frame.o} (${frame.f}), the row behind at ${frame.back}, ${frame.anims} animations running`);
-  await q.close();
-  return { pass: !bad.length, detail: bad.length ? bad.join('; ') : seen.join('; ') };
 }));
 // Every line of the API usage card fits on one line (owner's rule: UI text fits one line); the mock provider's test-mode
 // line wrapped "called" onto a second line at 1440x900.
@@ -7193,38 +7903,6 @@ group(() => check('phone-no-floating-cover', 'At 390x844 and 375x667 (touch), sc
   return { pass: !bad.length, detail: bad.length ? bad.join(' | ') : seen.join(', ') };
 }));
 
-// A tap or a click never draws a focus ring: the About dial after a touch swipe, and a prompt dialog opened by a click
-// (its first control must not start out ringed or focused when it is not the selected one).
-group(() => check('focus-ring-keyboard-only', 'After a touch swipe on About\'s dial (390x844) the dial shows no outline; a prompt dialog opened by a click (390x844, 1440x900; system and user) focuses no unselected switch segment and rings nothing', async () => {
-  const bad = [], seen = [];
-  {
-    const p = await polishPage(390, 844, { phone: true });
-    try {
-      await polishGo(p, 'about');
-      const d = await p.evaluate(() => { const e = document.querySelector('[data-dial]'); e.scrollIntoView({ block: 'center', behavior: 'instant' }); const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + Math.min(r.height / 2, 120) }; });
-      await sleep(500);
-      await p.touchscreen.touchStart(d.x, d.y); for (let i = 1; i <= 8; i++) { await p.touchscreen.touchMove(d.x, d.y - i * 8); await sleep(16); } await p.touchscreen.touchEnd(); await sleep(800);
-      const o = await p.evaluate(() => { const s = getComputedStyle(document.querySelector('[data-dial]')); return s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0 ? `${s.outlineWidth} ${s.outlineStyle}` : ''; });
-      if (o) bad.push(`390x844: the dial shows an outline (${o}) after a swipe`); else seen.push('dial after a swipe: no ring');
-    } finally { await p.close(); }
-  }
-  for (const [w, h, phone] of [[390, 844, true], [1440, 900, false]]) for (const which of ['system', 'user']) {
-    const p = await polishPage(w, h, { phone });
-    try {
-      if (!(await openPrompt(p, which))) { bad.push(`${w}x${h}: no ${which} prompt dialog`); continue; }
-      const r = await p.evaluate(() => {
-        const d = document.querySelector('dialog[open]'), a = document.activeElement;
-        const ringed = [...d.querySelectorAll('button, [tabindex]')].filter(e => { const s = getComputedStyle(e); return (s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0) || /rgb\(35, 131, 226\)|rgb\(59, 130, 246\)/.test(s.boxShadow); }).map(e => e.textContent.trim().slice(0, 16) || e.tagName);
-        return { active: a?.getAttribute('aria-pressed') === 'false' ? a.textContent.trim() : null, ringed };
-      });
-      if (r.active) bad.push(`${w}x${h} ${which}: focus starts on the unselected "${r.active}"`);
-      if (r.ringed.length) bad.push(`${w}x${h} ${which}: ringed ${r.ringed.join(', ')}`);
-      if (!r.active && !r.ringed.length) seen.push(`${w}x${h} ${which}: clean`);
-    } finally { await p.close(); }
-  }
-  return { pass: !bad.length, detail: bad.length ? bad.join(' | ') : seen.join(', ') };
-}));
-
 // Dialogs: the close at the title row's right inner edge in every one (one offset), inside the window at any zoom; the
 // one-sentence captions on one line on a 375px phone; both user-prompt columns' code blocks level on a wide screen.
 group(() => check('dialogs-close-and-captions', 'In the system and user prompt dialogs at 375x667, 390x844, 1440x900 and 1440x900 at 300%, and the model drawer at 390x844: the close button inside the dialog and the window, within 24px of the dialog\'s right edge and level with the title (its top above the title\'s bottom), every control inside the window; at 375x667 each dialog caption is one line; at 1440x900 the user prompt\'s two code blocks start at the same y (1px)', async () => {
@@ -7323,29 +8001,6 @@ group(() => check('cards-top-aligned', 'At 1440x900, 1728x1117 and 1440x900 at 9
         if (Math.max(...card) - Math.min(...card) > 2 || Math.abs(gaps.about - card[0]) > 8) bad.push(`${at}: uneven gaps ${Object.entries(gaps).map(([k, g]) => `${k} ${g.toFixed(0)}`).join(', ')}px`);
         seen.push(`${at}: ${Object.values(gaps).map(g => g.toFixed(0)).join('/')}px`);
       }
-    } finally { await p.close(); }
-  }
-  return { pass: !bad.length, detail: bad.length ? bad.join(' | ') : seen.join(', ') };
-}));
-
-// About's sections share one left edge (the dial's rows behind are scaled from it, not from their middle), at rest.
-group(() => check('about-one-left-edge', 'At 390x844 (touch), 1440x900 and 1728x1117, once every animation has finished, every About section label (How it works, Caveats, Hours, What’s next) starts at one x (1px), and so does each row\'s body', async () => {
-  const bad = [], seen = [];
-  for (const [w, h, phone] of [[390, 844, true], [1440, 900, false], [1728, 1117, false]]) {
-    const p = await polishPage(w, h, { phone });
-    try {
-      await polishGo(p, 'about'); await sleep(1000);
-      // At rest: every finite animation finished (5 s at most: a replay or a pulse never ends).
-      await p.evaluate(() => Promise.race([Promise.all(document.getAnimations().filter(a => a.effect?.getTiming().iterations !== Infinity).map(a => a.finished.catch(() => {}))), new Promise(r => setTimeout(r, 5000))]));
-      const r = await p.evaluate(() => {
-        const rows = [...document.querySelectorAll('[data-dial-row]')].filter(e => e.getBoundingClientRect().width > 0 && e.getBoundingClientRect().bottom > 0 && e.getBoundingClientRect().top < innerHeight);
-        const lab = rows.map(e => e.querySelector('h2, h3').getBoundingClientRect().left), body = rows.map(e => e.querySelector('[data-dial-body]').getBoundingClientRect().left);
-        return { lab, body };
-      });
-      const spread = a => Math.max(...a) - Math.min(...a);
-      if (!r.lab.length) bad.push(`${w}x${h}: no dial rows`);
-      else if (spread(r.lab) > 1 || spread(r.body) > 1) bad.push(`${w}x${h}: labels ${r.lab.map(x => x.toFixed(1)).join('/')}, bodies ${r.body.map(x => x.toFixed(1)).join('/')}`);
-      else seen.push(`${w}x${h}: one edge`);
     } finally { await p.close(); }
   }
   return { pass: !bad.length, detail: bad.length ? bad.join(' | ') : seen.join(', ') };
@@ -8292,110 +8947,3 @@ group(() => check('phone-a-stats-overview', 'On /a at the iPhones\' browser view
   }
   return { pass: !bad.length, detail: bad.length ? bad.join('; ') : `Mac block ${mac.grid.join('x')}, row ${mac.row}, matrix ${mac.matrix?.join('x')} | ${seen.join(' | ')}` };
 }));
-
-// 2026-11-23: "about page we need to figure out a better way to lay it out. if we cant then we can just copy desktop".
-// Two drafts: ?about=split (the Mac's two columns as two windows, About.tsx's PhoneAbout) and ?about=desk (the Mac's About
-// drawn at the phone's width).
-group(() => check('about-phone-windows', 'On /a?about=split at the iPhones\' browser viewports (touch), About is two windows, each the screen\'s height with nothing scrolling inside it, its content centred between the bars (2px): Read (no text under 13px; eyebrow, thesis, tab labels one line each; four tabs 44px tall at least, How it works open; a tap on each shows its topic alone and moves nothing else) and Ask (the donation card, the race drawing 200px tall or 179 with its note, the footer); one swipe up from Read lands Ask, the tab bar marks About on both, and Ask is the page\'s last window', async () => {
-  const bad = [], seen = [];
-  for (const [w, h] of IPHONES) {
-    const size = `${w}x${h}`, p = await phoneA(w, h, '?fill=none&about=split');
-    try {
-      await tapTab(p, 'About'); await sleep(1500);
-      await p.waitForFunction(() => document.querySelector('#about [data-about-part=read]') && document.querySelector('#about-ask [data-about-part=ask]'), { timeout: 30000 }).catch(() => {});
-      const r = await p.evaluate(() => {
-        const read = document.getElementById('about'), ask = document.getElementById('about-ask');
-        if (!read || !ask) return null;
-        const barB = Math.max(0, document.querySelector('header[aria-label="Table status"] > *').getBoundingClientRect().bottom), navT = document.querySelector('nav[aria-label=Sections]').getBoundingClientRect().top;
-        const inner = sec => [...sec.querySelectorAll('*')].filter(e => !e.closest('dialog, pre') && /auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 1).map(e => e.tagName);
-        const centre = sec => { const a = sec.querySelector('[data-about]').getBoundingClientRect(), b = sec.getBoundingClientRect(), cs = getComputedStyle(sec); return [a.top - (b.top + parseFloat(cs.paddingTop)), b.bottom - parseFloat(cs.paddingBottom) - a.bottom]; };
-        const small = [...read.querySelectorAll('*'), ...ask.querySelectorAll('*')].filter(e => getComputedStyle(e).visibility !== 'hidden' && [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 13).map(e => e.textContent.slice(0, 20));
-        // The text's own lines (a range over it), not its box (a tab's padding).
-        const oneLine = e => { if (!e) return false; const rg = document.createRange(); rg.selectNodeContents(e); return rg.getBoundingClientRect().height <= 1.5 * parseFloat(getComputedStyle(e).lineHeight); };
-        const tabs = [...read.querySelectorAll('[role=tab]')].map(t => ({ label: t.textContent, h: t.getBoundingClientRect().height, sel: t.getAttribute('aria-selected'), one: oneLine(t) }));
-        const art = ask.querySelector('[data-about-part=ask] > section ~ *')?.firstElementChild?.getBoundingClientRect().height;
-        return { readH: read.getBoundingClientRect().height, askH: ask.getBoundingClientRect().height, vh: innerHeight, end: [read.hasAttribute('data-end'), ask.hasAttribute('data-end'), read.nextElementSibling === ask], inner: [...inner(read), ...inner(ask)], cRead: centre(read), cAsk: centre(ask), small, lines: [oneLine(read.querySelector('header p')), oneLine(read.querySelector('header h2')), oneLine(ask.querySelector('footer p'))], tabs, art, barB, navT };
-      });
-      if (!r) { bad.push(`${size}: no Read and Ask windows`); continue; }
-      seen.push(`${size}: Read ${r.cRead.map(v => v.toFixed(0)).join('/')}, Ask ${r.cAsk.map(v => v.toFixed(0)).join('/')}px above/below, race ${r.art?.toFixed(0)}`);
-      if (r.end.join() !== 'false,true,true') bad.push(`${size}: windows ${r.end.join(',')} (want Read, then Ask the last)`);
-      if (Math.abs(r.readH - r.vh) > 1 || Math.abs(r.askH - r.vh) > 1) bad.push(`${size}: windows ${r.readH.toFixed(0)} and ${r.askH.toFixed(0)}px tall in a ${r.vh}px screen`);
-      if (r.inner.length) bad.push(`${size}: scrolls inside: ${r.inner.slice(0, 3).join(', ')}`);
-      if (Math.abs(r.cRead[0] - r.cRead[1]) > 2 || Math.abs(r.cAsk[0] - r.cAsk[1]) > 2 || Math.min(...r.cRead, ...r.cAsk) < -0.5) bad.push(`${size}: not centred: Read ${r.cRead.map(v => v.toFixed(0)).join('/')}, Ask ${r.cAsk.map(v => v.toFixed(0)).join('/')}`);
-      if (r.small.length) bad.push(`${size}: text under 13px: ${r.small.slice(0, 3).join(', ')}`);
-      if (r.lines.some(x => !x)) bad.push(`${size}: eyebrow, thesis or footer on more than one line (${r.lines.join(',')})`);
-      if (r.tabs.length !== 4 || r.tabs.some(t => t.h < 44 - 0.5 || !t.one) || r.tabs[0].sel !== 'true') bad.push(`${size}: tabs ${JSON.stringify(r.tabs)}`);
-      if (!r.art || (Math.abs(r.art - 200) > 1 && Math.abs(r.art - 179) > 1)) bad.push(`${size}: race drawing ${r.art?.toFixed(1)}px tall`);
-      // Each tab: its topic alone, and nothing else moves.
-      const rects = () => p.evaluate(() => ['#about header', '#about [role=tablist]', '#about [role=tablist] + div'].map(q => { const b = document.querySelector(q).getBoundingClientRect(); return [b.top, b.height]; }));
-      const before = await rects();
-      for (let i = 0; i < 4; i++) {
-        const at = await p.evaluate(i => { const b = document.getElementById(`about-tab-${i}`).getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; }, i);
-        await p.touchscreen.tap(at[0], at[1]); await sleep(500);
-        const v = await p.evaluate(() => [...document.querySelectorAll('#about [role=tabpanel]')].map(e => getComputedStyle(e).visibility === 'visible' && parseFloat(getComputedStyle(e).opacity) > 0.99));
-        if (v.filter(Boolean).length !== 1 || !v[i]) bad.push(`${size}: tab ${i} shows panels ${v.join(',')}`);
-        const now = await rects();
-        if (now.some((x, k) => Math.abs(x[0] - before[k][0]) > 0.5 || Math.abs(x[1] - before[k][1]) > 0.5)) bad.push(`${size}: tab ${i} moved the window (${JSON.stringify(now)})`);
-      }
-      // One swipe up: Ask, with About still marked; then up again stays (the page's last window).
-      const swipe = async (y0, y1) => { await p.touchscreen.touchStart(w / 2, y0); for (let i = 1; i <= 12; i++) { await p.touchscreen.touchMove(w / 2, y0 + ((y1 - y0) * i) / 12); await sleep(16); } await p.touchscreen.touchEnd(); await sleep(1400); };
-      const where = () => p.evaluate(() => ({ ask: Math.round(document.getElementById('about-ask').getBoundingClientRect().top), tab: document.querySelector('nav[aria-label=Sections] [aria-current]')?.textContent.trim() }));
-      const tabOn = await where();
-      if (tabOn.tab !== 'About') bad.push(`${size}: on Read the tab bar marks ${tabOn.tab}`);
-      await swipe(h * 0.85, h * 0.15);
-      const a = await where();
-      if (Math.abs(a.ask) > 2 || a.tab !== 'About') bad.push(`${size}: a swipe from Read left Ask ${a.ask}px from the top, the tab bar on ${a.tab}`);
-      await swipe(h * 0.85, h * 0.15);
-      const a2 = await where();
-      if (Math.abs(a2.ask) > 2) bad.push(`${size}: a swipe on Ask moved it to ${a2.ask}px`);
-    } finally { await p.close(); }
-  }
-  return { pass: !bad.length, detail: bad.length ? bad.join('; ') : seen.join(' | ') };
-}));
-
-group(() => check('about-phone-desk', 'On /a?about=desk at the iPhones\' browser viewports (touch), About is one window, the page\'s last: the desktop\'s two columns laid out 1035px across (the Mac\'s, at 1440x790) and drawn as one picture at the window\'s width (a uniform transform scale), centred between the bars (2px), nothing scrolling inside it', async () => {
-  const bad = [], seen = [];
-  for (const [w, h] of IPHONES) {
-    const size = `${w}x${h}`, p = await phoneA(w, h, '?fill=none&about=desk');
-    try {
-      await tapTab(p, 'About'); await sleep(1500);
-      await p.waitForFunction(() => document.querySelector('[data-mac-about] [data-about]'), { timeout: 30000 }).catch(() => {});
-      const r = await p.evaluate(() => {
-        const win = document.getElementById('about'), box = win?.querySelector('[data-mac-about]'), pic = box?.firstElementChild, inner = pic?.firstElementChild;
-        if (!inner) return null;
-        const m = new DOMMatrix(getComputedStyle(inner).transform), d = inner.getBoundingClientRect(), b = box.getBoundingClientRect(), art = inner.querySelector('[data-about]');
-        const barB = Math.max(0, document.querySelector('header[aria-label="Table status"] > *').getBoundingClientRect().bottom), navT = document.querySelector('nav[aria-label=Sections]').getBoundingClientRect().top;
-        const cols = getComputedStyle(art.firstElementChild).gridTemplateColumns.split(' ').length;
-        const scroll = [...win.querySelectorAll('*')].filter(e => /auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 1).length;
-        return { end: win.hasAttribute('data-end'), ask: !!document.getElementById('about-ask'), laid: inner.offsetWidth, scale: [m.a, m.d, m.b, m.c], drawn: [d.top, d.bottom, d.width], box: [b.top, b.bottom, b.width], bars: [barB, navT], cols, scroll };
-      });
-      if (!r) { bad.push(`${size}: no scaled About`); continue; }
-      seen.push(`${size}: ${r.drawn[2].toFixed(0)}x${(r.drawn[1] - r.drawn[0]).toFixed(0)} at ${r.scale[0].toFixed(3)}, ${(r.drawn[0] - r.box[0]).toFixed(0)}/${(r.box[1] - r.drawn[1]).toFixed(0)}px above/below`);
-      if (!r.end || r.ask) bad.push(`${size}: About not the one last window (data-end ${r.end}, Ask ${r.ask})`);
-      if (r.laid !== 1035 || r.cols !== 2) bad.push(`${size}: laid out ${r.laid}px, ${r.cols} columns`);
-      if (Math.abs(r.scale[0] - r.scale[1]) > 1e-4 || r.scale[2] || r.scale[3]) bad.push(`${size}: not one uniform scale (${r.scale.map(v => v.toFixed(3)).join(', ')})`);
-      if (r.drawn[0] < r.box[0] - 0.5 || r.drawn[1] > r.box[1] + 0.5 || Math.abs((r.drawn[0] - r.bars[0]) - (r.bars[1] - r.drawn[1])) > 2) bad.push(`${size}: drawn ${r.drawn[0].toFixed(0)}-${r.drawn[1].toFixed(0)} between bars at ${r.bars.map(v => v.toFixed(0)).join(' and ')}, not centred`);
-      if (r.scroll) bad.push(`${size}: ${r.scroll} boxes scroll inside`);
-    } finally { await p.close(); }
-  }
-  return { pass: !bad.length, detail: bad.length ? bad.join('; ') : seen.join(' | ') };
-}));
-
-// --lanes 1 runs one page at a time (the main page's steps, then each group, then each late): a timing check on the main
-// page (a 4x replay's splashes, a refresh's fade) misreads frames while a group films in a window beside it.
-const beside = LANES > 1 ? drain(groups, LANES - 1) : null;
-for (const step of steps) await step().catch(e => console.error(e));
-await Promise.all([pg, ...shared().values()].map(p => p.close()));
-await browser.__sharedCtx?.close();
-if (beside) await Promise.all([beside, drain(lates, LANES - 1).then(() => drain(latesAlone, 1))]);
-else { await drain(groups, 1); await drain(lates, 1); await drain(latesAlone, 1); }
-await browser.close();
-// A block that threw outside its check() lost its checks: they fail under their own ids, so verify.sh reruns them alone.
-for (const id of IDS) if (want(id) && !results.some(r => r.id === id)) results.push({ id, rule: 'ran', pass: false, detail: 'never ran: its block threw (error above)', ms: 0 });
-results.sort((a, b) => IDS.indexOf(a.id) - IDS.indexOf(b.id));
-console.log('\nall checks, in order:');
-for (const r of results) console.log(line(r));
-console.log(`\nslowest: ${results.slice().sort((a, b) => b.ms - a.ms).slice(0, 5).map(r => `${r.id} ${(r.ms / 1000).toFixed(0)}s`).join(', ')}`);
-const failed = results.filter(r => !r.pass).length;
-console.log(`\n${results.length - failed}/${results.length} checks passed`);
-process.exit(failed ? 1 : 0);

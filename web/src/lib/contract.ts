@@ -89,6 +89,7 @@ export interface LLMThinkingPayload {
   playerName: string;
   budgetMs: number;
   elapsedMs: number;
+  prompt?: string;
 }
 
 export interface LLMActionPayload {
@@ -98,6 +99,8 @@ export interface LLMActionPayload {
   action: string;
   amount: number;
   reason: string;
+  prompt?: string;
+  reply?: string;
 }
 
 export interface ButtonCardPayload {

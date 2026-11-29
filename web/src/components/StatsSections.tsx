@@ -4,10 +4,9 @@ import { memo, startTransition, useEffect, useLayoutEffect, useMemo, useRef, use
 import { flushSync } from 'react-dom';
 import { motion, useReducedMotion, useScroll, useTransform } from 'motion/react';
 import LLMLogo from '@/components/LLMLogo';
-import About, { useAboutLayout } from '@/components/About';
-import { PageStats } from '@/components/about/content';
+import About from '@/components/About';
 import { ArrowDown, CaretLeft, Warning } from '@phosphor-icons/react';
-import Panel, { Added, CARD, CARD_SHADOW, GLIDE, GLIDE_MS, HEADER, HUG, NEXT_BUTTON, NEXT_STYLE, OPEN, OUT, Segmented, StatsZoom, TITLE, backToOverview, currentScreen, hold, openPart, pageBy, setScreen, stopPaging, takePart } from '@/components/Section';
+import Panel, { Added, CARD, CARD_SHADOW, GLIDE, GLIDE_MS, HEADER, HUG, NEXT_BUTTON, NEXT_STYLE, PILL_MIN, OPEN, OUT, Segmented, StatsZoom, TITLE, backToOverview, currentScreen, hold, openPart, pageBy, setScreen, stopPaging, takePart } from '@/components/Section';
 import Fit from '@/components/Fit';
 import CumulativeChart, { H, LEGEND_H, W, sampleAt } from '@/components/CumulativeChart';
 import StatsTable, { MINI_CHROME, SLIDE, TABLE_VIEW, type TableView } from '@/components/StatsTable';
@@ -15,8 +14,10 @@ import HeadToHead, { NAMES, STRIP, TOTALS } from '@/components/HeadToHead';
 import { StatsMessage } from '@/components/StatsPanel';
 import { MIN_HANDS, MUTED, ModelStats, TEXT, leaderBy, netColor, seatedModels, signedBrief, StatsResponse } from '@/lib/stats';
 import { remember, remembered, useRememberedBox } from '@/lib/boxes';
-import { ABOUT_PART, ABOUT_WINDOW, SCREENS, WINDOW } from '@/lib/statsScreens';
+import { ABOUT_WINDOW, SCREENS, WINDOW } from '@/lib/statsScreens';
 import { Timeline, matchupsAt, playedAt, profilesAt, syncAttrs, useReplayHand, useReplaySnap, useTimeline } from '@/lib/timeline';
+import { useReplayDraft } from '@/lib/replayDraft';
+import { StatsReplayBar } from '@/components/ReplayBar';
 
 // Screens 2-6, each an empty full-height snap point in the page flow. Over them sits one layer:
 // the overview stage, About (the main scroll's last screen, under the overview in the flow: the two move
@@ -400,10 +401,14 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
   // which the other two follow through the timeline. It is fetched again every 25 hands (the engine's smallest
   // profile_step: a new Profiles snapshot at most that often), not after every hand; its end is stretched to the
   // stream's hand count, so every line's tip stays at now.
-  const pageStats = useMemo(() => ({ data, error }), [data, error]); // About's Race, from the stream: no fetch of its own
   const hands = data?.scope.hands;
   const fetched = useTimeline(hands === undefined ? undefined : Math.floor(hands / 25));
   const tl = useMemo(() => (fetched && hands !== undefined && hands > fetched.hands ? { ...fetched, hands } : fetched), [fetched, hands]);
+  // Replay (?replay=a, lib/replayDraft): the Stats screen's one replay bar (StatsReplayBar), above the tiles, its row
+  // reserved in the block (--rb), so no tile moves when it turns into the transport. It is
+  // in the stage and on each card at the same place, so it stays put through the glide and the cards.
+  const draft = useReplayDraft();
+  const replayBar = draft && <StatsReplayBar tl={tl} />;
   // The leader, in one unit and one scope on every screen: bb/100 over the range shown, among the models shown.
   const lead = ready && <Leader tl={tl} models={field} />;
   // The Matchups card's lineup: the models seated now (the tile's, and Trends' default) or everyone with hands.
@@ -411,7 +416,7 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
   const muModels = muLineup === 'all' ? models : field;
   const muAside = ready && (
     <>
-      <div className="flex min-w-0 items-center gap-2 text-[14px]" style={{ color: MUTED }}>
+      <div className="flex min-w-0 items-center gap-2 text-body" style={{ color: MUTED }}>
         <span className="shrink-0">Lineup</span>
         <Segmented label="Lineup" options={[{ label: 'Seated now', value: 'seated' as const }, { label: 'All models', value: 'all' as const, disabled: models.length <= field.length }]} value={muLineup} onChange={setMuLineup} />
       </div>
@@ -463,9 +468,9 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
     <div
       ref={room}
       className="stats-room relative isolate w-full"
-      style={{ timelineScope: '--card-stats, --card-pairwise' } as React.CSSProperties}
-      // A click on the page around a detail screen's card (not on the card) goes back to the overview.
-      onClick={e => !(e.target as Element).closest('.card-chrome') && backToOverview()}
+      style={{ timelineScope: '--card-stats, --card-pairwise', '--rb': draft ? '40px' : undefined } as React.CSSProperties}
+      // A click on the page around a detail screen's card (not on the card, nor the replay bar) goes back to the overview.
+      onClick={e => !(e.target as Element).closest('.card-chrome, [data-stats-replay-bar]') && backToOverview()}
     >
       {SCREENS.map(id => (
         <div
@@ -485,11 +490,12 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
             padding clears the sticky bar (44px) plus the table screen's own outer padding; the clip, at the window's
             edges (the page pads its sides), keeps tiles sliding off from adding a page scrollbar.
             Phones (PHONE) scroll it instead: the tiles stack at their content's size. */}
-        <Recede by={statsScreen} timeline="--card-stats" ref={stage} scrolls className="sticky data-pin:top-0 z-0 h-svh overflow-clip [overflow-clip-margin:12px] lg:[overflow-clip-margin:16px] max-md:overflow-x-hidden max-md:overflow-y-auto">
+        <Recede by={statsScreen} timeline="--card-stats" ref={stage} scrolls className="sticky data-pin:top-0 z-0 h-svh overflow-clip [overflow-clip-margin:calc(12px*var(--k,1))] lg:[overflow-clip-margin:calc(16px*var(--k,1))] max-md:overflow-x-hidden max-md:overflow-y-auto">
           {/* A phone's opened Profiles or Matchups tile takes its card's box: the block no taller than its content (with the
               About band under it, exactly the window), so it is neither centred lower nor narrowed by a scrollbar. */}
           <div className={`@container ${BLOCK} ${WIDE} max-md:h-auto ${on && on !== 'race' ? '' : 'max-md:min-h-full'} max-md:pb-[var(--bar-h,0px)]`} style={WIDE_VARS}>
             <StatsZoom>
+            {replayBar}
             {/* Overview: three tiles, each a miniature of its screen, Trends on top (stacked on phones). Profiles
                 at its content's width, Matchups across the rest; the rows share the height (BLOCK_VARS). On a phone, a
                 focused tile's card takes the window's box (Trends: its own height), as the cards do. */}
@@ -536,43 +542,35 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
               </Panel>
             </div>
             </StatsZoom>
+            <motion.div inert={on !== null} initial={false} animate={{ opacity: on === null ? 1 : 0 }} transition={GLIDE}
+              data-about-band className="shrink-0 flex justify-center mt-[calc(var(--spacing-s6)*var(--k,1)/var(--sz,1))] max-md:mt-s6">
+              <button onClick={() => pageBy(1)} data-pill data-about-next className={`${NEXT_BUTTON} ${PILL_MIN} md:[zoom:calc(var(--k,1)/var(--sz,1))]`} style={NEXT_STYLE}>
+                About <ArrowDown size={16} weight="bold" aria-hidden />
+              </button>
+            </motion.div>
           </div>
-          {/* "About ↓", centred in the band under the block, on the overview only (it pages like a gesture). */}
-          <motion.div
-            inert={on !== null}
-            initial={false}
-            animate={{ opacity: on === null ? 1 : 0 }}
-            transition={GLIDE}
-            className="absolute bottom-[var(--bar-h,0px)] inset-x-0 flex items-center justify-center max-md:relative max-md:bottom-auto"
-            style={{ height: BELOW }}
-          >
-            {/* Compact (same style, smaller) on a window too short for the full size beside 32px Matchups cells. */}
-            <button onClick={() => pageBy(1)} className={`${NEXT_BUTTON} [@media(max-height:959px)]:py-0.5 [@media(max-height:959px)]:text-[14px]`} style={NEXT_STYLE}>
-              About <ArrowDown size={16} weight="bold" aria-hidden />
-            </button>
-          </motion.div>
         </Recede>
 
         {/* About: the screen under the overview, its cards in the overview's block (width, centre, margins), centred in the
             window; taller than the window (a phone), it scrolls inside itself. Opaque in the page's colour, so a scrollbar
             dragged on towards Trends never shows the stage pinning under it. */}
-        <section aria-label="About" className="relative z-10 h-svh -mx-3 lg:-mx-4 bg-(--page)">
-          <div className="panel-scroll h-full overflow-auto">
-            {/* At the top, the gap under the top bar the opened cards keep (not centred: no empty band above it). */}
-            <div className={`min-h-full flex flex-col justify-start px-3 lg:px-4 ${PAD}`}>
-              <div className="w-full md:max-w-(--block-w) mx-auto" style={BLOCK_VARS}>{part >= 2 && <PageStats.Provider value={pageStats}><About heading="h2" /></PageStats.Provider>}</div>
-            </div>
+        <section aria-label="About" className="relative z-10 h-svh page-x-out bg-(--page)">
+          {/* A desktop's: its scrollbar's room always kept and its (transparent) track always drawn, so the bar a short
+              window needs never arrives as About's content mounts (owner, round 9: no scrollbar comes or goes); the room
+              on both sides, so About stays centred under the stats. */}
+          <div data-about-screen className="h-full overflow-hidden page-x pt-[calc(60px*var(--k,1))]">
+            <div className="w-full mx-auto md:[zoom:var(--k,1)] md:[--bar-k:1]">{part >= 2 && <About heading="h2" room={ABOUT_ROOM} />}</div>
           </div>
         </section>
 
         {/* The History screen's scroll range: the stage stays as it is. */}
         <div className="h-svh" aria-hidden />
 
-        <Card id="stats-card" title="Profiles" aside={lead} by={pairwiseScreen} timeline="--card-pairwise" ref={statsCard} z="z-10" fit blank={blank || part < 3}>
+        <Card id="stats-card" title="Profiles" head={replayBar} aside={lead} by={pairwiseScreen} timeline="--card-pairwise" ref={statsCard} z="z-10" fit blank={blank || part < 3}>
           {part >= 3 && statsBody(true)}
         </Card>
 
-        <Card id="pairwise-card" title="Matchups" aside={muAside} z="z-20" fit="hug" blank={blank || part < 4} record={muLineup === 'seated'}>
+        <Card id="pairwise-card" title="Matchups" head={replayBar} aside={muAside} z="z-20" fit="hug" blank={blank || part < 4} record={muLineup === 'seated'}>
           {part >= 4 && pairwiseBody(true, muFold ? field : muModels)}
         </Card>
       </div>
@@ -590,6 +588,7 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
 // window keeps its fixed height, so the snap points never move), which keeps a phone's first load to the table's work.
 // On the card's body (which clips already), not the window: its paint containment would clip the card's ring and side
 // shadow at the window's edges (WINDOW has no side padding).
+const ABOUT_ROOM = 76;
 const LAZY = '[content-visibility:auto] [contain-intrinsic-size:auto_100svh]';
 // Draft A's parts, each with the card that takes focus when it opens.
 const PARTS = { race: 'race-panel', 'stats-table': 'stats-panel', pairwise: 'pairwise-card' } as const;
@@ -603,7 +602,6 @@ function PhoneStats({ stats: data, error }: { stats: StatsResponse | null; error
   const seated = data?.seated;
   const field = useMemo(() => seatedModels(data?.models ?? [], seated), [data, seated]);
   const bigBlind = data?.scope.big_blind ?? 10;
-  const pageStats = useMemo(() => ({ data, error }), [data, error]);
   const hands = data?.scope.hands;
   const fetched = useTimeline(hands === undefined ? undefined : Math.floor(hands / 25));
   const tl = useMemo(() => (fetched && hands !== undefined && hands > fetched.hands ? { ...fetched, hands } : fetched), [fetched, hands]);
@@ -633,7 +631,10 @@ function PhoneStats({ stats: data, error }: { stats: StatsResponse | null; error
     was.current = open;
   }, [open]);
   const shown = (id: Part) => !draftA || open === id;
-  const aboutLayout = useAboutLayout();
+  // Replay (?replay=a): the bar's one row at the top of each stats window (each window is a whole screen here, its foot the
+  // tab bar's), the same bar in all three.
+  const replayD = useReplayDraft();
+  const phoneBar = replayD && <StatsReplayBar tl={tl} phone />;
 
   // The window crossing the middle of the screen is the page's screen (the tab bar's Stats or About).
   useEffect(() => {
@@ -708,11 +709,13 @@ function PhoneStats({ stats: data, error }: { stats: StatsResponse | null; error
       )}
       {shown('race') && <section id="race" data-screen aria-label="Trends" className={WINDOW}>
         {!draftA && <div id="stats" aria-hidden className="absolute top-0" />}
+        {phoneBar}
         {card('race-panel', 'Trends', ready && <Leader tl={tl} models={field} />, ready ? (
           <CumulativeChart race compact bigBlind={bigBlind} models={field} everyone={models} timeline={tl} />
         ) : message)}
       </section>}
       {shown('stats-table') && <section id="stats-table" data-screen aria-label="Profiles" className={WINDOW}>
+        {phoneBar}
         {card('stats-panel', 'Profiles', ready && <Leader tl={tl} models={field} />, !ready ? message : (
           <>
             <Definition>
@@ -726,10 +729,11 @@ function PhoneStats({ stats: data, error }: { stats: StatsResponse | null; error
         ))}
       </section>}
       {shown('pairwise') && <section id="pairwise" data-screen aria-label="Matchups" className={WINDOW}>
+        {phoneBar}
         {card('pairwise-card', 'Matchups', ready && (
           <>
             {/* Wraps (the switch under its label) where the row does not fit: never past the card's edge. */}
-            <div className="flex flex-wrap min-w-0 items-center gap-x-2 gap-y-1 text-[14px]" style={{ color: MUTED }}>
+            <div className="flex flex-wrap min-w-0 items-center gap-x-2 gap-y-1 text-body" style={{ color: MUTED }}>
               <span className="shrink-0">Lineup</span>
               <Segmented label="Lineup" options={[{ label: 'Seated now', value: 'seated' as const }, { label: 'All models', value: 'all' as const, disabled: models.length <= field.length }]} value={muLineup} onChange={setMuLineup} />
             </div>
@@ -745,30 +749,13 @@ function PhoneStats({ stats: data, error }: { stats: StatsResponse | null; error
           </AtHand>
         ), '[&_.panel-scroll]:[container-type:inline-size]')}
       </section>}
-      {/* About: the page's last window, scrolling inside itself (it is taller than a phone); at ?about=desk the desktop's
-          About as on the owner's Mac (ABOUT_MAC_W across, its two columns), drawn as one picture at the phone's width and
-          centred in the window, as the stats overview is. */}
-      {aboutLayout === 'split' ? <>
-        {/* ?about=split: the Mac's two columns as two windows (About.tsx's PhoneAbout), the second the page's last. */}
-        <section id="about" data-screen aria-label="About" className={`${ABOUT_PART} ${LAZY}`}><About heading="h2" part="read" /></section>
-        <section id="about-ask" data-screen data-end aria-label="About, continued" className={`${ABOUT_PART} ${LAZY}`}>
-          <PageStats.Provider value={pageStats}><About heading="h2" part="ask" /></PageStats.Provider>
-        </section>
-      </> : <section id="about" data-screen data-end aria-label="About" className={`${ABOUT_WINDOW} ${LAZY}`}>
-        {aboutLayout === 'desk' ? (
-          <div className="h-full flex flex-col px-3 pt-[calc(var(--top-h)+8px)] pb-[calc(var(--bar-h,0px)+8px)]">
-            <div data-mac-about className="flex-1 min-h-0 flex flex-col justify-center">
-              <Fit w={ABOUT_MAC_W} contain><PageStats.Provider value={pageStats}><About heading="h2" /></PageStats.Provider></Fit>
-            </div>
+      <section id="about" data-screen data-end aria-label="About" className={`${ABOUT_WINDOW} ${LAZY}`}>
+        <div className="panel-scroll h-full overflow-auto">
+          <div className="px-3 pt-[calc(var(--top-h)+8px)] pb-[calc(var(--bar-h,0px)+16px)]">
+            <About heading="h2" />
           </div>
-        ) : (
-          <div className="panel-scroll h-full overflow-auto">
-            <div className="px-3 pt-[calc(var(--top-h)+8px)] pb-[calc(var(--bar-h,0px)+16px)]">
-              <PageStats.Provider value={pageStats}><About heading="h2" /></PageStats.Provider>
-            </div>
-          </div>
-        )}
-      </section>}
+        </div>
+      </section>
     </div>
   );
 }
@@ -784,7 +771,6 @@ function PhoneStats({ stats: data, error }: { stats: StatsResponse | null; error
 // width and Matchups' names column are measured here as WideStats measures them (the longest names, in layout px).
 const MAC = { w: 1218, rows: 797 };
 // About's block on that Mac: the table stage's column (--stage-w at 1440x790), unzoomed.
-const ABOUT_MAC_W = 1035;
 function MacOverview({ ready, blank, message, tl, models, field, seated, bigBlind, profView }: { ready: boolean; blank: boolean; message: React.ReactNode; tl: Timeline | null; models: ModelStats[]; field: ModelStats[]; seated?: string[]; bigBlind: number; profView: [TableView, React.Dispatch<React.SetStateAction<TableView>>] }) {
   const room = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -861,21 +847,25 @@ function leaderAt(tl: Timeline | null, models: ModelStats[], hand: number | null
 }
 
 // The Leader line: the model leaderAt names, its bb/100 and the scope; one plain line when none has MIN_HANDS
-// hands yet. The scope says when: "at hand N" while the replay plays, "all time" once it has finished or been
-// skipped; the same words on every card (one shared clock). `data-scope` carries it for the checks.
+// hands yet. The scope says when: "at hand N" while the replay plays (shown only without the Stats replay bar, which
+// says it), "all time" once it has finished or been skipped; the same words on every card (one shared clock). `data-scope`
+// carries it for the checks.
 function Leader({ tl, models }: { tl: Timeline | null; models: ModelStats[] }) {
   const hand = useReplayHand(tl);
   const scope = hand === null ? 'all time' : `at hand ${hand.toLocaleString('en-US')}`;
+  // With the Stats replay bar (?replay=a) the bar alone shows the replay's hand: the line drops its scope while replaying.
+  const bar = useReplayDraft();
+  const shown = hand !== null && bar ? '' : ` ${scope}`;
   const top = leaderAt(tl, models, hand);
   return (
     // One line: on a phone the name truncates rather than wrapping, so the header keeps its height as the leader changes.
-    <span className="flex items-center gap-1.5 min-w-0 whitespace-nowrap tabular-nums text-[14px]" style={{ color: TEXT }} data-scope={scope}>
+    <span className="flex items-center gap-1.5 min-w-0 whitespace-nowrap tabular-nums text-body" style={{ color: TEXT }} data-scope={scope}>
       <span style={{ color: MUTED }}>Leader</span>
       {top ? <>
         <LLMLogo model={top.m.name} size={18} />
         <span translate="no" className="font-bold truncate">{top.m.name}</span>
-        <span className="font-bold shrink-0" style={{ color: netColor(top.bb100) }}>{signedBrief(top.bb100)} bb/100 {scope}</span>
-      </> : <span className="truncate" style={{ color: MUTED }}>No model has {MIN_HANDS} hands yet{hand === null ? '' : ` ${scope}`}</span>}
+        <span className="font-bold shrink-0" style={{ color: netColor(top.bb100) }}>{signedBrief(top.bb100)} bb/100{shown}</span>
+      </> : <span className="truncate" style={{ color: MUTED }}>No model has {MIN_HANDS} hands yet{hand === null ? '' : shown}</span>}
     </span>
   );
 }
@@ -939,12 +929,13 @@ const AREA = 1.51; // Trends' tile at least this times Matchups' area (1.5, over
 // screen down to a 1/1.5 scale of its H-tall layout (history-type).
 const R1_MIN = Math.ceil(H / 1.5 + 72);
 const A = (H / W).toFixed(5);
-const ROOM = `(100svh - 44px - var(--bar-h, 0px) - ${MARGIN} - ${BELOW})`; // the block's height at most
+const ROOM = `(100svh - 44px * var(--k, 1) - var(--bar-h, 0px) - ${MARGIN} - ${BELOW})`; // the block's height at most
 const BLOCK = 'h-full w-full md:max-w-(--block-w) mx-auto flex flex-col justify-center';
 // Matchups' tile around its matrix, top to bottom: padding and header (72), then the column logos' row.
 const MU_V = 72 + STRIP;
 const BLOCK_VARS = {
-  '--block-w': 'var(--stage-w, 1264px)',
+  // In the desktop's picture's px (About's block is drawn at --k; 1 on touch screens).
+  '--block-w': 'calc(var(--stage-w, 1264px) / var(--k, 1))',
   '--p': `var(--prof-w, ${NAMES + MINI_CHROME}px)`,
   '--names': `var(--mu-names, ${NAMES}px)`,
   '--col2': 'calc(var(--block-w) - var(--p) - 12px)', // Matchups' tile
@@ -965,17 +956,15 @@ const BLOCK_VARS = {
 // 2026-11-15: "standardize this so that it doesn't change this drastically"). In the zoom a length is in layout px, so
 // the block's width and the window's room divide by --sz, and so does the page above and below it; the measured widths
 // (--prof-w, --mu-names) are layout px already. Phones keep BLOCK_VARS and PAD, unzoomed.
-const WIDE_ROOM = `((100svh - 44px - var(--bar-h, 0px) - ${MARGIN} - ${BELOW}) / var(--sz, 1))`;
+// --rb: the replay bar's row, above the tiles (lib/replayDraft), in layout px; unset (0) without the switch.
+const WIDE_ROOM = `((100svh - 44px * var(--k, 1) - var(--bar-h, 0px) - ${MARGIN} - ${BELOW}) / var(--sz, 1) - var(--rb, 0px))`;
 const WIDE_VARS = { ...BLOCK_VARS, '--block-w': 'calc(var(--stage-w, 1264px) / var(--sz, 1))', '--rows': `calc(${WIDE_ROOM} - 12px)` } as React.CSSProperties;
-const WIDE = `pt-[calc(44px+var(--top))] pb-[calc(var(--below)+var(--bar-h,0px))] md:[zoom:var(--sz,1)] md:pt-[calc((44px+var(--top))/var(--sz,1))] md:pb-[calc((var(--below)+var(--bar-h,0px))/var(--sz,1))]`;
+const WIDE = `pt-[calc(44px*var(--k,1)+var(--top))] pb-[calc(var(--below-edge)+var(--bar-h,0px))] md:[zoom:var(--sz,1)] md:[--bar-k:1] md:pt-[calc((44px*var(--k,1)+var(--top))/var(--sz,1))] md:pb-[calc((var(--below-edge)+var(--bar-h,0px))/var(--sz,1))]`;
 // Phones (under md, lib/layout's PHONE: a phone, or a laptop past about 145% zoom) stack the tiles at their content's size: Trends
 // at its chart's shape (raceTile), Profiles at its rows, Matchups at a square that leaves its names 140px; the
 // overview scrolls inside its stage. An opened card takes the window's box under the sticky bar (PHONE_BOX), as
 // the Profiles and Matchups cards do, and scrolls inside itself; Trends' card is as tall as its content.
-const PHONE_BOX = 'calc(100svh - 44px - var(--top) - var(--below) - var(--bar-h, 0px))';
-// Under the 44px sticky bar the margin, above the connection bar the About band; the block fills what is
-// left (centred when the window's width holds it back), and every card takes the same box.
-const PAD = 'pt-[calc(44px+var(--top))] pb-[calc(var(--below)+var(--bar-h,0px))]';
+const PHONE_BOX = 'calc(100svh - 44px * var(--k, 1) - var(--top) - var(--below) - var(--bar-h, 0px))';
 
 // Shrinks and dims its content as the screen `by` slides up over it, then hides it as that screen lands: a CSS scroll-driven
 // animation on the named view timeline of that screen where supported, motion's useScroll
@@ -1028,11 +1017,13 @@ function Card({
   fit = false,
   blank = false,
   record = true,
+  head,
   children,
 }: {
   id: string;
   title: React.ReactNode;
   aside?: React.ReactNode;
+  head?: React.ReactNode; // the replay bar, over or under the card where it sits on the overview (its own order)
   by?: React.RefObject<HTMLElement | null>;
   timeline?: string;
   ref?: React.Ref<HTMLElement>;
@@ -1049,6 +1040,7 @@ function Card({
       <Recede by={by} timeline={timeline} className="h-full">
         <div className={`@container ${BLOCK} ${WIDE}`} style={WIDE_VARS}>
           <StatsZoom>
+          {head}
           {/* The overview's box, where its tile stands in for this card. */}
           <div className="relative h-full md:h-(--block-h)">
           <div ref={chrome} {...attrs} className={`${CARD} absolute ${fit === 'hug' ? HUG : `inset-x-0 inset-y-0 mb-auto max-h-full ${fit ? 'h-fit' : ''}`} ${blank ? '[&>*]:invisible' : ''}`} style={{ boxShadow: CARD_SHADOW, ...size }}>
@@ -1057,7 +1049,9 @@ function Card({
               {/* `added`: the header extras fade out first when the card closes (data-leaving), as what it adds does. */}
               {aside && <div className={`${ASIDE} added`}>{aside}</div>}
             </div>
-            <motion.div layoutScroll className="panel-scroll flex-1 min-h-0 min-w-0 flex flex-col [&>*]:shrink-0 overflow-auto">{children}</motion.div>
+            {/* Down only: what is wider scrolls inside itself (Profiles' table, Matchups' matrix), and rows a replay moves
+                gave the body a sideways scrollbar for the length of their slide (owner, round 9). */}
+            <motion.div layoutScroll className="panel-scroll flex-1 min-h-0 min-w-0 flex flex-col [&>*]:shrink-0 overflow-y-auto overflow-x-hidden">{children}</motion.div>
           </div>
           </div>
           </StatsZoom>
@@ -1070,5 +1064,5 @@ function Card({
 // One muted line under a card title saying what the card counts.
 function Definition({ children }: { children: React.ReactNode }) {
   // Secondary text, 13px muted. Contained: it wraps to the card's width and never widens a card that hugs its content.
-  return <p className="mb-2 text-[13px] leading-snug [contain:inline-size]" style={{ color: MUTED }}>{children}</p>;
+  return <p className="mb-2 text-body leading-snug [contain:inline-size]" style={{ color: MUTED }}>{children}</p>;
 }

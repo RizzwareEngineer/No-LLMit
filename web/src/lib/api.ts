@@ -2,6 +2,8 @@ import type {
   ButtonCardPayload,
   ButtonWinnerPayload,
   GameStatePayload,
+  LLMActionPayload,
+  LLMThinkingPayload,
   PlayerStatePayload,
   StreamFrame,
   TableNoticePayload,
@@ -31,7 +33,7 @@ const adoptEarly = (): Early | null => {
 };
 
 
-export type { ButtonCardPayload, ButtonWinnerPayload, TableNoticePayload };
+export type { ButtonCardPayload, ButtonWinnerPayload, LLMActionPayload, LLMThinkingPayload, TableNoticePayload };
 export type ServerMessage = StreamFrame;
 export type PlayerState = PlayerStatePayload;
 export type GameState = GameStatePayload;

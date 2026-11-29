@@ -4,7 +4,7 @@ The Go server that runs the poker tables, asks the LLM service for every move an
 
 ## How it works
 
-- `Server.Start` (`api/server.go`) builds one `Table` per entry in `TABLES`. Default: four tables, blinds 1/2, 5/10, 25/50 and 50/100.
+- `Server.Start` (`api/server.go`) builds one `Table` per entry in `TABLES`. Default: four tables, blinds 1/2, 5/10, 25/50 and 100/200.
 - The tables share one `floor`: the daily call cap, the opening hours and the pace.
 - At boot the engine asks the LLM service (`GET /models`) who is seated. It retries until the service answers. Every table seats the same nine models, rotated by table index.
 - Each table runs its own goroutine (`table.go`). A turn starts only when the cap leaves room for its two possible calls (the service asks again once after an unreadable or illegal reply), so the tables together never go past the cap. It posts the game state to the LLM service (`POST /decide`). It checks the move again and applies it.

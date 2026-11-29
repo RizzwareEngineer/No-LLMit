@@ -36,22 +36,27 @@ export const useCardSize = () => useSyncExternalStore(onLayoutChange, cardSizeNo
 
 const query = (k: string) => new URLSearchParams(window.location.search).get(k);
 const noSub = () => () => {};
+// The URL's changes: history moves and the page's own (focuschange).
+const onUrl = (cb: () => void) => { addEventListener('popstate', cb); addEventListener('focuschange', cb); return () => { removeEventListener('popstate', cb); removeEventListener('focuschange', cb); }; };
 // ?table=tall on draft A (/a): the tall table, the desktop's seat cards round a felt drawn tilted away (PokerTable).
 export const useTallTable = () => useSyncExternalStore(noSub, () => query('table') === 'tall', () => false);
-// ?tables=1: the tables overview is the landing (a draft, not yet the default), with the way back to it and the
-// neighbouring tables at the stage's edges. Desktop only. Promoting it is this one line (return true).
+// The page's tables (page.tsx). The landing (no ?t, no ?tables) is ONE table, DEFAULT_TABLE, or the engine's first when it
+// runs no such table. With more than one table (desktop) the landing carries "All tables": the overview of every table
+// (?tables=1), where a click zooms into one (?t=KEY, its neighbours round it) and a way back returns to the landing. With
+// one table there is none of it: the single-table page. ?tables=1 opens the overview directly (old links).
+export const DEFAULT_TABLE = '5-10-200bb';
+export const defaultTableOf = (keys: readonly string[]) => (keys.includes(DEFAULT_TABLE) ? DEFAULT_TABLE : keys[0] ?? null);
 function tablesOverview(search: string) { return new URLSearchParams(search).get('tables') === '1'; }
-export const useTablesOverview = () => useSyncExternalStore(noSub, () => tablesOverview(location.search), () => false);
-// ?tables=1&stacks=1|2|3 (a draft): the overview's seats show their stacks as a glyph, no numbers (StackGlyph).
-const stacksDraft = (): 1 | 2 | 3 | null => { if (!tablesOverview(location.search)) return null; const v = query('stacks'); return v === '1' ? 1 : v === '2' ? 2 : v === '3' ? 3 : null; };
-export const useStacksDraft = () => useSyncExternalStore(noSub, stacksDraft, () => null);
-// ?tables=1&shells=N (5 to 24; a draft): the overview filled up to N tables with still mock tables (lib/shells), laid out
-// by &layout=a (the grid as it is), b (the most active live table large, the rest a wall beside or under it), c (the
-// grid, its tables under FARTHER_W drawn farther: TablesOverview) or d (b, its wall drawn as c draws). As "N:a" (a string,
-// so the snapshot is stable).
-export type ShellsDraft = { n: number; layout: 'a' | 'b' | 'c' | 'd' } | null;
-const shellsKey = () => { if (!tablesOverview(location.search)) return ''; const n = Number(query('shells')), l = query('layout'); return Number.isInteger(n) && n >= 5 && n <= 24 ? `${n}:${l === 'b' || l === 'c' || l === 'd' ? l : 'a'}` : ''; };
-export const parseShells = (k: string): ShellsDraft => (k ? { n: Number(k.split(':')[0]), layout: k.split(':')[1] as 'a' | 'b' | 'c' | 'd' } : null);
+// The URL names the landing: no table in focus and not the overview.
+export const urlIsLanding = () => !query('t') && !tablesOverview(location.search);
+export const useTablesOverview = () => useSyncExternalStore(onUrl, () => tablesOverview(location.search), () => false);
+// ?tables=1&shells=N (5 to 16, the supported tables: lib/tableSet; a draft): the overview filled up to N tables with
+// still mock tables (lib/shells), all one size, a wall. &layout=a (the grid as it is) or c (the grid, its tables under
+// READABLE_W drawn farther: TablesOverview) forces one; without it the room picks (TablesOverview). As "N:a", "N:c" or
+// "N:" (a string, so the snapshot is stable).
+export type ShellsDraft = { n: number; layout: 'a' | 'c' | null } | null;
+const shellsKey = () => { if (!tablesOverview(location.search)) return ''; const n = Number(query('shells')), l = query('layout'); return Number.isInteger(n) && n >= 5 && n <= 16 ? `${n}:${l === 'a' || l === 'c' ? l : ''}` : ''; };
+export const parseShells = (k: string): ShellsDraft => { if (!k) return null; const [n, l] = k.split(':'); return { n: Number(n), layout: l === 'a' || l === 'c' ? l : null }; };
 export const useShellsKey = () => useSyncExternalStore(noSub, shellsKey, () => '');
 // Run as the page is parsed: landing on the overview, the stage is hidden until the overview is drawn over it (page.tsx),
 // so the first paint is not the single table.
@@ -62,7 +67,6 @@ export type EdgesMode = 'buttons' | 'live' | 'outline';
 const edgesMode = (): EdgesMode => { const e = query('edges'); return e === 'live' || e === 'outline' ? e : 'buttons'; };
 export const useEdges = () => useSyncExternalStore(noSub, edgesMode, () => 'buttons' as const);
 // ?t=KEY: the table in focus (the stream's key, e.g. 5-10-200bb), so Back, a reload or a shared link finds it.
-const onUrl = (cb: () => void) => { addEventListener('popstate', cb); addEventListener('focuschange', cb); return () => { removeEventListener('popstate', cb); removeEventListener('focuschange', cb); }; };
 export const useFocusParam = () => useSyncExternalStore(onUrl, () => query('t'), () => null);
 // Each table opened from the overview is a history entry of its own, which counts how many such entries lead back to
 // the overview (tablesDepth), so "All tables" goes back to it however many tables were visited, and Back walks them.
@@ -87,10 +91,27 @@ const landed = () => {
 export const pushFocus = (key: string) => { if (traversing) traversing.key = key; else if (query('t') !== key) setFocus(key, true); };
 // Drop ?t without a history entry (a key no table has, or one that has gone).
 export const clearFocus = () => setFocus(null, false);
-// Back to the overview: back through the tables opened since it, or (a page opened on a table) ?t dropped in place.
+// The URL with ?tables (the overview: '1'; the landing: none) and no ?t, pushed or put in place.
+const setView = (overview: boolean, push: boolean, state: object) => {
+  const u = new URL(location.href);
+  u.searchParams.delete('t');
+  if (overview) u.searchParams.set('tables', '1'); else u.searchParams.delete('tables');
+  if (push) history.pushState(state, '', u); else history.replaceState(state, '', u);
+  dispatchEvent(new Event('focuschange'));
+};
+// "All tables" on the landing: the overview, a history entry of its own (Back returns to the landing).
+export const openAllTables = () => { if (!traversing && urlIsLanding()) setView(true, true, { tablesDepth: 0, fromLanding: true }); };
+// The overview's way back to the landing: back to it when the overview was opened from it, else a new entry.
+export const backToLanding = () => {
+  if (traversing || query('t')) return;
+  if ((history.state as { fromLanding?: boolean } | null)?.fromLanding) history.back();
+  else setView(false, true, { tablesDepth: 0 });
+};
+// Back to the overview: back through the tables opened since it, or (a page opened on a table) ?t dropped in place and
+// ?tables=1 put in (without it the URL would name the landing).
 export const backToTables = () => {
   const d = depth();
-  if (d <= 0) { if (traversing) traversing.key = null; else clearFocus(); return; }
+  if (d <= 0) { if (traversing) traversing.key = null; else setView(true, false, history.state); return; }
   if (traversing) { traversing.key = null; return; }
   traversing = { key: null, timer: setTimeout(landed, 1000) }; // a traversal that never fires popstate frees the queue
   addEventListener('popstate', landed);

@@ -57,6 +57,10 @@ export function pageBy(dir: 1 | -1) {
 
 // A smooth scroll to the screen `id` (the header's About link); `instant` jumps there (a phone's tab bar: a smooth scroll
 // from the table to About showed every window between, a flash of each).
+// Another page's "Open Stats" (About draft d's step 5) asks the home page for its Stats screen through this sessionStorage
+// key, read once when the page is up: the URL never names a screen.
+export const OPEN_STATS = 'open-stats';
+
 export function pageTo(id: string, instant = false) {
   const el = document.getElementById(id);
   if (el) scrollToTop(topOf(el), id, instant);
@@ -286,8 +290,10 @@ export default function Panel({
           {!hands && overview && OPEN}
         </div>
       </motion.div>
-      {/* A tile never scrolls (it opens its card instead); only the focused card may. */}
-      <motion.div ref={scroller} layout layoutDependency={place} layoutScroll transition={move} className={`panel-scroll flex-1 min-h-0 min-w-0 flex flex-col [&>*]:shrink-0 ${focused && (!hands || snap || landed === place) ? 'overflow-auto' : 'overflow-hidden'}`}>
+      {/* A tile never scrolls (it opens its card instead); only the focused card may. Trends' (no hand-over) never does on
+          a desktop: its card is sized to its chart (StatsSections' raceFit), and a body that scrolled showed both
+          scrollbars for the glide's length and at each step of a resize, while the chart caught up (owner, round 9). */}
+      <motion.div ref={scroller} layout layoutDependency={place} layoutScroll transition={move} className={`panel-scroll flex-1 min-h-0 min-w-0 flex flex-col [&>*]:shrink-0 ${focused && (!hands || snap || landed === place) ? `overflow-auto ${hands ? '' : 'md:overflow-clip'}` : 'overflow-hidden'}`}>
         {children}
       </motion.div>
     </motion.section>
@@ -295,7 +301,7 @@ export default function Panel({
   );
 }
 
-export const OPEN = <span aria-hidden className="text-[14px] font-medium whitespace-nowrap" style={{ color: BLUE }}>Open ↓</span>;
+export const OPEN = <span aria-hidden className="text-body font-medium whitespace-nowrap" style={{ color: BLUE }}>Open ↓</span>;
 // A header extra or "Open ↓" coming or going: fades in place; one leaving steps out of the header's flow at its right
 // end, so the header never wraps or shifts while the two cross-fade. `stay`: it leaves where it was in the tile ("Open ↓"
 // as the tile opens: the header takes the card's width at once, and its right end lies outside the tile's box).
@@ -369,7 +375,10 @@ export function Added({ still = false, children }: { still?: boolean; children: 
 
 
 // The pill that pages on to the next main screen: "Stats ↓" under the table, "About ↓" under the overview.
-export const NEXT_BUTTON = 'flex items-center gap-2 rounded-full border px-5 py-2 text-[15px] font-semibold bg-white hover:bg-[rgba(55,53,47,0.04)] shadow-sm';
+// The site's one pill (Stats, About, All tables, the way back, a table's arrows: owner round 11, every one the same drawn
+// height, font and radius): 40px tall (page.tsx's PILL_H), whatever its content. PILL_MIN: About's and Stats' one width.
+export const NEXT_BUTTON = 'flex items-center justify-center gap-2 rounded-full border h-10 px-5 text-body leading-5 font-semibold bg-white hover:bg-[rgba(55,53,47,0.04)] shadow-sm';
+export const PILL_MIN = 'min-w-28';
 export const NEXT_STYLE = { color: 'rgb(55, 53, 47)', borderColor: 'rgba(55, 53, 47, 0.2)' };
 
 // A card as big as its content, centred across the overview's box and at its top (the opened Matchups card): every opened

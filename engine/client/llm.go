@@ -180,6 +180,34 @@ func GetSystemPrompt() (version, prompt string, err error) {
 	return body.PromptVersion, body.SystemPrompt, err
 }
 
+// RenderPrompt returns the user prompt the LLM service sends a model for req, without asking the model.
+func RenderPrompt(req DecisionRequest) (string, error) {
+	jsonBody, err := json.Marshal(req)
+	if err != nil {
+		return "", err
+	}
+	httpReq, err := newLLMRequest("POST", llmServiceURL+"/prompt", bytes.NewReader(jsonBody))
+	if err != nil {
+		return "", err
+	}
+	httpReq.Header.Set("Content-Type", "application/json")
+	resp, err := infoClient.Do(httpReq)
+	if err != nil {
+		return "", fmt.Errorf("LLM service not reachable: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("LLM service returned status %d", resp.StatusCode)
+	}
+	var body struct {
+		Prompt string `json:"prompt"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		return "", fmt.Errorf("failed to decode response: %w", err)
+	}
+	return body.Prompt, nil
+}
+
 // GetSeated returns the names the LLM service seats at the table, in seat order, and sets
 // TurnBudget from the same reply. session is how many sessions the local hand log holds;
 // only the mock provider uses it, to rotate the lineup over the whole roster.

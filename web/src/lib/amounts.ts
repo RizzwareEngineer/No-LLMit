@@ -2,6 +2,7 @@
 // kept in localStorage like the sound setting. One format for both: chips whole, big blinds with one decimal under
 // 100 BB and whole from 100 up, with " BB" (a column of them, Profits & Losses, carries the unit in its header).
 import { createContext, useContext, useSyncExternalStore } from "react";
+import { unitText, unitTexts } from "@/lib/format";
 
 const STORAGE_KEY = 'nollmit:amounts';
 let inBB: boolean | null = null; // null until read from storage
@@ -55,6 +56,11 @@ export function amountParts(chips: number, bb: number | null) {
 }
 
 export function formatAmount(chips: number, bb: number | null, unit = true): string {
-  const { value, format, suffix } = amountParts(chips, bb);
-  return value.toLocaleString('en-US', format) + (unit ? suffix : '');
+  return unitText(chips, bb, unit);
 }
+
+export const useAmountTexts = (chips: number, unit = true): readonly string[] => {
+  const own = useContext(TableBigBlind);
+  const big = useSyncExternalStore(subscribeAmounts, () => own ?? bigBlind, () => own ?? bigBlind);
+  return unitTexts(chips, big, unit);
+};

@@ -64,3 +64,9 @@ test('every interleaving of inputs and animation ends settles where the URL says
     assert.equal(shown, targetOf(url, KEYS), `run ${run} settled on ${shown}, the URL says ${url}`);
   }
 });
+
+test('a slide\'s direction from where the tables are drawn (a short row centred)', () => {
+  const at = { a: [0, 0], b: [1, 0], c: [2, 0], d: [0.5, 1], e: [1.5, 1] };
+  assert.deepEqual(nextAnim(1, 'b', 'd', KEYS, k => at[k] ?? null).v, [-1, 1]);
+  assert.deepEqual(nextAnim(1, 'e', 'c', KEYS, k => at[k] ?? null).v, [1, -1]);
+});

@@ -24,6 +24,19 @@ def test_prompt_endpoint(client):
     assert body["system_prompt"].startswith("You are an expert No-Limit Texas Hold'em player")
 
 
+def test_prompt_render_is_the_prompt_decide_sends(client):
+    request = preflop_request().model_dump()
+    rendered = client.post("/prompt", json=request).json()
+    decided = client.post("/decide", json=request).json()
+    assert rendered["prompt_version"] == prompt_version
+    assert rendered["prompt"] == decided["prompt"]
+    assert rendered["prompt"].startswith("Blinds 5/10")
+
+
+def test_prompt_render_rejects_a_bad_request(client):
+    assert client.post("/prompt", json={"player_name": "Phi-4"}).status_code == 422
+
+
 def test_decide_with_mock(client):
     body = client.post("/decide", json=preflop_request().model_dump()).json()
     assert body["action"] in ("FOLD", "CALL", "RAISE", "ALL_IN")

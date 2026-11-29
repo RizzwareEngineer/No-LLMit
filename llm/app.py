@@ -10,7 +10,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from schemas import DecisionRequest, DecisionResponse
-from prompts import system_prompt, prompt_version
+from prompts import render_user_prompt, system_prompt, prompt_version
 import decide
 import registry
 
@@ -72,6 +72,12 @@ def get_usage():
 def get_prompt():
     """The system prompt every model receives, and the version that identifies it."""
     return {"prompt_version": prompt_version, "system_prompt": system_prompt}
+
+
+@app.post("/prompt")
+def render_prompt(request: DecisionRequest):
+    """The user prompt /decide sends the model for this game state, rendered without asking the model."""
+    return {"prompt_version": prompt_version, "prompt": render_user_prompt(request)}
 
 
 @app.get("/models")

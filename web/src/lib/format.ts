@@ -39,3 +39,11 @@ export function fitFigure(n: number, room: number, px: number, cell = room) {
   return forms.slice(0, 3).find(t => fits(t, room)) ?? (fits(forms[2], cell) ? forms[2] : null) ?? (fits(forms[3], room) ? forms[3] : null)
     ?? forms.reduce((a, b) => (figureEms(b) < figureEms(a) ? b : a));
 }
+
+export function unitText(chips: number, bigBlind: number | null, unit = true) {
+  const value = bigBlind ? chips / bigBlind : chips;
+  const digits = bigBlind && Math.abs(value) < 100 ? 1 : 0;
+  return format(`u${digits}`, { maximumFractionDigits: digits }).format(value) + (unit && bigBlind ? ' BB' : '');
+}
+
+export const unitTexts = (chips: number, bigBlind: number, unit = true) => [unitText(chips, null, unit), unitText(chips, bigBlind, unit)] as const;

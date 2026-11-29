@@ -6,6 +6,7 @@
 package api
 
 import (
+	"cmp"
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
@@ -48,7 +49,7 @@ func (c tableConfig) key() string {
 
 func (c tableConfig) startingStack() int { return c.Depth * c.BigBlind }
 
-var defaultTables = []tableConfig{{1, 2, 100}, {5, 10, 200}, {25, 50, 500}, {50, 100, 100}}
+var defaultTables = []tableConfig{{1, 2, 100}, {5, 10, 200}, {25, 50, 500}, {100, 200, 100}}
 
 // maxStartingStack bounds a table's depth times its big blind, so chip sums stay far from overflow.
 const maxStartingStack = 1_000_000_000
@@ -678,6 +679,7 @@ func (t *Table) advanceStreet() {
 }
 
 var askLLM = client.GetLLMDecision // a test swaps in scripted replies
+var renderPrompt = client.RenderPrompt
 
 // playTurn runs one LLM turn on the shared clock: thinking, reasoning, then the action.
 func (t *Table) playTurn() {
@@ -686,12 +688,18 @@ func (t *Table) playTurn() {
 	playerName := t.gs.Players[playerIdx].Name
 	validActions := buildLLMValidActions(t.gs)
 	req := buildDecisionRequest(t.gs, validActions)
+	t.mu.Unlock()
+	prompt, err := renderPrompt(req)
+	if err != nil {
+		log.Printf("%s: no prompt for the stream before the reply: %v", t.cfg.key(), err)
+	}
+	t.mu.Lock()
 	t.recorder.beginDecision(t.gs, validActions)
 	t.turns++
 	turnNum := t.turns
 	thinking := ServerMessage{Type: MsgLLMThinking, Payload: LLMThinkingPayload{
 		Turn: turnNum, PlayerIdx: playerIdx, PlayerName: playerName,
-		BudgetMs: int(client.TurnBudget.Milliseconds()), startedAt: time.Now(),
+		BudgetMs: int(client.TurnBudget.Milliseconds()), startedAt: time.Now(), Prompt: prompt,
 	}}
 	t.turn, t.turnApplied = &thinking, false
 	t.publish(thinking)
@@ -715,15 +723,22 @@ func (t *Table) playTurn() {
 	if turn.fallback {
 		reason = "" // it argued for the model's own move, not the one played; the saved hand keeps it
 	}
-	acted := ServerMessage{Type: MsgLLMAction, Payload: LLMActionPayload{
+	whole := LLMActionPayload{
 		Turn:       turnNum,
 		PlayerIdx:  playerIdx,
 		PlayerName: playerName,
 		Action:     turn.applied.Type, // the engine's move, never the model's own wording or number
 		Amount:     turn.applied.Amount,
 		Reason:     reason,
-	}}
-	t.turn = &acted
+		Prompt:     cmp.Or(decision.Prompt, prompt),
+		Reply:      decision.Raw,
+	}
+	live := whole
+	if live.Prompt == prompt {
+		live.Prompt = ""
+	}
+	acted := ServerMessage{Type: MsgLLMAction, Payload: live}
+	t.turn = &ServerMessage{Type: MsgLLMAction, Payload: whole}
 	t.publish(acted)
 	t.mu.Unlock()
 

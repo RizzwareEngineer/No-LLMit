@@ -1,87 +1,89 @@
 'use client';
 
 import { createContext, useContext, useLayoutEffect, useRef, useState } from 'react';
-import { CAP_BB, MAX_COLS, PER_COL, chipsFor, meterFor } from '@/lib/chips';
+import { ARMS, INLAY, R0, SEAT_GLYPH, SW, T, chipColumns, columnsLayout, radius, roomColumns, seatGlyphAt, type Denom } from '@/lib/chips';
+import { useAmountTexts } from '@/lib/amounts';
+import { Held } from '@/components/ui';
 
-// ?tables=1&stacks=1|2 (a draft, the overview only): each seat's stack drawn without numbers, seen from far away
-// (PokerTable's lod), in the room the faded name and stack leave. In big blinds, so tables of different stakes compare.
-// 1: the felt's own chips in stepped columns, under the grown logo; 2: a thin meter on the seat's left edge with a tick
-// at the table's starting stack; 3: 1 with the chips short of the starting stack as dashed outlines. The felt's bets and the pot's chips are drawn on 1's scale too.
-// Without the switch, or on the page's own (near) table, nothing here is drawn.
+export const FarContext = createContext(false);
+export const useFar = () => useContext(FarContext);
 
-export type StackDraft = { variant: 1 | 2 | 3; bb: number; start: number } | null;
-// PokerTable provides it when it is drawn far (or zooming) and the switch is on.
-export const StackDraftContext = createContext<StackDraft>(null);
-export const useStackDraft = () => useContext(StackDraftContext);
-// The table's big blind and starting stack in chips (the overview's SmallTable, the page's stage), for the scale and the
-// meter's tick.
-export const TableDepth = createContext<{ bb: number; start: number } | null>(null);
-// ?stacks=1|2 with ?tables=1 (lib/tableSwitches), drawn far: the draft PokerTable provides.
-export const useStackDraftFor = (variant: 1 | 2 | 3 | null, far: boolean): StackDraft => {
-  const t = useContext(TableDepth);
-  return variant && far && t && t.bb > 0 ? { variant, bb: t.bb, start: t.start } : null;
-};
+const rimOf = (d: Denom) => (d.value === 100 ? '#b9b9b9' : '#37352f');
 
-// The scale: chips = 0.632 x the square root of the stack in big blinds, so 1000 bb is 20 chips (three columns of seven,
-// the room there is), 300 bb 11, 100 bb 6, 20 bb 3, 1 bb 1. A square root keeps a 20 bb stack visible beside a 1000 bb
-// one (linear, 20 bb would be a fifth of a chip) while every step up still adds chips (monotonic). Over 1000 bb: the
-// four columns and a "more" cue.
-// The meter's share (0..1) on the same square-root scale, full at CAP_BB.
-export { CAP_BB, MAX_COLS, PER_COL, chipsFor, meterFor };
+// The edge: BANDS segments round it, alternately the pattern colour and the base, each BAND degrees; the chip turned by
+// `turn` (so a pile's bands do not line up). rad, f: degrees to radians, px rounded for the path.
+const BANDS = 12, BAND = 360 / BANDS, rad = (a: number) => (a * Math.PI) / 180, f = (n: number) => +n.toFixed(2);
+// A run of points along the ellipse (radius r, its height half that) from angle a to b, in degrees (0 the right, 90 the
+// front).
+const arc = (cx: number, cy: number, r: number, a: number, b: number, dy = 0) =>
+  [a, (a + b) / 2, b].map(t => `${f(cx + r * Math.cos(rad(t)))} ${f(cy + dy + (r / 2) * Math.sin(rad(t)))}`);
+// One arm of the face's camera-aperture swirl, on a round face of radius R (the face's group squashes it to the
+// ellipse): a curved wedge ARM_W degrees wide at the rim that sweeps SWEEP degrees on to where it meets the inlay.
+const ARM_W = 30, SWEEP = 44, INLAY_K = 0.5;
+const pt = (r: number, a: number) => `${f(r * Math.cos(rad(a)))} ${f(r * Math.sin(rad(a)))}`;
+function armPath(R: number, a: number) {
+  const ro = R - SW / 2, ri = R * (INLAY_K - 0.08), mid = (ro + ri) / 2;
+  return `M ${pt(ro, a)} A ${f(ro)} ${f(ro)} 0 0 1 ${pt(ro, a + ARM_W)} Q ${pt(mid * 1.12, a + ARM_W + SWEEP * 0.55)} ${pt(ri, a + ARM_W + SWEEP)}`
+    + ` L ${pt(ri, a + SWEEP)} Q ${pt(mid * 1.04, a + SWEEP * 0.45)} ${pt(ro, a)} Z`;
+}
 
-// The felt's chip (ChipStack's: black edge, white face, the inner ring), drawn half again as large: seen from far away
-// its 14px chip is a 6px dot. Same colours and the same stroke weight for its size.
-const CHIP = { face: '#ffffff', edge: '#37352f' };
-const R = 10, T = 4, GAP = 17, SW = 0.9;
-export const columnsSize = (n: number, more = false) => {
-  const cols = Math.max(1, Math.ceil(n / PER_COL)), tall = Math.min(PER_COL, Math.max(1, n));
-  return { w: (cols - 1) * GAP + R * 2 + 2 + (more ? 8 : 0), h: tall * T + R + 4 };
-};
-
-// `n` chips in stepped columns of PER_COL, left to right, the last one partial. 0: one chip's outline (a busted seat
-// shows an empty place, not nothing). `fresh`: the chips from this index on drop in (a real stack change). `upTo` (3):
-// the places from n up to it drawn as dashed outlines, the chips the seat is short of its starting stack.
-export function ChipColumns({ n, more = false, fresh = -1, upTo = 0 }: { n: number; more?: boolean; fresh?: number; upTo?: number }) {
-  const ref = useRef<SVGSVGElement>(null);
-  useLayoutEffect(() => {
-    if (fresh < 0 || !ref.current) return;
-    ref.current.querySelectorAll<SVGGElement>('[data-chip]').forEach((g, i) => {
-      if (i >= fresh) g.animate([{ opacity: 0, transform: 'translateY(-3px)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'ease-out' });
-    });
-  }, [fresh, n]);
-  const { w, h } = columnsSize(Math.max(n, upTo), more);
-  const at = (i: number) => ({ cx: 1 + R + Math.floor(i / PER_COL) * GAP, cy: h - R / 2 - 2 - (i % PER_COL) * T });
+// One chip: its edge band in the base colour with the pattern colour's segments that face the viewer on it; the top chip
+// of a column also shows its face: ARMS pattern-colour arms on the base and the black inlay disc (no value: no numbers).
+// The spades between the arms are under a pixel here and not drawn.
+function Chip({ cx, cy, d, turn, top }: { cx: number; cy: number; d: Denom; turn: number; top: boolean }) {
+  const R = radius(d), RY = R / 2, rim = rimOf(d);
+  // On the band: each pattern segment's part on the front half (0 to 180 degrees), a strip T tall under the face's edge.
+  const side = Array.from({ length: BANDS / 2 }, (_, k) => turn + 2 * k * BAND).flatMap(a => [a, a - 360, a + 360])
+    .map(a => [Math.max(a, 0), Math.min(a + BAND, 180)]).filter(([a, b]) => b - a > 1);
   return (
-    <svg ref={ref} data-chip-columns={n} width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden className="block shrink-0 overflow-visible">
-      {n === 0 && upTo === 0 && <ellipse data-glyph-empty cx={1 + R} cy={h - R / 2 - 2} rx={R} ry={R / 2} fill="none" stroke={CHIP.edge} strokeOpacity={0.75} strokeWidth={SW} strokeDasharray="2.5 1.5" />}
-      {Array.from({ length: Math.max(0, upTo - n) }, (_, k) => {
-        const { cx, cy } = at(n + k);
-        return (
-          <g key={`o${k}`} data-glyph-short {...(n === 0 && k === 0 ? { 'data-glyph-empty': '' } : null)} fill="none" stroke={CHIP.edge} strokeOpacity={0.55} strokeWidth={SW} strokeDasharray="2.5 1.5">
-            <path d={`M ${cx - R} ${cy} v ${T} a ${R} ${R / 2} 0 0 0 ${2 * R} 0 v ${-T}`} />
-            <ellipse cx={cx} cy={cy} rx={R} ry={R / 2} />
-          </g>
-        );
+    <g data-chip data-turn={turn % 360}>
+      <path data-band d={`M ${cx - R} ${cy} v ${T} a ${R} ${RY} 0 0 0 ${2 * R} 0 v ${-T}`} fill={d.base} stroke={rim} strokeWidth={SW} />
+      {side.map(([a, b], i) => {
+        const up = arc(cx, cy, R, a, b), down = arc(cx, cy, R, b, a, T);
+        return <path key={i} data-side-band d={`M ${up.join(' L ')} L ${down.join(' L ')} Z`} fill={d.pattern} />;
       })}
-      {Array.from({ length: n }, (_, i) => {
-        const { cx, cy } = at(i);
-        return (
-          <g key={i} data-chip data-glyph-fill>
-            <rect x={cx - R} y={cy} width={R * 2} height={T} fill={CHIP.edge} />
-            <ellipse cx={cx} cy={cy + T} rx={R} ry={R / 2} fill={CHIP.edge} />
-            <ellipse cx={cx} cy={cy} rx={R} ry={R / 2} fill={CHIP.face} stroke={CHIP.edge} strokeWidth={SW} />
-            <ellipse cx={cx} cy={cy} rx={R - 3.4} ry={R / 2 - 1.7} fill="none" stroke={CHIP.edge} strokeWidth={SW} />
-          </g>
-        );
-      })}
-      {/* More than the cap: a small chevron after the last column, pointing up. */}
-      {more && <path data-glyph-more d={`M ${w - 7} ${h - 12} l 3 -4 l 3 4`} fill="none" stroke={CHIP.edge} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" />}
+      <ellipse data-face cx={cx} cy={cy} rx={R} ry={RY} fill={d.base} stroke={rim} strokeWidth={SW} />
+      {top && (
+        <g transform={`translate(${f(cx)} ${f(cy)}) scale(1 0.5)`}>
+          {Array.from({ length: ARMS }, (_, k) => <path key={k} data-face-arm d={armPath(R, turn + (k * 360) / ARMS)} fill={d.pattern} />)}
+          <circle data-inlay r={f(R * INLAY_K)} fill={INLAY} />
+        </g>
+      )}
+    </g>
+  );
+}
+// Each chip of a column turned a little (TURN degrees) from the one under it, as a stacked pile is; each column starts
+// elsewhere.
+const TURN = 17, turnOf = (i: number, k: number) => (11 + k * 23 + i * TURN) % 360;
+
+export function ChipColumns({ amount, was, room }: { amount: number; was?: number; room?: number }) {
+  const ref = useRef<SVGSVGElement>(null);
+  const { cols, capped } = room ? roomColumns(amount, room) : chipColumns(amount);
+  useLayoutEffect(() => {
+    if (was === undefined || !ref.current) return;
+    const before = new Map(chipColumns(was).cols.map(c => [c.denom.value, c.n]));
+    ref.current.querySelectorAll<SVGGElement>('[data-col]').forEach(col => {
+      const from = before.get(+col.dataset.denom!) ?? 0;
+      col.querySelectorAll<SVGGElement>('[data-chip]').forEach((g, i) => {
+        if (i >= from) g.animate([{ opacity: 0, transform: 'translateY(-3px)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'ease-out' });
+      });
+    });
+  }, [was, amount]);
+  const { cx, w, h, base } = columnsLayout(cols, Math.max(0, ...cols.map(c => c.n)));
+  const top = cols.reduce((k, c, i) => (c.denom.value === cols[k]?.denom.value && c.n > cols[k].n ? i : k), 0);
+  return (
+    <svg ref={ref} data-chip-columns={cols.length} data-value={amount} width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden className="block shrink-0 overflow-visible">
+      {!cols.length && <ellipse data-glyph-empty cx={1 + R0} cy={base + T} rx={R0} ry={R0 / 2} fill="none" stroke="#37352f" strokeOpacity={0.75} strokeWidth={SW} strokeDasharray="2.5 1.5" />}
+      {cols.map((col, k) => ({ col, k })).reverse().map(({ col, k }) => (
+        <g key={k} data-col data-denom={col.denom.value}>
+          {Array.from({ length: col.n }, (_, i) => <Chip key={i} cx={cx[k]} cy={base - i * T} d={col.denom} turn={turnOf(i, k)} top={i === col.n - 1} />)}
+          {capped && k === top && <path data-glyph-cap d={`M ${cx[k] - 2.4} ${base - (col.n - 1) * T + 1} l 2.4 -1.8 l 2.4 1.8`} fill="none" stroke="#ffffff" strokeWidth={1.1} strokeLinecap="round" strokeLinejoin="round" />}
+        </g>
+      ))}
     </svg>
   );
 }
 
-// A change of the same seat's stack (the same player at the same table): its value before, else undefined. A first draw
-// (a view change, a table drawn anew) has none, so it never animates.
 function usePrevious(id: string, v: number) {
   const [r, setR] = useState<{ id: string; v: number; prev?: number }>({ id, v });
   if (r.id !== id) setR({ id, v });
@@ -89,51 +91,32 @@ function usePrevious(id: string, v: number) {
   return r.id === id ? r.prev : undefined;
 }
 
-// The seat's glyph, inside its 200x128 box (Player's inner box; px of the table). Seen far, the stack number's place is
-// under the grown logo, and the cards fill the seat's right: 1 stands in the free room under the logo (where the action
-// line fades out), its foot on the seat's; as the zoom grows the table it travels up to the stack number's place, shrinking
-// to the number's height, and fades into it (--lod-t, --lod-o): the glyph becomes the number. 2 is a meter on the seat's
-// left edge, beside the logo.
-const FOOT = 124; // the glyph's foot seen far: 4px above the seat box's bottom edge
+const FOOT = 125, LEFT = 12, CARDS_X = 76;
 export function SeatStack({ stack, name }: { stack: number; name: string }) {
-  const d = useStackDraft();
-  const bbs = d ? stack / d.bb : 0;
-  const prev = usePrevious(`${name}|${d?.bb}|${d?.variant}`, bbs);
-  if (!d) return null;
-  const fade = { opacity: 'calc(1 - var(--lod-o))' } as const;
-  if (d.variant !== 2) {
-    // 3: 1, with the chips short of the table's starting stack drawn as dashed outlines (below the buy-in shows as a pile
-    // with an empty top; above it, all solid).
-    const n = chipsFor(bbs), more = bbs > CAP_BB, upTo = d.variant === 3 && d.start > 0 ? chipsFor(d.start / d.bb) : 0, { h } = columnsSize(Math.max(n, upTo), more);
-    const was = prev === undefined ? -1 : chipsFor(prev);
-    return (
-      <div data-stack-glyph={d.variant} data-bbs={Math.round(bbs)} aria-hidden className="absolute pointer-events-none origin-top-left"
-        // Far: left 12 (the logo's edge), foot at FOOT. Near: on the stack number (left 40, top 28), at its height.
-        style={{ ...fade, left: 'calc(12px + 28px * var(--lod-t))', top: `calc(${FOOT - h}px + ${28 - FOOT + h}px * var(--lod-t))`, transform: `scale(calc(1 - ${1 - 14 / h} * var(--lod-t)))` }}>
-        <ChipColumns n={n} more={more} fresh={was >= 0 && n > was ? was : -1} upTo={upTo} />
-      </div>
-    );
-  }
-  // 2: the meter, 7 wide on the seat's left edge from the logo's top to the cards' foot; its tick the starting stack.
-  const H = 104, share = meterFor(bbs), tick = d.start > 0 ? meterFor(d.start / d.bb) : null;
+  const far = useFar();
+  const prev = usePrevious(name, stack);
+  if (!far) return null;
+  const { cols } = chipColumns(stack), { w, h } = columnsLayout(cols, Math.max(0, ...cols.map(c => c.n)));
+  const left = Math.min(LEFT, CARDS_X - w);
   return (
-    <div data-stack-glyph="2" data-bbs={Math.round(bbs)} aria-hidden className="absolute pointer-events-none" style={{ ...fade, left: 2, top: 12, width: 8, height: H }}>
-      <div className="absolute inset-0 rounded-[2px]" style={{ boxShadow: 'inset 0 0 0 1px rgba(55, 53, 47, 0.45)' }} />
-      <div data-glyph-fill className="absolute left-0 right-0 bottom-0 rounded-[2px]" style={{ height: share * H, background: '#37352f', transition: prev === undefined ? undefined : 'height 260ms ease-out' }} />
-      {tick !== null && <div data-glyph-tick className="absolute" style={{ left: -1, width: 10, bottom: tick * H - 1, height: 2, background: 'rgb(31, 111, 196)' }} />}
-      {bbs > CAP_BB && <div data-glyph-more className="absolute left-0 right-0 -top-[5px] h-[4px] rounded-full" style={{ background: '#37352f' }} />}
+    <div data-stack-glyph="far" aria-hidden className="absolute pointer-events-none origin-top-left"
+      style={{ opacity: 'calc(1 - var(--lod-o))', left: `calc(${left}px + ${40 - left}px * var(--lod-t))`, top: `calc(${FOOT - h}px + ${28 - FOOT + h}px * var(--lod-t))`, transform: `scale(calc(1 - ${1 - 14 / h} * var(--lod-t)))` }}>
+      <ChipColumns amount={stack} was={prev} />
     </div>
   );
 }
 
-// A bet's or the pot's chips seen far, on the seat glyph's scale, over the felt's own pile (which the zoom fades back in).
-export function FarChips({ amount }: { amount: number }) {
-  const d = useStackDraft();
-  if (!d) return null;
-  const bbs = amount / d.bb, n = Math.max(1, chipsFor(bbs));
+export function SeatChips({ stack, name, text }: { stack: number; name: string; text: string }) {
+  const texts = useAmountTexts(stack);
+  const prev = usePrevious(name, stack);
+  const g = roomColumns(stack, SEAT_GLYPH.room), at = seatGlyphAt(0, g);
   return (
-    <span data-far-chips={Math.round(bbs)} aria-hidden className="absolute left-1/2 bottom-0 -translate-x-1/2 pointer-events-none" style={{ opacity: 'calc(1 - var(--lod-o))' }}>
-      <ChipColumns n={n} more={bbs > CAP_BB} />
+    <span data-seat-chips aria-hidden className="absolute left-0 top-0 flex items-start pointer-events-none">
+      <Held now={text} all={texts} className="invisible text-fine tabular-nums whitespace-nowrap" />
+      <span data-stack-glyph="near" data-value={stack} className="block" style={{ marginLeft: at.left, width: g.w, height: g.h }}>
+        <ChipColumns amount={stack} was={prev} room={SEAT_GLYPH.room} />
+      </span>
     </span>
   );
 }
+

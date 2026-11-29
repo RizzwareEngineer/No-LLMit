@@ -47,7 +47,7 @@ export default function LLMLogo({ model, size = 28, lodGrow = false }: LLMLogoPr
   return (
     <div
       data-lod-logo={lodGrow ? '' : undefined}
-      className="bg-neutral-800/20 text-neutral-700 border border-neutral-600/50 rounded-sm flex items-center justify-center shrink-0 font-bold text-[11px]"
+      className="bg-neutral-800/20 text-neutral-700 border border-neutral-600/50 rounded-sm flex items-center justify-center shrink-0 font-bold text-fine"
       style={box}
     >
       {model.slice(0, 2).toUpperCase()}

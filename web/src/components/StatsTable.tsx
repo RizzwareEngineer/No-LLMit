@@ -155,7 +155,7 @@ function HeaderCell({ col, sort, onSort, className, mini, move }: { col: { key: 
           id={tipId}
           role="tooltip"
           hidden={!open}
-          className="absolute right-0 top-full z-20 mt-1 w-56 rounded bg-white p-2 text-left text-[13px] font-normal whitespace-normal"
+          className="absolute right-0 top-full z-20 mt-1 w-56 rounded bg-white p-2 text-left text-body font-normal whitespace-normal"
           style={{ color: TEXT, boxShadow: 'rgba(15, 15, 15, 0.1) 0px 0px 0px 1px, rgba(15, 15, 15, 0.2) 0px 3px 8px' }}
         >
           {STAT_DEFINITIONS[col.key]}
@@ -196,7 +196,7 @@ export default memo(function StatsTable({ models, seated, pending = [], mini = f
   const atTable = seated ? sorted.filter(m => seated.includes(m.name)) : sorted;
   const rest = seated ? sorted.filter(m => !seated.includes(m.name)) : [];
   const more = rest.length + unseated.length;
-  const toggle = 'text-[14px] font-medium hover:underline'; // controls: 14px medium, like Open ↓ and the segmented buttons
+  const toggle = 'text-body font-medium hover:underline'; // controls: 14px medium, like Open ↓ and the segmented buttons
 
   return (
     // `adds`: the extra cells of each row fade in once per open, from here (globals.css), not again when a re-sort moves a row.
@@ -223,7 +223,7 @@ function Bb100({ m }: { m: ModelStats }) {
   return (
     <span className="group/ci relative inline-block" style={{ color: netColor(m.bb100) }}>
       {signedBrief(m.bb100)}
-      {ci && <span role="tooltip" className="pointer-events-none absolute right-0 top-full z-20 mt-1 [tr:last-child_&]:top-auto [tr:last-child_&]:bottom-full [tr:last-child_&]:mt-0 [tr:last-child_&]:mb-1 hidden whitespace-nowrap rounded bg-white px-2 py-1 text-[13px] font-normal group-hover/ci:block" style={{ color: TEXT, boxShadow: 'rgba(15, 15, 15, 0.1) 0px 0px 0px 1px, rgba(15, 15, 15, 0.2) 0px 3px 8px' }}>{ci}</span>}
+      {ci && <span role="tooltip" className="pointer-events-none absolute right-0 top-full z-20 mt-1 [tr:last-child_&]:top-auto [tr:last-child_&]:bottom-full [tr:last-child_&]:mt-0 [tr:last-child_&]:mb-1 hidden whitespace-nowrap rounded bg-white px-2 py-1 text-body font-normal group-hover/ci:block" style={{ color: TEXT, boxShadow: 'rgba(15, 15, 15, 0.1) 0px 0px 0px 1px, rgba(15, 15, 15, 0.2) 0px 3px 8px' }}>{ci}</span>}
     </span>
   );
 }
@@ -268,7 +268,7 @@ function fitCardRows(t: HTMLTableElement | null, mini: boolean) {
       // The rows that are not card rows (All models' "Not at the table" divider, the waiting row) keep their own height,
       // and so do the borders between bodies: whichever of them fall among the rows in view are taken out of the room
       // before it is shared, or they push the last row in view down to a sliver.
-      const top = t.tBodies[0]?.rows[0]?.getBoundingClientRect().top ?? 0, room = wrap.clientHeight - (t.tHead?.offsetHeight ?? 0);
+      const top = t.tBodies[0]?.rows[0]?.getBoundingClientRect().top ?? 0, room = Math.floor((Math.min(wrap.clientHeight, wrap.getBoundingClientRect().height) - (t.tHead?.getBoundingClientRect().height ?? 0)) * 2) / 2; // as drawn (fractional heights: offsetHeight rounded a row 1px over)
       let used = 0, k = 0, other = 0, prev = top;
       for (const r of [...t.tBodies].flatMap(b => [...b.rows])) {
         const b = r.getBoundingClientRect(), gap = Math.max(0, b.top - prev), card = r.classList.contains('card-row'), h = gap + (card ? CARD_ROW : b.height);
@@ -356,14 +356,14 @@ function Grid({
     const e = marks.get(c), v = c.value(m) === null ? null : c.render(m);
     if (!e || v === null || (v !== e.hi && v !== e.lo)) return null;
     const hi = v === e.hi;
-    return <span className="mr-1 text-[13px] @max-md:hidden" style={{ color: MUTED }} title={hi ? 'Highest' : 'Lowest'} aria-label={hi ? 'highest' : 'lowest'}>{hi ? '▲' : '▼'}</span>;
+    return <span className="mr-1 text-body @max-md:hidden" style={{ color: MUTED }} title={hi ? 'Highest' : 'Lowest'} aria-label={hi ? 'highest' : 'lowest'}>{hi ? '▲' : '▼'}</span>;
   };
   // Sticky: the header stays put while the card scrolls the rows under it.
-  const head = `sticky top-0 z-10 bg-white text-[13px] ${mini ? 'px-1 @sm:px-2 py-0' : 'px-2 md:px-1.5 py-1.5'}`; // column headers: 13px muted, tile and card (from md 6px a side: every header on one line at the wide stats' reference width)
+  const head = `sticky top-0 z-10 bg-white text-body ${mini ? 'px-1 @sm:px-2 py-0' : 'px-2 md:px-1.5 py-1.5'}`; // column headers: 13px muted, tile and card (from md 6px a side: every header on one line at the wide stats' reference width)
   // The card's rows breathe; the tile's split its height evenly. The tile is the wide overview's, at its sizes on every
   // screen (phone draft A draws that overview on a phone, scaled: StatsSections' MacOverview). From md the card's rows give
   // up to 8px each (--card-row, fitCardRows) so the card fits its block at every window shape.
-  const rowH = mini ? 'h-(--mini-row) text-[13px]' : 'card-row h-[var(--phone-row,40px)] md:h-[var(--card-row,40px)]';
+  const rowH = mini ? 'h-(--mini-row) text-body' : 'card-row h-[var(--phone-row,40px)] md:h-[var(--card-row,40px)]';
   // Columns the card adds to the tile's fade in as it opens.
   const added = (c: Column) => (!mini && !MINI[0].columns.includes(c) ? 'add-in' : '');
   // The tile pads by its own width (a narrow tile keeps every header whole).
@@ -408,14 +408,14 @@ function Grid({
     // Auto layout: the Model column hugs the names (w-px) and the figures share the rest, each column at least as
     // wide as its figures and its header's longest word (headers wrap), so nothing is clipped. Where that is wider
     // than the card (a phone), the table scrolls sideways.
-    <table ref={table} className={`w-full table-auto tabular-nums ${mini ? 'text-[13px]' : 'text-[14px] md:text-[13px]'}`}>
+    <table ref={table} className={`w-full table-auto tabular-nums ${mini ? 'text-body' : 'text-body md:text-body'}`}>
       <caption className="sr-only">Profiles per model. Column headers sort the table; the info buttons explain each stat.</caption>
       <thead>
         {!mini && (
           <tr className="add-in">
             <td className={pin} />
             {groups.map(g => (
-              <th key={g.label} scope="colgroup" colSpan={g.columns.length} className="px-2 pt-1 pb-0.5 text-left font-medium text-[13px] border-b border-notion" style={{ color: TEXT }}>
+              <th key={g.label} scope="colgroup" colSpan={g.columns.length} className="px-2 pt-1 pb-0.5 text-left font-medium text-body border-b border-notion" style={{ color: TEXT }}>
                 {g.label}
               </th>
             ))}
@@ -438,7 +438,7 @@ function Grid({
       {/* Everyone else with hands, under a divider: shown by "All models". Card only: it fades as the card's columns do. */}
       {rest.length > 0 && (
         <tbody className="add-in divide-y divide-black/10 border-t-2 border-[rgba(55,53,47,0.16)]">
-          <tr><td colSpan={columns.length + 1} className={`${cell} pt-3 pb-1 text-[13px] font-medium`} style={{ color: MUTED }}>Not at the table</td></tr>
+          <tr><td colSpan={columns.length + 1} className={`${cell} pt-3 pb-1 text-body font-medium`} style={{ color: MUTED }}>Not at the table</td></tr>
           {rest.map(m => row(m, null))}
         </tbody>
       )}
@@ -446,7 +446,7 @@ function Grid({
       {waiting.length > 0 && (
         <tbody className="add-in" style={{ color: MUTED }}>
           <tr className="border-t border-notion" title={NOT_SEATED_HINT}>
-            <td colSpan={columns.length + 1} className={`${cell} pt-2 text-[13px]`}>
+            <td colSpan={columns.length + 1} className={`${cell} pt-2 text-body`}>
               <span className="font-medium">{NOT_SEATED}</span>
               <span className="sr-only">: {NOT_SEATED_HINT}</span>
               <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
