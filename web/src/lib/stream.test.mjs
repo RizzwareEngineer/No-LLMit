@@ -217,3 +217,16 @@ test('arrivedClock and arrivedDealAt give the state as it arrived, ahead of the 
   assert.equal(arrivedDealAt(29000), 29000, "another table's deal is its own");
   assert.equal(arrivedDealAt(31000), 31000, 'a deal time never seen is its own');
 });
+
+test("tableFor picks the shown table's own view, never another table's numbers", async () => {
+  const { tableFor, EMPTY_TABLE } = await import('./stream.ts');
+  const t = (key, hand) => ({ ...EMPTY_TABLE, key, gameState: { handNumber: hand } });
+  const all = [t('1-2-100bb', 3), t('5-10-200bb', 7), t('25-50-500bb', 9)];
+  assert.equal(tableFor(all, '25-50-500bb', '5-10-200bb').gameState.handNumber, 9, 'the focused table');
+  assert.equal(tableFor(all, null, '5-10-200bb').key, '5-10-200bb', 'no focus: the default table');
+  assert.equal(tableFor(all, null, '100-200-100bb').key, '1-2-100bb', 'no focus and no default: the first');
+  assert.equal(tableFor(all, '5-10-500bb', '5-10-200bb'), null, 'a table not in the stream yet: none (placeholders), not the default table');
+  assert.equal(tableFor([], null, '5-10-200bb'), null);
+  const after = all.map(x => (x.key === '1-2-100bb' ? { ...x, gameState: { handNumber: 4 } } : x));
+  assert.equal(tableFor(after, '1-2-100bb', '5-10-200bb').gameState.handNumber, 4, 'the newest state of that table');
+});

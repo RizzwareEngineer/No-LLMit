@@ -244,11 +244,6 @@ const stageParts = (stage: HTMLElement) => ({
   panels: [stage.querySelector<HTMLElement>('#phone-stats'), stage.querySelector<HTMLElement>('[data-reasoning]')].filter(e => !!e),
 });
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-// Panels in: faded in where they stand, after `delay` (never moved: a view change shakes nothing outside the table);
-// out: faded, held until cancelled.
-const panelsIn = (panels: HTMLElement[], delay: number) => panels.forEach(p => p.animate(
-  [{ opacity: 0 }, { opacity: 1 }],
-  { duration: reduced() ? 0 : 220, delay: reduced() ? 0 : delay, easing: EASE, fill: 'backwards' }));
 const panelsOut = (panels: HTMLElement[]) => panels.map(p => p.animate([{ opacity: 1 }, { opacity: 0 }], { duration: reduced() ? 0 : 140, easing: 'ease-out', fill: 'forwards' }));
 const stop = (...els: (HTMLElement | null | undefined)[]) => els.forEach(e => e?.getAnimations().forEach(a => a.cancel()));
 // The way round a table (its arrow buttons or edges, and "All tables"): faded out before a zoom out or a slide.
@@ -612,7 +607,7 @@ export default function Home() {
       // the text the overview fades out fades in over the last third (--lod-o; globals.css).
       table.animate([{ '--lod-t': 0 }, { '--lod-t': 1 }], { duration: ZOOM_MS, easing: EASE, fill: 'both' });
       table.animate([{ '--lod-o': 0 }, { '--lod-o': 0, offset: 2 / 3 }, { '--lod-o': 1 }], { duration: ZOOM_MS, easing: 'linear', fill: 'both' });
-      panelsIn(panels, ZOOM_MS);
+      stop(...panels);
       panelsOut([...document.querySelectorAll<HTMLElement>('[data-landing-back]')]);
       overlay.current?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ZOOM_MS, easing: EASE, fill: 'forwards' });
       grow.finished.then(landed, () => {});
@@ -640,7 +635,7 @@ export default function Home() {
       // table; then the stage takes the new table at once and a still picture of the old one (its DOM, copied as it
       // stands) is pushed out as the new one comes in beside it, both the same way: no frame shows an empty stage.
       dropGhost();
-      panelsOut([...panels, ...navParts()]);
+      panelsOut(navParts());
       const wait = table.animate([{ transform: 'none' }, { transform: 'none' }], { duration: reduced() ? 0 : 140 });
       wait.finished.then(() => { if (!mine()) return; if (!reduced()) ghost.current = ghostOf(table); setAnim({ ...anim, kind: 'slideIn' }); }, () => {});
     } else {
@@ -654,7 +649,6 @@ export default function Home() {
       const o = { duration: SLIDE_MS, easing: SLIDE_EASE };
       g.animate([{ transform: 'none', opacity: 1 }, { opacity: 1, offset: 0.55 }, { transform: `translate(${-D[0]}px, ${-D[1]}px)`, opacity: 0 }], o);
       const arrive = table.animate([{ transform: `translate(${D[0]}px, ${D[1]}px)`, opacity: 0 }, { opacity: 1, offset: 0.45 }, { transform: 'none', opacity: 1 }], o);
-      panelsIn(panels, SLIDE_MS);
       arrive.finished.then(() => { dropGhost(); landed(); }, () => {});
     }
   }, [anim]);

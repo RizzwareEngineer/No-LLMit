@@ -6,7 +6,7 @@ import LLMLogo from "@/components/LLMLogo";
 import { PlayerState } from "@/lib/api";
 import { formatAmount, useAmountTexts, useBigBlind } from "@/lib/amounts";
 import { Held } from "@/components/ui";
-import { useFillIn, useRememberedBox } from "@/lib/boxes";
+import { useRememberedBox } from "@/lib/boxes";
 import { MUTED } from "@/lib/stats";
 import FitName from "@/components/FitName";
 
@@ -18,12 +18,12 @@ export default function WinningsPanel({ players }: WinningsPanelProps) {
   const bb = useBigBlind();
   // No state yet: a blank box at its size (a phone's is as tall as its rows: remembered).
   const [box, size, attrs] = useRememberedBox<HTMLDivElement>('pnl', players.length > 0);
-  useFillIn(box, players.length > 0);
   return (
     <div 
       ref={box}
       {...attrs}
-      className={`flex flex-col relative w-full bg-white flex-1 rounded overflow-hidden ${players.length ? '' : '[&>*]:invisible'}`}
+      data-pnl={players.length ? 'table' : 'placeholder'}
+      className="flex flex-col relative w-full bg-white flex-1 rounded overflow-hidden"
       style={{ boxShadow: 'rgba(15, 15, 15, 0.1) 0px 0px 0px 1px, rgba(15, 15, 15, 0.1) 0px 2px 4px', ...size }}
     >
       <div className="flex items-start justify-between p-3 border-b border-notion">
@@ -37,7 +37,7 @@ export default function WinningsPanel({ players }: WinningsPanelProps) {
       {/* The desktop's never scrolls (its nine rows fit the table's height at every fit), so a row re-ranking (motion's
           layout slide, a table change) never gives it a scrollbar for the slide's length (owner, round 9). */}
       <div className="flex-1 overflow-auto md:overflow-clip">
-        {players.length > 0 && <Rankings players={players} />}
+        {players.length > 0 ? <Rankings players={players} /> : <Placeholder />}
       </div>
     </div>
   );
@@ -66,6 +66,21 @@ function RankingItem({ player, rank }: { player: PlayerState; rank: number }) {
         <Held now={sign + formatAmount(Math.abs(winnings), bb, false)} all={texts.map(t => sign + t)} align="end" nowProps={{ 'data-chips': Math.abs(winnings) }} />
       </div>
     </div>
+  );
+}
+
+function Placeholder() {
+  return (
+    <ol aria-hidden className="flex flex-col divide-y divide-black/10">
+      {Array.from({ length: 9 }, (_, i) => (
+        <li key={i} className="flex flex-row items-center gap-1 p-2 px-2">
+          <span className="text-body min-w-3.5 font-bold tabular-nums shrink-0" style={{ color: MUTED }}>{i + 1}.</span>
+          <span className="size-[18px] shrink-0 rounded bg-black/5" />
+          <span className="flex-1 min-w-0 text-body font-bold"><span className="inline-block w-24 h-3 align-middle rounded bg-black/5" /></span>
+          <span className="text-body font-bold tabular-nums" style={{ color: MUTED }}>–</span>
+        </li>
+      ))}
+    </ol>
   );
 }
 

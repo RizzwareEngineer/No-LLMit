@@ -68,6 +68,11 @@ export type Tables = Record<string, TableView>;
 
 export const EMPTY_TABLE: TableView = { gameState: null, notice: null, display: null, clock: null, buttonDetermination: null, dealAt: null };
 
+export function tableFor<T extends TableView>(tables: readonly (T & { key: string })[], focus: string | null, fallback: string): (T & { key: string }) | null {
+  if (focus !== null) return tables.find(t => t.key === focus) ?? null;
+  return tables.find(t => t.key === fallback) ?? tables[0] ?? null;
+}
+
 type Turn = { type: 'llm_thinking' | 'llm_action'; payload: unknown };
 
 interface SnapshotTable {

@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from 'react';
 import { GameStream, GameState, TableNoticePayload } from '@/lib/api';
 import { StatsResponse } from '@/lib/stats';
 import { DEFAULT_TABLE } from '@/lib/tableSwitches';
-import { ButtonDetermination, Clock, DisplayState, EMPTY_TABLE, TableView, Tables, applyMessage, applyStats, arrive } from '@/lib/stream';
+import { ButtonDetermination, Clock, DisplayState, EMPTY_TABLE, TableView, Tables, applyMessage, applyStats, arrive, tableFor } from '@/lib/stream';
 
 // How long the stream may be down before the page says Offline: the server ends every stream after 10 to 14 minutes,
 // and the reopen that follows should not flash the connection bar. A page load waits as long for its first open.
@@ -46,8 +46,7 @@ export function useGameState(focus: string | null = null): UseGameStateReturn {
   const streamRef = useRef<GameStream | null>(null);
 
   const all = Object.entries(tables).map(([key, t]) => withKey(key, t));
-  const focused = all.find(t => t.key === focus) ?? all.find(t => t.key === DEFAULT_TABLE) ?? all[0];
-  const table = focused ?? EMPTY_TABLE;
+  const table = tableFor(all, focus, DEFAULT_TABLE) ?? EMPTY_TABLE;
 
   // The shot clock runs from llm_thinking until the move arrives (llm_action), then holds the time left then. Its
   // seconds are drawn by the components that show it (useSecondsDraw), not rendered here each second.
