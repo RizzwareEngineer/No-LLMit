@@ -1,0 +1,10 @@
+Blinds 10/20.
+
+Opponents:
+Player 1 (BB): 2,820 (141 BB)
+
+You are Player 2 (BTN), 2,940 (147 BB), holding Ah 5h.
+
+Preflop: Player 2 (BTN) posts 10, Player 1 (BB) posts 20, Player 2 (BTN) raises to 60, Player 1 (BB) raises to 180. Pot 240.
+
+Legal actions: fold, call 120, raise to 300–3,000, raise all-in 3,000.

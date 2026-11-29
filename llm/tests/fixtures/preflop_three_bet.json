@@ -1,0 +1,42 @@
+{
+  "player_name": "Llama 3.1 8B",
+  "small_blind": 10,
+  "big_blind": 20,
+  "seats": [
+    {"seat": 5, "position": "SB", "stack": 1990},
+    {"seat": 6, "position": "BB", "stack": 1980},
+    {"seat": 7, "position": "UTG", "stack": 1940},
+    {"seat": 8, "position": "UTG+1", "stack": 2000},
+    {"seat": 0, "position": "MP", "stack": 2000},
+    {"seat": 1, "position": "MP+1", "stack": 1940},
+    {"seat": 2, "position": "HJ", "stack": 2000},
+    {"seat": 3, "position": "CO", "stack": 1800},
+    {"seat": 4, "position": "BTN", "stack": 2000}
+  ],
+  "streets": [
+    {"street": "preflop", "board": [], "pot": 0, "actions": [
+      {"seat": 5, "action": "post", "amount": 10},
+      {"seat": 6, "action": "post", "amount": 20},
+      {"seat": 7, "action": "raise", "amount": 60},
+      {"seat": 8, "action": "fold", "amount": 0},
+      {"seat": 0, "action": "fold", "amount": 0},
+      {"seat": 1, "action": "call", "amount": 60},
+      {"seat": 2, "action": "fold", "amount": 0},
+      {"seat": 3, "action": "raise", "amount": 200},
+      {"seat": 4, "action": "fold", "amount": 0},
+      {"seat": 5, "action": "fold", "amount": 0}
+    ]}
+  ],
+  "seat": 6,
+  "position": "BB",
+  "hole_cards": ["Jh", "Jd"],
+  "pot": 350,
+  "to_call": 180,
+  "stack": 1980,
+  "legal_actions": [
+    {"type": "FOLD"},
+    {"type": "CALL", "amount": 180},
+    {"type": "RAISE", "min": 340, "max": 2000},
+    {"type": "ALL-IN", "amount": 2000}
+  ]
+}
