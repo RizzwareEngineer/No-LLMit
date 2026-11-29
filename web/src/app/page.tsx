@@ -47,6 +47,7 @@ import { gridOf, neighbourKey, placeOf } from "@/lib/tableGrid";
 import { shellTables } from "@/lib/shells";
 import { SUPPORTED_TABLES } from "@/lib/tableSet";
 import { NavPill, useFadeIn } from "@/components/TableNav";
+import { NAV_MIN, NAV_SAFE, PILL_H, navPlace, type NavForm, type NavRoom } from "@/lib/navPlace";
 
 // The URL hash: #model=<slug> opens the model drawer, and Back closes it.
 // openedInPage: the drawer's history entry was pushed by a click here, not a deep link, so
@@ -117,66 +118,58 @@ function TitleBlock({ as: H = 'h1', className, about = true }: { as?: 'h1' | 'p'
 // The stage's width as drawn (at most the screen's) is --stage-w on the root: the
 // stats overview, its cards, About and the sticky bar take that column (StatsSections), so every screen has its margins.
 // Self-contained (nothing from outside its body): BEFORE_PAINT runs its source inline too.
-// Inside a table shown from the overview (html[data-nav-room], owner round 11) the fit makes the room for the ways to its
-// neighbours (page.tsx's navAt): a gutter each side of the stage for the left and right pills, as wide as the widest
-// (`nav.full`: every supported table's label, and the live tables' from the attribute: "label|label"), the band
-// under the table (the reasoning panel's margin, set here in the stage's px so it draws nav.h + 2 * nav.gap), and the
-// band over it (globals.css). Where the full pills' gutters would cost the table more than nav.cost of its size (or
-// take it under the floor), the compact (the arrow and the stakes), then the round arrow-only pill: data-nav-form.
-function fitStage(phone: string, nav: { h: number; gap: number; edge: number; cost: number; floor: number; full: string[] }) {
+function fitStage(phone: string, nav: { h: number; min: number; gap: number; cost: number; floor: number; full: string[] }) {
   const stage = document.querySelector<HTMLElement>('.stage-zoom'), screen = stage?.closest('section');
   if (!stage || !screen) return;
-  const root = document.documentElement, room = root.getAttribute('data-nav-room'), reason = stage.querySelector<HTMLElement>('[data-reasoning]');
-  // With the ways round a table the stage's floor is nav.floor: the bands over and under the table come out of the
-  // table's size (the fit) before the whole screen is drawn smaller (k), so the header, the pills and Stats keep theirs.
+  const root = document.documentElement, room = root.getAttribute('data-nav-room');
+  const main = stage.parentElement, statsBtn = screen.querySelector<HTMLElement>('[data-stats-button]');
   const FLOOR = room !== null ? nav.floor : 0.75, CAP = 1.25, box = (e: Element) => e.getBoundingClientRect();
-  // The desktop's picture (lib/layout's fitPicture, --k): the fit below is worked in its laid-out px (the window over kp),
-  // and the screen drawn kp times that, so every zoom draws the same screen (owner, round 12).
   const kp = parseFloat(root.style.getPropertyValue('--k')) || 1;
   let k = 1, form: string | null = null;
-  if (reason) reason.style.marginTop = '';
-  if (window.matchMedia(phone).matches) stage.style.zoom = '';
+  const bands = (K: number) => {
+    const min = nav.min / (K / kp);
+    if (main) main.style.marginTop = room !== null ? `${nav.h + 2 * min}px` : '';
+    if (statsBtn) statsBtn.style.marginTop = room !== null ? `${min + nav.h + nav.gap / (K / kp)}px` : '';
+  };
+  if (window.matchMedia(phone).matches) { stage.style.zoom = ''; if (main) main.style.marginTop = ''; if (statsBtn) statsBtn.style.marginTop = ''; }
   else {
-    const cs = getComputedStyle(screen);
-    const kids = [...screen.children];
-    // The screen's zoom as drawn now (its box as drawn over its own px).
-    const k0 = box(screen).width / screen.offsetWidth || 1;
-    // Everything on the screen but the stage, in the screen's own px: header, gaps, Stats button and padding.
-    const chrome = (box(kids[kids.length - 1]).bottom - box(kids[0]).top - box(stage).height) / k0
-      + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
-    // The window's room as drawn; offsetWidth/offsetHeight are the stage's unzoomed size.
-    const W = box(screen).width / kp, H = root.clientHeight / kp, sw = stage.offsetWidth;
-    // With the ways round: the band under the table in place of the reasoning panel's own margin (`down`, screen px).
-    const m0 = reason && room !== null ? parseFloat(getComputedStyle(reason).marginTop) || 0 : 0;
-    const sh = stage.offsetHeight - m0, down = room !== null ? nav.h + 2 * nav.gap : 0;
-    let gut = 0;
-    if (room !== null) {
-      // The pills' widths in the Stats button's font: text, the arrow, the gap between them, padding and border.
-      // (Its `font` shorthand is empty: the site's tabular figures have no place in it.) 4px over, for those figures.
-      const fs = getComputedStyle(screen.querySelector('[data-stats-button]') ?? screen), font = `${fs.fontWeight} ${fs.fontSize} ${fs.fontFamily}`;
-      const c = document.createElement('canvas').getContext('2d');
-      const width = (t: string) => { if (!c) return t.length * 9 + 66; c.font = font; return Math.ceil(c.measureText(t).width) + 16 + 8 + 40 + 2 + 4; };
-      const labels = [...nav.full, ...room.split('|').filter(Boolean)];
-      const wide = (f: (l: string) => string) => Math.max(...labels.map(l => width(f(l))));
-      const forms: [string, number][] = [['full', wide(l => l)], ['compact', wide(l => l.split(' · ')[0])], ['round', nav.h]];
-      // The table's drawn scale with gutters `g` each side: the stage's fit, and under its floor the screen drawn as one
-      // picture (k), as below. A form is taken while it costs the table no more than nav.cost of its size (of its own
-      // size, 1, where the window would draw it larger): the full one, else the compact, else the round.
-      const drawn = (g: number) => { const s = Math.min(CAP, (W - 2 * g) / sw, (H - chrome - down) / sh); return s >= FLOOR ? s : FLOOR * Math.min(1, W / (FLOOR * sw + 2 * g), H / (chrome + down + FLOOR * sh)); };
-      const enough = Math.min(1, drawn(0)) * (1 - nav.cost);
-      const pick = forms.find(([, w]) => drawn(w + nav.gap + nav.edge) >= enough - 1e-6) ?? forms[2];
-      form = pick[0]; gut = pick[1] + nav.gap + nav.edge;
+    let K = kp;
+    for (let it = 0; it < 8; it++) {
+      bands(K);
+      const cs = getComputedStyle(screen);
+      const kids = [...screen.children];
+      const k0 = box(screen).width / screen.offsetWidth || 1;
+      const half = (v: number) => Math.round(v * 2) / 2;
+      const chrome = half((box(kids[kids.length - 1]).bottom - box(kids[0]).top - box(stage).height) / k0
+        + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom));
+      const W = half(box(screen).width / kp), H = half(root.clientHeight / kp), sw = stage.offsetWidth, sh = stage.offsetHeight;
+      let gut = 0;
+      form = null;
+      if (room !== null) {
+        const fs = getComputedStyle(screen.querySelector('[data-stats-button]') ?? screen), font = `${fs.fontWeight} ${fs.fontSize} ${fs.fontFamily}`;
+        const c = document.createElement('canvas').getContext('2d');
+        const width = (t: string) => { if (!c) return t.length * 9 + 66; c.font = font; return Math.ceil(c.measureText(t).width) + 16 + 8 + 40 + 2 + 4; };
+        const labels = [...nav.full, ...room.split('|').filter(Boolean)];
+        const wide = (f: (l: string) => string) => Math.max(...labels.map(l => width(f(l))));
+        const min = nav.min / (K / kp);
+        const forms: [string, number][] = [['full', wide(l => l)], ['compact', wide(l => l.split(' · ')[0])], ['round', nav.h]];
+        const drawn = (g: number) => { const s = Math.min(CAP, (W - 2 * g) / sw, (H - chrome) / sh); return s >= FLOOR ? s : FLOOR * Math.min(1, W / (FLOOR * sw + 2 * g), H / (chrome + FLOOR * sh)); };
+        const enough = drawn(0) * (1 - nav.cost);
+        const pick = forms.find(([, w]) => drawn(w + 2 * min) >= enough - 1e-6) ?? forms[2];
+        form = pick[0]; gut = pick[1] + 2 * min;
+      }
+      let s = Math.min((W - 2 * gut) / sw, (H - chrome) / sh);
+      k = 1;
+      if (s < FLOOR) {
+        k = Math.floor(Math.min(W / (FLOOR * sw + 2 * gut), H / (chrome + FLOOR * sh)) * 10000) / 10000;
+        s = FLOOR;
+      }
+      const z = Math.floor(Math.min(CAP, s) * 1000) / 1000;
+      stage.style.zoom = String(z);
+      const K2 = k * kp;
+      if (room === null || Math.abs(K2 - K) < 1e-4) break;
+      K = K2;
     }
-    let s = Math.min((W - 2 * gut) / sw, (H - chrome - down) / sh);
-    if (s < FLOOR) {
-      // The stage at its floor and the rest at their size need more than the window: the screen as one picture, k
-      // the largest that fits both ways (floored, so it never runs over).
-      k = Math.floor(Math.min(W / (FLOOR * sw + 2 * gut), H / (chrome + down + FLOOR * sh)) * 10000) / 10000;
-      s = FLOOR;
-    }
-    const z = Math.floor(Math.min(CAP, s) * 1000) / 1000;
-    stage.style.zoom = String(z);
-    if (reason && room !== null) reason.style.marginTop = `${down / z}px`;
   }
   if (form) { if (root.getAttribute('data-nav-form') !== form) { root.setAttribute('data-nav-form', form); dispatchEvent(new Event('navform')); } }
   else if (root.hasAttribute('data-nav-form')) { root.removeAttribute('data-nav-form'); dispatchEvent(new Event('navform')); }
@@ -194,10 +187,7 @@ function fitStage(phone: string, nav: { h: number; gap: number; edge: number; co
 // The prerendered page, as parsed, before its first paint: the stage fitted and the blank boxes at their remembered sizes
 // (lib/boxes), as the effects set them once React has hydrated, so nothing changes size when it does. Run where the
 // parser has just passed the table screen, and again after the stats.
-// The pills' family (Section's NEXT_BUTTON): its height, the gap between a way round a table and the table, and the
-// least room between such a pill and the window's edge.
-const PILL_H = 40, NAV_GAP = 8, NAV_EDGE = 8, NAV_COST = 0.12;
-const NAV = { h: PILL_H, gap: NAV_GAP, edge: NAV_EDGE, cost: NAV_COST, floor: 0.6, full: SUPPORTED_TABLES.map(t => `${t.smallBlind}/${t.bigBlind} · ${t.depth} bb`) };
+const NAV = { h: PILL_H, min: NAV_MIN + NAV_SAFE, gap: 16 + NAV_SAFE, cost: 0.02, floor: 0.6, full: SUPPORTED_TABLES.map(t => `${t.smallBlind}/${t.bigBlind} · ${t.depth} bb`) };
 const BEFORE_PAINT = `(${fitStage})(${JSON.stringify(PHONE)},${JSON.stringify(NAV)});(${holdBoxes})(true)`;
 const fit = () => fitStage(PHONE, NAV);
 
@@ -264,23 +254,13 @@ function ghostOf(table: HTMLElement) {
   return g;
 }
 
-// Where the arrow buttons go, in the screen's px (measured in page.tsx's room). Owner, round 11: a control sits on the
-// side it leads to, and where room is short the layout adjusts, never the control. Up: centred over the table, in the
-// room between the header (today's session line) and the table. Down: centred under the table, in the room between it
-// and the reasoning panel. Left: at the table's left, right: at the right of Profits & Losses, both centred on the
-// table's height. The room is made, whenever a table is shown from the overview (`navRoom`: html[data-nav-room]), by
-// fitStage: side gutters the width of the widest pill its fit leaves beside the stage, the band over the table
-// (globals.css) and the one under it (the reasoning panel's margin), so the stage is the same for every table whatever
-// its neighbours. Where the gutters would cost the table more than NAV_COST of its size, the left and right pills are
-// compact (the arrow and the stakes), then arrow-only rounds (fitStage's data-nav-form). Every pill reads across.
-type NavRoom = { table: Box; sideRight: number; reasonTop: number; secW: number; form: NavForm };
-type NavForm = 'full' | 'compact' | 'round';
-function navAt(d: Dir, r: NavRoom): CSSProperties {
-  const { table: t } = r, cx = t.left + t.width / 2, cy = t.top + t.height / 2;
-  if (d === 'up') return { left: cx, top: t.top - NAV_GAP - PILL_H, transform: 'translateX(-50%)' };
-  if (d === 'down') return { left: cx, top: (t.top + t.height + r.reasonTop) / 2 - PILL_H / 2, transform: 'translateX(-50%)' };
-  if (d === 'left') return { right: r.secW - t.left + NAV_GAP, top: cy - PILL_H / 2 };
-  return { left: r.sideRight + NAV_GAP, top: cy - PILL_H / 2 };
+let pillCanvas: CanvasRenderingContext2D | null = null;
+function pillWidths(label: string, stakes: string): Record<NavForm, number> {
+  const btn = document.querySelector('[data-stats-button]');
+  pillCanvas ??= document.createElement('canvas').getContext('2d');
+  const fs = btn ? getComputedStyle(btn) : null, c = pillCanvas;
+  const w = (t: string) => (c && fs ? (c.font = `${fs.fontWeight} ${fs.fontSize} ${fs.fontFamily}`, Math.ceil(c.measureText(t).width)) : t.length * 9) + 16 + 8 + 40 + 2 + 4;
+  return { full: w(label), compact: w(stakes), round: PILL_H };
 }
 
 // About (the desktop's): the Stats button's pill at the page's top-right corner, across from "All tables", inside the
@@ -718,7 +698,8 @@ export default function Home() {
       const s = screen.getBoundingClientRect(), k = s.width / screen.offsetWidth || 1, kp = pictureK();
       const inPx = (r: DOMRect) => ({ left: (r.left - s.left) / k, top: (r.top - s.top) / k, right: (r.right - s.left) / k, bottom: (r.bottom - s.top) / k, width: r.width / k, height: r.height / k });
       const t = inPx(stage.querySelector('[data-desk-table]')!.getBoundingClientRect()), st = inPx(stage.getBoundingClientRect());
-      const side = inPx(stage.querySelector('#phone-stats')!.getBoundingClientRect()), head = inPx(main.previousElementSibling!.getBoundingClientRect()), b = inPx(btn.getBoundingClientRect());
+      const lastHead = main.previousElementSibling!, shown = (e: Element) => !e.querySelector('[data-session-progress]') || getComputedStyle(e.querySelector('[data-session-progress]')!).visibility !== 'hidden';
+      const side = inPx(stage.querySelector('#phone-stats')!.getBoundingClientRect()), head = inPx(lastHead.getBoundingClientRect()), above = inPx((shown(lastHead) ? lastHead : lastHead.previousElementSibling ?? lastHead).getBoundingClientRect()), b = inPx(btn.getBoundingClientRect());
       // The window's edges in the same px.
       const winRight = (Math.min(innerWidth, document.documentElement.clientWidth) - s.left) / k, winLeft = -s.left / k, foot = (innerHeight - s.top) / k;
       const bTop = b.top;
@@ -751,9 +732,9 @@ export default function Home() {
         back: { left: 0, top: pad }, k: k / kp,
         w: t.width,
         nav: {
-          table: { left: t.left, top: t.top, width: t.width, height: t.height }, sideRight: side.right, secW: screen.offsetWidth,
-          reasonTop: inPx(stage.querySelector('[data-reasoning]')!.getBoundingClientRect()).top,
-          form: (document.documentElement.dataset.navForm ?? 'full') as NavForm,
+          win: { left: winLeft, right: winRight }, clip: { left: 0, right: sRight }, head: above.bottom, k: k / kp,
+          table: { left: t.left, top: t.top, right: t.right, bottom: t.bottom },
+          stage: { left: Math.min(st.left, t.left), top: st.top, right: Math.max(st.right, side.right), bottom: st.bottom },
         },
       };
       setRoom(r => (JSON.stringify(r) === JSON.stringify(next) ? r : next));
@@ -1026,7 +1007,7 @@ export default function Home() {
         {phone && draftA && fill === 'none' && !tall && <Fit w={MAC_TABLE_W} data-a-head><div className={`flex flex-col items-center pb-6 ${PICTURED_TAP}`}>{head('', true)}</div></Fit>}
 
         {/* Main content: a fixed gap under the header, not pushed to the middle of the screen */}
-        <div ref={mainRef} data-stage-main className="mt-6 max-md:mt-0 flex items-center-safe justify-center-safe w-full md:w-auto">
+        <div ref={mainRef} data-stage-main className="mt-6 max-md:mt-0 flex items-center-safe justify-center-safe w-full md:w-auto" suppressHydrationWarning>
           {/* suppressHydrationWarning: BEFORE_PAINT fits it before React hydrates. */}
           <div ref={stageRef} data-stage-key={overviewOn ? stageKey ?? '' : undefined} className="stage-zoom flex flex-col w-full md:w-auto" style={hidden ? { visibility: 'hidden' } : undefined} suppressHydrationWarning>
             {/* Row 1: Table + Winnings. On phones the row dissolves (contents) so the reasoning bar comes right under the
@@ -1104,12 +1085,12 @@ export default function Home() {
           {(Object.keys(STEP) as Dir[]).map(d => {
             const n = neighbour(d), r = room.edges[d];
             if (!n) return null;
-            if (edges === 'buttons') return <NavPill key={d} dir={d} label={tableLabel(n)} stakes={stakesLabel(n)} form={d === 'left' || d === 'right' ? room.nav.form : 'full'} still={!atRest} onGo={() => goTo(d)} at={navAt(d, room.nav)} />;
+            if (edges === 'buttons') { const spot = navPlace(d, room.nav, pillWidths(tableLabel(n), stakesLabel(n))); return <NavPill key={d} dir={d} label={tableLabel(n)} stakes={stakesLabel(n)} form={spot.form} still={!atRest} onGo={() => goTo(d)} at={{ left: spot.left, top: spot.top, width: spot.width }} />; }
             return r && <Edge key={d} t={n} dir={d} variant={edges} room={r} width={room.w * (d === 'left' || d === 'right' ? 0.8 : 0.6)} onGo={() => goTo(d)} />;
           })}
         </>}
         </div>
-        {desk && <button ref={statsButton} onClick={() => pageBy(1)} className={`mt-6 max-md:hidden ${NEXT_BUTTON} ${PILL_MIN}`} data-pill data-stats-button style={NEXT_STYLE}>
+        {desk && <button ref={statsButton} onClick={() => pageBy(1)} className={`mt-6 max-md:hidden ${NEXT_BUTTON} ${PILL_MIN}`} data-pill data-stats-button style={NEXT_STYLE} suppressHydrationWarning>
           Stats <ArrowDown size={16} weight="bold" aria-hidden />
         </button>}
 

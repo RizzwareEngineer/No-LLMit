@@ -505,9 +505,7 @@ html.phone-a [data-tall-room] { flex: 1; min-height: 0; }
 .replay-scrubber:focus-visible { outline: none; }
 .replay-scrubber:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px rgb(31, 111, 196), 0 0 0 5px rgba(31, 111, 196, 0.25); }
 
-/* Inside a table shown from the overview (html[data-nav-room], page.tsx): the band between the header and the table
-   holds the up pill (PILL_H 40 and NAV_GAP 8 each side), centred over the table, clear of today's session line. The band
-   under the table is the reasoning panel's margin (fitStage); the side gutters are fitStage's. */
 @media (((hover: hover) and (pointer: fine)) or ((min-width: 992px) and (min-height: 501px))) {
-  html[data-nav-room] [data-stage-main] { margin-top: 56px; }
+  html[data-nav-room] [data-stage-main] { margin-top: 91px; }
+  html[data-nav-room] [data-stats-button] { margin-top: 83px; }
 }
