@@ -715,7 +715,7 @@ export default function Home() {
         // k in the picture's px (TablesOverview's READABLE_W is a width as drawn at 100%).
         back: { left: 0, top: pad }, k: k / kp,
         w: t.width,
-        nav: navRoomOf(screen, main, stage, inPx, { left: winLeft, top: -s.top / k, right: winRight, bottom: foot }, k / kp),
+        nav: navRoomOf(screen, main, stage, inPx, { left: winLeft, top: -s.top / k, right: winRight, bottom: foot }, Math.min(1, k)),
       };
       setRoom(r => { if (JSON.stringify(r) === JSON.stringify(next)) return r; requestAnimationFrame(() => { if (live) measure(); }); return next; });
     };
