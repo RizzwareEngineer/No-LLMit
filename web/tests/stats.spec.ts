@@ -30,8 +30,14 @@ async function statsAtAllTime(page: Page) {
 const tableRows = (page: Page, id: string) => page.locator(`#${id} table tbody tr`).evaluateAll(rows =>
   rows.map(r => [...r.children].map(c => (c.textContent ?? '').trim())));
 
-test('Profiles shows the hand-computed figures of the fixture hands, best bb/100 first', async ({ page }) => {
+const headers = (page: Page, id: string) => page.locator(`#${id} table thead th`).evaluateAll(ths => ths.map(th => (th.textContent ?? '').trim()));
+const PROFILE_COLUMNS = ['Model', 'Hands', 'bb/100', 'All-in adj.', 'VPIP', 'PFR', '3-bet', 'AF', 'C-bet', 'Fold to c-bet', 'WTSD', 'W$SD', 'Fold when check free', 'Misses'];
+
+test('Profiles shows the hand-computed figures of the fixture hands, best bb/100 first, under its columns and no model cost', async ({ page }) => {
   await statsAtAllTime(page);
+  await expect.poll(() => headers(page, 'stats-panel')).toEqual(['Model', 'Hands', 'VPIP', 'PFR', 'AF']);
+  await expect.poll(async () => (await headers(page, 'stats-card')).filter(h => !['Results', 'Preflop', 'Postflop', 'Mistakes'].includes(h))
+    .map((h, i) => (h === PROFILE_COLUMNS[i] || h.startsWith(`${PROFILE_COLUMNS[i]} `) ? PROFILE_COLUMNS[i] : h))).toEqual(PROFILE_COLUMNS);
   await expect.poll(async () => (await tableRows(page, 'stats-card')).filter(r => r[1] !== '—').map(r => r.map(cellText))).toEqual(PROFILES_BY_HAND);
 });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PLAY_MS, REPLAY_IDLE, replayClock, replayFrame, replayHand, replayProgress } from './replay';
+import { PLAY_MS, REPLAY_IDLE, TIMELINE_EVERY, replayClock, replayFrame, replayHand, replayProgress, timelineRefresh } from './replay';
 
 describe('the History replay', () => {
   it('runs a minute from the first hand to the last', () => {
@@ -102,4 +102,11 @@ describe('the History replay', () => {
     expect(replayClock(ended, { type: 'seek', to: -1, at: 9, progress: 1 }).held).toBe(0);
   });
 
+  it('asks for the timeline once the stats arrive and again every 25 hands, not after every hand', () => {
+    expect(TIMELINE_EVERY).toBe(25);
+    expect(timelineRefresh(undefined)).toBeUndefined();
+    const keys = new Set(Array.from({ length: 30 }, (_, i) => timelineRefresh(20 + i)));
+    expect([...keys]).toEqual([0, 1]);
+    expect([24, 25, 49, 50].map(timelineRefresh)).toEqual([0, 1, 1, 2]);
+  });
 });

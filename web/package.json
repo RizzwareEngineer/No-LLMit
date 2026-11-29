@@ -23,6 +23,7 @@
     "react-dom": "^19.3.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.10.2",
     "@playwright/test": "1.63.0",
     "@stryker-mutator/core": "9.1.1",
     "@stryker-mutator/vitest-runner": "9.1.1",

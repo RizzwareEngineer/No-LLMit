@@ -3,6 +3,7 @@ export const FIXTURE_PORTS = {
   engine: 8190,
   statsEngine: 8193,
   frozenStream: 8192,
+  closedEngine: 8194,
   site: 3401,
 } as const;
 
@@ -12,4 +13,5 @@ export const ENGINE_URL = `http://localhost:${FIXTURE_PORTS.engine}`;
 export const SITE_URL = `http://localhost:${FIXTURE_PORTS.site}`;
 export const FROZEN_URL = `http://localhost:${FIXTURE_PORTS.frozenStream}`;
 export const STATS_ENGINE_URL = `http://localhost:${FIXTURE_PORTS.statsEngine}`;
+export const CLOSED_ENGINE_URL = `http://localhost:${FIXTURE_PORTS.closedEngine}`;
 export const E2E_DIST_DIR = '.next-e2e';

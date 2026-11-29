@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { handNumber, motionCount, recordMotion } from './fixture/table';
+import { handNumber, motionCount, recordMotion, statusRow } from './fixture/table';
 
 test('a hand plays to its end, its win is shown, and the next hand begins with a deal', async ({ page }) => {
   await page.addInitScript(() => {
@@ -23,5 +23,7 @@ test('a hand plays to its end, its win is shown, and the next hand begins with a
   const won = hands.find(s => s.hand >= first && s.win)!;
   await expect.poll(() => handNumber(page), { timeout: 25_000 }).toBeGreaterThan(won.hand);
   expect(await motionCount(page)).toBeGreaterThan(0);
+  const watching = Number(/(\d+) watching/.exec(await statusRow(page).innerText())?.[1] ?? -1);
+  expect(watching).toBeGreaterThanOrEqual(1);
   expect(hands.map(s => s.hand).every((h, i, all) => i === 0 || h >= all[i - 1])).toBe(true);
 });

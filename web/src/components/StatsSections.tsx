@@ -17,6 +17,7 @@ import { remember, remembered, useRememberedBox } from '@/lib/boxes';
 import { ABOUT_WINDOW, SCREENS, WINDOW } from '@/lib/statsScreens';
 import { Timeline, matchupsAt, playedAt, profilesAt, syncAttrs, useReplayHand, useReplaySnap, useTimeline } from '@/lib/timeline';
 import { useReplayDraft } from '@/lib/replayDraft';
+import { timelineRefresh } from '@/lib/replay';
 import { StatsReplayBar } from '@/components/ReplayBar';
 
 // Screens 2-6, each an empty full-height snap point in the page flow. Over them sits one layer:
@@ -402,7 +403,7 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
   // profile_step: a new Profiles snapshot at most that often), not after every hand; its end is stretched to the
   // stream's hand count, so every line's tip stays at now.
   const hands = data?.scope.hands;
-  const fetched = useTimeline(hands === undefined ? undefined : Math.floor(hands / 25));
+  const fetched = useTimeline(timelineRefresh(hands));
   const tl = useMemo(() => (fetched && hands !== undefined && hands > fetched.hands ? { ...fetched, hands } : fetched), [fetched, hands]);
   // Replay (?replay=a, lib/replayDraft): the Stats screen's one replay bar (StatsReplayBar), above the tiles, its row
   // reserved in the block (--rb), so no tile moves when it turns into the transport. It is
@@ -603,7 +604,7 @@ function PhoneStats({ stats: data, error }: { stats: StatsResponse | null; error
   const field = useMemo(() => seatedModels(data?.models ?? [], seated), [data, seated]);
   const bigBlind = data?.scope.big_blind ?? 10;
   const hands = data?.scope.hands;
-  const fetched = useTimeline(hands === undefined ? undefined : Math.floor(hands / 25));
+  const fetched = useTimeline(timelineRefresh(hands));
   const tl = useMemo(() => (fetched && hands !== undefined && hands > fetched.hands ? { ...fetched, hands } : fetched), [fetched, hands]);
   const [muLineup, setMuLineup] = useState<'seated' | 'all'>('seated');
   const muModels = muLineup === 'all' ? models : field;

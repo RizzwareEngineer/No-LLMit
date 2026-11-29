@@ -7,6 +7,7 @@ export const WORK_DIR = path.join(WEB_DIR, '.e2e-fixture');
 export const ENGINE_BIN = path.join(WORK_DIR, 'engine-bin');
 export const LIVE_HANDS_DIR = path.join(WORK_DIR, 'live-hands');
 export const STATS_HANDS_DIR = path.join(WORK_DIR, 'stats-hands');
+export const CLOSED_HANDS_DIR = path.join(WORK_DIR, 'closed-hands');
 export const LIVE_HAND_COUNT = 300;
 export const STATS_FIXTURE_HANDS = path.join(REPO_DIR, 'engine', 'stats', 'testdata', 'fixture_hands.jsonl');
 
@@ -21,6 +22,9 @@ const engineEnv = (port: number, handsDir: string, extra: Record<string, string>
   TABLE_TIMEZONE: '',
   ...extra,
 });
+
+const hourNow = new Date().getUTCHours();
+export const CLOSED_HOURS = hourNow >= 12 ? { open: 0, close: 1 } : { open: 13, close: 14 };
 
 type FixtureServer = { name: string; command: string; url: string; cwd?: string; env?: Record<string, string> };
 
@@ -43,6 +47,12 @@ export const webServers: FixtureServer[] = [
     command: ENGINE_BIN,
     url: `http://localhost:${FIXTURE_PORTS.statsEngine}/health`,
     env: engineEnv(FIXTURE_PORTS.statsEngine, STATS_HANDS_DIR, { TABLE_PACE: '0.05', DAILY_CALL_CAP: '1', TABLES: '5/10:200, 10/20:200' }),
+  },
+  {
+    name: 'closed engine',
+    command: ENGINE_BIN,
+    url: `http://localhost:${FIXTURE_PORTS.closedEngine}/health`,
+    env: engineEnv(FIXTURE_PORTS.closedEngine, CLOSED_HANDS_DIR, { TABLE_PACE: '0.02', TABLES: '1/2:100', TABLE_TIMEZONE: 'UTC', TABLE_OPEN_HOUR: String(CLOSED_HOURS.open), TABLE_CLOSE_HOUR: String(CLOSED_HOURS.close) }),
   },
   {
     name: 'frozen stream',
