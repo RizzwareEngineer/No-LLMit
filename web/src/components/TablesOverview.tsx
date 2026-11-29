@@ -9,46 +9,27 @@ import { MUTED, TEXT } from '@/lib/stats';
 import type { TableView } from '@/lib/stream';
 import { shellTables } from '@/lib/shells';
 import { parseShells, useShellsKey } from '@/lib/tableSwitches';
+import { TABLE_H, TABLE_W } from '@/lib/sizes';
+import { type KeyedTable, OVERVIEW_GX, OVERVIEW_GY, OVERVIEW_LABEL_H, featuredFor, gridFor, potBB, stakesOf, tableLabel } from '@/lib/tables';
 
 // The tables overview (lib/tableSwitches' ?tables=1): every table at once, each the desktop table itself drawn small
 // and seen from far away (PokerTable's lod: the text too small to read faded out, its logos and cards grown in place).
 // A click zooms into one, the same table growing into the page's (page.tsx); its profit and loss shows there.
 
-type KeyedTable = TableView & { key: string };
-
 // The desktop table's box in layout px: 1000 across, four rows of 128 and its frame (PokerTable).
-const TABLE_W = 1000, TABLE_H = 514;
 // The label line over each table; the gaps between tables, across and down the same.
-const LABEL_H = 24, GX = 20, GY = 20;
+const LABEL_H = OVERVIEW_LABEL_H, GX = OVERVIEW_GX, GY = OVERVIEW_GY;
 const CARD = { boxShadow: 'rgba(15, 15, 15, 0.1) 0px 0px 0px 1px, rgba(15, 15, 15, 0.1) 0px 2px 4px' };
 const DOWN = 'rgb(200, 50, 50)';
 // The stats tile-to-card glide's curve (Section's glideEase), shorter: a table is one picture, not a card's content.
 export const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
 export const ZOOM_MS = 360;
 
-const stakesOf = (t: TableView) => t.gameState?.stakes ?? { smallBlind: 0, bigBlind: 0 };
 // "5/10 · 200 bb": the stakes and the deepest a seat starts (the rebuy), in big blinds.
-export const tableLabel = (t: TableView) => {
-  const { smallBlind, bigBlind } = stakesOf(t);
-  return `${smallBlind}/${bigBlind}${t.startingStack && bigBlind ? ` · ${t.startingStack / bigBlind} bb` : ''}`;
-};
-
 // The overview's grid for `n` tables in a `w` x `h` box: the columns and rows, the small table's scale `s` and its
 // drawn width, and each cell's size (the table with its label). The largest tables win; about as large, the one with
 // more rows. The stage's edges use the same columns for their neighbours above and below.
-export function gridFor(n: number, w: number, h: number) {
-  let best = { cols: 1, rows: Math.max(1, n), s: 0, tw: 0, th: 0, cellW: 0, cellH: 0 };
-  for (let cols = 1; cols <= Math.max(1, n); cols++) {
-    const rows = Math.ceil(n / cols), across = (w - (cols - 1) * GX) / cols, down = (h - (rows - 1) * GY) / rows;
-    // One table may be drawn over its own size (seen from far away it is a picture, and it fills the screen); the zoom
-    // in then ends a little smaller, on the single-table page's table.
-    const tw = Math.floor(Math.min(TABLE_W * 1.6, across, ((down - LABEL_H) / TABLE_H) * TABLE_W));
-    if (tw < best.tw * 1.02 && !(tw > best.tw * 0.98 && rows > best.rows)) continue;
-    const th = Math.floor(TABLE_H * tw / TABLE_W);
-    best = { cols, rows, s: tw / TABLE_W, tw, th, cellW: tw, cellH: LABEL_H + th };
-  }
-  return best;
-}
+export { gridFor, tableLabel };
 
 // PokerTable's props for a table drawn small (page.tsx works out the focused table's own).
 function smallTable(t: TableView) {
@@ -131,22 +112,8 @@ export const FARTHER_W = 300;
 
 // ?shells=N&layout=b (and d, its wall drawn farther as c draws): one table large (the featured: the most active live table) and the others as a wall beside it or
 // under it, whichever gives the wall's tables more room while the featured one stays about twice their width.
-export function featuredFor(n: number, w: number, h: number) {
-  let best = { side: true, fw: 0, fh: 0, rail: gridFor(Math.max(1, n - 1), w, h), score: -1 };
-  for (let f = 0.35; f <= 0.8; f += 0.01) {
-    for (const side of [true, false]) {
-      const fw = Math.floor(side ? Math.min(TABLE_W * 1.2, f * w, ((h - LABEL_H) / TABLE_H) * TABLE_W) : Math.min(TABLE_W * 1.2, w, ((f * h - LABEL_H) / TABLE_H) * TABLE_W));
-      const fh = Math.floor(TABLE_H * fw / TABLE_W);
-      const rail = side ? gridFor(n - 1, w - fw - GX, h) : gridFor(n - 1, w, h - fh - LABEL_H - GY);
-      if (rail.tw <= 0 || fw <= 0) continue;
-      const score = Math.min(fw, 2.2 * rail.tw) + 0.01 * fw;
-      if (score > best.score) best = { side, fw, fh, rail, score };
-    }
-  }
-  return best;
-}
+export { featuredFor };
 // The featured table's pot in its big blinds (how active it is).
-const potBB = (t: TableView) => (t.gameState?.pot ?? 0) / (stakesOf(t).bigBlind || 1);
 
 // The grid, centred in its box (`w` x `h`: the first screen between the header and the Stats button, page.tsx), the last
 // row's tables centred under the others, the gaps between them even. Laid out from the box's size as given, in the

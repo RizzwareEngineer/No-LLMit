@@ -51,6 +51,3 @@ test-results/
 playwright-report/
 reports/
 .stryker-tmp/
-
-/reports
-/.stryker-tmp

@@ -67,7 +67,7 @@ func (gs *GameState) ProcessAction(action Action) error {
 	}
 
 	player := &gs.Players[gs.CurrentPlayerIdx]
-	if player.Status != PlayerActive && player.Status != PlayerAllIn {
+	if player.Status != PlayerActive {
 		return fmt.Errorf("player %d cannot act (status: %s)", action.PlayerIdx, player.Status)
 	}
 

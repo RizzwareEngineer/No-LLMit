@@ -8,6 +8,7 @@ import NameForm from '@/components/NameForm';
 import { isPhone } from '@/lib/layout';
 import { GLIDE, GLIDE_MS, NONE } from '@/components/Section';
 import { dashRows } from '@/lib/profileRows';
+import { DEFAULT_PROFILE_SORT, PROFILE_VALUES, ariaSortOf, nextProfileSort, sortProfiles } from '@/lib/sorting';
 import { BLUE, MIN_HANDS, MUTED, ModelStats, STAT_DEFINITIONS, DASH, TEXT, ciTitle, modelHref, netColor, pct, signedBrief, rosterGroups, NOT_SEATED, NOT_SEATED_HINT } from '@/lib/stats';
 
 interface Column {
@@ -15,12 +16,11 @@ interface Column {
   label: string;
   value: (m: ModelStats) => number | null;
   render: (m: ModelStats) => React.ReactNode;
-  lowerIsBetter?: boolean;
   extremes?: boolean; // mark the highest and lowest value
 }
 
 // bb/100 renders separately (its cell carries the 95% range as a tooltip).
-const BB100: Column = { key: 'bb100', label: 'bb/100', value: m => m.bb100, render: () => null };
+const BB100: Column = { key: 'bb100', label: 'bb/100', value: PROFILE_VALUES.bb100, render: () => null };
 // Misses are rare, so one decimal: a whole percent would show 0.4% as 0%. A dash from an engine without them.
 export const missPct = (m: ModelStats) => (m.miss_rate == null ? DASH : `${(m.miss_rate * 100).toFixed(1)}%`);
 
@@ -40,34 +40,34 @@ const GROUPS: { label: string; columns: Column[] }[] = [
   {
     label: 'Results',
     columns: [
-      { key: 'hands', label: 'Hands', value: m => m.hands, render: m => m.hands.toLocaleString('en-US') },
+      { key: 'hands', label: 'Hands', value: PROFILE_VALUES.hands, render: m => m.hands.toLocaleString('en-US') },
       BB100,
-      { key: 'aiev_bb100', label: 'All-in adj.', value: m => m.aiev_bb100, render: m => (m.aiev_bb100 === null ? DASH : signedBrief(m.aiev_bb100)) },
+      { key: 'aiev_bb100', label: 'All-in adj.', value: PROFILE_VALUES.aiev_bb100, render: m => (m.aiev_bb100 === null ? DASH : signedBrief(m.aiev_bb100)) },
     ],
   },
   {
     label: 'Preflop',
     columns: [
-      { key: 'vpip', extremes: true, label: 'VPIP', value: m => m.vpip, render: m => pct(m.vpip) },
-      { key: 'pfr', extremes: true, label: 'PFR', value: m => m.pfr, render: m => pct(m.pfr) },
-      { key: 'three_bet', label: '3-bet', value: m => m.three_bet, render: m => pct(m.three_bet) },
+      { key: 'vpip', extremes: true, label: 'VPIP', value: PROFILE_VALUES.vpip, render: m => pct(m.vpip) },
+      { key: 'pfr', extremes: true, label: 'PFR', value: PROFILE_VALUES.pfr, render: m => pct(m.pfr) },
+      { key: 'three_bet', label: '3-bet', value: PROFILE_VALUES.three_bet, render: m => pct(m.three_bet) },
     ],
   },
   {
     label: 'Postflop',
     columns: [
-      { key: 'af', extremes: true, label: 'AF', value: m => m.af, render: m => m.af?.toFixed(1) ?? DASH },
-      { key: 'cbet', label: 'C-bet', value: m => m.cbet, render: m => pct(m.cbet) },
-      { key: 'fold_to_cbet', label: 'Fold to c-bet', value: m => m.fold_to_cbet, render: m => pct(m.fold_to_cbet) },
-      { key: 'wtsd', label: 'WTSD', value: m => m.wtsd, render: m => pct(m.wtsd) },
-      { key: 'wsd', label: 'W$SD', value: m => m.wsd, render: m => pct(m.wsd) },
+      { key: 'af', extremes: true, label: 'AF', value: PROFILE_VALUES.af, render: m => m.af?.toFixed(1) ?? DASH },
+      { key: 'cbet', label: 'C-bet', value: PROFILE_VALUES.cbet, render: m => pct(m.cbet) },
+      { key: 'fold_to_cbet', label: 'Fold to c-bet', value: PROFILE_VALUES.fold_to_cbet, render: m => pct(m.fold_to_cbet) },
+      { key: 'wtsd', label: 'WTSD', value: PROFILE_VALUES.wtsd, render: m => pct(m.wtsd) },
+      { key: 'wsd', label: 'W$SD', value: PROFILE_VALUES.wsd, render: m => pct(m.wsd) },
     ],
   },
   {
     label: 'Mistakes',
     columns: [
-      { key: 'fold_when_check_free', label: 'Fold when check free', value: m => m.fold_when_check_free, render: m => pct(m.fold_when_check_free), lowerIsBetter: true },
-      { key: 'miss_rate', label: 'Misses', value: m => m.miss_rate ?? null, render: m => missPct(m), lowerIsBetter: true },
+      { key: 'fold_when_check_free', label: 'Fold when check free', value: PROFILE_VALUES.fold_when_check_free, render: m => pct(m.fold_when_check_free) },
+      { key: 'miss_rate', label: 'Misses', value: PROFILE_VALUES.miss_rate, render: m => missPct(m) },
     ],
   },
 ];
@@ -141,7 +141,7 @@ function HeaderCell({ col, sort, onSort, className, mini, move }: { col: { key: 
   return (
     <th
       scope="col"
-      aria-sort={active ? (sort.desc ? 'descending' : 'ascending') : onSort ? 'none' : undefined}
+      aria-sort={ariaSortOf(sort, col.key, !!onSort)}
       className={`${className} font-medium text-right align-bottom leading-tight max-md:whitespace-nowrap`} // phones: one line, no tall band of wrapped headers
       style={{ color: active ? TEXT : MUTED }}
       onMouseEnter={mini ? undefined : () => setOpen(true)}
@@ -172,7 +172,7 @@ function HeaderCell({ col, sort, onSort, className, mini, move }: { col: { key: 
 // `mini`: the overview tile, the same table with fewer columns, fixed short rows and no controls;
 // opening the card keeps this table and adds the rest around it.
 export type TableView = { sort: { key: string; desc: boolean }; everyone: boolean; picked: Set<string> };
-export const TABLE_VIEW: TableView = { sort: { key: 'bb100', desc: true }, everyone: false, picked: new Set() };
+export const TABLE_VIEW: TableView = { sort: DEFAULT_PROFILE_SORT, everyone: false, picked: new Set() };
 // `view`: the sort, "All models" and the picked rows, shared (Profiles' opened tile and its card show the same); the
 // overview tile keeps the default.
 export default memo(function StatsTable({ models, seated, pending = [], mini = false, snap = false, view }: { models: ModelStats[]; seated?: string[]; pending?: string[]; mini?: boolean; snap?: boolean; view: [TableView, React.Dispatch<React.SetStateAction<TableView>>] }) {
@@ -183,15 +183,9 @@ export default memo(function StatsTable({ models, seated, pending = [], mini = f
   // Rows clicked to compare: the rest fade (Sports-Reference's row isolation).
   const setPicked = (p: Set<string>) => setView(v => ({ ...v, picked: p }));
   const isolate = (name: string) => setView(v => { const n = new Set(v.picked); if (!n.delete(name)) n.add(name); return { ...v, picked: n }; });
-  const col = COLUMNS.find(c => c.key === sort.key) ?? BB100;
   // Nulls (nothing to count yet) sort last in both directions.
-  const sorted = [...models].sort((a, b) => {
-    const va = col.value(a), vb = col.value(b);
-    if (va === null || vb === null) return (va === null ? 1 : 0) - (vb === null ? 1 : 0);
-    return (sort.desc ? -1 : 1) * (va - vb);
-  });
-  const toggleSort = (c: Column) =>
-    setSort(s => (s.key === c.key ? { key: c.key, desc: !s.desc } : { key: c.key, desc: !c.lowerIsBetter }));
+  const sorted = sortProfiles(models, sort);
+  const toggleSort = (c: Column) => setSort(s => nextProfileSort(s, c.key));
   // Seated models without hands get a row of dashes in every grid; roster models not seated are
   // listed once, under the last grid.
   const groups = rosterGroups(models, seated);

@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, useContext, useLayoutEffect, useRef, useState } from 'react';
+import { CAP_BB, MAX_COLS, PER_COL, chipsFor, meterFor } from '@/lib/chips';
 
 // ?tables=1&stacks=1|2 (a draft, the overview only): each seat's stack drawn without numbers, seen from far away
 // (PokerTable's lod), in the room the faded name and stack leave. In big blinds, so tables of different stakes compare.
@@ -25,10 +26,8 @@ export const useStackDraftFor = (variant: 1 | 2 | 3 | null, far: boolean): Stack
 // the room there is), 300 bb 11, 100 bb 6, 20 bb 3, 1 bb 1. A square root keeps a 20 bb stack visible beside a 1000 bb
 // one (linear, 20 bb would be a fifth of a chip) while every step up still adds chips (monotonic). Over 1000 bb: the
 // four columns and a "more" cue.
-export const PER_COL = 7, MAX_COLS = 3, CAP_BB = 1000;
-export const chipsFor = (bbs: number) => (bbs <= 0 ? 0 : Math.min(20, Math.max(1, Math.round(0.632 * Math.sqrt(bbs)))));
 // The meter's share (0..1) on the same square-root scale, full at CAP_BB.
-export const meterFor = (bbs: number) => (bbs <= 0 ? 0 : Math.min(1, Math.sqrt(bbs / CAP_BB)));
+export { CAP_BB, MAX_COLS, PER_COL, chipsFor, meterFor };
 
 // The felt's chip (ChipStack's: black edge, white face, the inner ring), drawn half again as large: seen from far away
 // its 14px chip is a 6px dot. Same colours and the same stroke weight for its size.

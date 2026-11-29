@@ -1,11 +1,11 @@
 import { createContext, useContext, useSyncExternalStore } from "react";
 import { DESK, isDraftA, isPhone, onLayoutChange } from "@/lib/layout";
+import { CARD_CLASS, CARD_SIZES } from "@/lib/sizes";
 
 // Card sizes in px, the card's 0.7 ratio: phones' 28x40 and desktop's 40x56. Every card on the table is this size: hole
 // cards, the board, the deck and the button draw.
-export const CARD_SIZES = [{ w: 28, h: 40 }, { w: 40, h: 56 }] as const;
 // Literal classes, so Tailwind sees each one.
-export const CARD_CLASS = ['w-7 h-10', 'w-10 h-14'] as const;
+export { CARD_CLASS, CARD_SIZES };
 
 // ?cards=bold (a draft): bolder cards on the page's own table (desktop and phones), set apart from the white seat and the
 // felt; ?cards=a|b|c each option, for comparing. a: a darker 1px border and a soft shadow at today's size; b: a's border

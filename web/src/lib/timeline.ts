@@ -3,32 +3,30 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { API_URL } from '@/lib/api';
 import type { ModelStats } from '@/lib/stats';
+import { PLAY_MS, REPLAY_IDLE, type ReplayClock, replayClock, replayFrame, replayHand } from '@/lib/replay';
 
 // The History replay's clock, one per page load: History draws from it and Profiles and Matchups
 // follow it. It runs a minute from the first hand to the last, from when History first scrolls into
 // view; Skip ends it, Replay restarts it. `progress` is 0..1 of the way (1: not started or done, the
 // cards show now). Its own frame loop, so every card reads the same value in the same frame.
-export const PLAY_MS = 60_000;
+export { PLAY_MS };
 // Test-only: a check sets window.__replaySpeed before it starts a replay to watch the same replay that many times
 // faster; the chart's real-time effects (camera spring, splash timing, pill slide) scale with replaySpeed(). Visitors: 1.
-let speed = 1;
-export const replaySpeed = () => speed;
-let start: number | null = null;
+let clock: ReplayClock = REPLAY_IDLE;
+export const replaySpeed = () => clock.speed;
 let progress = 1;
 let frame = 0;
 const subs = new Set<() => void>();
 let step = 0;
 function tick(t: number) {
-  const was = progress;
-  progress = start === null ? 1 : Math.min(1, Math.max(0, ((t - start) * speed) / PLAY_MS));
-  step = progress > was && progress < 1 ? progress - was : 0;
+  ({ progress, step } = replayFrame(clock, t, progress));
   subs.forEach(f => f());
   cancelAnimationFrame(frame);
   if (progress < 1) frame = requestAnimationFrame(tick);
 }
-export const playReplay = () => { speed = (window as { __replaySpeed?: number }).__replaySpeed || 1; start = performance.now(); tick(start); };
-export const skipReplay = () => { start = -Infinity; tick(0); };
-export const replayStarted = () => start !== null;
+export const playReplay = () => { clock = replayClock(clock, { type: 'play', at: performance.now(), speed: (window as { __replaySpeed?: number }).__replaySpeed }); tick(clock.start!); };
+export const skipReplay = () => { clock = replayClock(clock, { type: 'skip' }); tick(0); };
+export const replayStarted = () => clock.start !== null;
 // The share of the replay its last frame moved (0 at rest): a slow frame's step is long, and what draws only per frame (the
 // Trends axis) must look that much further ahead.
 export const replayStep = () => step;
@@ -113,7 +111,7 @@ export function useTimeline(refreshKey?: number): Timeline | null {
 }
 
 // The hand the replay has reached, or null while it is not replaying `tl` (the cards show now).
-export const useReplayHand = (tl: Timeline | null) => useReplay(p => (tl && p < 1 ? Math.floor(p * tl.hands) : null));
+export const useReplayHand = (tl: Timeline | null) => useReplay(p => (tl ? replayHand(p, tl.hands) : null));
 
 // The profiles snapshot the replay shows (the latest at or before its hand): an index into
 // tl.snaps (-1 before the first), or null while not replaying. Changes every profile_step hands only.

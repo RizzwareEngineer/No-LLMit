@@ -8,6 +8,7 @@ import { formatAmount, useBigBlind } from "@/lib/amounts";
 import { useFillIn, useRememberedBox } from "@/lib/boxes";
 import { MUTED } from "@/lib/stats";
 import FitName from "@/components/FitName";
+import { rankByWinnings } from '@/lib/sorting';
 
 interface WinningsPanelProps {
   players: PlayerState[];
@@ -66,7 +67,7 @@ function RankingItem({ player, rank }: { player: PlayerState; rank: number }) {
 
 // Sorted by winnings. motion's layout animation slides rows to their new rank; not draggable.
 function Rankings({ players }: { players: PlayerState[] }) {
-  const ranked = [...players].sort((a, b) => (b.winnings || 0) - (a.winnings || 0));
+  const ranked = rankByWinnings(players);
 
   return (
     <ol className="flex flex-col divide-y divide-black/10">

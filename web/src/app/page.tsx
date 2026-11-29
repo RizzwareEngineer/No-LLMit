@@ -45,6 +45,10 @@ import { parseShells, useShellsKey, CardLookContext, setPageCardLook, useCardLoo
 import { type Anim, nextAnim, stageKeyOf, targetOf } from "@/lib/overviewMachine";
 import TablesOverview, { EASE, Edge, ZOOM_MS, gridFor, tableLabel, type EdgeRoom } from "@/components/TablesOverview";
 import { NavPill, pillWidth, useFadeIn } from "@/components/TableNav";
+import { type Dir, STEP, neighbourOf } from "@/lib/tables";
+import { TABLE_W } from "@/lib/sizes";
+import { type ViewReason, reasonWholeOf, viewReasonOf } from "@/lib/tableMotion";
+import { elapsedClock } from "@/lib/time";
 
 // The URL hash: #model=<slug> opens the model drawer, and Back closes it.
 // openedInPage: the drawer's history entry was pushed by a click here, not a deep link, so
@@ -167,8 +171,6 @@ function useHeld(v: string | null) {
   return v ?? held;
 }
 
-type Dir = 'left' | 'right' | 'up' | 'down';
-const STEP: Record<Dir, [number, number]> = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
 const ARROWS: Record<string, Dir> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' };
 type Box = { left: number; top: number; width: number; height: number };
 // The stage's moving parts for the zoom and the slide: its table, and the panels that slide in once it lands.
@@ -303,12 +305,7 @@ export default function Home() {
     const serverStartTime = new Date(gameState.gameStartTime);
     
     const updateTimer = () => {
-      const now = new Date();
-      const diff = Math.floor((now.getTime() - serverStartTime.getTime()) / 1000);
-      const hours = Math.floor(diff / 3600).toString().padStart(2, '0');
-      const minutes = Math.floor((diff % 3600) / 60).toString().padStart(2, '0');
-      const seconds = (diff % 60).toString().padStart(2, '0');
-      setElapsedTime(`${hours}:${minutes}:${seconds}`);
+      setElapsedTime(elapsedClock(serverStartTime.getTime(), Date.now()));
     };
     
     // Update immediately
@@ -336,9 +333,10 @@ export default function Home() {
   // table is (a view change replays nothing); one that arrives after it types. Noted in the render the stage changes
   // table, while that change's animation runs (a load of ?t=KEY is no view change: its reason types as on the plain page).
   const reasonKey = displayState?.reason ? `${turnKey}|${displayState.reason}` : '';
-  const [viewReason, setViewReason] = useState<{ key: string | null; reason: string | null }>({ key: stageKey, reason: null });
-  if (overviewOn && stageKey !== viewReason.key) setViewReason({ key: stageKey, reason: anim ? reasonKey : null });
-  const reasonWhole = overviewOn && viewReason.key === stageKey && !!reasonKey && viewReason.reason === reasonKey;
+  const [viewReason, setViewReason] = useState<ViewReason>({ key: stageKey, reason: null });
+  const nextViewReason = viewReasonOf(viewReason, overviewOn, stageKey, !!anim, reasonKey);
+  if (nextViewReason !== viewReason) setViewReason(nextViewReason);
+  const reasonWhole = reasonWholeOf(viewReason, overviewOn, stageKey, reasonKey);
   const isHandComplete = street === 'complete';
 
   // All-time stats feed the leaderboard, the drawer and the stats sections; the stream sends them on connect and as each hand is saved.
@@ -435,7 +433,7 @@ export default function Home() {
   const perTable = !overviewOn || !(anim ? anim.kind === 'out' : (shown === undefined ? target === null : shown === null));
   // In the zoom the stage's table is the overview's small one growing: it starts seen from far away, as the cell drew it,
   // and becomes the page's table (PokerTable's lod, the --lod-t and --lod-o animations below); zooming out, back.
-  const zoomLod = overviewOn && room && grid?.tw && grid.tw < room.w && (anim?.kind === 'in' || anim?.kind === 'out') ? { k: 1000 / grid.tw, morph: true } : null;
+  const zoomLod = overviewOn && room && grid?.tw && grid.tw < room.w && (anim?.kind === 'in' || anim?.kind === 'out') ? { k: TABLE_W / grid.tw, morph: true } : null;
   // A ?t no table has (a stale link, or a table gone from the stream) is dropped, so the page is on the overview.
   useEffect(() => { if (overviewOn && focusParam && keys.length && !keys.includes(focusParam)) clearFocus(); }, [overviewOn, focusParam, keys]);
   // Off (a resize to a phone): forget the machine, and any animation still running ends unheard.
@@ -550,11 +548,7 @@ export default function Home() {
     to?.focus({ preventScroll: true });
   }, [overviewOn, atRest, shown]);
   const focusIdx = tables.findIndex(t => t.key === shown);
-  const neighbour = (d: Dir) => {
-    // The overview's columns at this window: its neighbours above and below are the overview's.
-    const [dx, dy] = STEP[d], col = focusIdx % cols, i = focusIdx + dx + dy * cols;
-    return focusIdx >= 0 && col + dx >= 0 && col + dx < cols && i >= 0 && i < tables.length ? tables[i] : null;
-  };
+  const neighbour = (d: Dir) => neighbourOf(tables, focusIdx, cols, d);
   const openTable = pushFocus;
   // Inside a table, where a table below has its pill stacked over Stats, Stats moves down under it (navAt). The same for
   // every table of a grid with more than one row, and held through a slide, so a slide never moves it; it moves (glides)

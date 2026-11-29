@@ -542,6 +542,7 @@ func TestTryActionPlaysOnACopy(t *testing.T) {
 // accepted, no stack goes below zero, every chip stays on the table (rebuys aside), the
 // winnings add up to zero, and every hand ends.
 func TestRandomPlayKeepsEveryChip(t *testing.T) {
+	seedDeck(t)
 	rng := rand.New(rand.NewPCG(1, 2))
 	for game := range 60 {
 		n := 2 + game%5

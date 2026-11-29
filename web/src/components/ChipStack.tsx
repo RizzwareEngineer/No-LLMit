@@ -1,17 +1,10 @@
+import { chipStacks } from '@/lib/chips';
+
 // A pile of chips sized by the amount: 1–9 is one chip, 10–99 one stack of 2–4,
 // 100–999 two or three stacks, 1,000 and up four or five.
-const PILE = [5, 4, 5, 3, 4]; // stack heights in a pile, so it reads as a heap, not a bar
 
 // Black chips with a white top, like the cards: the owner's pick over casino colours and flat ink.
 const CHIP = { face: '#ffffff', edge: '#37352f' };
-
-// The height of each stack, in chips.
-function chipStacks(amount: number): number[] {
-  if (amount <= 0) return [];
-  const cols = amount < 100 ? 1 : amount < 300 ? 2 : amount < 1000 ? 3 : amount < 3000 ? 4 : 5;
-  const height = (i: number) => (amount < 10 ? 1 : amount < 100 ? Math.min(4, 2 + Math.floor(amount / 35)) : PILE[i]);
-  return Array.from({ length: cols }, (_, i) => height(i));
-}
 
 const R = 7; // chip radius
 const T = 3; // chip thickness

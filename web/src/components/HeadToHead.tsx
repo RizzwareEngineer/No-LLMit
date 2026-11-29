@@ -8,6 +8,7 @@ import LLMLogo from '@/components/LLMLogo';
 import NameForm from '@/components/NameForm';
 import { DASH, MIN_HANDS, MIN_PAIR_HANDS, MUTED, ModelStats, TEXT, bb100Among, bb100Of, chips, modelHref, netColor, plural, signed, useChanges } from '@/lib/stats';
 import { figureEms, fitFigure } from '@/lib/format';
+import { matchupOrder } from '@/lib/sorting';
 
 // A cell's figure: lib/format's fitFigure (in full where it fits, never a form the cell clips). Screen readers get the full figure.
 // On the tile↔card glide the figure travels with the matrix and grows from the tile's size to the card's (motion
@@ -81,7 +82,7 @@ export default memo(function HeadToHead({
   const tipEl = useRef<HTMLDivElement>(null);
   // Rows and columns in overall rank order (bb/100 over the range shown, the Leader's unit), like a chess
   // crosstable; the Total column is the row's bb/100 against the models shown.
-  const sorted = [...models].sort((a, b) => b.bb100 - a.bb100);
+  const sorted = matchupOrder(models);
   const names = new Set(sorted.map(m => m.name));
   const among = new Map(sorted.map(m => [m.name, bb100Among(m, names, bigBlind)]));
   const cellOf = (row: ModelStats, col: string) => {

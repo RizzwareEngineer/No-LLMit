@@ -14,6 +14,8 @@ import { FELT, LOGO, MIDDLE, POT_TOP, type Spot, css, seatPlace, seatSpots } fro
 import { useLayout, useStacksDraft, useTallTable } from "@/lib/tableSwitches";
 import SeatStats from "@/components/SeatStats";
 import { isDraftA } from "@/lib/layout";
+import { SEAT, SEAT_CELL_CLASS, SEAT_ROW_CLASS } from "@/lib/sizes";
+import { firstHandOf, holeCardsDealt, shownAtOf } from "@/lib/tableMotion";
 import Fit from "@/components/Fit";
 const noSub = () => () => {};
 import type { ButtonDetermination, Clock, DisplayState } from "@/lib/stream";
@@ -99,16 +101,17 @@ export default function PokerTable({
   // lands (TableMotion), unless motion is reduced. The deck is shuffled on the felt between hands.
   const reduce = useReducedMotion();
   const [firstHand, setFirstHand] = useState(0);
-  if (!firstHand && handNumber && players.length) setFirstHand(handNumber);
+  const first = firstHandOf(firstHand, handNumber, players.length);
+  if (first !== firstHand) setFirstHand(first);
   // A layout switch (lib/layout: a rotated tablet, a resize or zoom across it) mounts the other layout's seats: they show
   // the hand as it stands, not dealt again (no fade from nothing, no face down then turned over again). The hand on screen
   // when the shown layout last changed is that hand; the next one is dealt as usual.
   const mounted = useLayout(); // only the shown layout's table, once hydrated (null: both, CSS shows one)
   // A view change (another table shown) counts the same: its hand is shown as it stands, not dealt again.
   const [shownAt, setShownAt] = useState({ mounted, view, hand: 0 });
-  if (mounted !== shownAt.mounted || view !== shownAt.view) setShownAt({ mounted, view, hand: handNumber });
-  const switched = shownAt.hand > 0 && handNumber === shownAt.hand;
-  const dealt = !reduce && !still && firstHand > 0 && handNumber !== firstHand && !switched;
+  const nextShownAt = shownAtOf(shownAt, mounted, view, handNumber);
+  if (nextShownAt !== shownAt) setShownAt(nextShownAt);
+  const { switched, dealt } = holeCardsDealt({ reduce, still, firstHand, hand: handNumber, shownAtHand: shownAt.hand });
   const [deck, setDeck] = useState<DeckPhase | null>(null);
 
   // Phones: a turn's action shows over its seat for 2 s once the table applies it (reasoning, then revealed), not for one
@@ -207,7 +210,7 @@ export default function PokerTable({
 
   // Calculate fixed width based on layout
   const numCols = layout.top.length + (layout.left.length > 0 ? 1 : 0) + (layout.right.length > 0 ? 1 : 0);
-  const tableWidth = numCols * 200;
+  const tableWidth = numCols * SEAT.w;
   const line = '1px solid rgba(55, 53, 47, 0.09)';
 
   // The desktop table: seats round the felt; the table is only for layout. Phone draft A (app/a) draws it on a phone too,
@@ -227,19 +230,19 @@ export default function PokerTable({
             {/* TOP ROW */}
             <tr>
               {layout.left.length > 0 && (
-                <td className="w-[200px] h-[128px]" style={{ borderRight: line, borderBottom: line }} />
+                <td className={SEAT_CELL_CLASS} style={{ borderRight: line, borderBottom: line }} />
               )}
               {layout.top.map((idx, i) => (
                 <td
                   key={`top-${idx}`}
-                  className="w-[200px] h-[128px]"
+                  className={SEAT_CELL_CLASS}
                   style={{ borderBottom: line, borderRight: i < layout.top.length - 1 ? line : undefined }}
                 >
                   {seat(idx)}
                 </td>
               ))}
               {layout.right.length > 0 && (
-                <td className="w-[200px] h-[128px]" style={{ borderLeft: line, borderBottom: line }} />
+                <td className={SEAT_CELL_CLASS} style={{ borderLeft: line, borderBottom: line }} />
               )}
             </tr>
 
@@ -247,7 +250,7 @@ export default function PokerTable({
             {Array.from({ length: rows }).map((_, rowIdx) => (
               <tr key={`middle-${rowIdx}`}>
                 {layout.left.length > 0 && (
-                  <td className="w-[200px] h-[128px]" style={{ borderRight: line, borderBottom: line }}>
+                  <td className={SEAT_CELL_CLASS} style={{ borderRight: line, borderBottom: line }}>
                     <div className="flex justify-end h-full">
                       {layout.left[rowIdx] !== undefined && seat(layout.left[rowIdx])}
                     </div>
@@ -261,7 +264,7 @@ export default function PokerTable({
                 )}
 
                 {layout.right.length > 0 && (
-                  <td className="w-[200px] h-[128px]" style={{ borderLeft: line, borderBottom: line }}>
+                  <td className={SEAT_CELL_CLASS} style={{ borderLeft: line, borderBottom: line }}>
                     <div className="flex justify-start h-full">
                       {layout.right[rowIdx] !== undefined && seat(layout.right[rowIdx])}
                     </div>
@@ -273,9 +276,9 @@ export default function PokerTable({
             {/* BOTTOM ROW */}
             <tr>
               {layout.left.length > 0 && (
-                <td className="w-[200px] h-[128px]" style={{ borderRight: line }} />
+                <td className={SEAT_CELL_CLASS} style={{ borderRight: line }} />
               )}
-              <td colSpan={layout.top.length} className="h-[128px] p-0">
+              <td colSpan={layout.top.length} className={`${SEAT_ROW_CLASS} p-0`}>
                 <div className="flex h-full">
                   {layout.bottom.map((playerIdx, i) => (
                     <div
@@ -289,7 +292,7 @@ export default function PokerTable({
                 </div>
               </td>
               {layout.right.length > 0 && (
-                <td className="w-[200px] h-[128px]" style={{ borderLeft: line }} />
+                <td className={SEAT_CELL_CLASS} style={{ borderLeft: line }} />
               )}
             </tr>
           </tbody>
@@ -335,7 +338,7 @@ export default function PokerTable({
             {!blank && tallSeats.map((s, idx) => <BetStack key={idx} seat={idx} amount={players[idx]?.currentBet ?? 0} style={TALL_BET(s)} />)}
             {tallSeats.map((s, idx) => (
               // White under the card, as the desktop table is: a folded seat fades on white, not on the felt's edge.
-              <div key={idx} className="absolute rounded bg-white" style={{ left: TALL_SLOTS[s][0], top: TALL_SLOTS[s][1], width: 200, height: 128 }}>{seat(idx)}</div>
+              <div key={idx} className="absolute rounded bg-white" style={{ left: TALL_SLOTS[s][0], top: TALL_SLOTS[s][1], width: SEAT.w, height: SEAT.h }}>{seat(idx)}</div>
             ))}
           </div>
         </Fit>

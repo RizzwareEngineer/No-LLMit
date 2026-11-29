@@ -162,8 +162,9 @@ func (gs *GameState) ClearHand() {
 		gs.Players[i].LastAction = nil
 		gs.Players[i].HasActedThisRound = false
 		gs.Players[i].RaiseClosed = false
-		if gs.Players[i].Stack > 0 {
-			gs.Players[i].Status = PlayerActive
+		gs.Players[i].Status = PlayerActive
+		if gs.Players[i].Stack == 0 {
+			gs.Players[i].Status = PlayerFolded
 		}
 	}
 }
@@ -236,6 +237,9 @@ func (gs *GameState) dealHoleCards() {
 	for round := 0; round < 2; round++ {
 		for i := 0; i < len(gs.Players); i++ {
 			idx := (startIdx + i) % len(gs.Players)
+			if gs.Players[idx].Status == PlayerFolded {
+				continue
+			}
 			gs.Players[idx].HoleCards = append(gs.Players[idx].HoleCards, gs.deck.Deal(1)[0])
 		}
 	}
