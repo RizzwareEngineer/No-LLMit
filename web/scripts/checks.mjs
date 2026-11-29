@@ -3328,10 +3328,16 @@ group(() => check('tables-stacks-draft', 'With ?tables=1&stacks=1 at 1440x790 an
         const s = window.__stream, key = s.keys()[0], l = s.by[key], bb = l.stakes?.bigBlind ?? 10;
         const payload = { ...l, players: l.players.map((q, i) => (i === 0 ? { ...q, stack: q.stack + 777 * bb } : q)) };
         s.by[key] = payload; s.feed({ table: key, type: 'game_state', payload });
-        requestAnimationFrame(() => requestAnimationFrame(() => {
+        // The first frame the glyph draws the new stack (a busy dev build can take more than the 220 ms ease to commit,
+        // so counting frames from the feed could miss it): its chips are easing in then.
+        let f = 0;
+        const tick = () => {
           const g = document.querySelector(`[data-overview-cell="${key}"] [data-seat="0"] [data-stack-glyph]`);
-          res(!!g && [...g.querySelectorAll('*')].some(e => e.getAnimations().length));
-        }));
+          if (g?.querySelector(`[data-value="${payload.players[0].stack}"]`)) return res([...g.querySelectorAll('*')].some(e => e.getAnimations().length));
+          if (++f > 120) return res(false);
+          requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
       }));
       if (!eased) bad.push(`${tag}: a stack change from the stream did not ease`);
       seen.push(`${tag}: ${Object.entries(byTable).map(([k, xs]) => `${k} ${xs.length} stacks $${Math.min(...xs.map(x => x.stack))}-$${Math.max(...xs.map(x => x.stack))}`).join(', ')}`);
