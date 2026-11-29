@@ -1,12 +1,12 @@
 'use client';
 
 import { createContext, useContext, useLayoutEffect, useRef, useState } from 'react';
-import { chipColumns, type Column, type Denom } from '@/lib/chips';
+import { ARMS, INLAY, chipColumns, type Column, type Denom } from '@/lib/chips';
 
 // ?tables=1&stacks=1 (a draft, the overview only): each seat's stack drawn as the Lodge Card Club's chips without
 // numbers, seen from far away (PokerTable's lod), in the room the faded name and stack leave: the fewest chips for the
-// stack in dollars, one stepped column per denomination, the highest value on the left, each chip its base colour, edge
-// inserts and inlay, at its size (lib/chips' one table). The felt's bets and the pot's chips are
+// stack in dollars, one stepped column per denomination, the highest value on the left, each chip the Lodge's new-set
+// design in its base and pattern colours, at its size (lib/chips' one table). The felt's bets and the pot's chips are
 // drawn the same way. Without the switch, or on the page's own (near) table, nothing here is drawn.
 
 export type StackDraft = { bb: number } | null;
@@ -24,7 +24,7 @@ export const useStackDraftFor = (on: boolean, far: boolean): StackDraft => {
 // A chip seen from above at an angle: a 39mm chip's radius R0, its top an ellipse half as tall, T thick (every chip the
 // same thickness; a larger chip only wider); columns PITCH apart (closer than a chip is wide, so they read as one pile, as
 // the felt's ChipStack does). In px of the table. MAX_W: the widest the columns may draw (a seat's glyph stays inside its
-// box, clear of the hole cards: SeatStack); seven columns with a $5,000 squeeze the pitch a little to keep to it.
+// box, clear of the hole cards: SeatStack); seven or eight columns with large chips squeeze the pitch to keep to it.
 const R0 = 7, T = 3, PITCH = 10, SW = 0.8, MAX_W = 74;
 const radius = (d: Denom) => (R0 * d.diameter) / 39;
 // Its outline: black's is light so it keeps an edge on anything dark behind it; the rest are outlined dark so yellow
@@ -40,39 +40,51 @@ export function columnsLayout(cols: Column[], tall: number) {
   return { cx, rs, w, h, base: h - T - ry - 1 };
 }
 
-// An insert's span on the edge: INSERT degrees wide, `inserts` of them evenly round it, the chip turned by `turn`.
-const INSERT = 24, rad = (a: number) => (a * Math.PI) / 180, f = (n: number) => +n.toFixed(2);
+// The edge: BANDS segments round it, alternately the pattern colour and the base, each BAND degrees; the chip turned by
+// `turn` (so a pile's bands do not line up). rad, f: degrees to radians, px rounded for the path.
+const BANDS = 12, BAND = 360 / BANDS, rad = (a: number) => (a * Math.PI) / 180, f = (n: number) => +n.toFixed(2);
 // A run of points along the ellipse (radius r, its height half that) from angle a to b, in degrees (0 the right, 90 the
 // front).
 const arc = (cx: number, cy: number, r: number, a: number, b: number, dy = 0) =>
   [a, (a + b) / 2, b].map(t => `${f(cx + r * Math.cos(rad(t)))} ${f(cy + dy + (r / 2) * Math.sin(rad(t)))}`);
+// One arm of the face's camera-aperture swirl, on a round face of radius R (the face's group squashes it to the
+// ellipse): a curved wedge ARM_W degrees wide at the rim that sweeps SWEEP degrees on to where it meets the inlay.
+const ARM_W = 30, SWEEP = 44, INLAY_K = 0.5;
+const pt = (r: number, a: number) => `${f(r * Math.cos(rad(a)))} ${f(r * Math.sin(rad(a)))}`;
+function armPath(R: number, a: number) {
+  const ro = R - SW / 2, ri = R * (INLAY_K - 0.08), mid = (ro + ri) / 2;
+  return `M ${pt(ro, a)} A ${f(ro)} ${f(ro)} 0 0 1 ${pt(ro, a + ARM_W)} Q ${pt(mid * 1.12, a + ARM_W + SWEEP * 0.55)} ${pt(ri, a + ARM_W + SWEEP)}`
+    + ` L ${pt(ri, a + SWEEP)} Q ${pt(mid * 1.04, a + SWEEP * 0.45)} ${pt(ro, a)} Z`;
+}
 
-// One chip: its edge band in the base colour with the inserts that face the viewer on it; the top chip of a column also
-// shows its face's inserts (all of them, at the face's edge) and its inlay disc.
+// One chip: its edge band in the base colour with the pattern colour's segments that face the viewer on it; the top chip
+// of a column also shows its face: ARMS pattern-colour arms on the base and the black inlay disc (no value: no numbers).
+// The spades between the arms are under a pixel here and not drawn.
 function Chip({ cx, cy, d, turn, top }: { cx: number; cy: number; d: Denom; turn: number; top: boolean }) {
   const R = radius(d), RY = R / 2, rim = rimOf(d);
-  const spans = Array.from({ length: d.inserts }, (_, k) => turn + (k * 360) / d.inserts).map(a => [a - INSERT / 2, a + INSERT / 2]);
-  // On the band: each insert's part on the front half (0 to 180 degrees), a strip T tall under the face's edge.
-  const side = spans.flatMap(([a, b]) => [[a, b], [a - 360, b - 360], [a + 360, b + 360]])
-    .map(([a, b]) => [Math.max(a, 0), Math.min(b, 180)]).filter(([a, b]) => b - a > 1);
+  // On the band: each pattern segment's part on the front half (0 to 180 degrees), a strip T tall under the face's edge.
+  const side = Array.from({ length: BANDS / 2 }, (_, k) => turn + 2 * k * BAND).flatMap(a => [a, a - 360, a + 360])
+    .map(a => [Math.max(a, 0), Math.min(a + BAND, 180)]).filter(([a, b]) => b - a > 1);
   return (
-    <g data-chip>
-      <path d={`M ${cx - R} ${cy} v ${T} a ${R} ${RY} 0 0 0 ${2 * R} 0 v ${-T}`} fill={d.base} stroke={rim} strokeWidth={SW} />
+    <g data-chip data-turn={turn % 360}>
+      <path data-band d={`M ${cx - R} ${cy} v ${T} a ${R} ${RY} 0 0 0 ${2 * R} 0 v ${-T}`} fill={d.base} stroke={rim} strokeWidth={SW} />
       {side.map(([a, b], i) => {
         const up = arc(cx, cy, R, a, b), down = arc(cx, cy, R, b, a, T);
-        return <path key={i} data-side-insert d={`M ${up.join(' L ')} L ${down.join(' L ')} Z`} fill={d.insert} />;
+        return <path key={i} data-side-band d={`M ${up.join(' L ')} L ${down.join(' L ')} Z`} fill={d.pattern} />;
       })}
       <ellipse data-face cx={cx} cy={cy} rx={R} ry={RY} fill={d.base} stroke={rim} strokeWidth={SW} />
-      {top && spans.map(([a, b], i) => {
-        const out = arc(cx, cy, R - SW / 2, a, b), inn = arc(cx, cy, R * 0.74, b, a);
-        return <path key={i} data-face-insert d={`M ${out.join(' L ')} L ${inn.join(' L ')} Z`} fill={d.insert} />;
-      })}
-      {top && <ellipse data-inlay cx={cx} cy={cy} rx={R * 0.54} ry={RY * 0.54} fill={d.inlay} />}
+      {top && (
+        <g transform={`translate(${f(cx)} ${f(cy)}) scale(1 0.5)`}>
+          {Array.from({ length: ARMS }, (_, k) => <path key={k} data-face-arm d={armPath(R, turn + (k * 360) / ARMS)} fill={d.pattern} />)}
+          <circle data-inlay r={f(R * INLAY_K)} fill={INLAY} />
+        </g>
+      )}
     </g>
   );
 }
-// Each chip of a column turned a little from the one under it, as a stacked pile is.
-const turnOf = (i: number) => 18 + ((i * 37) % 90);
+// Each chip of a column turned a little (TURN degrees) from the one under it, as a stacked pile is; each column starts
+// elsewhere.
+const TURN = 17, turnOf = (i: number, k: number) => (11 + k * 23 + i * TURN) % 360;
 
 // The columns for `amount` dollars, bottom-aligned. 0: one chip's dashed outline (a busted seat shows an empty place, not
 // nothing). `was`: the amount before a real change of the same seat; the chips it did not have drop in.
@@ -96,9 +108,9 @@ export function ChipColumns({ amount, was }: { amount: number; was?: number }) {
       {/* Drawn right to left, so the highest value's column is in front of the pile. */}
       {cols.map((col, k) => ({ col, k })).reverse().map(({ col, k }) => (
         <g key={col.denom.value} data-col data-denom={col.denom.value}>
-          {Array.from({ length: col.n }, (_, i) => <Chip key={i} cx={cx[k]} cy={base - i * T} d={col.denom} turn={turnOf(i + k)} top={i === col.n - 1} />)}
-          {/* Over what CAP-high columns hold: an up chevron on the top chip of the highest column (over its inlay). */}
-          {capped && k === 0 && <path data-glyph-cap d={`M ${cx[k] - 3} ${base - (col.n - 1) * T + 1.2} l 3 -2.2 l 3 2.2`} fill="none" stroke={rimOf(col.denom)} strokeWidth={1.3} strokeLinecap="round" strokeLinejoin="round" />}
+          {Array.from({ length: col.n }, (_, i) => <Chip key={i} cx={cx[k]} cy={base - i * T} d={col.denom} turn={turnOf(i, k)} top={i === col.n - 1} />)}
+          {/* Over what CAP-high columns hold: an up chevron on the top chip of the highest column, white on its black inlay. */}
+          {capped && k === 0 && <path data-glyph-cap d={`M ${cx[k] - 2.4} ${base - (col.n - 1) * T + 1} l 2.4 -1.8 l 2.4 1.8`} fill="none" stroke="#ffffff" strokeWidth={1.1} strokeLinecap="round" strokeLinejoin="round" />}
         </g>
       ))}
     </svg>

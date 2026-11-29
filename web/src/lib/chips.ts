@@ -2,37 +2,40 @@
 // Rock; the owner's room), in dollars (the table's chips are dollars), one column per denomination, the highest value on
 // the left.
 
-// Where a colour comes from: 'photo' sampled from the Lodge's own photos, 'catalogue' a chip catalogue's description
-// (chipguide.themogh.org, Lodge Poker Club) drawn in a standard hue, 'inferred' neither (the nearest reading, to replace
-// once a photo is sampled).
-export type Source = 'photo' | 'catalogue' | 'inferred';
-// One chip: `base` its body, `insert` its edge inserts (`inserts` of them round the edge, each showing on the side band
-// and onto the face), `inlay` the round label in its middle; `diameter` in mm (39 the standard chip; the Lodge's yellow
-// and pink are "slightly larger than the rest", 43 the common larger size).
-export type Denom = {
-  value: number; base: string; insert: string; inlay: string; inserts: number; diameter: number;
-  source: { base: Source; insert: Source; inlay: Source };
-};
-const C: Source = 'catalogue', I: Source = 'inferred';
+// Where a colour comes from: 'photo' sampled from the Lodge's own photos (thelodgepokerclub.com/new-chips, Nov 2022: the
+// new set, the value printed on each chip and read; the photos are lit blue, so these may be slightly cool), 'catalogue'
+// a chip catalogue's description (chipguide.themogh.org, Lodge Poker Club) drawn in a standard hue (the old set's $1 and
+// $5, still in play, are not in the photos), 'owner' the owner's memory, no source seen.
+export type Source = 'photo' | 'catalogue' | 'owner';
+// One chip of the new set's design (every chip the same): its `base` colour with a camera-aperture swirl of ARMS curved
+// arms in its `pattern` colour, a black round inlay (INLAY) in the middle with the value in white, small white spades
+// between the arms; on its edge, alternating bands of the base and the pattern colour. `diameter` in mm: 39 the standard
+// chip; $1,000 to $25,000 are the Lodge's large size (43, the common larger size).
+export type Denom = { value: number; base: string; pattern: string; diameter: number; source: { base: Source; pattern: Source } };
+export const INLAY = '#161f25';
+export const ARMS = 6;
+const P = { base: 'photo', pattern: 'photo' } as const, C = { base: 'catalogue', pattern: 'catalogue' } as const;
 // The Lodge's chips, highest first: ONE table (the glyph, the bets and the pot draw from it; the checks read it).
-// The Lodge's page (Nov 2022) says a new set replaced the $25, $100, $500, $1,000 and $5,000 with "brighter colors";
-// the catalogue's $25 and $100 are the earlier set's. Purple $500, yellow $1,000 and pink $5,000 are the photos' names
-// and the owner's memory, not read off a chip.
+// $25,000: chip-forum members confirm a Lodge $25,000 exists in the large size, but no source states its colour; the
+// owner remembers orange (unconfirmed). Its colours are its one line here. No $250,000: no source shows one.
 export const CHIPS: readonly Denom[] = [
-  { value: 5000, base: '#ec5fa0', insert: '#9e2463', inlay: '#fbe3ef', inserts: 4, diameter: 43, source: { base: I, insert: I, inlay: I } },
-  { value: 1000, base: '#f5c518', insert: '#a87a00', inlay: '#fff6d1', inserts: 4, diameter: 43, source: { base: I, insert: I, inlay: I } },
-  { value: 500, base: '#7440b0', insert: '#3e1d6a', inlay: '#e7dcf5', inserts: 4, diameter: 39, source: { base: I, insert: I, inlay: I } },
-  { value: 100, base: '#1d1d1f', insert: '#8e8e93', inlay: '#e9e9ea', inserts: 4, diameter: 39, source: { base: C, insert: C, inlay: I } },
-  { value: 25, base: '#16883e', insert: '#0b4a22', inlay: '#e3f1e7', inserts: 4, diameter: 39, source: { base: C, insert: C, inlay: I } },
-  { value: 5, base: '#d02a2a', insert: '#6e1016', inlay: '#f7e1e1', inserts: 4, diameter: 39, source: { base: C, insert: C, inlay: I } },
-  { value: 1, base: '#2463c9', insert: '#0f2f6e', inlay: '#e2ebf8', inserts: 4, diameter: 39, source: { base: C, insert: C, inlay: I } },
+  { value: 25000, base: '#f08a24', pattern: '#b85a0c', diameter: 43, source: { base: 'owner', pattern: 'owner' } },
+  { value: 5000, base: '#f79ec0', pattern: '#f9516a', diameter: 43, source: P },
+  { value: 1000, base: '#e2c673', pattern: '#f2b055', diameter: 43, source: P },
+  { value: 500, base: '#6e3681', pattern: '#2e2753', diameter: 39, source: P },
+  { value: 100, base: '#162127', pattern: '#345d6d', diameter: 39, source: P },
+  { value: 25, base: '#16b378', pattern: '#6db392', diameter: 39, source: P },
+  { value: 5, base: '#d02a2a', pattern: '#6e1016', diameter: 39, source: C },
+  { value: 1, base: '#2463c9', pattern: '#0f2f6e', diameter: 39, source: C },
 ];
 export const DENOMS = CHIPS;
 
 // shortcut: a column is at most CAP chips (the room under a far seat's logo); an amount over what CAP-high columns hold
-// draws as that amount, its top column marked as capped. Under the $5,000s the most the fewest chips leave is $4,999
-// (4 x $1,000, 1 x $500, 4 x $100, 3 x $25, 4 x $5, 4 x $1: 20 chips, every lower column under 5 high), so the cap
-// binds only the $5,000 column and the most drawn is CAP x $5,000 + $4,999 = $54,999 (30 chips, seven columns).
+// draws as that amount, its top column marked as capped. Under the $25,000s the most the fewest chips leave is $24,999
+// (4 x $5,000, 4 x $1,000, 1 x $500, 4 x $100, 3 x $25, 4 x $5, 4 x $1: 24 chips, every lower column under 5 high), so
+// the cap binds only the $25,000 column and the most drawn is CAP x $25,000 + $24,999 = $274,999 (34 chips, eight
+// columns). The deepest table (1000 bb at 100/200, $200,000: 8 x $25,000) is under it; only a stack over $274,999 (the
+// shells' up to twice their depth) is capped.
 export const CAP = 10;
 export const MAX_DRAWN = CAP * DENOMS[0].value + DENOMS[0].value - 1;
 
