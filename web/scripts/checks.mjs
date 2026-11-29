@@ -1316,6 +1316,75 @@ group(() => check('table-positions', 'Each seat\'s badge is the position the eng
   return { pass: !bad.length, detail: bad.length ? bad.join('; ') : seen.join(' | ') };
 }));
 
+// The viewer shows exactly the engine's state (owner: "the viewer shows exactly the engine's state"): after each state the
+// page is sent, every seat's stack, hole cards and bet, the board and the pot read as that state has them, in chips. The
+// states are the engine's last with the check's own moves on top (scriptStream), so the page cannot be ahead or behind.
+const CARD_NAME = c => { const r = { A: 'Ace', K: 'King', Q: 'Queen', J: 'Jack', T: '10' }[c[0]] ?? c[0], s = { h: 'hearts', d: 'diamonds', c: 'clubs', s: 'spades' }[c[1]]; return `${r} of ${s}`; };
+group(() => check('table-shows-engine-state', 'At 1440x900 and 390x844, after each state the page is sent (bets out preflop, the flop with bets, the river at showdown): every seat shows its stack and its hole cards, the felt the board, every bet out, the pot and the win, exactly as in the state (in chips)', async () => {
+  const bad = [], seen = [];
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    const tag = `${w}x${h}`, p = await scriptedTable(w, h);
+    try {
+      const read = () => p.evaluate(() => {
+        const vis = e => e.getBoundingClientRect().width > 0 && getComputedStyle(e).visibility !== 'hidden';
+        const sec = document.querySelector('section[data-screen]');
+        const seats = [...sec.querySelectorAll('[data-seat]')].filter(vis).map(s => {
+          const stack = s.querySelector('[data-lcp="seat-stack"]') ?? s.querySelector('[data-lod-text] > [data-chips]');
+          return { seat: +s.dataset.seat, stack: stack?.textContent.trim() ?? null, cards: [...s.querySelectorAll('[data-hole] [role=img]')].filter(vis).map(c => c.getAttribute('aria-label')) };
+        });
+        const board = [...sec.querySelectorAll('[data-felt-cards] [role=img]')].filter(vis).map(c => c.getAttribute('aria-label'));
+        const pot = [...sec.querySelectorAll('[aria-label^="Pot "]')].find(vis)?.getAttribute('aria-label').slice(4) ?? null;
+        const bets = Object.fromEntries([...sec.querySelectorAll('[data-bet]')].filter(vis).map(b => [b.dataset.bet, b.querySelector('[data-chips]')?.textContent.trim() ?? '']));
+        // What a win is drawn as: "+N" on the winner's seat and in the pot's place.
+        const wins = [...sec.querySelectorAll('[data-pot] [data-chips], [data-seat] [data-chips]')].filter(vis).map(e => e.textContent.trim()).filter(t => t.startsWith('+'));
+        return { seats, board, pot, bets, wins, deck: !!document.querySelector('[data-deck]') };
+      });
+      // The pot's number as drawn: its NumberFlow's accessible name (the digits it renders), not only its box's label.
+      const potDrawn = async () => {
+        for (const e of await p.$$('section[data-screen] [aria-label^="Pot "] number-flow-react')) {
+          if (!(await e.evaluate(x => x.getBoundingClientRect().width > 0))) continue;
+          return (await p.accessibility.snapshot({ root: e, interestingOnly: false }))?.name ?? null;
+        }
+        return null;
+      };
+      const judge = async (when, state) => {
+        const got = await read(), n = x => x.toLocaleString('en-US'), drawn = await potDrawn();
+        if (got.seats.length !== state.players.length) bad.push(`${tag} ${when}: ${got.seats.length} seats drawn for ${state.players.length} players`);
+        for (const g of got.seats) {
+          const q = state.players[g.seat];
+          if (!q) { bad.push(`${tag} ${when}: seat ${g.seat} is not in the state`); continue; }
+          if (g.stack !== n(q.stack)) bad.push(`${tag} ${when}: seat ${g.seat} stack "${g.stack}", the state's ${n(q.stack)}`);
+          const want = (q.holeCards ?? []).map(CARD_NAME);
+          if (want.length && g.cards.join() !== want.join()) bad.push(`${tag} ${when}: seat ${g.seat} cards [${g.cards.join(', ')}], the state's [${want.join(', ')}]`);
+        }
+        const board = state.communityCards.map(CARD_NAME);
+        if (!got.deck && got.board.join() !== board.join()) bad.push(`${tag} ${when}: board [${got.board.join(', ')}], the state's [${board.join(', ')}]`);
+        if (state.street !== 'complete' && (got.pot !== n(state.pot) || drawn !== n(state.pot))) bad.push(`${tag} ${when}: pot "${got.pot}" drawn as "${drawn}", the state's ${n(state.pot)}`);
+        if (state.street !== 'complete') state.players.forEach((q, i) => { const d = got.bets[i] ?? null, want = q.currentBet > 0 ? n(q.currentBet) : null; if (d !== want) bad.push(`${tag} ${when}: seat ${i} bet ${d === null ? 'not drawn' : `"${d}"`}, the state's ${want ?? 'none'}`); });
+        if (state.winners?.length) {
+          const want = `+${n(state.winners[0].amount)}`;
+          if (!got.wins.length || got.wins.some(t => t !== want)) bad.push(`${tag} ${when}: the win drawn as [${got.wins.join(', ')}], the state's ${want}`);
+        }
+        seen.push(`${tag} ${when}: ${got.seats.length} seats, ${got.board.length} board cards, pot ${got.pot}${got.wins.length ? `, won ${got.wins[0]}` : ''}`);
+      };
+      await p.evaluate(() => window.__stream.bets()); await sleep(1500);
+      await judge('bets out', await p.evaluate(() => window.__stream.last));
+      // The flop: three cards, each seat's stack down by what it put in, a bet of 20 in front of every other seat.
+      await p.evaluate(() => {
+        const s = window.__stream, l = s.last, put = l.players.map(q => q.currentBet);
+        s.feed({ type: 'game_state', payload: s.last = { ...l, street: 'flop', communityCards: ['Kh', '7d', '2c'], currentBet: 20, pot: l.pot + 20 * Math.ceil(l.players.length / 2),
+          players: l.players.map((q, i) => ({ ...q, stack: q.stack - put[i] - (i % 2 ? 0 : 20), currentBet: i % 2 ? 0 : 20, acted: false, lastAction: '', lastAmount: 0 })) } });
+      });
+      await sleep(1500);
+      await judge('flop', await p.evaluate(() => window.__stream.last));
+      await p.evaluate(() => window.__stream.end(8000)); await sleep(700);
+      await judge('showdown', await p.evaluate(() => window.__stream.last));
+    } finally { await p.close(); }
+  }
+  if (seen.length < 6) bad.push(`only ${seen.length} of 6 states judged`);
+  return { pass: !bad.length, detail: bad.length ? bad.slice(0, 12).join(' | ') : seen.join('; ') };
+}));
+
 group(() => check('table-shot-clock', 'The shot clock shows the turn\'s budgetMs - elapsedMs from the stream (a viewer who joins mid-turn sees the time really left) and counts down; with no budgetMs there is no clock', async () => {
   const p = await scriptedTable(1440, 900), bad = [], seen = [];
   const read = () => p.evaluate(() => { const c = document.querySelector('[data-clock]'); return c && !c.closest('.invisible') ? parseInt(c.textContent, 10) : null; });
@@ -2726,6 +2795,11 @@ group(() => check('table-card-sizes', 'Hole cards 40x56 on desktop and 28x40 on 
         if (!hole || unlike(deck) || unlike(board)) bad.push(`${tag}: deck ${wh(deck)}, board card ${wh(board)}, hole card ${wh(hole)}`);
         await sleep(700); await p.evaluate(() => window.__stream.deal()); await sleep(3500);
         const flown = await p.evaluate(() => [...window.__fl.values()]), hole2 = await p.evaluate(box, '[data-seat] [data-hole] > *');
+        // The locked size itself, in CSS px (offset sizes: the stage's fit-to-screen zoom is uniform on top): the checks
+        // above compare the cards with each other, which a change to every card at once passes.
+        const css = await p.evaluate(() => { const c = [...document.querySelectorAll('[data-seat] [data-hole] [role=img]')].find(e => e.getBoundingClientRect().width > 0); return c ? [c.offsetWidth, c.offsetHeight] : null; });
+        const locked = phoneAt(w, h) ? [28, 40] : [40, 56];
+        if (!css || Math.abs(css[0] - locked[0]) > 1 || Math.abs(css[1] - locked[1]) > 1) bad.push(`${tag}: hole card ${css ? css.join('x') : 'none'}, not ${locked.join('x')}`);
         const off = flown.filter(f => Math.abs(f.w - hole2.w) > 1.5 || Math.abs(f.h - hole2.h) > 1.5);
         if (!flown.length || off.length) bad.push(`${tag}: ${flown.length} flights, ${off.length} landing off the hole card's ${hole2.w.toFixed(1)}x${hole2.h.toFixed(1)} (e.g. ${off[0] ? `${off[0].w.toFixed(1)}x${off[0].h.toFixed(1)}` : '-'})`);
         // The longest action texts: a raise with a 4-digit amount on seat 3, the blinds on theirs; seat 3 hovered.

@@ -827,3 +827,19 @@ func TestStreamAwayForOneTablesRingResumesByReplayWithEveryTablePublishing(t *te
 		t.Fatalf("%d frames behind a ring of %d: no snapshot", v.seq-last, len(h.ring))
 	}
 }
+
+// The cap counts the second call a turn holds back: with room for one more turn, a second turn is refused while the
+// first may still ask its model twice, and taken once the first settles without its retry.
+func TestCapCountsHeldCalls(t *testing.T) {
+	f := &floor{dailyCallCap: 3}
+	if !f.reserve("2026-01-01") {
+		t.Fatal("the first turn was refused under a cap of 3")
+	}
+	if f.reserve("2026-01-01") {
+		t.Fatal("a second turn was started while the first holds its retry: the day could reach 4 calls under a cap of 3")
+	}
+	f.settle("2026-01-01", false)
+	if !f.reserve("2026-01-01") {
+		t.Fatal("the held call was not given back when the first turn settled without a retry")
+	}
+}
