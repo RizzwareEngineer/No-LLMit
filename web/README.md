@@ -32,11 +32,19 @@ npx tsc --noEmit -p . && npx eslint src
 
 `scripts/dev.sh` at the repo root runs the site with the engine and the LLM service on mock models. `scripts/verify.sh` runs every check, including the headless UI checks.
 
+The gate, on a fresh fixture (needs Go, uv and Chrome; `CHROME_PATH` if not `/usr/bin/google-chrome`):
+
+```sh
+npm run gate           # every change, about 5 min: engine, LLM, dataset and web unit tests, tsc, eslint, the FAST UI checks
+npm run gate:nightly   # the same with every UI check, about 35 min
+```
+
 ## scripts/
 
 Each file's header says how to run it.
 
-- `checks.mjs`: headless UI checks against a running site.
+- `checks.mjs`: headless UI checks against a running site. `--fast` runs the fast gate's set (`FAST`).
+- `fast-gate.sh`: `npm run gate` and `npm run gate:nightly`.
 - `gate.mjs`: runs the UI checks on a base and a candidate commit and writes a verdict. `gate-corpus/` holds the known-bad patches it must reject. `gate.test.mjs` tests it.
 - `audit.mjs`: Lighthouse scores, axe-core violations and screenshots of every state.
 - `journey*.mjs`, `perf-trace.mjs`, `zoom-measure.mjs`, `zoomsweep.mjs`: page journeys, performance traces and zoom measurements.

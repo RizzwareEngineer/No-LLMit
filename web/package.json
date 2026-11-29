@@ -7,7 +7,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "gate": "bash scripts/fast-gate.sh",
+    "gate:nightly": "bash scripts/fast-gate.sh --nightly"
   },
   "dependencies": {
     "@number-flow/react": "^0.5.10",

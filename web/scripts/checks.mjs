@@ -118,6 +118,18 @@ if (process.argv.includes('--changed')) {
   console.log(`--changed: ${ids ? [...ids].join(', ') : 'every check'}`);
 }
 
+// --fast: the fast gate's set (scripts/fast-gate.sh, npm run gate): every locked rule and the viewer-against-engine checks,
+// each the cheapest check a mutation of its rule fails (the nightly set is every check: npm run gate:nightly).
+const FAST = [
+  'seat-size', 'table-width', 'table-card-sizes', // the locked proportions: seats 200x128, table 1000px, cards 40x56 (28x40 phones)
+  'tables-view-no-replay', 'table-switch-midhand', // a view or layout change replays nothing
+  'tables-view-stable', 'tables-slide-continuous', // nothing outside the table moves; the stage is never empty mid-slide
+  'tables-pot-clear', // the pot never sits behind the board
+  'table-shows-engine-state', 'table-positions', 'clock-after-load', // the viewer shows the engine's state, seats and clock
+  'no-currency', 'table-bb-toggle', // every amount in one format, chips or BB
+  'matchups-bb100', 'leader-bb100', // the stats figures are the engine's
+];
+if (process.argv.includes('--fast')) FAST.forEach(id => ONLY.add(id));
 const unknown = [...ONLY].filter(id => !IDS.includes(id));
 if (unknown.length) { console.error(`unknown check id: ${unknown.join(', ')}`); process.exit(2); }
 
