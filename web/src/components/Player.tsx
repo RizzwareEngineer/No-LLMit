@@ -202,7 +202,7 @@ export default function Player({ player, active, position, winAmount, winDesc, i
         onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = 'rgba(55, 53, 47, 0.03)'; }}
         onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'inherit'; }}
       >
-        {/* ?stacks=1|2 on the overview (a draft): the stack as a glyph, seen from far away only (StackGlyph). */}
+        {/* ?stacks=1 on the overview (a draft): the stack as chips, seen from far away only (StackGlyph). */}
         <SeatStack stack={player.stack} name={player.name} />
         {/* Top-left, as in the original seat: logo, then the name over the stack. The name has the
             whole row because the hole cards sit bottom-right, so it fits on one line. */}

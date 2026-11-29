@@ -42,16 +42,16 @@ export const useTallTable = () => useSyncExternalStore(noSub, () => query('table
 // neighbouring tables at the stage's edges. Desktop only. Promoting it is this one line (return true).
 function tablesOverview(search: string) { return new URLSearchParams(search).get('tables') === '1'; }
 export const useTablesOverview = () => useSyncExternalStore(noSub, () => tablesOverview(location.search), () => false);
-// ?tables=1&stacks=1|2|3 (a draft): the overview's seats show their stacks as a glyph, no numbers (StackGlyph).
-const stacksDraft = (): 1 | 2 | 3 | null => { if (!tablesOverview(location.search)) return null; const v = query('stacks'); return v === '1' ? 1 : v === '2' ? 2 : v === '3' ? 3 : null; };
-export const useStacksDraft = () => useSyncExternalStore(noSub, stacksDraft, () => null);
-// ?tables=1&shells=N (5 to 24; a draft): the overview filled up to N tables with still mock tables (lib/shells), laid out
-// by &layout=a (the grid as it is), b (the most active live table large, the rest a wall beside or under it), c (the
-// grid, its tables under FARTHER_W drawn farther: TablesOverview) or d (b, its wall drawn as c draws). As "N:a" (a string,
-// so the snapshot is stable).
-export type ShellsDraft = { n: number; layout: 'a' | 'b' | 'c' | 'd' } | null;
-const shellsKey = () => { if (!tablesOverview(location.search)) return ''; const n = Number(query('shells')), l = query('layout'); return Number.isInteger(n) && n >= 5 && n <= 24 ? `${n}:${l === 'b' || l === 'c' || l === 'd' ? l : 'a'}` : ''; };
-export const parseShells = (k: string): ShellsDraft => (k ? { n: Number(k.split(':')[0]), layout: k.split(':')[1] as 'a' | 'b' | 'c' | 'd' } : null);
+// ?tables=1&stacks=1 (a draft): the overview's seats show their stacks as chips, no numbers (StackGlyph).
+const stacksDraft = () => tablesOverview(location.search) && query('stacks') === '1';
+export const useStacksDraft = () => useSyncExternalStore(noSub, stacksDraft, () => false);
+// ?tables=1&shells=N (5 to 16, the supported tables: lib/tableSet; a draft): the overview filled up to N tables with
+// still mock tables (lib/shells), all one size, a wall. &layout=a (the grid as it is) or c (the grid, its tables under
+// READABLE_W drawn farther: TablesOverview) forces one; without it the room picks (TablesOverview). As "N:a", "N:c" or
+// "N:" (a string, so the snapshot is stable).
+export type ShellsDraft = { n: number; layout: 'a' | 'c' | null } | null;
+const shellsKey = () => { if (!tablesOverview(location.search)) return ''; const n = Number(query('shells')), l = query('layout'); return Number.isInteger(n) && n >= 5 && n <= 16 ? `${n}:${l === 'a' || l === 'c' ? l : ''}` : ''; };
+export const parseShells = (k: string): ShellsDraft => { if (!k) return null; const [n, l] = k.split(':'); return { n: Number(n), layout: l === 'a' || l === 'c' ? l : null }; };
 export const useShellsKey = () => useSyncExternalStore(noSub, shellsKey, () => '');
 // Run as the page is parsed: landing on the overview, the stage is hidden until the overview is drawn over it (page.tsx),
 // so the first paint is not the single table.

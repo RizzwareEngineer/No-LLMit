@@ -83,7 +83,7 @@ const COVERS = [
   // TableFelt draws "Next hand in Ns" and PokerTable passes its deal time: only clock-after-load reads that figure.
   [/components\/(TableFelt|PokerTable)\.tsx/, /^(clock-after-load|countdown-follows-deal)$/],
   [/components\/TableMotion\.tsx/, /^table-shuffle-resume$/],
-  [/components\/(TablesOverview|PokerTable|Fit)\.tsx|hooks\/|lib\/(tableSwitches|overviewMachine|stream|amounts)\./, /^tables-/],
+  [/components\/(TablesOverview|PokerTable|Fit|StackGlyph)\.tsx|hooks\/|lib\/(tableSwitches|overviewMachine|stream|amounts|chips|tableSet|shells)\./, /^tables-/],
   [/components\/CumulativeChart\.tsx/, /^zoom-tolerable$/],
   [/(^|\/)AGENTS\.md$/, /(?!)/], // the file next dev writes: no check covers it
 ];
@@ -2341,129 +2341,208 @@ group(() => check('tables-slide-continuous', 'With ?tables=1 at 1440x790 and 172
   if (seen.length + bad.length < 8) bad.push(`only ${seen.length + bad.length} slides filmed`);
   return { pass: !bad.length, detail: bad.length ? bad.join(' | ') : seen.join('; ') };
 }));
-// Owner, round 6: "how can we visually display the stack sizes ... no numbers, but just stack sizes? Where can we put
-// that?" ?stacks=1|2 (a draft): each seat of the overview's far tables shows its stack as a glyph in big blinds. Every
-// table is scripted to the same spread of depths (in its own big blind, rotated round its seats), bets out at four seats.
-const STACK_BBS = [0, 1, 5, 20, 50, 100, 300, 1000, 1500];
-group(() => check('tables-stacks-draft', 'With ?tables=1&stacks=1, 2 and 3 at 1440x790 (and 1728x1117), every seat of every far table has one stack glyph inside its seat box that overlaps neither its logo nor its hole cards; the glyph\'s measured size (its drawn chips\' or fill\'s area) never shrinks as the stack in big blinds grows, across all four tables, and 20, 100, 300 and 1000 bb each draw larger than the one before by at least a quarter at 1440x790; a busted seat (0) draws an outline; with 3 a seat under its table\'s starting stack draws the chips it is short of as outlines and one at or over it none; with 1 and 3 the bets\' chips grow with the bet in big blinds; without the switch no glyph is drawn, and the page\'s own table (zoomed in) draws none', async () => {
-  const bad = [], seen = [];
-  for (const [v, w, h] of [[1, 1440, 790], [2, 1440, 790], [3, 1440, 790], [1, 1728, 1117], [2, 1728, 1117], [3, 1728, 1117], [0, 1440, 790]]) {
+// Owner, round 6: "how can we visually display the stack sizes ... no numbers, but just stack sizes?"; round 7: stacks=1
+// (stepped columns), in real chips: $1 blue, $5 red, $25 green, $100 black, $1,000 yellow, $5,000 pink, the fewest
+// chips (greedy), one column per denomination, highest first, a column at most CAP high (lib/chips.ts). Every table is
+// scripted through rounds of stacks from 10 bb to 1000 bb (in its own big blind, rotated round its seats; some a chip
+// short of a round number, so every column shows), bets out at four seats.
+const STACK_ROUNDS = [[0, 10, 20, 50, 100, 200, 300, 500, 1000], [10, 20, 50, 100, 200, 300, 500, 1000, 1000].map(b => -b), [15, 37, 75, 137, 250, 437, 640, 875, 999]];
+const STACK_CAP = +readSrc('lib/chips.ts').match(/export const CAP = (\d+)/)[1];
+group(() => check('tables-stacks-draft', 'With ?tables=1&stacks=1 at 1440x790 and 1728x1117, on tables at 1/2, 5/10, 25/50 and 100/200 driven through stacks from 10 bb to 1000 bb: every seat of every far table has one stack glyph inside its seat box (so off its neighbours) that overlaps neither its logo nor its hole cards; its chips are the fewest for the stack in dollars ($5,000 pink, $1,000 yellow, $100 black, $25 green, $5 red, $1 blue, each face that colour), one column per denomination, highest on the left, none over the cap (a stack over what the cap holds draws as that, capped); at each table a bigger stack never draws a smaller value than a smaller one; a black chip\'s outline is light (an edge on anything dark); a busted seat (0) draws an outline; the bets\' chips follow the same rule, monotonic by value, off every seat; no number is drawn in a glyph; the same with ?shells=16&layout=c (logos grown farther, shells\' stacks capped); without the switch (and with ?stacks=2 or 3) no glyph is drawn, and the page\'s own table (zoomed in) draws none', async () => {
+  const bad = [], seen = [], DEN = [5000, 1000, 100, 25, 5, 1], MAX = STACK_CAP * 5000 + 4999;
+  const want = a => { let l = Math.min(Math.max(0, a), MAX); return DEN.map(d => { const n = Math.floor(l / d); l -= n * d; return [d, n]; }).filter(x => x[1] > 0); };
+  // The face's colour family, from its fill.
+  const family = hex => { const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)), mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+    if (mx < 70) return 'black'; if (r > 200 && g > 150 && b < 90) return 'yellow'; if (r > 200 && b > 120 && g < 150) return 'pink';
+    if (r === mx && g < 90 && b < 90) return 'red'; if (g === mx && g > r + 40) return 'green'; if (b === mx && b > r + 60) return 'blue'; return `? ${hex} ${mn}`; };
+  const COLOUR = { 5000: 'pink', 1000: 'yellow', 100: 'black', 25: 'green', 5: 'red', 1: 'blue' };
+  for (const [v, w, h] of [[1, 1440, 790], [1, 1728, 1117], [0, 1440, 790], [2, 1440, 790], [3, 1440, 790]]) {
     const tag = `stacks=${v || 'off'} ${w}x${h}`, p = await scriptedTable(w, h, false, `tables=1${v ? `&stacks=${v}` : ''}`);
     try {
       await p.waitForFunction(() => document.querySelectorAll('[data-overview-cell]').length >= 2 && [...document.querySelectorAll('[data-overview-cell] [data-felt-cards]')].every(e => e.querySelectorAll('[role=img]').length <= 5), { timeout: 150000, polling: 500 }).catch(() => {});
-      await p.evaluate(BBS => {
-        const s = window.__stream; s.scripted = true;
-        s.keys().forEach((key, ti) => {
-          const l = s.by[key], bb = l.stakes?.bigBlind ?? 10;
-          const payload = { ...l, street: 'flop', communityCards: ['Kh', '7d', '2c'], pot: 30 * bb, winners: undefined, nextHandInMs: undefined,
-            players: l.players.map((q, i) => ({ ...q, status: 'active', stack: BBS[(i + ti * 2) % BBS.length] * bb, currentBet: [1, 5, 20, 100][i] !== undefined ? [1, 5, 20, 100][i] * bb : 0, acted: false })) };
-          s.by[key] = payload; s.feed({ table: key, type: 'game_state', payload });
-        });
-      }, STACK_BBS);
-      await sleep(1200);
-      const r = await p.evaluate(() => {
-        const R = e => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; };
-        const hit = (a, b) => a[0] < b[2] - 0.5 && b[0] < a[2] - 0.5 && a[1] < b[3] - 0.5 && b[1] < a[3] - 0.5;
-        const vis = e => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden';
-        const area = es => es.filter(vis).reduce((a, e) => { const b = e.getBoundingClientRect(); return a + b.width * b.height; }, 0);
-        const seats = [], bets = [];
-        for (const cell of document.querySelectorAll('[data-overview-cell]')) for (const seat of cell.querySelectorAll('[data-desk-seat]')) {
-          const gs = [...seat.querySelectorAll('[data-stack-glyph]')], s = R(seat), why = [];
-          const logo = seat.querySelector('[data-lod-logo]'), hole = [...seat.querySelectorAll('[data-hole] [role=img]')].filter(vis);
-          const g = gs[0];
-          if (g) {
-            const parts = [g, ...g.querySelectorAll('*')].filter(vis).map(R).filter(b => b[2] > b[0] && b[3] > b[1]);
-            if (parts.some(b => b[0] < s[0] - 0.5 || b[1] < s[1] - 0.5 || b[2] > s[2] + 0.5 || b[3] > s[3] + 0.5)) why.push('outside its seat box');
-            if (logo && parts.some(b => hit(b, R(logo)))) why.push('over the logo');
-            if (hole.some(c => parts.some(b => hit(b, R(c))))) why.push('over a hole card');
+      const stakes = await p.evaluate(() => Object.values(window.__stream.by).map(l => `${l.stakes?.smallBlind}/${l.stakes?.bigBlind}`).sort());
+      if (v === 1 && w === 1440) for (const s of ['1/2', '5/10', '25/50', '100/200']) if (!stakes.includes(s)) bad.push(`${tag}: no table at ${s} (the engine's tables: ${stakes.join(', ')})`);
+      const byTable = {}, betsBy = {};
+      for (const [ri, round] of STACK_ROUNDS.entries()) {
+        if (v !== 1 && ri) break;
+        await p.evaluate(BBS => {
+          const s = window.__stream; s.scripted = true;
+          s.keys().forEach((key, ti) => {
+            const l = s.by[key], bb = l.stakes?.bigBlind ?? 10, at = x => (x < 0 ? -x * bb - 1 : x * bb);
+            const payload = { ...l, street: 'flop', communityCards: ['Kh', '7d', '2c'], pot: 30 * bb, winners: undefined, nextHandInMs: undefined,
+              players: l.players.map((q, i) => ({ ...q, status: 'active', stack: at(BBS[(i + ti * 2) % BBS.length]), currentBet: [1, 5, 20, 100][i] !== undefined ? [1, 5, 20, 100][i] * bb - (i === 2 ? 1 : 0) : 0, acted: false })) };
+            s.by[key] = payload; s.feed({ table: key, type: 'game_state', payload });
+          });
+        }, round);
+        await sleep(1200);
+        const r = await p.evaluate(() => {
+          const R = e => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; };
+          const hit = (a, b) => a[0] < b[2] - 0.5 && b[0] < a[2] - 0.5 && a[1] < b[3] - 0.5 && b[1] < a[3] - 0.5;
+          const vis = e => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden';
+          // Each column, left to right as drawn.
+          const chipsOf = g => [...g.querySelectorAll('[data-col]')].sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left).map(c => ({ d: +c.dataset.denom, n: c.querySelectorAll('[data-chip]').length, x: c.getBoundingClientRect().left,
+            faces: [...c.querySelectorAll('[data-chip] [data-face]')].map(f => f.getAttribute('fill')), rims: [...c.querySelectorAll('[data-chip] [data-face]')].map(f => f.getAttribute('stroke')) }));
+          const seats = [], bets = [], allSeats = [...document.querySelectorAll('[data-overview-cell] [data-desk-seat]')].map(R);
+          for (const cell of document.querySelectorAll('[data-overview-cell]')) {
+            const key = cell.dataset.overviewCell, l = window.__stream.by[key];
+            for (const seat of cell.querySelectorAll('[data-desk-seat]')) {
+              const gs = [...seat.querySelectorAll('[data-stack-glyph]')], s = R(seat), why = [], g = gs[0];
+              const logo = seat.querySelector('[data-lod-logo]'), hole = [...seat.querySelectorAll('[data-hole] [role=img]')].filter(vis);
+              if (g) {
+                const parts = [...g.querySelectorAll('svg *')].filter(vis).map(R).filter(b => b[2] > b[0] && b[3] > b[1]);
+                if (parts.some(b => b[0] < s[0] - 0.5 || b[1] < s[1] - 0.5 || b[2] > s[2] + 0.5 || b[3] > s[3] + 0.5)) why.push('outside its seat box');
+                if (logo && parts.some(b => hit(b, R(logo)))) why.push('over the logo');
+                if (hole.some(c => parts.some(b => hit(b, R(c))))) why.push('over a hole card');
+                if (/\d/.test(g.textContent)) why.push(`a number drawn (${g.textContent})`);
+              }
+              const idx = +seat.closest('[data-seat]').dataset.seat;
+              seats.push({ table: key, bb: l.stakes.bigBlind, stack: l.players[idx].stack, n: gs.length, cols: g ? chipsOf(g) : [], capped: !!g?.querySelector('[data-glyph-cap]'), empty: !!g?.querySelector('[data-glyph-empty]'), why });
+            }
+            for (const b of cell.querySelectorAll('[data-bet] [data-far-chips]')) {
+              const parts = [...b.querySelectorAll('svg *')].filter(vis).map(R).filter(x => x[2] > x[0] && x[3] > x[1]);
+              bets.push({ table: key, amount: +b.dataset.farChips, cols: chipsOf(b), over: allSeats.some(s => parts.some(x => hit(x, s))) });
+            }
           }
-          seats.push({ table: cell.dataset.overviewCell, n: gs.length, bbs: g ? +g.dataset.bbs : null, size: g ? area([...g.querySelectorAll('[data-glyph-fill]')]) : 0, empty: !!g?.querySelector('[data-glyph-empty]') || (g?.dataset.stackGlyph === '2' && !!g.querySelector('[data-glyph-fill]') && area([...g.querySelectorAll('[data-glyph-fill]')]) === 0), why });
+          return { seats, bets };
+        });
+        if (!v) { const any = await p.evaluate(() => document.querySelectorAll('[data-stack-glyph], [data-far-chips]').length); if (any) bad.push(`${tag}: ${any} glyphs drawn`); else seen.push(`${tag}: no glyph`); break; }
+        if (v !== 1) { if (r.seats.some(s => s.n) || r.bets.length) bad.push(`${tag}: glyphs drawn (stacks=${v} is no switch now)`); else seen.push(`${tag}: no glyph`); break; }
+        if (r.seats.length < 18) bad.push(`${tag}: only ${r.seats.length} seats`);
+        const rule = (what, amount, cols, capped) => {
+          const got = cols.map(c => [c.d, c.n]), exp = want(amount);
+          if (JSON.stringify(got) !== JSON.stringify(exp)) bad.push(`${tag} ${what} $${amount}: chips ${got.map(x => x.join('x')).join(' ') || 'none'}, want ${exp.map(x => x.join('x')).join(' ')}`);
+          for (const c of cols) {
+            if (c.n > STACK_CAP) bad.push(`${tag} ${what} $${amount}: a column of ${c.n}`);
+            for (const f of c.faces) if (family(f) !== COLOUR[c.d]) bad.push(`${tag} ${what}: a $${c.d} chip's face ${f} (${family(f)})`);
+            if (c.d === 100) for (const s of c.rims) if (family(s) === 'black') bad.push(`${tag} ${what}: a black chip's outline ${s} is dark`);
+          }
+          if (capped !== amount > MAX) bad.push(`${tag} ${what} $${amount}: ${capped ? 'capped' : 'not capped'}`);
+        };
+        for (const s of r.seats) {
+          if (s.n !== 1) { bad.push(`${tag} ${s.table}: a seat with ${s.n} glyphs`); continue; }
+          for (const y of s.why) bad.push(`${tag} ${s.table} $${s.stack}: the glyph ${y}`);
+          if (s.stack === 0 && !s.empty) bad.push(`${tag} ${s.table}: a busted seat draws no outline`);
+          rule(`${s.table} seat`, s.stack, s.cols, s.capped);
+          (byTable[s.table] ??= []).push({ stack: s.stack, value: s.cols.reduce((a, c) => a + c.d * c.n, 0), bbs: s.stack / s.bb });
         }
-        for (const b of document.querySelectorAll('[data-overview-cell] [data-far-chips]')) bets.push({ bbs: +b.dataset.farChips, size: area([...b.querySelectorAll('[data-glyph-fill]')]), bet: !!b.closest('[data-bet]') });
-        const short = [...document.querySelectorAll('[data-overview-cell] [data-stack-glyph]')].map(g => ({ bbs: +g.dataset.bbs, n: g.querySelectorAll('[data-glyph-short]').length, start: (() => { const l = g.closest('[data-overview-cell]').querySelector('[data-cell-label]').textContent.match(/· (\d+) bb/); return l ? +l[1] : 0; })() }));
-        return { short, seats, bets, stageGlyphs: document.querySelectorAll('.stage-zoom [data-stack-glyph]').length, any: document.querySelectorAll('[data-stack-glyph], [data-far-chips]').length };
-      });
-      if (!v) { if (r.any) bad.push(`${tag}: ${r.any} glyphs drawn without the switch`); else seen.push(`${tag}: no glyph`); continue; }
-      if (r.seats.length < 18) bad.push(`${tag}: only ${r.seats.length} seats`);
-      for (const s of r.seats) {
-        if (s.n !== 1) bad.push(`${tag} ${s.table}: a seat with ${s.n} glyphs`);
-        for (const y of s.why) bad.push(`${tag} ${s.table} ${s.bbs} bb: the glyph ${y}`);
+        for (const b of r.bets) {
+          rule(`${b.table} bet`, b.amount, b.cols, false);
+          if (b.over) bad.push(`${tag} ${b.table}: a $${b.amount} bet's chips over a seat`);
+          (betsBy[b.table] ??= []).push({ stack: b.amount, value: b.cols.reduce((a, c) => a + c.d * c.n, 0) });
+        }
+        if (r.bets.length < 8) bad.push(`${tag}: only ${r.bets.length} bets drawn far`);
       }
-      const by = [...r.seats].filter(s => s.n === 1).sort((a, b) => a.bbs - b.bbs);
-      for (let i = 1; i < by.length; i++) if (by[i].size < by[i - 1].size - 0.5) bad.push(`${tag}: ${by[i].bbs} bb (${by[i].table}) drawn smaller than ${by[i - 1].bbs} bb (${by[i].size.toFixed(0)} < ${by[i - 1].size.toFixed(0)} px²)`);
-      const at = b => by.find(s => s.bbs === b)?.size ?? 0, steps = [20, 100, 300, 1000].map(at);
-      if (w === 1440) for (let i = 1; i < 4; i++) if (steps[i] < steps[i - 1] * 1.25) bad.push(`${tag}: ${[20, 100, 300, 1000][i]} bb is not a quarter larger than ${[20, 100, 300, 1000][i - 1]} bb (${steps[i].toFixed(0)} vs ${steps[i - 1].toFixed(0)} px²)`);
-      const busted = by.filter(s => s.bbs === 0);
-      if (!busted.length || busted.some(s => !s.empty)) bad.push(`${tag}: a busted seat draws no outline`);
-      // 3: a seat short of its table's starting stack draws the chips it is short of as outlines, one deeper draws none.
-      if (v === 3 && !r.short.some(x => x.bbs < x.start && x.n > 0)) bad.push(`${tag}: no seat under its buy-in draws its missing chips`);
-      if (v === 3 && r.short.some(x => x.bbs >= x.start && x.n > 0)) bad.push(`${tag}: a seat at or over its buy-in draws missing chips`);
-      if (v !== 2) {
-        const bets = r.bets.filter(b => b.bet).sort((a, b) => a.bbs - b.bbs);
-        if (bets.length < 8) bad.push(`${tag}: only ${bets.length} bets drawn far`);
-        for (let i = 1; i < bets.length; i++) if (bets[i].size < bets[i - 1].size - 0.5) bad.push(`${tag}: a ${bets[i].bbs} bb bet drawn smaller than a ${bets[i - 1].bbs} bb one`);
+      if (v !== 1) continue;
+      // Monotonic by value, at each table: sorted by the stack, the value drawn never falls.
+      for (const [k, xs] of [...Object.entries(byTable), ...Object.entries(betsBy).map(([k, x]) => [`${k} bets`, x])]) {
+        const by = [...xs].sort((a, b) => a.stack - b.stack);
+        for (let i = 1; i < by.length; i++) if (by[i].value < by[i - 1].value) bad.push(`${tag} ${k}: $${by[i].stack} draws $${by[i].value}, under $${by[i - 1].stack}'s $${by[i - 1].value}`);
       }
-      // A real stack change from the stream eases (the chips added drop in, the meter's fill grows); the draw above, a
-      // first draw, did not animate (nothing ran a second after it).
+      // A real stack change from the stream eases (the chips added drop in); the draws above did not animate.
       const still0 = await p.evaluate(() => [...document.querySelectorAll('[data-stack-glyph], [data-stack-glyph] *')].some(e => e.getAnimations().length));
       if (still0) bad.push(`${tag}: a glyph animating with no stack change`);
       const eased = await p.evaluate(() => new Promise(res => {
         const s = window.__stream, key = s.keys()[0], l = s.by[key], bb = l.stakes?.bigBlind ?? 10;
-        const payload = { ...l, players: l.players.map((q, i) => (i === 0 ? { ...q, stack: 700 * bb } : q)) };
+        const payload = { ...l, players: l.players.map((q, i) => (i === 0 ? { ...q, stack: q.stack + 777 * bb } : q)) };
         s.by[key] = payload; s.feed({ table: key, type: 'game_state', payload });
         requestAnimationFrame(() => requestAnimationFrame(() => {
           const g = document.querySelector(`[data-overview-cell="${key}"] [data-seat="0"] [data-stack-glyph]`);
-          res(!!g && ([...g.querySelectorAll('*')].some(e => e.getAnimations().length) || /height/.test(getComputedStyle(g.querySelector('[data-glyph-fill]') ?? g).transitionProperty)));
+          res(!!g && [...g.querySelectorAll('*')].some(e => e.getAnimations().length));
         }));
       }));
       if (!eased) bad.push(`${tag}: a stack change from the stream did not ease`);
-      seen.push(`${tag}: ${by.length} seats, 20/100/300/1000 bb = ${steps.map(x => x.toFixed(0)).join('/')} px²`);
+      seen.push(`${tag}: ${Object.entries(byTable).map(([k, xs]) => `${k} ${xs.length} stacks $${Math.min(...xs.map(x => x.stack))}-$${Math.max(...xs.map(x => x.stack))}`).join(', ')}`);
       // Zoomed in, the page's own table draws no glyph.
-      const key = r.seats[0].table;
+      const key = Object.keys(byTable)[0];
       await clickCenter(p, `[data-overview-cell="${key}"] [data-small-table]`); await sleep(1200); await stageStill(p);
       const st = await p.evaluate(() => document.querySelectorAll('.stage-zoom [data-stack-glyph], .stage-zoom [data-far-chips]').length);
       if (st) bad.push(`${tag}: ${st} glyphs on the page's own table`);
     } finally { await p.close(); }
   }
-  return { pass: !bad.length, detail: bad.length ? bad.slice(0, 30).join(' | ') : seen.join('; ') };
+  // With the shells (their stacks up to twice their depth, so capped columns at 100/200) and layout c, where a seat's
+  // logo grows farther (the least room under it): every seat's glyph still in its box, off its logo and cards.
+  for (const [w, h] of [[1440, 790], [1728, 1117]]) {
+    const tag = `stacks=1 shells=16 c ${w}x${h}`, p = await newPage();
+    try {
+      await p.setViewport({ width: w, height: h });
+      await p.goto(`${BASE}/?tables=1&stacks=1&shells=16&layout=c`, { waitUntil: 'domcontentloaded', timeout: 120000 });
+      await p.waitForFunction(() => document.querySelectorAll('[data-overview-cell] [data-stack-glyph]').length > 8, { timeout: 120000 });
+      await sleep(1500);
+      const r = await p.evaluate(() => {
+        const R = e => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; };
+        const hit = (a, b) => a[0] < b[2] - 0.5 && b[0] < a[2] - 0.5 && a[1] < b[3] - 0.5 && b[1] < a[3] - 0.5;
+        const vis = e => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden';
+        const out = [], seats = [...document.querySelectorAll('[data-overview-cell] [data-desk-seat], [data-overview-shell] [data-desk-seat]')];
+        let farther = 0, capped = 0;
+        for (const seat of seats) {
+          const g = seat.querySelector('[data-stack-glyph]'), s = R(seat), logo = seat.querySelector('[data-lod-logo]'), hole = [...seat.querySelectorAll('[data-hole] [role=img]')].filter(vis);
+          if (seat.closest('[data-lod-farther]')) farther++;
+          if (!g) { out.push('a seat with no glyph'); continue; }
+          if (g.querySelector('[data-glyph-cap]')) capped++;
+          const parts = [...g.querySelectorAll('svg *')].filter(vis).map(R).filter(b => b[2] > b[0] && b[3] > b[1]);
+          if (parts.some(b => b[0] < s[0] - 0.5 || b[1] < s[1] - 0.5 || b[2] > s[2] + 0.5 || b[3] > s[3] + 0.5)) out.push('a glyph outside its seat box');
+          if (logo && parts.some(b => hit(b, R(logo)))) out.push('a glyph over its logo');
+          if (hole.some(c => parts.some(b => hit(b, R(c))))) out.push('a glyph over a hole card');
+        }
+        return { n: seats.length, farther, capped, out };
+      });
+      for (const y of new Set(r.out)) bad.push(`${tag}: ${y} (${r.out.filter(x => x === y).length})`);
+      if (r.n < 16 * 9) bad.push(`${tag}: only ${r.n} seats`);
+      seen.push(`${tag}: ${r.n} seats, ${r.farther} seen farther, ${r.capped} capped`);
+    } finally { await p.close(); }
+  }
+  return { pass: !bad.length, detail: bad.length ? bad.slice(0, 30).join(' | ') + (bad.length > 30 ? ` (+${bad.length - 30})` : '') : seen.join('; ') };
 }));
-// Owner, round 6: "explore views where we have 10 tables going on ... they can just be mock tables ... just shells".
-// ?tables=1&shells=10 with each layout (a: the grid as it is; b: the most active live table large, a wall of the rest;
-// c: the grid, tables under 300px drawn farther) at the four overview sizes. Also measured for the report: each table's
-// width, the logo's and the hole card's drawn size, the space the tables leave.
+// Owner, round 6: "explore views where we have 10 tables going on ... they can just be mock tables ... just shells";
+// round 7: no featured table, a wall of equal tables; a (the grid) or c (the grid, tables under READABLE_W drawn
+// farther), chosen by the room unless &layout says; the shells are the supported tables in their order (lib/tableSet).
+// Also measured for the report: each table's width, the logo's and the hole card's drawn size, the space left.
 const SHELL_MEASURE = () => {
   const vis = e => { if (!e.getClientRects().length) return false; for (let x = e; x; x = x.parentElement) { const c = getComputedStyle(x); if (c.visibility === 'hidden' || c.display === 'none' || +c.opacity < 0.05) return false; } return true; };
   const items = [...document.querySelectorAll('[data-overview-cell], [data-overview-shell]')];
   const R = e => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; };
-  const ov = document.querySelector('[data-overview]').getBoundingClientRect();
+  const ov = document.querySelector('[data-overview]');
   const per = items.map(e => {
     const t = e.querySelector('[data-small-table]'), label = e.querySelector('[data-cell-label]');
     const logos = [...e.querySelectorAll('[data-lod-logo]')].filter(vis).map(x => x.getBoundingClientRect().width);
     const holes = [...e.querySelectorAll('[data-hole] [role=img]')].filter(vis).map(x => x.getBoundingClientRect().width);
     const board = [...e.querySelectorAll('[data-felt-cards] [role=img]')].filter(vis).map(x => x.getBoundingClientRect().width);
-    return { key: e.dataset.overviewCell ?? e.dataset.overviewShell, shell: e.matches('[data-overview-shell]'), box: R(e), tw: t.getBoundingClientRect().width,
+    const m = label.textContent.match(/^(\d+)\/(\d+) · (\d+) bb/);
+    return { key: e.dataset.overviewCell ?? e.dataset.overviewShell, labelKey: m ? `${m[1]}-${m[2]}-${m[3]}bb` : label.textContent, shell: e.matches('[data-overview-shell]'), box: R(e), tw: t.getBoundingClientRect().width,
       logo: Math.min(...logos), hole: holes.length ? Math.min(...holes) : null, board: board.length ? Math.min(...board) : null,
       tag: !!e.querySelector('[data-mock-tag]') && vis(e.querySelector('[data-mock-tag]')), link: e.tagName === 'A', farther: !!e.querySelector('[data-lod-farther]'),
       cursor: getComputedStyle(t).cursor, oneLine: label.getBoundingClientRect().height <= 21 && label.scrollWidth <= label.clientWidth + 1 };
   });
-  const used = per.reduce((a, x) => a + (x.box[2] - x.box[0]) * (x.box[3] - x.box[1]), 0);
+  const box = ov.getBoundingClientRect(), used = per.reduce((a, x) => a + (x.box[2] - x.box[0]) * (x.box[3] - x.box[1]), 0);
   const de = document.documentElement;
-  return { per, empty: 1 - used / (ov.width * ov.height), hscroll: de.scrollWidth > de.clientWidth + 0.5, live: per.filter(x => !x.shell).map(x => x.key), featured: document.querySelector('[data-overview-featured]')?.dataset.overviewFeatured ?? null };
+  return { per, empty: 1 - used / (box.width * box.height), hscroll: de.scrollWidth > de.clientWidth + 0.5, live: per.filter(x => !x.shell).map(x => x.key),
+    layout: ov.dataset.overviewLayout ?? null, auto: ov.hasAttribute('data-overview-auto'), featured: document.querySelectorAll('[data-overview-featured]').length };
 };
-group(() => check('tables-shells-draft', 'With ?tables=1&shells=10 and each of &layout=a, b, c, d at 1280x720, 1440x790, 1440x900 and 1728x1117: exactly 10 tables drawn (the live ones first, then shells), none overlapping, each label one line; every shell carries a visible "mock" tag, is no link, has the default cursor, and a click on it leaves the URL as it was; the live tables are links, still live (their state changes), and a click on one opens it (?t=KEY); no horizontal scroll', async () => {
+const SUPPORTED_ORDER = [100, 200, 500, 1000].flatMap(d => [[1, 2], [5, 10], [25, 50], [100, 200]].map(([s, b]) => `${s}-${b}-${d}bb`));
+const READABLE = +readSrc('components/TablesOverview.tsx').match(/export const READABLE_W = (\d+)/)?.[1];
+group(() => check('tables-shells-draft', 'With ?tables=1&shells=10 and 16, with no &layout and with &layout=a and c, at 1280x720, 1440x790, 1440x900 and 1728x1117: exactly N tables drawn, all the same width (a wall, no featured table), none overlapping, each label one line; the live ones first, then shells for the supported tables (1/2, 5/10, 25/50, 100/200 at 100 bb, then at 200, 500, 1000 bb) in that order, none a live table\'s key and no key twice; no &layout picks a while every table is at least READABLE_W across, else c; &layout=a and c force theirs; with c (only) a table under READABLE_W is drawn farther; every shell carries a visible "mock" tag, is no link, has the default cursor, and a click on it leaves the URL as it was; the live tables are links, still live (their state changes), and a click on one opens it (?t=KEY); no horizontal scroll', async () => {
   const bad = [], seen = [];
-  for (const layout of ['a', 'b', 'c', 'd']) for (const [w, h] of OVERVIEW_SIZES) {
-    const tag = `${layout} ${w}x${h}`, p = await newPage();
+  if (!(READABLE > 0)) bad.push('no READABLE_W in TablesOverview.tsx');
+  for (const n of [10, 16]) for (const layout of ['', 'a', 'c']) for (const [w, h] of OVERVIEW_SIZES) {
+    const tag = `${n} ${layout || 'auto'} ${w}x${h}`, p = await newPage();
     try {
       await p.setViewport({ width: w, height: h });
-      await p.goto(`${BASE}/?tables=1&shells=10&layout=${layout}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
+      await p.goto(`${BASE}/?tables=1&shells=${n}${layout ? `&layout=${layout}` : ''}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
       await p.waitForFunction(() => document.querySelectorAll('[data-overview-cell] [data-seat] [data-hole]').length > 8, { timeout: 120000 });
       await sleep(1500);
       const m = await p.evaluate(SHELL_MEASURE);
       const hit = (a, b) => a[0] < b[2] - 0.5 && b[0] < a[2] - 0.5 && a[1] < b[3] - 0.5 && b[1] < a[3] - 0.5;
-      if (m.per.length !== 10) bad.push(`${tag}: ${m.per.length} tables drawn, not 10`);
+      if (m.per.length !== n) bad.push(`${tag}: ${m.per.length} tables drawn, not ${n}`);
+      if (m.featured) bad.push(`${tag}: a featured table`);
+      const tws = m.per.map(x => x.tw);
+      if (Math.max(...tws) - Math.min(...tws) > 0.5) bad.push(`${tag}: tables ${Math.min(...tws).toFixed(1)} to ${Math.max(...tws).toFixed(1)}px across, not one size`);
       const firstShell = m.per.findIndex(x => x.shell);
-      if (layout !== 'b' && layout !== 'd' && firstShell >= 0 && m.per.slice(firstShell).some(x => !x.shell)) bad.push(`${tag}: a live table after a shell`);
+      if (firstShell >= 0 && m.per.slice(firstShell).some(x => !x.shell)) bad.push(`${tag}: a live table after a shell`);
+      const shells = m.per.filter(x => x.shell).map(x => x.key), wantShells = SUPPORTED_ORDER.filter(k => !m.live.includes(k)).slice(0, n - m.live.length);
+      if (JSON.stringify(shells) !== JSON.stringify(wantShells)) bad.push(`${tag}: shells ${shells.join(',')}, want ${wantShells.join(',')}`);
+      for (const x of m.per) if (x.shell && x.labelKey !== x.key) bad.push(`${tag}: shell ${x.key} labelled ${x.labelKey}`);
+      const keys = m.per.map(x => x.key);
+      if (new Set(keys).size !== keys.length) bad.push(`${tag}: a key twice (${keys.join(',')})`);
       for (let i = 0; i < m.per.length; i++) for (let j = i + 1; j < m.per.length; j++) if (hit(m.per[i].box, m.per[j].box)) bad.push(`${tag}: ${m.per[i].key} and ${m.per[j].key} overlap`);
       for (const x of m.per) {
         if (x.box[0] < -0.5 || x.box[2] > w + 0.5 || x.box[1] < -0.5 || x.box[3] > h + 0.5) bad.push(`${tag}: ${x.key} runs out of the window`);
@@ -2472,26 +2551,28 @@ group(() => check('tables-shells-draft', 'With ?tables=1&shells=10 and each of &
         if (!x.shell && !x.link) bad.push(`${tag}: live ${x.key} is no link`);
       }
       if (m.hscroll) bad.push(`${tag}: horizontal scroll`);
-      // b and d feature a live table; c and d draw a table under 300px farther (and only those), a and b never.
-      const featuring = layout === 'b' || layout === 'd', farLevel = layout === 'c' || layout === 'd';
-      if (featuring !== !!m.featured || (m.featured && !m.live.includes(m.featured))) bad.push(`${tag}: featured ${m.featured ?? 'none'}`);
-      const wrongLevel = m.per.filter(x => x.farther !== (farLevel && x.tw < 300));
+      // The layout: forced, or a while every table is READABLE_W or more across, else c.
+      const wantLayout = layout || (Math.min(...tws) >= READABLE ? 'a' : 'c');
+      if (m.layout !== wantLayout || m.auto !== !layout) bad.push(`${tag}: layout ${m.layout}${m.auto ? ' (auto)' : ''}, want ${wantLayout}${layout ? '' : ' (auto)'}`);
+      const wrongLevel = m.per.filter(x => x.farther !== (wantLayout === 'c' && x.tw < READABLE));
       if (wrongLevel.length) bad.push(`${tag}: ${wrongLevel.length} tables at the wrong level of detail (${wrongLevel.map(x => `${x.key} ${x.tw.toFixed(0)}px ${x.farther ? 'farther' : 'far'}`).slice(0, 3).join(', ')})`);
-      // A click on a shell: nothing.
-      const shell = m.per.find(x => x.shell), url0 = p.url();
-      if (shell) { await clickCenter(p, `[data-overview-shell="${shell.key}"] [data-cell-table]`); await sleep(500); if (p.url() !== url0) bad.push(`${tag}: a click on shell ${shell.key} changed the URL to ${p.url()}`); }
-      // Live: the live tables' state changes within a few seconds (the stream plays on).
-      const snap = () => p.evaluate(() => [...document.querySelectorAll('[data-overview-cell]')].map(e => e.querySelector('[data-desk-table]').innerHTML.length + ':' + e.textContent).join('|'));
-      const s0 = await snap(); let moved = false;
-      for (let i = 0; i < 20 && !moved; i++) { await sleep(500); moved = (await snap()) !== s0; }
-      if (!moved) bad.push(`${tag}: the live tables did not change in 10 s`);
-      await clickCenter(p, `[data-overview-cell="${m.live[0]}"] [data-cell-table]`); await sleep(900);
-      if (new URL(p.url()).searchParams.get('t') !== m.live[0]) bad.push(`${tag}: a click on live ${m.live[0]} did not open it (${p.url()})`);
-      const tws = m.per.map(x => x.tw), f = v => (v === null || !isFinite(v) ? '-' : v.toFixed(1));
-      seen.push(`${tag}: tables ${f(Math.min(...tws))}${Math.max(...tws) > Math.min(...tws) + 1 ? `-${f(Math.max(...tws))}` : ''}px, logo ${f(Math.min(...m.per.map(x => x.logo)))}px, hole ${f(Math.min(...m.per.map(x => x.hole ?? Infinity)))}px, board ${f(Math.min(...m.per.map(x => x.board ?? Infinity)))}px, empty ${(m.empty * 100).toFixed(0)}%`);
+      if (n === 10) {
+        // A click on a shell: nothing.
+        const shell = m.per.find(x => x.shell), url0 = p.url();
+        if (shell) { await clickCenter(p, `[data-overview-shell="${shell.key}"] [data-cell-table]`); await sleep(500); if (p.url() !== url0) bad.push(`${tag}: a click on shell ${shell.key} changed the URL to ${p.url()}`); }
+        // Live: the live tables' state changes within a few seconds (the stream plays on).
+        const snap = () => p.evaluate(() => [...document.querySelectorAll('[data-overview-cell]')].map(e => e.querySelector('[data-desk-table]').innerHTML.length + ':' + e.textContent).join('|'));
+        const s0 = await snap(); let moved = false;
+        for (let i = 0; i < 20 && !moved; i++) { await sleep(500); moved = (await snap()) !== s0; }
+        if (!moved) bad.push(`${tag}: the live tables did not change in 10 s`);
+        await clickCenter(p, `[data-overview-cell="${m.live[0]}"] [data-cell-table]`); await sleep(900);
+        if (new URL(p.url()).searchParams.get('t') !== m.live[0]) bad.push(`${tag}: a click on live ${m.live[0]} did not open it (${p.url()})`);
+      }
+      const f = v => (v === null || !isFinite(v) ? '-' : v.toFixed(1));
+      seen.push(`${tag}: ${m.layout}, tables ${f(Math.min(...tws))}px, logo ${f(Math.min(...m.per.map(x => x.logo)))}px, hole ${f(Math.min(...m.per.map(x => x.hole ?? Infinity)))}px, board ${f(Math.min(...m.per.map(x => x.board ?? Infinity)))}px, empty ${(m.empty * 100).toFixed(0)}%`);
     } finally { await p.close(); }
   }
-  return { pass: !bad.length, detail: bad.length ? bad.slice(0, 30).join(' | ') : seen.join('; ') };
+  return { pass: !bad.length, detail: bad.length ? bad.slice(0, 30).join(' | ') + (bad.length > 30 ? ` (+${bad.length - 30})` : '') : seen.join('; ') };
 }));
 // Owner, round 5: "for the 50/100 100bb game (in the four-table overview) the pot is behind the cards". Seen from far
 // away (PokerTable's lod) the board grows x1.4 from its centre (LOD.board), and it reached over the pot's box. Each small

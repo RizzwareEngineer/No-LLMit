@@ -1,17 +1,17 @@
 import type { GameState, PlayerState } from '@/lib/api';
 import type { TableView } from '@/lib/stream';
+import { SUPPORTED_TABLES, type TableSpec } from '@/lib/tableSet';
 
 // ?tables=1&shells=N (a draft): the overview filled up to N tables with SHELLS: the real table drawn from a fixed,
 // made-up state (a plausible spot mid-hand), no stream, no motion, not a way into a live table. For trying out layouts
-// of many tables before there are that many. Deterministic: shell i is the same picture on every load.
+// of many tables before there are that many. Each is one of the supported tables (lib/tableSet), in its order, under its
+// own key. Deterministic: a shell is the same picture on every load.
 
 export type ShellTable = TableView & { key: string; shell: true };
 
 const NAMES = ['Claude Haiku 5.5', 'DeepSeek V4 Flash', 'Llama 4 Maverick', 'Qwen3 235B A22B', 'Mistral Large 3',
   'Nemotron 3.5 Super', 'Cohere Command R7B', 'Qwen 3.7 Flash', 'Llama 3.1 8B'];
 const POS = ['BTN', 'SB', 'BB', 'UTG', 'UTG+1', 'MP', 'LJ', 'HJ', 'CO'];
-const STAKES = [[2, 5], [10, 20], [100, 200], [1, 2], [25, 50], [5, 10], [50, 100], [200, 400]] as const;
-const DEPTHS = [100, 200, 100, 500, 200, 100, 300, 200] as const;
 const STREETS = [['preflop', 0], ['flop', 3], ['turn', 4], ['river', 5]] as const;
 const RANKS = '23456789TJQKA', SUITS = 'hdcs';
 
@@ -21,8 +21,9 @@ function rng(seed: number) {
   return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 
-export function shellTable(i: number): ShellTable {
-  const r = rng(1009 * (i + 1)), [sb, bb] = STAKES[i % STAKES.length], depth = DEPTHS[(i * 3) % DEPTHS.length];
+// The shell for spec `t`, the i-th supported table.
+export function shellTable(t: TableSpec, i: number): ShellTable {
+  const r = rng(1009 * (i + 1)), { smallBlind: sb, bigBlind: bb, depth } = t;
   const [street, nBoard] = STREETS[i % STREETS.length];
   const deck = [...RANKS].flatMap(x => [...SUITS].map(s => x + s));
   for (let k = deck.length - 1; k > 0; k--) { const j = Math.floor(r() * (k + 1)); [deck[k], deck[j]] = [deck[j], deck[k]]; }
@@ -50,13 +51,13 @@ export function shellTable(i: number): ShellTable {
     handNumber: 40 + i * 7, street, pot: pot + 3 * bb, communityCards: deck.slice(18, 18 + nBoard), currentPlayerIdx: onClock,
     buttonIdx: btn, players, stakes: { smallBlind: sb, bigBlind: bb }, gameStartTime: '2026-01-01T00:00:00Z',
   };
-  return { key: `shell-${i}`, shell: true, gameState, notice: null, display: null, clock: null, buttonDetermination: null, dealAt: null, startingStack: start };
+  return { key: t.key, shell: true, gameState, notice: null, display: null, clock: null, buttonDetermination: null, dealAt: null, startingStack: start };
 }
 
-const cache = new Map<number, ShellTable>();
-// Shells numbered from `from` (the live tables' count) up to `to` (exclusive), each made once.
-export const shellTables = (from: number, to: number) => Array.from({ length: Math.max(0, to - from) }, (_, k) => {
-  const i = from + k;
-  if (!cache.has(i)) cache.set(i, shellTable(i));
-  return cache.get(i)!;
-});
+const cache = new Map<string, ShellTable>();
+// `n` shells: the supported tables in their order, those the live tables (`live`, their keys) already show left out.
+export const shellTables = (live: readonly string[], n: number) =>
+  SUPPORTED_TABLES.map((t, i) => ({ t, i })).filter(({ t }) => !live.includes(t.key)).slice(0, Math.max(0, n)).map(({ t, i }) => {
+    if (!cache.has(t.key)) cache.set(t.key, shellTable(t, i));
+    return cache.get(t.key)!;
+  });

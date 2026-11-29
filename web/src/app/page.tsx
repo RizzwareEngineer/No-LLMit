@@ -408,9 +408,8 @@ export default function Home() {
   // The status row's per-table texts of every table, so on the overview the row keeps one width whatever table shows.
   const reserve = useMemo(() => overviewOn ? { hands: tables.map(t => `Hand #${t.gameState?.handNumber || '0'}`), stakes: tables.map(t => `${t.gameState?.stakes.smallBlind ?? 0}/${t.gameState?.stakes.bigBlind ?? 0}`) } : undefined, [overviewOn, tables]);
   const target = targetOf(focusParam, keys);
-  // The stage's table's big blind and depth, for ?stacks=1|2's glyphs while it zooms (seen far: StackGlyph).
-  const stageStart = tables.find(t => t.key === stageKey)?.startingStack ?? 0;
-  const stageDepth = useMemo(() => (overviewOn ? { bb: stakes.bigBlind, start: stageStart } : null), [overviewOn, stakes.bigBlind, stageStart]);
+  // The stage's table's big blind, for ?stacks=1's chips while it zooms (seen far: StackGlyph).
+  const stageDepth = useMemo(() => (overviewOn ? { bb: stakes.bigBlind } : null), [overviewOn, stakes.bigBlind]);
   const atRest = !anim, hidden = overviewOn && shown === null && atRest; // the stage under the overview
   const showOverview = overviewOn && (shown === null || anim?.kind === 'in' || anim?.kind === 'out');
   const chrome = overviewOn && !!shown && atRest; // the way back and the neighbours, at rest on a table

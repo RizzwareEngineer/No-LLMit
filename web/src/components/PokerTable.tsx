@@ -61,7 +61,7 @@ interface PokerTableProps {
 // room the faded text leaves; the pot's amount (20px) stays where it reads at minText or more on screen.
 // The board moves down by boardDown and the pot up by potUp (px of the table) as they do, so the grown board never
 // reaches the pot's chips (owner, round 5: "the pot is behind the cards").
-// fartherLogo: the logo seen farther still (a table under 300px across, ?shells=N&layout=c), as large as it grows before
+// fartherLogo: the logo seen farther still (a table under READABLE_W across with ?shells=N, layout c: TablesOverview), as large as it grows before
 // it would reach the hole cards.
 export const LOD = { logo: 2.8, hole: 1.3, board: 1.4, pot: 20, minText: 11, boardDown: 8, potUp: 6, fartherLogo: 3.2 } as const;
 
@@ -88,7 +88,7 @@ export default function PokerTable({
   view,
 }: PokerTableProps) {
   const layout = getPlayerLayout(players.length || 9);
-  // ?stacks=1|2 on the overview (a draft): seen from far away, each seat's stack as a glyph (StackGlyph).
+  // ?stacks=1 on the overview (a draft): seen from far away, each seat's stack as chips (StackGlyph).
   const stackDraft = useStackDraftFor(useStacksDraft(), !!lod);
   const hidePositions = !!buttonDetermination; // the position badges wait for the button draw
   // The engine keeps each seat's last action until the hand ends; it shows only once taken on this street (the engine's

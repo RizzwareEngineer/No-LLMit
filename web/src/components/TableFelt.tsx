@@ -5,7 +5,7 @@ import NumberFlow from '@number-flow/react';
 import { CircleNotch, Moon } from "@phosphor-icons/react";
 import ChipStack from "@/components/ChipStack";
 import { FarChips, useStackDraft } from "@/components/StackGlyph";
-// A bet's or the pot's amount seen far with ?stacks=1|2: folded to no width with its gap, so the chips stand alone where
+// A bet's or the pot's amount seen far with ?stacks=1: folded to no width with its gap, so the chips stand alone where
 // the pile and its amount stood (the zoom unfolds it with --lod-o).
 const FAR_TEXT = { maxWidth: 'calc(var(--lod-o) * 6em)', marginLeft: 'calc(var(--lod-o) * 6px)', overflow: 'hidden' } as const;
 import Link from "next/link";
@@ -96,7 +96,7 @@ function TableNoticeCard({ notice }: { notice: TableNoticePayload }) {
 // edges (EDGE); the phone table places each between its seat and the pot, as one chip (compact).
 export function BetStack({ seat, amount, style, compact }: { seat: number; amount: number; style: CSSProperties; compact?: boolean }) {
   const bb = useBigBlind();
-  const far = !!useStackDraft() && !compact; // ?stacks=1|2 seen far: the chips on the seats' scale, the amount folded away
+  const far = !!useStackDraft() && !compact; // ?stacks=1 seen far: the chips by the seats' rule, the amount folded away
   if (amount <= 0) return null;
   return (
     <div data-bet={seat} className={`absolute flex items-center ${compact ? 'gap-1' : far ? 'max-md:hidden' : 'gap-1.5 max-md:hidden'}`} style={style} title={`Bet ${formatAmount(amount, bb)}`}>
@@ -138,7 +138,7 @@ export default function TableFelt({
 }: TableFeltProps) {
   const bb = useBigBlind(), size = useCardSize(), look = useCardLook(), still = useSyncExternalStore(noSub, isDraftA, () => false);
   const potIn = amountParts(pot, bb);
-  const stackFar = !!useStackDraft() && !compact; // ?stacks=1|2 seen far: the pot's chips on the seats' scale
+  const stackFar = !!useStackDraft() && !compact; // ?stacks=1 seen far: the pot's chips by the seats' rule
   // The pot's number rolls to a new amount the table brings, not to another table's: the render that changes the view
   // draws it at once.
   const [potView, setPotView] = useState(view);
