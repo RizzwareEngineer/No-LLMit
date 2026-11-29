@@ -1,4 +1,4 @@
-.PHONY: verify mutation mutation-go mutation-web contract
+.PHONY: verify contract mutation mutation-game mutation-stats mutation-web
 
 verify:
 	bash scripts/gate.sh
@@ -6,11 +6,13 @@ verify:
 contract:
 	cd engine && go generate ./api
 
-mutation: mutation-go mutation-web
+mutation: mutation-game mutation-stats mutation-web
 
-mutation-go:
-	cd engine && gremlins unleash --workers 2 --timeout-coefficient 10 ./game
-	cd engine && gremlins unleash --workers 2 --timeout-coefficient 10 ./stats
+mutation-game:
+	cd engine && go run github.com/go-gremlins/gremlins/cmd/gremlins@v0.6.0 unleash --workers 2 --timeout-coefficient 10 ./game
+
+mutation-stats:
+	cd engine && GOMAXPROCS=2 go run github.com/go-gremlins/gremlins/cmd/gremlins@v0.6.0 unleash --workers 2 --timeout-coefficient 10 --invert-logical --invert-loopctrl --remove-self-assignments ./stats
 
 mutation-web:
 	cd web && npx stryker run

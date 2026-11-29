@@ -23,6 +23,8 @@ See `.env.example`.
 
 ## Run and test
 
+The gate: `make verify` from the repo root, or `npm run gate` here (engine, LLM and dataset tests, tsc, eslint, Vitest, Playwright).
+
 ```sh
 npm ci
 npm run dev

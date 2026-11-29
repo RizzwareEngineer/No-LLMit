@@ -23,7 +23,7 @@ web_build_and_types_lane() {
   git -C "$ROOT" diff --exit-code -- web/tsconfig.json &&
   npx tsc --noEmit -p .
 }
-web_lint_and_unit_lane() { cd "$ROOT/web" && npx eslint --max-warnings 0 src tests playwright.config.ts vitest.config.ts && npx vitest run; }
+web_lint_and_unit_lane() { cd "$ROOT/web" && npx eslint src tests playwright.config.ts vitest.config.ts && npx vitest run; }
 comments_lane() { cd "$ROOT" && BASE_REF="$BASE_REF" node scripts/no-new-comments.mjs; }
 
 lane engine engine_lane

@@ -13,14 +13,15 @@ export type DrawnTable = {
   seats: { seat: number; stack: string | null; cards: string[]; acting: boolean }[];
   board: string[];
   pot: string | null;
+  bets: Record<string, string>;
 };
 
 export async function routeEngineTo(page: Page, target: string) {
   await page.route(`${ENGINE_URL}/**`, route => route.continue({ url: route.request().url().replace(ENGINE_URL, target) }));
 }
 
-export const useFrozenEngine = (page: Page) => routeEngineTo(page, FROZEN_URL);
-export const useStatsEngine = (page: Page) => routeEngineTo(page, STATS_ENGINE_URL);
+export const routeToFrozenEngine = (page: Page) => routeEngineTo(page, FROZEN_URL);
+export const routeToStatsEngine = (page: Page) => routeEngineTo(page, STATS_ENGINE_URL);
 
 export async function frozenSnapshot(): Promise<SnapshotPayload> {
   const frames = await (await fetch(`${FROZEN_URL}/__frozen/snapshot`)).text();
@@ -58,7 +59,8 @@ export function readTable(page: Page): Promise<DrawnTable> {
     }));
     const board = [...screen.querySelectorAll('[data-felt-cards] [role=img]')].filter(shown).map(c => c.getAttribute('aria-label') ?? '');
     const pot = [...screen.querySelectorAll('[aria-label^="Pot "]')].find(shown)?.getAttribute('aria-label')?.slice(4) ?? null;
-    return { seats: seats.sort((a, b) => a.seat - b.seat), board, pot };
+    const bets = Object.fromEntries([...screen.querySelectorAll<HTMLElement>('[data-bet]')].filter(shown).map(b => [b.dataset.bet ?? '', b.querySelector('[data-chips]')?.textContent?.trim() ?? '']));
+    return { seats: seats.sort((a, b) => a.seat - b.seat), board, pot, bets };
   });
 }
 
@@ -70,6 +72,7 @@ export function expectedTable(table: SnapshotTable): DrawnTable {
     seats: state.players.map((p, i) => ({ seat: i, stack: chips(p.stack), cards: (p.holeCards ?? []).map(cardName), acting: i === acting })),
     board: state.communityCards.map(cardName),
     pot: state.street === 'complete' ? null : chips(state.pot),
+    bets: state.street === 'complete' ? {} : Object.fromEntries(state.players.flatMap((p, i) => (p.currentBet > 0 ? [[String(i), chips(p.currentBet)]] : []))),
   };
 }
 

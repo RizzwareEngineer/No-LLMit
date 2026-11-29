@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { useStatsEngine } from './fixture/table';
+import { routeToStatsEngine } from './fixture/table';
 
 const PROFILES_BY_HAND = [
   ['GPT-OSS 20B', '8', '+981', '−218', '63%', '38%', '0%', '1.7', '100%', '0%', '100%', '60%', '0%', '4.2%'],
@@ -18,7 +18,7 @@ const MATCHUPS_BY_HAND: Record<string, Record<string, string>> = {
 const cellText = (raw: string) => raw.replace(/[▲▼]/g, '').replace(/95% range.*$/, '').trim();
 
 async function statsAtAllTime(page: Page) {
-  await useStatsEngine(page);
+  await routeToStatsEngine(page);
   await page.goto('/');
   await page.getByRole('button', { name: 'Stats', exact: true }).click();
   await expect(page.locator('#race-panel [data-race-clock]')).toBeVisible();
@@ -37,9 +37,8 @@ test('Profiles shows the hand-computed figures of the fixture hands, best bb/100
 
 test('Matchups shows each pair\'s hand-computed bb/100 and the pair that never sat together', async ({ page }) => {
   await statsAtAllTime(page);
-  const header = await page.locator('#pairwise-card table thead th').allTextContents();
-  const columns = header.slice(1).map(h => h.trim());
   await expect.poll(async () => {
+    const columns = (await page.locator('#pairwise-card table thead th').allTextContents()).slice(1).map(h => h.trim());
     const rows = await tableRows(page, 'pairwise-card');
     return Object.fromEntries(rows.map(([name, ...cells]) => [name, Object.fromEntries(cells.flatMap((c, i) => columns[i] === name ? [] : [[columns[i], c.includes('never sat together') ? 'never sat together' : c.split(' ')[0].replace(/^([−+]?[\d,.]+)\1$/, '$1')]]))]));
   }).toEqual(MATCHUPS_BY_HAND);

@@ -36,7 +36,7 @@ export const webServers: FixtureServer[] = [
     name: 'engine',
     command: ENGINE_BIN,
     url: `${ENGINE_URL}/health`,
-    env: engineEnv(FIXTURE_PORTS.engine, LIVE_HANDS_DIR, { TABLE_PACE: '0.05', DAILY_CALL_CAP: '1000000' }),
+    env: engineEnv(FIXTURE_PORTS.engine, LIVE_HANDS_DIR, { TABLE_PACE: '0.02', DAILY_CALL_CAP: '1000000' }),
   },
   {
     name: 'stats engine',

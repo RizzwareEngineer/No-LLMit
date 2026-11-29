@@ -1,16 +1,17 @@
 import { expect, test, type Page } from '@playwright/test';
-import { useFrozenEngine } from './fixture/table';
+import { routeToFrozenEngine } from './fixture/table';
+import { FROZEN_URL } from './fixture/ports';
 
 const raceClock = (page: Page) => page.locator('#race-panel [data-race-clock]');
 const raceHand = (page: Page) => raceClock(page).locator('b').textContent().then(t => Number((t ?? '').replace(/,/g, '')));
 
-test('the Trends replay plays forward with the clock, Skip returns to all time, and Replay plays it again from the start', async ({ page }) => {
-  await useFrozenEngine(page);
+test('the Trends replay plays forward with the clock, Skip returns to all time, and Replay plays it again from the start', async ({ page, request }) => {
+  const timeline = await (await request.get(`${FROZEN_URL}/api/stats/timeline`)).json() as { hands: number };
+  await routeToFrozenEngine(page);
+  await page.clock.install();
   await page.goto('/');
   await page.getByRole('button', { name: 'Stats', exact: true }).click();
-  await expect(raceClock(page)).toBeVisible();
-  await page.clock.install();
-  await page.clock.runFor(100);
+  await expect.poll(async () => { await page.clock.runFor(200); return raceClock(page).textContent().catch(() => ''); }).toContain(` of ${timeline.hands.toLocaleString('en-US')}`);
   const early = await raceHand(page);
   await page.clock.runFor(2000);
   const later = await raceHand(page);
