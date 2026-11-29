@@ -611,6 +611,7 @@ function RailD({ s }: { s: ReturnType<typeof useStep> }) {
 
 // One prompt, whole: its heading, then its text in a code box (lit as a block when the step or the pointer is on it).
 function PromptD({ id, title, lit, onHot, children }: { id: Block; title: string; lit: boolean; onHot?: (on: boolean) => void; children: React.ReactNode }) {
+  const leave = (e: React.PointerEvent) => { if (e.pointerType !== 'touch') onHot?.(false); }; // a tap's leave follows its up
   return (
     <section
       data-prompt={id}
@@ -618,7 +619,7 @@ function PromptD({ id, title, lit, onHot, children }: { id: Block; title: string
       data-lit={lit || undefined}
       aria-labelledby={`about-d-${id}`}
       onPointerEnter={onHot && (() => onHot(true))}
-      onPointerLeave={onHot && (() => onHot(false))}
+      onPointerLeave={onHot && leave}
       onFocus={onHot && (() => onHot(true))}
       onBlur={onHot && (() => onHot(false))}
       className="flex flex-col gap-1.5 -m-2 p-2 rounded-xl motion-safe:transition-[box-shadow,background-color]"
@@ -646,6 +647,13 @@ function DraftD() {
   const blockLit = (b: Block) => (hot ? (b === 'system' && hot === 'system') || (b === 'reply' && hot === 'reply') : focus.blocks.includes(b));
   const hotFor = (k: HotD) => (on: boolean) => setHot(h => (on ? k : h === k ? null : h));
   const firstOf = new Set<PartD>();
+  // A tapped part stays lit until a tap anywhere else.
+  useEffect(() => {
+    if (!hot) return;
+    const off = (e: PointerEvent) => { if (e.pointerType === 'touch' && !(e.target as Element).closest?.('[data-part], [data-prompt], [data-live-table]')) setHot(null); };
+    document.addEventListener('pointerdown', off);
+    return () => document.removeEventListener('pointerdown', off);
+  }, [hot]);
   const user = (
     <PromptD id="user" title="The user prompt" lit={blockLit('user')}>
       {USER_SEGS.map((line, i) => (
@@ -663,7 +671,7 @@ function DraftD() {
                 data-lit={lit || undefined}
                 tabIndex={first ? 0 : -1}
                 onPointerEnter={() => setHot(k)}
-                onPointerLeave={() => setHot(h => (h === k ? null : h))}
+                onPointerLeave={e => { if (e.pointerType !== 'touch') setHot(h => (h === k ? null : h)); }}
                 onFocus={() => setHot(k)}
                 onBlur={() => setHot(h => (h === k ? null : h))}
                 className="rounded-sm cursor-default outline-none motion-safe:transition-[background-color,box-shadow] [box-decoration-break:clone]"
@@ -684,7 +692,7 @@ function DraftD() {
     <div data-acting={actor} className="flex flex-col gap-6 xl:grid xl:grid-cols-[auto_528px] xl:gap-x-10">
       <div className="max-xl:contents min-w-0">
         <div className="max-xl:contents xl:sticky xl:top-[60px] flex flex-col gap-6">
-          <div className="max-xl:order-1" onPointerOver={e => setHot(tablePart(e.target as Element, actor))} onPointerLeave={() => setHot(null)}>
+          <div className="max-xl:order-1" onPointerOver={e => setHot(tablePart(e.target as Element, actor))} onPointerLeave={e => { if (e.pointerType !== 'touch') setHot(null); }}>
             <LiveTable marks={marks} className="md:w-[var(--tw)]" />
           </div>
           <div className="max-xl:order-4">

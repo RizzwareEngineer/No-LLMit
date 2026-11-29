@@ -5260,7 +5260,7 @@ group(() => check('about-drafts', 'The About drafts (/about?about=a, b, c, d) at
         await p.waitForFunction(() => +document.querySelector('[data-about-draft=d] [data-acting]')?.dataset.acting >= 0, { timeout: 30000, polling: 200 }).catch(() => {});
         const el = await p.$(sel);
         if (!el) return `${label}: nothing matches ${sel}`;
-        await p.evaluate(e => e.scrollIntoView({ block: 'center' }), el);
+        await p.evaluate(e => e.scrollIntoView({ block: 'center', behavior: 'instant' }), el); // not the page's smooth scroll: it would move the part from under the pointer
         await p.mouse.move(1, 1); await sleep(150);
         await el.hover(); await sleep(700);
         last = await p.evaluate((sel, want) => {
@@ -5298,7 +5298,7 @@ group(() => check('about-drafts', 'The About drafts (/about?about=a, b, c, d) at
     // No empty band: every stretch of the page's height from the nav to its foot (at least the window) holds drawn content.
     if (at.endsWith('1440x900')) {
       const band = await p.evaluate(async () => {
-        scrollTo(0, 0); await new Promise(r => setTimeout(r, 300));
+        scrollTo({ top: 0, behavior: 'instant' }); await new Promise(r => setTimeout(r, 300));
         const ys = [], add = r => { if (r.width > 0 && r.height > 0) ys.push([r.top + scrollY, r.bottom + scrollY]); };
         const tw = document.createTreeWalker(document.querySelector('main') ?? document.body, NodeFilter.SHOW_TEXT);
         for (let n; (n = tw.nextNode());) if (n.textContent.trim()) { const g = document.createRange(); g.selectNodeContents(n); add(g.getBoundingClientRect()); }
