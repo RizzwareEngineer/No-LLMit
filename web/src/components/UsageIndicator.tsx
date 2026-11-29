@@ -130,13 +130,14 @@ export default function UsageIndicator({ usage, error }: { usage: UsageData | nu
           </div>
         )}
 
-        {/* The ask, under a rule at the card's bottom: the card's only filled control. */}
+        {/* The ask, under a rule at the card's bottom: the card's only filled control. Its hit area reaches 8px above and
+            below the pill (::after, nothing drawn), so it is 24px or more tall at the stage's smallest zoom. */}
         <div className="mt-2 pt-2 border-t border-notion">
           <a
             href={SPONSORS}
             target="_blank"
             rel="noopener noreferrer"
-            className="w-fit flex items-center gap-1 rounded-full px-1.5 text-[11px] font-medium text-white whitespace-nowrap hover:brightness-110 transition-[filter]"
+            className="relative w-fit flex items-center gap-1 rounded-full px-1.5 text-[11px] font-medium text-white whitespace-nowrap hover:brightness-110 transition-[filter] after:absolute after:-inset-y-2 after:inset-x-0 after:content-['']"
             style={{ background: BLUE }}
           >
             {!(error || isCritical) && <Heart size={11} weight="fill" aria-hidden />}

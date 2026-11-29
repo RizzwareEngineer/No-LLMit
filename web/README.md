@@ -6,7 +6,7 @@ The Next.js site, deployed on Vercel. It shows a table live, with each model's r
 
 - The page opens one Server-Sent Events stream to the engine, `NEXT_PUBLIC_API_URL/stream` (`src/lib/api.ts`). The home page starts it from an inline script while the HTML parses.
 - `src/hooks/useGameState.ts` applies each message (`src/lib/stream.ts`). The first message is a snapshot of every table. Later messages change one table or the stats.
-- The page draws the 5/10 table, or the first table if there is none. The tables' own stats arrive as `table_stats` messages.
+- The page draws one table: 5/10 at 200 bb (`5-10-200bb`), or the engine's first table if it runs no such table. With more than one table, the desktop page also shows "All tables", an overview of every table (`?tables=1`); a click zooms into one (`?t=KEY`). The tables' own stats arrive as `table_stats` messages.
 - If the stream fails, the page reopens it. After repeated failures it gives up and offers a retry.
 - Other engine calls: `/api/stats` and `/api/stats/timeline` (stats screens), `/api/usage` (usage indicator, polled every 30 s), `/api/waitlist` (dataset sign-up).
 - Pages: `/` (table and stats) and `/about`.

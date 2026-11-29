@@ -5,9 +5,9 @@ import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp } from '@phosphor-icons/react
 import { NEXT_BUTTON, NEXT_STYLE } from '@/components/Section';
 import { EASE } from '@/components/TablesOverview';
 
-// Inside a table opened from the tables overview (lib/tableSwitches' ?tables=1): the way to each neighbour on the
-// overview's grid as an arrow button, the Stats button's pill (one family: height, radius, border, shadow, font,
-// weight), laid round the table as a compass (page.tsx places them). "All tables" and About are the same pill.
+// Inside a table opened from the tables overview ("All tables", or ?tables=1: lib/tableSwitches): the way to each
+// neighbour on the overview's grid as an arrow button, the Stats button's pill (one family: height, radius, border,
+// shadow, font, weight), laid round the table as a compass (page.tsx places them). "All tables" and About are the same pill.
 
 export type Dir = 'left' | 'right' | 'up' | 'down';
 const ICON = { left: ArrowLeft, right: ArrowRight, up: ArrowUp, down: ArrowDown };
@@ -48,7 +48,7 @@ export function NavPill({ dir, label, at, vertical, still, onGo, onMeasure }: {
   });
   const icon = <Icon size={PILL_ICON} weight="bold" aria-hidden style={{ color: QUIET, flexShrink: 0 }} />;
   return (
-    <button ref={ref} type="button" data-table-nav={dir} aria-label={`Go to table ${label.replace(' · ', ', ')}`} onClick={onGo}
+    <button ref={ref} type="button" data-table-nav={dir} data-pill aria-label={`Go to table ${label.replace(' · ', ', ')}`} onClick={onGo}
       className={`absolute z-20 whitespace-nowrap tabular-nums outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[rgb(31,111,196)] ${NEXT_BUTTON} ${vertical ? '[writing-mode:vertical-rl]' : ''}`}
       style={{ ...NEXT_STYLE, ...at, ...(vertical ? { padding: '20px 8px' } : null), pointerEvents: still ? 'none' : undefined }}>
       {LEADS[dir] && icon}{label}{!LEADS[dir] && icon}

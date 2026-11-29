@@ -5,7 +5,7 @@ import type { CSSProperties } from "react";
 import { flushSync } from "react-dom";
 import Link from "next/link";
 import { MotionConfig } from "motion/react";
-import { ArrowDown, ArrowLeft, CircleNotch, Info } from "@phosphor-icons/react";
+import { ArrowDown, ArrowLeft, CircleNotch, Info, SquaresFour } from "@phosphor-icons/react";
 import PokerTable from "@/components/PokerTable";
 import WinningsPanel from "@/components/WinningsPanel";
 import LandingFill, { useFill } from "@/components/LandingFill";
@@ -41,7 +41,7 @@ import { NEXT_BUTTON, NEXT_STYLE, backToOverview, isPaging, pageBy, pageTo, page
 import { holdBoxes, useFillIn, useRememberedBox } from "@/lib/boxes";
 import { MUTED, BLUE } from "@/lib/stats";
 import { PHONE, isPhone, isDraftA } from "@/lib/layout";
-import { parseShells, useShellsKey, CardLookContext, setPageCardLook, useCardLookParam, OVERVIEW_FIRST, backToTables as toAllTables, clearFocus, pushFocus, useEdges, useFocusParam, useLayout, useTablesOverview, useTallTable } from "@/lib/tableSwitches";
+import { parseShells, useShellsKey, CardLookContext, setPageCardLook, useCardLookParam, OVERVIEW_FIRST, backToTables as toAllTables, backToLanding, clearFocus, defaultTableOf, openAllTables, pushFocus, urlIsLanding, useEdges, useFocusParam, useLayout, useTablesOverview, useTallTable } from "@/lib/tableSwitches";
 import { type Anim, nextAnim, stageKeyOf, targetOf } from "@/lib/overviewMachine";
 import TablesOverview, { EASE, Edge, ZOOM_MS, gridFor, tableLabel, type EdgeRoom } from "@/components/TablesOverview";
 import { NavPill, pillWidth, useFadeIn } from "@/components/TableNav";
@@ -80,7 +80,8 @@ const closeModel = () => {
 
 // The site's title: No-LLMit and what it is, with About's link (the desktop's header, and phone draft A's: page's head).
 // `as`: a phone's page has its own (screen-reader) h1, so its pictured title is not a second one.
-// `about`: the link at the subtitle's end; off where About is the page's top-right pill (AboutPill, with ?tables=1).
+// `about`: the link at the subtitle's end, phone draft A's pictured header only: the desktop's About is the page's
+// top-right pill (AboutPill), the Stats button's family.
 function TitleBlock({ as: H = 'h1', className, about = true }: { as?: 'h1' | 'p'; className: string; about?: boolean }) {
   return (
     <div className={className}>
@@ -226,39 +227,61 @@ function navAt(d: Dir, label: string, r: NavRoom, drawn?: number) {
   return { at: { left: d === 'left' ? t.left - NAV_GAP - across : r.sideRight + NAV_GAP, top: cy - (vertical ? w : h) / 2 }, vertical };
 }
 
-// About, with ?tables=1: the Stats button's pill at the page's top-right corner, across from "All tables" (the
-// subtitle's link was a 14px line in a sentence; a pill of the family's height there would make the header taller).
-function AboutPill({ top }: { top: number }) {
+// About (the desktop's): the Stats button's pill at the page's top-right corner, across from "All tables", inside the
+// screen's top padding (pt-3, lg:pt-4), so it is drawn from the prerender on. The subtitle's link was a 14px line in a
+// sentence; a pill of the family's height there would make the header taller and move the table.
+function AboutPill() {
   return (
-    <Link href="/about" data-about-pill
+    <Link href="/about" data-about-pill data-pill
       onClick={e => { if (e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) { e.preventDefault(); pageTo('about', false); } }}
-      className={`absolute z-20 right-0 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[rgb(31,111,196)] ${NEXT_BUTTON}`}
-      style={{ ...NEXT_STYLE, top }}>
+      className={`absolute z-20 right-0 top-3 lg:top-4 max-md:hidden outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[rgb(31,111,196)] ${NEXT_BUTTON}`}
+      style={NEXT_STYLE}>
       <Info size={16} weight="bold" aria-hidden style={{ color: BLUE }} /> About
     </Link>
   );
 }
 
-// "All tables": the way back to the overview, the Stats button's pill at the page's top-left corner.
-function AllTables({ ref, at, still, onClick }: { ref: React.RefObject<HTMLButtonElement | null>; at: { left: number; top: number }; still: boolean; onClick: () => void }) {
+// "All tables": the Stats button's pill at the page's top-left corner. On the landing (`open`) it opens the overview of
+// every table, a grid of four squares its sign; inside a table opened from the overview it goes back there (an arrow back).
+// `warm`: the first pointer or focus on it, so the overview is drawn before the click zooms out into it.
+const QUIET_ICON = { color: 'rgba(55, 53, 47, 0.6)' };
+function AllTables({ ref, at, still, open = false, onClick, warm }: { ref: React.RefObject<HTMLButtonElement | null>; at: { left: number; top: number }; still: boolean; open?: boolean; onClick: () => void; warm?: () => void }) {
   useFadeIn(ref);
   return (
-    <button ref={ref} type="button" data-all-tables-button onClick={onClick}
-      className={`absolute z-20 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[rgb(31,111,196)] ${NEXT_BUTTON}`}
+    <button ref={ref} type="button" data-all-tables-button data-pill data-all-tables-open={open || undefined} onClick={onClick} onPointerEnter={warm} onPointerDown={warm} onFocus={warm}
+      className={`absolute z-20 whitespace-nowrap outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[rgb(31,111,196)] ${NEXT_BUTTON}`}
       style={{ ...NEXT_STYLE, ...at, pointerEvents: still ? 'none' : undefined }}>
-      <ArrowLeft size={16} weight="bold" aria-hidden style={{ color: 'rgba(55, 53, 47, 0.6)' }} /> All tables
+      {open ? <SquaresFour size={16} weight="bold" aria-hidden style={QUIET_ICON} /> : <ArrowLeft size={16} weight="bold" aria-hidden style={QUIET_ICON} />} All tables
+    </button>
+  );
+}
+
+// The overview's way back to the landing's table (the default one), where "All tables" stood on it: the same pill.
+function LandingBack({ label, at, still, onClick }: { label: string; at: { left: number; top: number }; still: boolean; onClick: () => void }) {
+  const ref = useFadeIn<HTMLButtonElement>();
+  return (
+    <button ref={ref} type="button" data-landing-back data-pill onClick={onClick}
+      className={`absolute z-20 whitespace-nowrap tabular-nums outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[rgb(31,111,196)] ${NEXT_BUTTON}`}
+      style={{ ...NEXT_STYLE, ...at, pointerEvents: still ? 'none' : undefined }}>
+      <ArrowLeft size={16} weight="bold" aria-hidden style={QUIET_ICON} /> Back to {label}
     </button>
   );
 }
 
 export default function Home() {
-  // The tables overview's machine (lib/overviewMachine; below): what the stage shows at rest (undefined: not started)
-  // and the animation running. Without the overview the URL's table is the stage's.
+  // The tables' machine (lib/overviewMachine; below): what the stage shows at rest (undefined: not started) and the
+  // animation running. It runs on the desktop whenever the engine reports more than one table (`overviewOn`: the tables of
+  // the last render, as the table count is known only from useGameState's tables, below); with one table the URL's table
+  // is the stage's and the page is the single-table page. `landingMode`: at rest on the landing (the URL names no table and
+  // not the overview: lib/tableSwitches), the default table as one table, "All tables" its one way to the others.
   const mounted = useLayout(), desk = mounted !== 'phone', phone = mounted !== 'desk';
   const focusParam = useFocusParam();
-  const overviewOn = useTablesOverview() && mounted === 'desk';
+  const switchOn = useTablesOverview(); // ?tables=1: the overview (old links open it directly)
+  const [multi, setMulti] = useState(false);
+  const overviewOn = multi;
   const [shown, setShown] = useState<string | null | undefined>(undefined);
   const [anim, setAnim] = useState<Anim | null>(null);
+  const [landingMode, setLandingMode] = useState(false);
   const stageKey = useHeld(overviewOn ? stageKeyOf(shown, anim) : focusParam);
   const {
     gameState,
@@ -273,6 +296,8 @@ export default function Home() {
     tables,
     retry,
   } = useGameState(stageKey);
+  const multiNow = mounted === 'desk' && tables.length > 1;
+  if (multiNow !== multi) setMulti(multiNow);
   useEffect(() => setTypingPace(gameState?.pace), [gameState?.pace]); // reasons type in step with the table's pace
   // Sound starts on the first gesture (SoundToggle does it too, but a phone no longer mounts the desktop status row).
   useEffect(() => {
@@ -396,8 +421,9 @@ export default function Home() {
   // The layout shown (lib/layout, `mounted` above): only its own parts are mounted once hydrated (null until then: both,
   // CSS shows one).
 
-  // The tables overview (lib/tableSwitches' ?tables=1), desktop only: the landing, a click zooms a table into the stage,
-  // and Back, Esc or "All tables" zooms it back into its cell. The stage stays laid out under the overview (hidden), so the
+  // The tables overview (lib/tableSwitches), desktop only, with more than one table: "All tables" on the landing (or a
+  // ?tables=1 link) shows it, a click zooms a table into the stage, and Back, Esc or "All tables" zooms it back into its
+  // cell; its way back zooms the landing's table back in. The stage stays laid out under the overview (hidden), so the
   // table lands exactly where it always is. The URL decides where the page goes (lib/overviewMachine): an input changes it
   // (a click or an edge pushes ?t, Esc and "All tables" go back), and the machine animates toward it one step at a time.
   const edges = useEdges();
@@ -405,16 +431,31 @@ export default function Home() {
   const cardLook = useCardLookParam();
   useEffect(() => setPageCardLook(cardLook), [cardLook]);
   const keys = useMemo(() => tables.map(t => t.key), [tables]);
+  // The URL's table: its ?t, else the overview (?tables=1: none), else the landing's, the default (5/10 at 200 bb, else the
+  // engine's first).
+  const defaultKey = defaultTableOf(keys), urlLanding = !focusParam && !switchOn;
+  const target = targetOf(focusParam, keys) ?? (switchOn ? null : defaultKey);
+  // The landing's view: at rest there, or zooming in to it (its way back); a zoom out from it keeps it until it ends.
+  const landingView = overviewOn && (anim?.kind === 'in' ? urlLanding : landingMode);
   // The status row's per-table texts of every table, so on the overview the row keeps one width whatever table shows.
-  const reserve = useMemo(() => overviewOn ? { hands: tables.map(t => `Hand #${t.gameState?.handNumber || '0'}`), stakes: tables.map(t => `${t.gameState?.stakes.smallBlind ?? 0}/${t.gameState?.stakes.bigBlind ?? 0}`) } : undefined, [overviewOn, tables]);
-  const target = targetOf(focusParam, keys);
+  const reserve = useMemo(() => overviewOn && !landingView ? { hands: tables.map(t => `Hand #${t.gameState?.handNumber || '0'}`), stakes: tables.map(t => `${t.gameState?.stakes.smallBlind ?? 0}/${t.gameState?.stakes.bigBlind ?? 0}`) } : undefined, [overviewOn, landingView, tables]);
   // The stage's table's big blind, for ?stacks=1's chips while it zooms (seen far: StackGlyph).
   const stageDepth = useMemo(() => (overviewOn ? { bb: stakes.bigBlind } : null), [overviewOn, stakes.bigBlind]);
   const atRest = !anim, hidden = overviewOn && shown === null && atRest; // the stage under the overview
   const showOverview = overviewOn && (shown === null || anim?.kind === 'in' || anim?.kind === 'out');
   const chrome = overviewOn && !!shown && atRest; // the way back and the neighbours, at rest on a table
-  // Drawn from the landing until they have faded out before a zoom out or a slide (the anim effect fades them).
-  const navShown = overviewOn && !!shown && (atRest || anim?.kind === 'out' || anim?.kind === 'slideOut');
+  // Drawn from the landing until they have faded out before a zoom out or a slide (the anim effect fades them). On the
+  // landing's table only "All tables" (open), no arrows; on the overview its way back to the landing (faded as a zoom in starts).
+  const navShown = overviewOn && !!shown && !landingView && (atRest || anim?.kind === 'out' || anim?.kind === 'slideOut');
+  const landingShown = overviewOn && !!shown && landingView && (atRest || anim?.kind === 'out');
+  const backShown = overviewOn && shown === null && (atRest || anim?.kind === 'in');
+  const defaultTable = tables.find(t => t.key === defaultKey);
+  // The overview is drawn (hidden under the stage) from the first time it is wanted: "All tables" pointed at, focused or
+  // clicked, a URL that names it or a table opened from it; on the landing until then nothing of it is drawn.
+  const [overviewEver, setOverviewEver] = useState(false);
+  if (overviewOn && !overviewEver && (switchOn || !!focusParam || !!anim || shown === null)) setOverviewEver(true);
+  const warm = useCallback(() => setOverviewEver(true), []);
+  const openAll = () => { flushSync(() => setOverviewEver(true)); openAllTables(); };
   const mainRef = useRef<HTMLDivElement>(null), statsButton = useRef<HTMLButtonElement>(null), overlay = useRef<HTMLDivElement>(null);
   const backButton = useRef<HTMLButtonElement>(null);
   const animId = useRef(0); // the running animation's id: an end of any other is stale and ignored
@@ -435,25 +476,30 @@ export default function Home() {
   // In the zoom the stage's table is the overview's small one growing: it starts seen from far away, as the cell drew it,
   // and becomes the page's table (PokerTable's lod, the --lod-t and --lod-o animations below); zooming out, back.
   const zoomLod = overviewOn && room && grid?.tw && grid.tw < room.w && (anim?.kind === 'in' || anim?.kind === 'out') ? { k: 1000 / grid.tw, morph: true } : null;
-  // A ?t no table has (a stale link, or a table gone from the stream) is dropped, so the page is on the overview.
+  // A ?t no table has (a stale link, or a table gone from the stream) is dropped, so the page is on the overview (with
+  // ?tables=1) or the landing.
   useEffect(() => { if (overviewOn && focusParam && keys.length && !keys.includes(focusParam)) clearFocus(); }, [overviewOn, focusParam, keys]);
   // Off (a resize to a phone): forget the machine, and any animation still running ends unheard.
   useEffect(() => {
     if (overviewOn) return;
     animId.current++;
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setShown(undefined); setAnim(null);
-  }, [overviewOn]);
+    setShown(undefined); setAnim(null); setLandingMode(false);
+    // A ?tables=1 load with one table: OVERVIEW_FIRST's hidden stage shown once the tables are known.
+    if (tables.length || gaveUp) document.documentElement.removeAttribute('data-overview');
+  }, [overviewOn, tables.length, gaveUp]);
   // At rest and not where the URL says: start the next step. Before the paint, so no frame shows the stage between.
   useLayoutEffect(() => {
     if (!overviewOn) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (shown === undefined) { setShown(target); return; }
+    if (shown === undefined) { setShown(target); setLandingMode(target !== null && urlLanding); return; }
     document.documentElement.removeAttribute('data-overview'); // OVERVIEW_FIRST's part is done
     if (anim) return; // its end plans the next step
+    // There: the landing's view or a table's as the URL says (the same table both ways: only the way round it changes).
+    if (shown === target) { if (landingMode !== (shown !== null && urlLanding)) setLandingMode(shown !== null && urlLanding); return; }
     const next = nextAnim(++animId.current, shown, target, keys, cols);
     if (next) setAnim(next);
-  }, [overviewOn, shown, anim, target, keys, cols]);
+  }, [overviewOn, shown, anim, target, keys, cols, urlLanding, landingMode]);
   // Each animation, run once (a new object each step); its end sets the next state only if it is still the running one.
   useLayoutEffect(() => {
     const stage = stageRef.current;
@@ -463,7 +509,7 @@ export default function Home() {
     const cellOf = (key: string | null) => document.querySelector(`[data-overview-cell="${key}"] [data-small-table]`)?.getBoundingClientRect();
     const z = () => table.getBoundingClientRect().width / table.offsetWidth;
     const rest = () => { table.style.zIndex = table.style.transformOrigin = ''; };
-    const landed = () => { if (!mine()) return; rest(); setShown(to); setAnim(null); };
+    const landed = () => { if (!mine()) return; rest(); setShown(to); setLandingMode(to !== null && urlIsLanding()); setAnim(null); };
     if (kind === 'in' || kind === 'out') dropGhost();
     if (kind === 'in') {
       const cell = cellOf(to);
@@ -478,6 +524,7 @@ export default function Home() {
       table.animate([{ '--lod-t': 0 }, { '--lod-t': 1 }], { duration: ZOOM_MS, easing: EASE, fill: 'both' });
       table.animate([{ '--lod-o': 0 }, { '--lod-o': 0, offset: 2 / 3 }, { '--lod-o': 1 }], { duration: ZOOM_MS, easing: 'linear', fill: 'both' });
       panelsIn(panels, ZOOM_MS);
+      panelsOut([...document.querySelectorAll<HTMLElement>('[data-landing-back]')]);
       overlay.current?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ZOOM_MS, easing: EASE, fill: 'forwards' });
       grow.finished.then(landed, () => {});
     } else if (kind === 'out') {
@@ -485,7 +532,7 @@ export default function Home() {
       const cell = cellOf(from);
       // The shrink's fill dropped and the stage hidden in one task, so no frame shows the table back at its own size;
       // dropped first, as the commit may already start the next step's animation.
-      const done = () => { if (!mine()) return; stop(table, ...panels, overlay.current); rest(); flushSync(() => { setShown(null); setAnim(null); }); };
+      const done = () => { if (!mine()) return; stop(table, ...panels, overlay.current); rest(); flushSync(() => { setShown(null); setLandingMode(false); setAnim(null); }); };
       stop(overlay.current);
       if (!cell || reduced()) { done(); return; }
       panelsOut([...panels, ...navParts()]);
@@ -558,7 +605,8 @@ export default function Home() {
   // Inside a table, where a table below has its pill stacked over Stats, Stats moves down under it (navAt). The same for
   // every table of a grid with more than one row, and held through a slide, so a slide never moves it; it moves (glides)
   // only with a zoom in or out, from the zoom's start.
-  const inTable = overviewOn && (anim ? anim.kind !== 'out' : !!shown);
+  // Not on the landing's table: it has no arrows, and its Stats stays where the single-table page draws it.
+  const inTable = overviewOn && !landingView && (anim ? anim.kind !== 'out' : !!shown);
   const shift = inTable && room && edges === 'buttons' && cols < tables.length ? statsShift(room.nav) : 0;
   const statsGlide = anim?.kind === 'in' || anim?.kind === 'out';
   const backToTables = () => { if (target !== null) toAllTables(); };
@@ -567,7 +615,7 @@ export default function Home() {
   // Esc goes back to all tables; an arrow key to the neighbour that way (before the page's own keys, which page
   // screens). While a table is in focus or on its way, never the page's keys.
   useEffect(() => {
-    if (!overviewOn || (shown === null && atRest)) return;
+    if (!overviewOn || (shown === null && atRest) || landingView) return; // the landing's keys are the page's
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || window.scrollY > 8) return;
       if (e.target instanceof Element && e.target.closest('input, select, textarea, [contenteditable], dialog')) return;
@@ -851,7 +899,7 @@ export default function Home() {
   // wrapper has none, and the desktop table shrank), `hide` its rule under md (the desktop's, for the prerender on a phone).
   const head = (hide: string, phone = false) => (
     <>
-      <TitleBlock as={phone ? 'p' : 'h1'} className={`mb-1 text-center ${hide}`} about={phone || !overviewOn} />
+      <TitleBlock as={phone ? 'p' : 'h1'} className={`mb-1 text-center ${hide}`} about={phone} />
 
       {/* Action buttons row */}
       <div className={`mb-1.5 flex items-center justify-center gap-3 ${hide}`}>
@@ -957,11 +1005,16 @@ export default function Home() {
 
         {/* The tables overview over the stage (hidden under it), and in the focused view the way back and the neighbours.
             Between the stage and the Stats button: fitStage measures the screen from its first child to its last. */}
-        {/* Mounted for as long as the switch is on (hidden while a table is in focus), so zooming out draws no new tables. */}
-        {overviewOn && room && <div ref={overlay} className="absolute z-20" style={{ ...room.overview, ...(showOverview ? null : { visibility: 'hidden', pointerEvents: 'none' }) }} aria-hidden={!showOverview || undefined}>
+        {/* Mounted from the first time it is wanted (overviewEver) for as long as there are tables to show (hidden while a
+            table is in focus), so zooming out draws no new tables. With the ways round the tables, in one wrapper with no
+            box of its own (contents), there from the prerender on: the screen's children stay the same when they come. */}
+        <div data-tables-ui className="contents">
+        {overviewOn && room && overviewEver && <div ref={overlay} className="absolute z-20" style={{ ...room.overview, ...(showOverview ? null : { visibility: 'hidden', pointerEvents: 'none' }) }} aria-hidden={!showOverview || undefined}>
           <TablesOverview tables={tables} w={room.overview.width} h={room.overview.height} nearW={room.w} onOpen={openTable} />
         </div>}
-        {overviewOn && room && <AboutPill top={room.back.top} />}
+        {desk && <AboutPill />}
+        {landingShown && room && <AllTables ref={backButton} open at={room.back} still={!atRest} onClick={openAll} warm={warm} />}
+        {backShown && room && defaultTable && <LandingBack label={tableLabel(defaultTable)} at={room.back} still={!atRest} onClick={backToLanding} />}
         {navShown && room && <>
           <AllTables ref={backButton} at={room.back} still={!atRest} onClick={backToTables} />
           {(Object.keys(STEP) as Dir[]).map(d => {
@@ -971,7 +1024,8 @@ export default function Home() {
             return r && <Edge key={d} t={n} dir={d} variant={edges} room={r} width={room.w * (d === 'left' || d === 'right' ? 0.8 : 0.6)} onGo={() => goTo(d)} />;
           })}
         </>}
-        {desk && <button ref={statsButton} onClick={() => pageBy(1)} className={`mt-6 max-md:hidden ${NEXT_BUTTON}`} data-shift={shift || undefined}
+        </div>
+        {desk && <button ref={statsButton} onClick={() => pageBy(1)} className={`mt-6 max-md:hidden ${NEXT_BUTTON}`} data-pill data-shift={shift || undefined}
           style={shift ? { ...NEXT_STYLE, transform: `translateY(${shift}px)`, transition: statsGlide ? `transform 220ms ${EASE}` : undefined } : overviewOn ? { ...NEXT_STYLE, transition: statsGlide ? `transform 220ms ${EASE}` : undefined } : NEXT_STYLE}>
           Stats <ArrowDown size={16} weight="bold" aria-hidden />
         </button>}
@@ -1045,14 +1099,15 @@ function StatusRow({ className = '', statusKnown, handKnown, perTable = true, fo
   );
   const labelRef = useRef<HTMLDivElement>(null), handRef = useRef<HTMLDivElement>(null);
   // The tables overview (`fold`): the per-table items fold to nothing between Live and the units, so Live, the units and
-  // Sound stand together in the middle; they open (and fold) with the zoom's curve and time, the row's groups gliding to
-  // their places. Their width is measured, so the glide ends on the row as it always is (and on a refresh html[data-overview]
+  // Sound stand together in the middle (their width measured to the fraction of a px, the header being unzoomed, so the
+  // landing's row draws exactly as the single-table page's); they open (and fold) with the zoom's curve and time, the
+  // row's groups gliding to their places. Their width is measured, so the glide ends on the row as it always is (and on a refresh html[data-overview]
   // holds them folded from the first paint, globals.css). Without the overview they are simply the row's items.
   const [midW, setMidW] = useState<number | null>(null);
   useLayoutEffect(() => {
     const el = handRef.current;
     if (!fold || !el) return;
-    const ro = new ResizeObserver(() => setMidW(el.offsetWidth));
+    const ro = new ResizeObserver(() => setMidW(el.getBoundingClientRect().width));
     ro.observe(el);
     return () => ro.disconnect();
   }, [fold]);
@@ -1061,7 +1116,7 @@ function StatusRow({ className = '', statusKnown, handKnown, perTable = true, fo
   useLayoutEffect(() => {
     const el = handRef.current;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- measured before the paint, so no frame has the old width
-    if (fold && el && el.offsetWidth !== midW) setMidW(el.offsetWidth);
+    if (fold && el && Math.abs(el.getBoundingClientRect().width - (midW ?? -1)) > 0.01) setMidW(el.getBoundingClientRect().width);
   });
   const glide = (p: string) => `${p} ${ZOOM_MS}ms ${EASE} ${perTable ? 0 : outDelay}ms`;
   const midStyle: CSSProperties | undefined = fold ? {
@@ -1073,7 +1128,8 @@ function StatusRow({ className = '', statusKnown, handKnown, perTable = true, fo
   useFillIn(labelRef, statusKnown);
   useFillIn(handRef, handKnown);
   const [labelBox, labelSize, labelAttrs] = useRememberedBox<HTMLSpanElement>('status-label', statusKnown, 'wh');
-  const [handBox, handSize, handAttrs] = useRememberedBox<HTMLSpanElement>(fold ? 'hand-no-tables' : 'hand-no', handKnown, 'wh'); // the overview's held box is its own
+  // The overview's held box (the widest table's, `reserve`) is its own; the landing's row holds none: the page's box.
+  const [handBox, handSize, handAttrs] = useRememberedBox<HTMLSpanElement>(fold && reserve ? 'hand-no-tables' : 'hand-no', handKnown, 'wh');
   // Without the overview exactly the row as it always was (the items in the row itself, display: contents); on the
   // overview's first paint html[data-overview] hides them (globals.css), as the folded box will.
   const handItems = (

@@ -2073,12 +2073,248 @@ group(() => check('tables-history', 'With ?tables=1 at 1440x790, Back and Forwar
   } finally { await p.close(); }
   return { pass: !bad.length, detail: bad.length ? bad.join('; ') : seen.join(' | ') };
 }));
-group(() => check('tables-no-switch', 'Without ?tables=1 the page at 1440x790 shows no overview, no edges and no way to all tables: the single table, as before', async () => {
+// Owner, round 8: without ?tables=1 the landing is one table; "All tables" (tables-all-tables-entry) is its one way to the
+// others, and nothing of the overview is drawn until it is wanted.
+group(() => check('tables-no-switch', 'Without ?tables=1 the page at 1440x790 (the landing) draws no overview, no edges and no neighbour arrows: the single table, as before, with "All tables" its one way to the other tables', async () => {
   const p = await scriptedTable(1440, 790);
   try {
-    const r = await p.evaluate(() => [document.querySelectorAll('[data-overview], [data-overview-cell], [data-edge], [data-small-table]').length, [...document.querySelectorAll('button')].some(b => /All tables/.test(b.textContent)), document.querySelectorAll('[data-desk-table]').length]);
-    return { pass: !r[0] && !r[1] && r[2] === 1, detail: `${r[0]} overview parts, ${r[1] ? 'an' : 'no'} All tables control, ${r[2]} desktop table` };
+    const r = await p.evaluate(() => [document.querySelectorAll('[data-overview], [data-overview-cell], [data-edge], [data-small-table], [data-table-nav]').length, document.querySelectorAll('[data-desk-table]').length]);
+    return { pass: !r[0] && r[1] === 1, detail: `${r[0]} overview parts or arrows, ${r[1]} desktop table` };
   } finally { await p.close(); }
+}));
+// Owner, round 8 (the launch): the landing is ONE table, 5/10 at 200 bb (5-10-200bb; without it the engine's first),
+// never the overview. With more than one table the landing carries "All tables" (the overview of every table: a click
+// zooms into one, and a way back returns to 5-10-200bb), with no URL switch; with one table there is no "All tables" and
+// the page is the single-table page. ?tables=1 still opens the overview. About, Stats, "All tables", the way back and the
+// table arrows are one pill family. ONLY_TABLES keeps the engine's stream to the tables named (the snapshot and every
+// message), so one fixture engine stands in for an engine that runs one table, or runs no 5/10.
+const ONLY_TABLES = keys => {
+  const Real = window.EventSource;
+  window.EventSource = class extends Real {
+    set onmessage(fn) {
+      super.onmessage = e => {
+        let m = null; try { m = JSON.parse(e.data); } catch { return fn(e); }
+        if (m.type === 'snapshot' && m.payload?.tables) {
+          m.payload.tables = Object.fromEntries(Object.entries(m.payload.tables).filter(([k]) => keys.includes(k)));
+          return fn(new MessageEvent('message', { data: JSON.stringify(m), lastEventId: e.lastEventId }));
+        }
+        if (m.table && !keys.includes(m.table)) return;
+        fn(e);
+      };
+    }
+    get onmessage() { return super.onmessage; }
+  };
+};
+const LAUNCH_SIZES = [[1280, 720], [1440, 900], [1728, 1117]];
+const ENGINE_KEYS = ['1-2-100bb', '5-10-200bb', '25-50-500bb', '100-200-100bb'];
+const launchPage = async (w, h, keys = null, query = '') => {
+  const p = await newPage(); await p.setViewport({ width: w, height: h });
+  if (keys) await p.evaluateOnNewDocument(ONLY_TABLES, keys);
+  await scriptStream(p);
+  await p.goto(`${BASE}/${withQuery(query)}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
+  await p.waitForFunction(() => window.__stream?.last?.players?.length && document.querySelector('[data-seat]'), { timeout: 120000 });
+  await sleep(2500);
+  return p;
+};
+// What the first screen shows: the stage's table (its key, its stakes in the status row, its seats drawn), the overview
+// (cells drawn), the URL, and the pills.
+const LAUNCH_STATE = () => {
+  const shown = e => { if (!e || !e.getClientRects().length) return false; for (let x = e; x; x = x.parentElement) { const c = getComputedStyle(x); if (c.visibility === 'hidden' || c.display === 'none' || +c.opacity < 0.05) return false; } return true; };
+  const stage = document.querySelector('.stage-zoom'), q = new URLSearchParams(location.search);
+  const stakes = [...document.querySelectorAll('[data-status-hand] span')].filter(s => /^\d+\/\d+$/.test(s.textContent.trim()) && shown(s)).map(s => s.textContent.trim());
+  const pill = re => [...document.querySelectorAll('button, a')].filter(b => re.test(b.textContent.trim()) && shown(b));
+  return {
+    url: location.search, t: q.get('t'), tables: q.get('tables'), key: stage?.dataset.stageKey ?? null, stakes: stakes[0] ?? null,
+    stage: shown(stage) && !document.documentElement.hasAttribute('data-overview'), seats: [...document.querySelectorAll('.stage-zoom [data-desk-table] [data-seat]')].filter(shown).length,
+    cells: [...document.querySelectorAll('[data-overview-cell]')].filter(shown).length, arrows: [...document.querySelectorAll('[data-table-nav], [data-edge]')].filter(shown).length,
+    all: pill(/^All tables$/).length, back: [...document.querySelectorAll('[data-landing-back]')].filter(shown).length,
+  };
+};
+const launchState = p => p.evaluate(LAUNCH_STATE);
+group(() => check('tables-landing-default', 'At 1280x720, 1440x900 and 1728x1117, "/" with the engine\'s four tables opens on one table, 5/10 at 200 bb: the stage drawn (not hidden under an overview), its key 5-10-200bb (data-stage-key) and 5/10 in the status row, its seats drawn, no overview cell and no neighbour arrow or edge shown, no ?t or ?tables in the URL; the same 6 s later. With the engine running no 5-10-200bb (1/2, 25/50, 100/200) it opens on the first, 1-2-100bb, seats drawn: never an empty stage', async () => {
+  const bad = [], seen = [];
+  for (const [w, h] of LAUNCH_SIZES) for (const [keys, want, sb] of [[null, '5-10-200bb', '5/10'], [ENGINE_KEYS.filter(k => k !== '5-10-200bb'), '1-2-100bb', '1/2']]) {
+    const size = `${w}x${h}${keys ? ' without 5/10' : ''}`, p = await launchPage(w, h, keys);
+    try {
+      for (const when of ['at load', '6 s later']) {
+        if (when !== 'at load') await sleep(6000);
+        const s = await launchState(p);
+        const why = [s.key !== want && `stage key ${s.key}`, s.stakes !== sb && `status row ${s.stakes}`, !s.stage && 'stage hidden', s.seats < 2 && `${s.seats} seats`,
+          s.cells && `${s.cells} overview cells shown`, s.arrows && `${s.arrows} arrows or edges`, (s.t || s.tables) && `URL ${s.url}`].filter(Boolean);
+        if (why.length) bad.push(`${size} ${when}: ${why.join(', ')}`);
+      }
+      seen.push(`${size}: ${want}`);
+    } finally { await p.close(); }
+  }
+  return { pass: !bad.length, detail: bad.length ? bad.slice(0, 6).join(' | ') : seen.join(' | ') };
+}));
+group(() => check('tables-all-tables-entry', 'At 1280x720, 1440x900 and 1728x1117 on "/" with four tables: an "All tables" pill shown, its label on one line; a click opens the overview (every table\'s cell shown, the stage hidden, ?tables=1, no ?t); there a way back ([data-landing-back], naming 5/10 · 200 bb, no "All tables" text) returns to "/" on 5-10-200bb as one table ("All tables" shown again, no arrows); from the overview a click on 25/50 zooms in (?t=25-50-500bb, arrows shown), its "All tables" goes back to the overview and the way back to "/"; Forward and Back walk landing, overview, 25/50 as visited', async () => {
+  const bad = [], seen = [];
+  const pillOf = (p, re) => p.evaluate(src => { const re = new RegExp(src); const b = [...document.querySelectorAll('button, a')].find(e => re.test(e.textContent.trim()) && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden');
+    if (!b) return null; const r = b.getBoundingClientRect(), tops = [];
+    for (const w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT); w.nextNode();) { if (!w.currentNode.textContent.trim()) continue; const range = document.createRange(); range.selectNodeContents(w.currentNode); tops.push(...[...range.getClientRects()].filter(x => x.width > 1).map(x => Math.round(x.top))); }
+    const lines = new Set(tops).size; return { x: r.left + r.width / 2, y: r.top + r.height / 2, lines, text: b.textContent.trim() }; }, re.source);
+  for (const [w, h] of LAUNCH_SIZES) {
+    const size = `${w}x${h}`, p = await launchPage(w, h), steps = [];
+    const at = async (name, want) => {
+      const s = await launchState(p), why = Object.entries(want).filter(([k, v]) => (typeof v === 'function' ? !v(s[k]) : s[k] !== v)).map(([k]) => `${k} ${JSON.stringify(s[k])}`);
+      if (why.length) bad.push(`${size} ${name}: ${why.join(', ')}`);
+      steps.push(name);
+      return !why.length;
+    };
+    const landing = { key: '5-10-200bb', stage: true, cells: 0, arrows: 0, all: 1, t: null, tables: null, back: 0 };
+    const overview = { cells: 4, stage: false, tables: '1', t: null, all: 0, back: 1 };
+    try {
+      const all = await pillOf(p, /^All tables$/);
+      if (!all) { bad.push(`${size}: no "All tables" on the landing`); continue; }
+      if (all.lines !== 1) bad.push(`${size}: "All tables" on ${all.lines} lines`);
+      await at('landing', landing);
+      await p.mouse.click(all.x, all.y); await sleep(1500);
+      if (!await at('overview', overview)) continue;
+      const back = await p.evaluate(() => { const b = document.querySelector('[data-landing-back]'); const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, text: b.textContent.trim() }; });
+      if (!/5\/10 · 200 bb/.test(back.text) || /all tables/i.test(back.text)) bad.push(`${size}: the way back reads "${back.text}"`);
+      await p.mouse.click(back.x, back.y); await sleep(1500);
+      await at('back on the landing', landing);
+      const all2 = await pillOf(p, /^All tables$/); await p.mouse.click(all2.x, all2.y); await sleep(1500);
+      await at('overview again', overview);
+      await clickCenter(p, '[data-overview-cell="25-50-500bb"] [data-small-table]'); await sleep(1500);
+      await at('in 25/50', { t: '25-50-500bb', stage: true, key: '25-50-500bb', arrows: n => n >= 1, all: 1, cells: 0 });
+      const all3 = await pillOf(p, /^All tables$/); await p.mouse.click(all3.x, all3.y); await sleep(1500);
+      await at('overview from 25/50', overview);
+      // History: the landing, the overview (opened from it), 25/50; "All tables" went back to the overview's entry.
+      await p.goForward(); await sleep(1500);
+      await at('Forward: 25/50', { t: '25-50-500bb', key: '25-50-500bb', arrows: n => n >= 1 });
+      await p.goBack(); await sleep(1500);
+      await at('Back: overview', overview);
+      await p.goBack(); await sleep(1500);
+      await at('Back: the landing', landing);
+      seen.push(`${size}: ${steps.join(' → ')}`);
+    } finally { await p.close(); }
+  }
+  return { pass: !bad.length, detail: bad.length ? bad.slice(0, 8).join(' | ') : seen.join(' | ') };
+}));
+// The two pages fed one same state (the four-table page's 5/10 state, its bets out, played to both), the clock and the
+// status label (their seconds and the watching count run on their own) masked, and "All tables" masked on the four-table one.
+group(() => check('tables-one-table-same', 'At 1280x720, 1440x900 and 1728x1117, with the engine running one table (5-10-200bb only) there is no "All tables" control, no overview and no arrows, and the first screen equals the four-table landing pixel for pixel (at most 4 pixels off by 1-2 levels: antialiasing) outside "All tables" (which that one must show) and the live counts (the status row\'s clock and label, the shot clock\'s ring, the calls today): the same state played to both, every animation held at its start', async () => {
+  const bad = [], seen = [];
+  for (const [w, h] of LAUNCH_SIZES) {
+    const size = `${w}x${h}`, four = await launchPage(w, h), one = await launchPage(w, h, ['5-10-200bb']);
+    try {
+      const s1 = await launchState(one), s4 = await launchState(four);
+      if (s1.all || s1.cells || s1.arrows || s1.back ) bad.push(`${size} one table: ${s1.all} "All tables", ${s1.cells} cells, ${s1.arrows} arrows`);
+      if (!s4.all) { bad.push(`${size}: the four-table landing shows no "All tables"`); continue; }
+      const state = await four.evaluate(() => window.__stream.last);
+      for (const p of [four, one]) await p.evaluate(st => { window.__stream.last = st; window.__stream.bets(); }, state);
+      // A pulse's phase is the time since each page drew it: held at its start.
+      // Settled: no finite animation running for 1 s (a deal, a flight), then every endless one (a pulse) held at its start.
+      await sleep(3000);
+      const settle = async p => { await p.bringToFront(); await p.waitForFunction(() => { const busy = document.getAnimations().some(a => a.timeline === document.timeline && a.playState === 'running' && a.effect?.getComputedTiming().iterations !== Infinity); if (busy) window.__calm = 0; else window.__calm = (window.__calm || 0) + 1; return window.__calm >= 10; }, { polling: 100, timeout: 30000 }).catch(() => {}); await p.evaluate(() => document.getAnimations().forEach(a => { if (a.timeline === document.timeline && a.playState === 'running') { a.pause(); a.currentTime = 0; } })); };
+      await settle(four); await settle(one);
+      const masks = await Promise.all([four, one].map(p => p.evaluate(() => {
+        const box = (e, m = 2) => { const r = e.getBoundingClientRect(); return [r.left - m, r.top - m, r.right + m, r.bottom + m]; };
+        const m = [...document.querySelectorAll('[data-all-tables-button]')].map(e => box(e, 6)); // its shadow too
+        for (const s of document.querySelectorAll('span')) if (/^\d\d:\d\d:\d\d$/.test(s.textContent.trim()) && s.getClientRects().length) m.push(box(s));
+        const label = [...document.querySelectorAll('span')].find(s => /^(Live|Offline|Paused|Closed)/.test(s.textContent.trim()) && s.getClientRects().length);
+        if (label) m.push(box(label));
+        // The shot clock's ring (drawn from the time left, each frame) and the API card's calls today (the engine's count).
+        for (const r of document.querySelectorAll('[data-clock-ring]')) if (r.getClientRects().length) m.push(box(r, 3));
+        const calls = [...document.querySelectorAll('span, div')].find(e => e.children.length < 4 && /^Calls today/.test(e.textContent.trim()));
+        if (calls) m.push(box(calls));
+        return { m };
+      })));
+      // One at a time, each brought to the front (a background tab draws no frames).
+      const shot = async p => { await p.bringToFront(); await sleep(400); return png(await p.screenshot({ encoding: 'base64' })); };
+      const a = await shot(four), b = await shot(one);
+      const masked = [...masks[0].m, ...masks[1].m], inMask = (x, y) => masked.some(([l, t, r, bb]) => x >= l && x < r && y >= t && y < bb);
+      // Every pixel compared; a pixel off by 1 or 2 levels is a shadow's antialiasing drawn a hair apart (seen once in a few
+      // runs, on one pixel): up to 4 such are noted, not failed. Any pixel off by more fails.
+      let diff = 0, noise = 0, first = null;
+      for (let y = 0; y < a.h; y++) for (let x = 0; x < a.w; x++) {
+        const i = (y * a.w + x) * 4, d = Math.max(Math.abs(a.px[i] - b.px[i]), Math.abs(a.px[i + 1] - b.px[i + 1]), Math.abs(a.px[i + 2] - b.px[i + 2]));
+        if (!d || inMask(x, y)) continue;
+        if (d <= 2) noise++; else diff++;
+        first ??= [x, y, `rgb(${[...a.px.subarray(i, i + 3)]}) vs rgb(${[...b.px.subarray(i, i + 3)]})`];
+      }
+      if (diff || noise > 4) bad.push(`${size}: ${diff} px differ outside the masks, ${noise} by 1-2 levels (first at ${first})`);
+      seen.push(`${size}: ${diff} px differ${noise ? ` (${noise} by 1-2 levels at ${first})` : ''}, ${masked.length} masks`);
+    } finally { await Promise.all([four.close(), one.close()]); }
+  }
+  return { pass: !bad.length, detail: bad.length ? bad.join(' | ') : seen.join(' | ') };
+}));
+// Every control on the first screen with its box, its type (padding, font size, radius, border) and its hit area (the
+// element hit at its centre's edges: an ::after reach counts).
+const CONTROLS = () => {
+  const shown = e => { if (!e.getClientRects().length) return false; for (let x = e; x; x = x.parentElement) { const c = getComputedStyle(x); if (c.visibility === 'hidden' || c.display === 'none' || +c.opacity < 0.05) return false; } return true; };
+  return [...document.querySelectorAll('button, a, [role=switch], [data-overview-cell]')].filter(e => {
+    if (e.closest('[data-overview-cell]') && !e.matches('[data-overview-cell]')) return false; // a cell is one control
+    const r = e.getBoundingClientRect(); return r.width > 0 && r.bottom > 0 && r.top < innerHeight && shown(e);
+  }).map(e => {
+    const r = e.getBoundingClientRect(), c = getComputedStyle(e), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    const hits = (x, y) => { const t = document.elementFromPoint(x, y); return !!t && (t === e || e.contains(t)); };
+    // The hit area across and down: the widest span round the centre (in 0.5px steps, to 30px out) that still hits it.
+    const reach = (dx, dy) => { let n = 0; while (n < 30 && hits(cx + dx * (n + 0.5), cy + dy * (n + 0.5))) n += 0.5; return n; };
+    const hit = { w: reach(-1, 0) + reach(1, 0), h: reach(0, -1) + reach(0, 1) };
+    return { name: (e.getAttribute('aria-label') || e.textContent.trim()).replace(/\s+/g, ' ').slice(0, 36), box: [r.left, r.top, r.right, r.bottom], w: r.width, h: r.height,
+      pad: [c.paddingTop, c.paddingRight, c.paddingBottom, c.paddingLeft].join(' '), font: c.fontSize, radius: c.borderTopLeftRadius, border: c.borderTopWidth,
+      pill: e.matches('[data-pill]'), cell: e.matches('[data-overview-cell]'), seat: !!e.closest('[data-seat]'), hit, vertical: c.writingMode.startsWith('vertical') };
+  });
+};
+const launchViews = async (w, h, fn) => {
+  const p = await launchPage(w, h);
+  try {
+    await fn('landing', p);
+    const clickPill = async re => { const r = await p.evaluate(src => { const re = new RegExp(src); const b = [...document.querySelectorAll('button, a')].find(e => re.test(e.textContent.trim()) && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden'); if (!b) return null; const r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, re.source); if (!r) return false; await p.mouse.click(...r); await sleep(1500); return true; };
+    if (!await clickPill(/^All tables$/)) return 'no "All tables" on the landing';
+    await fn('overview', p);
+    await clickCenter(p, '[data-overview-cell="25-50-500bb"] [data-small-table]'); await sleep(1500);
+    await fn('in 25/50', p);
+    return null;
+  } finally { await p.close(); }
+};
+group(() => check('tables-button-family', 'At 1280x720, 1440x900 and 1728x1117, on the landing, the overview and inside a table: About and Stats are boxes of equal height, padding, font size, radius and border (the same within 0.5px), and so is every pill shown with them (All tables, the way back, the table arrows: an arrow on its side has the height across); every control on the first screen (the toggles, the cells, a seat\'s model link, Sponsor) has a hit area 24px or more each way; at 390x844 (the phone layout) the tab bar\'s Table, Stats and About are 44px or more each way', async () => {
+  const bad = [], seen = [];
+  for (const [w, h] of LAUNCH_SIZES) {
+    const size = `${w}x${h}`;
+    const err = await launchViews(w, h, async (view, p) => {
+      const cs = await p.evaluate(CONTROLS), about = cs.filter(c => /^(ⓘ )?About$/.test(c.name)), stats = cs.filter(c => /^Stats$/.test(c.name));
+      if (about.length !== 1 || stats.length !== 1) { bad.push(`${size} ${view}: ${about.length} About, ${stats.length} Stats`); return; }
+      const fam = cs.filter(c => /^(About|Stats|All tables)$/.test(c.name) || /^Go to table|^Back to/.test(c.name) || c.pill), ref = stats[0];
+      for (const c of [about[0], ...fam]) {
+        const hh = c.vertical ? c.w : c.h, pad = c.vertical ? c.pad.split(' ').slice(1).concat(c.pad.split(' ').slice(0, 1)).join(' ') : c.pad;
+        const why = [Math.abs(hh - ref.h) > 0.5 && `height ${hh.toFixed(1)} (Stats ${ref.h.toFixed(1)})`, !c.vertical && pad !== ref.pad && `padding ${pad} (Stats ${ref.pad})`,
+          c.font !== ref.font && `font ${c.font} (Stats ${ref.font})`, c.radius !== ref.radius && `radius ${c.radius}`, c.border !== ref.border && `border ${c.border}`].filter(Boolean);
+        if (why.length) bad.push(`${size} ${view} ${c.name}: ${why.join(', ')}`);
+      }
+      for (const c of cs) if (c.hit.w < 24 - 0.01 || c.hit.h < 24 - 0.01) bad.push(`${size} ${view} ${c.name}: hit area ${c.hit.w}x${c.hit.h}`);
+      seen.push(`${size} ${view}: ${fam.length} pills at ${ref.h.toFixed(1)}px, ${cs.length} controls`);
+    });
+    if (err) bad.push(`${size}: ${err}`);
+  }
+  const p = await launchPage(390, 844);
+  try {
+    const cs = (await p.evaluate(CONTROLS)).filter(c => /^(Table|Stats|About)$/.test(c.name));
+    if (cs.length !== 3) bad.push(`390x844: ${cs.length} tab bar items`);
+    for (const c of cs) if (c.w < 44 || c.h < 44) bad.push(`390x844 ${c.name}: ${c.w.toFixed(1)}x${c.h.toFixed(1)}`);
+    seen.push(`390x844: tab bar ${cs.map(c => `${c.name} ${c.w.toFixed(0)}x${c.h.toFixed(0)}`).join(', ')}`);
+  } finally { await p.close(); }
+  return { pass: !bad.length, detail: bad.length ? bad.slice(0, 10).join(' | ') + (bad.length > 10 ? ` (+${bad.length - 10})` : '') : seen.join(' | ') };
+}));
+group(() => check('tables-controls-no-overlap', 'At 1280x720, 1440x900 and 1728x1117, on the landing, the overview and inside a table, no two controls on the first screen overlap (buttons, links, switches, each overview cell as one; a control inside another\'s box is its part): boxes at least 0.5px apart', async () => {
+  const bad = [], seen = [];
+  for (const [w, h] of LAUNCH_SIZES) {
+    const size = `${w}x${h}`;
+    const err = await launchViews(w, h, async (view, p) => {
+      const cs = await p.evaluate(CONTROLS), hits = [];
+      for (let i = 0; i < cs.length; i++) for (let j = i + 1; j < cs.length; j++) {
+        const [a, b] = [cs[i].box, cs[j].box];
+        if (a[0] < b[2] - 0.5 && b[0] < a[2] - 0.5 && a[1] < b[3] - 0.5 && b[1] < a[3] - 0.5) hits.push(`${cs[i].name} × ${cs[j].name}`);
+      }
+      if (hits.length) bad.push(`${size} ${view}: ${hits.slice(0, 4).join(', ')}`);
+      seen.push(`${size} ${view}: ${cs.length} controls`);
+    });
+    if (err) bad.push(`${size}: ${err}`);
+  }
+  return { pass: !bad.length, detail: bad.length ? bad.join(' | ') : seen.join(' | ') };
 }));
 // Owner, round 5: a view change (a zoom in from the overview, a zoom out, a slide to a neighbour, a load of ?t=KEY, a
 // refresh inside a table) is no game event. Every table plays on the engine whether or not anyone looks, so the table
