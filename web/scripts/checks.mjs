@@ -2584,21 +2584,22 @@ group(() => check('tables-slide-continuous', 'With ?tables=1 at 1440x790 and 172
 // short of a round number, so every column shows), bets out at four seats.
 const STACK_ROUNDS = [[0, 10, 20, 50, 100, 200, 300, 500, 1000], [10, 20, 50, 100, 200, 300, 500, 1000, 1000].map(b => -b), [15, 37, 75, 137, 250, 437, 640, 875, 999]];
 const STACK_CAP = +readSrc('lib/chips.ts').match(/export const CAP = (\d+)/)[1];
-group(() => check('tables-stacks-draft', 'With ?tables=1&stacks=1 at 1440x790 and 1728x1117, on tables at 1/2, 5/10, 25/50 and 100/200 driven through stacks from 10 bb to 1000 bb: every seat of every far table has one stack glyph inside its seat box (so off its neighbours) that overlaps neither its logo nor its hole cards; its chips are the fewest for the stack in dollars ($5,000 pink, $1,000 yellow, $100 black, $25 green, $5 red, $1 blue, each face that colour), one column per denomination, highest on the left, none over the cap (a stack over what the cap holds draws as that, capped); at each table a bigger stack never draws a smaller value than a smaller one; a black chip\'s outline is light (an edge on anything dark); a busted seat (0) draws an outline; the bets\' chips follow the same rule, monotonic by value, off every seat; no number is drawn in a glyph; the same with ?shells=16&layout=c (logos grown farther, shells\' stacks capped); without the switch (and with ?stacks=2 or 3) no glyph is drawn, and the page\'s own table (zoomed in) draws none', async () => {
-  const bad = [], seen = [], DEN = [5000, 1000, 100, 25, 5, 1], MAX = STACK_CAP * 5000 + 4999;
+group(() => check('tables-stacks-draft', 'With ?tables=1&stacks=1 at 1440x790 and 1728x1117, on tables at 1/2, 5/10, 25/50 and 100/200 driven through stacks from 10 bb to 1000 bb: every seat of every far table has one stack glyph inside its seat box (so off its neighbours) that overlaps neither its logo nor its hole cards; its chips are the fewest for the stack in dollars, $500 among them, each chip the Lodge\'s chip of its value as lib/chips.ts\'s one table has it (its base, its edge inserts on the side band and on the top chip\'s face (that table\'s count there), its inlay disc on the top chip, each that table\'s hex; $1,000 and $5,000 drawn wider than the rest, by their diameters), one column per denomination, highest on the left, none over the cap (a stack over what the cap holds draws as that, capped); at each table a bigger stack never draws a smaller value than a smaller one; a black chip\'s outline is light (an edge on anything dark); a busted seat (0) draws an outline; the bets\' chips follow the same rule, monotonic by value, off every seat, every other bet, the pot and the board; no number is drawn in a glyph; the same with ?shells=16&layout=c (logos grown farther, shells\' stacks capped); without the switch (and with ?stacks=2 or 3) no glyph is drawn, and the page\'s own table (zoomed in) draws none', async () => {
+  // The Lodge's chips, read from lib/chips.ts's one table: the glyph draws each value in exactly these.
+  const LODGE = Object.fromEntries([...readSrc('lib/chips.ts').matchAll(/\{ value: (\d+), base: '(#[0-9a-f]{6})', insert: '(#[0-9a-f]{6})', inlay: '(#[0-9a-f]{6})', inserts: (\d+), diameter: (\d+)/g)]
+    .map(m => [+m[1], { base: m[2], insert: m[3], inlay: m[4], inserts: +m[5], diameter: +m[6] }]));
+  const DEN = Object.keys(LODGE).map(Number).sort((a, b) => b - a), MAX = STACK_CAP * DEN[0] + DEN[0] - 1;
+  const bad = [], seen = [];
+  if (DEN.join() !== '5000,1000,500,100,25,5,1') bad.push(`lib/chips.ts's table has ${DEN.join(', ') || 'no chips'}, not $5,000, $1,000, $500, $100, $25, $5 and $1`);
   const want = a => { let l = Math.min(Math.max(0, a), MAX); return DEN.map(d => { const n = Math.floor(l / d); l -= n * d; return [d, n]; }).filter(x => x[1] > 0); };
-  // The face's colour family, from its fill.
-  const family = hex => { const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)), mx = Math.max(r, g, b), mn = Math.min(r, g, b);
-    if (mx < 70) return 'black'; if (r > 200 && g > 150 && b < 90) return 'yellow'; if (r > 200 && b > 120 && g < 150) return 'pink';
-    if (r === mx && g < 90 && b < 90) return 'red'; if (g === mx && g > r + 40) return 'green'; if (b === mx && b > r + 60) return 'blue'; return `? ${hex} ${mn}`; };
-  const COLOUR = { 5000: 'pink', 1000: 'yellow', 100: 'black', 25: 'green', 5: 'red', 1: 'blue' };
+  const hex = c => (c ?? '').toLowerCase();
   for (const [v, w, h] of [[1, 1440, 790], [1, 1728, 1117], [0, 1440, 790], [2, 1440, 790], [3, 1440, 790]]) {
     const tag = `stacks=${v || 'off'} ${w}x${h}`, p = await scriptedTable(w, h, false, `tables=1${v ? `&stacks=${v}` : ''}`);
     try {
       await p.waitForFunction(() => document.querySelectorAll('[data-overview-cell]').length >= 2 && [...document.querySelectorAll('[data-overview-cell] [data-felt-cards]')].every(e => e.querySelectorAll('[role=img]').length <= 5), { timeout: 150000, polling: 500 }).catch(() => {});
       const stakes = await p.evaluate(() => Object.values(window.__stream.by).map(l => `${l.stakes?.smallBlind}/${l.stakes?.bigBlind}`).sort());
       if (v === 1 && w === 1440) for (const s of ['1/2', '5/10', '25/50', '100/200']) if (!stakes.includes(s)) bad.push(`${tag}: no table at ${s} (the engine's tables: ${stakes.join(', ')})`);
-      const byTable = {}, betsBy = {};
+      const byTable = {}, betsBy = {}, widths = {};
       for (const [ri, round] of STACK_ROUNDS.entries()) {
         if (v !== 1 && ri) break;
         await p.evaluate(BBS => {
@@ -2616,8 +2617,13 @@ group(() => check('tables-stacks-draft', 'With ?tables=1&stacks=1 at 1440x790 an
           const hit = (a, b) => a[0] < b[2] - 0.5 && b[0] < a[2] - 0.5 && a[1] < b[3] - 0.5 && b[1] < a[3] - 0.5;
           const vis = e => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden';
           // Each column, left to right as drawn.
-          const chipsOf = g => [...g.querySelectorAll('[data-col]')].sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left).map(c => ({ d: +c.dataset.denom, n: c.querySelectorAll('[data-chip]').length, x: c.getBoundingClientRect().left,
-            faces: [...c.querySelectorAll('[data-chip] [data-face]')].map(f => f.getAttribute('fill')), rims: [...c.querySelectorAll('[data-chip] [data-face]')].map(f => f.getAttribute('stroke')) }));
+          const chipsOf = g => [...g.querySelectorAll('[data-col]')].sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left).map(c => {
+            const chips = [...c.querySelectorAll('[data-chip]')], top = chips.at(-1), fills = (e, s) => [...e.querySelectorAll(s)].filter(vis).map(f => f.getAttribute('fill'));
+            return { d: +c.dataset.denom, n: chips.length, x: c.getBoundingClientRect().left,
+              faces: chips.map(ch => ch.querySelector('[data-face]')?.getAttribute('fill')), rims: chips.map(ch => ch.querySelector('[data-face]')?.getAttribute('stroke')),
+              side: chips.map(ch => fills(ch, '[data-side-insert]')), topIns: top ? fills(top, '[data-face-insert]') : [], inlay: top ? fills(top, '[data-inlay]') : [],
+              faceW: top?.querySelector('[data-face]')?.getBBox().width ?? 0 };
+          });
           const seats = [], bets = [], allSeats = [...document.querySelectorAll('[data-overview-cell] [data-desk-seat]')].map(R);
           for (const cell of document.querySelectorAll('[data-overview-cell]')) {
             const key = cell.dataset.overviewCell, l = window.__stream.by[key];
@@ -2634,9 +2640,13 @@ group(() => check('tables-stacks-draft', 'With ?tables=1&stacks=1 at 1440x790 an
               const idx = +seat.closest('[data-seat]').dataset.seat;
               seats.push({ table: key, bb: l.stakes.bigBlind, stack: l.players[idx].stack, n: gs.length, cols: g ? chipsOf(g) : [], capped: !!g?.querySelector('[data-glyph-cap]'), empty: !!g?.querySelector('[data-glyph-empty]'), why });
             }
-            for (const b of cell.querySelectorAll('[data-bet] [data-far-chips]')) {
-              const parts = [...b.querySelectorAll('svg *')].filter(vis).map(R).filter(x => x[2] > x[0] && x[3] > x[1]);
-              bets.push({ table: key, amount: +b.dataset.farChips, cols: chipsOf(b), over: allSeats.some(s => parts.some(x => hit(x, s))) });
+            const pot = [...cell.querySelectorAll('[data-felt] [data-lod-pot]')].filter(vis).map(R), board = [...cell.querySelectorAll('[data-felt-cards] [role=img]')].filter(vis).map(R);
+            const farBets = [...cell.querySelectorAll('[data-bet] [data-far-chips]')];
+            const partsOf = b => [...b.querySelectorAll('svg *')].filter(vis).map(R).filter(x => x[2] > x[0] && x[3] > x[1]);
+            for (const b of farBets) {
+              const parts = partsOf(b), others = farBets.filter(o => o !== b).flatMap(partsOf);
+              const over = [allSeats.some(s => parts.some(x => hit(x, s))) && 'a seat', parts.some(x => others.some(o => hit(x, o))) && 'another bet', parts.some(x => pot.some(o => hit(x, o))) && 'the pot', parts.some(x => board.some(o => hit(x, o))) && 'the board'].filter(Boolean);
+              bets.push({ table: key, amount: +b.dataset.farChips, cols: chipsOf(b), over, number: /\d/.test(b.textContent) });
             }
           }
           return { seats, bets };
@@ -2648,9 +2658,18 @@ group(() => check('tables-stacks-draft', 'With ?tables=1&stacks=1 at 1440x790 an
           const got = cols.map(c => [c.d, c.n]), exp = want(amount);
           if (JSON.stringify(got) !== JSON.stringify(exp)) bad.push(`${tag} ${what} $${amount}: chips ${got.map(x => x.join('x')).join(' ') || 'none'}, want ${exp.map(x => x.join('x')).join(' ')}`);
           for (const c of cols) {
+            const L = LODGE[c.d];
             if (c.n > STACK_CAP) bad.push(`${tag} ${what} $${amount}: a column of ${c.n}`);
-            for (const f of c.faces) if (family(f) !== COLOUR[c.d]) bad.push(`${tag} ${what}: a $${c.d} chip's face ${f} (${family(f)})`);
-            if (c.d === 100) for (const s of c.rims) if (family(s) === 'black') bad.push(`${tag} ${what}: a black chip's outline ${s} is dark`);
+            if (!L) { bad.push(`${tag} ${what}: a $${c.d} column, no such chip in lib/chips.ts`); continue; }
+            for (const f of c.faces) if (hex(f) !== L.base) bad.push(`${tag} ${what}: a $${c.d} chip's base ${f}, the table's ${L.base}`);
+            const side = c.side.flat();
+            if (c.side.some(x => !x.length)) bad.push(`${tag} ${what}: a $${c.d} chip with no edge insert on its side band`);
+            if (side.some(f => hex(f) !== L.insert)) bad.push(`${tag} ${what}: a $${c.d} side insert ${side.find(f => hex(f) !== L.insert)}, the table's ${L.insert}`);
+            if (c.topIns.length !== L.inserts || c.topIns.some(f => hex(f) !== L.insert)) bad.push(`${tag} ${what}: the $${c.d} top chip's face shows ${c.topIns.length} inserts (${[...new Set(c.topIns)].join(', ')}), the table's ${L.inserts} in ${L.insert}`);
+            if (c.inlay.length !== 1 || hex(c.inlay[0]) !== L.inlay) bad.push(`${tag} ${what}: the $${c.d} top chip's inlay ${c.inlay.join(', ') || 'missing'}, the table's ${L.inlay}`);
+            if (c.d === 100) for (const s of c.rims) { const [r, g, b] = [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16)); if (Math.max(r, g, b) < 120) bad.push(`${tag} ${what}: a black chip's outline ${s} is dark`); }
+            // Drawn to the table's diameters: $1,000 and $5,000 wider than the rest by 43 to 39 (to 3%).
+            (widths[c.d] ??= []).push(c.faceW);
           }
           if (capped !== amount > MAX) bad.push(`${tag} ${what} $${amount}: ${capped ? 'capped' : 'not capped'}`);
         };
@@ -2663,12 +2682,20 @@ group(() => check('tables-stacks-draft', 'With ?tables=1&stacks=1 at 1440x790 an
         }
         for (const b of r.bets) {
           rule(`${b.table} bet`, b.amount, b.cols, false);
-          if (b.over) bad.push(`${tag} ${b.table}: a $${b.amount} bet's chips over a seat`);
+          for (const o of b.over) bad.push(`${tag} ${b.table}: a $${b.amount} bet's chips over ${o}`);
+          if (b.number) bad.push(`${tag} ${b.table}: a number drawn in a bet's chips`);
           (betsBy[b.table] ??= []).push({ stack: b.amount, value: b.cols.reduce((a, c) => a + c.d * c.n, 0) });
         }
         if (r.bets.length < 8) bad.push(`${tag}: only ${r.bets.length} bets drawn far`);
       }
       if (v !== 1) continue;
+      const wOf = d => widths[d]?.length ? Math.min(...widths[d]) : null, wMax = d => widths[d]?.length ? Math.max(...widths[d]) : null;
+      for (const big of [5000, 1000]) for (const d of DEN.filter(x => LODGE[x].diameter < LODGE[big].diameter)) {
+        if (wOf(big) === null || wOf(d) === null) { bad.push(`${tag}: no $${wOf(big) === null ? big : d} chip drawn to compare`); continue; }
+        const ratio = wOf(big) / wMax(d), exp = LODGE[big].diameter / LODGE[d].diameter;
+        if (!(ratio > 1) || Math.abs(ratio / exp - 1) > 0.03) bad.push(`${tag}: a $${big} chip ${wOf(big).toFixed(2)} wide, a $${d} ${wMax(d).toFixed(2)} (x${ratio.toFixed(3)}, want x${exp.toFixed(3)})`);
+      }
+      seen.push(`${tag}: face widths ${DEN.map(d => `$${d} ${wOf(d)?.toFixed(2)}`).join(', ')}`);
       // Monotonic by value, at each table: sorted by the stack, the value drawn never falls.
       for (const [k, xs] of [...Object.entries(byTable), ...Object.entries(betsBy).map(([k, x]) => [`${k} bets`, x])]) {
         const by = [...xs].sort((a, b) => a.stack - b.stack);
