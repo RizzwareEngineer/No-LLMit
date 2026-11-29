@@ -290,8 +290,9 @@ main(() => check('table-width', 'The table stays 1000px wide', async () => {
   return { pass: Math.abs(w - 1000) <= 1, detail: `${w}px` };
 }));
 main(() => check('no-currency', 'No ¤ sign anywhere on the table screen', async () => {
-  const n = await pg.evaluate(() => (document.body.innerText.match(/¤/g) || []).length);
-  return { pass: n === 0, detail: `${n} found` };
+  // Judged on a drawn table: with no amount on the page (nothing loaded) there is nothing to judge, which fails.
+  const { n, amounts } = await pg.evaluate(() => ({ n: (document.body.innerText.match(/¤/g) || []).length, amounts: [...document.querySelectorAll('section[data-screen] [data-chips]')].filter(e => e.getBoundingClientRect().width > 0).length }));
+  return { pass: n === 0 && amounts > 0, detail: `${n} found among ${amounts} amounts drawn` };
 }));
 
 // --- Table screen fit-to-screen and browser zoom (industry practice: respect browser zoom, reflow
@@ -973,6 +974,8 @@ group(() => check('phone-tables-scroll-cue', 'At 375x667, 390x844 and 430x932 (t
       }
     } finally { await p.close(); }
   }
+  // Every table fitting its box (none drawn, say) judges no cue: the Profiles table is wider than a phone's box.
+  if (!seen.some(x => x.endsWith(': cue')) && !bad.length) bad.push(`no table wider than its box at any size: nothing judged (${seen.join(', ')})`);
   return { pass: !bad.length, detail: bad.length ? bad.join(' | ') : seen.join(', ') };
 }));
 
@@ -3449,8 +3452,9 @@ main(() => check('history-default-bb100', 'Trends opens on bb/100; Chips is one 
 // The caption under the legend is gone (owner 2026-11-08, via the orchestrator): it said "Lines start at 20 hands · hover
 // for every model · click a label for its 95% band", and the lines no longer start at 20 hands.
 main(() => check('history-no-caption', 'No caption under the Trends legend (it said "Lines start at 20 hands · hover for every model · click a label for its 95% band")', async () => {
-  const t = await pg.evaluate(() => [...document.querySelectorAll('span, p')].filter(e => e.childElementCount === 0 && e.getBoundingClientRect().width > 0 && /Lines start at|hover for every model|click a label for its|bb\/100 starts once/.test(e.textContent)).map(e => e.textContent.trim()));
-  return { pass: !t.length, detail: t.length ? `still shows "${t[0]}"` : 'no caption' };
+  // Judged only with the Trends tile drawn (its plot in [data-plot]): a page without it would pass with nothing judged.
+  const { t, plot } = await pg.evaluate(() => ({ plot: !!document.querySelector('#race-panel [data-plot] svg'), t: [...document.querySelectorAll('span, p')].filter(e => e.childElementCount === 0 && e.getBoundingClientRect().width > 0 && /Lines start at|hover for every model|click a label for its|bb\/100 starts once/.test(e.textContent)).map(e => e.textContent.trim()) }));
+  return { pass: plot && !t.length, detail: !plot ? 'no Trends plot drawn: nothing judged' : t.length ? `still shows "${t[0]}"` : 'no caption' };
 }));
 // Lines start at hand 0, not 20 (owner 2026-11-08, via the orchestrator). At rest (every hand): the first x tick is 0 at the
 // plot's left edge, the earliest line starts there, and every line starts at 0 (break-even with no hands played: a
@@ -4859,17 +4863,18 @@ main(() => check('matchups-no-fade', 'Opening Matchups grows the matrix without 
   await goto(pg, 'stats'); await sleep(1500);
   const box = await pg.evaluate(() => { const b = document.querySelector('#pairwise-panel').getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; });
   await pg.mouse.click(box[0], box[1]);
-  let min = 1;
+  let min = 1, frames = 0;
   for (let i = 0; i < 14; i++) {
     await sleep(50);
     const o = await pg.evaluate(() => {
       const op = e => { let v = 1; for (; e; e = e.parentElement) v *= +getComputedStyle(e).opacity; return v; };
-      const ts = [...document.querySelectorAll('table')].filter(t => { const b = t.getBoundingClientRect(); return b.width > 200 && b.top < innerHeight && b.bottom > 0 && b.left < innerWidth && b.right > 0; });
-      return ts.length ? Math.max(...ts.map(op)) : 1;
+      const ts = [...document.querySelectorAll('table')].filter(t => { const b = t.getBoundingClientRect(); return b.width > 200 && b.top < innerHeight && b.bottom > 0 && b.left < innerWidth && b.right > 0 && t.querySelector('td[data-cell]'); });
+      return ts.length ? Math.max(...ts.map(op)) : null;
     });
-    min = Math.min(min, o);
+    if (o !== null) { frames++; min = Math.min(min, o); }
   }
-  return { pass: min >= 0.95, detail: `lowest matrix opacity ${min.toFixed(2)}` };
+  // A frame with no matrix drawn judges nothing: at least one must have it.
+  return { pass: frames > 0 && min >= 0.95, detail: frames ? `lowest matrix opacity ${min.toFixed(2)} over ${frames} frames` : 'no matrix drawn in any frame: nothing judged' };
 }));
 // Every matrix cell has one shape, and the matrix grows from the tile into the card without stretching: the card's
 // cells have the tile's shape. Was "squares on the tile and in the card" until 2026-11-08, when the overview took the
@@ -4890,7 +4895,8 @@ main(() => check('profiles-table-only', 'Opened Profiles shows the table only', 
   await goto(pg, 'stats-table'); await sleep(1500);
   const t = await pg.evaluate(() => { const s = document.getElementById('stats-table'); const b = s.getBoundingClientRect(); return `${s.innerText}\n${[...document.querySelectorAll('.card-chrome')].filter(c => { const r = c.getBoundingClientRect(); return r.top >= -2 && r.top < innerHeight / 2 && r.width > 900; }).map(c => c.innerText).join('\n')}`; });
   const bad = ['with its 95% interval', '±'].filter(s => t.includes(s));
-  return { pass: bad.length === 0, detail: bad.length ? `found ${bad.join(', ')}` : 'ok' };
+  const rows = await pg.evaluate(() => document.querySelectorAll('#stats-card tbody tr').length); // an empty card judges nothing
+  return { pass: rows > 0 && bad.length === 0, detail: !rows ? 'no rows drawn: nothing judged' : bad.length ? `found ${bad.join(', ')}` : `ok (${rows} rows)` };
 }));
 
 // A detail screen shows its own card alone: no other card peeking out behind or beside it.
@@ -4930,8 +4936,8 @@ main(() => check('profiles-columns', 'Profiles columns are Model, Hands, VPIP, P
 // line graph considering trends covers that."
 main(() => check('profiles-no-sparkline', 'The opened Profiles card has no Last 50 hands column and no sparkline', async () => {
   await goto(pg, 'stats-table'); await sleep(1500);
-  const r = await pg.evaluate(() => ({ head: [...document.querySelectorAll('#stats-card thead th')].some(th => th.textContent.trim().startsWith('Last 50')), lines: document.querySelectorAll('#stats-card tbody svg polyline').length }));
-  return { pass: !r.head && !r.lines, detail: `${r.head ? 'a Last 50 hands column' : 'no trend column'}, ${r.lines} sparklines` };
+  const r = await pg.evaluate(() => ({ rows: document.querySelectorAll('#stats-card tbody tr').length, head: [...document.querySelectorAll('#stats-card thead th')].some(th => th.textContent.trim().startsWith('Last 50')), lines: document.querySelectorAll('#stats-card tbody svg polyline').length }));
+  return { pass: r.rows > 0 && !r.head && !r.lines, detail: `${r.rows} rows: ${r.head ? 'a Last 50 hands column' : 'no trend column'}, ${r.lines} sparklines` };
 }));
 // Owner, 2026-11-08: "when I click into profiles we should include c bet, fold to cbet and all the other stats
 // outright." Every stat at once (no "All stats" link), all in view without a sideways scroll at his two laptop
@@ -5038,10 +5044,10 @@ main(() => check('profiles-no-name-gap', 'The Profiles tile has no gap between t
       const names = ths.map(t => t.querySelector('[translate=no]')).filter(Boolean);
       const nameEnd = Math.max(...names.map(n => n.getBoundingClientRect().right));
       const colEnd = Math.max(...ths.map(t => t.getBoundingClientRect().right));
-      return { slack: colEnd - nameEnd, cut: names.filter(n => n.scrollWidth > n.clientWidth + 1).length };
+      return { n: names.length, slack: colEnd - nameEnd, cut: names.filter(n => n.scrollWidth > n.clientWidth + 1).length };
     });
-    seen.push(`${w}x${h}: ${Math.round(r.slack)}px after the longest name, ${r.cut} cut`);
-    if (r.slack > 24 || r.cut) bad.push(w);
+    seen.push(`${w}x${h}: ${r.n} names, ${Math.round(r.slack)}px after the longest, ${r.cut} cut`);
+    if (!r.n || r.slack > 24 || r.cut) bad.push(w); // no names drawn: nothing judged
   }
   return { pass: !bad.length, detail: seen.join(' | ') };
 }));
@@ -5049,7 +5055,8 @@ main(() => check('cards-no-scope', 'No hands/all time/blinds line, Session picke
   const bad = [];
   for (const [id, card] of [['stats-table', '#stats-card'], ['pairwise', '#pairwise-card']]) {
     await goto(pg, id); await sleep(1500);
-    const r = await pg.evaluate(c => { const e = document.querySelector(c); return { t: e.innerText, sel: !!e.querySelector('select'), bars: [...e.querySelectorAll('button')].some(b => b.textContent.trim() === 'Bars') }; }, card);
+    const r = await pg.evaluate(c => { const e = document.querySelector(c); return { t: e.innerText, rows: e.querySelectorAll('tbody tr, td[data-cell]').length, sel: !!e.querySelector('select'), bars: [...e.querySelectorAll('button')].some(b => b.textContent.trim() === 'Bars') }; }, card);
+    if (!r.rows) bad.push(`${id}: no rows drawn, nothing judged`); // an empty card has no scope line to show
     if (/blinds \d|all time ·|Rank spread/.test(r.t)) bad.push(`${id}: scope text`);
     if (r.sel) bad.push(`${id}: session picker`);
     if (r.bars) bad.push(`${id}: Bars view`);
@@ -5168,8 +5175,9 @@ group(() => check('matchups-names-full', 'No Matchups model name is cut short, o
   return { pass: !bad.length, detail: bad.length ? `cut short: ${bad.join('; ')}` : seen.join(' | ') };
 }));
 main(() => check('tiles-no-scroll', 'Overview tiles never scroll (no scrollbar on a preview)', async () => {
-  const bad = await pg.evaluate(() => ['#stats-panel', '#pairwise-panel', '#race-panel'].flatMap(s => [...document.querySelectorAll(`${s} *`)].filter(e => ['auto', 'scroll'].includes(getComputedStyle(e).overflowY)).map(() => s)));
-  return { pass: !bad.length, detail: bad.length ? `scrollable inside ${[...new Set(bad)].join(', ')}` : 'none' };
+  // The three tiles must be there with their content: a page without them would pass with nothing judged.
+  const { bad, drawn } = await pg.evaluate(() => { const ids = ['#stats-panel', '#pairwise-panel', '#race-panel']; return { drawn: ids.filter(s => document.querySelector(`${s} *`)).length, bad: ids.flatMap(s => [...document.querySelectorAll(`${s} *`)].filter(e => ['auto', 'scroll'].includes(getComputedStyle(e).overflowY)).map(() => s)) }; });
+  return { pass: drawn === 3 && !bad.length, detail: drawn < 3 ? `${drawn} of 3 tiles drawn: nothing judged` : bad.length ? `scrollable inside ${[...new Set(bad)].join(', ')}` : 'none' };
 }));
 
 // Owner, 2026-11-07: the overview was "too big"; "the history graph should be the 'biggest' one ...
