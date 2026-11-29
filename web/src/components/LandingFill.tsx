@@ -16,6 +16,7 @@ import { H, W } from '@/lib/series';
 import { replayStarted, skipReplay } from '@/lib/timeline';
 import { formatAmount, useBigBlind } from '@/lib/amounts';
 import type { PlayerState } from '@/lib/api';
+import { rankByWinnings } from '@/lib/sorting';
 
 type Fill = 'trends' | 'pnl' | 'none';
 const noSub = () => () => {};
@@ -68,7 +69,7 @@ export default function LandingFill({ stats, players }: { stats: StatsResponse |
 // moves a row at once (the panel's sliding rows "jiggle", owner 2026-11-22). The rows share the height they are given.
 function Pnl({ players }: { players: PlayerState[] }) {
   const bb = useBigBlind();
-  const ranked = [...players].sort((a, b) => (b.winnings || 0) - (a.winnings || 0));
+  const ranked = rankByWinnings(players);
   return (
     <ol className="absolute inset-0 grid" style={{ gridTemplateRows: `repeat(${ranked.length || 1}, minmax(0, 1fr))` }}>
       {ranked.map(p => {

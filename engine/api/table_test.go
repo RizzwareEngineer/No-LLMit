@@ -562,7 +562,7 @@ func tableNotices(t *testing.T, h *hub, key string) []string {
 		for _, m := range parseFrames(t, f) {
 			var n TableNoticePayload
 			if m.Table == key && m.Type == MsgTableNotice && json.Unmarshal(m.Payload, &n) == nil {
-				kinds = append(kinds, n.Kind)
+				kinds = append(kinds, string(n.Kind))
 			}
 		}
 	}
@@ -851,5 +851,19 @@ func TestStreamAwayForOneTablesRingResumesByReplayWithEveryTablePublishing(t *te
 	tables[0].mu.Unlock()
 	if v := h.since(last, false); !v.snap {
 		t.Fatalf("%d frames behind a ring of %d: no snapshot", v.seq-last, len(h.ring))
+	}
+}
+
+func TestCapCountsHeldCalls(t *testing.T) {
+	f := &floor{dailyCallCap: 3}
+	if !f.reserve("2026-01-01") {
+		t.Fatal("the first turn was refused under a cap of 3")
+	}
+	if f.reserve("2026-01-01") {
+		t.Fatal("a second turn was started while the first holds its retry: the day could reach 4 calls under a cap of 3")
+	}
+	f.settle("2026-01-01", false)
+	if !f.reserve("2026-01-01") {
+		t.Fatal("the held call was not given back when the first turn settled without a retry")
 	}
 }

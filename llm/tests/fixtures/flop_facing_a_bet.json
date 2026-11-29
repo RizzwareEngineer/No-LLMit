@@ -1,0 +1,47 @@
+{
+  "player_name": "Gemma 3 12B",
+  "small_blind": 25,
+  "big_blind": 50,
+  "seats": [
+    {"seat": 1, "position": "SB", "stack": 4975},
+    {"seat": 2, "position": "BB", "stack": 4875},
+    {"seat": 3, "position": "UTG", "stack": 5000},
+    {"seat": 4, "position": "UTG+1", "stack": 4675},
+    {"seat": 5, "position": "MP", "stack": 5000},
+    {"seat": 6, "position": "MP+1", "stack": 5000},
+    {"seat": 7, "position": "HJ", "stack": 1500},
+    {"seat": 8, "position": "CO", "stack": 5000},
+    {"seat": 0, "position": "BTN", "stack": 4875}
+  ],
+  "streets": [
+    {"street": "preflop", "board": [], "pot": 0, "actions": [
+      {"seat": 1, "action": "post", "amount": 25},
+      {"seat": 2, "action": "post", "amount": 50},
+      {"seat": 3, "action": "fold", "amount": 0},
+      {"seat": 4, "action": "raise", "amount": 125},
+      {"seat": 5, "action": "fold", "amount": 0},
+      {"seat": 6, "action": "fold", "amount": 0},
+      {"seat": 7, "action": "fold", "amount": 0},
+      {"seat": 8, "action": "fold", "amount": 0},
+      {"seat": 0, "action": "call", "amount": 125},
+      {"seat": 1, "action": "fold", "amount": 0},
+      {"seat": 2, "action": "call", "amount": 75}
+    ]},
+    {"street": "flop", "board": ["9s", "8s", "3d"], "pot": 400, "actions": [
+      {"seat": 2, "action": "check", "amount": 0},
+      {"seat": 4, "action": "raise", "amount": 200}
+    ]}
+  ],
+  "seat": 0,
+  "position": "BTN",
+  "hole_cards": ["Ts", "9h"],
+  "pot": 600,
+  "to_call": 200,
+  "stack": 4875,
+  "legal_actions": [
+    {"type": "FOLD"},
+    {"type": "CALL", "amount": 200},
+    {"type": "RAISE", "min": 400, "max": 4875},
+    {"type": "ALL-IN", "amount": 4875}
+  ]
+}

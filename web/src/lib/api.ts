@@ -1,3 +1,14 @@
+import type {
+  ButtonCardPayload,
+  ButtonWinnerPayload,
+  GameStatePayload,
+  LLMActionPayload,
+  LLMThinkingPayload,
+  PlayerStatePayload,
+  StreamFrame,
+  TableNoticePayload,
+} from './contract';
+
 // Game stream client for No-LLMit: Server-Sent Events from the engine (engine/api/stream.go)
 
 // The engine's address: an http(s) base URL without a trailing slash, such as https://engine.example.com. Unset, the site
@@ -21,103 +32,11 @@ const adoptEarly = (): Early | null => {
   return s;
 };
 
-type MessageType =
-  | 'snapshot'
-  | 'stats'
-  | 'game_state'
-  | 'hand_start'
-  | 'llm_thinking'
-  | 'llm_action'
-  | 'button_card'
-  | 'button_winner'
-  | 'table_notice'
-  | 'table_stats';
 
-// One SSE frame from the engine (engine/api/messages.go). snapshot and stats carry no table.
-export interface ServerMessage {
-  seq: number;
-  table?: string;
-  type: MessageType;
-  payload?: unknown;
-}
-
-export interface LLMThinkingPayload {
-  turn: number;
-  playerIdx: number;
-  playerName: string;
-  budgetMs?: number;
-  elapsedMs?: number;
-  prompt?: string;
-}
-
-export interface LLMActionPayload {
-  turn: number;
-  playerIdx: number;
-  playerName: string;
-  action: string;
-  amount: number;
-  reason: string;
-  prompt?: string;
-  reply?: string;
-}
-
-export interface ButtonCardPayload {
-  playerIdx: number;
-  playerName: string;
-  card: string;
-}
-
-export interface ButtonWinnerPayload {
-  playerIdx: number;
-  playerName: string;
-}
-
-export interface PlayerState {
-  id: string;
-  name: string;
-  stack: number;
-  holeCards?: string[];
-  status: string;
-  currentBet: number;
-  lastAction?: string;
-  lastAmount?: number;
-  acted?: boolean; // lastAction was taken on the current street (the engine's): otherwise the seat waits or thinks
-  isButton: boolean;
-  position: string; // from the engine, the same name the models see
-  winnings: number;
-}
-
-interface Winner {
-  playerIdx: number;
-  amount: number;
-  handType: string;
-  handDesc: string;
-}
-
-export interface GameState {
-  handNumber: number;
-  street: string;
-  pot: number;
-  communityCards: string[];
-  currentPlayerIdx: number;
-  buttonIdx: number;
-  players: PlayerState[];
-  winners?: Winner[];
-  stakes: {
-    smallBlind: number;
-    bigBlind: number;
-  };
-  gameStartTime: string; // ISO8601 timestamp from server
-  nextHandInMs?: number; // Shared table: time until the server deals the next hand
-  pace?: number; // Shared table: multiplier on every pause (the engine's TABLE_PACE); reasons type at 25 ms per character times it
-}
-
-// Why the shared table is stopped. An empty kind means it is running again.
-export interface TableNoticePayload {
-  kind: 'closed' | 'cap' | 'outage' | 'saving' | '';
-  message: string;
-  reopensAt?: string; // RFC3339
-}
+export type { ButtonCardPayload, ButtonWinnerPayload, LLMActionPayload, LLMThinkingPayload, TableNoticePayload };
+export type ServerMessage = StreamFrame;
+export type PlayerState = PlayerStatePayload;
+export type GameState = GameStatePayload;
 
 type ConnectionStatus = 'open' | 'reconnecting' | 'gave_up';
 

@@ -56,3 +56,26 @@ func TestActedIsPerStreet(t *testing.T) {
 		t.Fatalf("after a flop check: %d acted (seat %d), want seat %d alone", n, who, checked)
 	}
 }
+
+func TestStreamedStateIsTheEngines(t *testing.T) {
+	gs := game.NewGame(game.GameConfig{PlayerNames: []string{"A", "B", "C"}, StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}})
+	if err := gs.StartHand(); err != nil {
+		t.Fatal(err)
+	}
+	i := gs.CurrentPlayerIdx
+	if err := gs.ProcessAction(game.Action{Type: game.ActionRaise, Amount: 40, PlayerIdx: i}); err != nil {
+		t.Fatal(err)
+	}
+	p := ConvertGameState(gs)
+	put := 0
+	for k, q := range gs.Players {
+		put += q.TotalBetThisHand
+		got := p.Players[k]
+		if got.Stack != q.Stack || got.CurrentBet != q.CurrentBet || len(got.HoleCards) != 2 || got.HoleCards[0] != q.HoleCards[0].String() || got.HoleCards[1] != q.HoleCards[1].String() {
+			t.Errorf("seat %d streamed stack %d bet %d cards %v, engine %d %d %v", k, got.Stack, got.CurrentBet, got.HoleCards, q.Stack, q.CurrentBet, q.HoleCards)
+		}
+	}
+	if put != 55 || p.Pot != put {
+		t.Errorf("streamed pot %d, engine's chips in %d (want 55: blinds 5+10 and a raise to 40)", p.Pot, put)
+	}
+}

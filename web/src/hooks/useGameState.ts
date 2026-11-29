@@ -5,6 +5,7 @@ import { GameStream, GameState, TableNoticePayload } from '@/lib/api';
 import { StatsResponse } from '@/lib/stats';
 import { DEFAULT_TABLE } from '@/lib/tableSwitches';
 import { ButtonDetermination, Clock, DisplayState, EMPTY_TABLE, TableView, Tables, applyMessage, applyStats, arrive, tableFor } from '@/lib/stream';
+import { keyedTables } from '@/lib/tables';
 
 // How long the stream may be down before the page says Offline: the server ends every stream after 10 to 14 minutes,
 // and the reopen that follows should not flash the connection bar. A page load waits as long for its first open.
@@ -30,12 +31,6 @@ interface UseGameStateReturn {
 // `focus`: the table to describe (a key, as the stream names it); none, or one the stream does not have, is the default
 // (lib/tableSwitches' DEFAULT_TABLE, 5/10 at 200 bb), else the stream's first table.
 // Each table with its key, kept while the table is unchanged, so a small copy of it (the tables overview) skips a render.
-const keyed = new WeakMap<TableView, TableView & { key: string }>();
-const withKey = (key: string, t: TableView) => {
-  let k = keyed.get(t);
-  if (!k) keyed.set(t, (k = { ...t, key }));
-  return k;
-};
 
 export function useGameState(focus: string | null = null): UseGameStateReturn {
   // Every table the stream reports, by table key, in the engine's configured order; the page draws the focused one.
@@ -45,7 +40,7 @@ export function useGameState(focus: string | null = null): UseGameStateReturn {
   const [gaveUp, setGaveUp] = useState(false);
   const streamRef = useRef<GameStream | null>(null);
 
-  const all = Object.entries(tables).map(([key, t]) => withKey(key, t));
+  const all = keyedTables(tables);
   const table = tableFor(all, focus, DEFAULT_TABLE) ?? EMPTY_TABLE;
 
   // The shot clock runs from llm_thinking until the move arrives (llm_action), then holds the time left then. Its

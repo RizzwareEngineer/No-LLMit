@@ -3,55 +3,19 @@
 import { useEffect, useState } from 'react';
 import { API_URL } from '@/lib/api';
 import { ALL_LLMS } from '@/lib/constants';
+import type { ModelStatsPayload, StatsPayload, StatsScope, VsStatsPayload } from '@/lib/contract';
 
-// Shape of GET /api/stats, as engine/stats/ serves it. Rates are 0..1, or null when nothing
-// qualified for them; bb = big blinds.
-interface PositionStats {
-  hands: number;
-  vpip: number | null;
-  pfr: number | null;
-  bb100: number;
-}
+export type ModelStats = Omit<ModelStatsPayload, 'aiev_bb100' | 'miss_rate' | 'cumulative_aiev_bb' | 'vs'> & {
+  aiev_bb100: number | null;
+  miss_rate?: number | null;
+  cumulative_aiev_bb?: [number, number][];
+  vs: Record<string, Omit<VsStatsPayload, 'hands'> & { hands?: number }>;
+};
 
-interface VsStats {
-  pots: number;
-  net_chips: number;
-  hands?: number; // hands both were dealt in (older engines leave it out)
-}
-
-export interface ModelStats {
-  name: string;
-  model: string;
-  hands: number;
-  net_chips: number;
-  bb100: number;
-  bb100_ci: [number, number] | null; // null below 2 hands
-  aiev_bb100: number | null; // null only on a replayed Profiles row (lib/timeline profilesAt)
-  vpip: number;
-  pfr: number;
-  three_bet: number | null;
-  af: number | null;
-  cbet: number | null;
-  fold_to_cbet: number | null;
-  wtsd: number | null;
-  wsd: number | null;
-  fold_when_check_free: number | null;
-  miss_rate?: number | null; // absent from older engines
-  biggest_pot_won: number;
-  biggest_pot_lost: number;
-  by_position: Record<string, PositionStats>;
-  cumulative_bb: [number, number][];
-  cumulative_aiev_bb?: [number, number][]; // the same curve scored by all-in EV (absent from older engines)
-  vs: Record<string, VsStats>;
-}
-
-export interface StatsResponse {
-  generated_at: string;
-  scope: { table_id: string; prompt_version: string; big_blind: number; hands: number };
+export type StatsResponse = Omit<StatsPayload, 'models' | 'scope'> & {
+  scope: Omit<StatsScope, 'sessions'>;
   models: ModelStats[];
-  partial: boolean; // all-in EV still computing in the background; aiev_bb100 is provisional
-  seated?: string[]; // the table's current lineup
-}
+};
 
 // Below this many hands bb/100 is mostly noise.
 export const MIN_HANDS = 500;

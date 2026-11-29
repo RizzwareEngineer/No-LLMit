@@ -167,6 +167,7 @@ func TestEvaluatorEdgeCases(t *testing.T) {
 		a, b []string
 		want int
 	}{
+		{"wheel is a straight: beats trips", []string{"Ah", "2c", "3d", "4s", "5h", "9c", "Jd"}, []string{"Kh", "Kc", "Ks", "4d", "7h", "9d", "2d"}, 1},
 		{"wheel loses to 6-high straight", []string{"Ah", "2c", "3d", "4s", "5h", "Kc", "Kd"}, []string{"2c", "3d", "4s", "5h", "6d", "Kc", "Kd"}, -1},
 		{"flush beats straight", []string{"2h", "7h", "9h", "Jh", "Kh", "Qc", "Td"}, []string{"9c", "Td", "Jc", "Qd", "Ks", "2c", "3c"}, 1},
 		{"AAA KKK 2 is aces full of kings", []string{"Ah", "Ac", "Ad", "Kh", "Kc", "Kd", "2s"}, []string{"Ah", "Ac", "Ad", "Qh", "Qc", "Qd", "2s"}, 1},
@@ -494,6 +495,21 @@ func TestPositionNames(t *testing.T) {
 
 // TryAction plays the move on a copy, the same as ProcessAction would, and leaves the game
 // alone: the engine shows the copy's move and then makes the copy the table.
+func TestRaiseOverTheStackIsRefused(t *testing.T) {
+	gs := newTable(1000, 1000, 1000)
+	if err := gs.StartHand(); err != nil {
+		t.Fatal(err)
+	}
+	i := gs.CurrentPlayerIdx
+	stack := gs.Players[i].Stack
+	if _, err := gs.TryAction(Action{Type: ActionRaise, Amount: stack + gs.Players[i].CurrentBet + 500, PlayerIdx: i}); err == nil {
+		t.Fatal("a raise past the stack was accepted")
+	}
+	if gs.Players[i].Stack != stack {
+		t.Fatalf("stack %d, want %d", gs.Players[i].Stack, stack)
+	}
+}
+
 func TestTryActionPlaysOnACopy(t *testing.T) {
 	gs := newTable(1000, 1000, 1000)
 	if err := gs.StartHand(); err != nil {
@@ -524,6 +540,7 @@ func TestTryActionPlaysOnACopy(t *testing.T) {
 // accepted, no stack goes below zero, every chip stays on the table (rebuys aside), the
 // winnings add up to zero, and every hand ends.
 func TestRandomPlayKeepsEveryChip(t *testing.T) {
+	seedDeck(t)
 	rng := rand.New(rand.NewPCG(1, 2))
 	for game := range 60 {
 		n := 2 + game%5

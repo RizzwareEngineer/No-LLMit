@@ -1,5 +1,6 @@
 // What the stream's messages do to the page's state. Pure, so the stream test runs it under plain Node.
 import type { ButtonCardPayload, ButtonWinnerPayload, GameState, LLMActionPayload, LLMThinkingPayload, ServerMessage, TableNoticePayload } from './api';
+import type { SnapshotTable as StreamSnapshotTable, TablePnLPayload } from './contract';
 import type { ModelStats, StatsResponse } from './stats';
 
 // Display phases for each LLM turn
@@ -40,10 +41,7 @@ export interface TableView {
 }
 
 // A table's table_stats payload: its hands and each model's profit and loss there, net chips most first.
-interface TablePnL {
-  hands: number;
-  models: { name: string; hands: number; net_chips: number; bb100: number }[];
-}
+type TablePnL = TablePnLPayload;
 
 // The turn's time as the engine sent it: budgetMs for the turn, elapsedMs already run when it was sent
 // (a snapshot's), and when this page received it.
@@ -75,16 +73,7 @@ export function tableFor<T extends TableView>(tables: readonly (T & { key: strin
 
 type Turn = { type: 'llm_thinking' | 'llm_action'; payload: unknown };
 
-interface SnapshotTable {
-  startingStack?: number;
-  stats?: TablePnL;
-  state: GameState;
-  turn: Turn | null;
-  turnApplied: boolean; // turn is an llm_action the state already shows
-  notice: TableNoticePayload | null;
-  buttonCards: ButtonCardPayload[];
-  buttonWinner: ButtonWinnerPayload | null;
-}
+type SnapshotTable = Omit<StreamSnapshotTable, 'turn' | 'key' | 'index' | 'startingStack'> & { startingStack?: number; turn: Turn | null };
 
 // The server owns the clock: it sends llm_thinking, then llm_action, then the
 // game_state with the action applied, each at the moment it should appear.

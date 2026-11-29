@@ -298,11 +298,13 @@ func tablePnL(s stats.Stats) []byte {
 	for i, m := range s.Models {
 		rows[i] = pnlRow{m.Name, m.Hands, m.NetChips, math.Round(m.BB100*100) / 100}
 	}
-	b, _ := json.Marshal(struct {
-		Hands  int      `json:"hands"`
-		Models []pnlRow `json:"models"`
-	}{s.Scope.Hands, rows})
+	b, _ := json.Marshal(tablePnLPayload{s.Scope.Hands, rows})
 	return b
+}
+
+type tablePnLPayload struct {
+	Hands  int      `json:"hands"`
+	Models []pnlRow `json:"models"`
 }
 
 // statsChange is the stream's stats event: the all-time envelope, every model name in order,

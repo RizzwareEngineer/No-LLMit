@@ -41,3 +41,10 @@ export function localHoursLabel(table?: { openHour?: number; closeHour?: number;
   const close = zonedHourToday(table.closeHour, table.timezone);
   return `${formatLocalTime(open)}–${formatLocalTime(close)}`;
 }
+
+const twoDigits = (n: number) => n.toString().padStart(2, '0');
+
+export function elapsedClock(startMs: number, nowMs: number) {
+  const diff = Math.floor((nowMs - startMs) / 1000);
+  return `${twoDigits(Math.floor(diff / 3600))}:${twoDigits(Math.floor((diff % 3600) / 60))}:${twoDigits(diff % 60)}`;
+}

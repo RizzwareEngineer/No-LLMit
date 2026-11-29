@@ -6,23 +6,17 @@ import { animate, motion, useReducedMotion } from "motion/react";
 import { PlayerState } from "@/lib/api";
 import { RIFFLE, playSound } from "@/lib/sound";
 import { deckSize, useCardLook, useCardSize } from "@/lib/tableSwitches";
+import { CARD_CLASS } from "@/lib/sizes";
+import { CARD_FLIGHT, type MotionFrame, type ViewEntry, animationsFor, dealStart, entryOnView, motionFrame, shuffleHand, shuffleWait, winnersKey } from "@/lib/tableMotion";
 
 // Seconds. A dealer pitching cards (owner 2026-11-09: the old 0.04 s deal "sounds like smacks"): a card leaves the deck
 // every DEAL_STAGGER and slides for CARD_FLIGHT, so two rounds to nine seats land in about 2.7 s. Chips fly for FLIGHT.
-const DEAL_STAGGER = 0.14;
-export const CARD_FLIGHT = 0.28;
+export { CARD_FLIGHT };
 const FLIGHT = 0.4;
 
 // Deal order: the seat left of the button gets the first card.
-function dealOrder(players: PlayerState[], idx: number) {
-  const button = Math.max(0, players.findIndex(p => p.isButton));
-  return (idx - button - 1 + players.length) % players.length;
-}
-
 // When a seat's card `round` (0 or 1) leaves the deck: one card to each seat, then the second.
-export function dealStart(players: PlayerState[], idx: number, round: number) {
-  return (round * players.length + dealOrder(players, idx)) * DEAL_STAGGER;
-}
+export { dealStart };
 
 // The deck on the felt between hands (TableFelt draws it): riffling, then squared and waiting for the deal.
 export type DeckPhase = 'riffle' | 'ready';
@@ -30,15 +24,9 @@ export type DeckPhase = 'riffle' | 'ready';
 type Box = Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>;
 const noSubscribe = () => () => {};
 
-interface Snapshot {
-  view: string | null | undefined; // the table it was taken of (PokerTable's view)
-  hand: number;
-  stacks: Record<string, number>;
-  bets: Record<string, number>;
+type Snapshot = MotionFrame & {
   betAt: Record<string, { x: number; y: number }>; // each bet's centre from the felt's corner, for its flight once it is gone
-  board: number;
-  winners: string;
-}
+};
 
 // The phone and desktop layouts are both in the DOM; use the one that is showing (an empty board row has no width).
 function visibleRect(selector: string): DOMRect | null {
@@ -60,7 +48,7 @@ function onScreen() {
 const BACK = 'rounded card-back shadow-[0_0_0_1px_rgba(255,255,255,0.85),0_1px_2px_rgba(15,15,15,0.25)]';
 const FLIGHT_CLASS = {
   // A hole card (w-7 h-10) that leaves the deck at the deck's size (30x42 on phones) and shrinks on the way.
-  card: `absolute left-0 top-0 -ml-3.5 -mt-5 w-7 h-10 opacity-0 will-change-transform ${BACK}`,
+  card: `absolute left-0 top-0 -ml-3.5 -mt-5 ${CARD_CLASS[0]} opacity-0 will-change-transform ${BACK}`,
   chip: 'absolute left-0 top-0 -ml-[7px] -mt-[4px] w-3.5 h-[7px] rounded-[50%] bg-white opacity-0 will-change-transform shadow-[0_0_0_0.6px_#37352f,0_2px_0_#37352f]',
 };
 
@@ -155,7 +143,7 @@ export default function TableMotion({ players, handNumber, boardCount, winnerIdx
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]); // deal sounds and the deck's steps
   const deck = useRef<DeckPhase | null>(null);
   const reduce = useReducedMotion();
-  const winners = winnerIdxs.length ? `${handNumber}:${winnerIdxs.join(',')}` : '';
+  const winners = winnersKey(handNumber, winnerIdxs);
   const showDeck = useEffectEvent((phase: DeckPhase | null) => {
     deck.current = phase;
     onDeck(phase);
@@ -165,24 +153,17 @@ export default function TableMotion({ players, handNumber, boardCount, winnerIdx
     const before = prev.current;
     const felt = visibleRect('[data-felt]');
     const bet = (idx: number) => visibleRect(`[data-bet="${idx}"]`);
-    const now: Snapshot = {
-      view,
-      hand: handNumber,
-      stacks: Object.fromEntries(players.map(p => [p.id, p.stack])),
-      bets: Object.fromEntries(players.map(p => [p.id, p.currentBet])),
-      betAt: {},
-      board: boardCount,
-      winners,
-    };
+    const now: Snapshot = { ...motionFrame(view, handNumber, players, boardCount, winners), betAt: {} };
     players.forEach((p, idx) => {
       const r = felt && bet(idx);
       if (felt && r) now.betAt[p.id] = { x: r.left + r.width / 2 - felt.left, y: r.top + r.height / 2 - felt.top };
     });
     prev.current = now;
-    if (!before || players.length === 0) return;
+    const plan = animationsFor(before, now);
+    if (!before || plan.kind === 'none') return;
     // A view change (another table shown): its state is adopted as it stands. What was flying or due for the table left
     // (its flights, deal sounds and deck) stops; nothing is dealt, tossed or shuffled for the one that came.
-    if (before.view !== view) {
+    if (plan.kind === 'adopt') {
       timers.current.forEach(clearTimeout);
       timers.current = [];
       layerRef.current?.replaceChildren();
@@ -190,7 +171,7 @@ export default function TableMotion({ players, handNumber, boardCount, winnerIdx
       return;
     }
 
-    const newHand = now.hand !== before.hand;
+    const { newHand } = plan;
     if (newHand) {
       timers.current.forEach(clearTimeout);
       timers.current = [];
@@ -207,7 +188,7 @@ export default function TableMotion({ players, handNumber, boardCount, winnerIdx
     if (newHand) {
       layer?.replaceChildren(); // drop any flight stuck while frames were paused
       // The deal, from the deck (or the middle of the felt). Not the session's first hand: its cards show at once (PokerTable).
-      if (before.hand > 0) {
+      if (plan.deal) {
         const from = visibleRect('[data-deck]') ?? visibleRect('[data-felt-cards]');
         let done = 0;
         players.forEach((p, idx) => {
@@ -221,7 +202,7 @@ export default function TableMotion({ players, handNumber, boardCount, winnerIdx
         });
         if (deck.current) timers.current.push(setTimeout(() => showDeck(null), done * 1000));
       }
-    } else if (now.board > before.board) {
+    } else if (plan.boardCard) {
       playSound('deal');
     }
 
@@ -233,22 +214,14 @@ export default function TableMotion({ players, handNumber, boardCount, winnerIdx
       const at = before.betAt[id];
       return at && felt ? { left: felt.left + at.x, top: felt.top + at.y, width: 0, height: 0 } : null;
     };
-    const streetClosed = !newHand && players.every(p => p.currentBet === 0) && Object.values(before.bets).some(b => b > 0);
-    let chips = false;
     players.forEach((p, idx) => {
-      const put = newHand ? p.currentBet > 0 : p.stack < (before.stacks[p.id] ?? p.stack);
-      if (put) {
-        chips = true;
-        if (layer) fly(layer, 'chip', seat(idx), (p.currentBet > 0 && bet(idx)) || pot, 0, z);
-      }
-      if (streetClosed && (before.bets[p.id] ?? 0) > 0) {
-        chips = true;
-        if (layer) fly(layer, 'chip', betWas(p.id), pot, 0, z);
-      }
+      if (layer && plan.chipsOut.includes(p.id)) fly(layer, 'chip', seat(idx), (p.currentBet > 0 && bet(idx)) || pot, 0, z);
+      if (layer && plan.betsToPot.includes(p.id)) fly(layer, 'chip', betWas(p.id), pot, 0, z);
     });
+    const chips = plan.chipsOut.length > 0 || plan.betsToPot.length > 0;
     if (chips) playSound('chip');
 
-    if (winners && winners !== before.winners) {
+    if (plan.showdown) {
       // If the last call came in with this state, let it reach the pot first.
       const after = chips ? FLIGHT : 0;
       winnerIdxs.forEach((idx, i) => {
@@ -268,12 +241,12 @@ export default function TableMotion({ players, handNumber, boardCount, winnerIdx
   // the timer is set cancels it through the effect's cleanup, the reduced-motion sound included.
   // On the tables overview (`view`), nor for a pause that was already under way when the table came into view: that hand
   // ended unseen, so no shuffle starts for it out of nowhere; the next hand is dealt from the felt's middle.
-  const [entry, setEntry] = useState<{ view: string | null | undefined; hand: number } | null>(null);
-  if (view !== undefined && entry?.view !== view) setEntry({ view, hand: ended ? handNumber : 0 });
-  const unseen = view !== undefined && entry?.view === view && entry.hand === handNumber;
-  const pauseOf = nextDealAt && !notice && !unseen ? handNumber : 0;
+  const [entry, setEntry] = useState<ViewEntry>(null);
+  const seen = entryOnView(entry, view, ended, handNumber);
+  if (seen !== entry) setEntry(seen);
+  const pauseOf = shuffleHand(entry, view, handNumber, nextDealAt, notice);
   const shuffle = useEffectEvent(() => {
-    const wait = nextDealAt ? nextDealAt - Date.now() - RIFFLE.length * 1000 - 1100 : -1;
+    const wait = shuffleWait(nextDealAt, Date.now(), RIFFLE.length);
     if (wait < 0) return;
     const t = setTimeout(() => {
       if (!onScreen()) return;

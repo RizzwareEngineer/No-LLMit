@@ -1,0 +1,57 @@
+import { expect, test } from '@playwright/test';
+import { DEFAULT_TABLE, expectedTable, frozenSnapshot, motionCount, readPnl, readTable, recordMotion, resetMotion, routeToFrozenEngine, sortedKeys, tableName } from './fixture/table';
+
+test('All tables opens the overview of every table in order, a table opened there is its own with its Profits & Losses and no deal replayed, and history walks back', async ({ page }) => {
+  const snapshot = await frozenSnapshot();
+  const keys = Object.keys(snapshot.tables);
+  const seatsOfAllTables = Object.values(snapshot.tables).reduce((n, t) => n + t.state.players.length, 0);
+  await routeToFrozenEngine(page);
+  await recordMotion(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'All tables' }).click();
+  await expect(page).toHaveURL(/\?tables=1$/);
+  await expect(page.getByRole('button', { name: 'All tables' })).toHaveCount(0);
+  await expect.poll(() => page.getByRole('link', { name: /^Table / }).evaluateAll(ls => ls.map(l => l.getAttribute('aria-label')))).toEqual(sortedKeys(keys).map(k => `Table ${tableName(k)}`));
+  await expect.poll(() => readTable(page).then(t => t.seats.length)).toBe(seatsOfAllTables);
+  for (const key of keys) {
+    const seats = page.getByRole('link', { name: `Table ${tableName(key)}` }).getByRole('img', { name: / logo$/ });
+    expect((await seats.evaluateAll(ls => ls.map(l => l.getAttribute('alt')))).sort()).toEqual(snapshot.tables[key].state.players.map(p => `${p.name} logo`).sort());
+  }
+  for (const key of ['25-50-500bb', '1-2-100bb']) {
+    await resetMotion(page);
+    await page.getByRole('link', { name: `Table ${tableName(key)}` }).click();
+    await expect(page).toHaveURL(new RegExp(`[?&]t=${key}`));
+    await expect.poll(() => readTable(page)).toEqual(expectedTable(snapshot.tables[key]));
+    await expect.poll(() => readPnl(page).then(p => [...p.names].sort())).toEqual(snapshot.tables[key].state.players.map(p => p.name).sort());
+    expect(await motionCount(page)).toBe(0);
+    await page.getByRole('button', { name: 'All tables' }).click();
+    await expect(page).toHaveURL(/\?tables=1$/);
+  }
+  await page.goForward();
+  await expect(page).toHaveURL(/[?&]t=1-2-100bb/);
+  await expect.poll(() => readTable(page)).toEqual(expectedTable(snapshot.tables['1-2-100bb']));
+  await page.goBack();
+  await expect(page).toHaveURL(/\?tables=1$/);
+  await page.getByRole('button', { name: `Back to ${tableName(DEFAULT_TABLE).replace(', ', ' · ')}` }).click();
+  await expect.poll(() => new URL(page.url()).search).toBe('');
+  await expect.poll(() => readTable(page)).toEqual(expectedTable(snapshot.tables[DEFAULT_TABLE]));
+  await expect(page.getByRole('button', { name: 'All tables' })).toBeVisible();
+});
+
+test('a table\'s arrows and arrow keys go to its neighbours on the overview grid, each its own table with no deal replayed', async ({ page }) => {
+  const snapshot = await frozenSnapshot();
+  await routeToFrozenEngine(page);
+  await recordMotion(page);
+  await page.goto('/?tables=1&t=25-50-500bb');
+  await expect.poll(() => readTable(page)).toEqual(expectedTable(snapshot.tables['25-50-500bb']));
+  await expect.poll(() => page.getByRole('button', { name: /^Go to table / }).evaluateAll(bs => bs.map(b => b.getAttribute('aria-label')).sort())).toEqual(['Go to table 1/2, 100 bb', 'Go to table 100/200, 100 bb']);
+  await resetMotion(page);
+  await page.getByRole('button', { name: 'Go to table 100/200, 100 bb' }).click();
+  await expect(page).toHaveURL(/[?&]t=100-200-100bb/);
+  await expect.poll(() => readTable(page)).toEqual(expectedTable(snapshot.tables['100-200-100bb']));
+  await expect.poll(() => readPnl(page).then(p => [...p.names].sort())).toEqual(snapshot.tables['100-200-100bb'].state.players.map(p => p.name).sort());
+  await page.keyboard.press('ArrowUp');
+  await expect(page).toHaveURL(new RegExp(`[?&]t=${DEFAULT_TABLE}`));
+  await expect.poll(() => readTable(page)).toEqual(expectedTable(snapshot.tables[DEFAULT_TABLE]));
+  expect(await motionCount(page)).toBe(0);
+});

@@ -574,6 +574,16 @@ func TestThePromptIsSentOnceWithTheThinkingAndTheReplyWithTheAction(t *testing.T
 	if got := promptFrames(t, tbl.hub, "holding Ah Kd"); len(got) != 1 || got[0] != string(MsgLLMThinking) {
 		t.Errorf("frames carrying the prompt: %v, want the one llm_thinking", got)
 	}
+	for _, f := range tbl.hub.since(0, false).frames {
+		var m struct {
+			Type    MessageType
+			Payload LLMThinkingPayload
+		}
+		_ = json.Unmarshal(bytes.TrimSpace(bytes.TrimPrefix(f, []byte("data: "))), &m)
+		if m.Type == MsgLLMThinking && m.Payload.Prompt != prompt {
+			t.Errorf("llm_thinking sent the prompt %q, the model was sent %q", m.Payload.Prompt, prompt)
+		}
+	}
 	if got := promptFrames(t, tbl.hub, "Ace-king is too strong to fold"); len(got) != 1 || got[0] != string(MsgLLMAction) {
 		t.Errorf("frames carrying the reply: %v, want the one llm_action", got)
 	}
