@@ -32,16 +32,16 @@ export function useFadeIn<T extends HTMLElement>(given?: React.RefObject<T | nul
 // round 11; fitStage picks it for the left and right pills by the room beside the stage): 'full', the arrow and
 // "stakes · depth"; 'compact', the arrow and the stakes; 'round', the arrow alone in a circle the family's height. The
 // full label is always its name and its title.
-export type PillForm = 'full' | 'compact' | 'round';
-export function NavPill({ dir, label, stakes, form = 'full', at, still, onGo }: {
-  dir: Dir; label: string; stakes: string; form?: PillForm; at: React.CSSProperties; still: boolean; onGo: () => void;
+export type PillForm = 'full' | 'compact' | 'round' | 'small';
+export function NavPill({ dir, label, stakes, form = 'full', where, at, still, onGo }: {
+  dir: Dir; label: string; stakes: string; form?: PillForm; where?: string; at: React.CSSProperties; still: boolean; onGo: () => void;
 }) {
   const ref = useFadeIn<HTMLButtonElement>(), Icon = ICON[dir];
   const icon = <Icon size={PILL_ICON} weight="bold" aria-hidden style={{ color: QUIET, flexShrink: 0 }} />;
   const text = form === 'full' ? label : form === 'compact' ? stakes : null;
   return (
-    <button ref={ref} type="button" data-table-nav={dir} data-pill data-pill-form={form} aria-label={`Go to table ${label.replace(' · ', ', ')}`} title={label} onClick={onGo}
-      className={`absolute z-20 whitespace-nowrap tabular-nums outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[rgb(31,111,196)] ${NEXT_BUTTON} ${form === 'round' ? '!px-0 w-10' : ''}`}
+    <button ref={ref} type="button" data-table-nav={dir} data-pill data-pill-form={form} data-pill-where={where} aria-label={`Go to table ${label.replace(' · ', ', ')}`} title={label} onClick={onGo}
+      className={`absolute z-20 whitespace-nowrap tabular-nums outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[rgb(31,111,196)] ${NEXT_BUTTON} ${form === 'round' ? '!px-0 w-10' : form === 'small' ? '!px-0' : ''}`}
       style={{ ...NEXT_STYLE, ...at, pointerEvents: still ? 'none' : undefined }}>
       {LEADS[dir] && icon}{text}{!LEADS[dir] && icon}
     </button>

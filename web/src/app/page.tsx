@@ -41,15 +41,14 @@ import { NEXT_BUTTON, NEXT_STYLE, PILL_MIN, OPEN_STATS, backToOverview, isPaging
 import { holdBoxes, useFillIn, useRememberedBox } from "@/lib/boxes";
 import { MUTED, BLUE } from "@/lib/stats";
 import { PHONE, isPhone, isDraftA, pictureK } from "@/lib/layout";
-import { parseShells, useShellsKey, CardLookContext, setPageCardLook, useCardLookParam, NAV_FIRST, OVERVIEW_FIRST, backToTables as toAllTables, backToLanding, clearFocus, defaultTableOf, openAllTables, pushFocus, urlIsLanding, useEdges, useFocusParam, useLayout, useTablesOverview, useTallTable } from "@/lib/tableSwitches";
+import { parseShells, useShellsKey, CardLookContext, setPageCardLook, useCardLookParam, OVERVIEW_FIRST, backToTables as toAllTables, backToLanding, clearFocus, defaultTableOf, openAllTables, pushFocus, urlIsLanding, useEdges, useFocusParam, useLayout, useTablesOverview, useTallTable } from "@/lib/tableSwitches";
 import { type Anim, nextAnim, stageKeyOf, targetOf } from "@/lib/overviewMachine";
 import TablesOverview, { EASE, Edge, ZOOM_MS, stakesLabel, tableLabel, type EdgeRoom } from "@/components/TablesOverview";
 import { gridOf, neighbourKey, placeOf } from "@/lib/tableGrid";
 import { shellTables } from "@/lib/shells";
-import { SUPPORTED_TABLES } from "@/lib/tableSet";
 import { NavPill, useFadeIn } from "@/components/TableNav";
-import { SPACE } from "@/lib/spacing";
-import { NAV_MIN, NAV_SAFE, PILL_H, navPlace, type NavForm, type NavRoom } from "@/lib/navPlace";
+import { navPlace, type NavRoom, type NavWidths } from "@/lib/navPlace";
+import { stageScale } from "@/lib/stageFit";
 
 // The URL hash: #model=<slug> opens the model drawer, and Back closes it.
 // openedInPage: the drawer's history entry was pushed by a click here, not a deep link, so
@@ -112,69 +111,33 @@ function TitleBlock({ as: H = 'h1', className, about = true }: { as?: 'h1' | 'p'
 // picture's (lib/layout's fitPicture: never under 1440x790 in its px, drawn --k times), so browser zoom and a small
 // window change only the size the whole screen is drawn at, never this fit or what is beside the table (owner, round 12).
 // The phone layout (lib/layout's PHONE, passed in) is at 1.
-// Below the 75% floor (with the picture: inside a table opened from the overview, its pills' gutters on a tall narrow
-// window; round 9 also put a zoomed desktop here) the screen itself is drawn smaller as one picture: its zoom (`k`, CSS zoom on the section) shrinks the header,
+// Below the 75% floor (with the picture: round 9 put a zoomed desktop here) the screen itself is drawn smaller as one picture: its zoom (`k`, CSS zoom on the section) shrinks the header,
 // the stage at its floor, the pills and Stats together so all of it fits the window, laid out as on a window
 // that has the room (nothing moves relative to anything else, nothing scrolls sideways). The section is then
 // 100svh / k tall in its own px, so it still fills the window.
 // The stage's width as drawn (at most the screen's) is --stage-w on the root: the
 // stats overview, its cards, About and the sticky bar take that column (StatsSections), so every screen has its margins.
 // Self-contained (nothing from outside its body): BEFORE_PAINT runs its source inline too.
-function fitStage(phone: string, nav: { h: number; min: number; gap: number; cost: number; floor: number; full: string[] }) {
+function fitStage(phone: string, scale: typeof stageScale) {
   const stage = document.querySelector<HTMLElement>('.stage-zoom'), screen = stage?.closest('section');
   if (!stage || !screen) return;
-  const root = document.documentElement, room = root.getAttribute('data-nav-room');
-  const main = stage.parentElement, statsBtn = screen.querySelector<HTMLElement>('[data-stats-button]');
-  const FLOOR = room !== null ? nav.floor : 0.75, CAP = 1.25, box = (e: Element) => e.getBoundingClientRect();
+  const root = document.documentElement;
+  const box = (e: Element) => e.getBoundingClientRect();
   const kp = parseFloat(root.style.getPropertyValue('--k')) || 1;
-  let k = 1, form: string | null = null;
-  const bands = (K: number) => {
-    const min = nav.min / (K / kp);
-    if (main) main.style.marginTop = room !== null ? `${nav.h + 2 * min}px` : '';
-    if (statsBtn) statsBtn.style.marginTop = room !== null ? `${min + nav.h + nav.gap / (K / kp)}px` : '';
-  };
-  if (window.matchMedia(phone).matches) { stage.style.zoom = ''; if (main) main.style.marginTop = ''; if (statsBtn) statsBtn.style.marginTop = ''; }
+  let k = 1;
+  if (window.matchMedia(phone).matches) stage.style.zoom = '';
   else {
-    let K = kp;
-    for (let it = 0; it < 8; it++) {
-      bands(K);
-      const cs = getComputedStyle(screen);
-      const kids = [...screen.children];
-      const k0 = box(screen).width / screen.offsetWidth || 1;
-      const half = (v: number) => Math.round(v * 2) / 2;
-      const chrome = half((box(kids[kids.length - 1]).bottom - box(kids[0]).top - box(stage).height) / k0
-        + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom));
-      const W = half(box(screen).width / kp), H = half(root.clientHeight / kp), sw = stage.offsetWidth, sh = stage.offsetHeight;
-      let gut = 0;
-      form = null;
-      if (room !== null) {
-        const fs = getComputedStyle(screen.querySelector('[data-stats-button]') ?? screen), font = `${fs.fontWeight} ${fs.fontSize} ${fs.fontFamily}`;
-        const c = document.createElement('canvas').getContext('2d');
-        const width = (t: string) => { if (!c) return t.length * 9 + 66; c.font = font; return Math.ceil(c.measureText(t).width) + 16 + 8 + 40 + 2 + 4; };
-        const labels = [...nav.full, ...room.split('|').filter(Boolean)];
-        const wide = (f: (l: string) => string) => Math.max(...labels.map(l => width(f(l))));
-        const min = nav.min / (K / kp);
-        const forms: [string, number][] = [['full', wide(l => l)], ['compact', wide(l => l.split(' · ')[0])], ['round', nav.h]];
-        const drawn = (g: number) => { const s = Math.min(CAP, (W - 2 * g) / sw, (H - chrome) / sh); return s >= FLOOR ? s : FLOOR * Math.min(1, W / (FLOOR * sw + 2 * g), H / (chrome + FLOOR * sh)); };
-        const enough = drawn(0) * (1 - nav.cost);
-        const pick = forms.find(([, w]) => drawn(w + 2 * min) >= enough - 1e-6) ?? forms[2];
-        form = pick[0]; gut = pick[1] + 2 * min;
-      }
-      let s = Math.min((W - 2 * gut) / sw, (H - chrome) / sh);
-      k = 1;
-      if (s < FLOOR) {
-        k = Math.floor(Math.min(W / (FLOOR * sw + 2 * gut), H / (chrome + FLOOR * sh)) * 10000) / 10000;
-        s = FLOOR;
-      }
-      const z = Math.floor(Math.min(CAP, s) * 1000) / 1000;
-      stage.style.zoom = String(z);
-      const K2 = k * kp;
-      if (room === null || Math.abs(K2 - K) < 1e-4) break;
-      K = K2;
-    }
+    const cs = getComputedStyle(screen);
+    const kids = [...screen.children];
+    const k0 = box(screen).width / screen.offsetWidth || 1;
+    const half = (v: number) => Math.round(v * 2) / 2;
+    const chrome = half((box(kids[kids.length - 1]).bottom - box(kids[0]).top - box(stage).height) / k0
+      + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom));
+    const W = half(box(screen).width / kp), H = half(root.clientHeight / kp), sw = stage.offsetWidth, sh = stage.offsetHeight;
+    const [z, pk] = scale(W, H, chrome, sw, sh);
+    k = pk;
+    stage.style.zoom = String(z);
   }
-  if (form) { if (root.getAttribute('data-nav-form') !== form) { root.setAttribute('data-nav-form', form); dispatchEvent(new Event('navform')); } }
-  else if (root.hasAttribute('data-nav-form')) { root.removeAttribute('data-nav-form'); dispatchEvent(new Event('navform')); }
   const K = k * kp;
   screen.style.zoom = K !== 1 ? String(K) : '';
   screen.style.minHeight = K !== 1 ? `calc(100svh / ${K})` : '';
@@ -189,9 +152,8 @@ function fitStage(phone: string, nav: { h: number; min: number; gap: number; cos
 // The prerendered page, as parsed, before its first paint: the stage fitted and the blank boxes at their remembered sizes
 // (lib/boxes), as the effects set them once React has hydrated, so nothing changes size when it does. Run where the
 // parser has just passed the table screen, and again after the stats.
-const NAV = { h: PILL_H, min: NAV_MIN + NAV_SAFE, gap: SPACE.s4 + NAV_SAFE, cost: 0.02, floor: 0.6, full: SUPPORTED_TABLES.map(t => `${t.smallBlind}/${t.bigBlind} · ${t.depth} bb`) };
-const BEFORE_PAINT = `(${fitStage})(${JSON.stringify(PHONE)},${JSON.stringify(NAV)});(${holdBoxes})(true)`;
-const fit = () => fitStage(PHONE, NAV);
+const BEFORE_PAINT = `(${fitStage})(${JSON.stringify(PHONE)},${stageScale});(${holdBoxes})(true)`;
+const fit = () => fitStage(PHONE, stageScale);
 
 const PAGE_KEYS: Record<string, 1 | -1> = { ArrowDown: 1, ArrowRight: 1, PageDown: 1, ArrowUp: -1, ArrowLeft: -1, PageUp: -1 };
 
@@ -256,13 +218,43 @@ function ghostOf(table: HTMLElement) {
   return g;
 }
 
+type Rect = { left: number; top: number; right: number; bottom: number };
+function navRoomOf(screen: HTMLElement, main: HTMLElement, stage: HTMLElement, inPx: (r: DOMRect) => Rect, win: Rect, k: number): NavRoom {
+  const cut = parseFloat(getComputedStyle(screen).overflowClipMargin) || 0;
+  const edge = { left: Math.max(win.left, -cut), top: win.top, right: Math.min(win.right, screen.offsetWidth + cut), bottom: win.bottom };
+  const r4 = (r: Rect) => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
+  const at = (e: Element | null) => (e && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' ? r4(inPx(e.getBoundingClientRect())) : null);
+  const textAt = (e: Element) => { if (getComputedStyle(e).visibility === 'hidden') return null; const g = document.createRange(); g.selectNodeContents(e); const b = g.getBoundingClientRect(); return b.width ? r4(inPx(b)) : null; };
+  const union = (bs: (Rect | null)[]) => { const v = bs.filter((b): b is Rect => !!b); return v.length ? { left: Math.min(...v.map(b => b.left)), top: Math.min(...v.map(b => b.top)), right: Math.max(...v.map(b => b.right)), bottom: Math.max(...v.map(b => b.bottom)) } : null; };
+  const heads = [...main.parentElement!.children].slice(0, [...main.parentElement!.children].indexOf(main));
+  const row = screen.querySelector('[data-status-row]'), status = row ? union([...row.children].map(at)) : null;
+  const line = screen.querySelector('[data-session-progress]'), lineBox = line?.getClientRects().length ? r4(inPx(line.getBoundingClientRect())) : null;
+  const avoid = [
+    ...heads.flatMap(h => [...h.querySelectorAll('h1, p')].map(textAt)),
+    ...heads.flatMap(h => [...h.querySelectorAll('button, a')].map(at)),
+    lineBox,
+    ...[...stage.querySelectorAll('[data-seat]')].map(at),
+    status,
+    ...['[data-all-tables-button]', '[data-about-pill]', '[data-stats-button]'].map(q => at(screen.querySelector(q))),
+  ].filter((b): b is Rect => !!b && b.right > b.left);
+  const t = r4(inPx(stage.querySelector('[data-desk-table]')!.getBoundingClientRect())), st = r4(inPx(stage.getBoundingClientRect()));
+  const side = at(stage.querySelector('#phone-stats'));
+  const head = Math.max(...heads.map(at).map(b => b?.bottom ?? -Infinity), lineBox?.bottom ?? -Infinity, edge.top);
+  return {
+    win: edge, table: t, head, status, k, avoid,
+    stage: { left: Math.min(st.left, t.left), top: st.top, right: Math.max(st.right, side?.right ?? st.right), bottom: st.bottom },
+    corner: at(screen.querySelector('[data-all-tables-button]')),
+    stats: at(screen.querySelector('[data-stats-button]')),
+  };
+}
+
 let pillCanvas: CanvasRenderingContext2D | null = null;
-function pillWidths(label: string, stakes: string): Record<NavForm, number> {
+function pillWidths(label: string, stakes: string): NavWidths {
   const btn = document.querySelector('[data-stats-button]');
   pillCanvas ??= document.createElement('canvas').getContext('2d');
   const fs = btn ? getComputedStyle(btn) : null, c = pillCanvas;
   const w = (t: string) => (c && fs ? (c.font = `${fs.fontWeight} ${fs.fontSize} ${fs.fontFamily}`, Math.ceil(c.measureText(t).width)) : t.length * 9) + 16 + 8 + 40 + 2 + 4;
-  return { full: w(label), compact: w(stakes), round: PILL_H };
+  return { full: w(label), compact: w(stakes) };
 }
 
 // About (the desktop's): the Stats button's pill at the page's top-right corner, across from "All tables", inside the
@@ -544,17 +536,6 @@ export default function Home() {
     // A ?tables=1 load with one table: OVERVIEW_FIRST's hidden stage shown once the tables are known.
     if (tables.length || gaveUp) document.documentElement.removeAttribute('data-overview');
   }, [overviewOn, tables.length, gaveUp]);
-  // The room for the ways round a table (fitStage, navAt): whenever a table is shown from the overview, and under the
-  // overview itself, so a zoom in lands on the stage as it will stay; never on the landing's table. Before the
-  // animation's effect (declared after this), so a zoom starts from the stage as fitted.
-  const navRoom = overviewOn && !landingView;
-  const liveLabels = useMemo(() => tables.map(tableLabel).join('|'), [tables]);
-  useLayoutEffect(() => {
-    const root = document.documentElement, want = navRoom ? liveLabels : null;
-    if (root.getAttribute('data-nav-room') === want) return;
-    if (want === null) root.removeAttribute('data-nav-room'); else root.setAttribute('data-nav-room', want);
-    fit();
-  }, [navRoom, liveLabels]);
   // At rest and not where the URL says: start the next step. Before the paint, so no frame shows the stage between.
   useLayoutEffect(() => {
     if (!overviewOn) return;
@@ -701,8 +682,8 @@ export default function Home() {
       const s = screen.getBoundingClientRect(), k = s.width / screen.offsetWidth || 1, kp = pictureK();
       const inPx = (r: DOMRect) => ({ left: (r.left - s.left) / k, top: (r.top - s.top) / k, right: (r.right - s.left) / k, bottom: (r.bottom - s.top) / k, width: r.width / k, height: r.height / k });
       const t = inPx(stage.querySelector('[data-desk-table]')!.getBoundingClientRect()), st = inPx(stage.getBoundingClientRect());
-      const lastHead = main.previousElementSibling!, shown = (e: Element) => !e.querySelector('[data-session-progress]') || getComputedStyle(e.querySelector('[data-session-progress]')!).visibility !== 'hidden';
-      const side = inPx(stage.querySelector('#phone-stats')!.getBoundingClientRect()), head = inPx(lastHead.getBoundingClientRect()), above = inPx((shown(lastHead) ? lastHead : lastHead.previousElementSibling ?? lastHead).getBoundingClientRect()), b = inPx(btn.getBoundingClientRect());
+      const lastHead = main.previousElementSibling!;
+      const side = inPx(stage.querySelector('#phone-stats')!.getBoundingClientRect()), head = inPx(lastHead.getBoundingClientRect()), b = inPx(btn.getBoundingClientRect());
       // The window's edges in the same px.
       const winRight = (Math.min(innerWidth, document.documentElement.clientWidth) - s.left) / k, winLeft = -s.left / k, foot = (innerHeight - s.top) / k;
       const bTop = b.top;
@@ -734,13 +715,9 @@ export default function Home() {
         // k in the picture's px (TablesOverview's READABLE_W is a width as drawn at 100%).
         back: { left: 0, top: pad }, k: k / kp,
         w: t.width,
-        nav: {
-          win: { left: winLeft, right: winRight }, clip: { left: 0, right: sRight }, head: above.bottom, k: k / kp,
-          table: { left: t.left, top: t.top, right: t.right, bottom: t.bottom },
-          stage: { left: Math.min(st.left, t.left), top: st.top, right: Math.max(st.right, side.right), bottom: st.bottom },
-        },
+        nav: navRoomOf(screen, main, stage, inPx, { left: winLeft, top: -s.top / k, right: winRight, bottom: foot }, k / kp),
       };
-      setRoom(r => (JSON.stringify(r) === JSON.stringify(next) ? r : next));
+      setRoom(r => { if (JSON.stringify(r) === JSON.stringify(next)) return r; requestAnimationFrame(() => { if (live) measure(); }); return next; });
     };
     measure();
     // The header's rows too: a row that settles late (its font, a status) moves the overview's top.
@@ -748,9 +725,7 @@ export default function Home() {
     for (const e of [screen, stage, ...main.parentElement!.children]) if (e !== main) ro.observe(e);
     let live = true;
     document.fonts?.ready.then(() => { if (live) measure(); });
-    // fitStage's choice of pill (full, compact, round) can change with no box changing size.
-    addEventListener('navform', measure);
-    return () => { live = false; ro.disconnect(); removeEventListener('navform', measure); };
+    return () => { live = false; ro.disconnect(); };
   }, [overviewOn, chrome, atRest]);
 
   const tableRef = useRef<HTMLDivElement>(null);
@@ -987,7 +962,6 @@ export default function Home() {
       {/* The stream opens as this is parsed (lib/api's EARLY_STREAM), not once the page has hydrated. */}
       <script dangerouslySetInnerHTML={{ __html: EARLY_STREAM }} />
       <script dangerouslySetInnerHTML={{ __html: OVERVIEW_FIRST }} />
-      <script dangerouslySetInnerHTML={{ __html: NAV_FIRST }} />
       <main className="flex flex-col items-center-safe">
       {/* Phones: the page's top heading (the desktop one sits in the header phones hide; the phone bar shows the name). */}
       <h1 className="sr-only md:hidden">No-LLMit</h1>
@@ -999,7 +973,7 @@ export default function Home() {
           it never scrolls (fitStage fits it to the window, as one picture where it must), and a table sliding or zooming
           past its edges would have given it a scrollbar for the length of the animation (owner, round 9: the page
           shook going up or down a table). suppressHydrationWarning: BEFORE_PAINT may zoom it before React hydrates. */}
-      <section data-screen aria-label="Live table" suppressHydrationWarning className="relative w-full min-h-svh snap-start snap-always max-md:snap-normal md:overflow-clip max-md:overflow-x-clip flex flex-col items-center-safe justify-center-safe max-md:justify-start pt-s4 max-md:pt-[calc(48px+env(safe-area-inset-top))] pb-[calc(var(--spacing-s4)+var(--bar-h))]">
+      <section data-screen aria-label="Live table" suppressHydrationWarning className="relative w-full min-h-svh snap-start snap-always max-md:snap-normal md:overflow-clip md:[overflow-clip-margin:12px] lg:[overflow-clip-margin:16px] max-md:overflow-x-clip flex flex-col items-center-safe justify-center-safe max-md:justify-start pt-s4 max-md:pt-[calc(48px+env(safe-area-inset-top))] pb-[calc(var(--spacing-s4)+var(--bar-h))]">
       {/* Header - Title centered */}
         {desk && head('max-md:hidden')}
 
@@ -1088,7 +1062,7 @@ export default function Home() {
           {(Object.keys(STEP) as Dir[]).map(d => {
             const n = neighbour(d), r = room.edges[d];
             if (!n) return null;
-            if (edges === 'buttons') { const spot = navPlace(d, room.nav, pillWidths(tableLabel(n), stakesLabel(n))); return <NavPill key={d} dir={d} label={tableLabel(n)} stakes={stakesLabel(n)} form={spot.form} still={!atRest} onGo={() => goTo(d)} at={{ left: spot.left, top: spot.top, width: spot.width }} />; }
+            if (edges === 'buttons') { const spot = navPlace(d, room.nav, pillWidths(tableLabel(n), stakesLabel(n))); return <NavPill key={d} dir={d} label={tableLabel(n)} stakes={stakesLabel(n)} form={spot.form} where={spot.where} still={!atRest} onGo={() => goTo(d)} at={{ left: spot.left, top: spot.top, width: spot.width, height: spot.height }} />; }
             return r && <Edge key={d} t={n} dir={d} variant={edges} room={r} width={room.w * (d === 'left' || d === 'right' ? 0.8 : 0.6)} onGo={() => goTo(d)} />;
           })}
         </>}
@@ -1221,7 +1195,7 @@ function StatusRow({ className = '', statusKnown, handKnown, perTable = true, fo
   return (
     // The switches' hit areas reach 6px over and under them (into the row's gaps), so they stay 24px or more where the
     // screen is drawn as one picture (fitStage's k: a table shown from the overview at 1280x720).
-    <div className={`mb-1 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 [&_button]:relative [&_button]:after:absolute [&_button]:after:inset-x-0 [&_button]:after:-inset-y-1.5 [&_button]:after:content-[''] ${className}`}>
+    <div data-status-row className={`mb-1 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 [&_button]:relative [&_button]:after:absolute [&_button]:after:inset-x-0 [&_button]:after:-inset-y-1.5 [&_button]:after:content-[''] ${className}`}>
       {/* Live indicator */}
       <div ref={labelRef} className={`flex items-center gap-2 ${statusKnown ? '' : '[&>*]:invisible'}`}>
         <span
