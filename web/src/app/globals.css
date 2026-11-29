@@ -246,9 +246,9 @@ html:has([data-screen]) {
 }
 
 /* The stats block's page above it (--top) and the "About ↓" band below it (--below), StatsSections. A short window
-   gets a 16px top and the compact pill in a 42px band, so Matchups' tile cells keep 32px at 1440x900; from 960px
-   tall the pill is full size, identical to "Stats ↓", with at least 8px clear above and below. */
-.stats-room { --top: 16px; --below: 42px; }
+   gets a 16px top; the pill is always the full one, identical to "Stats ↓" (owner round 11: About and Stats one size),
+   with at least 8px clear above and below it: a 56px band (40 + 2 x 8). */
+.stats-room { --top: 16px; --below: 56px; }
 @media (min-height: 960px) {
   .stats-room { --top: max(24px, 10svh - 66px); --below: max(57px, var(--top) + 34px); }
 }

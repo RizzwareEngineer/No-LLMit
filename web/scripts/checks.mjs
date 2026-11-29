@@ -1802,8 +1802,13 @@ const statusParts = p => p.evaluate(() => {
   const title = document.querySelector('h1:not(.sr-only)').getBoundingClientRect();
   // The overview holds each per-table text at the widest table's (page.tsx's StatusRow `held`): what that adds to the row.
   const held = [...row.querySelectorAll('[data-status-hand] .inline-grid')].reduce((a, g) => a + g.getBoundingClientRect().width - g.firstElementChild.getBoundingClientRect().width, 0);
-  return { live: box(live), units: box(units), sound: box(sound), win: 2 * (title.left + title.width / 2), mid: document.querySelector('[data-status-table]')?.getBoundingClientRect().width ?? null, held };
+  // The screen's own zoom (fitStage's k, where it draws the screen as one picture): owner round 11's room for a table's
+  // pills can draw a table's screen at another k than the landing's, so rows are compared in the screen's own px.
+  const sec = document.querySelector('section[data-screen]'), k = sec.getBoundingClientRect().width / sec.offsetWidth || 1;
+  return { live: box(live), units: box(units), sound: box(sound), win: 2 * (title.left + title.width / 2), mid: document.querySelector('[data-status-table]')?.getBoundingClientRect().width ?? null, held, k };
 });
+// A status part across, in the screen's own px from the window's middle (x, width): the same row at any k.
+const ownPx = (s, k) => [(s[k][0] - s.win / 2) / s.k, s[k][2] / s.k];
 group(() => check('tables-status-row', 'With ?tables=1 at 1440x790 and 1280x720: on the overview the status row\'s Live, Chips/BB and Sound are one group centred under the title within 2px with the per-table items folded to nothing; inside a table (after the zoom) Live, Chips/BB and Sound are within 1px of where the page without the switch draws them, but for the room the row holds for the widest table\'s hand number and stakes (so a slide moves nothing; tables-view-stable): the row is that much wider, half each side', async () => {
   const bad = [], seen = [];
   for (const [w, h] of TABLE_SIZES) {
@@ -1817,10 +1822,12 @@ group(() => check('tables-status-row', 'With ?tables=1 at 1440x790 and 1280x720:
       await clickCenter(p, '[data-overview-cell="5-10-200bb"] [data-small-table]'); await sleep(1200);
       const t = await statusParts(p);
       // The held room: what the row grows by against the page's, which must be exactly the held texts' own.
-      const extra = (t.units[0] - t.live[0]) - (want.units[0] - want.live[0]);
-      if (Math.abs(extra - t.held) > 1) bad.push(`${size} in a table: the row is ${extra.toFixed(1)}px wider than the page's, its held texts ${t.held.toFixed(1)}px`);
-      const by = { live: -t.held / 2, units: t.held / 2, sound: t.held / 2 };
-      for (const k of ['live', 'units', 'sound']) if (t[k].some((v, i) => Math.abs(v - want[k][i] - (i ? 0 : by[k])) > 1)) bad.push(`${size} in a table: ${k} at ${t[k].map(Math.round)}, the page's ${want[k].map(Math.round)} (held room ${t.held.toFixed(1)}px)`);
+      // Across only, in the screen's own px (ownPx): the room for a table's pills (owner round 11) may draw the table's
+      // screen at another zoom and height than the landing's.
+      const held = t.held / t.k, extra = (ownPx(t, 'units')[0] - ownPx(t, 'live')[0]) - (ownPx(want, 'units')[0] - ownPx(want, 'live')[0]);
+      if (Math.abs(extra - held) > 1) bad.push(`${size} in a table: the row is ${extra.toFixed(1)}px wider than the page's, its held texts ${held.toFixed(1)}px`);
+      const by = { live: -held / 2, units: held / 2, sound: held / 2 };
+      for (const k of ['live', 'units', 'sound']) if (ownPx(t, k).some((v, i) => Math.abs(v - ownPx(want, k)[i] - (i ? 0 : by[k])) > 1)) bad.push(`${size} in a table: ${k} at ${ownPx(t, k).map(Math.round)}, the page's ${ownPx(want, k).map(Math.round)} (held room ${held.toFixed(1)}px)`);
       seen.push(`${size}: overview group ${Math.round(l)}..${Math.round(r)} (off ${off.toFixed(1)}); in a table units at ${Math.round(t.units[0])} (page ${Math.round(want.units[0])}, held room ${t.held.toFixed(1)}px)`);
     } finally { await p.close(); }
   }
@@ -6548,7 +6555,7 @@ async function step(p, kind, dir, under) {
 }
 // Owner, 2026-11-08: "include the same down arrow for about as we do for stats". Under the overview, "About ↓"
 // in the Stats ↓ button's exact style, in the band under the tiles (not over them), landing on About like a gesture.
-group(() => check('about-button', '"About ↓" sits under the overview in the band below the tiles, 8px clear: identical to "Stats ↓" at 1728x1117, the same pill compact at 1440x900; it lands on About', async () => {
+group(() => check('about-button', '"About ↓" sits under the overview in the band below the tiles, 8px clear: identical to "Stats ↓" at 1728x1117 and at 1440x900 (owner round 11: no compact About); it lands on About', async () => {
   const bad = [], seen = [];
   const STYLE = ['fontSize', 'fontWeight', 'fontFamily', 'color', 'backgroundColor', 'borderTopColor', 'borderTopWidth', 'borderTopLeftRadius', 'paddingTop', 'paddingLeft', 'boxShadow', 'height'];
   for (const [w, h] of [[1440, 900], [1728, 1117]]) {
@@ -6558,10 +6565,8 @@ group(() => check('about-button', '"About ↓" sits under the overview in the ba
       const about = find('About'), stats = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Stats');
       if (!about || !stats) return { missing: !about ? 'About ↓' : 'Stats ↓' };
       const st = e => { const c = getComputedStyle(e); return Object.fromEntries(STYLE.map(k => [k, c[k]])); };
-      // The compact pill (a short window) differs only in its height, padding and text size.
-      const compact = innerHeight < 960, SIZE = ['fontSize', 'paddingTop', 'height'];
+      const compact = false, SIZE = [];
       const a = st(about), s = st(stats), diff = STYLE.filter(k => !(compact && SIZE.includes(k)) && a[k] !== s[k]).map(k => `${k} ${a[k]} vs ${s[k]}`);
-      if (compact && !(parseFloat(a.height) < parseFloat(s.height) && a.fontSize === '14px')) diff.push(`not the compact pill (${a.height}, ${a.fontSize})`);
       const arrow = !!about.querySelector('svg');
       const b = about.getBoundingClientRect(), tiles = Math.max(...['#race-panel', '#stats-panel', '#pairwise-panel'].map(q => document.querySelector(q).getBoundingClientRect().bottom));
       return { diff, arrow, compact, h: b.height, clear: b.top - tiles, below: innerHeight - b.bottom, x: b.left + b.width / 2 - document.body.clientWidth / 2 }; // centred in the page, not over a classic scrollbar's reserved gutter
@@ -6679,7 +6684,7 @@ late(() => check('pages-move', 'The main screens move like pages: table → over
 // uppercase labels (the eyebrow, a row's name) stay as they were; a button's own 14px label (the waitlist's) may stay.
 // React has taken over the page (its props are on About's first button): the server's HTML ignores clicks until then.
 const aboutReady = p => p.waitForFunction(() => { const b = document.querySelector('[data-about] button'); return !!b && Object.keys(b).some(k => k.startsWith('__react')); }, { timeout: 60000, polling: 100 }).catch(() => {});
-main(() => check('about-fits', 'About is on the stats type scale (thesis 28px bold, titles and figures 20px bold, section labels 13px muted uppercase, body 16px, labels 14px muted, the filled donate button white, body sans), any card in it is a stats card, no heading has an emoji, and it fits one window at the overview\'s width and centre at 1440x900 and 1728x1117', async () => {
+main(() => check('about-fits', 'About is on the stats type scale (thesis 28px bold, titles and figures 20px bold, section labels 14px muted uppercase (owner round 11: 13 folded into the scale\'s 14), body 16px, labels 14px muted, the filled donate button white, body sans), any card in it is a stats card, no heading has an emoji, and it fits one window at the overview\'s width and centre at 1440x900 and 1728x1117', async () => {
   const bad = [], seen = [];
   for (const [w, h] of [[1440, 900], [1728, 1117]]) {
     const p = await sharedAt(w, h, 'about');
@@ -6706,11 +6711,10 @@ main(() => check('about-fits', 'About is on the stats type scale (thesis 28px bo
         const filled = !!control && getComputedStyle(control).backgroundColor === BLUE;
         if (s.fontFamily !== body) why.add(`${name} in ${s.fontFamily.split(',')[0]}`);
         const ok = e.closest('h1, h2, h3, h4, h5, h6')
-          ? ((size === 28 || size === 20) && bold && s.color === TEXT) || (size === 13 && s.color === MUTED && s.textTransform === 'uppercase')
+          ? ((size === 28 || size === 20) && bold && s.color === TEXT) || (size === 14 && s.color === MUTED && s.textTransform === 'uppercase')
           : size === 20 ? bold && s.color === TEXT
           : size === 16 ? s.color === TEXT || (control && s.color === BLUE) || (filled && s.color === WHITE) || (number && NET.includes(s.color))
           : size === 14 ? s.color === MUTED || (control && (s.color === BLUE || s.color === TEXT))
-          : size === 13 ? s.color === MUTED && s.textTransform === 'uppercase'
           : false;
         if (!ok) why.add(`${e.closest('h1, h2, h3, h4, h5, h6') ? 'heading ' : ''}${name} ${size}px ${s.fontWeight} ${s.color}${s.textTransform === 'none' ? '' : ` ${s.textTransform}`}`);
       }

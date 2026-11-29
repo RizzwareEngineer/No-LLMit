@@ -191,7 +191,7 @@ function fitStage(phone: string, nav: { h: number; gap: number; edge: number; co
 // The pills' family (Section's NEXT_BUTTON): its height, the gap between a way round a table and the table, and the
 // least room between such a pill and the window's edge.
 const PILL_H = 40, NAV_GAP = 8, NAV_EDGE = 8, NAV_COST = 0.12;
-const NAV = { h: PILL_H, gap: NAV_GAP, edge: NAV_EDGE, cost: NAV_COST, floor: 0.65, full: SUPPORTED_TABLES.map(t => `${t.smallBlind}/${t.bigBlind} · ${t.depth} bb`) };
+const NAV = { h: PILL_H, gap: NAV_GAP, edge: NAV_EDGE, cost: NAV_COST, floor: 0.6, full: SUPPORTED_TABLES.map(t => `${t.smallBlind}/${t.bigBlind} · ${t.depth} bb`) };
 const BEFORE_PAINT = `(${fitStage})(${JSON.stringify(PHONE)},${JSON.stringify(NAV)});(${holdBoxes})(true)`;
 const fit = () => fitStage(PHONE, NAV);
 
