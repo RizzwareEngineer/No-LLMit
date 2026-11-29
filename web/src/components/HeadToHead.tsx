@@ -98,7 +98,10 @@ export default memo(function HeadToHead({
   const [cell, setCell] = useState(0);
   // A phone's figures: the largest size up to 14px at which a four-digit figure's short form (+1.5k: never +1k, 31% off)
   // fits its cell whole, 5% over figureEms (drawn, +1.5k is 2.76em) and 2px short of the cell (it measures a little wide).
-  const px = phone ? stepAtMost(Math.min(TYPE.body, Math.floor((cell - 3) / (figureEms('+1.5k') * 1.05)))) : mini ? TILE_PX : TYPE.body;
+  // On the scale (lib/type) where a step fits; a cell too narrow for the smallest step (a 375px phone's 29px cells) keeps
+  // the size that fits it, down to 9px (off the scale: owner round 11's known exception, REPORT).
+  const fit = Math.floor((cell - 3) / (figureEms('+1.5k') * 1.05));
+  const px = phone ? (fit >= TYPE.fine ? stepAtMost(Math.min(TYPE.body, fit)) : Math.max(9, fit)) : mini ? TILE_PX : TYPE.body;
   const totals = mini ? 0 : TOTALS;
   const room = cell - 1 - 2 * PAD; // the cell inside its 1px spacing and its padding
   const full = cell - 1; // the cell inside its spacing: a shortened figure (+1.5k) may use its padding (fitFigure)

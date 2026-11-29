@@ -274,7 +274,7 @@ function fitCardRows(t: HTMLTableElement | null, mini: boolean) {
       // The rows that are not card rows (All models' "Not at the table" divider, the waiting row) keep their own height,
       // and so do the borders between bodies: whichever of them fall among the rows in view are taken out of the room
       // before it is shared, or they push the last row in view down to a sliver.
-      const top = t.tBodies[0]?.rows[0]?.getBoundingClientRect().top ?? 0, room = wrap.clientHeight - (t.tHead?.offsetHeight ?? 0);
+      const top = t.tBodies[0]?.rows[0]?.getBoundingClientRect().top ?? 0, room = Math.floor((Math.min(wrap.clientHeight, wrap.getBoundingClientRect().height) - (t.tHead?.getBoundingClientRect().height ?? 0)) * 2) / 2; // as drawn (fractional heights: offsetHeight rounded a row 1px over)
       let used = 0, k = 0, other = 0, prev = top;
       for (const r of [...t.tBodies].flatMap(b => [...b.rows])) {
         const b = r.getBoundingClientRect(), gap = Math.max(0, b.top - prev), card = r.classList.contains('card-row'), h = gap + (card ? CARD_ROW : b.height);

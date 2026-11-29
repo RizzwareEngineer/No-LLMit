@@ -5107,7 +5107,7 @@ group(() => check('history-overtake-sound', 'Trends overtakes sound through the 
   } finally { await p.close(); }
 }));
 // One type for the chart's furniture (owner: "the y axis and x axis of history is not same font").
-main(() => check('history-type', 'Trends type: x and y ticks alike, axis titles alike (13px muted body sans), pills 13px (names medium, values tabular)', async () => {
+main(() => check('history-type', 'Trends type: x and y ticks alike, axis titles alike (14px muted body sans: owner round 11 folded 13 into the scale\'s 14), pills 14px (names medium, values tabular)', async () => {
   const r = await pg.evaluate(() => {
     const plot = [...document.querySelectorAll('[data-plot]')].find(e => e.getBoundingClientRect().width > 0);
     // k in layout px: from md the stats are zoomed as one unit (StatsSections' WIDE), and these are its design sizes;
@@ -5128,10 +5128,10 @@ main(() => check('history-type', 'Trends type: x and y ticks alike, axis titles 
     for (const [k, v] of Object.entries(want)) if (xs[0][k] !== v) bad.push(`${role} ${k} ${xs[0][k]} (want ${v})`);
   };
   const MUTED = 'rgba(55, 53, 47, 0.72)';
-  one('ticks', [...r.y, ...r.x], { family: 'body', px: 13, color: MUTED, tab: true });
-  one('axis titles', r.titles, { family: 'body', px: 13, color: MUTED });
-  one('pill names', r.names.map(({ color, ...s }) => s), { family: 'body', px: 13, weight: '500' }); // each in its line's colour (trends-labels-plain)
-  for (const v of r.values) if (v.family !== 'body' || v.px !== 13 || !v.tab) { bad.push(`pill value ${JSON.stringify(v)}`); break; }
+  one('ticks', [...r.y, ...r.x], { family: 'body', px: 14, color: MUTED, tab: true });
+  one('axis titles', r.titles, { family: 'body', px: 14, color: MUTED });
+  one('pill names', r.names.map(({ color, ...s }) => s), { family: 'body', px: 14, weight: '500' }); // each in its line's colour (trends-labels-plain)
+  for (const v of r.values) if (v.family !== 'body' || v.px !== 14 || !v.tab) { bad.push(`pill value ${JSON.stringify(v)}`); break; }
   const s = o => o ? `${o.family} ${o.px}px ${o.weight} ${o.color ?? ''}${o.tab ? ' tabular' : ''}` : 'none';
   return { pass: !bad.length, detail: bad.length ? bad.join('; ') : `ticks ${s(r.y[0])}; titles ${s(r.titles[0])}; pill names ${s(r.names[0])}; values ${s(r.values[0])}` };
 }));
