@@ -1,31 +1,25 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { ClockCounterClockwise, Pause, Play } from '@phosphor-icons/react';
+import { Pause, Play } from '@phosphor-icons/react';
 import { BLUE, MUTED, TEXT } from '@/lib/stats';
-import { SHADOW } from '@/components/ui';
-import type { ReplayDraft } from '@/lib/replayDraft';
+import type { ReplayBarAt } from '@/lib/replayDraft';
 import { Timeline, pauseReplay, playReplay, resumeReplay, seekReplay, skipReplay, useReplayHand, useReplayHeld } from '@/lib/timeline';
 
-// The replay drafts' controls (lib/replayDraft): replay is a mode of the whole Stats screen, on the one clock that Trends,
-// Profiles and Matchups already share (lib/timeline). Live is the default; the viewer enters Replay and leaves it on purpose.
-//  A: one bar at the Stats screen's head: "Live" with the red dot and a Replay pill; in Replay the same row is the transport
-//     (play/pause, the scrubber over the hands, Hand N of M, Back to live).
-//  B: a Live | Replay switch at the head; in Replay the transport docks at the screen's foot (ReplayStrip; a phone keeps it
-//     in the head's one row), and the three tiles take a blue outline (globals.css, [data-replay-mode]).
-// Every tile carries the same "Replay · hand N" tag (ReplayTag) while replaying. Space toggles play inside the transport,
-// Escape goes back to live. Under reduced motion, Replay opens held at the first hand: nothing moves until Play.
+// The Stats screen's replay bar (?replay=a, lib/replayDraft): replay is a mode of the whole screen, on the one clock that
+// Trends, Profiles and Matchups already share (lib/timeline). One row, above the tiles or under them (`at`):
+//   live:      "Live" with the red dot and the hand count, and a Replay button with a play icon;
+//   replaying: play/pause, "Replay", the scrubber over the hands, "Hand N of M", Back to live.
+// The replay's state and its hand show here only (no tile carries them). Live is the default: nothing plays until the
+// viewer presses play. Space toggles play inside the bar, Escape goes back to live.
 
 const LIVE_RED = 'rgb(220, 38, 38)'; // the page's Live dot (StickyBar)
-export const REPLAY_TINT = 'rgba(31, 111, 196, 0.1)';
-const ROW = 'flex items-center gap-3 h-8 min-w-0 text-[14px] whitespace-nowrap tabular-nums';
+// 32px tall; with its 8px gap to the tiles, the 40px the stats' block reserves for it (StatsSections' --rb).
+const ROW = 'flex items-center justify-between gap-3 h-8 min-w-0 text-[14px] whitespace-nowrap tabular-nums';
 // A pill as the page's other small buttons in a header (white, hairline ring), 28px tall in the 32px row.
-const PILL = 'flex shrink-0 items-center gap-1.5 h-7 rounded-full px-3 font-medium bg-white hover:bg-[rgba(55,53,47,0.04)]';
+const PILL = 'flex shrink-0 items-center gap-1.5 h-7 rounded-full px-3 font-medium bg-white hover:bg-[rgba(55,53,47,0.04)] disabled:opacity-40';
 const PILL_STYLE = { color: TEXT, boxShadow: 'rgba(15, 15, 15, 0.12) 0px 0px 0px 1px, rgba(15, 15, 15, 0.06) 0px 1px 2px' };
 const fmt = (n: number) => n.toLocaleString('en-US');
-const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-export const enterReplay = () => { playReplay(); if (reduced()) pauseReplay(); };
 
 function Dot({ on }: { on: boolean }) {
   return <span aria-hidden className="inline-block size-2 shrink-0 rounded-full" style={on ? { background: LIVE_RED } : { boxShadow: `inset 0 0 0 1.5px ${MUTED}` }} />;
@@ -41,7 +35,8 @@ function useKeys(replaying: boolean, held: boolean) {
   };
 }
 
-// After Back to live (or the replay ending) with focus inside the bar, focus goes to what enters replay again;
+// With focus inside the bar, entering replay focuses its play button (Space plays and pauses at once), and leaving it
+// (Back to live, or the replay ending) the button that plays it again.
 function useFocusBack(replaying: boolean) {
   const bar = useRef<HTMLDivElement>(null);
   const was = useRef(replaying);
@@ -49,7 +44,6 @@ function useFocusBack(replaying: boolean) {
     const el = bar.current, r = el?.getBoundingClientRect();
     const seen = !!el && !!r && r.width > 0 && r.bottom > 0 && r.top < innerHeight && el.checkVisibility({ opacityProperty: true });
     const inside = !!el && (el.contains(document.activeElement) || (document.activeElement === document.body && seen));
-    // ...and entering replay from the bar (A's Replay pill goes), to its play button, so Space plays and pauses at once.
     if (inside && was.current !== replaying) bar.current!.querySelector<HTMLElement>(replaying ? '[data-replay-play]' : '[data-stats-replay]')?.focus({ preventScroll: true });
     was.current = replaying;
   }, [replaying]);
@@ -89,7 +83,7 @@ function Scrubber({ hand, total }: { hand: number; total: number }) {
   );
 }
 
-// "Hand N of M" (a phone: "N / M"), right-aligned in the box "Hand M of M" takes, so the row never shifts as N grows a digit.
+// "Hand N of M" (a phone: "N/M"), right-aligned in the box "Hand M of M" takes, so the row never shifts as N grows a digit.
 function Count({ hand, total, short = false }: { hand: number; total: number; short?: boolean }) {
   const text = (n: number) => <>{!short && 'Hand '}<b style={{ color: TEXT }}>{fmt(n)}</b>{short ? '/' : ' of '}{fmt(total)}</>;
   return (
@@ -100,83 +94,37 @@ function Count({ hand, total, short = false }: { hand: number; total: number; sh
   );
 }
 
-// The control at the Stats screen's head, one row. `phone`: draft B keeps its transport in this row too.
-export function StatsReplayBar({ draft, tl, phone = false }: { draft: Exclude<ReplayDraft, null>; tl: Timeline | null; phone?: boolean }) {
+// The bar, `at` the top of the stats' block (above the tiles) or its foot (under them): the block is a flex column, so
+// the one element moves by its order alone, and keeps its 8px gap on the tiles' side.
+export function StatsReplayBar({ tl, at = 'top', phone = false }: { tl: Timeline | null; at?: ReplayBarAt; phone?: boolean }) {
   const hand = useReplayHand(tl);
   const held = useReplayHeld();
   const replaying = hand !== null;
   const total = tl?.hands ?? 0;
   const bar = useFocusBack(replaying);
   const keys = useKeys(replaying, held);
-  if (draft === 'a') return (
-    <div ref={bar} data-stats-replay-bar role="group" aria-label="Stats: live or replay" onKeyDown={keys} className={`${ROW} justify-between`}>
-      {!replaying ? <>
-        <span className="flex min-w-0 items-center gap-2" style={{ color: TEXT }} role="status">
-          <Dot on />
-          <span className="font-semibold">Live</span>
-          <span className="truncate" style={{ color: MUTED }}>{tl ? (phone ? `${fmt(total)} hands` : `All ${fmt(total)} hands, as they are played`) : ''}</span>
-        </span>
-        <button type="button" data-stats-replay disabled={!tl} onClick={enterReplay} className={`${PILL} disabled:opacity-40`} style={PILL_STYLE}>
-          <ClockCounterClockwise size={16} weight="bold" aria-hidden /> Replay
-        </button>
-      </> : <>
-        <PlayButton held={held} />
-        {!phone && <span className="shrink-0 font-semibold" style={{ color: BLUE }}>Replay</span>}
-        <Scrubber hand={hand} total={total} />
-        <Count hand={hand} total={total} short={phone} />
-        <button type="button" data-stats-live aria-label={phone ? 'Back to live' : undefined} onClick={skipReplay} className={PILL} style={PILL_STYLE}>
-          <Dot on={false} /> {phone ? 'Live' : 'Back to live'}
-        </button>
-      </>}
-    </div>
-  );
-  // B: the switch; the transport beside it on a phone, at the screen's foot (ReplayStrip) wider.
-  const seg = (on: boolean) => ({ background: on ? 'white' : undefined, color: on ? TEXT : MUTED, boxShadow: on ? SHADOW : undefined });
   return (
-    <div ref={bar} data-stats-replay-bar role="group" aria-label="Stats: live or replay" onKeyDown={keys} className={`${ROW} ${phone ? '!gap-2' : 'justify-between'}`}>
-      <div data-seg className="flex shrink-0 rounded p-0.5" style={{ background: 'rgba(55, 53, 47, 0.06)' }}>
-        <button type="button" data-stats-live aria-pressed={!replaying} onClick={skipReplay} className={`flex items-center gap-1.5 rounded ${phone ? 'px-2' : 'px-3'} py-0.5 font-medium`} style={seg(!replaying)}>
-          <Dot on={!replaying} /> Live
-        </button>
-        <button type="button" data-stats-replay aria-pressed={replaying} disabled={!tl} onClick={() => !replaying && enterReplay()} className={`flex items-center gap-1.5 rounded ${phone ? 'px-2' : 'px-3'} py-0.5 font-medium disabled:opacity-40`} style={replaying ? { ...seg(true), color: BLUE } : seg(false)}>
-          {!(phone && replaying) && <ClockCounterClockwise size={15} weight="bold" aria-hidden />} Replay
-        </button>
+    <div className={`shrink-0 ${at === 'foot' ? 'order-1 mt-2' : 'mb-2'} ${phone ? 'px-1' : ''}`}>
+      <div ref={bar} data-stats-replay-bar data-at={at} role="group" aria-label="Stats: live or replay" onKeyDown={keys} className={ROW}>
+        {!replaying ? <>
+          <span className="flex min-w-0 items-center gap-2" style={{ color: TEXT }}>
+            <Dot on />
+            <span className="font-semibold">Live</span>
+            <span className="truncate" style={{ color: MUTED }}>{tl ? `${fmt(total)} hands` : ''}</span>
+          </span>
+          <button type="button" data-stats-replay disabled={!tl} onClick={playReplay} className={PILL} style={PILL_STYLE}>
+            <Play size={14} weight="fill" aria-hidden style={{ color: BLUE }} /> Replay
+          </button>
+        </> : <>
+          <PlayButton held={held} />
+          {!phone && <span className="shrink-0 font-semibold" style={{ color: BLUE }}>Replay</span>}
+          <Scrubber hand={hand} total={total} />
+          <Count hand={hand} total={total} short={phone} />
+          <button type="button" data-stats-live aria-label={phone ? 'Back to live' : undefined} onClick={skipReplay} className={PILL} style={PILL_STYLE}>
+            <Dot on={false} /> {phone ? 'Live' : 'Back to live'}
+          </button>
+        </>}
       </div>
-      {phone ? (replaying ? <>
-        <PlayButton held={held} />
-        <Scrubber hand={hand} total={total} />
-        <Count hand={hand} total={total} short />
-      </> : <span className="truncate" style={{ color: MUTED }}>{tl ? `All ${fmt(total)} hands` : ''}</span>)
-        : <span className="truncate" style={{ color: MUTED }}>{replaying ? 'All three stats replay together · timeline at the foot' : tl ? `All ${fmt(total)} hands, as they are played` : ''}</span>}
     </div>
-  );
-}
-
-// Draft B's transport, docked at the Stats screen's foot (the band the overview's "About ↓" sits in) while replaying.
-export function ReplayStrip({ tl }: { tl: Timeline | null }) {
-  const hand = useReplayHand(tl);
-  const held = useReplayHeld();
-  const replaying = hand !== null;
-  const keys = useKeys(replaying, held);
-  if (!replaying) return null;
-  const total = tl!.hands;
-  return (
-    <div data-replay-strip role="group" aria-label="Replay" onKeyDown={keys} className={`${ROW} w-full rounded-full bg-white pl-1 pr-4`} style={{ boxShadow: `0 0 0 1.5px ${BLUE}, rgba(15, 15, 15, 0.06) 0px 4px 16px` }}>
-      <PlayButton held={held} />
-      <Scrubber hand={hand} total={total} />
-      <Count hand={hand} total={total} />
-    </div>
-  );
-}
-
-// The same small tag on every tile and card while replaying: "Replay · hand N". Out of the header's flow (beside the
-// title), so nothing in the tile moves when it comes or goes.
-export function ReplayTag({ tl }: { tl: Timeline | null }) {
-  const hand = useReplayHand(tl);
-  if (hand === null) return null;
-  return (
-    <span data-replay-tag className="absolute left-full top-1/2 ml-2 -translate-y-1/2 whitespace-nowrap rounded px-1.5 text-[12px] leading-5 font-semibold tabular-nums" style={{ color: BLUE, background: REPLAY_TINT }}>
-      Replay · hand {fmt(hand)}
-    </span>
   );
 }

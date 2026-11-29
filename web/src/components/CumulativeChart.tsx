@@ -379,8 +379,8 @@ export default function CumulativeChart({
   // from when the tile first scrolls into view; Skip and Replay control it. The clock is shared:
   // Profiles and Matchups show the hand it has reached.
   const clock = useReplay(p => p);
-  // The replay drafts (?replay=a|b) make replay a mode the viewer enters on purpose: it follows the clock even under reduced
-  // motion (it opens held there), and never starts by itself.
+  // The Stats replay bar (?replay=a, lib/replayDraft) makes replay a mode the viewer enters on purpose, with its play
+  // button: it follows the clock even under reduced motion, never starts by itself, and the bar alone shows its hand.
   const draft = useReplayDraft();
   const progress = race && (!reduce || draft) ? clock : 1; // 0..1 of the way from the first hand to the last
   const playing = progress < 1;
