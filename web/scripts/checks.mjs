@@ -2786,8 +2786,11 @@ group(() => check('table-card-sizes', 'Hole cards 40x56 on desktop and 28x40 on 
         await p.evaluate(() => window.__stream.end(4000));
         // A board card, read while the hand's five show and before the deck takes their place (the phone hides the board
         // while the deck shows, and the deck's own wrapper is then the first thing in [data-felt-cards]).
-        await sleep(500); const board = await p.evaluate(box, '[data-felt-cards] [role=img]');
-        await sleep(2800);
+        // Waited for, not slept for: on a busy machine the end state or the deck drew later than a fixed sleep (seen as
+        // "deck none, board card none" on the phone in two runs of unchanged table code).
+        const drawnSoon = sel => p.waitForFunction(s => [...document.querySelectorAll(s)].some(x => x.getBoundingClientRect().width > 0), { timeout: 6000, polling: 50 }, sel).catch(() => {});
+        await drawnSoon('[data-felt-cards] [role=img]'); const board = await p.evaluate(box, '[data-felt-cards] [role=img]');
+        await drawnSoon('[data-deck]'); await sleep(300);
         const deck = await p.evaluate(box, '[data-deck]'), hole = await p.evaluate(box, '[data-seat] [data-hole] > *');
         // Every card on the table is the hole cards' size, desktop (40x56) and phones (28x40): the deck and the board too
         // (owner, 2026-11-21: "the dealer cards and the community cards need to be same size as the cards the players get").
