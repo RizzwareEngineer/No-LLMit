@@ -557,7 +557,10 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
             window; taller than the window (a phone), it scrolls inside itself. Opaque in the page's colour, so a scrollbar
             dragged on towards Trends never shows the stage pinning under it. */}
         <section aria-label="About" className="relative z-10 h-svh -mx-3 lg:-mx-4 bg-(--page)">
-          <div className="panel-scroll h-full overflow-auto">
+          {/* A desktop's: its scrollbar's room always kept and its (transparent) track always drawn, so the bar a short
+              window needs never arrives as About's content mounts (owner, round 9: no scrollbar comes or goes); the room
+              on both sides, so About stays centred under the stats. */}
+          <div className="panel-scroll h-full overflow-auto md:overflow-y-scroll md:[scrollbar-gutter:stable_both-edges]">
             {/* At the top, the gap under the top bar the opened cards keep (not centred: no empty band above it). */}
             <div className={`min-h-full flex flex-col justify-start px-3 lg:px-4 ${PAD}`}>
               <div className="w-full md:max-w-(--block-w) mx-auto" style={BLOCK_VARS}>{part >= 2 && <PageStats.Provider value={pageStats}><About heading="h2" /></PageStats.Provider>}</div>
@@ -1057,7 +1060,9 @@ function Card({
               {/* `added`: the header extras fade out first when the card closes (data-leaving), as what it adds does. */}
               {aside && <div className={`${ASIDE} added`}>{aside}</div>}
             </div>
-            <motion.div layoutScroll className="panel-scroll flex-1 min-h-0 min-w-0 flex flex-col [&>*]:shrink-0 overflow-auto">{children}</motion.div>
+            {/* Down only: what is wider scrolls inside itself (Profiles' table, Matchups' matrix), and rows a replay moves
+                gave the body a sideways scrollbar for the length of their slide (owner, round 9). */}
+            <motion.div layoutScroll className="panel-scroll flex-1 min-h-0 min-w-0 flex flex-col [&>*]:shrink-0 overflow-y-auto overflow-x-hidden">{children}</motion.div>
           </div>
           </div>
           </StatsZoom>

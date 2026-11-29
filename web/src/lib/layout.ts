@@ -7,7 +7,12 @@
 // checks the two agree. Never test the window's width against a number of your own: use PHONE.
 export const DESK_MIN_W = 992;
 export const SHORT_H = 500;
-export const DESK = `(min-width: ${DESK_MIN_W}px) and (min-height: ${SHORT_H + 1}px)`;
+// A desktop (its main pointer fine and able to hover: a mouse or a trackpad) keeps the desktop layout at every window
+// size and browser zoom (owner, round 9: zoomed in, "the round phone table" is not what he wants): browser zoom changes the
+// window's CSS width, never its pointer. Below the room the table needs it is drawn smaller as one picture (page.tsx's
+// fitStage). A touch screen (a phone, a tablet) keeps the width rule above, unchanged.
+export const FINE = '(hover: hover) and (pointer: fine)';
+export const DESK = `((${FINE}) or ((min-width: ${DESK_MIN_W}px) and (min-height: ${SHORT_H + 1}px)))`;
 export const PHONE = `not all and ${DESK}`;
 export const isPhone = () => window.matchMedia(PHONE).matches;
 // Phone draft A (app/a): the desktop table on a phone, laid out 1,040px wide; the stats, About and drawer under it are the phone's.

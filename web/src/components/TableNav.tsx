@@ -7,7 +7,8 @@ import { EASE } from '@/components/TablesOverview';
 
 // Inside a table opened from the tables overview ("All tables", or ?tables=1: lib/tableSwitches): the way to each
 // neighbour on the overview's grid as an arrow button, the Stats button's pill (one family: height, radius, border,
-// shadow, font, weight), laid round the table as a compass (page.tsx places them). "All tables" and About are the same pill.
+// shadow, font, weight), laid round the table (page.tsx's navAt places them: up over its left edge, left and right at the ends of Stats'
+// line, down by Stats). "All tables" and About are the same pill.
 
 export type Dir = 'left' | 'right' | 'up' | 'down';
 const ICON = { left: ArrowLeft, right: ArrowRight, up: ArrowUp, down: ArrowDown };
@@ -37,20 +38,21 @@ export function useFadeIn<T extends HTMLElement>(given?: React.RefObject<T | nul
   return ref;
 }
 
-export function NavPill({ dir, label, at, vertical, still, onGo, onMeasure }: {
-  dir: Dir; label: string; at: { left: number; top: number }; vertical: boolean; still: boolean; onGo: () => void;
-  onMeasure?: (label: string, width: number) => void; // its width as drawn (its length on its side), for where it goes
+// Every pill reads across (owner, round 9: the one drawn on its side, writing-mode vertical, was a fault).
+export function NavPill({ dir, label, at, still, onGo, onMeasure }: {
+  dir: Dir; label: string; at: { left: number; top: number }; still: boolean; onGo: () => void;
+  onMeasure?: (label: string, width: number) => void; // its width as laid out, for where it goes
 }) {
   const ref = useFadeIn<HTMLButtonElement>(), Icon = ICON[dir];
   useLayoutEffect(() => {
     const e = ref.current;
-    if (e && onMeasure) onMeasure(label, vertical ? e.offsetHeight : e.offsetWidth);
+    if (e && onMeasure) onMeasure(label, e.offsetWidth);
   });
   const icon = <Icon size={PILL_ICON} weight="bold" aria-hidden style={{ color: QUIET, flexShrink: 0 }} />;
   return (
     <button ref={ref} type="button" data-table-nav={dir} data-pill aria-label={`Go to table ${label.replace(' · ', ', ')}`} onClick={onGo}
-      className={`absolute z-20 whitespace-nowrap tabular-nums outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[rgb(31,111,196)] ${NEXT_BUTTON} ${vertical ? '[writing-mode:vertical-rl]' : ''}`}
-      style={{ ...NEXT_STYLE, ...at, ...(vertical ? { padding: '20px 8px' } : null), pointerEvents: still ? 'none' : undefined }}>
+      className={`absolute z-20 whitespace-nowrap tabular-nums outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[rgb(31,111,196)] ${NEXT_BUTTON}`}
+      style={{ ...NEXT_STYLE, ...at, pointerEvents: still ? 'none' : undefined }}>
       {LEADS[dir] && icon}{label}{!LEADS[dir] && icon}
     </button>
   );

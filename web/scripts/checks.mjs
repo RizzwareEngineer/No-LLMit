@@ -83,7 +83,8 @@ const COVERS = [
   // TableFelt draws "Next hand in Ns" and PokerTable passes its deal time: only clock-after-load reads that figure.
   [/components\/(TableFelt|PokerTable)\.tsx/, /^(clock-after-load|countdown-follows-deal)$/],
   [/components\/TableMotion\.tsx/, /^table-shuffle-resume$/],
-  [/components\/(TablesOverview|PokerTable|Fit|StackGlyph)\.tsx|hooks\/|lib\/(tableSwitches|overviewMachine|stream|amounts|chips|tableSet|shells)\./, /^tables-/],
+  [/components\/(TablesOverview|PokerTable|Fit|StackGlyph)\.tsx|hooks\/|lib\/(tableSwitches|overviewMachine|stream|amounts|chips|tableSet|shells)\./, /^(tables-|no-scrollbar-flicker$|desk-zoom-keeps-table$|pills-clear-at-zoom$)/],
+  [/components\/CumulativeChart\.tsx/, /^no-scrollbar-flicker$/],
   [/components\/CumulativeChart\.tsx/, /^zoom-tolerable$/],
   [/(^|\/)AGENTS\.md$/, /(?!)/], // the file next dev writes: no check covers it
 ];
@@ -268,8 +269,73 @@ const rect = (p, sel) => p.evaluate(s => { const e = document.querySelector(s); 
 
 const browser = await puppeteer.launch({ executablePath: CHROME, headless: 'new', args: ['--mute-audio'] });
 // Never leave a headless Chrome behind: close it on a crash or Ctrl-C too.
-const bail = async e => { if (e) console.error(e); try { await browser.close(); } catch {} process.exit(1); };
+const bail = async e => { if (e) console.error(e); try { await browser.close(); } catch {} try { await (await deskBrowser)?.close(); } catch {} process.exit(1); };
 process.on('uncaughtException', bail); process.on('unhandledRejection', bail); process.on('SIGINT', () => bail()); process.on('SIGTERM', () => bail());
+// Desktop Chrome as the owner runs it (round 9): a fine pointer that hovers, and scrollbars that take room. Headless
+// Chrome reports neither pointer nor hover (lib/layout's DESK then goes by the window's width alone, as a touch screen's
+// does) and puppeteer hides scrollbars; this second browser has both, so a check can see the desktop layout at any width
+// (browser zoom) and every scrollbar the page would show. Each page is a window of its own (its own context: a
+// background tab gets no frames), closed with it. `bars15`: scrollbars forced to 15px (the site draws them 10px), from
+// the document's first frame.
+const FINE_ARGS = ['--blink-settings=primaryPointerType=4,primaryHoverType=2,availablePointerTypes=4,availableHoverTypes=2'];
+let deskBrowser = null;
+const BARS_15 = () => {
+  const put = () => { if (!document.head) return false; const st = document.createElement('style'); st.textContent = '::-webkit-scrollbar{width:15px!important;height:15px!important}'; document.head.prepend(st); return true; };
+  if (!put()) new MutationObserver((_, o) => { if (put()) o.disconnect(); }).observe(document, { childList: true, subtree: true });
+};
+const deskPage = async (w, h, { bars15 = false } = {}) => {
+  deskBrowser ??= puppeteer.launch({ executablePath: CHROME, headless: 'new', ignoreDefaultArgs: ['--hide-scrollbars'], args: ['--mute-audio', ...FINE_ARGS] });
+  const ctx = await (await deskBrowser).createBrowserContext(), p = watchStream(await ctx.newPage()), close = p.close.bind(p);
+  p.close = async () => { await close().catch(() => {}); await ctx.close().catch(() => {}); };
+  await p.setViewport({ width: w, height: h });
+  if (bars15) await p.evaluateOnNewDocument(BARS_15);
+  return p;
+};
+// Every box that shows a scrollbar, per frame (the root's from the window's room it leaves, the rest from a scroll
+// container's box beyond its client box and borders), and the root's clientWidth, from the document's first frame.
+// Each box by its identity: a frame where a box present in the frame before shows another set of bars is a change.
+const BAR_REC = () => {
+  let n = 0; const ids = new WeakMap(), id = e => (ids.has(e) || ids.set(e, ++n), ids.get(e));
+  const name = e => {
+    if (e === document.documentElement) return 'html';
+    const own = e.id ? `#${e.id}` : `${e.tagName.toLowerCase()}${typeof e.className === 'string' && e.className ? '.' + e.className.trim().split(/\s+/).slice(0, 3).join('.') : ''}`;
+    const up = e.parentElement?.closest('[id]');
+    return `${up ? `#${up.id} > ` : ''}${own}`;
+  };
+  const sample = () => {
+    const de = document.documentElement, out = new Map(), seen = new Set();
+    const put = (e, v, h) => out.set(id(e), { name: name(e), bars: `${v ? 'v' : ''}${h ? 'h' : ''}` });
+    if (de) { seen.add(id(de)); put(de, innerWidth - de.clientWidth > 0, innerHeight - de.clientHeight > 0); }
+    for (const e of document.body ? document.body.querySelectorAll('*') : []) {
+      const dw = e.offsetWidth - e.clientWidth, dh = e.offsetHeight - e.clientHeight;
+      const cs = (dw > 0 || dh > 0) && (e.clientWidth || e.clientHeight) ? getComputedStyle(e) : null;
+      if (!cs || !/(auto|scroll)/.test(cs.overflowX + cs.overflowY)) { if (e.offsetParent !== undefined) seen.add(id(e)); continue; }
+      seen.add(id(e));
+      put(e, dw - parseFloat(cs.borderLeftWidth) - parseFloat(cs.borderRightWidth) > 0.5, dh - parseFloat(cs.borderTopWidth) - parseFloat(cs.borderBottomWidth) > 0.5);
+    }
+    return { out, seen };
+  };
+  const R = window.__bars = { frames: 0, changes: [], cw: [], on: true, t0: performance.now() };
+  let last = null;
+  R.reset = () => { R.frames = 0; R.changes = []; R.cw = []; R.t0 = performance.now(); };
+  const tick = () => {
+    if (R.on && document.documentElement) {
+      const now = sample(), cw = document.documentElement.clientWidth, t = Math.round(performance.now() - R.t0);
+      R.frames++;
+      if (!R.cw.length || R.cw.at(-1).cw !== cw) R.cw.push({ t, cw });
+      if (last) {
+        // A box in both frames whose bars changed; a box that mounts or unmounts takes its bars with it.
+        for (const [k, v] of now.out) { const was = last.out.get(k); if (last.seen.has(k) && (was?.bars ?? '') !== v.bars) R.changes.push(`${v.name}: ${was?.bars || 'none'} → ${v.bars || 'none'} at ${t} ms`); }
+        for (const [k, v] of last.out) if (!now.out.has(k) && now.seen.has(k) && v.bars) R.changes.push(`${v.name}: ${v.bars} → none at ${t} ms`);
+      }
+      last = now;
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+};
+const barsSince = p => p.evaluate(() => { const R = window.__bars, o = { frames: R.frames, changes: R.changes.slice(), cw: R.cw.slice() }; R.reset(); return o; });
+
 const pg = await newPage();
 main(async () => {
   await pg.setViewport({ width: 1440, height: 900 });
@@ -1902,6 +1968,218 @@ group(() => check('tables-edges', 'With ?tables=1&t=25-50-500bb at 1280x720, 144
   }
   return { pass: !bad.length, detail: bad.length ? bad.join('; ') : seen.join(' | ') };
 }));
+// Owner, round 9, fault 1: the right (and left) neighbour's pill was drawn on its side ([writing-mode:vertical-rl]).
+const PILL_SIZES = [[1280, 720], [1440, 790], [1440, 900], [1728, 1117], [1000, 625]];
+const TABLE_KEYS = ['1-2-100bb', '5-10-200bb', '25-50-500bb', '100-200-100bb'];
+group(() => check('tables-pills-horizontal', 'Inside every table opened from the overview (?tables=1&t=KEY, each of the four) at 1280x720, 1440x790, 1440x900, 1728x1117 and 1000x625: no pill of the first screen (the arrows, All tables, About, Stats) nor anything in one has a writing mode other than horizontal-tb or a rotating transform, and every pill is wider than it is tall', async () => {
+  const bad = [], seen = [];
+  for (const [w, h] of PILL_SIZES) for (const key of TABLE_KEYS) {
+    const p = await scriptedTable(w, h, false, `tables=1&t=${key}`);
+    try {
+      await p.waitForFunction(() => document.querySelector('[data-table-nav]'), { timeout: 30000 }).catch(() => {});
+      await sleep(900);
+      const r = await p.evaluate(() => {
+        const turned = x => {
+          const cs = getComputedStyle(x);
+          if (cs.rotate && cs.rotate !== 'none') return true;
+          const t = cs.transform; if (!t || t === 'none') return false;
+          const v = t.match(/\(([^)]+)\)/)[1].split(',').map(Number);
+          return t.startsWith('matrix3d') ? Math.abs(v[1]) > 1e-3 || Math.abs(v[4]) > 1e-3 : Math.abs(v[1]) > 1e-3 || Math.abs(v[2]) > 1e-3;
+        };
+        return [...document.querySelectorAll('section[data-screen] [data-pill]')].filter(e => e.getClientRects().length).map(e => {
+          const b = e.getBoundingClientRect(), all = [e, ...e.querySelectorAll('*')];
+          return { name: e.dataset.tableNav ? `${e.dataset.tableNav} "${e.textContent.trim()}"` : e.textContent.trim(), w: b.width, h: b.height,
+            vertical: all.filter(x => getComputedStyle(x).writingMode !== 'horizontal-tb').length, turned: all.filter(turned).length };
+        });
+      });
+      const arrows = r.filter(q => /^(left|right|up|down) /.test(q.name));
+      if (!arrows.length) bad.push(`${w}x${h} ${key}: no arrow pill`);
+      for (const q of r) {
+        if (q.vertical) bad.push(`${w}x${h} ${key}: ${q.name} has ${q.vertical} element(s) in a vertical writing mode`);
+        if (q.turned) bad.push(`${w}x${h} ${key}: ${q.name} has ${q.turned} rotated element(s)`);
+        if (!(q.w > q.h)) bad.push(`${w}x${h} ${key}: ${q.name} is ${q.w.toFixed(1)}x${q.h.toFixed(1)} (not wider than tall)`);
+      }
+      seen.push(`${w}x${h} ${key}: ${arrows.map(q => `${q.name} ${Math.round(q.w)}x${Math.round(q.h)}`).join(', ')}`);
+    } finally { await p.close(); }
+  }
+  return { pass: !bad.length, detail: bad.length ? bad.slice(0, 30).join('; ') : seen.join(' | ') };
+}));
+
+// Owner, round 9, faults 3 and 4: in desktop Chrome, browser zoom (Cmd +) brought the phone page with its oval table, and
+// zoomed in, the bottom neighbour's pill and others lay over the page. Browser zoom N% of 1440x900 is a 1440/N x 900/N
+// window with the same fine pointer: the desktop layout, fitted, at every one. A touch screen (coarse pointer, no hover)
+// keeps the phone page.
+const ZOOMS = [[1440, 900, '100%'], [1152, 720, '125%'], [960, 600, '150%'], [720, 450, '200%'], [480, 300, '300%']];
+const ZOOM_PAGES = [['landing', ''], ['table 1/2', 'tables=1&t=1-2-100bb'], ['table 5/10', 'tables=1&t=5-10-200bb'], ['table 25/50', 'tables=1&t=25-50-500bb'], ['table 100/200', 'tables=1&t=100-200-100bb'], ['overview', 'tables=1']];
+const deskAt = async (w, h, query, opts) => {
+  const p = await deskPage(w, h, opts);
+  await p.goto(`${BASE}/${withQuery(query)}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
+  await p.waitForFunction(() => document.querySelector('[data-seat]') && (document.querySelector('[data-oval]') || document.querySelector('.stage-zoom')?.style.zoom), { timeout: 120000 }).catch(() => {});
+  await p.waitForFunction(q => !q.includes('t=') || document.querySelector('[data-table-nav]'), { timeout: 30000 }, query).catch(() => {});
+  await sleep(2500);
+  return p;
+};
+group(() => check('desk-zoom-keeps-table', 'With a fine pointer that hovers (desktop Chrome) at 1440x900, 1152x720, 960x600, 720x450 and 480x300 (browser zoom 100% to 300% of 1440x900), on the landing, inside a table opened from the overview and on the overview: the desktop table is mounted (the stage\'s [data-desk-table]), the phone\'s oval table is not, the page and the first screen do not scroll sideways, and the first screen fits the window (its Stats button whole inside it). With a touch screen at 390x844 (coarse pointer, no hover) the phone page is unchanged: the oval, no desktop table', async () => {
+  const bad = [], seen = [];
+  for (const [w, h, z] of ZOOMS) for (const [what, q] of [ZOOM_PAGES[0], ZOOM_PAGES[1], ZOOM_PAGES[5]]) {
+    const p = await deskAt(w, h, q);
+    try {
+      const r = await p.evaluate(() => {
+        const de = document.documentElement, sec = document.querySelector('section[data-screen]');
+        const stats = [...document.querySelectorAll('section[data-screen] button')].find(b => /^Stats/.test(b.textContent.trim()) && b.getClientRects().length)?.getBoundingClientRect();
+        return { fine: matchMedia('(hover: hover) and (pointer: fine)').matches, desk: !!document.querySelector('.stage-zoom [data-desk-table]'), oval: !!document.querySelector('[data-oval]'),
+          page: de.scrollWidth - de.clientWidth, screen: sec ? sec.scrollWidth - sec.clientWidth : 0, stats: stats ? [stats.left, stats.top, stats.right, stats.bottom] : null, cw: de.clientWidth, ih: innerHeight,
+          zoom: [sec?.style.zoom || '1', document.querySelector('.stage-zoom')?.style.zoom || '-'] };
+      });
+      const tag = `${w}x${h} (${z}) ${what}`;
+      if (!r.fine) bad.push(`${tag}: the page has no fine pointer (the check's browser)`);
+      if (!r.desk) bad.push(`${tag}: no desktop table`);
+      if (r.oval) bad.push(`${tag}: the phone's oval table is mounted`);
+      if (r.page > 0) bad.push(`${tag}: the page scrolls sideways by ${r.page}px`);
+      if (r.screen > 0) bad.push(`${tag}: the first screen scrolls sideways by ${r.screen}px`);
+      if (!r.stats) bad.push(`${tag}: no Stats button`);
+      else if (r.stats[0] < -0.5 || r.stats[2] > r.cw + 0.5 || r.stats[1] < -0.5 || r.stats[3] > r.ih + 0.5) bad.push(`${tag}: Stats at ${r.stats.map(Math.round)}, outside the ${r.cw}x${r.ih} window`);
+      seen.push(`${tag}: ${r.desk && !r.oval ? 'desktop' : r.oval ? 'phone' : 'none'}, screen ${r.zoom[0]}, stage ${r.zoom[1]}`);
+    } finally { await p.close(); }
+  }
+  const t = await deskPage(390, 844);
+  try {
+    await t.setViewport({ width: 390, height: 844, hasTouch: true });
+    await t.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 120000 });
+    await t.waitForFunction(() => document.querySelector('[data-oval] [data-seat]') || document.querySelector('.stage-zoom')?.style.zoom, { timeout: 120000 }).catch(() => {});
+    await sleep(1500);
+    const r = await t.evaluate(() => ({ coarse: matchMedia('(pointer: coarse)').matches, oval: !!document.querySelector('[data-oval]'), desk: !!document.querySelector('.stage-zoom [data-desk-table]') }));
+    if (!r.coarse || !r.oval || r.desk) bad.push(`390x844 touch: coarse ${r.coarse}, oval ${r.oval}, desktop table ${r.desk}`);
+    seen.push(`390x844 touch: ${r.oval && !r.desk ? 'phone' : 'not the phone page'}`);
+  } finally { await t.close(); }
+  return { pass: !bad.length, detail: bad.length ? bad.slice(0, 30).join('; ') : seen.join(' | ') };
+}));
+group(() => check('pills-clear-at-zoom', 'With a fine pointer that hovers at 1440x900, 1152x720, 960x600, 720x450 and 480x300 (browser zoom 100% to 300%), on the landing, inside each of the four tables opened from the overview and on the overview: the first screen shows its pills (All tables or its way back, About, Stats, and inside a table an arrow per neighbour), each whole inside the window, and no pill overlaps (by over 0.5px) the table, the overview\'s tables, Profits & Losses, the API usage, the reasoning panel, the header\'s title, subtitle and Play button, the status row\'s items, today\'s session line (shown or not), the Stats button or another pill', async () => {
+  const bad = [], seen = [];
+  for (const [w, h, z] of ZOOMS) for (const [what, q] of ZOOM_PAGES) {
+    const p = await deskAt(w, h, q);
+    try {
+      const r = await p.evaluate(() => {
+        const box = e => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; };
+        const meets = (a, b) => Math.min(a[2], b[2]) - Math.max(a[0], b[0]) > 0.5 && Math.min(a[3], b[3]) - Math.max(a[1], b[1]) > 0.5;
+        const shown = e => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden';
+        const sec = document.querySelector('section[data-screen]'), stage = document.querySelector('.stage-zoom'), main = stage?.parentElement;
+        const pills = [...sec.querySelectorAll('[data-pill]')].filter(shown).map(e => ({ e, name: e.dataset.tableNav ? `${e.dataset.tableNav} pill "${e.textContent.trim()}"` : `"${e.textContent.trim()}"`, b: box(e) }));
+        const parts = [];
+        const add = (name, e) => { if (e && shown(e)) parts.push({ e, name, b: box(e) }); };
+        if (stage && getComputedStyle(stage).visibility !== 'hidden') {
+          add('the table', stage.querySelector('[data-desk-table]'));
+          add('Profits & Losses', stage.querySelector('#phone-stats > div:first-child'));
+          add('API usage', stage.querySelector('#phone-stats > div:nth-child(2)'));
+          add('the reasoning panel', stage.querySelector('[data-reasoning]'));
+        }
+        for (const c of document.querySelectorAll('[data-overview-cell]')) if (getComputedStyle(c.closest('.absolute') ?? c).visibility !== 'hidden') add(`overview cell ${c.dataset.overviewCell}`, c);
+        // The header (the screen's children before the stage): its text as drawn (each text run's own box, not its
+        // block's full width) and its controls.
+        const head = main ? [...sec.children].slice(0, [...sec.children].indexOf(main)) : [];
+        for (const k of head) {
+          const walk = document.createTreeWalker(k, NodeFilter.SHOW_TEXT);
+          for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+            if (!n.textContent.trim() || n.parentElement.closest('[data-pill]') || !shown(n.parentElement) || +getComputedStyle(n.parentElement).opacity === 0) continue;
+            const rg = document.createRange(); rg.selectNodeContents(n);
+            for (const b of rg.getClientRects()) if (b.width > 0.5) parts.push({ name: `header text "${n.textContent.trim().slice(0, 24)}"`, b: [b.left, b.top, b.right, b.bottom] });
+          }
+          for (const c of k.querySelectorAll('button, a, [role=group], [role=switch]')) if (!c.closest('[data-pill]')) add(`header control "${c.textContent.trim().slice(0, 16)}"`, c);
+        }
+        // Today's session line (SessionProgress): hidden while the table has no opening hours (as the local engine runs
+        // it), shown in production, in the same box.
+        const sp = sec.querySelector('[data-session-progress]');
+        if (sp?.getClientRects().length) parts.push({ name: 'the session line', b: box(sp) });
+        const hits = [], out = [];
+        for (const pl of pills) {
+          const [l, t, rr, b] = pl.b;
+          if (l < -0.5 || t < -0.5 || rr > document.documentElement.clientWidth + 0.5 || b > innerHeight + 0.5) out.push(`${pl.name} at ${pl.b.map(Math.round)}`);
+          for (const x of parts) if (meets(pl.b, x.b)) hits.push(`${pl.name} over ${x.name}`);
+          for (const o of pills) if (o !== pl && pl.name < o.name && meets(pl.b, o.b)) hits.push(`${pl.name} over ${o.name}`);
+        }
+        return { pills: pills.map(x => x.name), arrows: pills.filter(x => / pill /.test(x.name)).length, hits, out, n: parts.length };
+      });
+      const tag = `${w}x${h} (${z}) ${what}`;
+      const want = what === 'overview' ? ['"About"', 'Stats'] : ['All tables', '"About"', 'Stats'];
+      for (const k of want) if (!r.pills.some(x => x.includes(k))) bad.push(`${tag}: no ${k} pill`);
+      if (what === 'overview' && !r.pills.some(x => x.includes('Back to'))) bad.push(`${tag}: no way back to the landing`);
+      if (/^table/.test(what) && r.arrows < 2) bad.push(`${tag}: ${r.arrows} arrow pills (each table here has two neighbours)`);
+      if (r.out.length) bad.push(`${tag}: outside the window: ${r.out.join(', ')}`);
+      if (r.hits.length) bad.push(`${tag}: ${[...new Set(r.hits)].join(', ')}`);
+      seen.push(`${tag}: ${r.pills.length} pills clear of ${r.n} parts`);
+    } finally { await p.close(); }
+  }
+  return { pass: !bad.length, detail: bad.length ? bad.slice(0, 40).join('; ') : seen.join(' | ') };
+}));
+
+// Owner, round 9, fault 2: going up or down a table, parts of the page shook: a scrollbar came and went. Filmed frame by
+// frame in desktop Chrome with scrollbars that take room (the site's 10px, and forced to 15px): from a load of the
+// landing's first frame, through each table move (right, down, left, up), the zoom out to the overview and back in, and
+// on the Stats screen Trends' tile as its lines play in, a hover across it, its card opened, a hover there, Skip and
+// Replay: no box that is there in two frames running shows a scrollbar in one and not the other, and the root's
+// clientWidth never changes.
+group(() => check('no-scrollbar-flicker', 'With scrollbars that take room (10px as the site draws them, and forced to 15px) at 1440x900 and 1000x625, per frame from the landing\'s first frame, through slides right, down, left and up from 1/2, the zoom out and the zoom back in, and Trends (the tile\'s lines playing, a hover, the card opened, a hover, Skip, Replay): the set of boxes with a visible scrollbar never changes (a box present in two frames running) and document.documentElement.clientWidth is constant', async () => {
+  const bad = [], seen = [];
+  const judge = (tag, r) => {
+    if (r.frames < 5) bad.push(`${tag}: only ${r.frames} frames`);
+    if (r.changes.length) bad.push(`${tag}: ${r.changes.length} scrollbar change(s): ${[...new Set(r.changes.map(c => c.replace(/ at \d+ ms$/, '')))].slice(0, 4).join('; ')} (first ${r.changes[0].match(/at (\d+) ms$/)?.[1]} ms)`);
+    if (r.cw.length > 1) bad.push(`${tag}: the root's clientWidth ${r.cw.map(c => `${c.cw} at ${c.t} ms`).join(' → ')}`);
+    seen.push(`${tag}: ${r.frames} frames`);
+  };
+  for (const [w, h] of [[1440, 900], [1000, 625]]) for (const bars15 of [false, true]) {
+    const size = `${w}x${h}${bars15 ? ' 15px' : ''}`;
+    // The landing's load, from its first frame.
+    const p = await deskPage(w, h, { bars15 });
+    try {
+      await p.evaluateOnNewDocument(BAR_REC);
+      await p.goto(`${BASE}/`, { waitUntil: 'domcontentloaded', timeout: 120000 });
+      await p.waitForFunction(() => document.querySelector('[data-seat]') && document.getElementById('race-panel'), { timeout: 120000 }).catch(() => {});
+      await sleep(2500);
+      judge(`${size} landing load`, await barsSince(p));
+      // Trends: the stats screen (its lines play in when first seen), a hover across the chart, the card, a hover, Skip, Replay.
+      await p.keyboard.press('PageDown');
+      await p.waitForFunction(() => document.querySelector('#race-panel [data-plot] svg'), { timeout: 60000 }).catch(() => {});
+      await sleep(4500);
+      judge(`${size} Trends playing`, await barsSince(p));
+      const hover = async () => {
+        const c = await chartBox(p); if (!c) return;
+        for (let i = 0; i <= 16; i++) { await p.mouse.move(c.x + c.w * i / 16, c.y + c.h * (0.25 + 0.5 * (i % 2))); await sleep(50); }
+        await p.mouse.move(c.x + c.w / 2, c.y - 40); await sleep(400);
+      };
+      await hover(); judge(`${size} Trends hover`, await barsSince(p));
+      await p.mouse.move(5, 5); await sleep(200);
+      const head = await p.evaluate(() => { const b = document.querySelector('#race-panel')?.getBoundingClientRect(); return b && [b.left + b.width / 2, b.top + 20]; });
+      if (!head) { bad.push(`${size}: no Trends tile`); continue; }
+      await p.mouse.click(head[0], head[1]); await sleep(1800);
+      judge(`${size} Trends card opened`, await barsSince(p));
+      await hover(); judge(`${size} Trends card hover`, await barsSince(p));
+      for (const name of ['Skip', 'Replay']) {
+        const did = await p.evaluate(() => { const b = [...document.querySelectorAll('button')].find(x => /^(Skip|Replay)$/.test(x.textContent.trim()) && x.getClientRects().length); b?.click(); return b?.textContent.trim() ?? null; });
+        await sleep(name === 'Replay' ? 6000 : 1200);
+        judge(`${size} Trends ${did ?? `(no ${name} button)`}`, await barsSince(p));
+      }
+    } finally { await p.close(); }
+    // The table moves and the zoom, from 1/2 (the grid's top-left): right, down, left, up, out, in.
+    const q = await deskPage(w, h, { bars15 });
+    try {
+      await q.evaluateOnNewDocument(BAR_REC);
+      await q.goto(`${BASE}/?tables=1&t=1-2-100bb`, { waitUntil: 'domcontentloaded', timeout: 120000 });
+      await q.waitForFunction(() => document.querySelector('[data-table-nav]'), { timeout: 120000 }).catch(() => {});
+      await sleep(2500);
+      judge(`${size} table load`, await barsSince(q));
+      for (const d of ['right', 'down', 'left', 'up']) {
+        const ok = await q.evaluate(d => { const e = document.querySelector(`[data-table-nav="${d}"]`); e?.click(); return !!e; }, d);
+        if (!ok) { bad.push(`${size}: no ${d} pill`); continue; }
+        await sleep(1600); judge(`${size} slide ${d}`, await barsSince(q));
+      }
+      await q.evaluate(() => document.querySelector('[data-all-tables-button]')?.click()); await sleep(1600);
+      judge(`${size} zoom out`, await barsSince(q));
+      await clickCenter(q, '[data-overview-cell="25-50-500bb"] [data-small-table]').catch(() => bad.push(`${size}: no 25/50 cell`)); await sleep(1600);
+      judge(`${size} zoom in`, await barsSince(q));
+    } finally { await q.close(); }
+  }
+  return { pass: !bad.length, detail: bad.length ? bad.slice(0, 40).join(' | ') : seen.join('; ') };
+}));
 // The overview's state as drawn, and whether it is the one the URL names: with ?t=KEY the stage visible on that table, the
 // overview hidden and the way back shown; without, the overview shown and the stage hidden. `moving`: an animation runs.
 const overviewState = p => p.evaluate(() => {
@@ -2394,9 +2672,11 @@ const VIEW_REC = () => {
   if (sessionStorage.getItem('__vrec') === 'load') R.start();
 };
 // A page on the tables switch with the stream able to be held and the frames filmed.
-const viewPage = async (w, h, query) => {
-  const p = await newPage(); await p.setViewport({ width: w, height: h });
+// `desk`: in desktop Chrome with scrollbars that take room (deskPage), every frame's scrollbars filmed too (BAR_REC).
+const viewPage = async (w, h, query, desk = false) => {
+  const p = desk ? await deskPage(w, h) : await newPage(); if (!desk) await p.setViewport({ width: w, height: h });
   await p.evaluateOnNewDocument(VIEW_HOLD); await p.evaluateOnNewDocument(VIEW_REC);
+  if (desk) await p.evaluateOnNewDocument(BAR_REC);
   await p.goto(`${BASE}/?${query}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
   await p.waitForFunction(() => document.querySelectorAll('[data-seat] [data-hole]').length > 8, { timeout: 120000 });
   await sleep(2500);
@@ -2412,12 +2692,12 @@ const quiet = async p => {
 };
 // Every view change, filmed with the stream held, at a window size: each { name, rec } (rec: VIEW_REC's frames).
 const VIEW_SIZES = [[1440, 790], [1728, 1117]];
-const filmViews = async (w, h, { load = true } = {}) => {
-  const out = [], p = await viewPage(w, h, 'tables=1');
+const filmViews = async (w, h, { load = true, desk = false } = {}) => {
+  const out = [], p = await viewPage(w, h, 'tables=1', desk);
   const filmed = async (name, act, ms = 1900) => {
-    await p.evaluate(() => { window.__vhold = true; window.__vrec.start(); });
+    await p.evaluate(() => { window.__vhold = true; window.__vrec.start(); window.__bars?.reset(); });
     await act(); await sleep(ms); await stageStill(p);
-    out.push({ name, rec: await p.evaluate(() => window.__vrec.stop()) });
+    out.push({ name, rec: await p.evaluate(() => window.__vrec.stop()), bars: desk ? await barsSince(p) : null });
   };
   try {
     const keys = await p.evaluate(() => [...document.querySelectorAll('[data-overview-cell]')].map(a => a.dataset.overviewCell));
@@ -2440,7 +2720,7 @@ const filmViews = async (w, h, { load = true } = {}) => {
         await sleep(1700);
         // From the frame the table is drawn (its snapshot): as on table-refresh-fades, it fills in where it sits.
         const rec = await p.evaluate(() => window.__vrec.stop());
-        out.push({ name, rec, load: true });
+        out.push({ name, rec, load: true, bars: desk ? await barsSince(p) : null });
         await p.evaluate(() => { sessionStorage.removeItem('__vhold'); sessionStorage.removeItem('__vrec'); });
       }
     }
@@ -2449,6 +2729,9 @@ const filmViews = async (w, h, { load = true } = {}) => {
 };
 let viewFilms = null;
 const viewFilmsOnce = () => (viewFilms ??= (async () => { const r = {}; for (const [w, h] of VIEW_SIZES) r[`${w}x${h}`] = await filmViews(w, h); return r; })());
+// The same in desktop Chrome with scrollbars that take room (owner, round 9: the page shook going up or down a table).
+let viewFilmsDesk = null;
+const viewFilmsDeskOnce = () => (viewFilmsDesk ??= (async () => { const r = {}; for (const [w, h] of VIEW_SIZES) r[`${w}x${h} scrollbars`] = await filmViews(w, h, { desk: true }); return r; })());
 group(() => check('tables-view-no-replay', 'With ?tables=1 at 1440x790 and 1728x1117 and the stream held (nothing new reaches the page), each view change (zoom in from the overview, slide right, down, left and up, zoom out, a load of ?tables=1&t=KEY, a refresh there) and the 1.5 s after it start no card or chip flight, no deal, no peel, no shuffle and no deck: every card the state has dealt is face up at its own box (its own opacity 1, no transform of its own) from the first frame its table is drawn, and no seat or felt part fades as if the hand had just started (a load fills in as on a refresh); after a zoom in or a slide the reasoning text is drawn whole at once (its length never grows frame to frame on the table landed on)', async () => {
   const bad = [], seen = [];
   const all = await viewFilmsOnce();
@@ -2481,10 +2764,10 @@ group(() => check('tables-view-no-replay', 'With ?tables=1 at 1440x790 and 1728x
   }
   return { pass: !bad.length, detail: bad.length ? bad.slice(0, 40).join(' | ') : seen.join('; ') };
 }));
-group(() => check('tables-view-stable', 'With ?tables=1 at 1440x790 and 1728x1117, filmed frame by frame through each view change (zoom in, slides right, down, left and up, zoom out, a load of ?t=KEY, a refresh there): every part outside the moving table keeps its box within 1px from the first frame to the last and in every frame between (only its opacity may change): the title, the status row\'s items (Live, Hand #, stakes, clock, Chips/BB, Sound), the pills (an arrow pill replaced by another fades, never moves while drawn), All tables, About, the Stats button, the P&L and reasoning panels\' outer boxes; the page\'s scroll size stays and no scrollbar appears. The zoom in and out open and fold the status row\'s per-table items and move the Stats button by design (tables-status-row, tables-stats-button): there those are judged only while they do not glide', async () => {
+group(() => check('tables-view-stable', 'With ?tables=1 at 1440x790 and 1728x1117, as headless Chrome draws it and again in desktop Chrome with scrollbars that take room (a fine pointer, 10px bars), filmed frame by frame through each view change (zoom in, slides right, down, left and up, zoom out, a load of ?t=KEY, a refresh there): every part outside the moving table keeps its box within 1px from the first frame to the last and in every frame between (only its opacity may change): the title, the status row\'s items (Live, Hand #, stakes, clock, Chips/BB, Sound), the pills (an arrow pill replaced by another fades, never moves while drawn), All tables, About, the Stats button, the P&L and reasoning panels\' outer boxes; the page\'s scroll size stays and no scrollbar appears (with scrollbars that take room: no box present in two frames running shows a scrollbar in one and not the other, and the root\'s clientWidth stays). The zoom in and out open and fold the status row\'s per-table items and move the Stats button by design (tables-status-row, tables-stats-button): there those are judged only while they do not glide', async () => {
   const bad = [], seen = [];
-  const all = await viewFilmsOnce();
-  for (const [size, films] of Object.entries(all)) for (const { name, rec, load } of films) {
+  const all = { ...(await viewFilmsOnce()), ...(await viewFilmsDeskOnce()) };
+  for (const [size, films] of Object.entries(all)) for (const { name, rec, load, bars: barRec } of films) {
     const tag = `${size} ${name}`, s = load ? rec.s.filter(x => x.cards.length) : rec.s;
     if (s.length < 5) { bad.push(`${tag}: only ${s.length} frames`); continue; }
     const zoom = /^zoom/.test(name), glides = k => zoom && (/^status /.test(k) || k === 'Stats button');
@@ -2503,8 +2786,16 @@ group(() => check('tables-view-stable', 'With ?tables=1 at 1440x790 and 1728x111
     if (moved.length) bad.push(`${tag}: ${moved.length} moved: ${moved.slice(0, 5).join('; ')}`);
     const sc = s.filter(x => x.scroll.some((v, i) => Math.abs(v - s[0].scroll[i]) > 1));
     if (sc.length) bad.push(`${tag}: the page's scroll size ${s[0].scroll} → ${sc[0].scroll} at ${Math.round(sc[0].t)} ms`);
-    const bars = s.filter(x => x.bar.some(v => v > 0));
-    if (bars.length) bad.push(`${tag}: a scrollbar in ${bars.length} frames (from ${Math.round(bars[0].t)} ms)`);
+    if (barRec) {
+      // Scrollbars that take room: the root's is always drawn (its page is taller than the window); no box's comes or goes.
+      if (barRec.changes.length) bad.push(`${tag}: ${barRec.changes.length} scrollbar change(s): ${[...new Set(barRec.changes.map(c => c.replace(/ at \d+ ms$/, '')))].slice(0, 4).join('; ')}`);
+      if (barRec.cw.length > 1) bad.push(`${tag}: the root's clientWidth ${barRec.cw.map(c => c.cw).join(' → ')}`);
+      const bars = s.filter(x => x.bar.some((v, i) => Math.abs(v - s[0].bar[i]) > 0.5));
+      if (bars.length) bad.push(`${tag}: the window's scrollbar room changed in ${bars.length} frames (from ${Math.round(bars[0].t)} ms)`);
+    } else {
+      const bars = s.filter(x => x.bar.some(v => v > 0));
+      if (bars.length) bad.push(`${tag}: a scrollbar in ${bars.length} frames (from ${Math.round(bars[0].t)} ms)`);
+    }
     seen.push(`${tag}: ${keys.size} parts still over ${s.length} frames`);
   }
   return { pass: !bad.length, detail: bad.length ? bad.slice(0, 40).join(' | ') : seen.join('; ') };
@@ -8788,6 +9079,7 @@ await browser.__sharedCtx?.close();
 if (beside) await Promise.all([beside, drain(lates, LANES - 1).then(() => drain(latesAlone, 1))]);
 else { await drain(groups, 1); await drain(lates, 1); await drain(latesAlone, 1); }
 await browser.close();
+try { await (await deskBrowser)?.close(); } catch {}
 // A block that threw outside its check() lost its checks: they fail under their own ids, so verify.sh reruns them alone.
 for (const id of IDS) if (want(id) && !results.some(r => r.id === id)) results.push({ id, rule: 'ran', pass: false, detail: 'never ran: its block threw (error above)', ms: 0 });
 results.sort((a, b) => IDS.indexOf(a.id) - IDS.indexOf(b.id));

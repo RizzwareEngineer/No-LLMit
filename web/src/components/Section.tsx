@@ -286,8 +286,10 @@ export default function Panel({
           {!hands && overview && OPEN}
         </div>
       </motion.div>
-      {/* A tile never scrolls (it opens its card instead); only the focused card may. */}
-      <motion.div ref={scroller} layout layoutDependency={place} layoutScroll transition={move} className={`panel-scroll flex-1 min-h-0 min-w-0 flex flex-col [&>*]:shrink-0 ${focused && (!hands || snap || landed === place) ? 'overflow-auto' : 'overflow-hidden'}`}>
+      {/* A tile never scrolls (it opens its card instead); only the focused card may. Trends' (no hand-over) never does on
+          a desktop: its card is sized to its chart (StatsSections' raceFit), and a body that scrolled showed both
+          scrollbars for the glide's length and at each step of a resize, while the chart caught up (owner, round 9). */}
+      <motion.div ref={scroller} layout layoutDependency={place} layoutScroll transition={move} className={`panel-scroll flex-1 min-h-0 min-w-0 flex flex-col [&>*]:shrink-0 ${focused && (!hands || snap || landed === place) ? `overflow-auto ${hands ? '' : 'md:overflow-clip'}` : 'overflow-hidden'}`}>
         {children}
       </motion.div>
     </motion.section>

@@ -103,31 +103,49 @@ function TitleBlock({ as: H = 'h1', className, about = true }: { as?: 'h1' | 'p'
 }
 
 // Fit-to-screen: the stage (table, sidebar, reasoning) takes one uniform zoom so the whole
-// table screen fits the window, up to 125% and down to 75%; below
-// that the screen scrolls instead of shrinking further. Browser zoom shrinks the CSS viewport,
+// table screen fits the window, up to 125% and down to 75%. Browser zoom shrinks the CSS viewport,
 // so it lowers this scale and is never fought. The phone layout (lib/layout's PHONE, passed in) is at 1.
-// The stage's width as drawn (at most the screen's, where it scrolls at the floor) is --stage-w on the root: the
+// Below the 75% floor (a desktop zoomed in, a short or narrow window: owner, round 9, "keep the desktop table" at every
+// zoom) the screen itself is drawn smaller as one picture: its zoom (`k`, CSS zoom on the section) shrinks the header,
+// the stage at its floor, the pills and Stats together so all of it fits the window, laid out as on a window
+// that has the room (nothing moves relative to anything else, nothing scrolls sideways). The section is then
+// 100svh / k tall in its own px, so it still fills the window.
+// The stage's width as drawn (at most the screen's) is --stage-w on the root: the
 // stats overview, its cards, About and the sticky bar take that column (StatsSections), so every screen has its margins.
 // Self-contained (nothing from outside its body): BEFORE_PAINT runs its source inline too.
 function fitStage(phone: string) {
   const stage = document.querySelector<HTMLElement>('.stage-zoom'), screen = stage?.closest('section');
   if (!stage || !screen) return;
+  const FLOOR = 0.75, CAP = 1.25, box = (e: Element) => e.getBoundingClientRect();
+  let k = 1;
   if (window.matchMedia(phone).matches) stage.style.zoom = '';
   else {
     const cs = getComputedStyle(screen);
     const kids = [...screen.children];
-    // Everything on the screen but the stage: header, gaps, Stats button and padding.
-    const chrome = kids[kids.length - 1].getBoundingClientRect().bottom - kids[0].getBoundingClientRect().top
-      - stage.getBoundingClientRect().height + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
-    // offsetWidth/offsetHeight are the stage's unzoomed size.
-    const s = Math.min(screen.clientWidth / stage.offsetWidth, (document.documentElement.clientHeight - chrome) / stage.offsetHeight);
-    stage.style.zoom = String(Math.floor(Math.min(1.25, Math.max(0.75, s)) * 1000) / 1000);
+    // The screen's zoom as drawn now (its box as drawn over its own px).
+    const k0 = box(screen).width / screen.offsetWidth || 1;
+    // Everything on the screen but the stage, in the screen's own px: header, gaps, Stats button and padding.
+    const chrome = (box(kids[kids.length - 1]).bottom - box(kids[0]).top - box(stage).height) / k0
+      + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+    // The window's room as drawn; offsetWidth/offsetHeight are the stage's unzoomed size.
+    const W = box(screen).width, H = document.documentElement.clientHeight, sw = stage.offsetWidth, sh = stage.offsetHeight;
+    let s = Math.min(W / sw, (H - chrome) / sh);
+    if (s < FLOOR) {
+      // The stage at its floor and the rest at their size need more than the window: the screen as one picture, k
+      // the largest that fits both ways (floored, so it never runs over).
+      k = Math.floor(Math.min(W / (FLOOR * sw), H / (chrome + FLOOR * sh)) * 10000) / 10000;
+      s = FLOOR;
+    }
+    stage.style.zoom = String(Math.floor(Math.min(CAP, s) * 1000) / 1000);
   }
-  const w = Math.min(stage.getBoundingClientRect().width, screen.clientWidth);
+  screen.style.zoom = k < 1 ? String(k) : '';
+  screen.style.minHeight = k < 1 ? `calc(100svh / ${k})` : '';
+  const w = Math.min(box(stage).width, box(screen).width);
   document.documentElement.style.setProperty('--stage-w', `${w}px`);
   // The wide stats' one scale (StatsSections' WIDE): laid out at 1480px across and zoomed as one unit to the stage's
-  // column, so browser zoom changes only their size, never their layout; at least 0.85, where 13px text draws 11px.
-  document.documentElement.style.setProperty('--sz', String(Math.floor(Math.max(0.85, w / 1480) * 10000) / 10000));
+  // column, so browser zoom changes only their size, never their layout; at least 0.85, where 13px text draws 11px,
+  // except on a screen drawn as one picture (k < 1), whose stats are drawn the same way, to the column.
+  document.documentElement.style.setProperty('--sz', String(Math.floor((k < 1 ? w / 1480 : Math.max(0.85, w / 1480)) * 10000) / 10000));
 }
 // The prerendered page, as parsed, before its first paint: the stage fitted and the blank boxes at their remembered sizes
 // (lib/boxes), as the effects set them once React has hydrated, so nothing changes size when it does. Run where the
@@ -203,28 +221,34 @@ function ghostOf(table: HTMLElement) {
   return g;
 }
 
-// Where the arrow buttons go, in the screen's px (measured in page.tsx's room): a compass round the table, each one
-// GAP off the edge it leads past. Left and right: centred on the table's height, outside the table (left) and the
-// sidebar (right); laid on their side (the pill's height across) where the pill would come closer than MARGIN to the
-// window's edge. `w`: the pill's width as drawn (NavPill measures it; until then the canvas measure, with slack).
-// Up: on the table's left edge, above it. Down: the owner's "at the bottom, with Stats under it": centred over Stats
-// where the window has the height for both (Stats moves down under it, `statsShift`; the table never moves), else on
-// Stats' line, to its left, Stats staying at the page's centre.
-type NavRoom = { table: Box; stageBottom: number; sideRight: number; leftRoom: number; rightRoom: number; h: number; font: string; stats: Box; foot: number };
+// Where the arrow buttons go, in the screen's px (measured in page.tsx's room). Every pill reads across (owner, round 9:
+// the right one drawn on its side was a fault). Up: on the table's left edge, GAP above it (the line between the status
+// row and the table, whose middle is today's session line, SessionProgress). Down: the owner's "at the bottom, with
+// Stats under it": centred over Stats where the window has the height for both (Stats moves down under it,
+// `statsShift`; the table never moves), else on Stats' line, to its left, Stats staying at the page's centre.
+// Left and right: on Stats' line as drawn (`shift`: Stats' own move down), at the stage's two ends, each on the side
+// it leads to: left under the table's left edge, right under the right edge of Profits & Losses. Beside the table they
+// had no room for a pill read across at the fit's floor (the table and the panel reach the window's sides there); the
+// line over the table holds the up pill at its left and the session line in its middle; Stats' line has room at both
+// ends at every size, beside a down pill too. `w`: the pill's width as drawn (NavPill measures it; until then the
+// canvas measure, with slack).
+type NavRoom = { table: Box; stageBottom: number; sideRight: number; h: number; font: string; stats: Box; foot: number };
 const NAV_GAP = 8, NAV_MARGIN = 8, BESIDE_STATS = 16;
 const downStacked = (r: NavRoom) => r.stageBottom + NAV_GAP + 2 * r.h + NAV_GAP + NAV_MARGIN <= r.foot;
 // How far Stats moves down inside a table whose neighbour below is stacked over it (0: it stays where it always is).
 const statsShift = (r: NavRoom) => (downStacked(r) ? Math.max(0, r.stageBottom + 2 * NAV_GAP + r.h - r.stats.top) : 0);
-function navAt(d: Dir, label: string, r: NavRoom, drawn?: number) {
-  const w = drawn ?? pillWidth(label, r.font) + 12, { table: t, h } = r, cy = t.top + t.height / 2;
-  if (d === 'up') return { at: { left: t.left, top: t.top - NAV_GAP - h }, vertical: false };
-  if (d === 'down') return downStacked(r)
-    ? { at: { left: r.stats.left + r.stats.width / 2 - w / 2, top: r.stageBottom + NAV_GAP }, vertical: false }
-    // On Stats' line; where Stats itself runs past the window's foot (1280x720: the table's fit floor), lifted just
-    // enough to be whole: a control cut off is worse than one a few px off the line.
-    : { at: { left: r.stats.left - BESIDE_STATS - w, top: Math.min(r.stats.top, r.foot - NAV_MARGIN - h) }, vertical: false };
-  const room = d === 'left' ? r.leftRoom : r.rightRoom, vertical = room < w + NAV_GAP + NAV_MARGIN, across = vertical ? h : w;
-  return { at: { left: d === 'left' ? t.left - NAV_GAP - across : r.sideRight + NAV_GAP, top: cy - (vertical ? w : h) / 2 }, vertical };
+function navAt(d: Dir, label: string, r: NavRoom, drawn?: number, shift = 0) {
+  const w = drawn ?? pillWidth(label, r.font) + 12, { table: t, h } = r;
+  if (d === 'up') return { left: t.left, top: t.top - NAV_GAP - h };
+  // Stats' line, lifted as the down pill is where Stats runs past the window's foot.
+  const line = Math.min(r.stats.top + shift, r.foot - NAV_MARGIN - h);
+  if (d === 'left') return { left: t.left, top: line };
+  if (d === 'right') return { left: r.sideRight - w, top: line };
+  return downStacked(r)
+    ? { left: r.stats.left + r.stats.width / 2 - w / 2, top: r.stageBottom + NAV_GAP }
+    // On Stats' line; where Stats itself runs past the window's foot, lifted just enough to be whole: a control cut
+    // off is worse than one a few px off the line. (The screen fits the window now, fitStage, so it no longer does.)
+    : { left: r.stats.left - BESIDE_STATS - w, top: Math.min(r.stats.top, r.foot - NAV_MARGIN - h) };
 }
 
 // About (the desktop's): the Stats button's pill at the page's top-right corner, across from "All tables", inside the
@@ -637,44 +661,49 @@ export default function Home() {
     const measure = () => {
       // Not while the table zooms or slides: its box is moving, and what is placed from it (the pills) would move with it.
       if (stage.querySelector('[data-desk-table]')?.getAnimations().some(a => a.playState === 'running')) return;
-      const s = screen.getBoundingClientRect(), t = stage.querySelector('[data-desk-table]')!.getBoundingClientRect(), st = stage.getBoundingClientRect();
-      const side = stage.querySelector('#phone-stats')!.getBoundingClientRect(), head = main.previousElementSibling!.getBoundingClientRect(), b = btn.getBoundingClientRect();
-      const x = (r: number) => r - s.left, y = (r: number) => r - s.top;
+      // Boxes as drawn, taken into the screen's own px (what the pills' left and top are in): a screen drawn as one
+      // picture (fitStage's k, its CSS zoom) draws its px k times their size.
+      const s = screen.getBoundingClientRect(), k = s.width / screen.offsetWidth || 1;
+      const inPx = (r: DOMRect) => ({ left: (r.left - s.left) / k, top: (r.top - s.top) / k, right: (r.right - s.left) / k, bottom: (r.bottom - s.top) / k, width: r.width / k, height: r.height / k });
+      const t = inPx(stage.querySelector('[data-desk-table]')!.getBoundingClientRect()), st = inPx(stage.getBoundingClientRect());
+      const side = inPx(stage.querySelector('#phone-stats')!.getBoundingClientRect()), head = inPx(main.previousElementSibling!.getBoundingClientRect()), b = inPx(btn.getBoundingClientRect());
+      // The window's edges in the same px.
+      const winRight = (Math.min(innerWidth, document.documentElement.clientWidth) - s.left) / k, winLeft = -s.left / k, foot = (innerHeight - s.top) / k;
       // Stats where it always is: inside a table it may be moved down under the table below's pill (statsShift).
       // (Its translate as drawn now, not the shift asked for: mid-glide those differ, and the overview's box then chased it.)
+      // The translate is in the button's own px, the screen's.
       const bTop = b.top - new DOMMatrixReadOnly(getComputedStyle(btn).transform === 'none' ? undefined : getComputedStyle(btn).transform).m42;
-      // The overview: the first screen under the header, down to the Stats button (the single-table page's, where it always is),
-      // 40px in from the window's sides, so it never runs wall to wall.
-      const foot = Math.min(s.bottom, innerHeight);
+      // The screen's right edge in its px: it clips (overflow), so nothing past it shows.
+      const sRight = Math.min(screen.offsetWidth, winRight);
       // Each neighbour's room: the free space beside the table and the sidebar, between the header and the table, under
       // the reasoning panel. Wide or tall enough for its label: the neighbour itself, faded; else a slim tab at that edge
       // (in the gap when there is one, else in the table's own empty corner cell).
-      const LABEL = 124, TAB = 20, cx = x(t.left) + t.width / 2, cy = y(t.top) + t.height / 2, corner = (t.width / 5);
-      const lw = t.left - s.left - 20, rw = s.right - side.right - 20, ug = t.top - head.bottom, dg = bTop - st.bottom;
+      const LABEL = 124, TAB = 20, cx = t.left + t.width / 2, cy = t.top + t.height / 2, corner = (t.width / 5);
+      const lw = t.left - 20, rw = sRight - side.right - 20, ug = t.top - head.bottom, dg = bTop - st.bottom;
       const edges: Partial<Record<Dir, EdgeRoom>> = {
-        left: lw >= LABEL ? { box: { left: 4, top: y(t.top), width: lw, height: t.height }, tab: false }
-          : { box: { left: lw >= 0 ? x(t.left) - 6 - TAB : x(t.left) + 8, top: lw >= 0 ? cy : y(t.top) + 8, width: TAB, transform: lw >= 0 ? 'translateY(-50%)' : undefined }, tab: true },
-        right: rw >= LABEL ? { box: { left: x(side.right + 16), top: y(t.top), width: rw, height: t.height }, tab: false }
-          : { box: { left: rw >= 0 ? x(side.right) + 6 : x(t.right) - 8 - TAB, top: rw >= 0 ? cy : y(t.top) + 8, width: TAB, transform: rw >= 0 ? 'translateY(-50%)' : undefined }, tab: true },
-        up: ug >= 72 ? { box: { left: x(t.left), top: y(head.bottom) + 6, width: t.width, height: ug - 12 }, tab: false }
-          : { box: { left: ug >= TAB + 4 ? cx : x(t.left) + corner / 2, top: ug >= TAB + 4 ? y(head.bottom) + (ug - TAB) / 2 : y(t.top) + 8, height: TAB, transform: 'translateX(-50%)' }, tab: true },
-        down: dg >= 72 ? { box: { left: x(t.left), top: y(st.bottom) + 6, width: t.width, height: dg - 12 }, tab: false }
-          : { box: { left: dg >= TAB + 4 ? cx : x(t.left) + corner / 2, top: dg >= TAB + 4 ? y(st.bottom) + (dg - TAB) / 2 : y(t.bottom) - 8 - TAB, height: TAB, transform: 'translateX(-50%)' }, tab: true },
+        left: lw >= LABEL ? { box: { left: 4, top: t.top, width: lw, height: t.height }, tab: false }
+          : { box: { left: lw >= 0 ? t.left - 6 - TAB : t.left + 8, top: lw >= 0 ? cy : t.top + 8, width: TAB, transform: lw >= 0 ? 'translateY(-50%)' : undefined }, tab: true },
+        right: rw >= LABEL ? { box: { left: side.right + 16, top: t.top, width: rw, height: t.height }, tab: false }
+          : { box: { left: rw >= 0 ? side.right + 6 : t.right - 8 - TAB, top: rw >= 0 ? cy : t.top + 8, width: TAB, transform: rw >= 0 ? 'translateY(-50%)' : undefined }, tab: true },
+        up: ug >= 72 ? { box: { left: t.left, top: head.bottom + 6, width: t.width, height: ug - 12 }, tab: false }
+          : { box: { left: ug >= TAB + 4 ? cx : t.left + corner / 2, top: ug >= TAB + 4 ? head.bottom + (ug - TAB) / 2 : t.top + 8, height: TAB, transform: 'translateX(-50%)' }, tab: true },
+        down: dg >= 72 ? { box: { left: t.left, top: st.bottom + 6, width: t.width, height: dg - 12 }, tab: false }
+          : { box: { left: dg >= TAB + 4 ? cx : t.left + corner / 2, top: dg >= TAB + 4 ? st.bottom + (dg - TAB) / 2 : t.bottom - 8 - TAB, height: TAB, transform: 'translateX(-50%)' }, tab: true },
       };
       const pad = parseFloat(getComputedStyle(screen).paddingTop);
       const next = {
-        overview: { left: x(40), top: y(head.bottom) + 6, width: document.documentElement.clientWidth - 80, height: Math.min(foot, bTop) - head.bottom - 12 },
+        // The overview: the first screen under the header, down to the Stats button (the single-table page's, where it
+        // always is), 40px (as drawn) in from the window's sides, so it never runs wall to wall.
+        overview: { left: winLeft + 40 / k, top: head.bottom + 6, width: (document.documentElement.clientWidth - 80) / k, height: Math.min(foot, bTop) - head.bottom - 12 },
         edges,
         // "All tables": the page's top-left content corner (the screen's left edge, under its top padding).
         back: { left: 0, top: pad },
         w: t.width,
         nav: {
-          table: { left: x(t.left), top: y(t.top), width: t.width, height: t.height }, stageBottom: y(st.bottom), sideRight: x(side.right),
-          // The room beside the table and the sidebar, to the screen's own edges: it scrolls sideways (overflow), so it
-          // clips anything past them, and on this page it ends short of the window's right edge.
-          leftRoom: t.left - s.left, rightRoom: Math.min(s.right, document.documentElement.clientWidth) - side.right, h: b.height, font: getComputedStyle(btn).font,
+          table: { left: t.left, top: t.top, width: t.width, height: t.height }, stageBottom: st.bottom, sideRight: side.right,
+          h: b.height, font: getComputedStyle(btn).font,
           // Stats where it always is (its own shift taken off), and the window's foot.
-          stats: { left: x(b.left), top: y(bTop), width: b.width, height: b.height }, foot: y(innerHeight),
+          stats: { left: b.left, top: bTop, width: b.width, height: b.height }, foot,
         },
       };
       setRoom(r => (JSON.stringify(r) === JSON.stringify(next) ? r : next));
@@ -929,8 +958,11 @@ export default function Home() {
       {/* Phones: under the slim bar (PhoneBar) only the table and its caption fill the first screen (the header's rows are
           the bar's), Profits & Losses under them starts the stats (the tab bar's Stats): their own snap point,
           which stops a swipe (the screen's own stop would hold a scroll at its end, short of them), so the screen is no
-          scroll container there (clip, not auto: a snap point counts only in its nearest one). */}
-      <section data-screen aria-label="Live table" className="relative w-full min-h-svh snap-start snap-always max-md:snap-normal overflow-x-auto max-md:overflow-x-clip flex flex-col items-center-safe justify-center-safe max-md:justify-start pt-3 max-md:pt-[calc(48px+env(safe-area-inset-top))] pb-[calc(1rem+var(--bar-h))] lg:pt-4">
+          scroll container there (clip, not auto: a snap point counts only in its nearest one). The desktop's clips too:
+          it never scrolls (fitStage fits it to the window, as one picture where it must), and a table sliding or zooming
+          past its edges would have given it a scrollbar for the length of the animation (owner, round 9: the page
+          shook going up or down a table). suppressHydrationWarning: BEFORE_PAINT may zoom it before React hydrates. */}
+      <section data-screen aria-label="Live table" suppressHydrationWarning className="relative w-full min-h-svh snap-start snap-always max-md:snap-normal md:overflow-clip max-md:overflow-x-clip flex flex-col items-center-safe justify-center-safe max-md:justify-start pt-3 max-md:pt-[calc(48px+env(safe-area-inset-top))] pb-[calc(1rem+var(--bar-h))] lg:pt-4">
       {/* Header - Title centered */}
         {desk && head('max-md:hidden')}
 
@@ -1020,7 +1052,7 @@ export default function Home() {
           {(Object.keys(STEP) as Dir[]).map(d => {
             const n = neighbour(d), r = room.edges[d];
             if (!n) return null;
-            if (edges === 'buttons') return <NavPill key={d} dir={d} label={tableLabel(n)} still={!atRest} onGo={() => goTo(d)} onMeasure={drawnPill} {...navAt(d, tableLabel(n), room.nav, pillW[tableLabel(n)])} />;
+            if (edges === 'buttons') return <NavPill key={d} dir={d} label={tableLabel(n)} still={!atRest} onGo={() => goTo(d)} onMeasure={drawnPill} at={navAt(d, tableLabel(n), room.nav, pillW[tableLabel(n)], shift)} />;
             return r && <Edge key={d} t={n} dir={d} variant={edges} room={r} width={room.w * (d === 'left' || d === 'right' ? 0.8 : 0.6)} onGo={() => goTo(d)} />;
           })}
         </>}
@@ -1082,6 +1114,7 @@ export default function Home() {
   );
 }
 
+const widthOf = (el: HTMLElement) => parseFloat(getComputedStyle(el).width) || 0;
 // The desktop status row. Its hooks live here, not in Table, so they run when the row mounts: a window that loads in
 // the phone layout and widens past the switch still remembers the label and hand number boxes.
 function StatusRow({ className = '', statusKnown, handKnown, perTable = true, fold = false, outDelay = 0, zooming = false, isLive, label, watching, handNumber, stakes, elapsedTime, reserve }: {
@@ -1107,7 +1140,9 @@ function StatusRow({ className = '', statusKnown, handKnown, perTable = true, fo
   useLayoutEffect(() => {
     const el = handRef.current;
     if (!fold || !el) return;
-    const ro = new ResizeObserver(() => setMidW(el.getBoundingClientRect().width));
+    // Its width in its own px (computed: fractional, and the screen's zoom where fitStage draws it as one picture does not
+    // count, as a box's width as drawn would; the clock was cut at 1000x625).
+    const ro = new ResizeObserver(() => setMidW(widthOf(el)));
     ro.observe(el);
     return () => ro.disconnect();
   }, [fold]);
@@ -1116,7 +1151,7 @@ function StatusRow({ className = '', statusKnown, handKnown, perTable = true, fo
   useLayoutEffect(() => {
     const el = handRef.current;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- measured before the paint, so no frame has the old width
-    if (fold && el && Math.abs(el.getBoundingClientRect().width - (midW ?? -1)) > 0.01) setMidW(el.getBoundingClientRect().width);
+    if (fold && el && Math.abs(widthOf(el) - (midW ?? -1)) > 0.01) setMidW(widthOf(el));
   });
   const glide = (p: string) => `${p} ${ZOOM_MS}ms ${EASE} ${perTable ? 0 : outDelay}ms`;
   const midStyle: CSSProperties | undefined = fold ? {

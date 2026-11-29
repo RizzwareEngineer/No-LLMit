@@ -2,8 +2,8 @@
 
 /* The one switch between the desktop table and the phone layout (lib/layout.ts, whose DESK and PHONE these are, word for
    word: layout.test.mjs checks it). Tailwind's md is redefined to it, so every md: and max-md: in the site follows it. */
-@custom-variant md (@media (min-width: 992px) and (min-height: 501px));
-@custom-variant max-md (@media not all and (min-width: 992px) and (min-height: 501px));
+@custom-variant md (@media (((hover: hover) and (pointer: fine)) or ((min-width: 992px) and (min-height: 501px))));
+@custom-variant max-md (@media not all and (((hover: hover) and (pointer: fine)) or ((min-width: 992px) and (min-height: 501px))));
 
 /* The site's two families, defined once: Tailwind's `font-sans` is the page default and `font-mono` is for code and
    model ids only. No web font is loaded. */
@@ -21,6 +21,13 @@
 
 html {
   scrollbar-gutter: stable; /* the open drawer locks scrolling without the page jumping sideways */
+}
+/* The desktop's page is always taller than the window (the stats under the table), but not in a load's first frames,
+   before the stats are laid out: its scrollbar (a classic one, which takes room) was drawn two frames into every load
+   (its room was kept, by the gutter, but the bar itself came). Drawn from the first frame (owner, round 9: no scrollbar
+   may come or go). Phones' bars draw over the page and take no room. */
+@media (((hover: hover) and (pointer: fine)) or ((min-width: 992px) and (min-height: 501px))) {
+  html { overflow-y: scroll; }
 }
 /* The canvas too (side margins, a classic scrollbar's gutter, overscroll): over the root layout's inline white. */
 html:has([data-page]) {
@@ -53,12 +60,12 @@ html[data-hold] body :not(dialog[open], dialog[open] *) {
    would paint its background over the rows gliding past it. The desktop layout keeps it on every device (an iPad reports
    a coarse pointer even with a trackpad); the phone layout only for a pointer that hovers, as a touch screen keeps
    :hover on what was last tapped (a Profiles row tapped to compare and tapped again stayed lifted, grey and shadowed). */
-@media (min-width: 992px) and (min-height: 501px) {
+@media (((hover: hover) and (pointer: fine)) or ((min-width: 992px) and (min-height: 501px))) {
   .lift:not([data-still] *):hover { transform: translateY(-1px); background-color: #f9f9f8; box-shadow: 0 2px 6px rgba(15, 15, 15, 0.08); }
   /* Opaque, so the sticky first cell (bg-white) matches the rest of the row. */
   tr.lift:not([data-still] *):hover > th { background-color: #f9f9f8; }
 }
-@media not all and (min-width: 992px) and (min-height: 501px) {
+@media not all and (((hover: hover) and (pointer: fine)) or ((min-width: 992px) and (min-height: 501px))) {
   @media not all and (pointer: coarse) {
     .lift:not([data-still] *):hover { transform: translateY(-1px); background-color: #f9f9f8; box-shadow: 0 2px 6px rgba(15, 15, 15, 0.08); }
     tr.lift:not([data-still] *):hover > th { background-color: #f9f9f8; }
@@ -88,7 +95,7 @@ dialog.drawer::backdrop {
   background: rgba(15, 15, 15, 0.3);
   animation: fade-in 200ms ease-out;
 }
-@media not all and (min-width: 992px) and (min-height: 501px) {
+@media not all and (((hover: hover) and (pointer: fine)) or ((min-width: 992px) and (min-height: 501px))) {
   dialog.drawer {
     margin: auto 0 0 0;
     width: 100vw;
@@ -220,7 +227,7 @@ input:focus-visible {
 html:has([data-screen]) {
   scroll-snap-type: y mandatory;
 }
-@media (min-width: 992px) and (min-height: 501px) {
+@media (((hover: hover) and (pointer: fine)) or ((min-width: 992px) and (min-height: 501px))) {
   html:has([data-screen]) { scroll-snap-type: y proximity; }
 }
 
@@ -325,7 +332,7 @@ html:has([data-screen]) {
 /* Phones (StatsSections' PHONE): the opened Matchups card's matrix keeps 14px figures readable (about 46px cells
    for nine models), its card scrolling sideways under the sticky names; the desktop size (--card-m, set inline on
    the stats block) follows the window. */
-@media not all and (min-width: 992px) and (min-height: 501px) {
+@media not all and (((hover: hover) and (pointer: fine)) or ((min-width: 992px) and (min-height: 501px))) {
   .stats-room { --card-m-phone: 420px; }
 }
 
@@ -336,7 +343,7 @@ html:has([data-screen]) {
    one length (0px with no bars). */
 @property --tab-h { syntax: '<length>'; inherits: true; initial-value: 0px; }
 @property --bar-h { syntax: '<length>'; inherits: true; initial-value: 0px; }
-@media not all and (min-width: 992px) and (min-height: 501px) {
+@media not all and (((hover: hover) and (pointer: fine)) or ((min-width: 992px) and (min-height: 501px))) {
   [data-page] {
     --top-h: calc(44px + env(safe-area-inset-top));
     --tab-h: calc(52px + env(safe-area-inset-bottom));
@@ -374,7 +381,7 @@ html:has([data-screen]) {
    rides at the page's top, --top-h 0: the windows below no longer leave room for it) and the tab bar compacts to at most
    40px and under 15% of the height (its icons beside the labels, gone under 34px), so the table, the cards and About
    get the window. */
-@media not all and (min-width: 992px) and (min-height: 501px) {
+@media not all and (((hover: hover) and (pointer: fine)) or ((min-width: 992px) and (min-height: 501px))) {
 @media (max-height: 649px) {
   [data-page] {
     --top-h: 0px;
