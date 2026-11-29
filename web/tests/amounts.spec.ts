@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { DEFAULT_TABLE, type DrawnTable, frozenSnapshot, readPnl, readTable, routeToFrozenEngine } from './fixture/table';
+import { DEFAULT_TABLE, type DrawnTable, expectedTable, frozenSnapshot, readPnl, readTable, routeToFrozenEngine } from './fixture/table';
 
 const inBigBlinds = (chips: string, bigBlind: number) => {
   const bb = Number(chips.replace(/[^\d.-]/g, '')) / bigBlind;
@@ -16,10 +16,12 @@ const asBigBlinds = (t: DrawnTable, bigBlind: number): DrawnTable => ({
 });
 
 test('the BB switch rewrites every amount on the table screen in big blinds and nothing else, keeps the choice on a reload, and Chips switches back', async ({ page }) => {
-  const bigBlind = (await frozenSnapshot()).tables[DEFAULT_TABLE].state.stakes.bigBlind;
+  const table = (await frozenSnapshot()).tables[DEFAULT_TABLE];
+  const bigBlind = table.state.stakes.bigBlind;
   await routeToFrozenEngine(page);
   await page.goto('/');
-  await expect.poll(() => readTable(page).then(t => t.seats.length)).toBeGreaterThan(0);
+  await expect.poll(() => readTable(page)).toEqual(expectedTable(table));
+  await expect.poll(() => readPnl(page).then(p => p.amounts.length)).toBe(table.state.players.length);
   const inChips = await everything(page);
   const want = {
     table: asBigBlinds(inChips.table, bigBlind),

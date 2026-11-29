@@ -17,7 +17,7 @@ data/
 # Dataset exports
 dataset/out/
 
-# Site builds (the owner's preview, verify.sh) and scratch
+# Site builds (the owner's preview, make verify) and scratch
 web/.next*/
 web/.shots-tmp.mjs
 

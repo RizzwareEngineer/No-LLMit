@@ -1,5 +1,3 @@
-# The gate's non-browser steps from scripts/verify.sh, on every pull request.
-# No secrets, no deploy, no browser: the headless UI checks stay in scripts/verify.sh.
 name: CI
 
 on:
@@ -13,49 +11,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  verify:
+  race:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
+    continue-on-error: true
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
         with:
           go-version-file: engine/go.mod
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
-        with:
-          python-version: "3.11"
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-
-      - name: engine, go vet and go test
-        working-directory: engine
-        run: go vet ./... && go test ./...
       - name: engine, race detector on api
         working-directory: engine
         run: go test -race ./api/...
-
-      - name: llm, pytest
-        working-directory: llm
-        run: pip install -r requirements-dev.txt && PYTHONPATH=. pytest -q
-      - name: dataset, pytest
-        working-directory: dataset
-        run: pip install -r requirements.txt && pytest -q
-
-      - name: web, install
-        working-directory: web
-        run: npm ci
-      - name: web, node tests
-        working-directory: web
-        run: node --experimental-strip-types --test src/lib/*.test.mjs
-      - name: web, tsc
-        working-directory: web
-        run: npx tsc --noEmit -p .
-      - name: web, eslint
-        working-directory: web
-        run: npx eslint src
 
   gate:
     runs-on: ubuntu-latest

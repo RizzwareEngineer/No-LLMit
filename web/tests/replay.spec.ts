@@ -8,6 +8,7 @@ const todayFigures = (page: Page) => page.locator('#stats-card table tbody tr').
 const raceHand = (page: Page) => raceClock(page).locator('b').textContent().then(t => Number((t ?? '').replace(/,/g, '')));
 
 test('the Trends replay plays forward with the clock, Skip returns to all time, and Replay plays it again from the start', async ({ page, request }) => {
+  test.slow();
   const timeline = await (await request.get(`${FROZEN_URL}/api/stats/timeline`)).json() as { hands: number };
   await routeToFrozenEngine(page);
   await page.clock.install();

@@ -34,7 +34,8 @@ test('the daily cap notice the engine sends shows on the felt and goes when the 
   await expect(felt(page)).toHaveCount(0);
   await expect(statusRow(page)).toContainText('Live');
   const action = await frozenAction();
-  const move = action.payload as { playerName: string; action: string };
+  const move = action.payload as { playerName: string; action: string; amount: number };
+  const said = `${move.playerName}: ${move.action.toLowerCase().replace('_', '-')}${move.amount > 0 ? ` ${move.amount.toLocaleString('en-US')}` : ''}.`;
   await client.push({ ...action, seq: 100002, payload: { ...move, reason: '' } });
-  await expect(page.locator('section[data-screen] [aria-live="polite"]').filter({ hasText: `${move.playerName}: ${move.action.toLowerCase()}.` }).first()).toHaveText(`${move.playerName}: ${move.action.toLowerCase()}.`);
+  await expect(page.locator('section[data-screen] [aria-live="polite"]').filter({ hasText: said }).first()).toHaveText(said);
 });
