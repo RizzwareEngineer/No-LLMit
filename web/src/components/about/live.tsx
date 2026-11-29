@@ -32,7 +32,7 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
 // (a small part: a stack, the hole cards), 'tint' tints a numbered one from inside; by default a numbered mark rings and
 // an unnumbered one tints; 'tight' rings a small part close (a stack under a seat's name, a position badge), so the ring
 // never crosses the text beside it. `part`: what it marks, named on the mark (data-mark-part), for a draft that marks several parts.
-export type Mark = { n: number | string; sel: string; all?: boolean; look?: 'ring' | 'tint' | 'tight'; part?: string };
+export type Mark = { n: number | string; sel: string; all?: boolean; look?: 'ring' | 'tint' | 'tight'; part?: string; faint?: boolean };
 
 // The table, its live caption (the turn's model, action and reason: the real ReasoningPanel caption) and the marks.
 // `status`: a row over the table (draft d's hand number), inside the box the marks find their parts in.
@@ -86,8 +86,8 @@ export function LiveTable({ marks = [], caption = true, className = '', status }
 // plays: measured on every animation frame while any mark shows (a seat's ring moves on as the turn does).
 function Marks({ box, marks }: { box: React.RefObject<HTMLDivElement | null>; marks: Mark[] }) {
   const reduce = useReducedMotion();
-  const [at, setAt] = useState<{ n: Mark['n']; part?: string; ring: boolean; tight: boolean; x: number; y: number; w: number; h: number }[]>([]);
-  const key = marks.map(m => `${m.n}:${m.sel}:${m.all ? 1 : 0}:${m.look ?? ''}:${m.part ?? ''}`).join('|');
+  const [at, setAt] = useState<{ n: Mark['n']; part?: string; faint?: boolean; ring: boolean; tight: boolean; x: number; y: number; w: number; h: number }[]>([]);
+  const key = marks.map(m => `${m.n}:${m.sel}:${m.all ? 1 : 0}:${m.look ?? ''}:${m.part ?? ''}:${m.faint ? 1 : 0}`).join('|');
   useLayoutEffect(() => {
     if (!marks.length) return;
     let raf = 0;
@@ -101,7 +101,7 @@ function Marks({ box, marks }: { box: React.RefObject<HTMLDivElement | null>; ma
           const rs = m.all
             ? m.sel.split(' || ').map(q => [...box.current!.querySelectorAll(q)].map(e => e.getBoundingClientRect()).filter(drawn)).find(x => x.length) ?? []
             : [m.sel.split(' || ').map(q => box.current!.querySelector(q)?.getBoundingClientRect()).find(drawn)].filter(drawn);
-          return rs.map(r => ({ n: m.n, part: m.part, ring, tight, x: (r!.left - b.left) / z, y: (r!.top - b.top) / z, w: r!.width / z, h: r!.height / z }));
+          return rs.map(r => ({ n: m.n, part: m.part, faint: m.faint, ring, tight, x: (r!.left - b.left) / z, y: (r!.top - b.top) / z, w: r!.width / z, h: r!.height / z }));
         });
         setAt(prev => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
       }
@@ -118,12 +118,13 @@ function Marks({ box, marks }: { box: React.RefObject<HTMLDivElement | null>; ma
           key={i}
           data-mark={m.n}
           data-mark-part={m.part}
-          className={`absolute rounded-md ${reduce ? '' : 'transition-[left,top,width,height] duration-300'}`}
+          data-mark-faint={m.faint || undefined}
+          className={`absolute rounded-md ${reduce ? '' : 'transition-[left,top,width,height,opacity] duration-300'}`}
           // A numbered mark rings its part from just outside; an unnumbered one (one of many: every opponent's seat) tints
           // it from inside, so neighbouring seats' marks never run into each other.
           style={!m.ring
             ? { left: m.x + 2, top: m.y + 2, width: m.w - 4, height: m.h - 4, boxShadow: `inset 0 0 0 1.5px ${BLUE}`, background: 'rgba(35, 131, 226, 0.06)', transitionTimingFunction: 'cubic-bezier(0.22, 1, 0.36, 1)' }
-            : m.tight ? { left: m.x - 2, top: m.y + 0.5, width: m.w + 4, height: m.h - 1, boxShadow: `0 0 0 1.5px ${BLUE}, 0 0 0 3px rgba(35, 131, 226, 0.15)`, transitionTimingFunction: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+            : m.tight ? { left: m.x - 2, top: m.y + 0.5, width: m.w + 4, height: m.h - 1, boxShadow: `0 0 0 1.5px ${BLUE}, 0 0 0 3px rgba(35, 131, 226, 0.15)`, opacity: m.faint ? 0.3 : 1, transitionTimingFunction: 'cubic-bezier(0.22, 1, 0.36, 1)' }
             : { left: m.x - 4, top: m.y - 4, width: m.w + 8, height: m.h + 8, boxShadow: `0 0 0 2px ${BLUE}, 0 0 0 6px rgba(35, 131, 226, 0.15)`, transitionTimingFunction: 'cubic-bezier(0.22, 1, 0.36, 1)' }}
         >
           {m.n !== '' && <span className="absolute -left-3 -top-3 grid place-items-center h-6 min-w-6 px-1.5 rounded-full text-body font-bold tabular-nums text-white whitespace-nowrap" style={{ background: BLUE }}>{m.n}</span>}

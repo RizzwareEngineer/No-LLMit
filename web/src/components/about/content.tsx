@@ -28,7 +28,7 @@ const SAID: Partial<Record<Status, string>> = {
   invalid: 'That doesn’t look like an email.',
   failed: 'Couldn’t join right now, try again.',
 };
-export function Waitlist() {
+export function Waitlist({ label = 'Join the waitlist', id = 'about-waitlist-email' }: { label?: string; id?: string }) {
   const ref = useRef<HTMLFormElement>(null);
   // On About's dial the form is clipped out of view until its row turns forward: watch the dial's window instead.
   const near = useRef<Element | null>(null);
@@ -58,9 +58,9 @@ export function Waitlist() {
   return (
     <form ref={ref} onSubmit={submit} noValidate aria-label="Dataset waitlist" className="flex flex-col gap-1.5">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-        <label htmlFor="about-waitlist-email" className="sr-only">Email for the dataset waitlist</label>
+        <label htmlFor={id} className="sr-only">Email for the dataset waitlist</label>
         <input
-          id="about-waitlist-email"
+          id={id}
           name="email"
           type="email"
           required
@@ -70,7 +70,7 @@ export function Waitlist() {
           style={{ borderColor: 'rgba(55, 53, 47, 0.16)' }}
         />
         <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden className="sr-only" />
-        <button type="submit" disabled={status === 'pending'} className="btn-brutal shrink-0 px-3 py-1 disabled:opacity-60">Join the waitlist</button>
+        <button type="submit" disabled={status === 'pending'} className="btn-brutal shrink-0 px-3 py-1 disabled:opacity-60">{label}</button>
         {/* Held in place (invisible) until the count arrives, so the row keeps its height (skeleton-matches). */}
         {/* A phone-narrow About (under @md): the email takes the row beside the button, the count its own line, and the
             status line is held, so a submit never moves what is under it (About's split windows fit to the line). */}

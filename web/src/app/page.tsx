@@ -5,7 +5,7 @@ import type { CSSProperties } from "react";
 import { flushSync } from "react-dom";
 import Link from "next/link";
 import { MotionConfig } from "motion/react";
-import { ArrowDown, ArrowLeft, CircleNotch, Info, SquaresFour } from "@phosphor-icons/react";
+import { ArrowLeft, CircleNotch, Info, SquaresFour } from "@phosphor-icons/react";
 import PokerTable from "@/components/PokerTable";
 import WinningsPanel from "@/components/WinningsPanel";
 import LandingFill, { useFill } from "@/components/LandingFill";
@@ -30,6 +30,8 @@ import PlaySoonButton from "@/components/PlaySoonButton";
 // tap or key, or once the drawer's code does load: it sits over the top seat on a phone.
 import { ModelDrawer, loadDrawer, onDrawerLoaded } from "@/lib/drawer";
 import StickyBar, { PhoneBar } from "@/components/StickyBar";
+import StatsButton from "@/components/StatsButton";
+import { barPlace } from "@/lib/aboutData";
 import TabBar, { type Tab } from "@/components/TabBar";
 import SessionProgress from "@/components/SessionProgress";
 import DevPace from "@/components/DevPace";
@@ -937,6 +939,17 @@ export default function Home() {
   // progress; the desktop's over its stage, and phone draft A's (?fill=none) over its table (Fit).
   // Each part is the screen's own child (fitStage measures the screen from its first child's box; a display: contents
   // wrapper has none, and the desktop table shrank), `hide` its rule under md (the desktop's, for the prerender on a phone).
+  const statusLabel = connection === 'down' ? 'Offline' : tableNotice ? (tableNotice.kind === 'closed' ? 'Closed' : 'Paused') : 'Live';
+  const barGo = {
+    table: () => window.scrollTo({ top: 0 }),
+    all: () => {
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      if (shown === null) return;
+      if (landingShown) openAll(); else backToTables();
+    },
+    stats: () => (screen === 'stats' ? undefined : screen === 'race' || screen === 'stats-table' || screen === 'pairwise' ? backToOverview() : pageTo('stats')),
+    about: () => pageTo('about'),
+  };
   const head = (hide: string, phone = false) => (
     <>
       <TitleBlock as={phone ? 'p' : 'h1'} className={`mb-1 text-center ${hide}`} about={phone} />
@@ -948,7 +961,7 @@ export default function Home() {
 
       {/* Status row - live indicator, hand counter, blinds, timer: its own component, so its remembered boxes mount with
           it when a window crosses into the desktop layout. */}
-      <StatusRow className={hide} statusKnown={statusKnown} handKnown={handKnown} perTable={perTable} fold={overviewOn} outDelay={anim?.kind === 'out' ? 140 : 0} zooming={anim?.kind === 'in' || anim?.kind === 'out'} isLive={isLive} label={connection === 'down' ? 'Offline' : tableNotice ? (tableNotice.kind === 'closed' ? 'Closed' : 'Paused') : 'Live'}
+      <StatusRow className={hide} statusKnown={statusKnown} handKnown={handKnown} perTable={perTable} fold={overviewOn} outDelay={anim?.kind === 'out' ? 140 : 0} zooming={anim?.kind === 'in' || anim?.kind === 'out'} isLive={isLive} label={statusLabel}
         watching={watching} handNumber={handNumber} stakes={stakes} elapsedTime={elapsedTime} reserve={reserve} />
 
       <div className={hide}><SessionProgress table={usageError ? undefined : usage?.table} /></div>
@@ -1067,9 +1080,7 @@ export default function Home() {
           })}
         </>}
         </div>
-        {desk && <button ref={statsButton} onClick={() => pageBy(1)} className={`mt-s6 max-md:hidden ${NEXT_BUTTON} ${PILL_MIN}`} data-pill data-stats-button style={NEXT_STYLE} suppressHydrationWarning>
-          Stats <ArrowDown size={16} weight="bold" aria-hidden />
-        </button>}
+        {desk && <StatsButton ref={statsButton} onClick={() => pageBy(1)} className="mt-s6 max-md:hidden" data-stats-button />}
 
       </section>
       <script dangerouslySetInnerHTML={{ __html: BEFORE_PAINT }} />
@@ -1083,7 +1094,8 @@ export default function Home() {
 
       {/* The status bars in a landmark of their own (their boxes are fixed: the header adds no box). */}
       <header aria-label="Table status">
-        {desk && <StickyBar show={!tableInView} slide={scrolled} blank={players.length === 0} pot={pot} handNumber={handNumber} display={displayState} />}
+        {desk && <StickyBar show={!tableInView} slide={scrolled} blank={players.length === 0} label={statusLabel} tables={tables.length} watching={watching} place={barPlace(screen)} go={barGo}
+          strip={gameState ? { stakes: `${stakes.smallBlind}/${stakes.bigBlind}`, hand: handNumber, actor: displayState?.playerName ?? null } : null} />}
         {phone && <PhoneBar show={!(draftA && fill === 'none' && !tall) || !tableInView} blank={players.length === 0} live={isLive} watching={watching} handNumber={handNumber} pot={pot} bigBlind={stakes.bigBlind} />}
       </header>
       {phone && <TabBar tab={tab} onTab={onTab} />}

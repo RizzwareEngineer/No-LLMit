@@ -3481,41 +3481,6 @@ group(() => check('tables-pot-clear', 'With ?tables=1 at 1280x720, 1440x790, 144
   if (!gaps.length) bad.push('no pot drawn beside a board at any size: nothing judged');
   return { pass: !bad.length, detail: bad.length ? bad.slice(0, 24).join(' | ') : `every table, every street at ${OVERVIEW_SIZES.length + 1} sizes: the pot box, where drawn (${seen.length} table-streets), at least ${Math.min(...gaps).toFixed(1)}px from the board` };
 }));
-// The sticky bar's pot is a table amount too, so it follows the same switch: in big blinds it reads as the felt's pot does,
-// back in chips it reads in chips, and only its text changes (same height and place; its width moves by the text's alone).
-// Read as a screen reader hears it (NumberFlow's accessible name), once its roll has settled. Bets out are scripted (pot 50).
-group(() => check('sticky-pot-bb', 'The sticky bar\'s pot follows the Chips/BB switch: in BB it reads in big blinds, the same as the felt\'s pot; back in Chips it reads in chips; its box changes size by no more than its text', async () => {
-  const p = await scriptedTable(1440, 900);
-  try {
-    await p.evaluate(() => window.__stream.bets());
-    await goto(p, 'stats');
-    await p.waitForFunction(() => { const bar = [...document.querySelectorAll('div.fixed')].find(d => d.textContent.includes('Back to table')); return bar && Math.abs(bar.getBoundingClientRect().top) < 0.5; }, { timeout: 10000, polling: 100 }).catch(() => {});
-    // The switch as table-bb-toggle drives it, then the bar's pot: what it says, its box, its text's box, the bar, the felt's pot.
-    const read = async t => {
-      const clicked = await p.evaluate(t => { const b = [...document.querySelectorAll('[role=group][aria-label="Amounts in"] button')].find(b => b.textContent.trim() === t); b?.click(); return !!b; }, t);
-      await sleep(1200); // NumberFlow rolls for 900 ms
-      const flow = (await p.evaluateHandle(() => [...document.querySelectorAll('div.fixed')].find(d => d.textContent.includes('Back to table'))?.querySelector('number-flow-react'))).asElement();
-      if (!clicked || !flow) return null;
-      const said = (await p.accessibility.snapshot({ root: flow }))?.name ?? '';
-      return { said, ...(await flow.evaluate(f => {
-        const box = e => { const r = e.getBoundingClientRect(); return { l: r.left, w: r.width, h: r.height }; };
-        const felt = document.querySelector('[data-felt] [aria-label^="Pot "]');
-        return { box: box(f.parentElement.parentElement), text: box(f), bar: box(f.closest('div.fixed')), felt: felt?.getAttribute('aria-label').replace(/^Pot /, ''), pot: +felt?.dataset.chips };
-      })) };
-    };
-    const chips = await read('Chips'), big = await read('BB'), back = await read('Chips');
-    if (!chips || !big || !back) return { pass: false, detail: 'no Chips/BB switch, or no pot in the sticky bar once the table scrolled away' };
-    const bad = [], want = chips.pot.toLocaleString('en-US'), px = b => `${b.w.toFixed(1)}x${b.h.toFixed(1)} at ${b.l.toFixed(1)}`;
-    if (chips.said !== want) bad.push(`Chips: the bar's pot reads "${chips.said}", not "${want}"`);
-    if (!big.said.endsWith(' BB') || big.said !== big.felt) bad.push(`BB: the bar's pot reads "${big.said}", the felt's "${big.felt}"`);
-    if (back.said !== want) bad.push(`back in Chips: the bar's pot reads "${back.said}", not "${want}"`);
-    const more = (big.box.w - chips.box.w) - (big.text.w - chips.text.w);
-    if (Math.abs(more) > 1 || Math.abs(big.box.h - chips.box.h) > 0.5 || Math.abs(big.box.l - chips.box.l) > 0.5 || Math.abs(big.bar.h - chips.bar.h) > 0.5)
-      bad.push(`the pot's box went ${px(chips.box)} to ${px(big.box)} (bar ${chips.bar.h.toFixed(1)} to ${big.bar.h.toFixed(1)}px tall) for text ${chips.text.w.toFixed(1)} to ${big.text.w.toFixed(1)}px wide`);
-    return { pass: !bad.length, detail: bad.length ? bad.join('; ') : `pot ${chips.pot}: "${chips.said}" in chips, "${big.said}" in BB (the felt's "${big.felt}"), "${back.said}" back in chips; box ${px(chips.box)} to ${px(big.box)}, by its text alone` };
-  } finally { await p.close(); }
-}));
-
 // The deal and the shuffle (owner 2026-11-08: "what happened to the shuffling process and the sound effects? ... let's try
 // the dealing animation, the dealing sounds, the shuffle animation, and the shuffle sounds"). Scripted (scriptStream): a
 // hand ends with the next due in 4 s, and the next is dealt on time. A second page with reduced motion watches the same.
@@ -6303,7 +6268,7 @@ group(() => check('page-edges-match', 'The overview, every opened card and About
       const got = { overview: await edges(p, '#race-panel, #stats-panel, #pairwise-panel') };
       // The bar's first text (its "No-LLMit") against the Trends tile's title.
       const bar = await p.evaluate(() => {
-        const el = [...document.querySelectorAll('div.fixed')].find(d => d.textContent.includes('Back to table'));
+        const el = document.querySelector('[data-desk-bar]');
         const t = el && [...el.querySelectorAll('span')].find(e => e.textContent.trim() && e.getBoundingClientRect().width > 0);
         const title = document.querySelector('#race-panel h2');
         return t && title ? t.getBoundingClientRect().left - title.getBoundingClientRect().left : null;
@@ -6851,11 +6816,11 @@ group(() => check('about-home-no-fetch', 'On the home page About\'s race is draw
   } finally { await p.close(); }
 }));
 // Owner, 2026-11-09: what's next shows the dataset with a waitlist under it: a labelled email input (type email, required) and a
-// "Join the waitlist" button that is not filled (the Sponsor button stays the only filled one), then how many have joined ("N on
+// "Join the dataset waitlist" button that is not filled (the Sponsor button stays the only filled one), then how many have joined ("N on
 // the waitlist", or "Be the first on the waitlist." at 0). The engine's /api/waitlist is intercepted here (GET → {count}, POST
 // {email} → 201 {count}), so the form is tested whatever the engine has: an invalid email says so and sends nothing; a valid one is
 // posted and says "You're on the list.", the count refreshed.
-group(() => check('about-waitlist', 'About\'s dataset waitlist: a labelled email input and an unfilled "Join the waitlist" button; the count reads "Be the first on the waitlist." at 0 and "12 on the waitlist" at 12; an invalid email shows "That doesn\'t look like an email." with no request, a valid one is posted and shows "You\'re on the list."', async () => {
+group(() => check('about-waitlist', 'About\'s dataset waitlist (step 4, under the dataset table): a labelled email input and an unfilled "Join the dataset waitlist" button; the count reads "Be the first on the waitlist." at 0 and "12 on the waitlist" at 12; an invalid email shows "That doesn\'t look like an email." with no request, a valid one is posted and shows "You\'re on the list."', async () => {
   const bad = [], seen = [];
   const open = async count => {
     const p = await newPage(); await p.setViewport({ width: 1440, height: 900 });
@@ -6870,6 +6835,8 @@ group(() => check('about-waitlist', 'About\'s dataset waitlist: a labelled email
     });
     await p.goto(`${BASE}/about`, { waitUntil: 'domcontentloaded', timeout: 120000 });
     await aboutReady(p);
+    await p.evaluate(() => document.querySelector('[data-about] [data-step="4"]')?.click());
+    await sleep(400);
     return { p, posts };
   };
   const form = 'form[aria-label="Dataset waitlist"]';
@@ -6888,7 +6855,7 @@ group(() => check('about-waitlist', 'About\'s dataset waitlist: a labelled email
   else {
     if (!parts.input || !parts.required) bad.push('no required email input');
     if (!parts.label) bad.push('the email input has no label');
-    if (parts.button !== 'Join the waitlist') bad.push(`button says "${parts.button}"`);
+    if (parts.button !== 'Join the dataset waitlist') bad.push(`button says "${parts.button}"`);
     if (parts.bg === 'rgb(31, 111, 196)') bad.push('the button is filled blue');
   }
   if (!(await wait(p, 'Be the first on the waitlist.'))) bad.push(`at 0 it says "${await said(p)}"`);

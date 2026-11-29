@@ -44,7 +44,7 @@ interface Snapshot {
 function visibleRect(selector: string): DOMRect | null {
   for (const el of document.querySelectorAll(selector)) {
     const r = el.getBoundingClientRect();
-    if (r.width > 0 || r.height > 0) return r;
+    if ((r.width > 0 || r.height > 0) && el.checkVisibility({ visibilityProperty: true })) return r;
   }
   return null;
 }
