@@ -23,6 +23,8 @@ async function statsAtAllTime(page: Page) {
   await page.getByRole('button', { name: 'Stats', exact: true }).click();
   await expect(page.locator('#race-panel [data-race-clock]')).toBeVisible({ timeout: 20_000 });
   await page.locator('#race-panel').click();
+  await expect(page.locator('.stats-room[data-glide]')).toHaveCount(0);
+  await expect(page.locator('#race-panel')).toBeFocused();
   await page.getByRole('button', { name: 'Skip', exact: true }).click();
   await expect(page.locator('[data-scope]').first()).toHaveAttribute('data-scope', 'all time');
 }

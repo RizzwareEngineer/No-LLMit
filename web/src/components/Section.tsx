@@ -6,6 +6,8 @@ import { AnimatePresence, MotionConfig, PresenceContext, cubicBezier, motion, us
 import { BLUE, TEXT } from '@/lib/stats';
 import { useRememberedBox } from '@/lib/boxes';
 import { isPhone } from '@/lib/layout';
+import { snapTop } from '@/lib/snap';
+import { fromCard } from '@/lib/statsScreens';
 import { CARD, CARD_SHADOW, HEADER, SHADOW, Segmented, TITLE } from '@/components/ui';
 
 export { CARD, CARD_SHADOW, HEADER, SHADOW, Segmented, TITLE };
@@ -31,18 +33,18 @@ export const stopPaging = settle;
 // Scroll one screen down (1) or up (-1); a screen taller than the window (the phone table)
 // moves one window at a time inside it. Smooth through scroll-behavior in globals.css, which
 // prefers-reduced-motion turns off. Announces the target screen so the zoom can start at once.
-// A screen marked data-back="up" or "down" goes back to the overview that way instead, as Back to overview
-// does (the stats cards' loop: up on History, down on Matchups); data-end ends the page going down (About).
 // Returns false at either end of the page, where there is nowhere to go.
 export function pageBy(dir: 1 | -1) {
-  if (performance.now() < heldUntil) return true; // swallowed, not refused: the wheel lock still arms
+  if (performance.now() < heldUntil) { queued = dir; return true; }
   const y = pendingY ?? window.scrollY;
   const h = window.innerHeight;
   const list = screens();
   const tops = list.map(topOf);
   const here = list[tops.findIndex(t => Math.abs(t - y) < 2)];
-  if (here?.dataset.back === (dir > 0 ? 'down' : 'up')) {
+  const card = fromCard(here?.dataset.back, dir);
+  if (card.overview) {
     backToOverview();
+    if (card.then !== null && performance.now() < heldUntil) queued = card.then;
     return true;
   }
   if (dir > 0 && here?.hasAttribute('data-end')) return false;
@@ -58,6 +60,7 @@ export function pageBy(dir: 1 | -1) {
 // A smooth scroll to the screen `id` (the header's About link); `instant` jumps there (a phone's tab bar: a smooth scroll
 // from the table to About showed every window between, a flash of each).
 export const OPEN_STATS = 'open-stats';
+const QUEUED_MS = 80;
 
 export function pageTo(id: string, instant = false) {
   const el = document.getElementById(id);
@@ -66,8 +69,16 @@ export function pageTo(id: string, instant = false) {
 
 // While a tile glides to or from its card (StatsSections), paging waits: the page jumps to the
 // glide's screen when it lands.
-let heldUntil = 0;
-export const hold = (ms: number) => { heldUntil = performance.now() + ms; };
+let heldUntil = 0, queued: 1 | -1 | null = null, release: ReturnType<typeof setTimeout> | undefined;
+export const hold = (ms: number) => {
+  heldUntil = performance.now() + ms;
+  clearTimeout(release);
+  release = setTimeout(() => {
+    const dir = queued;
+    queued = null;
+    if (dir !== null && performance.now() >= heldUntil) pageBy(dir);
+  }, Math.max(0, ms) + QUEUED_MS);
+};
 
 // The screen the page is on ('' is the table), for the sticky bar's Back to overview.
 let onScreen = '';
@@ -102,11 +113,12 @@ export const pageToStats = (instant = false) => pageTo(document.querySelector('.
 
 // A paged scroll is underway (it ends on a screen edge by itself).
 export const isPaging = () => pendingId !== null;
+let restY: number | null = null;
 
 // Puts the page back on a screen edge after a focus scroll or a resize left it between two:
 // the screen a running paged scroll was headed for, else the nearest one (never above `min`).
 // A screen taller than the window (the phone table) is fine anywhere inside it.
-export function resnap(min = 0) {
+export function resnap(min = 0, travel = false) {
   const target = pendingId !== null ? document.getElementById(pendingId) : null;
   const list = screens();
   const y = window.scrollY;
@@ -115,9 +127,11 @@ export function resnap(min = 0) {
   let el = target;
   if (!el) {
     const inside = list.find(s => { const t = topOf(s); return t <= y + 1 && y + h <= t + s.offsetHeight + 1; });
-    if (inside && topOf(inside) >= min) return;
-    el = list.filter(s => topOf(s) >= min - 1).sort((a, b) => Math.abs(topOf(a) - y) - Math.abs(topOf(b) - y))[0];
+    if (inside && topOf(inside) >= min) { restY = y; return; }
+    const shown = list.filter(s => topOf(s) >= min - 1), top = snapTop(shown.map(topOf), y, travel ? restY : null, h);
+    el = shown.find(s => topOf(s) === top) ?? null;
   }
+  if (el) restY = topOf(el);
   if (!el || Math.abs(topOf(el) - y) < 1) return;
   window.dispatchEvent(new CustomEvent('screenchange', { detail: el.id }));
   window.scrollTo({ top: topOf(el), behavior: 'instant' });

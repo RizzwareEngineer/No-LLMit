@@ -6,11 +6,12 @@ import { useRouter } from 'next/navigation';
 import { useLayoutEffect, useRef, useState } from 'react';
 import LLMLogo from '@/components/LLMLogo';
 import StatsButton from '@/components/StatsButton';
+import PlaySoonButton from '@/components/PlaySoonButton';
 import { CARD_SHADOW, OPEN_STATS, pageTo } from '@/components/Section';
 import { BLUE, MUTED, TEXT, netColor, signed } from '@/lib/stats';
 import { familyColor } from '@/lib/families';
 import { EXAMPLE_REPLY, EXAMPLE_USER_PROMPT, SYSTEM_PROMPT } from '@/lib/systemPrompt';
-import { CAVEATS, DATASET_DATE, HANDS_A_DAY, LABEL, Label, Out, RULE, SPONSORS, Waitlist } from '@/components/about/content';
+import { CAVEATS, DATASET_DATE, HANDS_A_DAY, LABEL, Label, RULE, SPONSORS, Waitlist } from '@/components/about/content';
 import { LiveTable, useLive, type Mark } from '@/components/about/live';
 import Disclosure, { useOverflows } from '@/components/about/disclosure';
 import Tabs, { type Tab } from '@/components/about/tabs';
@@ -32,7 +33,7 @@ const STEPS: { n: Step; title: string }[] = [
 ];
 
 const EXAMPLE = exampleDecision(EXAMPLE_USER_PROMPT, EXAMPLE_REPLY);
-const HEAD = 36, STATUS = 28, CAPTION = 88, TABLE_H = 513, MORE_ROOM = 12 + 32 + 8 + 132;
+const HEAD = 36, STATUS = 28, CAPTION = 88, TABLE_H = 513, MORE_ROOM = 12 + 36 + 12 + 152;
 const LIT_TEXT = { background: 'rgba(35, 131, 226, 0.18)', color: TEXT } as const;
 const DIM = 'opacity-35';
 const STRONG_TEXT = { background: 'rgba(35, 131, 226, 0.28)', color: TEXT, boxShadow: `inset 0 -2px 0 ${BLUE}` } as const;
@@ -158,31 +159,33 @@ function Part({ k, lit, attr, onHot, children }: { k: string; lit: boolean | 'st
   );
 }
 
+function Fact({ head, line }: { head: string; line: string }) {
+  return (
+    <div className="flex flex-col">
+      <p className="font-bold">{head}</p>
+      <Label>{line}</Label>
+    </div>
+  );
+}
+
 const MORE_TABS: Tab[] = [
-  {
-    id: 'caveats', label: 'Caveats', body: CAVEATS.map(([h, l]) => (
-      <div key={h}>
-        <p className="font-bold">{h}</p>
-        <p style={{ color: MUTED }}>{l}</p>
-      </div>
-    )),
-  },
+  { id: 'caveats', label: 'Caveats', body: <div className="flex flex-col gap-s2">{CAVEATS.map(([h, l]) => <Fact key={h} head={h} line={l} />)}</div> },
   {
     id: 'hours', label: 'Hours', body: (
-      <>
-        <p className="font-bold tabular-nums">9am to 9pm ET, every day.</p>
-        <p>About {HANDS_A_DAY} hands a day.</p>
-        <p style={{ color: MUTED }}>Every decision is a paid model call, so donations keep the models seated.</p>
-      </>
+      <div className="flex flex-col gap-s1">
+        <p className="text-title leading-8 font-bold tabular-nums">9am to 9pm ET</p>
+        <p>Every day, about {HANDS_A_DAY} hands a day.</p>
+        <Label>Every decision is a paid model call, so donations keep the models seated.</Label>
+      </div>
     ),
   },
   {
     id: 'next', label: 'What’s next', body: (
-      <>
-        <p className="font-bold">An open-source dataset by {DATASET_DATE}.</p>
-        <p style={{ color: MUTED }}>LLMs are terrible at poker today, and we think there&apos;s a huge unlock in changing that.</p>
-        <p><Out href="https://github.com/RizzwareEngineer/No-LLMit">Open source on GitHub</Out> · <Out href="https://github.com/RizzwareEngineer">@RizzwareEngineer</Out></p>
-      </>
+      <div className="flex flex-col gap-s2">
+        <div className="flex"><PlaySoonButton /></div>
+        <Fact head={`An open-source dataset by ${DATASET_DATE}.`} line="LLMs are terrible at poker today, and we think there’s a huge unlock in changing that." />
+        <Waitlist />
+      </div>
     ),
   },
 ];
@@ -599,7 +602,7 @@ export default function About({ heading = 'h2', room = 76 }: { heading?: 'h1' | 
 
   return (
     <article data-about data-step-focus={view} data-step-live={live} data-acting={actor} data-reply-seat={r}
-      className="flex flex-col gap-s4 text-lead leading-normal w-full max-w-[1264px] mx-auto md:h-(--about-h)"
+      className="flex flex-col gap-s4 text-lead leading-normal w-full max-w-[calc(var(--col-w,1328px)/var(--k,1))] mx-auto md:h-(--about-h)"
       style={{ color: TEXT, '--about-h': `calc(100svh / var(--k, 1) - ${room}px)`, '--about-tw': `min(620px, calc((var(--about-h) - ${HEAD + 16 + STATUS + CAPTION + MORE_ROOM}px) * 1000 / ${TABLE_H}))` } as React.CSSProperties}>
       <header className="flex items-center justify-between gap-x-s6 gap-y-s2 flex-wrap">
         <div className="flex items-baseline gap-x-s3 gap-y-s1 flex-wrap min-w-0">

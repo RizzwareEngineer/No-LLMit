@@ -22,7 +22,7 @@ function AboutBar() {
   };
   return (
     <header aria-label="Table status">
-      <TopBar show slide={false} blank={!gameState} label={label} tables={tables.length} watching={error ? undefined : usage?.table?.spectators} place="about" go={go} width="max-w-[calc(1264px+32px)]" />
+      <TopBar show slide={false} blank={!gameState} label={label} tables={tables.length} watching={error ? undefined : usage?.table?.spectators} place="about" go={go} />
     </header>
   );
 }

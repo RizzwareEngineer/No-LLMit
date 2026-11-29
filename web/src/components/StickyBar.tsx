@@ -27,7 +27,7 @@ export type BarProps = {
   width?: string;
 };
 
-export function TopBar({ show, slide = true, blank = false, label, tables, watching, place, go, width = 'max-w-[calc(var(--stage-w)/var(--k,1))]' }: BarProps) {
+export function TopBar({ show, slide = true, blank = false, label, tables, watching, place, go, width = 'max-w-[calc(var(--col-w,1328px)/var(--k,1))]' }: BarProps) {
   const status = barStatus(label, tables, watching);
   const row = useRef<HTMLDivElement>(null);
   useFillIn(row, !blank);
@@ -42,7 +42,7 @@ export function TopBar({ show, slide = true, blank = false, label, tables, watch
           exit={{ y: '-100%', opacity: 0 }}
           transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
         >
-          <div className="px-3 lg:px-4"><div ref={row} className={`${width} mx-auto h-11 px-3 lg:px-[calc(16px*var(--sz,1)/var(--k,1))] flex items-center gap-s4 text-body whitespace-nowrap ${blank ? '[&>*]:invisible' : ''}`} style={{ color: TEXT }}>
+          <div className="px-3 lg:px-4"><div ref={row} className={`${width} mx-auto h-11 px-3 md:px-0 flex items-center gap-s4 text-body whitespace-nowrap ${blank ? '[&>*]:invisible' : ''}`} style={{ color: TEXT }}>
             <span data-brand className="font-bold">No-LLMit</span>
             <span data-bar-status role="status" className="flex items-center gap-s2 tabular-nums min-w-0">
               <span aria-hidden className="inline-block size-2 rounded-full shrink-0" style={{ background: status.live ? 'rgb(220, 38, 38)' : MUTED }} />

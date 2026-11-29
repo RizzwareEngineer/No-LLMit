@@ -14,7 +14,7 @@ import HeadToHead, { NAMES, STRIP, TOTALS } from '@/components/HeadToHead';
 import { StatsMessage } from '@/components/StatsPanel';
 import { MIN_HANDS, MUTED, ModelStats, TEXT, leaderBy, netColor, seatedModels, signedBrief, StatsResponse } from '@/lib/stats';
 import { remember, remembered, useRememberedBox } from '@/lib/boxes';
-import { ABOUT_WINDOW, SCREENS, WINDOW } from '@/lib/statsScreens';
+import { ABOUT_WINDOW, SCREENS, WINDOW, backOf } from '@/lib/statsScreens';
 import { Timeline, matchupsAt, playedAt, profilesAt, syncAttrs, useReplayHand, useReplaySnap, useTimeline } from '@/lib/timeline';
 import { useReplayDraft } from '@/lib/replayDraft';
 import { timelineRefresh } from '@/lib/replay';
@@ -83,6 +83,11 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
     const t = setTimeout(() => setPart(n => n + 1), 0);
     return () => clearTimeout(t);
   }, [part]);
+  useEffect(() => {
+    const go = (e: Event) => { if ((e as CustomEvent<string>).detail === 'about') setPart(n => Math.max(n, 2)); };
+    window.addEventListener('screenchange', go);
+    return () => window.removeEventListener('screenchange', go);
+  }, []);
   const stage = useRef<HTMLDivElement>(null);
   const statsCard = useRef<HTMLElement>(null);
   const statsScreen = useRef<HTMLDivElement>(null);
@@ -229,6 +234,7 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
     const open = (tile: Tile) => {
       if (busy) return;
       busy = true;
+      room.current?.setAttribute('data-glide', tile);
       room.current?.removeAttribute('data-leaving');
       if (tile !== 'race') still();
       if (tile === 'pairwise') setMuFold(true);
@@ -261,6 +267,7 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
         requestAnimationFrame(() => requestAnimationFrame(() => {
           handing = false;
           busy = false;
+          room.current?.removeAttribute('data-glide');
           el?.style.removeProperty('animation');
           chrome?.style.removeProperty('opacity');
           hideUnder();
@@ -283,10 +290,11 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
       const at = currentScreen();
       if (busy || !isTile(at)) return;
       busy = true;
+      room.current?.setAttribute('data-glide', 'overview');
       // Closing mirrors opening: what the card adds to its tile fades out (data-leaving, globals.css), in the card and
       // in the tile snapped under it, before the tile glides back with what it shows on the overview.
       const fade = at !== 'race' && glide() ? FADE_MS : 0;
-      hold(glide() + fade);
+      hold(glide() + fade + 1000);
       if (at !== 'race') still();
       // The fade starts once the stand-in has been painted, two frames on: started in the task that mounted it, a frame
       // the stand-in held past 120 ms (a busy machine) used up the whole fade, and the parts went in one frame.
@@ -322,6 +330,7 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
       // Matchups then shows the seated lineup, as its tile under it does (flushed: painted in the two frames).
       begun.then(() => setTimeout(() => faded().then(() => at === 'pairwise' && flushSync(() => setMuFold(true))).then(() => requestAnimationFrame(() => requestAnimationFrame(() => {
         busy = false;
+        room.current?.removeAttribute('data-glide');
         // The tile standing in is scrolled as the card was.
         const to = document.querySelector(`#${TILES[at].panel} .panel-scroll`);
         if (from && to && from !== to) to.scrollTop = from.scrollTop;
@@ -335,6 +344,7 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
         hideUnder(); // now, not at the next frame's scroll event: that frame would paint the stage still hidden (blank)
         put(null);
         setMuFold(false);
+        hold(0);
         // A close is over once the tile has glided back (the header extra it leaves is unseen until then): a card reached
         // afterwards by scrolling shows all of itself again.
         // Not before the tile's own header extras (the Lineup control, the Leader: Section's Swap, leaving as the tile
@@ -476,7 +486,7 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
           ref={id === 'stats-table' ? statsScreen : id === 'pairwise' ? pairwiseScreen : undefined}
           data-screen
           data-end={id === 'about' || undefined}
-          data-back={id === 'race' ? 'up' : id === 'pairwise' ? 'down' : undefined}
+          data-back={backOf(id)}
           aria-hidden
           className="h-svh snap-start snap-always"
           style={{ viewTimelineName: id === 'stats-table' ? '--card-stats' : id === 'pairwise' ? '--card-pairwise' : undefined }}
@@ -922,7 +932,7 @@ const BLOCK = 'h-full w-full md:max-w-(--block-w) mx-auto flex flex-col justify-
 // Matchups' tile around its matrix, top to bottom: padding and header (72), then the column logos' row.
 const MU_V = 72 + STRIP;
 const BLOCK_VARS = {
-  '--block-w': 'calc(var(--stage-w, 1264px) / var(--k, 1))',
+  '--block-w': 'calc(var(--col-w, 1328px) / var(--k, 1))',
   '--p': `var(--prof-w, ${NAMES + MINI_CHROME}px)`,
   '--names': `var(--mu-names, ${NAMES}px)`,
   '--col2': 'calc(var(--block-w) - var(--p) - 12px)', // Matchups' tile
@@ -944,7 +954,7 @@ const BLOCK_VARS = {
 // the block's width and the window's room divide by --sz, and so does the page above and below it; the measured widths
 // (--prof-w, --mu-names) are layout px already. Phones keep BLOCK_VARS and PAD, unzoomed.
 const WIDE_ROOM = `((100svh - 44px * var(--k, 1) - var(--bar-h, 0px) - ${MARGIN} - ${BELOW}) / var(--sz, 1) - var(--rb, 0px))`;
-const WIDE_VARS = { ...BLOCK_VARS, '--block-w': 'calc(var(--stage-w, 1264px) / var(--sz, 1))', '--rows': `calc(${WIDE_ROOM} - 12px)` } as React.CSSProperties;
+const WIDE_VARS = { ...BLOCK_VARS, '--block-w': 'calc(var(--col-w, 1328px) / var(--sz, 1))', '--rows': `calc(${WIDE_ROOM} - 12px)` } as React.CSSProperties;
 const WIDE = `pt-[calc(44px*var(--k,1)+var(--top))] pb-[calc(var(--below-edge)+var(--bar-h,0px))] md:[zoom:var(--sz,1)] md:[--bar-k:1] md:pt-[calc((44px*var(--k,1)+var(--top))/var(--sz,1))] md:pb-[calc((var(--below-edge)+var(--bar-h,0px))/var(--sz,1))]`;
 // Phones (under md, lib/layout's PHONE: a phone, or a laptop past about 145% zoom) stack the tiles at their content's size: Trends
 // at its chart's shape (raceTile), Profiles at its rows, Matchups at a square that leaves its names 140px; the

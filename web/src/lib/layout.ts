@@ -16,10 +16,19 @@ export const isPhone = () => window.matchMedia(PHONE).matches;
 export const isDraftA = () => typeof document !== 'undefined' && document.documentElement.classList.contains('phone-a');
 export const onLayoutChange = (cb: () => void) => { const m = window.matchMedia(PHONE); m.addEventListener('change', cb); return () => m.removeEventListener('change', cb); };
 export const PICTURE_W = 1440, PICTURE_H = 790;
-export function fitPicture(fine: string, w: number, h: number) {
+export const COLUMN = { max: 1328, gutter: 16 } as const;
+export function pageColumn(viewW: number, k: number, max: number, gutter: number) {
+  const width = Math.max(0, Math.min(viewW - 2 * gutter * k, max * k)), left = (viewW - width) / 2;
+  return { left, right: left + width, width };
+}
+export const columnOf = (viewW: number, k: number) => pageColumn(viewW, k, COLUMN.max, COLUMN.gutter);
+export function fitPicture(fine: string, w: number, h: number, column: typeof pageColumn, max: number, gutter: number) {
   const k = matchMedia(fine).matches ? Math.min(innerWidth / w, innerHeight / h) : 1, root = document.documentElement;
   if (root.style.getPropertyValue('--k') !== String(k)) root.style.setProperty('--k', String(k));
+  const c = `${column(root.getBoundingClientRect().width || innerWidth, k, max, gutter).width}px`;
+  if (root.style.getPropertyValue('--col-w') !== c) root.style.setProperty('--col-w', c);
   return k;
 }
-export const PICTURE_SCRIPT = `(()=>{const f=${fitPicture};const g=()=>f(${JSON.stringify(FINE)},${PICTURE_W},${PICTURE_H});g();addEventListener('resize',g);matchMedia(${JSON.stringify(FINE)}).addEventListener('change',g)})()`;
+export const PICTURE_ARGS = `${JSON.stringify(FINE)},${PICTURE_W},${PICTURE_H},${pageColumn},${COLUMN.max},${COLUMN.gutter}`;
+export const PICTURE_SCRIPT = `(()=>{const f=${fitPicture};const g=()=>f(${PICTURE_ARGS});g();addEventListener('resize',g);matchMedia(${JSON.stringify(FINE)}).addEventListener('change',g)})()`;
 export const pictureK = () => (typeof document === 'undefined' ? 1 : parseFloat(document.documentElement.style.getPropertyValue('--k')) || 1);

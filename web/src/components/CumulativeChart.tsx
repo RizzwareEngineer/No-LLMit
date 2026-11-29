@@ -1,5 +1,6 @@
 'use client';
 
+import { type ZoomTail, zoomTail, zoomed } from '@/lib/wheel';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { TYPE } from '@/lib/type';
 import { animate, motion, useReducedMotion } from 'motion/react';
@@ -401,14 +402,16 @@ export default function CumulativeChart({
   useEffect(() => {
     const el = plot.current;
     if (!el || !race || mini) return;
-    let last = -Infinity, safari = false, scale = 1;
+    let tail: ZoomTail = { last: -Infinity, abs: 0 }, safari = false, scale = 1;
     const wheel = (e: WheelEvent) => {
       if (!e.ctrlKey && !e.metaKey) {
-        if (e.timeStamp - last < 150) { last = e.timeStamp; e.preventDefault(); }
+        const [next, held] = zoomTail(tail, e.timeStamp, e.deltaY);
+        tail = next;
+        if (held) e.preventDefault();
         return;
       }
       e.preventDefault();
-      last = e.timeStamp;
+      tail = zoomed(e.timeStamp);
       if (safari) return; // Safari's own pinch zooms through its gesture events
       const d = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY; // Firefox counts a mouse notch in lines
       zoomStep.current(e.clientX, Math.exp(Math.min(50, Math.max(-50, d)) / 100)); // a pinch sends deltaY = -100 ln(scale)

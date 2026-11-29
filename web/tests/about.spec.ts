@@ -100,7 +100,7 @@ test('Caveats, Hours and What’s next are tabs: one panel at a time, arrow keys
   await tab('Caveats').focus();
   await page.keyboard.press('ArrowRight');
   await only('Hours', 'hours');
-  await expect(panel('hours')).toContainText('9am to 9pm ET, every day.');
+  await expect(panel('hours')).toContainText('9am to 9pm ET');
   await page.keyboard.press('End');
   await only('What’s next', 'next');
   await page.keyboard.press('ArrowRight');

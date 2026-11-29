@@ -81,10 +81,3 @@ export function Waitlist({ label = 'Join the dataset waitlist', id = 'about-wait
     </form>
   );
 }
-
-// The main ask: a stats card with the screen's only filled button (about-support-prominent).
-export function Out({ href, children }: { href: string; children: React.ReactNode }) {
-  return <a href={href} target="_blank" rel="noopener noreferrer" className="hover:underline" style={{ color: BLUE }}>{children}</a>;
-}
-
-// The last row: the repo and the handle, centred, in a 29px row (its height when the owner picked this layout).

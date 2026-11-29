@@ -4,7 +4,7 @@ import { memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStor
 import type { StatsResponse } from '@/lib/stats';
 import { PHONE, isDraftA } from '@/lib/layout';
 import { isPaging } from '@/components/Section';
-import { ABOUT_WINDOW, SCREENS, WINDOW } from '@/lib/statsScreens';
+import { ABOUT_WINDOW, SCREENS, WINDOW, backOf } from '@/lib/statsScreens';
 
 // Everything below the table screen (the stats and About, StatsSections) is loaded and mounted only once the page needs
 // it (useStatsMount): the prerendered page and the hydration hold just its screens, empty, at their places and heights
@@ -110,7 +110,7 @@ function StatsHold({ phone, failed, ref }: { phone: boolean; failed: boolean; re
   return (
     <div ref={ref} className="stats-room relative isolate w-full">
       {SCREENS.map(id => (
-        <div key={id} id={id} data-screen data-end={id === 'about' || undefined} data-back={id === 'race' ? 'up' : id === 'pairwise' ? 'down' : undefined} aria-hidden={!failed || undefined} className="relative h-svh snap-start snap-always">{note}</div>
+        <div key={id} id={id} data-screen data-end={id === 'about' || undefined} data-back={backOf(id)} aria-hidden={!failed || undefined} className="relative h-svh snap-start snap-always">{note}</div>
       ))}
     </div>
   );

@@ -42,7 +42,7 @@ import { EARLY_STREAM } from "@/lib/api";
 import { NEXT_BUTTON, NEXT_STYLE, PILL_MIN, OPEN_STATS, backToOverview, isPaging, pageBy, pageTo, pageToStats, resnap, scrollsInside, stopPaging, useScreen } from "@/components/Section";
 import { holdBoxes, useFillIn, useRememberedBox } from "@/lib/boxes";
 import { MUTED, BLUE } from "@/lib/stats";
-import { PHONE, isPhone, isDraftA, pictureK } from "@/lib/layout";
+import { PHONE, PICTURE_ARGS, fitPicture, isPhone, isDraftA, pictureK } from "@/lib/layout";
 import { parseShells, useShellsKey, CardLookContext, setPageCardLook, useCardLookParam, OVERVIEW_FIRST, backToTables as toAllTables, backToLanding, clearFocus, defaultTableOf, openAllTables, pushFocus, urlIsLanding, useEdges, useFocusParam, useLayout, useTablesOverview, useTallTable } from "@/lib/tableSwitches";
 import { type Anim, nextAnim, stageKeyOf, targetOf } from "@/lib/overviewMachine";
 import TablesOverview, { EASE, Edge, ZOOM_MS, stakesLabel, tableLabel, type EdgeRoom } from "@/components/TablesOverview";
@@ -52,6 +52,7 @@ import { shellTables } from "@/lib/shells";
 import { NavPill, useFadeIn } from "@/components/TableNav";
 import { navPlace, type NavRoom, type NavWidths } from "@/lib/navPlace";
 import { stageScale } from "@/lib/stageFit";
+import { wheelPaged, wheelStart, wheelStep } from "@/lib/wheel";
 import { TABLE_W } from "@/lib/sizes";
 import { type ViewReason, reasonWholeOf, viewReasonOf } from "@/lib/tableMotion";
 import { elapsedClock } from "@/lib/time";
@@ -128,7 +129,8 @@ function fitStage(phone: string, scale: typeof stageScale) {
     const half = (v: number) => Math.round(v * 2) / 2;
     const chrome = half((box(kids[kids.length - 1]).bottom - box(kids[0]).top - box(stage).height) / k0
       + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom));
-    const W = half(box(screen).width / kp), H = half(root.clientHeight / kp), sw = stage.offsetWidth, sh = stage.offsetHeight;
+    const col = parseFloat(root.style.getPropertyValue('--col-w')) || box(screen).width;
+    const W = half(Math.min(box(screen).width, col) / kp), H = half(root.clientHeight / kp), sw = stage.offsetWidth, sh = stage.offsetHeight;
     const [z, pk] = scale(W, H, chrome, sw, sh);
     k = pk;
     stage.style.zoom = String(z);
@@ -136,15 +138,14 @@ function fitStage(phone: string, scale: typeof stageScale) {
   const K = k * kp;
   screen.style.zoom = K !== 1 ? String(K) : '';
   screen.style.minHeight = K !== 1 ? `calc(100svh / ${K})` : '';
-  const w = Math.min(box(stage).width, box(screen).width);
-  document.documentElement.style.setProperty('--stage-w', `${w}px`);
+  const w = parseFloat(root.style.getPropertyValue('--col-w')) || Math.min(box(stage).width, box(screen).width);
   // The wide stats' one scale (StatsSections' WIDE): laid out at 1480px across and zoomed as one unit to the stage's
   document.documentElement.style.setProperty('--sz', String(Math.floor((k < 1 ? w / kp / 1480 : Math.max(0.85, w / kp / 1480)) * kp * 10000) / 10000));
 }
 // The prerendered page, as parsed, before its first paint: the stage fitted and the blank boxes at their remembered sizes
 // (lib/boxes), as the effects set them once React has hydrated, so nothing changes size when it does. Run where the
 // parser has just passed the table screen, and again after the stats.
-const BEFORE_PAINT = `(${fitStage})(${JSON.stringify(PHONE)},${stageScale});(${holdBoxes})(true)`;
+const BEFORE_PAINT = `(${fitPicture})(${PICTURE_ARGS});(${fitStage})(${JSON.stringify(PHONE)},${stageScale});(${holdBoxes})(true)`;
 const fit = () => fitStage(PHONE, stageScale);
 
 const PAGE_KEYS: Record<string, 1 | -1> = { ArrowDown: 1, ArrowRight: 1, PageDown: 1, ArrowUp: -1, ArrowLeft: -1, PageUp: -1 };
@@ -704,84 +705,20 @@ export default function Home() {
     // momentum after a flick never pages twice; a reversal is a new gesture and pages at once.
     // Only a page that moved arms the lock: scrolling into either end of the page must not
     // swallow the reversal that follows (the trap on the last screen).
-    let lockUntil = 0;
-    let lockDir = 0;
-    let insideUntil = 0; // the gesture scrolled a panel: its rest never pages
-    let lastAbs = 0;
-    let rises = 0; // events in a row with a growing |deltaY|: momentum only decays, a new swipe ramps up
-    let lastT = 0;
-    let riseAt = -1; // when the current ramp began, if it began from rest (a gap or a near-zero delta): a new touch
-    let armedAt = 0; // when the lock or the panel guard was last armed
+    let wheel = wheelStart();
     const onWheel = (e: WheelEvent) => {
       if (e.ctrlKey || e.defaultPrevented) return;
       const t = e.target instanceof Element ? e.target : null;
       if (t?.closest('dialog')) return;
-      const now = e.timeStamp; // when the input happened, so main-thread jank never reads as a pause
-      // Chrome lets a page cancel a wheel gesture only from its first event: one left alone makes the rest of the
-      // gesture uncancelable, and the browser then scrolls it natively alongside pageBy (mid-way landings, skips).
-      // So a gesture's start that is not clearly sideways (no delta, a finger's diagonal jitter) is claimed too,
-      // as is anything sideways mid-gesture; a clear sideways swipe stays the browser's (back/forward, a wide table).
-      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) {
-        if (Math.abs(e.deltaX) < 3 || now < lockUntil) e.preventDefault();
-        return;
-      }
       const dir = e.deltaY > 0 ? 1 : -1;
-      // A reversal pages only when it is deliberate: one small opposite event in a noisy
-      // momentum tail just extends the lock. The lock comes before the panel check: the tail of a
-      // flick that paged onto a card must not scroll that card's panel, then page again at its end.
-      const abs = Math.abs(e.deltaY);
-      if (abs > lastAbs) {
-        // From rest: after a real pause, or from a near-zero delta. 120 ms, not less: when the main thread is busy
-        // Chrome coalesces a steady swipe's events, so gaps of 30-60 ms with growing deltas arrive mid-gesture,
-        // which read as a new touch and paged a second screen in one gesture.
-        if (!rises) riseAt = now - lastT > 120 || lastAbs <= 2 ? now : -1;
-        rises++;
-      } else rises = 0;
-      lastAbs = abs;
-      lastT = now;
-      const fresh = rises >= 3 && abs >= 8 && riseAt > armedAt; // fingers down again after this gesture was handled (3 rises: a coalescing spike in a momentum tail gives 2)
-      if (now < lockUntil && !fresh && (dir === lockDir || abs < 10)) {
-        e.preventDefault();
-        lockUntil = Math.max(lockUntil, now + 200);
-        return;
-      }
-      // A gesture that scrolls a panel stops at the panel's end; only a new one pages on.
-      if (scrollsInside(t, dir)) {
-        if (now >= insideUntil) armedAt = now;
-        insideUntil = now + 200;
-        return;
-      }
-      // A screen taller than the window (high browser zoom, a short window) scrolls freely, like a panel, to its edge:
-      // the wheel moves it as the browser would, stopped at the edge; the next gesture pages on, one screen.
-      // Moved here, event by event (the browser's own animated wheel scroll ran past the edge, where mandatory snapping
-      // pulled it back). A snap point inside the screen coming into the window (a phone's Profits & Losses) is where a
-      // new gesture down goes, as a page.
-      const { room, ahead } = roomInside(dir);
-      if (room > 1) {
-        if (now >= insideUntil) armedAt = now;
-        insideUntil = now + 200;
-        e.preventDefault();
-        const px = Math.abs(e.deltaY) * (e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? window.innerHeight : 1);
-        window.scrollBy({ top: dir * Math.min(px, room), behavior: 'instant' });
-        return;
-      }
-      if (ahead !== null && (now >= insideUntil || fresh) && Math.abs(e.deltaY) >= 4) {
-        e.preventDefault();
-        window.scrollBy({ top: ahead }); // smooth via scroll-behavior in globals.css
-        lockUntil = now + 700;
-        armedAt = now;
-        lockDir = dir;
-        return;
-      }
+      const px = Math.abs(e.deltaY) * (e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? window.innerHeight : 1);
+      const [next, act] = wheelStep(wheel, { t: e.timeStamp, dx: e.deltaX, dy: e.deltaY, px, inside: () => scrollsInside(t, dir), room: () => roomInside(dir) });
+      wheel = next;
+      if (act.kind === 'native') return;
       e.preventDefault();
-      if (now < insideUntil && !fresh) {
-        insideUntil = now + 200;
-        return;
-      }
-      if (Math.abs(e.deltaY) < 4) return;
-      lockUntil = pageBy(dir) ? now + 700 : 0;
-      armedAt = now;
-      lockDir = dir;
+      if (act.kind === 'scroll') window.scrollBy({ top: act.by, behavior: 'instant' });
+      else if (act.kind === 'snap') window.scrollBy({ top: act.by });
+      else if (act.kind === 'page') wheel = wheelPaged(wheel, e.timeStamp, pageBy(act.dir));
     };
     // Keyboard focus scrolls the focused element into view, which can stop between screens;
     // focus inside the stats stage lands on the overview at least. A resize moves every screen
@@ -796,7 +733,7 @@ export default function Home() {
     const onResize = () => !isPhone() && resnap();
     // A scrollbar drag, Home/End or autoscroll can stop between screens; put the page back on one
     // (desktop only, like onResize). A paged scroll ends on an edge by itself.
-    const onScrollEnd = () => !isPhone() && !isPaging() && resnap();
+    const onScrollEnd = () => !isPhone() && !isPaging() && resnap(0, true);
     window.addEventListener('keydown', onKey);
     window.addEventListener('wheel', onWheel, { passive: false });
     window.addEventListener('focusin', onFocus);
@@ -869,7 +806,7 @@ export default function Home() {
       <TitleBlock as={phone ? 'p' : 'h1'} className={`mb-1 text-center ${hide}`} about={phone} />
 
       {/* Action buttons row */}
-      <div className={`mb-1.5 flex items-center justify-center gap-3 ${hide}`}>
+      <div className={`mb-s1 flex items-center justify-center gap-3 ${hide}`}>
         <PlaySoonButton />
       </div>
 
@@ -900,7 +837,7 @@ export default function Home() {
           it never scrolls (fitStage fits it to the window, as one picture where it must), and a table sliding or zooming
           past its edges would have given it a scrollbar for the length of the animation (owner, round 9: the page
           shook going up or down a table). suppressHydrationWarning: BEFORE_PAINT may zoom it before React hydrates. */}
-      <section data-screen aria-label="Live table" suppressHydrationWarning className="relative w-full min-h-svh snap-start snap-always max-md:snap-normal md:overflow-clip md:[overflow-clip-margin:12px] lg:[overflow-clip-margin:16px] max-md:overflow-x-clip flex flex-col items-center-safe justify-center-safe max-md:justify-start pt-s4 max-md:pt-[calc(48px+env(safe-area-inset-top))] pb-[calc(var(--spacing-s4)+var(--bar-h))]">
+      <section data-screen aria-label="Live table" suppressHydrationWarning className="relative w-full min-h-svh snap-start snap-always max-md:snap-normal md:overflow-clip md:[overflow-clip-margin:12px] lg:[overflow-clip-margin:16px] max-md:overflow-x-clip flex flex-col items-center-safe justify-center-safe max-md:justify-start pt-s3 max-md:pt-[calc(48px+env(safe-area-inset-top))] pb-[calc(var(--spacing-s4)+var(--bar-h))] md:pb-[calc(var(--spacing-s3)+var(--bar-h))]">
       {/* Header - Title centered */}
         {desk && head('max-md:hidden')}
 
@@ -911,7 +848,7 @@ export default function Home() {
         {phone && draftA && fill === 'none' && !tall && <Fit w={MAC_TABLE_W} data-a-head><div className={`flex flex-col items-center pb-6 ${PICTURED_TAP}`}>{head('', true)}</div></Fit>}
 
         {/* Main content: a fixed gap under the header, not pushed to the middle of the screen */}
-        <div ref={mainRef} data-stage-main className="mt-s6 max-md:mt-0 flex items-center-safe justify-center-safe w-full md:w-auto" suppressHydrationWarning>
+        <div ref={mainRef} data-stage-main className="mt-s3 max-md:mt-0 flex items-center-safe justify-center-safe w-full md:w-auto" suppressHydrationWarning>
           {/* suppressHydrationWarning: BEFORE_PAINT fits it before React hydrates. */}
           <div ref={stageRef} data-stage-key={overviewOn ? stageKey ?? '' : undefined} className="stage-zoom flex flex-col w-full md:w-auto" style={hidden ? { visibility: 'hidden' } : undefined} suppressHydrationWarning>
             {/* Row 1: Table + Winnings. On phones the row dissolves (contents) so the reasoning bar comes right under the
@@ -954,7 +891,7 @@ export default function Home() {
 
             {/* Reasoning Panel - LLM thinking + reasoning; phones: the caption under the table (its shot clock is the ring
                 round the seat), the first screen's slack split above the table and under the caption. */}
-            {desk && <div data-reasoning className="mt-s4 w-full max-md:hidden" suppressHydrationWarning>
+            {desk && <div data-reasoning className="mt-s3 w-full max-md:hidden" suppressHydrationWarning>
               <ReasoningPanel
                 displayState={displayState}
                 clock={clock}
@@ -990,7 +927,7 @@ export default function Home() {
           })}
         </>}
         </div>
-        {desk && <StatsButton ref={statsButton} onClick={() => pageBy(1)} className="mt-s6 max-md:hidden" data-stats-button />}
+        {desk && <StatsButton ref={statsButton} onClick={() => pageBy(1)} className="mt-s3 max-md:hidden" data-stats-button />}
 
       </section>
       <script dangerouslySetInnerHTML={{ __html: BEFORE_PAINT }} />
