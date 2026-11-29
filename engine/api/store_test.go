@@ -53,7 +53,7 @@ func noticeKinds(h *hub) []string {
 		}
 		json.Unmarshal(f[len("data: "):], &m)
 		if m.Type == MsgTableNotice {
-			kinds = append(kinds, m.Payload.Kind)
+			kinds = append(kinds, string(m.Payload.Kind))
 		}
 	}
 	return kinds

@@ -536,7 +536,7 @@ func tableNotices(t *testing.T, h *hub, key string) []string {
 		for _, m := range parseFrames(t, f) {
 			var n TableNoticePayload
 			if m.Table == key && m.Type == MsgTableNotice && json.Unmarshal(m.Payload, &n) == nil {
-				kinds = append(kinds, n.Kind)
+				kinds = append(kinds, string(n.Kind))
 			}
 		}
 	}

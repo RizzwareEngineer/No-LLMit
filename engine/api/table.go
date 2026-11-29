@@ -264,7 +264,7 @@ func (t *Table) waitForOpenHours() {
 			log.Printf("Table %s closed for the day (open %d to %d %s)", t.cfg.key(), t.openHour, t.closeHour, t.hoursZone)
 			t.mu.Lock()
 			t.setNotice(TableNoticePayload{
-				Kind:      "closed",
+				Kind:      NoticeClosed,
 				Message:   "The table is closed.",
 				ReopensAt: t.nextOpen(t.now()).Format(time.RFC3339),
 			})
@@ -275,7 +275,7 @@ func (t *Table) waitForOpenHours() {
 	if closed {
 		log.Printf("Table %s open", t.cfg.key())
 		t.mu.Lock()
-		if t.notice.Kind == "closed" {
+		if t.notice.Kind == NoticeClosed {
 			t.setNotice(TableNoticePayload{})
 		}
 		t.mu.Unlock()
@@ -380,7 +380,7 @@ func (t *Table) waitForBudget() {
 		t.mu.Lock()
 		if spent {
 			t.budgetDay = day
-			if t.notice.Kind == "cap" {
+			if t.notice.Kind == NoticeCap {
 				t.setNotice(TableNoticePayload{})
 				log.Printf("Daily call cap reset, table %s resumed", t.cfg.key())
 			}
@@ -390,7 +390,7 @@ func (t *Table) waitForBudget() {
 		if t.notice.Kind != "cap" {
 			log.Printf("Daily call cap reached (%d), table %s stopped", t.dailyCallCap, t.cfg.key())
 			t.setNotice(TableNoticePayload{
-				Kind:      "cap",
+				Kind:      NoticeCap,
 				Message:   "Daily LLM call limit reached.",
 				ReopensAt: t.now().UTC().Truncate(24 * time.Hour).Add(24 * time.Hour).Format(time.RFC3339),
 			})
@@ -513,7 +513,7 @@ func (t *Table) dealHand() (handStart, error) {
 	t.buttonCards = nil
 	t.buttonWinner = nil
 	t.turn, t.turnApplied, t.turns = nil, false, 0
-	if t.notice.Kind == "outage" {
+	if t.notice.Kind == NoticeOutage {
 		t.setNotice(TableNoticePayload{}) // the probe hand plays live; if it fails too, the notice is set again
 	}
 	log.Printf("%s: started hand #%d", t.cfg.key(), t.gs.HandNumber)
@@ -559,7 +559,7 @@ func (t *Table) playHand() {
 		start.restore(t.gs)
 		t.nextHandAt = time.Now().Add(wait) // the countdown and the notice name the same time
 		t.notice = TableNoticePayload{
-			Kind:      "outage",
+			Kind:      NoticeOutage,
 			Message:   "The models can't be reached, so that hand doesn't count.",
 			ReopensAt: t.nextHandAt.UTC().Format(time.RFC3339),
 		}

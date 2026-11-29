@@ -73,10 +73,20 @@ type StakesPayload struct {
 
 // TableNoticePayload says why the shared table is stopped. Kind is "closed", "cap",
 // "outage", "saving", or "" when the table runs again.
+type NoticeKind string
+
+const (
+	NoticeClosed  NoticeKind = "closed"
+	NoticeCap     NoticeKind = "cap"
+	NoticeOutage  NoticeKind = "outage"
+	NoticeSaving  NoticeKind = "saving"
+	NoticeCleared NoticeKind = ""
+)
+
 type TableNoticePayload struct {
-	Kind      string `json:"kind"`
-	Message   string `json:"message"`
-	ReopensAt string `json:"reopensAt,omitempty"` // RFC3339
+	Kind      NoticeKind `json:"kind"`
+	Message   string     `json:"message"`
+	ReopensAt string     `json:"reopensAt,omitempty"` // RFC3339
 }
 
 // Turn numbers a hand's turns from 1; a turn's llm_thinking and llm_action share it.

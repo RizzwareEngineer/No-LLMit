@@ -80,7 +80,7 @@ func (t *Table) saveWithRetry(h savedHand) {
 		if !failed {
 			failed = true
 			t.mu.Lock()
-			t.setNotice(TableNoticePayload{Kind: "saving", Message: "The table is paused until the last hand is saved."})
+			t.setNotice(TableNoticePayload{Kind: NoticeSaving, Message: "The table is paused until the last hand is saved."})
 			t.mu.Unlock()
 		}
 		time.Sleep(wait)
