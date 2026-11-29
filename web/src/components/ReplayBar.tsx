@@ -3,7 +3,6 @@
 import { useEffect, useRef } from 'react';
 import { Pause, Play } from '@phosphor-icons/react';
 import { BLUE, MUTED, TEXT } from '@/lib/stats';
-import type { ReplayBarAt } from '@/lib/replayDraft';
 import { Timeline, pauseReplay, playReplay, resumeReplay, seekReplay, skipReplay, useReplayHand, useReplayHeld } from '@/lib/timeline';
 
 // The Stats screen's replay bar (?replay=a, lib/replayDraft): replay is a mode of the whole screen, on the one clock that
@@ -94,9 +93,8 @@ function Count({ hand, total, short = false }: { hand: number; total: number; sh
   );
 }
 
-// The bar, `at` the top of the stats' block (above the tiles) or its foot (under them): the block is a flex column, so
-// the one element moves by its order alone, and keeps its 8px gap on the tiles' side.
-export function StatsReplayBar({ tl, at = 'top', phone = false }: { tl: Timeline | null; at?: ReplayBarAt; phone?: boolean }) {
+// The bar, at the top of the stats' block (above the tiles; the owner's pick, round 13), 8px over them.
+export function StatsReplayBar({ tl, phone = false }: { tl: Timeline | null; phone?: boolean }) {
   const hand = useReplayHand(tl);
   const held = useReplayHeld();
   const replaying = hand !== null;
@@ -104,8 +102,8 @@ export function StatsReplayBar({ tl, at = 'top', phone = false }: { tl: Timeline
   const bar = useFocusBack(replaying);
   const keys = useKeys(replaying, held);
   return (
-    <div className={`shrink-0 ${at === 'foot' ? 'order-1 mt-2' : 'mb-2'} ${phone ? 'px-1' : ''}`}>
-      <div ref={bar} data-stats-replay-bar data-at={at} role="group" aria-label="Stats: live or replay" onKeyDown={keys} className={ROW}>
+    <div className={`shrink-0 mb-2 ${phone ? 'px-1' : ''}`}>
+      <div ref={bar} data-stats-replay-bar data-at="top" role="group" aria-label="Stats: live or replay" onKeyDown={keys} className={ROW}>
         {!replaying ? <>
           <span className="flex min-w-0 items-center gap-2" style={{ color: TEXT }}>
             <Dot on />

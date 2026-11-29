@@ -406,11 +406,11 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
   const hands = data?.scope.hands;
   const fetched = useTimeline(hands === undefined ? undefined : Math.floor(hands / 25));
   const tl = useMemo(() => (fetched && hands !== undefined && hands > fetched.hands ? { ...fetched, hands } : fetched), [fetched, hands]);
-  // Replay (?replay=a, lib/replayDraft): the Stats screen's one replay bar (StatsReplayBar), above the tiles (&bar=top) or
-  // under them (&bar=foot), its row reserved in the block (--rb), so no tile moves when it turns into the transport. It is
+  // Replay (?replay=a, lib/replayDraft): the Stats screen's one replay bar (StatsReplayBar), above the tiles, its row
+  // reserved in the block (--rb), so no tile moves when it turns into the transport. It is
   // in the stage and on each card at the same place, so it stays put through the glide and the cards.
   const draft = useReplayDraft();
-  const replayBar = draft && <StatsReplayBar tl={tl} at={draft} />;
+  const replayBar = draft && <StatsReplayBar tl={tl} />;
   // The leader, in one unit and one scope on every screen: bb/100 over the range shown, among the models shown.
   const lead = ready && <Leader tl={tl} models={field} />;
   // The Matchups card's lineup: the models seated now (the tile's, and Trends' default) or everyone with hands.
@@ -988,7 +988,7 @@ const BLOCK_VARS = {
 // 2026-11-15: "standardize this so that it doesn't change this drastically"). In the zoom a length is in layout px, so
 // the block's width and the window's room divide by --sz, and so does the page above and below it; the measured widths
 // (--prof-w, --mu-names) are layout px already. Phones keep BLOCK_VARS and PAD, unzoomed.
-// --rb: the replay bar's row, above or under the tiles (lib/replayDraft), in layout px; unset (0) without the switch.
+// --rb: the replay bar's row, above the tiles (lib/replayDraft), in layout px; unset (0) without the switch.
 const WIDE_ROOM = `((100svh - 44px - var(--bar-h, 0px) - ${MARGIN} - ${BELOW}) / var(--sz, 1) - var(--rb, 0px))`;
 const WIDE_VARS = { ...BLOCK_VARS, '--block-w': 'calc(var(--stage-w, 1264px) / var(--sz, 1))', '--rows': `calc(${WIDE_ROOM} - 12px)` } as React.CSSProperties;
 const WIDE = `pt-[calc(44px+var(--top))] pb-[calc(var(--below)+var(--bar-h,0px))] md:[zoom:var(--sz,1)] md:pt-[calc((44px+var(--top))/var(--sz,1))] md:pb-[calc((var(--below)+var(--bar-h,0px))/var(--sz,1))]`;
