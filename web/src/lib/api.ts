@@ -41,6 +41,26 @@ export interface ServerMessage {
   payload?: unknown;
 }
 
+export interface LLMThinkingPayload {
+  turn: number;
+  playerIdx: number;
+  playerName: string;
+  budgetMs?: number;
+  elapsedMs?: number;
+  prompt?: string;
+}
+
+export interface LLMActionPayload {
+  turn: number;
+  playerIdx: number;
+  playerName: string;
+  action: string;
+  amount: number;
+  reason: string;
+  prompt?: string;
+  reply?: string;
+}
+
 export interface ButtonCardPayload {
   playerIdx: number;
   playerName: string;

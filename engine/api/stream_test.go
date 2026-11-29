@@ -2,7 +2,9 @@ package api
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -525,5 +527,106 @@ func TestFixtureStreamLife(t *testing.T) {
 	t.Setenv("FIXTURE_STREAM_LIFE_S", "")
 	if d := streamLife(); d < streamLifetime || d > streamLifetime+4*time.Minute {
 		t.Fatalf("life %v outside 10 to 14 minutes", d)
+	}
+}
+
+func init() {
+	renderPrompt = func(client.DecisionRequest) (string, error) { return "", errors.New("no LLM service in tests") }
+}
+
+func promptFrames(t *testing.T, h *hub, text string) []string {
+	var types []string
+	for _, f := range h.since(0, false).frames {
+		var m struct {
+			Type    MessageType
+			Payload json.RawMessage
+		}
+		if err := json.Unmarshal(bytes.TrimSpace(bytes.TrimPrefix(f, []byte("data: "))), &m); err != nil {
+			t.Fatal(err)
+		}
+		if bytes.Contains(m.Payload, []byte(text)) {
+			types = append(types, string(m.Type))
+		}
+	}
+	return types
+}
+
+func TestThePromptIsSentOnceWithTheThinkingAndTheReplyWithTheAction(t *testing.T) {
+	defer func(old func(client.DecisionRequest) (*client.LLMDecisionResponse, error)) { askLLM = old }(askLLM)
+	defer func(old func(client.DecisionRequest) (string, error)) { renderPrompt = old }(renderPrompt)
+	const prompt = "Blinds 5/10.\n\nYou are Player 1 (BTN), 1,000 (100 BB), holding Ah Kd."
+	const raw = "ACTION: call\nAMOUNT: 0\nREASON: Ace-king is too strong to fold."
+	var asked client.DecisionRequest
+	renderPrompt = func(req client.DecisionRequest) (string, error) { asked = req; return prompt, nil }
+	askLLM = func(req client.DecisionRequest) (*client.LLMDecisionResponse, error) {
+		if req.Seat != asked.Seat || req.Pot != asked.Pot {
+			t.Errorf("the prompt was rendered for %+v, the decision asked for %+v", asked, req)
+		}
+		r := reply("CALL", 0)
+		r.Reason, r.Prompt, r.Raw = "Ace-king is too strong to fold.", prompt, raw
+		return &r, nil
+	}
+	tbl := testTable(t)
+	tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", nil)
+	tbl.waitForBudget()
+	tbl.playTurn()
+
+	if got := promptFrames(t, tbl.hub, "holding Ah Kd"); len(got) != 1 || got[0] != string(MsgLLMThinking) {
+		t.Errorf("frames carrying the prompt: %v, want the one llm_thinking", got)
+	}
+	if got := promptFrames(t, tbl.hub, "Ace-king is too strong to fold"); len(got) != 1 || got[0] != string(MsgLLMAction) {
+		t.Errorf("frames carrying the reply: %v, want the one llm_action", got)
+	}
+	p := tbl.hub.since(0, true).tables[tbl.cfg.key()].Turn.Payload.(LLMActionPayload)
+	if p.Prompt != prompt || p.Reply != raw || p.Action != "CALL" || p.Reason != "Ace-king is too strong to fold." {
+		t.Errorf("the snapshot's turn %+v, want the prompt and the reply whole", p)
+	}
+	saved := tbl.recorder.prompts[len(tbl.recorder.prompts)-1]
+	if saved.Prompt != p.Prompt || saved.RawReply != p.Reply {
+		t.Errorf("stream and saved hand differ: stream %q / %q, saved %q / %q", p.Prompt, p.Reply, saved.Prompt, saved.RawReply)
+	}
+}
+
+func TestWithoutAPromptBeforeTheReplyTheActionCarriesIt(t *testing.T) {
+	defer func(old func(client.DecisionRequest) (*client.LLMDecisionResponse, error)) { askLLM = old }(askLLM)
+	askLLM = func(client.DecisionRequest) (*client.LLMDecisionResponse, error) {
+		r := reply("FOLD", 0)
+		r.Prompt, r.Raw = "Blinds 5/10. holding 7c 2d", "ACTION: fold\nAMOUNT: 0\nREASON: because"
+		return &r, nil
+	}
+	tbl := testTable(t)
+	tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", nil)
+	tbl.waitForBudget()
+	tbl.playTurn()
+	if got := promptFrames(t, tbl.hub, "holding 7c 2d"); len(got) != 1 || got[0] != string(MsgLLMAction) {
+		t.Errorf("frames carrying the prompt: %v, want the one llm_action", got)
+	}
+	var thinking LLMThinkingPayload
+	for _, f := range tbl.hub.since(0, false).frames {
+		var m struct {
+			Type    MessageType
+			Payload LLMThinkingPayload
+		}
+		_ = json.Unmarshal(bytes.TrimSpace(bytes.TrimPrefix(f, []byte("data: "))), &m)
+		if m.Type == MsgLLMThinking {
+			thinking = m.Payload
+		}
+	}
+	if thinking.Turn != 1 || thinking.Prompt != "" {
+		t.Errorf("llm_thinking %+v, want turn 1 with no prompt", thinking)
+	}
+}
+
+func TestActionPayloadOmitsAnEmptyPromptAndReply(t *testing.T) {
+	b, err := json.Marshal(LLMActionPayload{Turn: 1, Action: "FOLD", Reason: "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(b, []byte("prompt")) || bytes.Contains(b, []byte("reply")) {
+		t.Errorf("an action with no prompt or reply sent them: %s", b)
+	}
+	b, _ = json.Marshal(LLMActionPayload{Prompt: "p", Reply: "r"})
+	if !bytes.Contains(b, []byte(`"prompt":"p"`)) || !bytes.Contains(b, []byte(`"reply":"r"`)) {
+		t.Errorf("prompt and reply not sent under their names: %s", b)
 	}
 }

@@ -88,6 +88,7 @@ type LLMThinkingPayload struct {
 	PlayerName string    `json:"playerName"`
 	BudgetMs   int       `json:"budgetMs"`
 	ElapsedMs  int       `json:"elapsedMs"`
+	Prompt     string    `json:"prompt,omitempty"`
 	startedAt  time.Time // when the turn began; never sent
 }
 
@@ -98,6 +99,8 @@ type LLMActionPayload struct {
 	Action     string `json:"action"`
 	Amount     int    `json:"amount"`
 	Reason     string `json:"reason"`
+	Prompt     string `json:"prompt,omitempty"`
+	Reply      string `json:"reply,omitempty"`
 }
 
 type ButtonCardPayload struct {
