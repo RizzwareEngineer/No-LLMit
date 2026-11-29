@@ -1,6 +1,6 @@
 'use client';
 
-import { memo, startTransition, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { StatsResponse } from '@/lib/stats';
 import { PHONE, isDraftA } from '@/lib/layout';
 import { isPaging } from '@/components/Section';
@@ -74,7 +74,7 @@ function useStatsMount(hold: React.RefObject<HTMLDivElement | null>): [boolean, 
       if (done) return;
       done = true;
       lastY = window.scrollY;
-      loadStats().then(() => { if (live) startTransition(() => setOn(true)); }, () => { done = false; if (live) setFailed(true); });
+      loadStats().then(() => { if (live) setOn(true); }, () => { done = false; if (live) setFailed(true); });
     };
     // The hold itself (the same element in both layouts: its screens change when a phone swaps the wide ones after hydrating).
     const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) go(); }, { rootMargin: '25% 0px' });

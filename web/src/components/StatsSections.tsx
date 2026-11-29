@@ -1,6 +1,6 @@
 'use client';
 
-import { memo, startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
 import { motion, useReducedMotion, useScroll, useTransform } from 'motion/react';
 import LLMLogo from '@/components/LLMLogo';
@@ -80,7 +80,7 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
   const [part, setPart] = useState(0);
   useEffect(() => {
     if (part >= 4) return;
-    const t = setTimeout(() => startTransition(() => setPart(n => n + 1)), 0);
+    const t = setTimeout(() => setPart(n => n + 1), 0);
     return () => clearTimeout(t);
   }, [part]);
   const stage = useRef<HTMLDivElement>(null);
