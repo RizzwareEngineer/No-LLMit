@@ -4,6 +4,15 @@
    word: layout.test.mjs checks it). Tailwind's md is redefined to it, so every md: and max-md: in the site follows it. */
 @custom-variant md (@media (((hover: hover) and (pointer: fine)) or ((min-width: 992px) and (min-height: 501px))));
 @custom-variant max-md (@media not all and (((hover: hover) and (pointer: fine)) or ((min-width: 992px) and (min-height: 501px))));
+/* With a fine pointer every screen is laid out on the desktop's picture (lib/layout's fitPicture and AT_LEAST: at least 1440px across
+   and 790px tall in its px, drawn --k times), so the width breakpoints hold there whatever the window's CSS width
+   (browser zoom never flips a layout: owner, round 12), and "tall" (the picture 960px tall or more) is its shape: 3/2
+   or taller. Touch screens keep the window's own widths and height. */
+@custom-variant sm (@media ((hover: hover) and (pointer: fine)) or (min-width: 40rem));
+@custom-variant lg (@media ((hover: hover) and (pointer: fine)) or (min-width: 64rem));
+@custom-variant xl (@media ((hover: hover) and (pointer: fine)) or (min-width: 80rem));
+@custom-variant max-xl (@media not all and (((hover: hover) and (pointer: fine)) or (min-width: 80rem)));
+@custom-variant tall (@media ((((hover: hover) and (pointer: fine))) and (max-aspect-ratio: 3/2)) or ((not ((hover: hover) and (pointer: fine))) and (min-height: 960px)));
 
 /* The site's one family (owner round 11: one family for all text, numbers included), defined once: Tailwind's
    `font-sans`, the page default. Code and model ids are in it too (no monospace). No web font is loaded.
@@ -91,15 +100,24 @@ html[data-hold] body :not(dialog[open], dialog[open] *) {
   box-shadow: rgb(35, 131, 226) 0 0 0 2px;
 }
 
+/* The page's side padding (12px, 16px from lg), as drawn: the desktop's picture's px times --k (1 on touch screens).
+   page-x-out undoes it (a screen that runs to the window's edges). */
+.page-x { @apply px-[calc(12px*var(--k,1))] lg:px-[calc(16px*var(--k,1))]; }
+.page-x-out { @apply -mx-[calc(12px*var(--k,1))] lg:-mx-[calc(16px*var(--k,1))]; }
+
+/* Its zoom draws its scrollbar small already (globals.css' --bar-k). */
+.drawer { --bar-k: 1; }
 /* Model detail: a drawer from the right on desktop, a bottom sheet on phones. */
+/* Drawn at the desktop's picture (--k, 1 on touch screens): its own px are the window's over k. */
 dialog.drawer {
+  zoom: var(--k, 1);
   margin: 0 0 0 auto;
   padding: 0;
   border: 0;
-  width: min(460px, 100vw);
-  max-width: 100vw;
-  height: 100dvh;
-  max-height: 100dvh;
+  width: min(460px, 100vw / var(--k, 1));
+  max-width: calc(100vw / var(--k, 1));
+  height: calc(100dvh / var(--k, 1));
+  max-height: calc(100dvh / var(--k, 1));
   background: #fff;
   color: rgb(55, 53, 47);
   box-shadow: rgba(15, 15, 15, 0.1) 0 0 0 1px, rgba(15, 15, 15, 0.2) 0 8px 24px;
@@ -168,10 +186,19 @@ dialog.drawer::backdrop {
   }
 }
 
-/* Notion-style scrollbar */
+/* Notion-style scrollbar. Drawn 10px at 100% and never larger in device-independent px: zoomed in, the desktop's picture
+   (--k, lib/layout's fitPicture) shrinks, and the bar with it (owner, round 12: zoomed all the way in, "the scroll
+   button" grew to 40px against a table a quarter of its size). Never wider than 10px on a large window either. Chrome
+   ignores these pseudo-elements wherever scrollbar-width is set, so the standard thin bar is only for browsers without
+   them (Firefox: its thin bar keeps its device-independent size at every zoom). */
+:root { --bar-k: min(1, var(--k, 1)); }
+/* Inside a box drawn at --k (or the stats' --sz, which holds it) the zoom already draws its bars small: --bar-k 1 there. */
 ::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: calc(10px * var(--bar-k));
+  height: calc(10px * var(--bar-k));
+}
+@supports not selector(::-webkit-scrollbar) {
+  html { scrollbar-width: thin; }
 }
 
 ::-webkit-scrollbar-track {
@@ -181,13 +208,13 @@ dialog.drawer::backdrop {
 ::-webkit-scrollbar-thumb {
   background: rgba(55, 53, 47, 0.16);
   border-radius: 9999px;
-  border: 2px solid transparent;
+  border: calc(2px * var(--bar-k)) solid transparent;
   background-clip: padding-box;
 }
 
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(55, 53, 47, 0.3);
-  border: 2px solid transparent;
+  border: calc(2px * var(--bar-k)) solid transparent;
   background-clip: padding-box;
 }
 
@@ -247,15 +274,16 @@ html:has([data-screen]) {
 
 /* The stats block's page above it (--top) and the "About ↓" band below it (--below), StatsSections. A short window
    gets a 16px top; the pill is always the full one, identical to "Stats ↓" (owner round 11: About and Stats one size),
-   with at least 8px clear above and below it: a 56px band (40 + 2 x 8). */
-.stats-room { --top: 16px; --below: 56px; }
-@media (min-height: 960px) {
-  .stats-room { --top: max(24px, 10svh - 66px); --below: max(57px, var(--top) + 34px); }
+   with at least 8px clear above and below it: a 56px band (40 + 2 x 8). Both as drawn: the desktop's picture's px
+   times --k (1 on touch screens), and "tall" (960px or more) is the picture's (the tall variant above). */
+.stats-room { --top: calc(16px * var(--k, 1)); --below: calc(56px * var(--k, 1)); }
+@media ((((hover: hover) and (pointer: fine))) and (max-aspect-ratio: 3/2)) or ((not ((hover: hover) and (pointer: fine))) and (min-height: 960px)) {
+  .stats-room { --top: max(24px * var(--k, 1), 10svh - 66px * var(--k, 1)); --below: max(57px * var(--k, 1), var(--top) + 34px * var(--k, 1)); }
 }
 
 /* Stats panels scroll inside themselves with a scrollbar that stays visible. */
-.panel-scroll::-webkit-scrollbar { width: 8px; height: 8px; }
-.panel-scroll::-webkit-scrollbar-thumb { background: rgba(55, 53, 47, 0.2); border-radius: 4px; }
+.panel-scroll::-webkit-scrollbar { width: calc(8px * var(--bar-k)); height: calc(8px * var(--bar-k)); }
+.panel-scroll::-webkit-scrollbar-thumb { background: rgba(55, 53, 47, 0.2); border-radius: calc(4px * var(--bar-k)); }
 .panel-scroll::-webkit-scrollbar-track { background: transparent; }
 @supports not selector(::-webkit-scrollbar) {
   .panel-scroll { scrollbar-width: thin; }

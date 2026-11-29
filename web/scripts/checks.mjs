@@ -86,6 +86,8 @@ const COVERS = [
   [/components\/TableMotion\.tsx/, /^table-shuffle-resume$/],
   [/components\/(TablesOverview|PokerTable|Fit|StackGlyph)\.tsx|hooks\/|lib\/(tableSwitches|overviewMachine|stream|amounts|chips|tableSet|shells|tableGrid)\./, /^(tables-|no-scrollbar-flicker$|desk-zoom-keeps-table$|pills-clear-at-zoom$)/],
   [/components\/(Section|TableNav)\.tsx/, /^buttons-one-size$/],
+  // The desktop's picture (lib/layout's fitPicture, globals.css's --k): every screen at every zoom.
+  [/components\/(Section|TableNav|StatsSections|StickyBar|ReplayBar|ModelDrawer|About)\.tsx|components\/about\/|app\/(about\/|globals\.css|layout\.tsx)|lib\/layout\./, /^(zoom-controls-scale|zoom-scrollbar-size|desk-zoom-keeps-(stats|about|table))$/],
   // Every page's text (app/page.tsx and StatsScreens.tsx are named by no row: an edit to either runs every check).
   [/components\/(?!StatsScreens\.)|app\/(?!page\.tsx)|lib\/type\./, /^type-scale$/],
   [/components\/CumulativeChart\.tsx/, /^no-scrollbar-flicker$/],
@@ -273,7 +275,7 @@ const rect = (p, sel) => p.evaluate(s => { const e = document.querySelector(s); 
 
 const browser = await puppeteer.launch({ executablePath: CHROME, headless: 'new', args: ['--mute-audio'] });
 // Never leave a headless Chrome behind: close it on a crash or Ctrl-C too.
-const bail = async e => { if (e) console.error(e); try { await browser.close(); } catch {} try { await (await deskBrowser)?.close(); } catch {} process.exit(1); };
+const bail = async e => { if (e) console.error(e); try { await browser.close(); } catch {} try { await (await deskBrowser)?.close(); } catch {} await closeZoomBrowsers(); process.exit(1); };
 process.on('uncaughtException', bail); process.on('unhandledRejection', bail); process.on('SIGINT', () => bail()); process.on('SIGTERM', () => bail());
 // Desktop Chrome as the owner runs it (round 9): a fine pointer that hovers, and scrollbars that take room. Headless
 // Chrome reports neither pointer nor hover (lib/layout's DESK then goes by the window's width alone, as a touch screen's
@@ -2434,6 +2436,193 @@ group(() => check('pills-clear-at-zoom', 'With a fine pointer that hovers at 144
     } finally { await p.close(); }
   }
   return { pass: !bad.length, detail: bad.length ? bad.slice(0, 40).join('; ') : seen.join(' | ') };
+}));
+
+// Owner, round 12: zoomed in all the way, one control (the scroll button: the page's own scrollbar, drawn 10px at every
+// zoom while the picture shrank) grew far larger than the table; and the Stats screens and About had to keep the desktop
+// layout as one picture too. Browser zoom Z of 1440x900 is a 1440/Z x 900/Z window with a fine pointer that hovers
+// (lengths there are drawn Z device-independent px each). Two emulations: `dsf`, a Chrome whose device scale factor is
+// Z (--force-device-scale-factor, devicePixelRatio Z, as Chrome's own zoom), which lays a page out as zoom does: a 1px
+// line drawn small inside the picture is a quarter px at 400%; and the window's size alone (devicePixelRatio 1, a
+// genuinely small window at 100%), where a line is never drawn under one CSS px, so a box ringed by lines grows by up to
+// 3 or 4 of its px against the picture (the table's cells at 400%: its stage 3.5% taller).
+const PIC_ZOOMS = [1, 1.5, 2, 3, 4];
+const zoomBrowsers = new Map();
+const closeZoomBrowsers = async () => { for (const b of zoomBrowsers.values()) try { await (await b).close(); } catch {} };
+const picAt = async (z, path, { dsf = false } = {}) => {
+  const w = Math.round(1440 / z), h = Math.round(900 / z);
+  let p;
+  if (dsf && z !== 1) {
+    if (!zoomBrowsers.has(z)) zoomBrowsers.set(z, puppeteer.launch({ executablePath: CHROME, headless: 'new', ignoreDefaultArgs: ['--hide-scrollbars'], args: ['--mute-audio', ...FINE_ARGS, `--force-device-scale-factor=${z}`] }));
+    const ctx = await (await zoomBrowsers.get(z)).createBrowserContext(); p = watchStream(await ctx.newPage());
+    const close = p.close.bind(p); p.close = async () => { await close().catch(() => {}); await ctx.close().catch(() => {}); };
+    await p.setViewport({ width: w, height: h, deviceScaleFactor: z });
+  } else p = await deskPage(w, h);
+  await p.goto(`${BASE}${path}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
+  await p.waitForFunction(() => document.querySelector('[data-seat]') || document.querySelector('[data-about-draft], [data-about-layout]'), { timeout: 120000 }).catch(() => {});
+  await p.waitForFunction(q => !q.includes('t=') || document.querySelector('[data-table-nav]'), { timeout: 30000 }, path).catch(() => {});
+  await sleep(2500);
+  return p;
+};
+// Each named box as drawn, in shares of the window (left and width of its width, top and height of its height), and the
+// pairs of them that overlap by over 0.5px. `sel`: [name, selector, text?] (the first visible match; with a text, the
+// first whose text starts so).
+const PIC_READ = sel => {
+  const vis = e => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && +getComputedStyle(e).opacity > 0.05;
+  const W = document.documentElement.clientWidth, H = innerHeight, out = {}, rects = [];
+  for (const [name, s, text] of sel) {
+    const e = [...document.querySelectorAll(s)].find(x => vis(x) && (!text || x.textContent.trim().startsWith(text)) && x.getBoundingClientRect().width > 0);
+    if (!e) continue;
+    const r = e.getBoundingClientRect();
+    out[name] = { l: r.left / W, t: r.top / H, w: r.width / W, h: r.height / H, px: r.height };
+    rects.push([name, r]);
+  }
+  const hits = [];
+  for (let i = 0; i < rects.length; i++) for (let j = i + 1; j < rects.length; j++) {
+    const [a, A] = rects[i], [b, B] = rects[j];
+    const ix = Math.min(A.right, B.right) - Math.max(A.left, B.left), iy = Math.min(A.bottom, B.bottom) - Math.max(A.top, B.top);
+    const inside = (P, Q) => P.left >= Q.left - 0.5 && P.right <= Q.right + 0.5 && P.top >= Q.top - 0.5 && P.bottom <= Q.bottom + 0.5;
+    if (ix > 0.5 && iy > 0.5 && !inside(A, B) && !inside(B, A)) hits.push(`${a} over ${b}`);
+  }
+  const de = document.documentElement;
+  return { boxes: out, hits, hs: de.scrollWidth - de.clientWidth, bar: innerWidth - de.clientWidth, phoneBar: !!document.querySelector('[data-phone-bar][data-shown]'), oval: !!document.querySelector('[data-oval]') };
+};
+// Every box's share of the window against the same box's at 100% (within `tol` of the window, and its size within tol of its own).
+// `loose`: only record the worst (by the window's size alone: lines never under one px, PIC_ZOOMS).
+const picCompare = (tag, base, now, tol, bad, loose) => {
+  for (const [n, b] of Object.entries(base)) {
+    const x = now[n];
+    if (!x) { bad.push(`${tag}: no ${n}`); continue; }
+    const off = Math.max(Math.abs(x.l - b.l), Math.abs(x.t - b.t)), size = Math.max(Math.abs(x.w / b.w - 1), Math.abs(x.h / b.h - 1));
+    if (loose) { if (Math.max(off, size) > (loose.off ?? -1)) Object.assign(loose, { off: Math.max(off, size), at: `${tag} ${n}` }); continue; }
+    if (off > tol || size > tol) bad.push(`${tag}: ${n} at ${[x.l, x.t, x.w, x.h].map(v => v.toFixed(3))} (100%: ${[b.l, b.t, b.w, b.h].map(v => v.toFixed(3))})`);
+  }
+};
+group(() => check('zoom-controls-scale', 'With a fine pointer that hovers at 1440x900 zoomed 100%, 150%, 200%, 300% and 400% (Chrome at that device scale factor, as its zoom draws; by the window\'s size alone, reported): on the landing, inside the 5/10 table opened from the overview and on the overview, each control (Stats, About, All tables, the way back to the landing, the table arrows) drawn at the same height over the table\'s drawn seat height as at 100% (within 3%); on the Stats screen (?replay=a) the top bar, the replay bar and About ↓ the same over the Trends tile\'s height', async () => {
+  const bad = [], seen = [];
+  const CONTROLS = [['Stats', '[data-stats-button]'], ['About', '[data-about-pill]'], ['All tables', '[data-all-tables-button]'], ['back', '[data-landing-back]'], ['left', '[data-table-nav=left]'], ['right', '[data-table-nav=right]'], ['up', '[data-table-nav=up]'], ['down', '[data-table-nav=down]']];
+  const pages = [['landing', '/', [['seat', '.stage-zoom [data-desk-table] [data-seat]'], ...CONTROLS]], ['table 5/10', '/?tables=1&t=5-10-200bb', [['seat', '.stage-zoom [data-desk-table] [data-seat]'], ...CONTROLS]],
+    ['overview', '/?tables=1', [['seat', '[data-overview-cell] [data-seat]'], ...CONTROLS]], ['stats', '/?replay=a', [['seat', '#race-panel'], ['top bar', '[data-desk-bar]'], ['replay bar', '[data-stats-replay-bar]'], ['About ↓', '.stats-room button', 'About']]]];
+  // Gated: browser zoom as Chrome draws it (dsf). Reported: the window's size alone (see PIC_ZOOMS), its worst ratio.
+  const loose = {};
+  for (const dsf of [true, false]) for (const [what, path, sel] of pages) {
+    let base = null;
+    for (const z of PIC_ZOOMS) {
+      const p = await picAt(z, path, { dsf });
+      try {
+        if (what === 'stats') { await waitStats(p); await goto(p, 'stats'); await sleep(2500); }
+        const r = await p.evaluate(PIC_READ, sel), seat = r.boxes.seat?.px, tag = `${what} ${z * 100}%${dsf ? ' (dsf)' : ''}`;
+        if (!seat) { bad.push(`${tag}: no ${sel[0][1]}`); continue; }
+        const ratios = Object.fromEntries(Object.entries(r.boxes).filter(([n]) => n !== 'seat').map(([n, b]) => [n, b.px / seat]));
+        if (!base) { base = ratios; if (dsf) seen.push(`${what}: ${Object.entries(ratios).map(([n, v]) => `${n} ${v.toFixed(3)}`).join(', ')}`); continue; }
+        for (const [n, v] of Object.entries(base)) {
+          if (ratios[n] === undefined) bad.push(`${tag}: no ${n}`);
+          else if (!dsf) { const off = Math.abs(ratios[n] / v - 1); if (off > (loose[what]?.off ?? -1)) loose[what] = { off, at: `${n} at ${z * 100}%` }; }
+          else if (Math.abs(ratios[n] / v - 1) > 0.03) bad.push(`${tag}: ${n} ${ratios[n].toFixed(3)} of the ${what === 'stats' ? 'Trends tile' : 'seat'} (100%: ${v.toFixed(3)}, ${((ratios[n] / v - 1) * 100).toFixed(0)}%)`);
+        }
+      } finally { await p.close(); }
+    }
+  }
+  seen.push(`by the window's size alone, worst: ${Object.entries(loose).map(([w, x]) => `${w} ${(x.off * 100).toFixed(1)}% (${x.at})`).join(', ')}`);
+  return { pass: !bad.length, detail: bad.length ? bad.slice(0, 40).join('; ') : seen.join(' | ') };
+}));
+group(() => check('zoom-scrollbar-size', 'With a fine pointer that hovers at 1440x900 zoomed 100%, 150%, 200%, 300% and 400% (by the window\'s size, and by the device scale factor), on the landing, the Stats screen, About (home) and /about?about=d: the page\'s scrollbar and every visible scroll box\'s scrollbar drawn at most 12 device-independent px wide (its CSS width times the zoom)', async () => {
+  const bad = [], seen = [];
+  for (const dsf of [false, true]) for (const z of PIC_ZOOMS) for (const [path, views] of [['/', [['landing', null], ['stats', 'stats'], ['About', 'about']]], ['/about?about=d', [['about d', null]]]]) {
+    if (dsf && z === 1) continue;
+    const p = await picAt(z, path, { dsf });
+    try {
+     for (const [what, id] of views) {
+      if (id) { await waitStats(p); await goto(p, id); await sleep(2000); }
+      const r = await p.evaluate(() => {
+        const de = document.documentElement, bars = [['page', innerWidth - de.clientWidth]];
+        for (const e of document.querySelectorAll('body *')) {
+          const dw = e.offsetWidth - e.clientWidth; if (dw <= 0 || !e.clientHeight) continue;
+          const cs = getComputedStyle(e); if (!/(auto|scroll)/.test(cs.overflowY)) continue;
+          const r = e.getBoundingClientRect(); if (r.bottom <= 0 || r.top >= innerHeight) continue;
+          // One bar's width (a gutter kept on both edges counts twice in the box).
+          const zz = e.currentCSSZoom ?? 1, w = (dw - parseFloat(cs.borderLeftWidth) - parseFloat(cs.borderRightWidth)) * zz / (/both-edges/.test(cs.scrollbarGutter) ? 2 : 1);
+          if (w > 0.5) bars.push([e.id || e.className.toString().split(' ')[0] || e.tagName, w]);
+        }
+        return bars;
+      });
+      const tag = `${what} ${z * 100}%${dsf ? ' (dsf)' : ''}`;
+      for (const [n, w] of r) if (w * z > 12) bad.push(`${tag}: ${n}'s scrollbar ${w.toFixed(1)}px, drawn ${(w * z).toFixed(1)} device-independent px`);
+      seen.push(`${tag}: ${r.map(([n, w]) => `${n} ${(w * z).toFixed(1)}`).join(', ')}`);
+     }
+    } finally { await p.close(); }
+  }
+  return { pass: !bad.length, detail: bad.length ? bad.slice(0, 40).join('; ') : seen.join(' | ') };
+}));
+// 50% to 400% of 1440x900 (by the window's size), each view's main boxes against the same view's at 100%.
+const KEEP_ZOOMS = [1, 0.5, 1.25, 1.5, 2, 3, 4];
+const keepJudge = (tag, r, base, bad, { overlaps = true, loose } = {}) => {
+  if (r.oval || r.phoneBar) bad.push(`${tag}: the phone layout (${r.oval ? 'the oval table' : 'the phone bar'})`);
+  if (r.hs > 0) bad.push(`${tag}: the page scrolls sideways by ${r.hs}px`);
+  if (overlaps && r.hits.length) bad.push(`${tag}: ${r.hits.join(', ')}`);
+  if (base) picCompare(tag, base, r.boxes, 0.02, bad, loose);
+};
+// Each zoom in Chrome at that device scale factor (gated), then by the window's size alone (gated but for the boxes'
+// shares, whose worst is reported).
+const KEEP_RUNS = [...KEEP_ZOOMS.map(z => [z, true]), ...KEEP_ZOOMS.filter(z => z > 1).map(z => [z, false])];
+group(() => check('desk-zoom-keeps-stats', 'With a fine pointer that hovers at 1440x900 zoomed 50%, 100%, 125%, 150%, 200%, 300% and 400% (Chrome at that device scale factor; by the window\'s size alone too, the boxes\' shares there reported), on the Stats tiles (with ?replay=a\'s bar), the Trends, Profiles and Matchups cards opened and the model drawer: the desktop layout (the wide tiles, no phone bar), no sideways scroll, no two main boxes overlapping, and every main box (tiles or card, top bar, replay bar, About ↓, drawer) where it is at 100%, its share of the window within 2%', async () => {
+  const bad = [], seen = [], base = {}, loose = {};
+  const TOP = [['top bar', '[data-desk-bar]'], ['replay bar', '[data-stats-replay-bar]']];
+  const views = [
+    ['tiles', 'stats', [...TOP, ['Trends', '#race-panel'], ['Profiles', '#stats-panel'], ['Matchups', '#pairwise-panel'], ['About ↓', '.stats-room button', 'About']]],
+    ['Trends card', 'race', [...TOP, ['Trends', '#race-panel']]],
+    // Each card its own replay bar (the overview's stays under it).
+    ['Profiles card', 'stats-table', [TOP[0], ['replay bar', '#stats-card [data-stats-replay-bar]'], ['Profiles', '#stats-card div:has(> div > #stats-card-title)']]],
+    ['Matchups card', 'pairwise', [TOP[0], ['replay bar', '#pairwise-card [data-stats-replay-bar]'], ['Matchups', '#pairwise-card div:has(> div > #pairwise-card-title)']]],
+  ];
+  for (const [z, dsf] of KEEP_RUNS) {
+    const p = await picAt(z, '/?replay=a', { dsf });
+    try {
+      await waitStats(p);
+      for (const [what, id, sel] of views) {
+        await goto(p, id); await sleep(2500);
+        const r = await p.evaluate(PIC_READ, [...sel, ['wide grid', '#pairwise-panel']]);
+        if (!r.boxes['wide grid'] || r.boxes['wide grid'].w <= 0) bad.push(`${what} ${z * 100}%: no wide tiles`);
+        delete r.boxes['wide grid'];
+        keepJudge(`${what} ${z * 100}%${dsf ? '' : ' (size)'}`, r, base[what], bad, { loose: dsf ? undefined : loose });
+        if (z === 1) base[what] = r.boxes;
+      }
+      await goto(p, 'stats'); await sleep(1500);
+      const opened = await p.evaluate(() => { const a = [...document.querySelectorAll('a[href^="#model="]')].find(e => e.getBoundingClientRect().width > 0); a?.click(); return !!a; });
+      if (!opened) bad.push(`drawer ${z * 100}%: no model link`);
+      else {
+        await sleep(2000);
+        const r = await p.evaluate(PIC_READ, [['drawer', 'dialog[open]'], ['drawer title', 'dialog[open] h2']]);
+        keepJudge(`drawer ${z * 100}%${dsf ? '' : ' (size)'}`, r, base.drawer, bad, { overlaps: false, loose: dsf ? undefined : loose });
+        if (z === 1) base.drawer = r.boxes;
+      }
+      seen.push(`${z * 100}%${dsf ? '' : ' (size)'}`);
+    } finally { await p.close(); }
+  }
+  return { pass: !bad.length, detail: bad.length ? bad.slice(0, 40).join('; ') : `${seen.join(', ')}: desktop, no sideways scroll, no overlaps, boxes within 2% (by the window's size alone, worst ${((loose.off ?? 0) * 100).toFixed(1)}%: ${loose.at ?? '-'})` };
+}));
+group(() => check('desk-zoom-keeps-about', 'With a fine pointer that hovers at 1440x900 zoomed 50%, 100%, 125%, 150%, 200%, 300% and 400% (Chrome at that device scale factor; by the window\'s size alone too, the boxes\' shares there reported), on /about, /about?about=d (step 1 and step 3) and the home page\'s About screen: the desktop layout (no phone bar, About\'s desktop arrangement), no sideways scroll, no two main boxes overlapping, every main box where it is at 100%, its share of the window within 2%', async () => {
+  const bad = [], seen = [], base = {}, loose = {};
+  const views = [
+    ['about', '/about', null, [['nav', 'nav'], ['back', 'nav a'], ['About', '[data-about-layout]']]],
+    ['about d step 1', '/about?about=d', 1, [['nav', 'nav'], ['back', 'nav a'], ['step 1', '[data-about-draft=d] [data-step="1"]'], ['step 5', '[data-about-draft=d] [data-step="5"]'], ['step box', '[data-step-box]'], ['step', '[data-step-focus]']]],
+    ['about d step 3', '/about?about=d', 3, [['nav', 'nav'], ['step 1', '[data-about-draft=d] [data-step="1"]'], ['step 5', '[data-about-draft=d] [data-step="5"]'], ['step box', '[data-step-box]'], ['step', '[data-step-focus]']]],
+    ['home About', '/', 'about', [['top bar', '[data-desk-bar]'], ['About', '#about [data-about-layout]']]],
+  ];
+  for (const [z, dsf] of KEEP_RUNS) for (const [what, path, step, sel] of views) {
+    const p = await picAt(z, path, { dsf });
+    try {
+      if (step === 'about') { await waitStats(p); await goto(p, 'about'); await sleep(2500); }
+      else if (step) { await p.evaluate(n => document.querySelector(`[data-about-draft=d] [data-step="${n}"]`)?.click(), step); await sleep(1200); }
+      const r = await p.evaluate(PIC_READ, sel);
+      // About's own desktop arrangement: the md: gap of draft d's column (28px, 24px on the phone layout) or the desktop's About layout.
+      const desk = await p.evaluate(() => { const d = document.querySelector('[data-about-draft]'); return d ? getComputedStyle(d).rowGap === '28px' : true; });
+      if (!desk) bad.push(`${what} ${z * 100}%: About in its phone arrangement`);
+      keepJudge(`${what} ${z * 100}%${dsf ? '' : ' (size)'}`, r, base[what], bad, { loose: dsf ? undefined : loose });
+      if (z === 1) base[what] = r.boxes;
+    } finally { await p.close(); }
+  }
+  return { pass: !bad.length, detail: bad.length ? bad.slice(0, 40).join('; ') : `${KEEP_ZOOMS.map(z => z * 100 + '%').join(', ')}: desktop, no sideways scroll, no overlaps, boxes within 2% (by the window's size alone, worst ${((loose.off ?? 0) * 100).toFixed(1)}%: ${loose.at ?? '-'})` };
 }));
 
 // Owner, round 9, fault 2: going up or down a table, parts of the page shook: a scrollbar came and went. Filmed frame by
@@ -9721,6 +9910,7 @@ if (beside) await Promise.all([beside, drain(lates, LANES - 1).then(() => drain(
 else { await drain(groups, 1); await drain(lates, 1); await drain(latesAlone, 1); }
 await browser.close();
 try { await (await deskBrowser)?.close(); } catch {}
+await closeZoomBrowsers();
 // A block that threw outside its check() lost its checks: they fail under their own ids, so verify.sh reruns them alone.
 for (const id of IDS) if (want(id) && !results.some(r => r.id === id)) results.push({ id, rule: 'ran', pass: false, detail: 'never ran: its block threw (error above)', ms: 0 });
 results.sort((a, b) => IDS.indexOf(a.id) - IDS.indexOf(b.id));

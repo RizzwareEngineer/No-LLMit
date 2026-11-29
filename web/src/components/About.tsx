@@ -12,7 +12,7 @@ import { aboutLayout, type AboutLayout } from '@/lib/statsScreens';
 // `soft`: the topic's words when the row is behind (its blur and fade); the label beside them is never blurred.
 function Row({ as: H, title, soft, children }: { as: 'h2' | 'h3'; title: string; soft: React.CSSProperties; children: React.ReactNode }) {
   return (
-    <section className="grid gap-x-6 gap-y-2 @2xl:grid-cols-[112px_minmax(0,1fr)] @2xl:[--body-x:136px] py-3.5 [@media(min-height:960px)]:py-5 border-t" style={{ borderColor: RULE }}>
+    <section className="grid gap-x-6 gap-y-2 @2xl:grid-cols-[112px_minmax(0,1fr)] @2xl:[--body-x:136px] py-3.5 tall:py-5 border-t" style={{ borderColor: RULE }}>
       <H className={`${LABEL} @2xl:pt-px`} style={{ color: MUTED }}>{title}</H>
       {/* --dial-shift: a row behind is scaled from its left edge; this moves its words back onto the column's edge (from 2xl,
           where they sit right of the label), so every row's label and words share About's two left edges. */}

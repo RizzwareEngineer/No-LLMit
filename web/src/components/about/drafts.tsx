@@ -214,8 +214,9 @@ function Prompts({ open }: { open: (v: View) => void }) {
 }
 
 // The table's box: as wide as `w` allows and short enough that the table, its caption and the page's header fit the
-// window (`room`: what the rest of the screen takes), never under `min`.
-const tableW = (w: number, room: number, min: number) => `max(${min}px, min(${w}px, calc((100svh - ${room}px) * 1000 / 642)))`;
+// window (`room`: what the rest of the screen takes), never under `min`. The window in the desktop's picture's px
+// (About is drawn at --k: lib/layout's fitPicture; 1 on touch screens).
+const tableW = (w: number, room: number, min: number) => `max(${min}px, min(${w}px, calc((100svh / var(--k, 1) - ${room}px) * 1000 / 642)))`;
 
 // ---- Draft A: the table explains itself ----
 function DraftA() {
@@ -341,7 +342,7 @@ function MoreCard({ id, title, line, children }: { id: string; title: string; li
         <button ref={more} type="button" data-open={id} aria-expanded={open} onClick={() => setOpen(o => !o)} className="self-start text-body font-medium hover:underline" style={{ color: BLUE }}>{open ? 'Less' : 'More'}</button>
       </section>
       {open && (
-        <div role="dialog" aria-label={title} data-item={id} className="absolute z-40 left-0 bottom-full mb-2 w-[min(440px,calc(100vw-24px))] max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:mb-0 max-md:w-auto max-md:rounded-b-none max-md:max-h-[80svh] max-md:overflow-y-auto rounded-lg bg-white p-4 flex flex-col gap-3" style={{ boxShadow: 'rgba(15, 15, 15, 0.1) 0 0 0 1px, rgba(15, 15, 15, 0.2) 0 8px 24px' }}>
+        <div role="dialog" aria-label={title} data-item={id} className="absolute z-40 left-0 bottom-full mb-2 w-[min(440px,calc(100vw/var(--k,1)-24px))] max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:mb-0 max-md:w-auto max-md:rounded-b-none max-md:max-h-[80svh] max-md:overflow-y-auto rounded-lg bg-white p-4 flex flex-col gap-3" style={{ boxShadow: 'rgba(15, 15, 15, 0.1) 0 0 0 1px, rgba(15, 15, 15, 0.2) 0 8px 24px' }}>
           <div className="flex items-start gap-3">
             <h3 ref={head} tabIndex={-1} className={`flex-1 outline-none ${TITLE}`}>{title}</h3>
             <button type="button" onClick={() => { setOpen(false); more.current?.focus(); }} aria-label="Close" className="shrink-0 p-1.5 -m-1 rounded hover:bg-[rgba(55,53,47,0.06)]"><X size={18} aria-hidden /></button>

@@ -492,7 +492,7 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
             padding clears the sticky bar (44px) plus the table screen's own outer padding; the clip, at the window's
             edges (the page pads its sides), keeps tiles sliding off from adding a page scrollbar.
             Phones (PHONE) scroll it instead: the tiles stack at their content's size. */}
-        <Recede by={statsScreen} timeline="--card-stats" ref={stage} scrolls className="sticky data-pin:top-0 z-0 h-svh overflow-clip [overflow-clip-margin:12px] lg:[overflow-clip-margin:16px] max-md:overflow-x-hidden max-md:overflow-y-auto">
+        <Recede by={statsScreen} timeline="--card-stats" ref={stage} scrolls className="sticky data-pin:top-0 z-0 h-svh overflow-clip [overflow-clip-margin:calc(12px*var(--k,1))] lg:[overflow-clip-margin:calc(16px*var(--k,1))] max-md:overflow-x-hidden max-md:overflow-y-auto">
           {/* A phone's opened Profiles or Matchups tile takes its card's box: the block no taller than its content (with the
               About band under it, exactly the window), so it is neither centred lower nor narrowed by a scrollbar. */}
           <div className={`@container ${BLOCK} ${WIDE} max-md:h-auto ${on && on !== 'race' ? '' : 'max-md:min-h-full'} max-md:pb-[var(--bar-h,0px)]`} style={WIDE_VARS}>
@@ -556,7 +556,7 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
           >
             {/* The first screen's pill (owner round 11: About and Stats one size), in the band under the block (--below,
                 42px at least: globals.css). */}
-            <button onClick={() => pageBy(1)} className={`${NEXT_BUTTON} ${PILL_MIN}`} style={NEXT_STYLE}>
+            <button onClick={() => pageBy(1)} className={`${NEXT_BUTTON} ${PILL_MIN} md:[zoom:var(--k,1)]`} style={NEXT_STYLE}>
               About <ArrowDown size={16} weight="bold" aria-hidden />
             </button>
           </motion.div>
@@ -565,14 +565,15 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
         {/* About: the screen under the overview, its cards in the overview's block (width, centre, margins), centred in the
             window; taller than the window (a phone), it scrolls inside itself. Opaque in the page's colour, so a scrollbar
             dragged on towards Trends never shows the stage pinning under it. */}
-        <section aria-label="About" className="relative z-10 h-svh -mx-3 lg:-mx-4 bg-(--page)">
+        <section aria-label="About" className="relative z-10 h-svh page-x-out bg-(--page)">
           {/* A desktop's: its scrollbar's room always kept and its (transparent) track always drawn, so the bar a short
               window needs never arrives as About's content mounts (owner, round 9: no scrollbar comes or goes); the room
               on both sides, so About stays centred under the stats. */}
           <div className="panel-scroll h-full overflow-auto md:overflow-y-scroll md:[scrollbar-gutter:stable_both-edges]">
             {/* At the top, the gap under the top bar the opened cards keep (not centred: no empty band above it). */}
-            <div className={`min-h-full flex flex-col justify-start px-3 lg:px-4 ${PAD}`}>
-              <div className="w-full md:max-w-(--block-w) mx-auto" style={BLOCK_VARS}>{part >= 2 && <PageStats.Provider value={pageStats}><About heading="h2" /></PageStats.Provider>}</div>
+            <div className={`min-h-full flex flex-col justify-start page-x ${PAD}`}>
+              {/* Drawn at the desktop's picture (--k), so About keeps its arrangement at every zoom (owner, round 12). */}
+              <div className="w-full md:max-w-(--block-w) mx-auto md:[zoom:var(--k,1)] md:[--bar-k:1]" style={BLOCK_VARS}>{part >= 2 && <PageStats.Provider value={pageStats}><About heading="h2" /></PageStats.Provider>}</div>
             </div>
           </div>
         </section>
@@ -962,12 +963,13 @@ const AREA = 1.51; // Trends' tile at least this times Matchups' area (1.5, over
 // screen down to a 1/1.5 scale of its H-tall layout (history-type).
 const R1_MIN = Math.ceil(H / 1.5 + 72);
 const A = (H / W).toFixed(5);
-const ROOM = `(100svh - 44px - var(--bar-h, 0px) - ${MARGIN} - ${BELOW})`; // the block's height at most
+const ROOM = `(100svh - 44px * var(--k, 1) - var(--bar-h, 0px) - ${MARGIN} - ${BELOW})`; // the block's height at most
 const BLOCK = 'h-full w-full md:max-w-(--block-w) mx-auto flex flex-col justify-center';
 // Matchups' tile around its matrix, top to bottom: padding and header (72), then the column logos' row.
 const MU_V = 72 + STRIP;
 const BLOCK_VARS = {
-  '--block-w': 'var(--stage-w, 1264px)',
+  // In the desktop's picture's px (About's block is drawn at --k; 1 on touch screens).
+  '--block-w': 'calc(var(--stage-w, 1264px) / var(--k, 1))',
   '--p': `var(--prof-w, ${NAMES + MINI_CHROME}px)`,
   '--names': `var(--mu-names, ${NAMES}px)`,
   '--col2': 'calc(var(--block-w) - var(--p) - 12px)', // Matchups' tile
@@ -989,17 +991,17 @@ const BLOCK_VARS = {
 // the block's width and the window's room divide by --sz, and so does the page above and below it; the measured widths
 // (--prof-w, --mu-names) are layout px already. Phones keep BLOCK_VARS and PAD, unzoomed.
 // --rb: the replay bar's row, above the tiles (lib/replayDraft), in layout px; unset (0) without the switch.
-const WIDE_ROOM = `((100svh - 44px - var(--bar-h, 0px) - ${MARGIN} - ${BELOW}) / var(--sz, 1) - var(--rb, 0px))`;
+const WIDE_ROOM = `((100svh - 44px * var(--k, 1) - var(--bar-h, 0px) - ${MARGIN} - ${BELOW}) / var(--sz, 1) - var(--rb, 0px))`;
 const WIDE_VARS = { ...BLOCK_VARS, '--block-w': 'calc(var(--stage-w, 1264px) / var(--sz, 1))', '--rows': `calc(${WIDE_ROOM} - 12px)` } as React.CSSProperties;
-const WIDE = `pt-[calc(44px+var(--top))] pb-[calc(var(--below)+var(--bar-h,0px))] md:[zoom:var(--sz,1)] md:pt-[calc((44px+var(--top))/var(--sz,1))] md:pb-[calc((var(--below)+var(--bar-h,0px))/var(--sz,1))]`;
+const WIDE = `pt-[calc(44px*var(--k,1)+var(--top))] pb-[calc(var(--below)+var(--bar-h,0px))] md:[zoom:var(--sz,1)] md:[--bar-k:1] md:pt-[calc((44px*var(--k,1)+var(--top))/var(--sz,1))] md:pb-[calc((var(--below)+var(--bar-h,0px))/var(--sz,1))]`;
 // Phones (under md, lib/layout's PHONE: a phone, or a laptop past about 145% zoom) stack the tiles at their content's size: Trends
 // at its chart's shape (raceTile), Profiles at its rows, Matchups at a square that leaves its names 140px; the
 // overview scrolls inside its stage. An opened card takes the window's box under the sticky bar (PHONE_BOX), as
 // the Profiles and Matchups cards do, and scrolls inside itself; Trends' card is as tall as its content.
-const PHONE_BOX = 'calc(100svh - 44px - var(--top) - var(--below) - var(--bar-h, 0px))';
+const PHONE_BOX = 'calc(100svh - 44px * var(--k, 1) - var(--top) - var(--below) - var(--bar-h, 0px))';
 // Under the 44px sticky bar the margin, above the connection bar the About band; the block fills what is
 // left (centred when the window's width holds it back), and every card takes the same box.
-const PAD = 'pt-[calc(44px+var(--top))] pb-[calc(var(--below)+var(--bar-h,0px))]';
+const PAD = 'pt-[calc(44px*var(--k,1)+var(--top))] pb-[calc(var(--below)+var(--bar-h,0px))]';
 
 // Shrinks and dims its content as the screen `by` slides up over it, then hides it as that screen lands: a CSS scroll-driven
 // animation on the named view timeline of that screen where supported, motion's useScroll

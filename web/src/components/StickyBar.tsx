@@ -41,15 +41,15 @@ function StickyBar({ show, slide = true, blank = false, pot, handNumber, display
       {show && (
         <motion.div
           data-desk-bar
-          className="fixed top-0 inset-x-0 z-40 border-b border-notion bg-white/85 backdrop-blur-md max-md:hidden"
+          className="fixed top-0 inset-x-0 z-40 pb-px shadow-[inset_0_-1px_0_rgba(55,53,47,0.09)] bg-white/85 backdrop-blur-md max-md:hidden md:[zoom:var(--k,1)]"
           initial={{ y: slide ? '-100%' : 0, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: '-100%', opacity: 0 }}
           transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
         >
-          {/* The page's padding, the stats column (--stage-w, page.tsx) and the cards' padding (16px from lg, at the stats' scale --sz), so the
+          {/* Drawn at the desktop's picture (--k, lib/layout's fitPicture), so its px here are the window's over k (its bottom line an inset ring in its last px: a border, never drawn under one px, grew the bar when drawn small). The page's padding, the stats column (--stage-w, page.tsx) and the cards' padding (16px from lg, at the stats' scale --sz), so the
               bar's text lines up with the card content below. */}
-          <div className="px-3 lg:px-4"><div ref={row} className={`max-w-(--stage-w) mx-auto h-11 px-3 lg:px-[calc(16px*var(--sz,1))] flex items-center gap-3 text-body whitespace-nowrap ${blank ? '[&>*]:invisible' : ''}`} style={{ color: TEXT }}>
+          <div className="px-3 lg:px-4"><div ref={row} className={`max-w-[calc(var(--stage-w)/var(--k,1))] mx-auto h-11 px-3 lg:px-[calc(16px*var(--sz,1)/var(--k,1))] flex items-center gap-3 text-body whitespace-nowrap ${blank ? '[&>*]:invisible' : ''}`} style={{ color: TEXT }}>
             <span className="font-bold hidden sm:inline">No-LLMit</span>
             {handNumber > 0 && <span className="tabular-nums hidden sm:inline" style={{ color: MUTED }}>#{handNumber}</span>}
             <span className="tabular-nums shrink-0">

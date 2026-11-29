@@ -286,7 +286,7 @@ export function PromptDialog({ view, onView }: { view: View | null; onView: (v: 
         onClose={close}
         onClick={e => e.target === e.currentTarget && close()} // the backdrop
         // The user prompt and its reply side by side on a wide screen, so both show without a scroll (owner, 2026-11-14).
-        className={`m-auto p-0 border-0 overscroll-contain w-[min(760px,calc(100vw-32px))] ${view === 'user' ? 'lg:w-[min(1200px,calc(100vw-32px))]' : ''} max-w-none max-h-[min(86dvh,960px)] rounded-lg bg-white backdrop:bg-[rgba(15,15,15,0.3)] max-md:mb-0 max-md:w-screen max-md:rounded-b-none max-md:rounded-t-xl`}
+        className={`m-auto p-0 border-0 overscroll-contain w-[min(760px,calc(100vw/var(--k,1)-32px))] ${view === 'user' ? 'lg:w-[min(1200px,calc(100vw/var(--k,1)-32px))]' : ''} max-w-none max-h-[min(86dvh/var(--k,1),960px)] rounded-lg bg-white backdrop:bg-[rgba(15,15,15,0.3)] max-md:mb-0 max-md:w-screen max-md:rounded-b-none max-md:rounded-t-xl`}
         style={{ color: TEXT, boxShadow: 'rgba(15, 15, 15, 0.1) 0 0 0 1px, rgba(15, 15, 15, 0.2) 0 8px 24px' }}
       >
         <div className="flex flex-col max-h-[inherit] text-lead leading-normal">

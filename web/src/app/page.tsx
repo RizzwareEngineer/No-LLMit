@@ -40,7 +40,7 @@ import { EARLY_STREAM } from "@/lib/api";
 import { NEXT_BUTTON, NEXT_STYLE, PILL_MIN, OPEN_STATS, backToOverview, isPaging, pageBy, pageTo, pageToStats, resnap, scrollsInside, stopPaging, useScreen } from "@/components/Section";
 import { holdBoxes, useFillIn, useRememberedBox } from "@/lib/boxes";
 import { MUTED, BLUE } from "@/lib/stats";
-import { PHONE, isPhone, isDraftA } from "@/lib/layout";
+import { PHONE, isPhone, isDraftA, pictureK } from "@/lib/layout";
 import { parseShells, useShellsKey, CardLookContext, setPageCardLook, useCardLookParam, NAV_FIRST, OVERVIEW_FIRST, backToTables as toAllTables, backToLanding, clearFocus, defaultTableOf, openAllTables, pushFocus, urlIsLanding, useEdges, useFocusParam, useLayout, useTablesOverview, useTallTable } from "@/lib/tableSwitches";
 import { type Anim, nextAnim, stageKeyOf, targetOf } from "@/lib/overviewMachine";
 import TablesOverview, { EASE, Edge, ZOOM_MS, stakesLabel, tableLabel, type EdgeRoom } from "@/components/TablesOverview";
@@ -106,10 +106,12 @@ function TitleBlock({ as: H = 'h1', className, about = true }: { as?: 'h1' | 'p'
 }
 
 // Fit-to-screen: the stage (table, sidebar, reasoning) takes one uniform zoom so the whole
-// table screen fits the window, up to 125% and down to 75%. Browser zoom shrinks the CSS viewport,
-// so it lowers this scale and is never fought. The phone layout (lib/layout's PHONE, passed in) is at 1.
-// Below the 75% floor (a desktop zoomed in, a short or narrow window: owner, round 9, "keep the desktop table" at every
-// zoom) the screen itself is drawn smaller as one picture: its zoom (`k`, CSS zoom on the section) shrinks the header,
+// table screen fits the window, up to 125% and down to 75%. With a fine pointer the window here is the desktop's
+// picture's (lib/layout's fitPicture: never under 1440x790 in its px, drawn --k times), so browser zoom and a small
+// window change only the size the whole screen is drawn at, never this fit or what is beside the table (owner, round 12).
+// The phone layout (lib/layout's PHONE, passed in) is at 1.
+// Below the 75% floor (with the picture: inside a table opened from the overview, its pills' gutters on a tall narrow
+// window; round 9 also put a zoomed desktop here) the screen itself is drawn smaller as one picture: its zoom (`k`, CSS zoom on the section) shrinks the header,
 // the stage at its floor, the pills and Stats together so all of it fits the window, laid out as on a window
 // that has the room (nothing moves relative to anything else, nothing scrolls sideways). The section is then
 // 100svh / k tall in its own px, so it still fills the window.
@@ -129,6 +131,9 @@ function fitStage(phone: string, nav: { h: number; gap: number; edge: number; co
   // With the ways round a table the stage's floor is nav.floor: the bands over and under the table come out of the
   // table's size (the fit) before the whole screen is drawn smaller (k), so the header, the pills and Stats keep theirs.
   const FLOOR = room !== null ? nav.floor : 0.75, CAP = 1.25, box = (e: Element) => e.getBoundingClientRect();
+  // The desktop's picture (lib/layout's fitPicture, --k): the fit below is worked in its laid-out px (the window over kp),
+  // and the screen drawn kp times that, so every zoom draws the same screen (owner, round 12).
+  const kp = parseFloat(root.style.getPropertyValue('--k')) || 1;
   let k = 1, form: string | null = null;
   if (reason) reason.style.marginTop = '';
   if (window.matchMedia(phone).matches) stage.style.zoom = '';
@@ -141,7 +146,7 @@ function fitStage(phone: string, nav: { h: number; gap: number; edge: number; co
     const chrome = (box(kids[kids.length - 1]).bottom - box(kids[0]).top - box(stage).height) / k0
       + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
     // The window's room as drawn; offsetWidth/offsetHeight are the stage's unzoomed size.
-    const W = box(screen).width, H = root.clientHeight, sw = stage.offsetWidth;
+    const W = box(screen).width / kp, H = root.clientHeight / kp, sw = stage.offsetWidth;
     // With the ways round: the band under the table in place of the reasoning panel's own margin (`down`, screen px).
     const m0 = reason && room !== null ? parseFloat(getComputedStyle(reason).marginTop) || 0 : 0;
     const sh = stage.offsetHeight - m0, down = room !== null ? nav.h + 2 * nav.gap : 0;
@@ -176,14 +181,16 @@ function fitStage(phone: string, nav: { h: number; gap: number; edge: number; co
   }
   if (form) { if (root.getAttribute('data-nav-form') !== form) { root.setAttribute('data-nav-form', form); dispatchEvent(new Event('navform')); } }
   else if (root.hasAttribute('data-nav-form')) { root.removeAttribute('data-nav-form'); dispatchEvent(new Event('navform')); }
-  screen.style.zoom = k < 1 ? String(k) : '';
-  screen.style.minHeight = k < 1 ? `calc(100svh / ${k})` : '';
+  const K = k * kp;
+  screen.style.zoom = K !== 1 ? String(K) : '';
+  screen.style.minHeight = K !== 1 ? `calc(100svh / ${K})` : '';
   const w = Math.min(box(stage).width, box(screen).width);
   document.documentElement.style.setProperty('--stage-w', `${w}px`);
   // The wide stats' one scale (StatsSections' WIDE): laid out at 1480px across and zoomed as one unit to the stage's
   // column, so browser zoom changes only their size, never their layout; at least 0.85, where 13px text draws 11px,
   // except on a screen drawn as one picture (k < 1), whose stats are drawn the same way, to the column.
-  document.documentElement.style.setProperty('--sz', String(Math.floor((k < 1 ? w / 1480 : Math.max(0.85, w / 1480)) * 10000) / 10000));
+  // All of it in the picture's px (w / kp), drawn kp times.
+  document.documentElement.style.setProperty('--sz', String(Math.floor((k < 1 ? w / kp / 1480 : Math.max(0.85, w / kp / 1480)) * kp * 10000) / 10000));
 }
 // The prerendered page, as parsed, before its first paint: the stage fitted and the blank boxes at their remembered sizes
 // (lib/boxes), as the effects set them once React has hydrated, so nothing changes size when it does. Run where the
@@ -717,7 +724,7 @@ export default function Home() {
       if (stage.querySelector('[data-desk-table]')?.getAnimations().some(a => a.playState === 'running')) return;
       // Boxes as drawn, taken into the screen's own px (what the pills' left and top are in): a screen drawn as one
       // picture (fitStage's k, its CSS zoom) draws its px k times their size.
-      const s = screen.getBoundingClientRect(), k = s.width / screen.offsetWidth || 1;
+      const s = screen.getBoundingClientRect(), k = s.width / screen.offsetWidth || 1, kp = pictureK();
       const inPx = (r: DOMRect) => ({ left: (r.left - s.left) / k, top: (r.top - s.top) / k, right: (r.right - s.left) / k, bottom: (r.bottom - s.top) / k, width: r.width / k, height: r.height / k });
       const t = inPx(stage.querySelector('[data-desk-table]')!.getBoundingClientRect()), st = inPx(stage.getBoundingClientRect());
       const side = inPx(stage.querySelector('#phone-stats')!.getBoundingClientRect()), head = inPx(main.previousElementSibling!.getBoundingClientRect()), b = inPx(btn.getBoundingClientRect());
@@ -745,10 +752,12 @@ export default function Home() {
       const next = {
         // The overview: the first screen under the header, down to the Stats button (the single-table page's, where it
         // always is), 40px (as drawn) in from the window's sides, so it never runs wall to wall.
-        overview: { left: winLeft + 40 / k, top: head.bottom + 6, width: (document.documentElement.clientWidth - 80) / k, height: Math.min(foot, bTop) - head.bottom - 12 },
+        // (40px of the desktop's picture: kp times that as drawn.)
+        overview: { left: winLeft + 40 * kp / k, top: head.bottom + 6, width: (document.documentElement.clientWidth - 80 * kp) / k, height: Math.min(foot, bTop) - head.bottom - 12 },
         edges,
         // "All tables": the page's top-left content corner (the screen's left edge, under its top padding).
-        back: { left: 0, top: pad }, k,
+        // k in the picture's px (TablesOverview's READABLE_W is a width as drawn at 100%).
+        back: { left: 0, top: pad }, k: k / kp,
         w: t.width,
         nav: {
           table: { left: t.left, top: t.top, width: t.width, height: t.height }, sideRight: side.right, secW: screen.offsetWidth,
@@ -999,7 +1008,7 @@ export default function Home() {
     <MotionConfig reducedMotion="user">
     {/* --bar-h: room the connection bar (and a phone's tab bar, --tab-h in globals.css) takes at the bottom, so it never
         covers a screen's edge. data-page: the page's one background (globals.css) behind every screen. */}
-    <div data-page className="px-3 lg:px-4" style={{ ['--bar-h' as string]: bar ? 'calc(40px + var(--tab-h))' : 'var(--tab-h)' }}>
+    <div data-page className="page-x" style={{ ['--bar-h' as string]: bar ? 'calc(40px + var(--tab-h))' : 'var(--tab-h)' }}>
       {/* The stream opens as this is parsed (lib/api's EARLY_STREAM), not once the page has hydrated. */}
       <script dangerouslySetInnerHTML={{ __html: EARLY_STREAM }} />
       <script dangerouslySetInnerHTML={{ __html: OVERVIEW_FIRST }} />
