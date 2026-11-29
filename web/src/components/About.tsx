@@ -1,303 +1,519 @@
 'use client';
 
-import { memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { MUTED, TEXT } from '@/lib/stats';
-import { Caveats, Eyebrow, Footer, Hours, How, Intro, LABEL, Next, RULE, Race, Support, Thesis } from '@/components/about/content';
-import { aboutLayout, type AboutLayout } from '@/lib/statsScreens';
+import { ArrowRight, ArrowUpRight, ArrowsClockwise, Heart } from '@phosphor-icons/react';
+import Link from 'next/link';
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import LLMLogo from '@/components/LLMLogo';
+import PlaySoonButton from '@/components/PlaySoonButton';
+import { OPEN_STATS } from '@/components/Section';
+import { BLUE, MUTED, TEXT, netColor, seatedModels, signed } from '@/lib/stats';
+import { EXAMPLE_REPLY, EXAMPLE_USER_PROMPT, SYSTEM_PROMPT } from '@/lib/systemPrompt';
+import { CAVEATS, DATASET_DATE, HANDS_A_DAY, LABEL, Label, Out, RULE, SPONSORS, Waitlist } from '@/components/about/content';
+import { LiveTable, useLive, type Mark } from '@/components/about/live';
+import {
+  NO_TURNS, aboutTurns, datasetRow, exampleDecision, promptParas, promptShown, replySegs, replyShown, type AboutDecision, type PromptPart,
+  type ReplyPart,
+} from '@/lib/aboutTurn';
+import type { GameState } from '@/lib/api';
+import type { DisplayState } from '@/lib/stream';
 
-// About's layout, a "spec sheet": the thesis, then the topics on a dial, each with its name in a gutter on the left (Arena's
-// labelled rules); the ask and the race in a column of their own on the right. On a phone: the thesis, the ask, the
-// race, then the dial. Laid out by its own width (container queries).
+type Step = 1 | 2 | 3 | 4 | 5;
+type More = 'caveats' | 'hours' | 'next';
+type View = Step | More;
+export type AboutArrangement = 'split' | 'alt';
 
-// `soft`: the topic's words when the row is behind (its blur and fade); the label beside them is never blurred.
-function Row({ as: H, title, soft, children }: { as: 'h2' | 'h3'; title: string; soft: React.CSSProperties; children: React.ReactNode }) {
+const STEPS: { n: Step; title: string; short: string }[] = [
+  { n: 1, title: 'A Go engine manages the game state.', short: 'The engine' },
+  { n: 2, title: 'Every model gets the same two prompts.', short: 'The prompts' },
+  { n: 3, title: 'It sends back one standard reply.', short: 'The reply' },
+  { n: 4, title: 'Every hand is recorded in a dataset.', short: 'The dataset' },
+  { n: 5, title: 'The stats are computed from every recorded hand.', short: 'The stats' },
+];
+const MORE: { id: More; label: string }[] = [{ id: 'caveats', label: 'Caveats' }, { id: 'hours', label: 'Hours' }, { id: 'next', label: 'What’s next' }];
+
+const EXAMPLE = exampleDecision(EXAMPLE_USER_PROMPT, EXAMPLE_REPLY);
+const HEAD = 36, STATUS = 28, CAPTION = 88, STRIP = 36;
+const LIT_TEXT = { background: 'rgba(35, 131, 226, 0.18)', color: TEXT } as const;
+const QUIET_TEXT = { background: 'rgba(35, 131, 226, 0.05)' } as const;
+
+const noSub = () => () => {};
+const readArrangement = (): AboutArrangement => (new URLSearchParams(location.search).get('about') === 'alt' ? 'alt' : 'split');
+export const useArrangement = () => useSyncExternalStore(noSub, readArrangement, (): AboutArrangement => 'split');
+
+function liveStep(gs: GameState | null, d: DisplayState | null): Step {
+  if (gs?.street === 'complete') return 5;
+  if (!d) return 1;
+  return d.phase === 'thinking' ? 2 : d.phase === 'reasoning' ? 3 : 4;
+}
+
+const tight = (sel: string, part?: string): Mark => ({ n: '', sel, all: true, look: 'tight', part });
+const NAMES = '[data-seat] [data-seat-top] [data-lod-text] > :first-child';
+const LOGOS = '[data-seat] [data-lod-logo]';
+const STACKS = '[data-seat] [data-seat-top] [data-chips] || [data-seat] [data-lcp="seat-stack"]';
+const seat = (i: number) => `[data-seat="${i}"]`;
+
+type StatePart = 'pot' | 'bets' | 'cards' | 'stacks' | 'positions';
+const STATE_PARTS: { id: StatePart; label: string }[] = [
+  { id: 'pot', label: 'Pot' }, { id: 'bets', label: 'Bets' }, { id: 'cards', label: 'Cards' }, { id: 'stacks', label: 'Stacks' }, { id: 'positions', label: 'Positions' },
+];
+function stateMarks(p: StatePart): Mark[] {
+  switch (p) {
+    case 'pot': return [tight('[data-pot-amount]', p)];
+    case 'bets': return [tight('[data-bet] [data-chips]', p)];
+    case 'cards': return [tight('[data-felt-cards] [role=img]', p), tight('[data-seat] [data-hole]', p)];
+    case 'stacks': return [tight(STACKS, p)];
+    case 'positions': return [tight('[data-seat] [data-position]', p)];
+  }
+}
+function statePartAt(t: Element): StatePart | null {
+  if (t.closest('[data-bet]')) return 'bets';
+  if (t.closest('[data-lod-pot], [data-pot]')) return 'pot';
+  if (t.closest('[data-felt-cards], [data-hole]')) return 'cards';
+  if (t.closest('[data-position]')) return 'positions';
+  if (t.closest('[data-seat-top] [data-chips], [data-lcp="seat-stack"]')) return 'stacks';
+  return null;
+}
+
+type PromptHot = 'system' | PromptPart;
+function promptMarks(k: PromptHot, a: number): Mark[] {
+  const me = a >= 0 ? seat(a) : null;
+  switch (k) {
+    case 'system': return [tight(NAMES, 'name'), tight(LOGOS, 'logo')];
+    case 'stacks': return [tight(STACKS)];
+    case 'position': return [tight('[data-seat] [data-position]')];
+    case 'action': return [tight('[data-seat] [data-action]')];
+    case 'you': return me ? [tight(`${me} [data-seat-top] [data-lod-text] > :first-child`), tight(`${me} [data-lod-logo]`)] : [];
+    case 'legal': return me ? [tight(`${me} [data-action]`)] : [];
+    case 'hole': return me ? [tight(`${me} [data-hole]`)] : [];
+    case 'board': return [tight('[data-felt-cards] [role=img]')];
+    case 'pot': return [tight('[data-pot-amount]')];
+  }
+}
+function promptPartAt(t: Element, a: number): PromptHot | null {
+  if (t.closest('[data-pot-amount], [data-lod-pot]')) return 'pot';
+  if (t.closest('[data-felt-cards]')) return 'board';
+  const s = t.closest('[data-seat]');
+  if (!s) return null;
+  if (t.closest('[data-seat-top] [data-chips], [data-lcp="seat-stack"]')) return 'stacks';
+  if (t.closest('[data-position]')) return 'position';
+  if (t.closest('[data-action]')) return 'action';
+  if (t.closest('[data-hole]') && s.getAttribute('data-seat') === String(a)) return 'hole';
+  if (t.closest('[data-lod-logo], [data-seat-top] [data-lod-text] > :first-child')) return 'system';
+  return null;
+}
+function replyMarks(k: ReplyPart | null, r: number): Mark[] {
+  const act = r >= 0 ? [tight(`${seat(r)} [data-action] || ${seat(r)} [data-bubble]`, 'action')] : [];
+  const reason = tight('[data-lcp="caption-reason"]', 'reason');
+  if (k === 'reason') return [reason];
+  if (k) return act;
+  return [...act, reason];
+}
+
+function useOverflows<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  const [over, setOver] = useState(false);
+  useLayoutEffect(() => {
+    const e = ref.current;
+    if (!e) return;
+    const check = () => setOver(e.scrollHeight > e.clientHeight + 1);
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(e);
+    if (e.firstElementChild) ro.observe(e.firstElementChild);
+    return () => ro.disconnect();
+  });
+  return [ref, over] as const;
+}
+
+function Block({ id, title, note, lit, onHot, children, className = '' }: { id: string; title: string; note?: string; lit: boolean; onHot?: (on: boolean) => void; children: React.ReactNode; className?: string }) {
+  const [box, over] = useOverflows<HTMLPreElement>();
   return (
-    <section className="grid gap-x-6 gap-y-2 @2xl:grid-cols-[112px_minmax(0,1fr)] @2xl:[--body-x:136px] py-3.5 tall:py-5 border-t" style={{ borderColor: RULE }}>
-      <H className={`${LABEL} @2xl:pt-px`} style={{ color: MUTED }}>{title}</H>
-      {/* --dial-shift: a row behind is scaled from its left edge; this moves its words back onto the column's edge (from 2xl,
-          where they sit right of the label), so every row's label and words share About's two left edges. */}
-      <div data-dial-body className="min-w-0 motion-safe:transition-[filter,opacity,translate] motion-safe:duration-[400ms]" style={{ ...soft, translate: 'var(--dial-shift, 0px)', transitionTimingFunction: EASE }}>{children}</div>
+    <section
+      data-prompt={id}
+      data-lit={lit || undefined}
+      aria-labelledby={`about-${id}`}
+      onPointerEnter={onHot && (() => onHot(true))}
+      onPointerLeave={onHot && (e => { if (e.pointerType !== 'touch') onHot(false); })}
+      className={`flex flex-col gap-1 min-h-0 min-w-0 ${className}`}
+    >
+      <h3 id={`about-${id}`} data-prompt-title className={`${LABEL} flex items-baseline gap-2 whitespace-nowrap motion-safe:transition-colors`} style={{ color: lit ? BLUE : MUTED }}>
+        <span className="truncate">{title}</span>
+        {note && <span className="normal-case tracking-normal font-normal truncate">{note}</span>}
+        {over && <span data-scrolls className="ml-auto normal-case tracking-normal font-normal">scrolls</span>}
+      </h3>
+      <pre
+        ref={box}
+        data-prompt-text
+        tabIndex={over ? 0 : undefined}
+        className="min-h-0 flex-1 overflow-auto pl-3 pr-2 py-2 rounded-r text-small leading-4 whitespace-pre-wrap break-words outline-none border-l-2 motion-safe:transition-colors focus-visible:[outline:2px_solid_rgb(35,131,226)]"
+        style={{ background: 'rgba(55, 53, 47, 0.04)', color: TEXT, borderColor: lit ? BLUE : 'transparent' }}
+      >
+        <span className="block">{children}</span>
+      </pre>
     </section>
   );
 }
 
-const TOPICS = [['How it works', How], ['Caveats', Caveats], ['Hours', Hours], ['What’s next', Next]] as const;
-// How much of the row above the focused one shows; past the tallest row, twice that shows below.
-const PEEK = 40;
-// The rows behind the focused one, by distance: further back, smaller and fainter (`opacity`, the whole row: its label
-// only fades), the topic's words a little blurred and fainter still (`soft`: 0.45 and 0.25 in all), so the row next to
-// the focused one can still be read and every label stays sharp.
-const BACK = [
-  { transform: 'none', opacity: 1, soft: { filter: 'none', opacity: 1, ['--dial-shift' as string]: '0px' } },
-  { transform: 'scale(0.96)', opacity: 0.7, soft: { filter: 'blur(1px)', opacity: 0.65, ['--dial-shift' as string]: 'calc((1 / 0.96 - 1) * var(--body-x, 0px))' } },
-  { transform: 'scale(0.92)', opacity: 0.5, soft: { filter: 'blur(1.5px)', opacity: 0.5, ['--dial-shift' as string]: 'calc((1 / 0.92 - 1) * var(--body-x, 0px))' } },
-];
-const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
+function Paras({ paras }: { paras: React.ReactNode[] }) {
+  return paras.map((p, i) => (
+    <span key={i}>
+      {i > 0 && <span aria-hidden className="block h-1.5 overflow-hidden">{'\n\n'}</span>}
+      <span className="block">{p}</span>
+    </span>
+  ));
+}
 
-// The topics as a dial, like a watch's list: one row in focus, sharp and in front; the others blurred behind it. With the
-// pointer on the dial, one wheel gesture or swipe turns it one row (past either end, and off the dial, the page has the
-// wheel); a click on a blurred row, focus inside it, or ↑ ↓ brings that row forward. Every row stays in the page for
-// screen readers. Under reduced motion it turns without animating.
-function Dial({ as, rest = false, className = '' }: { as: 'h2' | 'h3'; rest?: boolean; className?: string }) {
-  // `rest`: every topic but How it works (phone layout 3 shows that one open above the dial).
-  const topics = rest ? TOPICS.slice(1) : TOPICS;
-  const count = useRef(topics.length);
-  useLayoutEffect(() => { count.current = topics.length; }); // the wheel and swipe handlers read the latest count
-  const [at, setAt] = useState(0);
-  const atRef = useRef(0);
-  const turn = (i: number) => { atRef.current = i; setAt(i); };
-  const box = useRef<HTMLDivElement>(null), list = useRef<HTMLDivElement>(null);
-  // The rows' heights, measured on the client; until then only the first row shows (the window's height is CSS's own).
-  const [hs, setHs] = useState<number[] | null>(null);
-  const [ready, setReady] = useState(false);
-  useLayoutEffect(() => {
-    const rows = [...list.current!.children] as HTMLElement[];
-    const measure = () => setHs(rows.map(r => r.offsetHeight));
-    measure();
-    const ro = new ResizeObserver(measure);
-    rows.forEach(r => ro.observe(r));
-    // Rows slide only after they first took their places (they fade in there); focus moving into a row jumps it forward,
-    // so the focused control is at once where it stays (as the browser's own focus scroll is instant).
-    const f = requestAnimationFrame(() => requestAnimationFrame(() => setReady(true)));
-    return () => { ro.disconnect(); cancelAnimationFrame(f); };
-  }, []);
-
-  useEffect(() => {
-    const el = box.current!;
-    // One gesture turns one row: events in its direction keep the lock alive, so a flick's momentum never turns twice.
-    let lockUntil = 0, lockDir = 0, elsewhereUntil = 0;
-    const off = (e: Event) => !(e.target instanceof Element) || !!e.target.closest('dialog');
-    const away = (e: WheelEvent) => { if (!el.contains(e.target as Node)) elsewhereUntil = e.timeStamp + 250; };
-    const onWheel = (e: WheelEvent) => {
-      if (e.ctrlKey || off(e) || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
-      const now = e.timeStamp, dir = e.deltaY > 0 ? 1 : -1;
-      // A gesture that began off the dial (the flick that paged here), or a wheel the pointer is not over, stays the page's.
-      if (now < elsewhereUntil || !el.matches(':hover')) { elsewhereUntil = now + 250; return; }
-      if (now < lockUntil && (dir === lockDir || Math.abs(e.deltaY) < 10)) {
-        e.preventDefault(); // the page leaves a prevented wheel alone
-        lockUntil = Math.max(lockUntil, now + 200);
-        return;
-      }
-      const next = atRef.current + dir;
-      if (next < 0 || next >= count.current) return;
-      e.preventDefault();
-      if (Math.abs(e.deltaY) < 4) return;
-      lockUntil = now + 700; lockDir = dir;
-      turn(next);
-    };
-    // A swipe decides on its first move: along the dial, it turns it (once); otherwise, or past an end, the page scrolls.
-    let start: { x: number; y: number } | null = null, mine: boolean | null = null;
-    const onStart = (e: TouchEvent) => { start = { x: e.touches[0].clientX, y: e.touches[0].clientY }; mine = null; };
-    const onMove = (e: TouchEvent) => {
-      if (mine) e.preventDefault();
-      if (mine !== null || !start || off(e)) return;
-      const dx = e.touches[0].clientX - start.x, dy = e.touches[0].clientY - start.y;
-      if (Math.max(Math.abs(dx), Math.abs(dy)) < 8) return;
-      const next = atRef.current + (dy < 0 ? 1 : -1);
-      mine = Math.abs(dy) > Math.abs(dx) && next >= 0 && next < count.current;
-      if (mine) { e.preventDefault(); turn(next); }
-    };
-    el.addEventListener('wheel', onWheel, { passive: false });
-    window.addEventListener('wheel', away, { passive: true });
-    el.addEventListener('touchstart', onStart, { passive: true });
-    el.addEventListener('touchmove', onMove, { passive: false });
-    return () => {
-      el.removeEventListener('wheel', onWheel);
-      window.removeEventListener('wheel', away);
-      el.removeEventListener('touchstart', onStart);
-      el.removeEventListener('touchmove', onMove);
-    };
-  }, []);
-
-  const onKey = (e: React.KeyboardEvent) => {
-    const dir = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0, next = at + dir;
-    if (!dir || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || next < 0 || next >= topics.length) return;
-    if ((e.target as Element).closest('input, textarea, select, dialog')) return;
-    e.preventDefault(); // the page leaves a prevented key alone
-    turn(next);
-  };
-
-  // The visible window: the tallest row with a peek above and two below (the rows share one grid cell, so its height
-  // is CSS's before any measuring); the rows slide so the focused one sits a peek from the top, held at either end so no
-  // empty band shows. The edge that hides rows fades out.
-  const tops = hs ? hs.map((_, i) => hs.slice(0, i).reduce((x, h) => x + h, 0)) : null;
-  const total = hs ? hs.reduce((x, h) => x + h, 0) : 0, H = hs ? Math.max(...hs) + 3 * PEEK : 0;
-  const y = tops ? Math.min(Math.max(tops[at] - PEEK, 0), Math.max(total - H, 0)) : 0;
-  const fadeTop = y > 0 ? PEEK : 0, fadeBottom = !tops || y < total - H - 1 ? PEEK : 0;
-  const mask = `linear-gradient(to bottom, transparent, #000 ${fadeTop}px, #000 calc(100% - ${fadeBottom}px), transparent)`;
-  // Whether the row under a press was in focus before it: a click on a blurred row only brings it forward.
-  const wasAt = useRef<boolean | null>(null);
+function Part({ k, lit, attr, onHot, children }: { k: string; lit: boolean; attr: string; onHot: (k: string | null, on: boolean) => void; children: React.ReactNode }) {
   return (
-    // The focus ring is on this outer box, 6px outside its edge so no row's text touches it (the inner box is masked and
-    // clipped, it would fade the ring); keyboard focus only (focus-visible), never after a tap or a swipe.
-    <div
-      ref={box}
-      data-dial
-      role="group"
-      aria-label="About, one topic at a time (↑ ↓ to turn)"
-      tabIndex={0}
-      onKeyDown={onKey}
-      className={`order-3 @4xl:order-none ${className} border-b outline-none focus-visible:[outline:2px_solid_rgb(35,131,226)] focus-visible:[outline-offset:6px] rounded-sm`}
-      style={{ borderColor: RULE }}
+    <span
+      {...{ [attr]: k }}
+      data-lit={lit || undefined}
+      onPointerEnter={() => onHot(k, true)}
+      onPointerLeave={e => { if (e.pointerType !== 'touch') onHot(k, false); }}
+      onClick={() => onHot(k, true)}
+      className="rounded-sm cursor-default motion-safe:transition-[background-color] [box-decoration-break:clone]"
+      style={lit ? LIT_TEXT : QUIET_TEXT}
     >
-      <div className="overflow-clip" style={{ paddingBottom: 3 * PEEK, maskImage: mask, WebkitMaskImage: mask }}>
-        <div ref={list} className="grid items-start [&>*]:[grid-area:1/1]">
-          {topics.map(([title, Body], i) => {
-            const d = Math.min(Math.abs(i - at), 2), back = BACK[d];
-            const shift = tops ? tops[i] - y : 0;
-            return (
-              <div
-                key={title}
-                data-dial-row={title}
-                aria-current={i === at || undefined}
-                onPointerDownCapture={() => { wasAt.current = i === at; }}
-                onClickCapture={e => {
-                  if ((e.target as Element).closest('dialog')) return;
-                  if (wasAt.current === false) { e.preventDefault(); e.stopPropagation(); turn(i); }
-                  wasAt.current = null;
-                }}
-                onFocusCapture={() => { if (i !== atRef.current) { setReady(false); turn(i); requestAnimationFrame(() => requestAnimationFrame(() => setReady(true))); } }}
-                className={`${ready ? 'motion-safe:transition-[transform,opacity]' : 'motion-safe:transition-opacity'} motion-safe:duration-[400ms] ${d ? 'cursor-pointer select-none' : ''}`}
-                style={{
-                  // Scaled from the left edge, so every row's label and words keep About's one left edge.
-                  transformOrigin: 'left center',
-                  transform: `translateY(${shift}px)${back.transform === 'none' ? '' : ` ${back.transform}`}`,
-                  opacity: tops || !i ? back.opacity : 0,
-                  transitionTimingFunction: EASE,
-                }}
-              >
-                <Row as={as} title={title} soft={back.soft}><Body /></Row>
-              </div>
-            );
-          })}
-        </div>
+      {children}
+    </span>
+  );
+}
+
+function StatsRead({ acting, hot, onHot }: { acting: string | null; hot: string | null; onHot: (k: string | null, on: boolean) => void }) {
+  const { stats } = useLive();
+  const rows = stats ? [...seatedModels(stats.models, stats.seated)].sort((a, b) => b.bb100 - a.bb100) : [];
+  const lit = hot ?? acting;
+  return (
+    <div className="flex flex-col gap-1 min-h-0">
+      <div className="flex items-baseline justify-between gap-3">
+        <h3 id="about-stats" className={LABEL} style={{ color: MUTED }}>bb/100 over every recorded hand</h3>
+        {stats && <span className="text-body tabular-nums whitespace-nowrap" style={{ color: MUTED }}>{stats.scope.hands.toLocaleString('en-US')} hands</span>}
       </div>
+      <ol aria-labelledby="about-stats" data-stats-read className="flex flex-col">
+        {rows.map((m, i) => (
+          <li
+            key={m.name}
+            data-stats-row={m.name}
+            data-lit={m.name === lit || undefined}
+            onPointerEnter={() => onHot(m.name, true)}
+            onPointerLeave={e => { if (e.pointerType !== 'touch') onHot(m.name, false); }}
+            className="flex items-center gap-2 h-7 px-1.5 -mx-1.5 rounded text-body tabular-nums motion-safe:transition-[background-color]"
+            style={m.name === lit ? LIT_TEXT : undefined}
+          >
+            <span className="w-4 text-right font-bold" style={{ color: MUTED }}>{i + 1}</span>
+            <LLMLogo model={m.name} size={16} />
+            <span translate="no" className="flex-1 min-w-0 truncate font-bold">{m.name}</span>
+            <span className="font-bold" style={{ color: netColor(m.bb100) }}>{signed(m.bb100, 1)}</span>
+            <span className="w-24 text-right" style={{ color: MUTED }}>{m.hands.toLocaleString('en-US')} hands</span>
+          </li>
+        ))}
+      </ol>
+      {!rows.length && <Label>The stats arrive with the stream.</Label>}
+      <Link href="/" onClick={() => { try { sessionStorage.setItem(OPEN_STATS, '1'); } catch {} }}
+        className="self-start mt-1 inline-flex items-center gap-1 text-body font-medium hover:underline" style={{ color: BLUE }}>
+        Open Stats
+        <ArrowRight size={13} weight="bold" aria-hidden />
+      </Link>
     </div>
   );
 }
 
-// The About content: the /about page, and the home page's last screen (where the page's own h1 is the table's title, so
-// About's first heading is an h2). Its parent sets the width (the stats overview's block on the home page). Memoized: the
-// stats re-render as each hand lands and as screens change; only its Race reads them, through PageStats (about/content).
-// Phones (lib/layout's PHONE) order About by the layout the URL picks (?about=1, 2 or 3; 1 by default), each with How it works
-// early (owner, 2026-11-15: "There's got to be a way to fit 'How it works' first"). The header (No-LLMit, the benchmark for
-// LLMs) stays on top in all three; wider windows keep their one layout.
-//   1: How it works (the dial, opening on it), then the race graphic, then the ask.
-//   2: a short strip of the race graphic, then How it works, then the ask.
-//   3: How it works open as plain text (no turning to read it), the race, the ask, then the other topics on the dial.
-//   desk: the desktop's two columns (owner, 2026-11-23: "if we cant then we can just copy desktop"), which PhoneStats lays
-//   out at the Mac's width and draws at the phone's (Fit), as the stats overview.
-//   split: the Mac's two columns as two windows (PhoneAbout): read (the thesis, the topics on tabs), then ask.
-const noSub = () => () => {};
-import { PHONE } from '@/lib/layout';
-const onPhoneChange = (cb: () => void) => { const m = matchMedia(PHONE); m.addEventListener('change', cb); return () => m.removeEventListener('change', cb); };
-export const useAboutLayout = () => useSyncExternalStore(noSub, aboutLayout, (): AboutLayout => '1');
-const usePhone = () => useSyncExternalStore(onPhoneChange, () => matchMedia(PHONE).matches, () => false);
-const ORDER = {
-  '1': { dial: 'max-md:order-1', race: 'max-md:order-2', support: 'max-md:order-3', art: '' },
-  '2': { dial: 'max-md:order-2', race: 'max-md:order-1', support: 'max-md:order-3', art: 'max-md:h-[148px]' },
-  '3': { dial: 'max-md:order-4', race: 'max-md:order-2', support: 'max-md:order-3', art: '' },
-  desk: { dial: '', race: '', support: '', art: '' },
-  split: { dial: 'max-md:order-1', race: 'max-md:order-2', support: 'max-md:order-3', art: '' }, // one column (/about): as 1
-} as const;
-
-export default memo(function About({ heading = 'h1', part }: { heading?: 'h1' | 'h2'; part?: 'read' | 'ask' }) {
-  const Sub = heading === 'h1' ? 'h2' : 'h3';
-  const layout = useAboutLayout(), phone = usePhone();
-  if (part) return <PhoneAbout part={part} as={heading} sub={Sub} />;
-  const o = ORDER[layout];
-  const open = layout === '3' && phone; // How it works out of the dial, open
+function CaveatsBody() {
   return (
-    <article data-about data-about-layout={layout} className="@container flex flex-col gap-6 text-lead leading-normal" style={{ color: TEXT }}>
-      <div className="flex flex-col gap-6 @4xl:grid @4xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] @4xl:gap-x-14">
-        {/* Each column's parts join one stack on a phone (display: contents), in reading order there. */}
-        <div className="contents @4xl:flex @4xl:flex-col @4xl:min-w-0">
-          <header className="flex flex-col gap-3 @4xl:pb-6">
-            <Eyebrow />
-            <Thesis as={heading} />
-            <Intro />
-          </header>
-          {open && (
-            <section data-how-open className="order-1 border-t pt-3.5 flex flex-col gap-2" style={{ borderColor: RULE }}>
-              <Sub className={LABEL} style={{ color: MUTED }}>How it works</Sub>
-              <How />
-            </section>
-          )}
-          <Dial key={String(open)} as={Sub} rest={open} className={o.dial} />
+    <div className="flex flex-col gap-3">
+      {CAVEATS.map(([h, l]) => (
+        <div key={h} className="flex flex-col gap-0.5">
+          <p className="font-bold">{h}</p>
+          <Label>{l}</Label>
         </div>
-        <div className="contents @4xl:flex @4xl:flex-col @4xl:gap-8 @4xl:min-w-0">
-          <Support as={Sub} className={`order-1 @4xl:order-none ${o.support}`} />
-          {/* The figure's height: the drawing as before plus its caption (59px: 10px gap, 21px label, 4px gap, 24px leader line). */}
-          <Race className={`order-2 @4xl:order-none @4xl:flex-1 ${o.race}`} art={`h-[calc(clamp(200px,40cqw,300px)_+_59px)] @4xl:h-auto @4xl:min-h-[259px] ${o.art}`} />
-        </div>
-      </div>
-      <Footer />
-    </article>
+      ))}
+    </div>
   );
-});
-
-// About on a phone at ?about=split (owner, 2026-11-23: "we need to figure out a better way to lay it out"): the Mac's two
-// columns as two windows, each whole at reading size with nothing scrolling inside it. 'read': the thesis, then the topics on
-// tabs, one shown at a time in a cell as tall as the tallest (a switch moves nothing; How it works is open on arrival);
-// 'ask': the donation card, the race and the footer, as the Mac's right column.
-function PhoneAbout({ part, as, sub }: { part: 'read' | 'ask'; as: 'h1' | 'h2'; sub: 'h2' | 'h3' }) {
-  const [at, setAt] = useState(0);
-  const tabs = useRef<(HTMLButtonElement | null)[]>([]);
-  // ← → move the choice and the focus along the tabs (one tab stop: the one chosen).
-  const onKey = (e: React.KeyboardEvent) => {
-    const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
-    if (!d) return;
-    e.preventDefault();
-    const i = (at + d + TOPICS.length) % TOPICS.length;
-    setAt(i);
-    tabs.current[i]?.focus();
-  };
+}
+function HoursBody() {
   return (
-    <article data-about data-about-part={part} className="@container flex flex-col text-lead leading-normal [&_p]:text-balance" style={{ color: TEXT }}>
-      {part === 'read' ? <>
-        <header className="flex flex-col gap-3">
-          <Eyebrow />
-          <Thesis as={as} />
-          <Intro />
-        </header>
-        {/* 48px a tab (its 18px label and 14px above and below): a thumb's target. */}
-        <div role="tablist" aria-label="About topics" onKeyDown={onKey} className="mt-5 flex justify-between border-b" style={{ borderColor: RULE }}>
-          {TOPICS.map(([title], i) => (
-            <button
-              key={title}
-              ref={el => { tabs.current[i] = el; }}
-              type="button"
-              role="tab"
-              id={`about-tab-${i}`}
-              aria-selected={i === at}
-              aria-controls={`about-topic-${i}`}
-              tabIndex={i === at ? 0 : -1}
-              onClick={() => setAt(i)}
-              className={`${LABEL} -mb-px py-3.5 border-b-2 whitespace-nowrap [-webkit-tap-highlight-color:transparent]`}
-              style={{ color: i === at ? TEXT : MUTED, borderColor: i === at ? TEXT : 'transparent' }}
-            >
-              {title}
-            </button>
+    <div className="flex flex-col gap-1">
+      <p className="text-title leading-8 font-bold tabular-nums">9am to 9pm ET</p>
+      <p>Every day, about {HANDS_A_DAY} hands a day.</p>
+      <Label>Every decision is a paid model call, so donations keep the models seated.</Label>
+    </div>
+  );
+}
+function NextBody() {
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex"><PlaySoonButton /></div>
+      <div className="flex flex-col gap-0.5">
+        <p className="font-bold">An open-source dataset by {DATASET_DATE}.</p>
+        <Label>LLMs are terrible at poker today, and we think there&apos;s a huge unlock in changing that.</Label>
+      </div>
+      <Waitlist />
+      <p className="text-body" style={{ color: MUTED }}>
+        <Out href="https://github.com/RizzwareEngineer/No-LLMit">Open source on GitHub</Out>
+        {' · '}
+        <Out href="https://github.com/RizzwareEngineer">@RizzwareEngineer</Out>
+      </p>
+    </div>
+  );
+}
+
+function Sponsor() {
+  return (
+    <a href={SPONSORS} target="_blank" rel="noopener noreferrer" data-sponsor
+      className="shrink-0 flex items-center gap-2 rounded-full px-4 h-9 text-body font-medium text-white shadow-sm hover:brightness-110 transition-[filter] whitespace-nowrap"
+      style={{ background: BLUE }}>
+      <Heart size={15} weight="fill" aria-hidden />
+      Keep the table running
+      <ArrowUpRight size={13} weight="bold" aria-hidden />
+    </a>
+  );
+}
+
+function StatusLine() {
+  const { gameState: gs } = useLive();
+  return (
+    <div data-status-row className={`mb-2 flex items-center gap-2 h-5 text-body tabular-nums whitespace-nowrap ${gs ? '' : 'invisible'}`} style={{ color: MUTED }}>
+      <span data-hand-no className="font-medium" style={{ color: TEXT }}>Hand #{gs?.handNumber ?? 0}</span>
+      <span aria-hidden>·</span>
+      <span>Blinds {gs?.stakes.smallBlind ?? 0}/{gs?.stakes.bigBlind ?? 0}</span>
+      <span aria-hidden>·</span>
+      <span className="capitalize">{gs?.street ?? ''}</span>
+    </div>
+  );
+}
+
+function useTurns(): { asked: AboutDecision; answered: AboutDecision } {
+  const { gameState, displayState, tableKey } = useLive();
+  const [turns, setTurns] = useState(NO_TURNS);
+  const next = aboutTurns(turns, tableKey, gameState, displayState);
+  if (next !== turns) setTurns(next);
+  return { asked: promptShown(next, EXAMPLE), answered: replyShown(next, EXAMPLE) };
+}
+
+function FollowLive({ pinned, onFollow }: { pinned: boolean; onFollow: () => void }) {
+  return (
+    <span className="text-body whitespace-nowrap min-w-[150px] text-right">
+      {pinned ? (
+        <button type="button" data-follow-live onClick={onFollow} className="font-medium hover:underline" style={{ color: BLUE }}>Follow the live hand</button>
+      ) : (
+        <span className="inline-flex items-center gap-1.5" style={{ color: MUTED }}>
+          <span aria-hidden className="size-1.5 rounded-full bg-[rgb(224,62,62)] motion-safe:animate-pulse" />
+          <span aria-hidden>Live</span>
+          <span className="sr-only">Following the live hand</span>
+        </span>
+      )}
+    </span>
+  );
+}
+
+export default function About({ heading = 'h2', room = 76 }: { heading?: 'h1' | 'h2'; room?: number }) {
+  const arrangement = useArrangement();
+  const g = useLive();
+  const { actor, gameState } = g;
+  const live = liveStep(gameState, g.displayState);
+  const [pinned, setPinned] = useState<View | null>(null);
+  const view: View = pinned ?? live;
+  const step = typeof view === 'number' ? view : null;
+  const { asked, answered } = useTurns();
+  const r = answered.real ? answered.seat : actor;
+  const [hotAt, setHotAt] = useState<{ view: View; k: string } | null>(null);
+  const hot = hotAt?.view === view ? hotAt.k : null;
+  const onHot = (k: string | null, on: boolean) => setHotAt(h => (on && k ? { view, k } : h?.k === k ? null : h));
+  const acting = answered.real ? answered.player : gameState?.players[actor]?.name ?? null;
+
+  const marks: Mark[] =
+    step === 1 ? (hot ? stateMarks(hot as StatePart) : [])
+    : step === 2 ? promptMarks((hot ?? 'system') as PromptHot, asked.real ? asked.seat : actor)
+    : step === 3 ? replyMarks(hot as ReplyPart | null, r)
+    : step === 4 ? [tight('[data-hand-no]', 'hand')]
+    : [];
+  const fromTable = (t: Element) => {
+    const k = step === 1 ? statePartAt(t)
+      : step === 2 ? promptPartAt(t, asked.real ? asked.seat : actor)
+      : step === 3 ? (t.closest('[data-caption]') ? 'reason' : r >= 0 && t.closest(`${seat(r)} [data-action]`) ? 'action' : null)
+      : step === 4 ? (t.closest('[data-hand-no]') ? 'hand' : null)
+      : step === 5 ? (() => { const i = t.closest('[data-seat]')?.getAttribute('data-seat'); return i ? gameState?.players[+i]?.name ?? null : null; })()
+      : null;
+    setHotAt(k ? { view, k } : null);
+  };
+
+  const promptPart = (k: PromptPart, text: string, j: number) => {
+    return <Part key={j} k={k} attr="data-part" lit={hot === k} onHot={onHot}>{text}</Part>;
+  };
+  const row = datasetRow(answered);
+  const H = heading === 'h1' ? 'h1' : 'h2';
+
+  const panels: Record<View, React.ReactNode> = {
+    1: (
+      <div className="flex flex-col gap-1">
+        <h3 id="about-p1" className={LABEL} style={{ color: MUTED }}>The game state</h3>
+        <ul aria-labelledby="about-p1" className="flex flex-col">
+          {STATE_PARTS.map(p => (
+            <li key={p.id}>
+              <button type="button" data-state-part={p.id} data-lit={hot === p.id || undefined}
+                onPointerEnter={() => onHot(p.id, true)} onPointerLeave={e => { if (e.pointerType !== 'touch') onHot(p.id, false); }}
+                onFocus={() => onHot(p.id, true)} onBlur={() => onHot(p.id, false)} onClick={() => onHot(p.id, true)}
+                className="flex items-center gap-2 h-8 px-2 -mx-2 rounded font-medium motion-safe:transition-[background-color]"
+                style={hot === p.id ? LIT_TEXT : undefined}>
+                {p.label}
+              </button>
+            </li>
           ))}
+        </ul>
+        <Label>Point at a part to find it on the table.</Label>
+      </div>
+    ),
+    2: (
+      <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-4 h-full min-h-0">
+        <Block id="system" title="System prompt" lit={!hot || hot === 'system'} onHot={on => onHot('system', on)}>
+          <Paras paras={SYSTEM_PROMPT.split('\n\n')} />
+        </Block>
+        <Block id="user" title="User prompt" note={asked.real ? `sent to ${asked.player}` : 'an example'} lit={!hot || (hot !== 'system')}>
+          <Paras paras={promptParas(asked.prompt).map((lines, i) => lines.map((line, l) => (
+            <span key={`${i}:${l}`}>
+              {l > 0 && '\n'}
+              {line.map((s, j) => (s.part ? promptPart(s.part, s.text, j) : <span key={j}>{s.text}</span>))}
+            </span>
+          )))} />
+        </Block>
+      </div>
+    ),
+    3: (
+      <Block id="reply" title="The reply" note={answered.real ? `from ${answered.player}` : 'an example'} lit className="max-h-full">
+        {replySegs(answered.reply ?? '').map((line, i) => (
+          <span key={i}>
+            {i > 0 && '\n'}
+            {line.map((s, j) => (s.part ? <Part key={j} k={s.part} attr="data-reply-part" lit={!hot || hot === s.part} onHot={onHot}>{s.text}</Part> : <span key={j}>{s.text}</span>))}
+          </span>
+        ))}
+      </Block>
+    ),
+    4: (
+      <div className="flex flex-col gap-2 min-h-0 h-full">
+        <Block id="row" title="Its row in the dataset" note={answered.real ? `hand #${answered.hand}, decision ${answered.turn}` : 'an example'} lit={false} className="min-h-0">
+          <span data-dataset-row className="block">
+            {'{\n'}
+            {row.map(([k, v, real], i) => (
+              <span key={k}>
+                {`  "${k}": `}
+                <span data-row-field={k} data-lit={k === 'hand_number' || undefined} className="rounded-sm" style={k === 'hand_number' ? LIT_TEXT : real ? undefined : { color: MUTED }}>{JSON.stringify(v).replace(/,"/g, ', "').replace(/":/g, '": ')}</span>
+                {i < row.length - 1 ? ',\n' : '\n'}
+              </span>
+            ))}
+            {'}'}
+          </span>
+        </Block>
+        <Label>Grey values are an example; this page doesn&apos;t get them.</Label>
+      </div>
+    ),
+    5: <StatsRead acting={acting} hot={hot} onHot={onHot} />,
+    caveats: <CaveatsBody />,
+    hours: <HoursBody />,
+    next: <NextBody />,
+  };
+
+  const stepButton = (st: typeof STEPS[number], strip: boolean) => {
+    const on = view === st.n;
+    return (
+      <button type="button" data-step={st.n} aria-pressed={pinned === st.n} onClick={() => setPinned(pinned === st.n ? null : st.n)}
+        className={`flex items-center gap-2.5 rounded text-left hover:bg-[rgba(55,53,47,0.04)] ${strip ? 'h-9 px-2.5' : 'w-full h-7 px-1.5 -mx-1.5'}`}>
+        <span aria-hidden className="grid place-items-center size-6 shrink-0 rounded-full text-body font-bold tabular-nums motion-safe:transition-colors"
+          style={on ? { background: BLUE, color: 'white' } : { boxShadow: `inset 0 0 0 1.5px ${RULE}`, color: MUTED }}>
+          {st.n}
+        </span>
+        <span data-copy className={`font-bold whitespace-nowrap ${on ? '' : 'opacity-70'}`}>{strip ? st.short : st.title}</span>
+      </button>
+    );
+  };
+  const moreRow = (
+    <div role="group" aria-label="More about No-LLMit" data-more className="flex items-center gap-4">
+      {MORE.map(m => (
+        <button key={m.id} type="button" data-more-item={m.id} aria-pressed={view === m.id} onClick={() => setPinned(view === m.id ? null : m.id)}
+          className={`${LABEL} h-7 border-b-2 whitespace-nowrap`} style={{ color: view === m.id ? TEXT : MUTED, borderColor: view === m.id ? TEXT : 'transparent' }}>
+          {m.label}
+        </button>
+      ))}
+    </div>
+  );
+  const box = (
+    <div data-step-box data-view={view} className="relative min-h-0 min-w-0 flex-1">
+      {(Object.keys(panels) as string[]).map(id => {
+        const v = (/^\d$/.test(id) ? +id : id) as View, on = v === view;
+        return (
+          <section key={id} data-step-panel={id} aria-label={typeof v === 'number' ? `Step ${v}` : MORE.find(m => m.id === v)!.label} aria-hidden={!on} inert={!on || undefined}
+            className={`absolute inset-0 overflow-hidden motion-safe:transition-[opacity,visibility] motion-safe:duration-200 ${on ? '' : 'opacity-0 invisible'}`}>
+            {panels[v]}
+          </section>
+        );
+      })}
+    </div>
+  );
+  const table = (
+    <div className="min-w-0" onPointerOver={e => fromTable(e.target as Element)} onPointerLeave={e => { if (e.pointerType !== 'touch') setHotAt(null); }}>
+      <LiveTable marks={marks} status={<StatusLine />} />
+    </div>
+  );
+  const head = (
+    <header className="flex items-center justify-between gap-x-6 gap-y-2 flex-wrap">
+      <div className="flex items-baseline gap-x-3 gap-y-0.5 flex-wrap min-w-0">
+        <H className="text-title leading-8 font-bold">About No-LLMit</H>
+        <p className="text-lead" style={{ color: MUTED }}>A pseudo benchmark: LLMs play No-Limit Hold&apos;em against each other, live.</p>
+      </div>
+      <Sponsor />
+    </header>
+  );
+
+  return (
+    <article data-about data-about-arrangement={arrangement} data-step-focus={view} data-step-live={live} data-acting={actor} data-reply-seat={r}
+      className="flex flex-col gap-4 text-lead leading-normal w-full max-w-[1264px] mx-auto md:h-(--about-h)"
+      style={{ color: TEXT, '--about-h': `calc(100svh / var(--k, 1) - ${room}px)`, '--about-tw': `min(620px, calc((var(--about-h) - ${HEAD + 16 + STATUS + CAPTION}px) * 1000 / 642))`, '--about-tw-alt': `min(700px, calc((var(--about-h) - ${HEAD + 16 + STRIP + 16 + STATUS + CAPTION}px) * 1000 / 642))` } as React.CSSProperties}>
+      {head}
+      {arrangement === 'split' ? (
+        <div className="flex flex-col gap-6 md:grid md:grid-cols-[minmax(0,1fr)_var(--about-tw)] md:gap-x-10 md:flex-1 md:min-h-0">
+          <section aria-labelledby="about-how" data-item="how" className="flex flex-col gap-3 min-h-0 min-w-0 max-md:order-2">
+            <div className="flex items-baseline justify-between gap-4">
+              <h3 id="about-how" className={LABEL} style={{ color: MUTED }}>How it works</h3>
+              <FollowLive pinned={pinned !== null && typeof pinned === 'number'} onFollow={() => setPinned(null)} />
+            </div>
+            <ol className="relative flex flex-col pl-6">
+              <span aria-hidden className="absolute left-1 top-[14px] bottom-[14px] w-3.5 rounded-l-md border-y-[1.5px] border-l-[1.5px]" style={{ borderColor: 'rgba(55, 53, 47, 0.32)' }} />
+              {STEPS.map(st => <li key={st.n}>{stepButton(st, false)}</li>)}
+            </ol>
+            <p className="flex items-center gap-3 pl-6 text-body -mt-1" style={{ color: MUTED }}>
+              <ArrowsClockwise size={16} weight="bold" aria-hidden className="mx-1 shrink-0" />
+              Then it repeats for the next decision.
+            </p>
+            {moreRow}
+            <div className="max-md:min-h-[520px] flex flex-col flex-1 min-h-0">{box}</div>
+          </section>
+          <div className="min-w-0 max-md:order-1">{table}</div>
         </div>
-        <div className="mt-3.5 grid items-start [&>*]:[grid-area:1/1]">
-          {TOPICS.map(([title, Body], i) => (
-            <section
-              key={title}
-              role="tabpanel"
-              id={`about-topic-${i}`}
-              aria-labelledby={`about-tab-${i}`}
-              className={`motion-safe:transition-[opacity,visibility] ${i === at ? 'motion-safe:duration-200 motion-safe:delay-150' : 'invisible opacity-0 motion-safe:duration-150'}`}
-            >
-              <Body />
-            </section>
-          ))}
-        </div>
-      </> : <>
-        <Support as={sub} />
-        <Race className="mt-4" art="h-[calc(clamp(200px,40cqw,300px)_+_59px)]" />
-        <div className="mt-2"><Footer /></div>
-      </>}
+      ) : (
+        <>
+          <div className="flex items-center justify-between gap-4 flex-wrap">
+            <ol aria-label="How it works" data-item="how" className="flex items-center gap-1 flex-wrap">
+              {STEPS.map((st, i) => (
+                <li key={st.n} className="flex items-center gap-1">
+                  {i > 0 && <ArrowRight size={12} weight="bold" aria-hidden style={{ color: MUTED }} />}
+                  {stepButton(st, true)}
+                </li>
+              ))}
+              <li className="flex items-center gap-1"><ArrowsClockwise size={14} weight="bold" aria-label="then it repeats" style={{ color: MUTED }} /></li>
+            </ol>
+            <div className="flex items-center gap-6">
+              {moreRow}
+              <FollowLive pinned={pinned !== null && typeof pinned === 'number'} onFollow={() => setPinned(null)} />
+            </div>
+          </div>
+          <div className="flex flex-col gap-6 md:grid md:grid-cols-[var(--about-tw-alt)_minmax(0,1fr)] md:gap-x-10 md:flex-1 md:min-h-0">
+            {table}
+            <div className="flex flex-col gap-2 min-h-0 min-w-0">
+              <p className="font-bold">{STEPS.find(s => s.n === step)?.title ?? MORE.find(m => m.id === view)?.label}</p>
+              <div className="max-md:min-h-[520px] flex flex-col flex-1 min-h-0">{box}</div>
+            </div>
+          </div>
+        </>
+      )}
     </article>
   );
 }

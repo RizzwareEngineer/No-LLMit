@@ -213,7 +213,7 @@ export default function Player({ player, active, position, winAmount, winDesc, i
             <div data-lod-text className="flex flex-col min-w-0">
               <FitName name={player.name} className="text-fine font-bold" style={{ color: 'rgb(55, 53, 47)' }} />
               <div className="relative">
-                <div data-chips={player.stack} className="text-fine tabular-nums whitespace-nowrap" style={{ color: MUTED }}>{formatAmount(player.stack, bb)}</div>
+                <div data-chips={player.stack} className="w-fit text-fine tabular-nums whitespace-nowrap" style={{ color: MUTED }}>{formatAmount(player.stack, bb)}</div>
                 <SeatChips stack={player.stack} name={player.name} text={formatAmount(player.stack, bb)} />
               </div>
             </div>

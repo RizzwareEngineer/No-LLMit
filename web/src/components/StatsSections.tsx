@@ -4,8 +4,7 @@ import { memo, startTransition, useEffect, useLayoutEffect, useMemo, useRef, use
 import { flushSync } from 'react-dom';
 import { motion, useReducedMotion, useScroll, useTransform } from 'motion/react';
 import LLMLogo from '@/components/LLMLogo';
-import About, { useAboutLayout } from '@/components/About';
-import { PageStats } from '@/components/about/content';
+import About from '@/components/About';
 import { ArrowDown, CaretLeft, Warning } from '@phosphor-icons/react';
 import Panel, { Added, CARD, CARD_SHADOW, GLIDE, GLIDE_MS, HEADER, HUG, NEXT_BUTTON, NEXT_STYLE, PILL_MIN, OPEN, OUT, Segmented, StatsZoom, TITLE, backToOverview, currentScreen, hold, openPart, pageBy, setScreen, stopPaging, takePart } from '@/components/Section';
 import Fit from '@/components/Fit';
@@ -15,7 +14,7 @@ import HeadToHead, { NAMES, STRIP, TOTALS } from '@/components/HeadToHead';
 import { StatsMessage } from '@/components/StatsPanel';
 import { MIN_HANDS, MUTED, ModelStats, TEXT, leaderBy, netColor, seatedModels, signedBrief, StatsResponse } from '@/lib/stats';
 import { remember, remembered, useRememberedBox } from '@/lib/boxes';
-import { ABOUT_PART, ABOUT_WINDOW, SCREENS, WINDOW } from '@/lib/statsScreens';
+import { ABOUT_WINDOW, SCREENS, WINDOW } from '@/lib/statsScreens';
 import { Timeline, matchupsAt, playedAt, profilesAt, syncAttrs, useReplayHand, useReplaySnap, useTimeline } from '@/lib/timeline';
 import { useReplayDraft } from '@/lib/replayDraft';
 import { StatsReplayBar } from '@/components/ReplayBar';
@@ -402,7 +401,6 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
   // which the other two follow through the timeline. It is fetched again every 25 hands (the engine's smallest
   // profile_step: a new Profiles snapshot at most that often), not after every hand; its end is stretched to the
   // stream's hand count, so every line's tip stays at now.
-  const pageStats = useMemo(() => ({ data, error }), [data, error]); // About's Race, from the stream: no fetch of its own
   const hands = data?.scope.hands;
   const fetched = useTimeline(hands === undefined ? undefined : Math.floor(hands / 25));
   const tl = useMemo(() => (fetched && hands !== undefined && hands > fetched.hands ? { ...fetched, hands } : fetched), [fetched, hands]);
@@ -569,12 +567,8 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
           {/* A desktop's: its scrollbar's room always kept and its (transparent) track always drawn, so the bar a short
               window needs never arrives as About's content mounts (owner, round 9: no scrollbar comes or goes); the room
               on both sides, so About stays centred under the stats. */}
-          <div className="panel-scroll h-full overflow-auto md:overflow-y-scroll md:[scrollbar-gutter:stable_both-edges]">
-            {/* At the top, the gap under the top bar the opened cards keep (not centred: no empty band above it). */}
-            <div className={`min-h-full flex flex-col justify-start page-x ${PAD}`}>
-              {/* Drawn at the desktop's picture (--k), so About keeps its arrangement at every zoom (owner, round 12). */}
-              <div className="w-full md:max-w-(--block-w) mx-auto md:[zoom:var(--k,1)] md:[--bar-k:1]" style={BLOCK_VARS}>{part >= 2 && <PageStats.Provider value={pageStats}><About heading="h2" /></PageStats.Provider>}</div>
-            </div>
+          <div data-about-screen className="h-full overflow-hidden page-x pt-[calc(60px*var(--k,1))]">
+            <div className="w-full mx-auto md:[zoom:var(--k,1)] md:[--bar-k:1]">{part >= 2 && <About heading="h2" room={ABOUT_ROOM} />}</div>
           </div>
         </section>
 
@@ -603,6 +597,7 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
 // window keeps its fixed height, so the snap points never move), which keeps a phone's first load to the table's work.
 // On the card's body (which clips already), not the window: its paint containment would clip the card's ring and side
 // shadow at the window's edges (WINDOW has no side padding).
+const ABOUT_ROOM = 76;
 const LAZY = '[content-visibility:auto] [contain-intrinsic-size:auto_100svh]';
 // Draft A's parts, each with the card that takes focus when it opens.
 const PARTS = { race: 'race-panel', 'stats-table': 'stats-panel', pairwise: 'pairwise-card' } as const;
@@ -616,7 +611,6 @@ function PhoneStats({ stats: data, error }: { stats: StatsResponse | null; error
   const seated = data?.seated;
   const field = useMemo(() => seatedModels(data?.models ?? [], seated), [data, seated]);
   const bigBlind = data?.scope.big_blind ?? 10;
-  const pageStats = useMemo(() => ({ data, error }), [data, error]);
   const hands = data?.scope.hands;
   const fetched = useTimeline(hands === undefined ? undefined : Math.floor(hands / 25));
   const tl = useMemo(() => (fetched && hands !== undefined && hands > fetched.hands ? { ...fetched, hands } : fetched), [fetched, hands]);
@@ -646,7 +640,6 @@ function PhoneStats({ stats: data, error }: { stats: StatsResponse | null; error
     was.current = open;
   }, [open]);
   const shown = (id: Part) => !draftA || open === id;
-  const aboutLayout = useAboutLayout();
   // Replay (?replay=a): the bar's one row at the top of each stats window (each window is a whole screen here, its foot the
   // tab bar's), the same bar in all three.
   const replayD = useReplayDraft();
@@ -765,30 +758,13 @@ function PhoneStats({ stats: data, error }: { stats: StatsResponse | null; error
           </AtHand>
         ), '[&_.panel-scroll]:[container-type:inline-size]')}
       </section>}
-      {/* About: the page's last window, scrolling inside itself (it is taller than a phone); at ?about=desk the desktop's
-          About as on the owner's Mac (ABOUT_MAC_W across, its two columns), drawn as one picture at the phone's width and
-          centred in the window, as the stats overview is. */}
-      {aboutLayout === 'split' ? <>
-        {/* ?about=split: the Mac's two columns as two windows (About.tsx's PhoneAbout), the second the page's last. */}
-        <section id="about" data-screen aria-label="About" className={`${ABOUT_PART} ${LAZY}`}><About heading="h2" part="read" /></section>
-        <section id="about-ask" data-screen data-end aria-label="About, continued" className={`${ABOUT_PART} ${LAZY}`}>
-          <PageStats.Provider value={pageStats}><About heading="h2" part="ask" /></PageStats.Provider>
-        </section>
-      </> : <section id="about" data-screen data-end aria-label="About" className={`${ABOUT_WINDOW} ${LAZY}`}>
-        {aboutLayout === 'desk' ? (
-          <div className="h-full flex flex-col px-3 pt-[calc(var(--top-h)+8px)] pb-[calc(var(--bar-h,0px)+8px)]">
-            <div data-mac-about className="flex-1 min-h-0 flex flex-col justify-center">
-              <Fit w={ABOUT_MAC_W} contain><PageStats.Provider value={pageStats}><About heading="h2" /></PageStats.Provider></Fit>
-            </div>
+      <section id="about" data-screen data-end aria-label="About" className={`${ABOUT_WINDOW} ${LAZY}`}>
+        <div className="panel-scroll h-full overflow-auto">
+          <div className="px-3 pt-[calc(var(--top-h)+8px)] pb-[calc(var(--bar-h,0px)+16px)]">
+            <About heading="h2" />
           </div>
-        ) : (
-          <div className="panel-scroll h-full overflow-auto">
-            <div className="px-3 pt-[calc(var(--top-h)+8px)] pb-[calc(var(--bar-h,0px)+16px)]">
-              <PageStats.Provider value={pageStats}><About heading="h2" /></PageStats.Provider>
-            </div>
-          </div>
-        )}
-      </section>}
+        </div>
+      </section>
     </div>
   );
 }
@@ -804,7 +780,6 @@ function PhoneStats({ stats: data, error }: { stats: StatsResponse | null; error
 // width and Matchups' names column are measured here as WideStats measures them (the longest names, in layout px).
 const MAC = { w: 1218, rows: 797 };
 // About's block on that Mac: the table stage's column (--stage-w at 1440x790), unzoomed.
-const ABOUT_MAC_W = 1035;
 function MacOverview({ ready, blank, message, tl, models, field, seated, bigBlind, profView }: { ready: boolean; blank: boolean; message: React.ReactNode; tl: Timeline | null; models: ModelStats[]; field: ModelStats[]; seated?: string[]; bigBlind: number; profView: [TableView, React.Dispatch<React.SetStateAction<TableView>>] }) {
   const room = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -999,9 +974,6 @@ const WIDE = `pt-[calc(44px*var(--k,1)+var(--top))] pb-[calc(var(--below)+var(--
 // overview scrolls inside its stage. An opened card takes the window's box under the sticky bar (PHONE_BOX), as
 // the Profiles and Matchups cards do, and scrolls inside itself; Trends' card is as tall as its content.
 const PHONE_BOX = 'calc(100svh - 44px * var(--k, 1) - var(--top) - var(--below) - var(--bar-h, 0px))';
-// Under the 44px sticky bar the margin, above the connection bar the About band; the block fills what is
-// left (centred when the window's width holds it back), and every card takes the same box.
-const PAD = 'pt-[calc(44px*var(--k,1)+var(--top))] pb-[calc(var(--below)+var(--bar-h,0px))]';
 
 // Shrinks and dims its content as the screen `by` slides up over it, then hides it as that screen lands: a CSS scroll-driven
 // animation on the named view timeline of that screen where supported, motion's useScroll

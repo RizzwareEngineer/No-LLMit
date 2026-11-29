@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useReducedMotion } from 'motion/react';
 import PokerTable from '@/components/PokerTable';
 import { Caption } from '@/components/ReasoningPanel';
@@ -9,36 +9,20 @@ import { useGameState } from '@/hooks/useGameState';
 import { useLayout } from '@/lib/tableSwitches';
 import { BLUE } from '@/lib/stats';
 
-// The About drafts (?about=a, b, c or d on /about): the live table, the same stream and the same PokerTable as the home page,
-// and what the drafts point at on it. One stream for the page (LiveProvider); the table is the real component at its
-// locked desktop geometry (1000px across, 200x128 seats), drawn smaller as one picture (Fit) where its column is narrower.
-
-export type Draft = 'a' | 'b' | 'c' | 'd';
-const noSub = () => () => {};
-const readDraft = (): Draft | null => { const v = new URLSearchParams(location.search).get('about'); return v === 'a' || v === 'b' || v === 'c' || v === 'd' ? v : null; };
-// null on the server and at hydration, so /about without a switch renders exactly as before.
-export const useAboutDraft = () => useSyncExternalStore(noSub, readDraft, () => null);
-
 type Game = ReturnType<typeof useGameState>;
-type LiveValue = Game & { actor: number; step: Step };
-const LiveCtx = createContext<LiveValue | null>(null);
+export type LiveValue = Game & { actor: number; tableKey: string | null };
+export const LiveCtx = createContext<LiveValue | null>(null);
 export const useLive = () => useContext(LiveCtx)!;
 
-// The four steps of a turn, as the table shows them: 1 the engine deals, 2 the model on the clock gets the prompts (it is
-// thinking), 3 it answers (its reason is out), 4 the engine checks the move and applies it (the action is on the seat).
-export type Step = 1 | 2 | 3 | 4;
-const stepOf = (g: Game): Step => {
-  const d = g.displayState;
-  if (!d || g.gameState?.street === 'complete') return 1;
-  return d.phase === 'thinking' ? 2 : d.phase === 'reasoning' ? 3 : 4;
-};
+export function liveValueOf(g: Game, tableKey: string | null): LiveValue {
+  const actor = g.displayState?.playerIdx ?? g.gameState?.currentPlayerIdx ?? -1;
+  return { ...g, actor, tableKey };
+}
 
 export function LiveProvider({ children }: { children: React.ReactNode }) {
   const g = useGameState(null);
-  const d = g.displayState;
-  const actor = d?.playerIdx ?? g.gameState?.currentPlayerIdx ?? -1;
-  const step = stepOf(g);
-  const value = useMemo(() => ({ ...g, actor, step }), [g, actor, step]);
+  const key = g.tables.find(t => t.gameState === g.gameState)?.key ?? null;
+  const value = useMemo(() => liveValueOf(g, key), [g, key]);
   return <LiveCtx.Provider value={value}>{children}</LiveCtx.Provider>;
 }
 
@@ -108,7 +92,7 @@ function Marks({ box, marks }: { box: React.RefObject<HTMLDivElement | null>; ma
     if (!marks.length) return;
     let raf = 0;
     const tick = () => {
-      const b = box.current?.getBoundingClientRect();
+      const b = box.current?.getBoundingClientRect(), z = b && box.current!.offsetWidth ? b.width / box.current!.offsetWidth : 1;
       if (b) {
         const next = marks.flatMap(m => {
           const ring = m.look ? m.look !== 'tint' : m.n !== '', tight = m.look === 'tight';
@@ -117,7 +101,7 @@ function Marks({ box, marks }: { box: React.RefObject<HTMLDivElement | null>; ma
           const rs = m.all
             ? m.sel.split(' || ').map(q => [...box.current!.querySelectorAll(q)].map(e => e.getBoundingClientRect()).filter(drawn)).find(x => x.length) ?? []
             : [m.sel.split(' || ').map(q => box.current!.querySelector(q)?.getBoundingClientRect()).find(drawn)].filter(drawn);
-          return rs.map(r => ({ n: m.n, part: m.part, ring, tight, x: r!.left - b.left, y: r!.top - b.top, w: r!.width, h: r!.height }));
+          return rs.map(r => ({ n: m.n, part: m.part, ring, tight, x: (r!.left - b.left) / z, y: (r!.top - b.top) / z, w: r!.width / z, h: r!.height / z }));
         });
         setAt(prev => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
       }
@@ -147,21 +131,4 @@ function Marks({ box, marks }: { box: React.RefObject<HTMLDivElement | null>; ma
       ))}
     </div>
   );
-}
-
-// Where each step of a turn is on the table: the board for the deal, the seat on the clock for the prompt, the caption
-// for the answer, the seat's action for the check (the seat itself until its action shows).
-export function stepMark(step: Step, actor: number): Mark {
-  const seat = actor >= 0 ? `[data-seat="${actor}"]` : '[data-felt]';
-  if (step === 1) return { n: 1, sel: '[data-felt-cards] || [data-felt]' };
-  if (step === 2) return { n: 2, sel: seat };
-  if (step === 3) return { n: 3, sel: '[data-caption]' };
-  return { n: 4, sel: actor >= 0 ? `[data-seat="${actor}"] [data-action] || ${seat}` : seat };
-}
-
-// The step the reader picked (pinned), else the step the live hand is on.
-export function useStep() {
-  const { step } = useLive();
-  const [pinned, setPinned] = useState<Step | null>(null);
-  return { step: pinned ?? step, live: step, pinned, setPinned };
 }

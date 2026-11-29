@@ -21,6 +21,7 @@ import ReasoningPanel, { Caption } from "@/components/ReasoningPanel";
 import SoundToggle, { UnitToggle } from "@/components/SoundToggle";
 import UsageIndicator, { useUsage } from "@/components/UsageIndicator";
 import StatsSections from "@/components/StatsScreens";
+import { LiveCtx, liveValueOf } from "@/components/about/live";
 import PlaySoonButton from "@/components/PlaySoonButton";
 // The model drawer (lib/drawer) is loaded on the first pointer near a model link, the first model opened, or with the
 // stats, and mounted only once loaded (StatsScreens says why: a lazy would finish on a retry lane that a typing reason
@@ -319,6 +320,7 @@ export default function Home() {
   const [anim, setAnim] = useState<Anim | null>(null);
   const [landingMode, setLandingMode] = useState(false);
   const stageKey = useHeld(overviewOn ? stageKeyOf(shown, anim) : focusParam);
+  const game = useGameState(stageKey);
   const {
     gameState,
     dealAt,
@@ -331,7 +333,7 @@ export default function Home() {
     stats,
     tables,
     retry,
-  } = useGameState(stageKey);
+  } = game;
   const multiNow = mounted === 'desk' && tables.length > 1;
   if (multiNow !== multi) setMulti(multiNow);
   useEffect(() => setTypingPace(gameState?.pace), [gameState?.pace]); // reasons type in step with the table's pace
@@ -1098,7 +1100,9 @@ export default function Home() {
       <script dangerouslySetInnerHTML={{ __html: BEFORE_PAINT }} />
 
       {/* Screens 2-5: the overview, then race, stats and pairwise one at a time. */}
-      <StatsSections stats={stats} error={statsError} />
+      <LiveCtx.Provider value={liveValueOf(game, stageKey ?? defaultTableOf(tables.map(t => t.key)))}>
+        <StatsSections stats={stats} error={statsError} />
+      </LiveCtx.Provider>
       <script dangerouslySetInnerHTML={{ __html: BEFORE_PAINT }} />
       </main>
 
