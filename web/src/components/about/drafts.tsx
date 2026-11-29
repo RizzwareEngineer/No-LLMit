@@ -584,16 +584,16 @@ function rowOf(dec: Decision): [string, unknown, boolean][] {
 
 // ---- What can be lit ----
 // Step 1: the game state's parts.
-type StatePart = 'felt' | 'pot' | 'bets' | 'cards' | 'stacks' | 'positions' | 'button';
+type StatePart = 'felt' | 'pot' | 'bets' | 'cards' | 'stacks' | 'positions';
 const STATE_PARTS: { id: StatePart; label: string }[] = [
   { id: 'felt', label: 'Felt' }, { id: 'pot', label: 'Pot' }, { id: 'bets', label: 'Bets' }, { id: 'cards', label: 'Cards' },
-  { id: 'stacks', label: 'Stacks' }, { id: 'positions', label: 'Positions' }, { id: 'button', label: 'Dealer button' },
+  { id: 'stacks', label: 'Stacks' }, { id: 'positions', label: 'Positions' },
 ];
 // A seat's stack: under its name on the desktop seat, under its logo on the phone's.
 const STACKS = '[data-seat] [data-seat-top] [data-chips] || [data-seat] [data-lcp="seat-stack"]';
 const allOf = (sel: string, part?: string, look: Mark['look'] = 'ring'): Mark => ({ n: '', sel, all: true, look, part });
-// Each part on the table (`btn`: the dealer's seat), each its own mark.
-function stateMarks(p: StatePart, btn: number): Mark[] {
+// Each part on the table, each its own mark.
+function stateMarks(p: StatePart): Mark[] {
   switch (p) {
     case 'felt': return [{ n: '', sel: '[data-felt]', look: 'tint', part: p }];
     case 'pot': return [{ n: '', sel: '[data-lod-pot] || [data-pot]', look: 'ring', part: p }];
@@ -601,14 +601,13 @@ function stateMarks(p: StatePart, btn: number): Mark[] {
     case 'cards': return [{ n: '', sel: '[data-felt-cards]', look: 'ring', part: p }, allOf('[data-seat] [data-hole]', p)];
     case 'stacks': return [allOf(STACKS, p, 'tight')];
     case 'positions': return [allOf('[data-seat] [data-position]', p, 'tight')];
-    case 'button': return btn >= 0 ? [{ n: '', sel: `[data-seat="${btn}"] [data-position]`, look: 'ring', part: p }] : [];
   }
 }
-function statePartAt(t: Element, btn: number): StatePart | null {
+function statePartAt(t: Element): StatePart | null {
   if (t.closest('[data-bet]')) return 'bets';
   if (t.closest('[data-lod-pot], [data-pot]')) return 'pot';
   if (t.closest('[data-felt-cards], [data-hole]')) return 'cards';
-  if (t.closest('[data-position]')) return t.closest(`[data-seat="${btn}"]`) ? 'button' : 'positions';
+  if (t.closest('[data-position]')) return 'positions';
   if (t.closest('[data-seat-top] [data-chips], [data-lcp="seat-stack"]')) return 'stacks';
   if (t.closest('[data-felt]')) return 'felt';
   return null;
@@ -865,7 +864,6 @@ function DraftD() {
   const step = s.step;
   const dec = useDecision();
   const r = dec.live ? dec.seat : actor; // the seat whose reply step 3 shows
-  const btn = gameState?.players.findIndex(p => p.isButton) ?? -1;
   // What the pointer (or a tap, or focus) is on, for the step it was on; a new step starts with nothing.
   const [hotAt, setHotAt] = useState<{ step: StepD; k: string } | null>(null);
   const hot = hotAt?.step === step ? hotAt.k : null;
@@ -882,7 +880,7 @@ function DraftD() {
   const parts1 = hot ? [hot as StatePart] : STATE_PARTS.map(p => p.id);
   const acting = dec.live ? dec.player : gameState?.players[actor]?.name ?? null;
   const marks: Mark[] =
-    step === 1 ? parts1.flatMap(p => stateMarks(p, btn))
+    step === 1 ? parts1.flatMap(p => stateMarks(p))
     : step === 2 ? (hot ? marksD(hot as HotD, actor) : [{ n: '', sel: '[data-seat]', all: true }])
     : step === 3 ? replyMarks(hot as ReplyPart | null, r)
     : step === 4 ? [{ n: '', look: 'ring', sel: '[data-hand-no]' }]
@@ -890,7 +888,7 @@ function DraftD() {
     : [];
   // The table under the pointer, as what it is in the step's content.
   const fromTable = (t: Element) => {
-    const k = step === 1 ? statePartAt(t, btn)
+    const k = step === 1 ? statePartAt(t)
       : step === 2 ? tablePart(t, actor)
       : step === 3 ? (t.closest('[data-caption]') ? 'reason' : r >= 0 && t.closest(`[data-seat="${r}"] [data-action], [data-bet="${r}"]`) ? 'action' : null)
       : step === 4 ? (t.closest('[data-hand-no]') ? 'hand' : null)
