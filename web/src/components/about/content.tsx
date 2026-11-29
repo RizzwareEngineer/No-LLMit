@@ -17,7 +17,7 @@ export function Label({ as: Tag = 'p', className = '', children, ...rest }: { as
 }
 
 export const CAVEATS: [string, string][] = [
-  ['No memory between hands.', ''],
+  ['No memory between hands.', 'A model doesn’t remember how anyone played earlier, not even its own last hand.'],
   ['No tells or leaks.', 'The only information is the action on the table.'],
   ['An illegal or unreadable reply gets one retry.', 'If that fails too, it checks if it can, otherwise folds.'],
 ];

@@ -12,9 +12,11 @@ import { familyColor } from '@/lib/families';
 import { EXAMPLE_REPLY, EXAMPLE_USER_PROMPT, SYSTEM_PROMPT } from '@/lib/systemPrompt';
 import { CAVEATS, DATASET_DATE, HANDS_A_DAY, LABEL, Label, Out, RULE, SPONSORS, Waitlist } from '@/components/about/content';
 import { LiveTable, useLive, type Mark } from '@/components/about/live';
+import Disclosure, { useOverflows } from '@/components/about/disclosure';
+import Tabs, { type Tab } from '@/components/about/tabs';
 import { NO_TURNS, aboutTurns, datasetRow, exampleDecision, promptShown, replySegs, replyShown, type AboutDecision, type ReplyPart } from '@/lib/aboutTurn';
 import {
-  DATA_COLS, EMPTY_LOG, SECTION_LABEL, bandRange, cellText, chartModels, datasetColumns, logDecisions, newestOn, promptSections, rateBand, rowLabel, ticks,
+  DATA_COLS, EMPTY_LOG, SECTION_LABEL, bandRange, cellText, chartModels, datasetColumns, logDecisions, newestOn, oneLine, promptSections, rateBand, rowLabel, rowPreview, ticks,
   type BandPoint, type ColKey, type DataRow, type PromptSection,
 } from '@/lib/aboutData';
 import type { DisplayState } from '@/lib/stream';
@@ -118,22 +120,6 @@ const hover = (k: string, onHot: (k: string | null, on: boolean) => void) => ({
   onPointerLeave: (e: React.PointerEvent) => { if (e.pointerType !== 'touch') onHot(k, false); },
 });
 
-function useOverflows<T extends HTMLElement>() {
-  const ref = useRef<T>(null);
-  const [over, setOver] = useState(false);
-  useLayoutEffect(() => {
-    const e = ref.current;
-    if (!e) return;
-    const check = () => setOver(e.scrollHeight > e.clientHeight + 1);
-    check();
-    const ro = new ResizeObserver(check);
-    ro.observe(e);
-    if (e.firstElementChild) ro.observe(e.firstElementChild);
-    return () => ro.disconnect();
-  });
-  return [ref, over] as const;
-}
-
 function Block({ id, title, note, lit, dim = false, onHot, children, className = '', pre = true }: { id: string; title: string; note?: string; lit: boolean; dim?: boolean; onHot?: (on: boolean) => void; children: React.ReactNode; className?: string; pre?: boolean }) {
   const [box, over] = useOverflows<HTMLDivElement>();
   return (
@@ -172,9 +158,14 @@ function Part({ k, lit, attr, onHot, children }: { k: string; lit: boolean | 'st
   );
 }
 
-const MORE_COLS: { id: string; label: string; body: React.ReactNode }[] = [
+const MORE_TABS: Tab[] = [
   {
-    id: 'caveats', label: 'Caveats', body: CAVEATS.flatMap(([h, l]) => [<p key={h} className="font-bold">{h}</p>, ...(l ? [<p key={l} style={{ color: MUTED }}>{l}</p>] : [])]),
+    id: 'caveats', label: 'Caveats', body: CAVEATS.map(([h, l]) => (
+      <div key={h}>
+        <p className="font-bold">{h}</p>
+        <p style={{ color: MUTED }}>{l}</p>
+      </div>
+    )),
   },
   {
     id: 'hours', label: 'Hours', body: (
@@ -195,19 +186,6 @@ const MORE_COLS: { id: string; label: string; body: React.ReactNode }[] = [
     ),
   },
 ];
-
-function MorePanel() {
-  return (
-    <section aria-label="More about No-LLMit" data-more className="mt-s3 shrink-0 grid grid-cols-3 rounded-lg bg-white" style={{ boxShadow: CARD_SHADOW }}>
-      {MORE_COLS.map((c, i) => (
-        <div key={c.id} data-more-col={c.id} className="flex flex-col px-s3 py-s2 min-w-0 text-small leading-normal [&>h3]:mb-s1" style={i ? { boxShadow: `inset 1px 0 0 ${RULE}` } : undefined}>
-          <h3 className="font-medium uppercase tracking-wider" style={{ color: MUTED }}>{c.label}</h3>
-          {c.body}
-        </div>
-      ))}
-    </section>
-  );
-}
 
 function Sponsor() {
   return (
@@ -267,17 +245,15 @@ function FollowLive({ pinned, onFollow }: { pinned: boolean; onFollow: () => voi
 }
 
 const COL_W: Record<ColKey, string> = {
-  hand: 'w-[40px]', turn: 'w-[30px]', table: 'w-[64px]', street: 'w-[50px]', model: 'w-[84px]', position: 'w-[44px]',
-  input: 'w-[104px]', action: 'w-[42px]', amount: 'w-[50px]', reason: '',
+  model: 'w-[112px]', table: 'w-[84px]', hand: 'w-[44px]', input: '', action: 'w-[48px]', amount: 'w-[56px]', reason: '',
 };
-const RIGHT: ColKey[] = ['turn', 'amount'];
+const RIGHT: ColKey[] = ['amount'];
 
 function Cell({ r, k }: { r: DataRow; k: ColKey }) {
   const t = cellText(r, k);
   switch (k) {
-    case 'model': return <span className="flex items-center gap-s1 min-w-0"><LLMLogo model={r.model} size={14} /><span translate="no" className="truncate font-medium">{t}</span></span>;
+    case 'model': return <span className="flex items-center gap-s1 min-w-0"><LLMLogo model={r.model} size={14} /><span translate="no" title={t} className="truncate font-medium">{t}</span></span>;
     case 'table': case 'reason': return <span className="block truncate" title={t} style={{ color: MUTED }}>{t}</span>;
-    case 'street': return <span className="block truncate capitalize">{t}</span>;
     default: return <span className="block truncate">{t}</span>;
   }
 }
@@ -408,7 +384,7 @@ function BandChart({ series }: { series: { name: string; color: string; pts: Ban
   return (
     <div ref={ref} data-band-chart className="w-full" style={{ height: CHART_H }}>
       {w > 0 && (
-        <svg width={w} height={CHART_H} role="img" aria-label="Running bb/100 with its 95% confidence band, by hands played" className="block overflow-visible">
+        <svg width={w} height={CHART_H} role="img" aria-label="Running BB per 100 with its range, by hands played" className="block overflow-visible">
           {ys.map(t => (
             <g key={t}>
               <line x1={left} x2={w - PAD.r} y1={y(t)} y2={y(t)} stroke={t === 0 ? 'rgba(55, 53, 47, 0.4)' : 'rgba(55, 53, 47, 0.12)'} strokeWidth={1} />
@@ -439,7 +415,13 @@ function StatsView({ acting, onStats }: { acting: string | null; onStats: () => 
   ];
   return (
     <div data-stats-view className="h-full flex flex-col gap-s3 min-h-0">
-      <h3 className={LABEL} style={{ color: MUTED }}>bb/100 and its 95% interval</h3>
+      <div className="flex items-center justify-between gap-s4">
+        <h3 className={LABEL} style={{ color: MUTED }}>BB per 100</h3>
+        <span data-band-legend className={`flex items-center gap-s2 text-body ${series.length ? '' : 'invisible'}`} style={{ color: MUTED }}>
+          <span aria-hidden className="w-4 h-3 rounded-sm" style={{ background: series[0]?.color ?? MUTED, opacity: 0.25 }} />
+          range
+        </span>
+      </div>
       <div className="rounded-lg bg-white p-s3 flex flex-col gap-s2" style={{ boxShadow: CARD_SHADOW }}>
         {series.length ? <BandChart series={series} /> : <div className="grid place-items-center text-body" style={{ height: CHART_H, color: MUTED }}>The stats arrive with the stream.</div>}
         <ul className="flex flex-col">
@@ -486,6 +468,17 @@ export default function About({ heading = 'h2', room = 76 }: { heading?: 'h1' | 
   const onHot = (k: string | null, on: boolean) => setHotAt(h => (on && k ? { view, k } : h?.k === k ? null : h));
   const acting = answered.real ? answered.player : gameState?.players[actor]?.name ?? null;
   const onTable = view <= 3;
+  const [openAt, setOpenAt] = useState<{ view: Step; id: string } | null>(null);
+  const opened = openAt?.view === view ? openAt.id : null;
+  const toggle = (id: string) => {
+    setPinned(view);
+    setOpenAt(o => (o?.view === view && o.id === id ? null : { view, id }));
+  };
+  const [shownView, setShownView] = useState(view);
+  if (shownView !== view) {
+    setShownView(view);
+    if (openAt) setOpenAt(null);
+  }
 
   const marks: Mark[] =
     view === 1 ? allStateMarks(hot as StatePart | null)
@@ -531,11 +524,13 @@ export default function About({ heading = 'h2', room = 76 }: { heading?: 'h1' | 
       </div>
     ),
     2: (
-      <div className="flex flex-col gap-s3 h-full min-h-0">
-        <Block id="system" title="System prompt" lit={!hot || hot === 'system'} dim={!!hot && hot !== 'system'} onHot={on => onHot('system', on)} className="flex-[2]">
+      <div className="flex flex-col gap-s2 h-full min-h-0">
+        <Disclosure id="system" title="System prompt" preview={oneLine(SYSTEM_PROMPT)} open={opened === 'system'} onToggle={() => toggle('system')}
+          lit={!hot || hot === 'system'} dim={!!hot && hot !== 'system'} onHot={on => onHot('system', on)}>
           {SYSTEM_PROMPT}
-        </Block>
-        <Block id="user" title="User prompt" note={asked.real ? `sent to ${asked.player}` : 'an example'} lit={!!hot && hot !== 'system'} dim={hot === 'system'} className="flex-[3]" pre={false}>
+        </Disclosure>
+        <Disclosure id="user" title="User prompt" preview={oneLine(asked.prompt)} note={asked.real ? `sent to ${asked.player}` : 'an example'} open={opened === 'user'} onToggle={() => toggle('user')}
+          lit={!!hot && hot !== 'system'} dim={hot === 'system'} pre={false}>
           <div className="flex flex-col gap-s3">
             {sections.map((s, i) => (
               <section key={i} data-prompt-section={s.id} data-lit={hot === s.id || undefined} {...hover(s.id, onHot)} onClick={() => onHot(s.id, true)}
@@ -546,7 +541,7 @@ export default function About({ heading = 'h2', room = 76 }: { heading?: 'h1' | 
               </section>
             ))}
           </div>
-        </Block>
+        </Disclosure>
       </div>
     ),
     3: (
@@ -560,27 +555,29 @@ export default function About({ heading = 'h2', room = 76 }: { heading?: 'h1' | 
       </Block>
     ),
     4: (
-      <Block id="row" title="A single row in the dataset." lit={false} className="max-h-full">
-        <span data-dataset-json className="block">
-          {'{\n'}
-          {row.map(([k, v, real], i) => (
-            <span key={k}>
-              {`  "${k}": `}
-              <span data-row-field={k} className="rounded-sm" style={real ? undefined : { color: MUTED }}>{JSON.stringify(v).replace(/,"/g, ', "').replace(/":/g, '": ')}</span>
-              {i < row.length - 1 ? ',\n' : '\n'}
-            </span>
-          ))}
-          {'}'}
-        </span>
-      </Block>
+      <div className="flex flex-col h-full min-h-0">
+        <Disclosure id="row" title="A single row in the dataset." preview={rowPreview(answered.hand, answered.turn, answered.action, answered.amount)} open={opened === 'row'} onToggle={() => toggle('row')}>
+          <span data-dataset-json className="block">
+            {'{\n'}
+            {row.map(([k, v, real], i) => (
+              <span key={k}>
+                {`  "${k}": `}
+                <span data-row-field={k} className="rounded-sm" style={real ? undefined : { color: MUTED }}>{JSON.stringify(v).replace(/,"/g, ', "').replace(/":/g, '": ')}</span>
+                {i < row.length - 1 ? ',\n' : '\n'}
+              </span>
+            ))}
+            {'}'}
+          </span>
+        </Disclosure>
+      </div>
     ),
     5: (
       <div className="flex flex-col gap-s2">
         <h3 className={LABEL} style={{ color: MUTED }}>Reading the stats</h3>
-        <p><span className="font-bold">bb/100</span> is big blinds won per 100 hands.</p>
+        <p><span className="font-bold">BB per 100</span> is big blinds won per 100 hands.</p>
         <p>The band is its 95% confidence interval.</p>
         <p>It narrows as a model plays more hands.</p>
-        <Label>Below 500 hands, bb/100 is mostly noise.</Label>
+        <Label>Below 500 hands, BB per 100 is mostly noise.</Label>
       </div>
     ),
   };
@@ -613,7 +610,7 @@ export default function About({ heading = 'h2', room = 76 }: { heading?: 'h1' | 
       </header>
       <div className="flex flex-col gap-s6 md:grid md:grid-cols-[minmax(0,1fr)_var(--about-tw)] md:gap-x-s8 md:flex-1 md:min-h-0">
         <section aria-labelledby="about-how" data-item="how" className="flex flex-col gap-s3 min-h-0 min-w-0 max-md:order-2">
-          <div className="flex items-baseline justify-between gap-s4">
+          <div className="flex items-center justify-between gap-s4 h-6">
             <h3 id="about-how" className={LABEL} style={{ color: MUTED }}>How it works</h3>
             <FollowLive pinned={pinned !== null} onFollow={() => setPinned(null)} />
           </div>
@@ -650,7 +647,7 @@ export default function About({ heading = 'h2', room = 76 }: { heading?: 'h1' | 
               <StatsView acting={acting} onStats={toStats} />
             </div>
           </div>
-          <MorePanel />
+          <Tabs id="about-more" label="More about No-LLMit" tabs={MORE_TABS} className="mt-s3" />
         </div>
       </div>
     </article>

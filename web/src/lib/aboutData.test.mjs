@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { applyMessage } from './stream.ts';
 import {
-  BAR_ITEMS, DATA_COLS, EMPTY_LOG, LOG_MAX, amountText, actionWord, bandRange, barPlace, cellText, datasetColumns, inputPreview, rowLabel, barStatus, chartModels, halfWidth, logDecisions, newestOn,
+  BAR_ITEMS, DATA_COLS, EMPTY_LOG, LOG_MAX, amountText, actionWord, bandRange, barPlace, cellText, datasetColumns, inputPreview, oneLine, rowLabel, rowPreview, tabStep, barStatus, chartModels, halfWidth, logDecisions, newestOn,
   promptSections, rateBand, sectionOf, ticks,
 } from './aboutData.ts';
 import { EXAMPLE_USER_PROMPT } from './systemPrompt.ts';
@@ -153,17 +153,21 @@ const row = (o = {}) => ({
   action: 'CALL', amount: 100, reason: 'Ahead.', ...o,
 });
 
-test('the dataset columns follow a decision: hand, decision, table, street, model, position, input, action, amount, reason', () => {
-  assert.deepEqual(DATA_COLS.map(c => c.k), ['hand', 'turn', 'table', 'street', 'model', 'position', 'input', 'action', 'amount', 'reason']);
+test('the dataset has seven columns: model, table, hand, input, action, amount, reason', () => {
+  assert.deepEqual(DATA_COLS.map(c => c.k), ['model', 'table', 'hand', 'input', 'action', 'amount', 'reason']);
+  assert.deepEqual(DATA_COLS.map(c => c.label), ['Model', 'Table', 'Hand', 'Input', 'Action', 'Amount', 'Reason']);
   assert.deepEqual(datasetColumns([row()]), DATA_COLS.map(c => c.k));
   assert.deepEqual(datasetColumns([]), DATA_COLS.map(c => c.k), 'no rows yet: every header');
+  for (const gone of ['turn', 'street', 'position']) assert.ok(!datasetColumns([row()]).includes(gone), gone);
 });
 
-test('a column empty in every row is dropped, one filled in any row is kept', () => {
-  const quiet = [row({ position: '', action: 'CHECK', amount: 0 }), row({ position: '', action: 'FOLD', amount: 0, input: '' })];
-  assert.deepEqual(datasetColumns(quiet), ['hand', 'turn', 'table', 'street', 'model', 'input', 'action', 'reason']);
-  assert.deepEqual(datasetColumns([...quiet, row({ position: 'BTN', input: '' })]), ['hand', 'turn', 'table', 'street', 'model', 'position', 'input', 'action', 'amount', 'reason']);
+test('a column empty in every row is dropped, one filled in any row is kept, and the order stays', () => {
+  const quiet = [row({ action: 'CHECK', amount: 0 }), row({ action: 'FOLD', amount: 0, input: '' })];
+  assert.deepEqual(datasetColumns(quiet), ['model', 'table', 'hand', 'input', 'action', 'reason']);
+  assert.deepEqual(datasetColumns([...quiet, row({ input: '' })]), ['model', 'table', 'hand', 'input', 'action', 'amount', 'reason']);
   assert.equal(cellText(row({ action: 'ALL_IN', amount: 1130 }), 'amount'), '1,130');
+  assert.equal(cellText(row(), 'model'), 'M1');
+  assert.equal(cellText(row(), 'hand'), '2');
 });
 
 test('the input preview is the hole cards, the latest pot and the amount to call, read from the prompt sent', () => {
@@ -181,6 +185,33 @@ test('the highlighted row is labelled with its real hand and decision numbers', 
   assert.equal(rowLabel(2, 13), 'Hand 2 · decision 13');
   assert.equal(rowLabel(null, null), '');
   assert.equal(rowLabel(2, null), '');
+});
+
+test('a collapsed row previews its text on one line', () => {
+  assert.equal(oneLine('You are an expert.\n\nEach message   is one decision.'), 'You are an expert. Each message is one decision.');
+  assert.equal(oneLine('  \n '), '');
+  assert.ok(!oneLine(EXAMPLE_USER_PROMPT).includes('\n'));
+  assert.ok(oneLine(EXAMPLE_USER_PROMPT).startsWith('Blinds 5/10. Opponents: Player 1 (SB)'));
+});
+
+test('the dataset row previews its label and the action', () => {
+  assert.equal(rowPreview(2, 13, 'CALL', 100), 'Hand 2 · decision 13 · call 100');
+  assert.equal(rowPreview(2, 13, 'RAISE', 1250), 'Hand 2 · decision 13 · raise 1,250');
+  assert.equal(rowPreview(2, 13, 'CHECK', 0), 'Hand 2 · decision 13 · check');
+  assert.equal(rowPreview(2, 13, 'FOLD', 40), 'Hand 2 · decision 13 · fold');
+  assert.equal(rowPreview(2, 13, 'ALL_IN', 900), 'Hand 2 · decision 13 · all-in 900');
+  assert.equal(rowPreview(2, 13, null, 0), 'Hand 2 · decision 13');
+  assert.equal(rowPreview(null, null, 'CALL', 100), 'An example · call 100');
+});
+
+test('arrow keys move between tabs and wrap, Home and End go to the ends', () => {
+  assert.equal(tabStep(0, 'ArrowRight', 3), 1);
+  assert.equal(tabStep(2, 'ArrowRight', 3), 0);
+  assert.equal(tabStep(0, 'ArrowLeft', 3), 2);
+  assert.equal(tabStep(1, 'Home', 3), 0);
+  assert.equal(tabStep(0, 'End', 3), 2);
+  assert.equal(tabStep(1, 'Enter', 3), null);
+  assert.equal(tabStep(0, 'ArrowRight', 0), null);
 });
 
 test('a logged row keeps the seat position and the prompt the decision was sent', () => {

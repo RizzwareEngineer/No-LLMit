@@ -39,14 +39,11 @@ export const ACTION_WORD: Record<string, string> = { FOLD: 'fold', CHECK: 'check
 export const actionWord = (a: string) => ACTION_WORD[a] ?? a.toLowerCase().replace('_', '-');
 export const amountText = (r: Pick<DataRow, 'action' | 'amount'>) => (r.action === 'FOLD' || r.action === 'CHECK' || r.amount <= 0 ? '' : r.amount.toLocaleString('en-US'));
 
-export type ColKey = 'hand' | 'turn' | 'table' | 'street' | 'model' | 'position' | 'input' | 'action' | 'amount' | 'reason';
+export type ColKey = 'model' | 'table' | 'hand' | 'input' | 'action' | 'amount' | 'reason';
 export const DATA_COLS: { k: ColKey; label: string; field: string }[] = [
-  { k: 'hand', label: 'Hand', field: 'hand_number' },
-  { k: 'turn', label: 'No.', field: 'n' },
-  { k: 'table', label: 'Table', field: 'table_key' },
-  { k: 'street', label: 'Street', field: 'street' },
   { k: 'model', label: 'Model', field: 'player' },
-  { k: 'position', label: 'Pos.', field: 'position' },
+  { k: 'table', label: 'Table', field: 'table_key' },
+  { k: 'hand', label: 'Hand', field: 'hand_number' },
   { k: 'input', label: 'Input', field: 'prompt' },
   { k: 'action', label: 'Action', field: 'applied.type' },
   { k: 'amount', label: 'Amount', field: 'applied.amount' },
@@ -67,11 +64,8 @@ export function inputPreview(prompt: string): string {
 export function cellText(r: DataRow, k: ColKey): string {
   switch (k) {
     case 'hand': return String(r.hand);
-    case 'turn': return String(r.turn);
     case 'table': return r.table;
-    case 'street': return r.street;
     case 'model': return r.model;
-    case 'position': return r.position;
     case 'input': return inputPreview(r.input);
     case 'action': return actionWord(r.action);
     case 'amount': return amountText(r);
@@ -86,6 +80,24 @@ export function datasetColumns(rows: readonly DataRow[]): ColKey[] {
 }
 
 export const rowLabel = (hand: number | null, turn: number | null): string => (hand === null || turn === null ? '' : `Hand ${hand} · decision ${turn}`);
+
+export const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
+
+export function rowPreview(hand: number | null, turn: number | null, action: string | null, amount: number): string {
+  const act = action ? [actionWord(action), amountText({ action, amount })].filter(Boolean).join(' ') : '';
+  return [rowLabel(hand, turn) || 'An example', act].filter(Boolean).join(' · ');
+}
+
+export function tabStep(at: number, key: string, count: number): number | null {
+  if (count <= 0) return null;
+  switch (key) {
+    case 'ArrowRight': return (at + 1) % count;
+    case 'ArrowLeft': return (at - 1 + count) % count;
+    case 'Home': return 0;
+    case 'End': return count - 1;
+    default: return null;
+  }
+}
 
 export type BandPoint = { n: number; mid: number; lo: number; hi: number };
 type Curve = Pick<ModelStats, 'hands' | 'bb100_ci' | 'cumulative_bb'>;
