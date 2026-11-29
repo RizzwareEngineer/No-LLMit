@@ -57,6 +57,7 @@ describe('the History replay', () => {
     const c = replayClock(REPLAY_IDLE, { type: 'play', at: 0 });
     expect(replayFrame(c, 6_000, 0)).toEqual({ progress: 0.1, step: 0.1 });
     expect(replayFrame(c, 6_000, 0.1)).toEqual({ progress: 0.1, step: 0 });
+    expect(replayFrame(c, 12_000, 0.05).step).toBeCloseTo(0.15);
     expect(replayFrame(c, 60_000, 0.9)).toEqual({ progress: 1, step: 0 });
     expect(replayFrame(c, 3_000, 0.1)).toEqual({ progress: 0.05, step: 0 });
     expect(replayFrame(REPLAY_IDLE, 3_000, 1)).toEqual({ progress: 1, step: 0 });

@@ -18,5 +18,5 @@ export default defineConfig({
     serviceWorkers: 'block',
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } } }],
-  webServer: webServers.map(({ name, ...server }) => ({ ...server, name, reuseExistingServer: false, timeout: 120_000, stdout: 'ignore' as const, stderr: 'pipe' as const })),
+  webServer: webServers.map(({ name, ...server }) => ({ ...server, name, reuseExistingServer: false, timeout: 120_000, stdout: 'ignore' as const, stderr: 'ignore' as const })),
 });

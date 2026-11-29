@@ -76,6 +76,24 @@ describe('the Profiles table', () => {
     expect(names(tied)).toEqual(['X', 'Y', 'Z']);
   });
 
+  it('puts a row with nothing to count after the others even when it comes first', () => {
+    const first = [row('N', { af: null }), row('X', { af: 1 }), row('Y', { af: 2 }), row('M', { af: null }), row('Z', { af: 3 })];
+    expect(names(sortProfiles(first, { key: 'af', desc: true }))).toEqual(['Z', 'Y', 'X', 'N', 'M']);
+    expect(names(sortProfiles(first, { key: 'af', desc: false }))).toEqual(['X', 'Y', 'Z', 'N', 'M']);
+  });
+
+  it('puts every row with nothing to count last in a long shuffled table, both ways', () => {
+    let seed = 3;
+    const rnd = () => { seed = (seed * 1103515245 + 12345) % 2 ** 31; return seed / 2 ** 31; };
+    const many = Array.from({ length: 80 }, (_, i) => row(`m${i}`, { af: rnd() < 0.4 ? null : Math.round(rnd() * 50) / 10 }));
+    for (const desc of [true, false]) {
+      const got = sortProfiles(many, { key: 'af', desc }).map(m => m.af);
+      const valued = got.filter(v => v !== null) as number[];
+      expect(got.slice(valued.length).every(v => v === null), `desc ${desc}`).toBe(true);
+      expect(valued).toEqual([...valued].sort((a, b) => (desc ? b - a : a - b)));
+    }
+  });
+
   it('keeps two rows with nothing to count in the order they came', () => {
     const two = [row('X', { af: null }), row('Y', { af: null }), row('Z', { af: 1 })];
     expect(names(sortProfiles(two, { key: 'af', desc: true }))).toEqual(['Z', 'X', 'Y']);

@@ -88,6 +88,7 @@ describe('what a new state on the same table animates', () => {
   it('sweeps nothing while a bet is still out, or when no bet was out', () => {
     expect(events(frame('a', 7, seats([80, 20], [100, 0])), frame('a', 7, seats([80, 20], [80, 20]))).betsToPot).toEqual([]);
     expect(events(frame('a', 7, seats([100, 0], [100, 0])), frame('a', 7, seats([100, 0], [100, 0]))).betsToPot).toEqual([]);
+    expect(events(frame('a', 7, seats([80, 20], [80, 20])), frame('a', 7, seats([80, 0], [60, 20]))).betsToPot).toEqual([]);
   });
 
   it('sweeps nothing on a new hand', () => {
@@ -148,6 +149,7 @@ describe('the hole cards a seat shows', () => {
   it('shows the hand a view change or layout switch brought as it stands, and deals the next one', () => {
     expect(holeCardsDealt({ ...base, shownAtHand: 5 })).toEqual({ switched: true, dealt: false });
     expect(holeCardsDealt({ ...base, hand: 6, shownAtHand: 5 })).toEqual({ switched: false, dealt: true });
+    expect(holeCardsDealt({ ...base, hand: 0, shownAtHand: 0 }).switched, 'nothing noted yet: no switch').toBe(false);
   });
 
   it('deals nothing with reduced motion or on a small copy', () => {
@@ -208,6 +210,9 @@ describe('the shuffle between hands', () => {
     const entry = { view: 'b', hand: 8 };
     expect(entryOnView(entry, 'b', true, 9)).toBe(entry);
     expect(entryOnView(null, undefined, true, 9)).toBeNull();
+    expect(entryOnView(entry, undefined, true, 9), 'the overview off: the note stays').toBe(entry);
+    expect(shuffleHand(null, 'b', 8, 50_000, false)).toBe(8);
+    expect(shuffleHand({ view: 'a', hand: 8 }, 'b', 8, 50_000, false), 'a note of another table').toBe(8);
     expect(shuffleHand({ view: undefined, hand: 8 }, undefined, 8, 50_000, false)).toBe(8);
   });
 

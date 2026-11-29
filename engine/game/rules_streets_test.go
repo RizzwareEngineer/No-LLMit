@@ -111,6 +111,12 @@ func TestStreets(t *testing.T) {
 			t.Errorf("the round did not end after everyone matched the big blind")
 		}
 	})
+	t.Run("an all-in call for exactly the bet ends the round when everyone else has acted", func(t *testing.T) {
+		gs := dealtAndPlayed(t, []int{1000, 1000, 100}, raiseTo(100), callMove, allInMove)
+		if gs.IsWaitingForAction() || !gs.NeedToAdvanceStreet() || gs.CurrentBet != 100 || gs.MinRaise != 90 {
+			t.Errorf("player %d asked again; bet %d, raise size %d", gs.CurrentPlayerIdx, gs.CurrentBet, gs.MinRaise)
+		}
+	})
 	t.Run("a bet gives every player who already acted another turn", func(t *testing.T) {
 		gs := dealtAndPlayed(t, []int{1000, 1000, 1000}, callMove, callMove, checkMove, streetMove, checkMove, raiseTo(30), callMove)
 		if gs.CurrentPlayerIdx != 1 || gs.NeedToAdvanceStreet() {

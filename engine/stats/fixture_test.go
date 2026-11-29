@@ -103,6 +103,22 @@ func TestFixtureScope(t *testing.T) {
 			t.Errorf("GPT net chips %d, want 1740 (-5*2 + 400*2 - 60 + 1010)", got)
 		}
 	})
+	t.Run("a tie between big blinds goes to the bigger one even when the smaller reaches the tie last", func(t *testing.T) {
+		if bb := Compute([]history.HandRecord{hands[2], hands[4], hands[0], hands[1]}).Scope.BigBlind; bb != 20 {
+			t.Errorf("big blind %d, want 20", bb)
+		}
+	})
+	t.Run("two hands at 10 keep the scope at 10 when one hand at 20 comes last", func(t *testing.T) {
+		if bb := Compute(hands[:3]).Scope.BigBlind; bb != 10 {
+			t.Errorf("big blind %d, want 10", bb)
+		}
+	})
+	t.Run("a hand that ended before any showdown needs no all-in EV so it never makes the stats partial", func(t *testing.T) {
+		aievCache.Delete(hands[0].HandID)
+		if Compute(hands[:1]).Partial {
+			t.Error("partial")
+		}
+	})
 }
 
 func TestNetChipsIsWonMinusPutInCountedAtTheScopeBigBlind(t *testing.T) {
@@ -172,6 +188,12 @@ func TestBB100ConfidenceIntervalIsTheNormalApproximation(t *testing.T) {
 	})
 	t.Run("Claude's eight hands have mean -5.875 bb and squared deviations summing to 2359.375 so the half width is 1.96 root of 2359.375 over 7 times 8", func(t *testing.T) {
 		check(t, claude, 100*(-5.875-1.96*math.Sqrt(2359.375/56)), 100*(-5.875+1.96*math.Sqrt(2359.375/56)))
+	})
+	t.Run("Claude's first two hands 3.5 and -1 have mean 1.25 and sample sd root 10.125 so the half width is 1.96 times 2.25", func(t *testing.T) {
+		ci := modelsByName(Compute(fixtureHands(t)[:2]))[claude].BB100CI
+		if ci == nil || !near(ci[0], -316) || !near(ci[1], 566) {
+			t.Errorf("ci %v, want [-316, 566]", ci)
+		}
 	})
 	t.Run("one hand has no interval", func(t *testing.T) {
 		if ci := modelsByName(Compute(fixtureHands(t)[:1]))[claude].BB100CI; ci != nil {
@@ -288,6 +310,24 @@ func TestProfileFiguresOfTheFixture(t *testing.T) {
 				t.Errorf("%s biggest pot lost %d, want %d", name, got, want)
 			}
 		}
+	})
+	t.Run("a hand the model put chips in and broke even on is neither its biggest pot won nor lost", func(t *testing.T) {
+		even := fixtureHands(t)[7]
+		even.Result.Net = map[string]int{"0": 0, "1": 10, "2": -10}
+		even.Result.Pots = []history.PotRecord{{Amount: 150, WinnerSeat: 1}}
+		c := modelsByName(Compute([]history.HandRecord{even}))[claude]
+		if c.BiggestPotWon != 0 || c.BiggestPotLost != 0 {
+			t.Errorf("Claude won %d lost %d, want 0 and 0", c.BiggestPotWon, c.BiggestPotLost)
+		}
+	})
+	t.Run("a bet on a flop with no preflop raiser is no c-bet, so folding or calling it is not counted", func(t *testing.T) {
+		wantNull(t, "Gemma folding to GPT's bet in the limped pot", modelsByName(Compute(fixtureHands(t)[7:]))[gemma].FoldToCBet)
+		l3 := modelsByName(Compute(fixtureHands(t)[3:4]))
+		wantNull(t, "GPT raising Claude's bet in the limped pot", l3[gpt].FoldToCBet)
+		wantNull(t, "Claude calling GPT's raise in the limped pot", l3[claude].FoldToCBet)
+	})
+	t.Run("an all-in for no more than the bet faced is a call, not aggression", func(t *testing.T) {
+		wantRate(t, "GPT's only decisions in the all-in hand: a preflop raise, a flop bet and an all-in call", modelsByName(Compute(fixtureHands(t)[4:5]))[gpt].AF, 1)
 	})
 	t.Run("the model id is the one on its seats", func(t *testing.T) {
 		if m[claude].Model != "anthropic/claude-haiku-5.5" || m[llama].Model != "meta-llama/llama-3.1-8b-instruct" {

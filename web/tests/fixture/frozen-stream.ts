@@ -5,13 +5,10 @@ import http from 'node:http';
 const [enginePort, ownPort] = process.argv.slice(2).map(Number);
 const engine = { host: '127.0.0.1', port: enginePort };
 
-function readUntilSnapshotAndStats(): Promise<string> {
+function frames(onFrame: (type: string, frame: string) => boolean): Promise<void> {
   return new Promise((resolve, reject) => {
     const req = http.get({ ...engine, path: '/stream' }, res => {
       let buffer = '';
-      let frames = '';
-      let sawSnapshot = false;
-      let sawStats = false;
       res.setEncoding('utf8');
       res.on('data', chunk => {
         buffer += chunk;
@@ -19,15 +16,39 @@ function readUntilSnapshotAndStats(): Promise<string> {
           const frame = buffer.slice(0, end + 2);
           buffer = buffer.slice(end + 2);
           if (frame.startsWith(':')) continue;
-          const type = /"type":"([a-z_]+)"/.exec(frame)?.[1];
-          if (type === 'snapshot' && !sawSnapshot) { sawSnapshot = true; frames += frame; }
-          if (type === 'stats' && sawSnapshot && !sawStats) { sawStats = true; frames += frame; }
-          if (sawSnapshot && sawStats) { req.destroy(); resolve(frames); return; }
+          const type = /"type":"([a-z_]+)"/.exec(frame)?.[1] ?? '';
+          if (onFrame(type, frame)) { req.destroy(); resolve(); return; }
         }
       });
     });
     req.on('error', reject);
   });
+}
+
+async function everyTableDealt() {
+  const waiting = new Set<string>();
+  await frames((type, frame) => {
+    if (type === 'snapshot') {
+      const tables = (JSON.parse(frame.replace(/^data: /, '')) as { payload: { tables: Record<string, { state: { handNumber: number } }> } }).payload.tables;
+      for (const [key, t] of Object.entries(tables)) if (t.state.handNumber < 1) waiting.add(key);
+      return waiting.size === 0;
+    }
+    const table = /"table":"([^"]+)"/.exec(frame)?.[1];
+    if (type === 'hand_start' && table) waiting.delete(table);
+    return waiting.size === 0;
+  });
+}
+
+async function readUntilSnapshotAndStats(): Promise<string> {
+  await everyTableDealt();
+  let recorded = '';
+  let sawSnapshot = false;
+  await frames((type, frame) => {
+    if (type === 'snapshot' && !sawSnapshot) { sawSnapshot = true; recorded += frame; }
+    if (type === 'stats' && sawSnapshot) { recorded += frame; return true; }
+    return false;
+  });
+  return recorded;
 }
 
 type Body = { status: number; encoding: string | undefined; type: string | undefined; bytes: Buffer };

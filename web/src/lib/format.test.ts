@@ -8,6 +8,8 @@ describe("the site's one number format", () => {
     expect(signedBrief(-99.97)).toBe('−100');
     expect(signedBrief(100.04)).toBe('+100');
     expect(signedBrief(1306.2)).toBe('+1,306');
+    expect(signedBrief(99.95)).toBe('+100');
+    expect(signedBrief(-99.95)).toBe('\u2212100');
   });
 
   it('never has fitFigure draw a form wider than its cell when a narrower one fits', () => {
@@ -65,6 +67,7 @@ describe("the site's one number format", () => {
     expect(fitFigure(1450, 30, 14, 37)).toBe('+1k');
     expect(fitFigure(1450, 30, 14)).toBe('+1k');
     expect(fitFigure(18500, 10, 14)).toBe('+19k');
+    expect(fitFigure(12.3, figureEms('+12.3') * 14, 14), 'a figure exactly as wide as its room fits').toBe('+12.3');
   });
 
   it('is en-US for grouped and signed whatever the runtime locale', () => {

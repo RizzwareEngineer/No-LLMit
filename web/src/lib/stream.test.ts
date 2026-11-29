@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GameStream, type ServerMessage } from './api';
 import type { StatsResponse } from './stats';
-import { EMPTY_TABLE, type Tables, applyMessage, applyStats, arrive, arrivedClock, arrivedDealAt, clockLeft, clockMs, clockShare } from './stream';
+import { EMPTY_TABLE, type Tables, applyMessage, applyStats, arrive, arrivedClock, arrivedDealAt, clockLeft, clockMs, clockShare, typedSoFar, typingMs } from './stream';
 
 type Handler = ((e: Event) => void) | null;
 let opened: FakeEventSource[] = [];
@@ -284,6 +284,32 @@ describe("the stream's messages reduced to the tables on screen", () => {
   });
 });
 
+describe('a snapshot onto what the page already holds', () => {
+  it('takes a table that had only a notice, with no state yet', () => {
+    const t = applyMessage({}, msg({ table: T, type: 'table_notice', payload: { kind: 'cap', message: 'x' } }), 0);
+    expect(applyMessage(t, snap({ turn: thinkingTurn(1, 2, 30000, 0) }), 100)[T].display!.phase).toBe('thinking');
+  });
+
+  it('takes a turn on a hand whose state is on screen with no turn yet', () => {
+    const t = applyMessage({}, msg({ table: T, type: 'game_state', payload: state(4) }), 0);
+    expect(applyMessage(t, snap({ turn: actionTurn(2) }), 100)[T].display!.phase).toBe('reasoning');
+  });
+
+  it('starts from the empty table, every part blank', () => {
+    expect(EMPTY_TABLE).toEqual({ gameState: null, notice: null, display: null, clock: null, buttonDetermination: null, dealAt: null });
+  });
+});
+
+describe('the reason typing at a negative pace', () => {
+  it('types at the normal pace', () => {
+    expect(typingMs(100, -1)).toBe(25);
+  });
+
+  it('counts the typing from when the reason began', () => {
+    expect(typedSoFar('x'.repeat(200), '1:1', { key: '1:1', at: 5000 }, 6000)).toBe(40);
+  });
+});
+
 describe('the shot clock', () => {
   it('holds a stopped clock at the moment it stopped', () => {
     expect(clockMs({ budgetMs: 10_000, elapsedMs: 1000, received: 0, running: false, stoppedAt: 4000 }, 99_000)).toBe(5000);
@@ -324,6 +350,37 @@ describe('the shot clock', () => {
     expect(arrivedDealAt(27000), 'an outage state that moved the deal counts to the new time at once').toBe(200000);
     expect(arrivedDealAt(29000), "another table's deal is its own").toBe(29000);
     expect(arrivedDealAt(31000), 'a deal time never seen is its own').toBe(31000);
+  });
+
+  it('tells a turn from another by its arrival, its budget and the time it had run', () => {
+    const seen = { budgetMs: 20_000, elapsedMs: 500, received: 777_000, running: false, stoppedAt: 778_000 };
+    arrive({ x: { ...EMPTY_TABLE, clock: seen } });
+    const committed = { ...seen, running: true, stoppedAt: undefined };
+    expect(arrivedClock(committed)).toBe(seen);
+    for (const other of [{ ...committed, received: 777_001 }, { ...committed, budgetMs: 20_001 }, { ...committed, elapsedMs: 501 }]) expect(arrivedClock(other)).toBe(other);
+  });
+
+  it('remembers the last 32 clocks and the last 8 deal times of a table, newest first', () => {
+    const clocks = Array.from({ length: 40 }, (_, i) => ({ budgetMs: 9_000, elapsedMs: 0, received: 900_000 + i, running: true }));
+    for (const c of clocks) arrive({ y: { ...EMPTY_TABLE, clock: c } });
+    const stopped = (c: (typeof clocks)[number]) => ({ ...c, running: false });
+    expect(arrivedClock(stopped(clocks[39]))).toBe(clocks[39]);
+    expect(arrivedClock(stopped(clocks[8]))).toBe(clocks[8]);
+    const lost = stopped(clocks[7]);
+    expect(arrivedClock(lost), 'older than the last 32').toBe(lost);
+    for (let i = 0; i < 12; i++) arrive({ z: { ...EMPTY_TABLE, dealAt: 5_000_000 + i } });
+    expect(arrivedDealAt(5_000_004)).toBe(5_000_011);
+    expect(arrivedDealAt(5_000_003), 'older than the last 8').toBe(5_000_003);
+    arrive({ z: { ...EMPTY_TABLE, dealAt: null } });
+    expect(arrivedDealAt(5_000_011)).toBe(5_000_011);
+  });
+
+  it('reads the oldest remembered clock too', () => {
+    const first = { budgetMs: 1, elapsedMs: 0, received: 1_000_000, running: false };
+    for (let i = 0; i < 31; i++) arrive({ w: { ...EMPTY_TABLE, clock: { budgetMs: 2, elapsedMs: 0, received: 2_000_000 + i, running: true } } });
+    arrive({ w: { ...EMPTY_TABLE, clock: first } });
+    for (let i = 0; i < 31; i++) arrive({ w: { ...EMPTY_TABLE, clock: { budgetMs: 3, elapsedMs: 0, received: 3_000_000 + i, running: true } } });
+    expect(arrivedClock({ ...first, running: true })).toBe(first);
   });
 });
 

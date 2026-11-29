@@ -118,6 +118,10 @@ describe("the overview grid's neighbours", () => {
     expect(n(-1, 'down')).toBeNull();
   });
 
+  it('finds the neighbours of the first table', () => {
+    expect([n(0, 'left'), n(0, 'right'), n(0, 'up'), n(0, 'down')]).toEqual([null, 'b', null, 'c']);
+  });
+
   it('finds the neighbours in a one-row grid as left and right only', () => {
     expect([n(1, 'left', 5), n(1, 'right', 5), n(1, 'up', 5), n(1, 'down', 5)]).toEqual(['a', 'c', null, null]);
     expect(n(4, 'left', 5)).toBe('d');
@@ -152,6 +156,24 @@ describe("the overview's grid", () => {
   it('prefers more rows when two layouts draw tables about as large', () => {
     const g = gridFor(2, 1000, 1080);
     expect([g.cols, g.rows]).toEqual([1, 2]);
+  });
+
+  it('lays every count of tables in every box shape as it always has', () => {
+    const got: string[] = [];
+    for (const n of [0, 1, 2, 3, 5, 6, 8, 12]) for (const [w, h] of [[1360, 600], [700, 1300], [1000, 1080], [2400, 500]]) {
+      const r = gridFor(n, w, h);
+      got.push(`${n} ${w}x${h} ${r.cols}x${r.rows} ${r.tw}x${r.th}`);
+    }
+    expect(got).toEqual(["0 1360x600 1x0 1360x699", "0 700x1300 1x0 700x359", "0 1000x1080 1x0 1000x514", "0 2400x500 1x0 1600x822", "1 1360x600 1x1 1120x575", "1 700x1300 1x1 700x359", "1 1000x1080 1x1 1000x514", "1 2400x500 1x1 926x475", "2 1360x600 2x1 670x344", "2 700x1300 1x2 700x359", "2 1000x1080 1x2 984x505", "2 2400x500 2x1 926x475", "3 1360x600 2x2 517x265", "3 700x1300 1x3 700x359", "3 1000x1080 1x3 627x322", "3 2400x500 3x1 786x404", "5 1360x600 3x2 440x226", "5 700x1300 1x5 428x219", "5 1000x1080 2x3 490x251", "5 2400x500 5x1 464x238", "6 1360x600 3x2 440x226", "6 700x1300 1x6 342x175", "6 1000x1080 2x3 490x251", "6 2400x500 3x2 420x215", "8 1360x600 4x2 325x167", "8 700x1300 2x4 340x174", "8 1000x1080 2x4 449x230", "8 2400x500 4x2 420x215", "12 1360x600 4x3 316x162", "12 700x1300 2x6 340x174", "12 1000x1080 3x4 320x164", "12 2400x500 6x2 383x196"]);
+  });
+
+  it('features a table beside or under its wall in every box shape as it always has', () => {
+    const got: string[] = [];
+    for (const n of [2, 5, 8, 12]) for (const [w, h] of [[1360, 700], [3000, 600], [700, 1300], [500, 300]]) {
+      const r = featuredFor(n, w, h);
+      got.push(`${n} ${w}x${h} ${r.side ? 'side' : 'under'} ${r.fw}x${r.fh} ${r.rail.cols}x${r.rail.rows} ${r.rail.tw}`);
+    }
+    expect(got).toEqual(["2 1360x700 side 924x474 1x1 416", "2 3000x600 side 1120x575 1x1 1120", "2 700x1300 under 700x359 1x1 700", "2 500x300 side 330x169 1x1 150", "5 1360x700 under 892x458 4x1 325", "5 3000x600 side 1120x575 2x2 517", "5 700x1300 under 700x359 1x4 360", "5 500x300 under 338x173 4x1 110", "8 1360x700 under 593x304 4x2 276", "8 3000x600 side 1050x539 4x2 467", "8 700x1300 under 700x359 2x4 340", "8 500x300 under 192x98 4x2 87", "12 1360x700 side 544x279 3x4 252", "12 3000x600 side 1120x575 4x3 316", "12 700x1300 under 700x359 3x4 220", "12 500x300 side 230x118 3x4 70"]);
   });
 
   it('features the most active table large with the others as a wall beside or under it', () => {

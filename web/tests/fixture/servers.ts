@@ -42,7 +42,7 @@ export const webServers: FixtureServer[] = [
     name: 'stats engine',
     command: ENGINE_BIN,
     url: `http://localhost:${FIXTURE_PORTS.statsEngine}/health`,
-    env: engineEnv(FIXTURE_PORTS.statsEngine, STATS_HANDS_DIR, { TABLE_PACE: '0.05', DAILY_CALL_CAP: '1' }),
+    env: engineEnv(FIXTURE_PORTS.statsEngine, STATS_HANDS_DIR, { TABLE_PACE: '0.05', DAILY_CALL_CAP: '1', TABLES: '5/10:200, 10/20:200' }),
   },
   {
     name: 'frozen stream',
