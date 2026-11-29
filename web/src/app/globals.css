@@ -4,21 +4,12 @@
    word: layout.test.mjs checks it). Tailwind's md is redefined to it, so every md: and max-md: in the site follows it. */
 @custom-variant md (@media (((hover: hover) and (pointer: fine)) or ((min-width: 992px) and (min-height: 501px))));
 @custom-variant max-md (@media not all and (((hover: hover) and (pointer: fine)) or ((min-width: 992px) and (min-height: 501px))));
-/* With a fine pointer every screen is laid out on the desktop's picture (lib/layout's fitPicture and AT_LEAST: at least 1440px across
-   and 790px tall in its px, drawn --k times), so the width breakpoints hold there whatever the window's CSS width
-   (browser zoom never flips a layout: owner, round 12), and "tall" (the picture 960px tall or more) is its shape: 3/2
-   or taller. Touch screens keep the window's own widths and height. */
 @custom-variant sm (@media ((hover: hover) and (pointer: fine)) or (min-width: 40rem));
 @custom-variant lg (@media ((hover: hover) and (pointer: fine)) or (min-width: 64rem));
 @custom-variant xl (@media ((hover: hover) and (pointer: fine)) or (min-width: 80rem));
 @custom-variant max-xl (@media not all and (((hover: hover) and (pointer: fine)) or (min-width: 80rem)));
 @custom-variant tall (@media ((((hover: hover) and (pointer: fine))) and (max-aspect-ratio: 3/2)) or ((not ((hover: hover) and (pointer: fine))) and (min-height: 960px)));
 
-/* The site's one family (owner round 11: one family for all text, numbers included), defined once: Tailwind's
-   `font-sans`, the page default. Code and model ids are in it too (no monospace). No web font is loaded.
-   The type scale: every size on the site is one of these steps, each a Tailwind utility (text-fine, text-small,
-   text-body, text-lead, text-title, text-display) and a CSS variable (var(--text-body)). Sizes off it were folded into
-   the nearest step. --table-text-*: the table's own locked size (a ?cards=b card's rank), off the scale and kept. */
 @theme static {
   --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, 'Apple Color Emoji', Arial, sans-serif;
   --font-mono: var(--font-sans);
@@ -38,7 +29,6 @@
   --spacing-s12: 48px;
 }
 
-/* One treatment for numbers: tabular figures in the one family, everywhere. */
 html { font-variant-numeric: tabular-nums; }
 pre, code, kbd, samp { font-family: inherit; }
 
@@ -52,10 +42,6 @@ pre, code, kbd, samp { font-family: inherit; }
 html {
   scrollbar-gutter: stable; /* the open drawer locks scrolling without the page jumping sideways */
 }
-/* The desktop's page is always taller than the window (the stats under the table), but not in a load's first frames,
-   before the stats are laid out: its scrollbar (a classic one, which takes room) was drawn two frames into every load
-   (its room was kept, by the gutter, but the bar itself came). Drawn from the first frame (owner, round 9: no scrollbar
-   may come or go). Phones' bars draw over the page and take no room. */
 @media (((hover: hover) and (pointer: fine)) or ((min-width: 992px) and (min-height: 501px))) {
   html { overflow-y: scroll; }
 }
@@ -107,15 +93,11 @@ html[data-hold] body :not(dialog[open], dialog[open] *) {
   box-shadow: rgb(35, 131, 226) 0 0 0 2px;
 }
 
-/* The page's side padding (12px, 16px from lg), as drawn: the desktop's picture's px times --k (1 on touch screens).
-   page-x-out undoes it (a screen that runs to the window's edges). */
 .page-x { @apply px-[calc(12px*var(--k,1))] lg:px-[calc(16px*var(--k,1))]; }
 .page-x-out { @apply -mx-[calc(12px*var(--k,1))] lg:-mx-[calc(16px*var(--k,1))]; }
 
-/* Its zoom draws its scrollbar small already (globals.css' --bar-k). */
 .drawer { --bar-k: 1; }
 /* Model detail: a drawer from the right on desktop, a bottom sheet on phones. */
-/* Drawn at the desktop's picture (--k, 1 on touch screens): its own px are the window's over k. */
 dialog.drawer {
   zoom: var(--k, 1);
   margin: 0 0 0 auto;
@@ -193,13 +175,7 @@ dialog.drawer::backdrop {
   }
 }
 
-/* Notion-style scrollbar. Drawn 10px at 100% and never larger in device-independent px: zoomed in, the desktop's picture
-   (--k, lib/layout's fitPicture) shrinks, and the bar with it (owner, round 12: zoomed all the way in, "the scroll
-   button" grew to 40px against a table a quarter of its size). Never wider than 10px on a large window either. Chrome
-   ignores these pseudo-elements wherever scrollbar-width is set, so the standard thin bar is only for browsers without
-   them (Firefox: its thin bar keeps its device-independent size at every zoom). */
 :root { --bar-k: min(1, var(--k, 1)); }
-/* Inside a box drawn at --k (or the stats' --sz, which holds it) the zoom already draws its bars small: --bar-k 1 there. */
 ::-webkit-scrollbar {
   width: calc(10px * var(--bar-k));
   height: calc(10px * var(--bar-k));
@@ -449,29 +425,17 @@ html:has([data-screen]) {
 html.phone-a #phone-stats { display: none; }
 /* The overview landing's first paint (lib/tableSwitches' OVERVIEW_FIRST): the stage it is drawn over stays hidden. */
 html[data-overview] .stage-zoom { visibility: hidden; }
-/* The table seen from far away (the tables overview; PokerTable's lod): the same table drawn small, the text too small
-   to read there faded out (--lod-o 0), and each seat's logo, its hole cards and the board grown in place by one factor
-   each (--lod-g, --lod-f, --lod-b, set on the table) into the room the text leaves (--lod-t 0). The full table has both
-   at 1; the zoom between them (page.tsx) animates them on the table. Nothing else changes. */
 @property --lod-t { syntax: '<number>'; inherits: true; initial-value: 1; }
 @property --lod-o { syntax: '<number>'; inherits: true; initial-value: 1; }
 [data-lod="far"] { --lod-t: 0; --lod-o: 0; }
 [data-lod] [data-lod-text], [data-lod][data-lod-pot="hide"] [data-lod-pot] { opacity: var(--lod-o); }
-/* The pot's label (12px) never reads from far away: where its amount does, the label folds to nothing with the text's
-   fade, so the box hugs the amount instead of keeping a blank where the label was. */
 [data-lod] [data-lod-pot-label] { max-width: calc(var(--lod-o) * 3em); margin-right: calc((var(--lod-o) - 1) * 8px); overflow: hidden; }
 [data-lod] [data-lod-btn] { color: rgb(255 255 255 / var(--lod-o)); }
 [data-lod] [data-lod-logo] { transform-origin: 0 0; transform: scale(calc(1 + (var(--lod-g) - 1) * (1 - var(--lod-t)))); }
 [data-lod] [data-desk-seat] [data-hole] { transform-origin: 100% 100%; transform: scale(calc(1 + (var(--lod-f) - 1) * (1 - var(--lod-t)))); }
-/* The board grows from its centre, up into the pot's chips: from far away it moves down and the pot up (--lod-bd,
-   --lod-pu: px of the table), so the pot and the board stay apart however far; near (--lod-t 1) both are where they are. */
 [data-lod] [data-felt-cards] { transform: translateY(calc(var(--lod-bd) * (1 - var(--lod-t)))) scale(calc(1 + (var(--lod-b) - 1) * (1 - var(--lod-t)))); }
-/* Farther still (?shells=N, layout c: a table under READABLE_W, 300px, across): a seat out of the hand shows its logo only, its cards
-   gone; the seats in it keep theirs, with the board and the pot. The logo grows a little more (LOD.fartherLogo). */
 [data-lod-farther] [data-desk-seat][data-out] [data-hole] { visibility: hidden; }
 [data-lod] [data-lod-potcol] { transform: translateY(calc(var(--lod-pu) * (var(--lod-t) - 1))); }
-/* The header's per-table items (page.tsx's StatusRow) on the overview's first paint: folded away, so Live, the units and
-   Sound stand together in the middle before the page runs. */
 html[data-overview] [data-status-hand] { display: none; }
 html.phone-a [data-a-table] [data-hole] [role=img], html.phone-a [data-a-table] [data-felt-cards] [role=img] { width: 40px; height: 56px; }
 html.phone-a [data-a-table] [role=img] span { font-size: var(--text-body); }
@@ -495,8 +459,6 @@ html.phone-a[data-fill=none] [data-phone-bar] { transform: translateY(-100%); }
 html.phone-a .stage-zoom:has([data-tall-room]) { height: calc(100svh - 48px - env(safe-area-inset-top) - var(--bar-h, 0px)); }
 html.phone-a [data-tall-room] { flex: 1; min-height: 0; }
 
-/* The Stats replay bar's scrubber (?replay=a, components/ReplayBar): a 4px track filled to the replay's hand (--at) with a
-   14px thumb. */
 .replay-scrubber { appearance: none; height: 28px; background: transparent; cursor: pointer; }
 .replay-scrubber::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, rgb(31, 111, 196) var(--at, 0%), rgba(55, 53, 47, 0.16) var(--at, 0%)); }
 .replay-scrubber::-moz-range-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, rgb(31, 111, 196) var(--at, 0%), rgba(55, 53, 47, 0.16) var(--at, 0%)); }

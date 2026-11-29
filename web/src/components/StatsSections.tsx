@@ -405,9 +405,6 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
   const hands = data?.scope.hands;
   const fetched = useTimeline(timelineRefresh(hands));
   const tl = useMemo(() => (fetched && hands !== undefined && hands > fetched.hands ? { ...fetched, hands } : fetched), [fetched, hands]);
-  // Replay (?replay=a, lib/replayDraft): the Stats screen's one replay bar (StatsReplayBar), above the tiles, its row
-  // reserved in the block (--rb), so no tile moves when it turns into the transport. It is
-  // in the stage and on each card at the same place, so it stays put through the glide and the cards.
   const draft = useReplayDraft();
   const replayBar = draft && <StatsReplayBar tl={tl} />;
   // The leader, in one unit and one scope on every screen: bb/100 over the range shown, among the models shown.
@@ -470,7 +467,6 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
       ref={room}
       className="stats-room relative isolate w-full"
       style={{ timelineScope: '--card-stats, --card-pairwise', '--rb': draft ? '40px' : undefined } as React.CSSProperties}
-      // A click on the page around a detail screen's card (not on the card, nor the replay bar) goes back to the overview.
       onClick={e => !(e.target as Element).closest('.card-chrome, [data-stats-replay-bar]') && backToOverview()}
     >
       {SCREENS.map(id => (
@@ -556,9 +552,6 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
             window; taller than the window (a phone), it scrolls inside itself. Opaque in the page's colour, so a scrollbar
             dragged on towards Trends never shows the stage pinning under it. */}
         <section aria-label="About" className="relative z-10 h-svh page-x-out bg-(--page)">
-          {/* A desktop's: its scrollbar's room always kept and its (transparent) track always drawn, so the bar a short
-              window needs never arrives as About's content mounts (owner, round 9: no scrollbar comes or goes); the room
-              on both sides, so About stays centred under the stats. */}
           <div data-about-screen className="h-full overflow-hidden page-x pt-[calc(60px*var(--k,1))]">
             <div className="w-full mx-auto md:[zoom:var(--k,1)] md:[--bar-k:1]">{part >= 2 && <About heading="h2" room={ABOUT_ROOM} />}</div>
           </div>
@@ -632,8 +625,6 @@ function PhoneStats({ stats: data, error }: { stats: StatsResponse | null; error
     was.current = open;
   }, [open]);
   const shown = (id: Part) => !draftA || open === id;
-  // Replay (?replay=a): the bar's one row at the top of each stats window (each window is a whole screen here, its foot the
-  // tab bar's), the same bar in all three.
   const replayD = useReplayDraft();
   const phoneBar = replayD && <StatsReplayBar tl={tl} phone />;
 
@@ -848,13 +839,9 @@ function leaderAt(tl: Timeline | null, models: ModelStats[], hand: number | null
 }
 
 // The Leader line: the model leaderAt names, its bb/100 and the scope; one plain line when none has MIN_HANDS
-// hands yet. The scope says when: "at hand N" while the replay plays (shown only without the Stats replay bar, which
-// says it), "all time" once it has finished or been skipped; the same words on every card (one shared clock). `data-scope`
-// carries it for the checks.
 function Leader({ tl, models }: { tl: Timeline | null; models: ModelStats[] }) {
   const hand = useReplayHand(tl);
   const scope = hand === null ? 'all time' : `at hand ${hand.toLocaleString('en-US')}`;
-  // With the Stats replay bar (?replay=a) the bar alone shows the replay's hand: the line drops its scope while replaying.
   const bar = useReplayDraft();
   const shown = hand !== null && bar ? '' : ` ${scope}`;
   const top = leaderAt(tl, models, hand);
@@ -930,12 +917,11 @@ const AREA = 1.51; // Trends' tile at least this times Matchups' area (1.5, over
 // screen down to a 1/1.5 scale of its H-tall layout (history-type).
 const R1_MIN = Math.ceil(H / 1.5 + 72);
 const A = (H / W).toFixed(5);
-const ROOM = `(100svh - 44px * var(--k, 1) - var(--bar-h, 0px) - ${MARGIN} - ${BELOW})`; // the block's height at most
+const ROOM = `(100svh - 44px * var(--k, 1) - var(--bar-h, 0px) - ${MARGIN} - ${BELOW})`;
 const BLOCK = 'h-full w-full md:max-w-(--block-w) mx-auto flex flex-col justify-center';
 // Matchups' tile around its matrix, top to bottom: padding and header (72), then the column logos' row.
 const MU_V = 72 + STRIP;
 const BLOCK_VARS = {
-  // In the desktop's picture's px (About's block is drawn at --k; 1 on touch screens).
   '--block-w': 'calc(var(--stage-w, 1264px) / var(--k, 1))',
   '--p': `var(--prof-w, ${NAMES + MINI_CHROME}px)`,
   '--names': `var(--mu-names, ${NAMES}px)`,
@@ -957,7 +943,6 @@ const BLOCK_VARS = {
 // 2026-11-15: "standardize this so that it doesn't change this drastically"). In the zoom a length is in layout px, so
 // the block's width and the window's room divide by --sz, and so does the page above and below it; the measured widths
 // (--prof-w, --mu-names) are layout px already. Phones keep BLOCK_VARS and PAD, unzoomed.
-// --rb: the replay bar's row, above the tiles (lib/replayDraft), in layout px; unset (0) without the switch.
 const WIDE_ROOM = `((100svh - 44px * var(--k, 1) - var(--bar-h, 0px) - ${MARGIN} - ${BELOW}) / var(--sz, 1) - var(--rb, 0px))`;
 const WIDE_VARS = { ...BLOCK_VARS, '--block-w': 'calc(var(--stage-w, 1264px) / var(--sz, 1))', '--rows': `calc(${WIDE_ROOM} - 12px)` } as React.CSSProperties;
 const WIDE = `pt-[calc(44px*var(--k,1)+var(--top))] pb-[calc(var(--below-edge)+var(--bar-h,0px))] md:[zoom:var(--sz,1)] md:[--bar-k:1] md:pt-[calc((44px*var(--k,1)+var(--top))/var(--sz,1))] md:pb-[calc((var(--below-edge)+var(--bar-h,0px))/var(--sz,1))]`;
@@ -1024,7 +1009,7 @@ function Card({
   id: string;
   title: React.ReactNode;
   aside?: React.ReactNode;
-  head?: React.ReactNode; // the replay bar, over or under the card where it sits on the overview (its own order)
+  head?: React.ReactNode;
   by?: React.RefObject<HTMLElement | null>;
   timeline?: string;
   ref?: React.Ref<HTMLElement>;
@@ -1050,8 +1035,6 @@ function Card({
               {/* `added`: the header extras fade out first when the card closes (data-leaving), as what it adds does. */}
               {aside && <div className={`${ASIDE} added`}>{aside}</div>}
             </div>
-            {/* Down only: what is wider scrolls inside itself (Profiles' table, Matchups' matrix), and rows a replay moves
-                gave the body a sideways scrollbar for the length of their slide (owner, round 9). */}
             <motion.div layoutScroll className="panel-scroll flex-1 min-h-0 min-w-0 flex flex-col [&>*]:shrink-0 overflow-y-auto overflow-x-hidden">{children}</motion.div>
           </div>
           </div>

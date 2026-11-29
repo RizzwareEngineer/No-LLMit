@@ -35,8 +35,6 @@ export default function WinningsPanel({ players }: WinningsPanelProps) {
         {/* In big blinds the column's unit sits here, so the rows stay as narrow as in chips and no name is cut shorter. */}
         {bb && <span data-unit className="text-body leading-4 font-medium uppercase tracking-wider" style={{ color: MUTED }}>BB</span>}
       </div>
-      {/* The desktop's never scrolls (its nine rows fit the table's height at every fit), so a row re-ranking (motion's
-          layout slide, a table change) never gives it a scrollbar for the slide's length (owner, round 9). */}
       <div className="flex-1 overflow-auto md:overflow-clip">
         {players.length > 0 ? <Rankings players={players} /> : <Placeholder />}
       </div>

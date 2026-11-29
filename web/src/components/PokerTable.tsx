@@ -47,24 +47,11 @@ interface PokerTableProps {
   stats?: Record<string, ModelStats>; // by model name, for the phone seat's stats popup (SeatStats)
   display?: DisplayState | null; // the turn on screen: the phone shows each action over its seat for a moment
   clock?: Clock | null; // the shot clock while its turn is on screen (null: no clock): the phone's ring round the seat on the clock
-  // Seen from far away (the tables overview): the same table, drawn at a scale of 1/k, with the text too small to read
-  // there faded out and its logos, hole cards and board grown in place (LOD, globals.css). `morph`: the zoom between far
-  // and near, which page.tsx animates (--lod-t for the sizes, --lod-o for the text).
   lod?: { k: number; morph?: boolean; farther?: boolean } | null;
   still?: boolean; // a small copy (the tables overview, the stage's edges): no flights, no deal and no sounds, which find the page's one felt
-  // The table shown (the tables overview's key, page.tsx; undefined without the overview). A view change (a zoom in, a
-  // slide, a load of ?t) is no game event: the table it brings is drawn as it stands, as after a layout switch, and only
-  // what the stream changes after that moves.
   view?: string | null;
 }
 
-// The table seen from far away (lod): one growth factor each for every seat's logo (20px, from its top-left corner),
-// every seat's two hole cards (40x56 side by side, from their bottom-right corner) and the board (from its centre), in the
-// room the faded text leaves; the pot's amount (20px) stays where it reads at minText or more on screen.
-// The board moves down by boardDown and the pot up by potUp (px of the table) as they do, so the grown board never
-// reaches the pot's chips (owner, round 5: "the pot is behind the cards").
-// fartherLogo: the logo seen farther still (a table under READABLE_W across with ?shells=N, layout c: TablesOverview), as large as it grows before
-// it would reach the hole cards.
 export const LOD = { logo: 2.8, hole: 1.3, board: 1.4, pot: 20, minText: 11, boardDown: 8, potUp: 6, fartherLogo: 3.2 } as const;
 
 // The phone's action bubble: "Raise 79", "Call 10", "Fold".
@@ -105,7 +92,6 @@ export default function PokerTable({
   // the hand as it stands, not dealt again (no fade from nothing, no face down then turned over again). The hand on screen
   // when the shown layout last changed is that hand; the next one is dealt as usual.
   const mounted = useLayout(); // only the shown layout's table, once hydrated (null: both, CSS shows one)
-  // A view change (another table shown) counts the same: its hand is shown as it stands, not dealt again.
   const [shownAt, setShownAt] = useState({ mounted, view, hand: 0 });
   const nextShownAt = shownAtOf(shownAt, mounted, view, handNumber);
   if (nextShownAt !== shownAt) setShownAt(nextShownAt);

@@ -28,8 +28,6 @@ function tick(t: number) {
 export const playReplay = () => { clock = replayClock(clock, { type: 'play', at: performance.now(), speed: testSpeed() }); tick(clock.start!); };
 export const skipReplay = () => { clock = replayClock(clock, { type: 'skip' }); tick(0); };
 export const replayStarted = () => clock.start !== null;
-// The Stats replay bar's transport, on the same clock: pause holds the progress it has reached, resume runs on from there,
-// seek moves to `p` (0..1, short of the end: the end is live) and keeps a held replay held. Under a minute's PLAY_MS as ever.
 export const pauseReplay = () => { if (progress < 1) { clock = replayClock(clock, { type: 'pause', progress }); tick(performance.now()); } };
 export const resumeReplay = () => {
   if (clock.held === null) return;
@@ -43,7 +41,6 @@ export const replayStep = () => step;
 const subscribe = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
 // `select` should return a primitive, so a component re-renders only when what it shows changes.
 export const useReplay = <T,>(select: (p: number) => T): T => useSyncExternalStore(subscribe, () => select(progress), () => select(1));
-// Whether the replay is held (paused) now: the replay bar's play/pause button.
 export const useReplayHeld = () => useSyncExternalStore(subscribe, replayHeld, () => false);
 
 // GET /api/stats/timeline, indexed for lookups at any hand.

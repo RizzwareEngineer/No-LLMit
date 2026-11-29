@@ -380,10 +380,8 @@ export default function CumulativeChart({
   // from when the tile first scrolls into view; Skip and Replay control it. The clock is shared:
   // Profiles and Matchups show the hand it has reached.
   const clock = useReplay(p => p);
-  // The Stats replay bar (?replay=a, lib/replayDraft) makes replay a mode the viewer enters on purpose, with its play
-  // button: it follows the clock even under reduced motion, never starts by itself, and the bar alone shows its hand.
   const draft = useReplayDraft();
-  const progress = race && (!reduce || draft) ? clock : 1; // 0..1 of the way from the first hand to the last
+  const progress = race && (!reduce || draft) ? clock : 1;
   const playing = progress < 1;
   useEffect(() => {
     const el = area.current;
@@ -651,10 +649,9 @@ export default function CumulativeChart({
   // is scaled: design units are screen px times u.
   // Never under 11px on screen (the owner's floor): a box under two thirds of the design size (a zoomed laptop) drew
   // the ticks and labels at 7-9px when the factor stopped at 1.5.
-  // On the scale (lib/type): the chart's text is a step times u (data-type-unit on the chart, for the type-scale check).
   const u = race && !compact && s > 0 ? Math.max(Math.min(1.5, 1 / s), TYPE.fine / (TYPE.body * s)) : 1;
-  const fs = TYPE.body * u; // the hover readout, as the Profiles cells
-  const ts = TYPE.body * u; // everything else in the chart: ticks, axis titles, pills, the clock
+  const fs = TYPE.body * u;
+  const ts = TYPE.body * u;
   const [pillH, pillRoom] = [PILL_H * u, compact ? Math.min(PILL_ROOM, Math.round(lw * 0.3)) : PILL_ROOM * u]; // a phone: a third of the plot at most
   const right = 12;
   const left = 10 + ts * 0.62 * (compact ? 7 : 8); // room for the widest y label ("−100,000"; a phone "−12,000"), so the plot never moves

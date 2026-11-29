@@ -350,8 +350,6 @@ func TestParseTables(t *testing.T) {
 	}
 }
 
-// The owner's supported set: stakes 1/2, 5/10, 25/50, 100/200, each at a starting stack of 100, 200, 500 and 1000 bb.
-// Every one of the 16 parses alone to its key and starting stack, and all 16 parse together as one TABLES.
 func TestParseTablesSupportedSet(t *testing.T) {
 	var all []string
 	var want []tableConfig

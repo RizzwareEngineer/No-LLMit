@@ -11,8 +11,6 @@ export type Anim = { id: number; kind: 'in' | 'out' | 'slideOut' | 'slideIn'; fr
 export const targetOf = (param: string | null, keys: readonly string[]) => (param && (!keys.length || keys.includes(param)) ? param : null);
 
 // The next animation from what the stage shows (`shown`; null: the overview) toward `target`; null when it is there.
-// `grid`: the overview's columns (`keys` laid out row by row), or where each key is drawn on it ([across, row]: lib/
-// tableGrid's placeOf), for a slide's direction (the way the target lies on the overview's grid).
 export function nextAnim(id: number, shown: string | null, target: string | null, keys: readonly string[], grid: number | ((key: string) => readonly [number, number] | null)): Anim | null {
   if (shown === target) return null;
   if (shown === null) return { id, kind: 'in', from: null, to: target, v: [0, 0] };

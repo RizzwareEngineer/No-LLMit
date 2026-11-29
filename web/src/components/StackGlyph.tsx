@@ -10,15 +10,9 @@ export const useFar = () => useContext(FarContext);
 
 const rimOf = (d: Denom) => (d.value === 100 ? '#b9b9b9' : '#37352f');
 
-// The edge: BANDS segments round it, alternately the pattern colour and the base, each BAND degrees; the chip turned by
-// `turn` (so a pile's bands do not line up). rad, f: degrees to radians, px rounded for the path.
 const BANDS = 12, BAND = 360 / BANDS, rad = (a: number) => (a * Math.PI) / 180, f = (n: number) => +n.toFixed(2);
-// A run of points along the ellipse (radius r, its height half that) from angle a to b, in degrees (0 the right, 90 the
-// front).
 const arc = (cx: number, cy: number, r: number, a: number, b: number, dy = 0) =>
   [a, (a + b) / 2, b].map(t => `${f(cx + r * Math.cos(rad(t)))} ${f(cy + dy + (r / 2) * Math.sin(rad(t)))}`);
-// One arm of the face's camera-aperture swirl, on a round face of radius R (the face's group squashes it to the
-// ellipse): a curved wedge ARM_W degrees wide at the rim that sweeps SWEEP degrees on to where it meets the inlay.
 const ARM_W = 30, SWEEP = 44, INLAY_K = 0.5;
 const pt = (r: number, a: number) => `${f(r * Math.cos(rad(a)))} ${f(r * Math.sin(rad(a)))}`;
 function armPath(R: number, a: number) {
@@ -27,12 +21,8 @@ function armPath(R: number, a: number) {
     + ` L ${pt(ri, a + SWEEP)} Q ${pt(mid * 1.04, a + SWEEP * 0.45)} ${pt(ro, a)} Z`;
 }
 
-// One chip: its edge band in the base colour with the pattern colour's segments that face the viewer on it; the top chip
-// of a column also shows its face: ARMS pattern-colour arms on the base and the black inlay disc (no value: no numbers).
-// The spades between the arms are under a pixel here and not drawn.
 function Chip({ cx, cy, d, turn, top }: { cx: number; cy: number; d: Denom; turn: number; top: boolean }) {
   const R = radius(d), RY = R / 2, rim = rimOf(d);
-  // On the band: each pattern segment's part on the front half (0 to 180 degrees), a strip T tall under the face's edge.
   const side = Array.from({ length: BANDS / 2 }, (_, k) => turn + 2 * k * BAND).flatMap(a => [a, a - 360, a + 360])
     .map(a => [Math.max(a, 0), Math.min(a + BAND, 180)]).filter(([a, b]) => b - a > 1);
   return (
@@ -52,8 +42,6 @@ function Chip({ cx, cy, d, turn, top }: { cx: number; cy: number; d: Denom; turn
     </g>
   );
 }
-// Each chip of a column turned a little (TURN degrees) from the one under it, as a stacked pile is; each column starts
-// elsewhere.
 const TURN = 17, turnOf = (i: number, k: number) => (11 + k * 23 + i * TURN) % 360;
 
 export function ChipColumns({ amount, was, room }: { amount: number; was?: number; room?: number }) {

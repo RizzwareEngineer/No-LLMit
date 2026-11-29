@@ -34,7 +34,7 @@ export const NAMES = 140; // row names on a phone's tile, at most (from md: --na
 export const TOTALS = 72; // the card's Total column (14px figures; 13px from md)
 export const STRIP = 18; // the column logos' row (28 in the card: 24px logos)
 // The tile's figures: one size for every cell and total, whatever the window (the card's are 14px).
-const TILE_PX = TYPE.body; // one figure size, tile and card (the wide stats scale as one unit: StatsSections' WIDE)
+const TILE_PX = TYPE.body;
 // A figure keeps this much of its cell clear on each side: never edge to edge.
 const PAD = 2.5;
 // The Total column's definition, on its header.
@@ -99,8 +99,6 @@ export default memo(function HeadToHead({
   const [cell, setCell] = useState(0);
   // A phone's figures: the largest size up to 14px at which a four-digit figure's short form (+1.5k: never +1k, 31% off)
   // fits its cell whole, 5% over figureEms (drawn, +1.5k is 2.76em) and 2px short of the cell (it measures a little wide).
-  // On the scale (lib/type) where a step fits; a cell too narrow for the smallest step (a 375px phone's 29px cells) keeps
-  // the size that fits it, down to 9px (off the scale: owner round 11's known exception, REPORT).
   const fit = Math.floor((cell - 3) / (figureEms('+1.5k') * 1.05));
   const px = phone ? (fit >= TYPE.fine ? stepAtMost(Math.min(TYPE.body, fit)) : Math.max(9, fit)) : mini ? TILE_PX : TYPE.body;
   const totals = mini ? 0 : TOTALS;

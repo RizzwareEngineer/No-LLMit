@@ -180,7 +180,6 @@ func GetSystemPrompt() (version, prompt string, err error) {
 	return body.PromptVersion, body.SystemPrompt, err
 }
 
-// RenderPrompt returns the user prompt the LLM service sends a model for req, without asking the model.
 func RenderPrompt(req DecisionRequest) (string, error) {
 	jsonBody, err := json.Marshal(req)
 	if err != nil {

@@ -80,7 +80,6 @@ export default function Player({ player, active, position, winAmount, winDesc, i
   const isWinner = winAmount !== undefined && winAmount > 0;
   const size = useCardSize(), look = useCardLook();
   const cardClass = cardClassOf(size, look);
-  // Look c (?cards=c): the second card over the first, so the larger pair takes no more of the seat than today's.
   const overlap = look === 'c' ? HOLE_OVERLAP_C[size] : 0;
   const seatBg = isWinner ? 'rgb(237, 253, 244)' : '#ffffff';
   // A seat mounts where the blank one stood (PokerTable) when the table fills: its content fades in.
@@ -121,8 +120,6 @@ export default function Player({ player, active, position, winAmount, winDesc, i
       )}
     </div>
   );
-  // Seen from far away (PokerTable's lod) the dealer's badge stays as the table draws it, its letters faded with the
-  // other text too small to read; the other position badges are text only and fade with it.
   const badge = position && (
     <div
       data-position
@@ -207,8 +204,6 @@ export default function Player({ player, active, position, winAmount, winDesc, i
             whole row because the hole cards sit bottom-right, so it fits on one line. */}
         <div data-seat-top className="flex items-start justify-between min-w-0 gap-2 p-3 pb-0">
           <div className="flex items-center min-w-0 gap-2">
-            {/* Seen from far away (PokerTable's lod) the logo grows in place from its top-left corner, into the room the
-                faded name and stack leave (globals.css); the hole cards grow from their bottom-right corner. */}
             <LLMLogo model={player.name} size={20} lodGrow />
             <div data-lod-text className="flex flex-col min-w-0">
               <FitName name={player.name} className="text-fine font-bold" style={{ color: 'rgb(55, 53, 47)' }} />

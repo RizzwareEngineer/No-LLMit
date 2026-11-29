@@ -10,7 +10,7 @@ interface CardProps {
   value: string;
   className?: string;
   rise?: boolean; // rises into place as it mounts (a board card dealt while watching); otherwise it is simply there
-  covered?: number; // px of its right side under the next card (a seat's pair with look c): its face centres in the rest
+  covered?: number;
 }
 
 const RANK_NAMES: Record<string, string> = {
@@ -24,9 +24,6 @@ const SUITS: Record<string, [typeof Heart, string, string]> = {
   s: [Spade, 'text-neutral-700', 'spades'],
 };
 
-// The draft looks (lib/tableSwitches' ?cards=a|b|c): a darker 1px edge (rgb(55, 53, 47) at 55%: about 3.2:1 on white,
-// past the 3:1 a control's edge needs to be seen) and a soft drop shadow, so the card stands off the white seat and the
-// pale felt; b and c add a bigger, heavier rank over its suit, the suits a shade deeper (the same four colours).
 const EDGE = 'rgba(55, 53, 47, 0.55) 0px 0px 0px 1px, rgba(15, 15, 15, 0.16) 0px 1px 3px';
 const DEEP: Record<string, string> = { 'text-red-500': 'text-red-600', 'text-blue-500': 'text-blue-600', 'text-green-500': 'text-green-600', 'text-neutral-700': 'text-neutral-800' };
 
@@ -36,10 +33,7 @@ const Card = ({ value, className = "", rise = false, covered = 0 }: CardProps) =
   const [Suit, suitColor, suitName] = SUITS[value.slice(-1)] ?? [null, 'text-neutral-200', undefined];
   const rankName = RANK_NAMES[rank] ?? rank;
   const label = !suitName ? 'hidden card' : `${rankName} of ${suitName}`;
-  // b and c: the rank over its suit, sized to the card (its height in px from the class: phones' cards are under 50).
   const big = look === 'b' || look === 'c', small = /h-10\b|h-\[44px\]/.test(className);
-  // The rank on the scale (lib/type): body on a phone's card, title on c's; b's 18px is the table's own locked size
-  // (globals.css's --table-text-rank).
   const [rankPx, suitPx] = small ? [TYPE.body, 11] : look === 'c' ? [TYPE.title, 16] : ['var(--table-text-rank)', 14];
 
   return (

@@ -26,16 +26,8 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
   return <LiveCtx.Provider value={value}>{children}</LiveCtx.Provider>;
 }
 
-// A mark on the live table: a ring round the part, and its number in a badge at the ring's top-left corner ('' for none).
-// `sel`: selectors tried in turn, joined by ' || ' (the first that finds a part wins). `all`: one mark on every part the
-// winning selector finds (every seat's stack), not only the first. `look`: 'ring' rings an unnumbered mark from outside
-// (a small part: a stack, the hole cards), 'tint' tints a numbered one from inside; by default a numbered mark rings and
-// an unnumbered one tints; 'tight' rings a small part close (a stack under a seat's name, a position badge), so the ring
-// never crosses the text beside it. `part`: what it marks, named on the mark (data-mark-part), for a draft that marks several parts.
 export type Mark = { n: number | string; sel: string; all?: boolean; look?: 'ring' | 'tint' | 'tight'; part?: string; strong?: boolean };
 
-// The table, its live caption (the turn's model, action and reason: the real ReasoningPanel caption) and the marks.
-// `status`: a row over the table (draft d's hand number), inside the box the marks find their parts in.
 export function LiveTable({ marks = [], caption = true, className = '', status, dim = false }: { marks?: Mark[]; caption?: boolean; className?: string; status?: React.ReactNode; dim?: boolean }) {
   const g = useLive();
   const mounted = useLayout();
@@ -73,7 +65,6 @@ export function LiveTable({ marks = [], caption = true, className = '', status, 
   );
   const box = useRef<HTMLDivElement>(null);
   return (
-    // The phone's oval at the height its seats are laid out for (phoneTable's 460px), not the home page's whole first screen.
     <div ref={box} data-live-table className={`relative ${className}`} style={{ '--oval-h': '460px', '--phone-slack': '0px' } as React.CSSProperties}>
       {status}
       {mounted === 'desk' ? <Fit w={1000}>{table}</Fit> : mounted === 'phone' ? table : <div className="aspect-[1000/642] max-md:h-[460px]" />}
@@ -83,8 +74,6 @@ export function LiveTable({ marks = [], caption = true, className = '', status, 
   );
 }
 
-// The marks, placed over what they point at (found by selector inside the table's box) and following it as the table
-// plays: measured on every animation frame while any mark shows (a seat's ring moves on as the turn does).
 function Marks({ box, marks, dim }: { box: React.RefObject<HTMLDivElement | null>; marks: Mark[]; dim: boolean }) {
   const reduce = useReducedMotion();
   const [at, setAt] = useState<{ n: Mark['n']; part?: string; strong?: boolean; ring: boolean; tight: boolean; x: number; y: number; w: number; h: number }[]>([]);
@@ -99,7 +88,6 @@ function Marks({ box, marks, dim }: { box: React.RefObject<HTMLDivElement | null
         const next = marks.flatMap(m => {
           const ring = m.look ? m.look !== 'tint' : m.n !== '', tight = m.look === 'tight';
           const drawn = (x?: DOMRect) => !!x && x.width > 0 && x.height > 0;
-          // The first selector whose part is drawn (an empty board has no width: the felt then); with `all`, every part it finds.
           const rs = m.all
             ? m.sel.split(' || ').map(q => [...box.current!.querySelectorAll(q)].map(e => e.getBoundingClientRect()).filter(drawn)).find(x => x.length) ?? []
             : [m.sel.split(' || ').map(q => box.current!.querySelector(q)?.getBoundingClientRect()).find(drawn)].filter(drawn);
@@ -134,8 +122,6 @@ function Marks({ box, marks, dim }: { box: React.RefObject<HTMLDivElement | null
           data-mark-part={m.part}
           data-mark-strong={m.strong || undefined}
           className={`absolute rounded-md ${reduce ? '' : 'transition-[left,top,width,height,opacity] duration-300'}`}
-          // A numbered mark rings its part from just outside; an unnumbered one (one of many: every opponent's seat) tints
-          // it from inside, so neighbouring seats' marks never run into each other.
           style={!m.ring
             ? { left: m.x + 2, top: m.y + 2, width: m.w - 4, height: m.h - 4, boxShadow: `inset 0 0 0 1.5px ${BLUE}`, background: 'rgba(35, 131, 226, 0.06)', transitionTimingFunction: 'cubic-bezier(0.22, 1, 0.36, 1)' }
             : m.strong ? { left: m.x - 3, top: m.y - 1, width: m.w + 6, height: m.h + 2, boxShadow: `0 0 0 2.5px ${BLUE}, 0 0 0 6px rgba(35, 131, 226, 0.25)`, background: 'rgba(35, 131, 226, 0.1)', transitionTimingFunction: 'cubic-bezier(0.22, 1, 0.36, 1)' }

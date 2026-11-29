@@ -53,7 +53,7 @@ interface TableFeltProps {
   compact?: boolean; // the phone table's middle (PokerTable): only the pot and the board, no grid
   plain?: boolean; // draft A's tall table (PokerTable): no grid of its own, the drawn felt under it shows through
   fillIn?: boolean; // fade in as it fills; false for a felt mounted by a layout switch mid-hand (it shows the hand as it stands)
-  view?: string | null; // the table shown (PokerTable): the cards already out when it changes are simply there, none rises
+  view?: string | null;
 }
 
 // Shown on the felt while the table is closed or at its daily call cap.
@@ -143,8 +143,6 @@ export default function TableFelt({
   const potIn = amountParts(pot, bb);
   const far = useFar() && !compact;
   const potTexts = useAmountTexts(pot), collectedTexts = useAmountTexts(Math.max(0, pot - betsOut));
-  // The pot's number rolls to a new amount the table brings, not to another table's: the render that changes the view
-  // draws it at once.
   const [potView, setPotView] = useState(view);
   // eslint-disable-next-line react-hooks/set-state-in-effect -- after the commit that drew the new table's pot
   useEffect(() => setPotView(view), [view]);
@@ -158,11 +156,9 @@ export default function TableFelt({
   const [live, setLive] = useState(false);
   // eslint-disable-next-line react-hooks/set-state-in-effect -- after the commit that filled the felt
   useEffect(() => { if (!blank) setLive(true); }, [blank]);
-  // Another table shown (a view change): the cards it has out are its own as it stands, drawn in place; only a card
-  // dealt after that rises. Kept by the card's key, as the board and the button draw key them.
   const [entered, setEntered] = useState({ view, keys: new Set<string>() });
   if (view !== entered.view) setEntered({ view, keys: new Set([...cards.map((c, i) => `${c}-${i}`), ...(buttonDetermination?.cards ?? []).map((bc, i) => `b${i}-${bc.card}`)]) });
-  if (entered.keys.size && !cards.length && !buttonDetermination?.cards.length) setEntered({ view, keys: new Set() }); // the board cleared: a new hand's cards rise
+  if (entered.keys.size && !cards.length && !buttonDetermination?.cards.length) setEntered({ view, keys: new Set() });
   const rises = (key: string) => live && !entered.keys.has(key);
   // "Next hand in Ns": its seconds drawn on each whole-second edge from the deal's time (useSecondsDraw), not rendered
   // each second; the line goes at 0, before page.tsx's render that ends the countdown.

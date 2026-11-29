@@ -5,7 +5,7 @@ import { familyColor, logoFile } from '@/lib/families';
 interface LLMLogoProps {
   model: string;
   size?: number;
-  lodGrow?: boolean; // a desktop seat's logo: grows in place when the table is seen from far away (PokerTable's lod)
+  lodGrow?: boolean;
 }
 
 // Brand logos in public/logos, from @lobehub/icons-static-svg (MIT). The marks belong to

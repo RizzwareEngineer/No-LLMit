@@ -15,7 +15,7 @@ interface ReasoningPanelProps {
   blank?: boolean; // no table state yet: the bar at its size with nothing in it
   street?: string; // the hand's street, named in the name cell between turns
   turnKey: string; // the turn on screen (hand number and turn), so the typing resumes only for the same turn
-  whole?: boolean; // the reason on show arrived before the view changed to this table (page.tsx): drawn whole, not typed
+  whole?: boolean;
 }
 
 const STAGE: Record<string, string> = { preflop: 'Preflop', flop: 'Flop', turn: 'Turn', river: 'River', complete: 'Hand over' };

@@ -131,8 +131,8 @@ interface TableMotionProps {
   nextDealAt: number | null; // Date.now() at which the next hand is dealt, while the hand is over and the countdown shows
   onDeck: (phase: DeckPhase | null) => void; // shows or hides the deck on the felt
   notice?: boolean; // a table notice is up: it is drawn where the deck would be, so no shuffle (deck or sound)
-  view?: string | null; // the table shown (PokerTable): another one is adopted as it stands, nothing flies or sounds for it
-  ended?: boolean; // the hand is over (its street is complete), whether or not its countdown shows yet
+  view?: string | null;
+  ended?: boolean;
 }
 
 // Chips and cards flying across the table, the shuffle between hands, and the table sounds. Driven only by the
@@ -161,8 +161,6 @@ export default function TableMotion({ players, handNumber, boardCount, winnerIdx
     prev.current = now;
     const plan = animationsFor(before, now);
     if (!before || plan.kind === 'none') return;
-    // A view change (another table shown): its state is adopted as it stands. What was flying or due for the table left
-    // (its flights, deal sounds and deck) stops; nothing is dealt, tossed or shuffled for the one that came.
     if (plan.kind === 'adopt') {
       timers.current.forEach(clearTimeout);
       timers.current = [];
@@ -239,8 +237,6 @@ export default function TableMotion({ players, handNumber, boardCount, winnerIdx
   // whole-second countdown would then put the deal up to 1 s nearer than it reads). Too little time left: none.
   // None while a table notice is up (an outage, a failed save): the notice hides the deck, and a notice that comes after
   // the timer is set cancels it through the effect's cleanup, the reduced-motion sound included.
-  // On the tables overview (`view`), nor for a pause that was already under way when the table came into view: that hand
-  // ended unseen, so no shuffle starts for it out of nowhere; the next hand is dealt from the felt's middle.
   const [entry, setEntry] = useState<ViewEntry>(null);
   const seen = entryOnView(entry, view, ended, handNumber);
   if (seen !== entry) setEntry(seen);

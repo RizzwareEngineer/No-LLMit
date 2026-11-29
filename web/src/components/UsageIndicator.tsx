@@ -130,9 +130,6 @@ export default function UsageIndicator({ usage, error }: { usage: UsageData | nu
           </div>
         )}
 
-        {/* The ask, under a rule at the card's bottom: the card's only filled control. Its hit area reaches 10px above and
-            below the pill (::after, nothing drawn), so it is 24px or more tall down to a zoom of 0.66: the stage's floor
-            (0.75) on a screen fitStage draws as one picture down to 0.88 (1280x720 is 0.96; round 9). */}
         <div className="mt-2 pt-2 border-t border-notion">
           <a
             href={SPONSORS}

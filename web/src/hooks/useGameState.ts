@@ -28,8 +28,6 @@ interface UseGameStateReturn {
   retry: () => void;
 }
 
-// `focus`: the table to describe (a key, as the stream names it); none, or one the stream does not have, is the default
-// (lib/tableSwitches' DEFAULT_TABLE, 5/10 at 200 bb), else the stream's first table.
 // Each table with its key, kept while the table is unchanged, so a small copy of it (the tables overview) skips a render.
 
 export function useGameState(focus: string | null = null): UseGameStateReturn {

@@ -196,7 +196,7 @@ export default memo(function StatsTable({ models, seated, pending = [], mini = f
   const atTable = seated ? sorted.filter(m => seated.includes(m.name)) : sorted;
   const rest = seated ? sorted.filter(m => !seated.includes(m.name)) : [];
   const more = rest.length + unseated.length;
-  const toggle = 'text-body font-medium hover:underline'; // controls: 14px medium, like Open ↓ and the segmented buttons
+  const toggle = 'text-body font-medium hover:underline';
 
   return (
     // `adds`: the extra cells of each row fade in once per open, from here (globals.css), not again when a re-sort moves a row.
@@ -268,7 +268,7 @@ function fitCardRows(t: HTMLTableElement | null, mini: boolean) {
       // The rows that are not card rows (All models' "Not at the table" divider, the waiting row) keep their own height,
       // and so do the borders between bodies: whichever of them fall among the rows in view are taken out of the room
       // before it is shared, or they push the last row in view down to a sliver.
-      const top = t.tBodies[0]?.rows[0]?.getBoundingClientRect().top ?? 0, room = Math.floor((Math.min(wrap.clientHeight, wrap.getBoundingClientRect().height) - (t.tHead?.getBoundingClientRect().height ?? 0)) * 2) / 2; // as drawn (fractional heights: offsetHeight rounded a row 1px over)
+      const top = t.tBodies[0]?.rows[0]?.getBoundingClientRect().top ?? 0, room = Math.floor((Math.min(wrap.clientHeight, wrap.getBoundingClientRect().height) - (t.tHead?.getBoundingClientRect().height ?? 0)) * 2) / 2;
       let used = 0, k = 0, other = 0, prev = top;
       for (const r of [...t.tBodies].flatMap(b => [...b.rows])) {
         const b = r.getBoundingClientRect(), gap = Math.max(0, b.top - prev), card = r.classList.contains('card-row'), h = gap + (card ? CARD_ROW : b.height);
@@ -359,7 +359,7 @@ function Grid({
     return <span className="mr-1 text-body @max-md:hidden" style={{ color: MUTED }} title={hi ? 'Highest' : 'Lowest'} aria-label={hi ? 'highest' : 'lowest'}>{hi ? '▲' : '▼'}</span>;
   };
   // Sticky: the header stays put while the card scrolls the rows under it.
-  const head = `sticky top-0 z-10 bg-white text-body ${mini ? 'px-1 @sm:px-2 py-0' : 'px-2 md:px-1.5 py-1.5'}`; // column headers: 13px muted, tile and card (from md 6px a side: every header on one line at the wide stats' reference width)
+  const head = `sticky top-0 z-10 bg-white text-body ${mini ? 'px-1 @sm:px-2 py-0' : 'px-2 md:px-1.5 py-1.5'}`;
   // The card's rows breathe; the tile's split its height evenly. The tile is the wide overview's, at its sizes on every
   // screen (phone draft A draws that overview on a phone, scaled: StatsSections' MacOverview). From md the card's rows give
   // up to 8px each (--card-row, fitCardRows) so the card fits its block at every window shape.
