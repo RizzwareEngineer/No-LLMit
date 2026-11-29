@@ -2,7 +2,7 @@ import type { GameState } from './api';
 import type { DisplayState } from './stream';
 import type { ModelStats } from './stats';
 
-export type DataRow = { key: string; table: string; hand: number; turn: number; street: string; model: string; action: string; amount: number; reason: string };
+export type DataRow = { key: string; table: string; hand: number; turn: number; street: string; model: string; position: string; input: string; action: string; amount: number; reason: string };
 export type LogTable = { key: string; gameState: GameState | null; display: DisplayState | null };
 export type DataLog = { rows: DataRow[]; seen: string[] };
 export const EMPTY_LOG: DataLog = { rows: [], seen: [] };
@@ -14,7 +14,8 @@ export function rowOf(t: LogTable, first: boolean): DataRow | null {
   if (d.phase === 'revealed' && (!first || gs.street === 'complete')) return null;
   return {
     key: `${t.key}|${gs.handNumber}:${d.turn}`, table: t.key, hand: gs.handNumber, turn: d.turn, street: gs.street,
-    model: d.playerName, action: d.action, amount: d.amount, reason: d.reason ?? '',
+    model: d.playerName, position: gs.players[d.playerIdx]?.position ?? '', input: d.prompt ?? '',
+    action: d.action, amount: d.amount, reason: d.reason ?? '',
   };
 }
 
@@ -37,6 +38,54 @@ export const newestOn = (log: DataLog, table: string | null): string | null => l
 export const ACTION_WORD: Record<string, string> = { FOLD: 'fold', CHECK: 'check', CALL: 'call', BET: 'bet', RAISE: 'raise', ALL_IN: 'all-in' };
 export const actionWord = (a: string) => ACTION_WORD[a] ?? a.toLowerCase().replace('_', '-');
 export const amountText = (r: Pick<DataRow, 'action' | 'amount'>) => (r.action === 'FOLD' || r.action === 'CHECK' || r.amount <= 0 ? '' : r.amount.toLocaleString('en-US'));
+
+export type ColKey = 'hand' | 'turn' | 'table' | 'street' | 'model' | 'position' | 'input' | 'action' | 'amount' | 'reason';
+export const DATA_COLS: { k: ColKey; label: string; field: string }[] = [
+  { k: 'hand', label: 'Hand', field: 'hand_number' },
+  { k: 'turn', label: 'No.', field: 'n' },
+  { k: 'table', label: 'Table', field: 'table_key' },
+  { k: 'street', label: 'Street', field: 'street' },
+  { k: 'model', label: 'Model', field: 'player' },
+  { k: 'position', label: 'Pos.', field: 'position' },
+  { k: 'input', label: 'Input', field: 'prompt' },
+  { k: 'action', label: 'Action', field: 'applied.type' },
+  { k: 'amount', label: 'Amount', field: 'applied.amount' },
+  { k: 'reason', label: 'Reason', field: 'parsed.reason' },
+];
+
+export function inputPreview(prompt: string): string {
+  const hole = prompt.match(/holding ((?:[2-9TJQKA][shdc] ?)+)/)?.[1].trim();
+  const pots = [...prompt.matchAll(/\bPot (\d[\d,]*)\./g)];
+  const pot = pots.at(-1)?.[1];
+  const legal = prompt.match(/^Legal actions:(.*)$/m)?.[1] ?? '';
+  const call = legal.match(/\bcall (?:all-in )?(\d(?:[\d,]*\d)?)/)?.[1] ?? (/\bcheck\b/.test(legal) ? '0' : undefined);
+  const out = [hole, pot && `pot ${pot}`, call && `call ${call}`].filter(Boolean);
+  if (out.length) return out.join(' · ');
+  return prompt.split('\n').find(l => l.trim())?.trim() ?? '';
+}
+
+export function cellText(r: DataRow, k: ColKey): string {
+  switch (k) {
+    case 'hand': return String(r.hand);
+    case 'turn': return String(r.turn);
+    case 'table': return r.table;
+    case 'street': return r.street;
+    case 'model': return r.model;
+    case 'position': return r.position;
+    case 'input': return inputPreview(r.input);
+    case 'action': return actionWord(r.action);
+    case 'amount': return amountText(r);
+    case 'reason': return r.reason;
+  }
+}
+
+export function datasetColumns(rows: readonly DataRow[]): ColKey[] {
+  const all = DATA_COLS.map(c => c.k);
+  if (!rows.length) return all;
+  return all.filter(k => rows.some(r => cellText(r, k).trim() !== ''));
+}
+
+export const rowLabel = (hand: number | null, turn: number | null): string => (hand === null || turn === null ? '' : `Hand ${hand} · decision ${turn}`);
 
 export type BandPoint = { n: number; mid: number; lo: number; hi: number };
 type Curve = Pick<ModelStats, 'hands' | 'bb100_ci' | 'cumulative_bb'>;
@@ -109,10 +158,10 @@ export function barStatus(label: string, tables: number, watching: number | unde
   return { live, text: parts.join(' · ') };
 }
 
-export type BarPlace = 'table' | 'all' | 'stats' | 'about';
+export type BarPlace = 'table' | 'stats' | 'about';
 export function barPlace(screen: string): BarPlace {
   if (screen === 'about') return 'about';
   if (screen === 'stats' || screen === 'race' || screen === 'stats-table' || screen === 'pairwise') return 'stats';
   return 'table';
 }
-export const barItems = (tables: number): BarPlace[] => (tables > 1 ? ['table', 'all', 'stats', 'about'] : ['table', 'stats', 'about']);
+export const BAR_ITEMS: BarPlace[] = ['table', 'stats', 'about'];

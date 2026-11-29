@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { applyMessage } from './stream.ts';
 import {
-  EMPTY_LOG, LOG_MAX, amountText, actionWord, bandRange, barItems, barPlace, barStatus, chartModels, halfWidth, logDecisions, newestOn,
+  BAR_ITEMS, DATA_COLS, EMPTY_LOG, LOG_MAX, amountText, actionWord, bandRange, barPlace, cellText, datasetColumns, inputPreview, rowLabel, barStatus, chartModels, halfWidth, logDecisions, newestOn,
   promptSections, rateBand, sectionOf, ticks,
 } from './aboutData.ts';
 import { EXAMPLE_USER_PROMPT } from './systemPrompt.ts';
@@ -141,10 +141,57 @@ test('the top bar reads Live with every table and the watching count; closed rea
   assert.deepEqual(barStatus('Offline', 0, undefined), { live: false, text: 'Offline' });
 });
 
-test('the top bar marks the screen the page is on and lists All tables only with more than one table', () => {
+test('the top bar marks the screen the page is on and lists only Table, Stats and About', () => {
   assert.equal(barPlace('about'), 'about');
   for (const s of ['stats', 'race', 'stats-table', 'pairwise']) assert.equal(barPlace(s), 'stats');
   assert.equal(barPlace(''), 'table');
-  assert.deepEqual(barItems(4), ['table', 'all', 'stats', 'about']);
-  assert.deepEqual(barItems(1), ['table', 'stats', 'about']);
+  assert.deepEqual(BAR_ITEMS, ['table', 'stats', 'about']);
+});
+
+const row = (o = {}) => ({
+  key: 'k', table: '5-10-200bb', hand: 2, turn: 13, street: 'turn', model: 'M1', position: 'CO', input: EXAMPLE_USER_PROMPT,
+  action: 'CALL', amount: 100, reason: 'Ahead.', ...o,
+});
+
+test('the dataset columns follow a decision: hand, decision, table, street, model, position, input, action, amount, reason', () => {
+  assert.deepEqual(DATA_COLS.map(c => c.k), ['hand', 'turn', 'table', 'street', 'model', 'position', 'input', 'action', 'amount', 'reason']);
+  assert.deepEqual(datasetColumns([row()]), DATA_COLS.map(c => c.k));
+  assert.deepEqual(datasetColumns([]), DATA_COLS.map(c => c.k), 'no rows yet: every header');
+});
+
+test('a column empty in every row is dropped, one filled in any row is kept', () => {
+  const quiet = [row({ position: '', action: 'CHECK', amount: 0 }), row({ position: '', action: 'FOLD', amount: 0, input: '' })];
+  assert.deepEqual(datasetColumns(quiet), ['hand', 'turn', 'table', 'street', 'model', 'input', 'action', 'reason']);
+  assert.deepEqual(datasetColumns([...quiet, row({ position: 'BTN', input: '' })]), ['hand', 'turn', 'table', 'street', 'model', 'position', 'input', 'action', 'amount', 'reason']);
+  assert.equal(cellText(row({ action: 'ALL_IN', amount: 1130 }), 'amount'), '1,130');
+});
+
+test('the input preview is the hole cards, the latest pot and the amount to call, read from the prompt sent', () => {
+  assert.equal(inputPreview(EXAMPLE_USER_PROMPT), 'As Kd · pot 250 · call 100');
+  const pre = 'Blinds 5/10.\n\nYou are Player 3 (UTG), 2,000 (200 BB), holding Ah 7d.\n\nPreflop: Player 1 (SB) posts 5, Player 2 (BB) posts 10. Pot 15.\n\nLegal actions: fold, call 10, raise to 20–2,000, raise all-in 2,000.';
+  assert.equal(inputPreview(pre), 'Ah 7d · pot 15 · call 10');
+  assert.equal(inputPreview(pre.replace('call 10, raise to 20–2,000, raise all-in 2,000', 'check, bet 10–2,000, bet all-in 2,000')), 'Ah 7d · pot 15 · call 0');
+  assert.equal(inputPreview(pre.replace('call 10, raise to 20–2,000, raise all-in 2,000', 'call all-in 1,990')), 'Ah 7d · pot 15 · call 1,990');
+  assert.equal(inputPreview('Something else.\nMore.'), 'Something else.');
+  assert.equal(inputPreview(''), '');
+  assert.equal(cellText(row(), 'input'), 'As Kd · pot 250 · call 100');
+});
+
+test('the highlighted row is labelled with its real hand and decision numbers', () => {
+  assert.equal(rowLabel(2, 13), 'Hand 2 · decision 13');
+  assert.equal(rowLabel(null, null), '');
+  assert.equal(rowLabel(2, null), '');
+});
+
+test('a logged row keeps the seat position and the prompt the decision was sent', () => {
+  const T = '5-10-200bb';
+  const st = state(7);
+  st.players[2].position = 'UTG';
+  const { log } = play([
+    msg(T, 'game_state', st),
+    msg(T, 'llm_thinking', { turn: 1, playerIdx: 2, playerName: 'M2', prompt: EXAMPLE_USER_PROMPT }),
+    act(T, 1, 2, 'CALL', 100, 'Ahead.'),
+  ]);
+  assert.equal(log.rows[0].position, 'UTG');
+  assert.equal(log.rows[0].input, EXAMPLE_USER_PROMPT);
 });

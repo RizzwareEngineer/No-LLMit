@@ -93,32 +93,6 @@ export function datasetRow(dec: AboutDecision): RowField[] {
   ];
 }
 
-export type PromptPart = 'stacks' | 'position' | 'you' | 'hole' | 'action' | 'board' | 'pot' | 'legal';
-export type Seg = { text: string; part?: PromptPart };
-const POS_RE = '(?:SB|BB|UTG\\+\\d|UTG|MP\\+\\d|MP|LJ|HJ|CO|BTN)';
-export function segLine(line: string): Seg[] {
-  const street = line.match(/^((?:Preflop|Flop|Turn|River)(?: \[[^\]]*\])*)(: )(.*)(\. )(Pot [\d,]+\.)$/);
-  if (street) {
-    const [, title, colon, acts, dot, pot] = street;
-    const t: Seg[] = title.split(/(\[[^\]]*\])/).filter(Boolean).map(x => (x.startsWith('[') ? { text: x, part: 'board' as const } : { text: x }));
-    return [...t, { text: colon }, { text: acts, part: 'action' }, { text: dot }, { text: pot, part: 'pot' }];
-  }
-  if (line.startsWith('Legal actions:')) return [{ text: line, part: 'legal' }];
-  const re = new RegExp(`(You are Player \\d+)|(\\(${POS_RE}\\))|([\\d,]+ \\([\\d.]+ BB\\))|(holding (?:[2-9TJQKA][shdc] ?)+)`, 'g');
-  const out: Seg[] = [];
-  let at = 0;
-  for (const m of line.matchAll(re)) {
-    if (m.index > at) out.push({ text: line.slice(at, m.index) });
-    const part: PromptPart = m[1] ? 'you' : m[2] ? 'position' : m[3] ? 'stacks' : 'hole';
-    const text = m[0].replace(/ $/, '');
-    out.push({ text, part });
-    at = m.index + text.length;
-  }
-  if (at < line.length) out.push({ text: line.slice(at) });
-  return out;
-}
-export const promptParas = (prompt: string): Seg[][][] => prompt.split('\n\n').map(p => p.split('\n').map(segLine));
-
 export type ReplyPart = 'action' | 'amount' | 'reason';
 export type ReplySeg = { text: string; part?: ReplyPart };
 export const replySegs = (text: string): ReplySeg[][] => text.split('\n').map(l => {

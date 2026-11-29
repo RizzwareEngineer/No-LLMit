@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { applyMessage } from './stream.ts';
-import { NO_TURNS, exampleDecision, aboutTurns, datasetRow, parseReply, promptParas, promptShown, replySegs, replyShown, segLine } from './aboutTurn.ts';
+import { NO_TURNS, exampleDecision, aboutTurns, datasetRow, parseReply, promptShown, replySegs, replyShown } from './aboutTurn.ts';
 import { EXAMPLE_REPLY, EXAMPLE_USER_PROMPT } from './systemPrompt.ts';
 
 const EXAMPLE_DECISION = exampleDecision(EXAMPLE_USER_PROMPT, EXAMPLE_REPLY);
@@ -112,11 +112,6 @@ test('parseReply reads the last try of a retried reply', () => {
   assert.equal(parseReply('no lines here'), null);
 });
 
-test('the prompt splits into parts without changing its text', () => {
-  for (const line of EXAMPLE_USER_PROMPT.split('\n')) assert.equal(segLine(line).map(s => s.text).join(''), line);
-  const parts = promptParas(EXAMPLE_USER_PROMPT).flat(2).filter(s => s.part).map(s => s.part);
-  for (const p of ['you', 'position', 'stacks', 'hole', 'action', 'board', 'pot', 'legal']) assert.ok(parts.includes(p), p);
-  assert.deepEqual(segLine('Turn [Qh 7s 2c] [9d]: Player 1 (SB) bets 100. Pot 250.').filter(s => s.part).map(s => [s.part, s.text]),
-    [['board', '[Qh 7s 2c]'], ['board', '[9d]'], ['action', 'Player 1 (SB) bets 100'], ['pot', 'Pot 250.']]);
+test('the reply splits into its action, amount and reason', () => {
   assert.deepEqual(replySegs(REPLY).map(l => l.filter(s => s.part).map(s => s.part)), [['action'], ['amount'], ['reason']]);
 });

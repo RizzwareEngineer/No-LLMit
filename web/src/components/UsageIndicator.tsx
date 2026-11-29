@@ -142,7 +142,7 @@ export default function UsageIndicator({ usage, error }: { usage: UsageData | nu
             style={{ background: BLUE }}
           >
             {!(error || isCritical) && <Heart size={11} weight="fill" aria-hidden />}
-            Sponsor on GitHub
+            Keep the tables running
           </a>
         </div>
       </div>

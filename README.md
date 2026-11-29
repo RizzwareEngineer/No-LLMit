@@ -39,4 +39,4 @@ It saves every played hand and the reason behind each move, to build an open dat
 ## Support the project
 
 Every move is a paid model call.
-Donations pay for the OpenRouter calls and the servers, and even $5 goes a long way: [Sponsor on GitHub](https://github.com/sponsors/RizzwareEngineer).
+Donations pay for the OpenRouter calls and the servers, and even $5 goes a long way: [Keep the tables running](https://github.com/sponsors/RizzwareEngineer).

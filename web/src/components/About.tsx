@@ -5,7 +5,6 @@ import { motion } from 'motion/react';
 import { useRouter } from 'next/navigation';
 import { useLayoutEffect, useRef, useState } from 'react';
 import LLMLogo from '@/components/LLMLogo';
-import PlaySoonButton from '@/components/PlaySoonButton';
 import StatsButton from '@/components/StatsButton';
 import { CARD_SHADOW, OPEN_STATS, pageTo } from '@/components/Section';
 import { BLUE, MUTED, TEXT, netColor, signed } from '@/lib/stats';
@@ -15,13 +14,12 @@ import { CAVEATS, DATASET_DATE, HANDS_A_DAY, LABEL, Label, Out, RULE, SPONSORS, 
 import { LiveTable, useLive, type Mark } from '@/components/about/live';
 import { NO_TURNS, aboutTurns, datasetRow, exampleDecision, promptShown, replySegs, replyShown, type AboutDecision, type ReplyPart } from '@/lib/aboutTurn';
 import {
-  EMPTY_LOG, SECTION_LABEL, actionWord, amountText, bandRange, chartModels, logDecisions, newestOn, promptSections, rateBand, ticks,
-  type BandPoint, type PromptSection,
+  DATA_COLS, EMPTY_LOG, SECTION_LABEL, bandRange, cellText, chartModels, datasetColumns, logDecisions, newestOn, promptSections, rateBand, rowLabel, ticks,
+  type BandPoint, type ColKey, type DataRow, type PromptSection,
 } from '@/lib/aboutData';
 import type { DisplayState } from '@/lib/stream';
 
 type Step = 1 | 2 | 3 | 4 | 5;
-type More = 'caveats' | 'hours' | 'next';
 
 const STEPS: { n: Step; title: string }[] = [
   { n: 1, title: 'A Go engine manages the game state.' },
@@ -30,11 +28,12 @@ const STEPS: { n: Step; title: string }[] = [
   { n: 4, title: 'Every hand is recorded in a dataset.' },
   { n: 5, title: 'The stats are computed from every recorded hand.' },
 ];
-const MORE: { id: More; label: string }[] = [{ id: 'caveats', label: 'Caveats' }, { id: 'hours', label: 'Hours' }, { id: 'next', label: 'What’s next' }];
 
 const EXAMPLE = exampleDecision(EXAMPLE_USER_PROMPT, EXAMPLE_REPLY);
 const HEAD = 36, STATUS = 28, CAPTION = 88, TABLE_H = 513, MORE_ROOM = 12 + 32 + 8 + 132;
 const LIT_TEXT = { background: 'rgba(35, 131, 226, 0.18)', color: TEXT } as const;
+const DIM = 'opacity-35';
+const STRONG_TEXT = { background: 'rgba(35, 131, 226, 0.28)', color: TEXT, boxShadow: `inset 0 -2px 0 ${BLUE}` } as const;
 const QUIET_TEXT = { background: 'rgba(35, 131, 226, 0.05)' } as const;
 const BOX = { background: 'rgba(55, 53, 47, 0.04)', color: TEXT } as const;
 
@@ -43,7 +42,7 @@ function liveStep(d: DisplayState | null): Step {
   return d.phase === 'thinking' ? 2 : 3;
 }
 
-const tight = (sel: string, part?: string, faint = false): Mark => ({ n: '', sel, all: true, look: 'tight', part, faint });
+const tight = (sel: string, part?: string, strong = false): Mark => ({ n: '', sel, all: true, look: 'tight', part, strong });
 const NAMES = '[data-seat] [data-seat-top] [data-lod-text] > :first-child';
 const LOGOS = '[data-seat] [data-lod-logo]';
 const STACKS = '[data-seat] [data-seat-top] [data-lod-text] > :nth-child(2)';
@@ -60,16 +59,16 @@ const STATE_PARTS: { id: StatePart; label: string; says: string }[] = [
   { id: 'stacks', label: 'Stacks', says: 'The chips each seat has behind.' },
   { id: 'positions', label: 'Positions', says: 'Each seat’s place from the button.' },
 ];
-function stateMarks(p: StatePart, faint: boolean): Mark[] {
+function stateMarks(p: StatePart, strong: boolean): Mark[] {
   switch (p) {
-    case 'pot': return [tight(POT, p, faint)];
-    case 'bets': return [tight(BETS, p, faint)];
-    case 'cards': return [tight(BOARD, p, faint), tight('[data-seat] [data-hole]', p, faint)];
-    case 'stacks': return [tight(STACKS, p, faint)];
-    case 'positions': return [tight('[data-seat] [data-position]', p, faint)];
+    case 'pot': return [tight(POT, p, strong)];
+    case 'bets': return [tight(BETS, p, strong)];
+    case 'cards': return [tight(BOARD, p, strong), tight('[data-seat] [data-hole]', p, strong)];
+    case 'stacks': return [tight(STACKS, p, strong)];
+    case 'positions': return [tight('[data-seat] [data-position]', p, strong)];
   }
 }
-const allStateMarks = (hot: StatePart | null) => STATE_PARTS.flatMap(p => stateMarks(p.id, hot !== null && hot !== p.id));
+const allStateMarks = (hot: StatePart | null) => (hot ? stateMarks(hot, true) : STATE_PARTS.flatMap(p => stateMarks(p.id, false)));
 function statePartAt(t: Element): StatePart | null {
   if (t.closest('[data-bet]')) return 'bets';
   if (t.closest('[data-lod-pot]')) return 'pot';
@@ -80,15 +79,16 @@ function statePartAt(t: Element): StatePart | null {
 }
 
 type PromptHot = 'system' | PromptSection;
-function promptMarks(k: PromptHot, a: number): Mark[] {
+function promptMarks(k: PromptHot, a: number, strong: boolean): Mark[] {
   const me = a >= 0 ? seat(a) : null;
+  const m = (sel: string, part: string) => tight(sel, part, strong);
   switch (k) {
-    case 'system': return [tight(NAMES, 'name'), tight(LOGOS, 'logo')];
-    case 'blinds': return [tight('[data-blinds]', 'blinds')];
-    case 'stacks': return [tight(STACKS, 'stacks')];
-    case 'you': return me ? [tight(`${me} [data-lod-logo]`, 'you'), tight(`${me} [data-seat-top] [data-lod-text] > :first-child`, 'you'), tight(`${me} [data-position]`, 'you'), tight(`${me} [data-hole]`, 'you')] : [];
-    case 'action': return [tight('[data-seat] [data-action]', 'action'), tight(BOARD, 'action'), tight(POT, 'action')];
-    case 'legal': return [tight(BETS, 'legal'), ...(me ? [tight(`${me} [data-seat-top] [data-lod-text] > :nth-child(2)`, 'legal')] : [])];
+    case 'system': return [m(NAMES, 'name'), m(LOGOS, 'logo')];
+    case 'blinds': return [m('[data-blinds]', 'blinds')];
+    case 'stacks': return [m(STACKS, 'stacks')];
+    case 'you': return me ? [m(`${me} [data-lod-logo]`, 'you'), m(`${me} [data-seat-top] [data-lod-text] > :first-child`, 'you'), m(`${me} [data-position]`, 'you'), m(`${me} [data-hole]`, 'you')] : [];
+    case 'action': return [m('[data-seat] [data-action]', 'action'), m(BOARD, 'action'), m(POT, 'action')];
+    case 'legal': return [m(BETS, 'legal'), ...(me ? [m(`${me} [data-seat-top] [data-lod-text] > :nth-child(2)`, 'legal')] : [])];
     case 'other': return [];
   }
 }
@@ -106,8 +106,8 @@ function promptPartAt(t: Element, a: number): PromptHot | null {
   return null;
 }
 function replyMarks(k: ReplyPart | null, r: number): Mark[] {
-  const act = r >= 0 ? [tight(`${seat(r)} [data-action] || ${seat(r)} [data-bubble]`, 'action')] : [];
-  const reason = tight('[data-lcp="caption-reason"]', 'reason');
+  const act = r >= 0 ? [tight(`${seat(r)} [data-action] || ${seat(r)} [data-bubble]`, 'action', !!k)] : [];
+  const reason = tight('[data-lcp="caption-reason"]', 'reason', !!k);
   if (k === 'reason') return [reason];
   if (k) return act;
   return [...act, reason];
@@ -134,7 +134,7 @@ function useOverflows<T extends HTMLElement>() {
   return [ref, over] as const;
 }
 
-function Block({ id, title, note, lit, onHot, children, className = '', pre = true }: { id: string; title: string; note?: string; lit: boolean; onHot?: (on: boolean) => void; children: React.ReactNode; className?: string; pre?: boolean }) {
+function Block({ id, title, note, lit, dim = false, onHot, children, className = '', pre = true }: { id: string; title: string; note?: string; lit: boolean; dim?: boolean; onHot?: (on: boolean) => void; children: React.ReactNode; className?: string; pre?: boolean }) {
   const [box, over] = useOverflows<HTMLDivElement>();
   return (
     <section
@@ -143,7 +143,7 @@ function Block({ id, title, note, lit, onHot, children, className = '', pre = tr
       aria-labelledby={`about-${id}`}
       onPointerEnter={onHot && (() => onHot(true))}
       onPointerLeave={onHot && (e => { if (e.pointerType !== 'touch') onHot(false); })}
-      className={`flex flex-col gap-s1 min-h-0 min-w-0 ${className}`}
+      className={`flex flex-col gap-s1 min-h-0 min-w-0 motion-safe:transition-opacity ${dim ? DIM : ''} ${className}`}
     >
       <h3 id={`about-${id}`} data-prompt-title className={`${LABEL} flex items-baseline gap-s2 whitespace-nowrap motion-safe:transition-colors`} style={{ color: lit ? BLUE : MUTED }}>
         <span className="truncate">{title}</span>
@@ -163,50 +163,49 @@ function Block({ id, title, note, lit, onHot, children, className = '', pre = tr
   );
 }
 
-function Part({ k, lit, attr, onHot, children }: { k: string; lit: boolean; attr: string; onHot: (k: string | null, on: boolean) => void; children: React.ReactNode }) {
+function Part({ k, lit, attr, onHot, children }: { k: string; lit: boolean | 'strong'; attr: string; onHot: (k: string | null, on: boolean) => void; children: React.ReactNode }) {
   return (
     <span {...{ [attr]: k }} data-lit={lit || undefined} {...hover(k, onHot)} onClick={() => onHot(k, true)}
-      className="rounded-sm cursor-default motion-safe:transition-[background-color] [box-decoration-break:clone]" style={lit ? LIT_TEXT : QUIET_TEXT}>
+      className="rounded-sm cursor-default motion-safe:transition-[background-color] [box-decoration-break:clone]" style={lit === 'strong' ? STRONG_TEXT : lit ? LIT_TEXT : QUIET_TEXT}>
       {children}
     </span>
   );
 }
 
-function CaveatsBody() {
-  return (
-    <ul className="flex flex-col gap-s2">
-      {CAVEATS.map(([h, l]) => (
-        <li key={h} className="flex flex-col">
-          <span className="font-bold">{h}</span>
-          <span style={{ color: MUTED }}>{l}</span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-function HoursBody() {
-  return (
-    <div className="flex flex-col">
-      <p className="font-bold tabular-nums">9am to 9pm ET, every day.</p>
-      <p>About {HANDS_A_DAY} hands a day.</p>
-      <p style={{ color: MUTED }}>Every decision is a paid model call, so donations keep the models seated.</p>
-    </div>
-  );
-}
-function NextBody() {
-  return (
-    <div className="flex flex-col gap-s2">
-      <div className="flex"><PlaySoonButton /></div>
-      <div className="flex flex-col">
+const MORE_COLS: { id: string; label: string; body: React.ReactNode }[] = [
+  {
+    id: 'caveats', label: 'Caveats', body: CAVEATS.flatMap(([h, l]) => [<p key={h} className="font-bold">{h}</p>, ...(l ? [<p key={l} style={{ color: MUTED }}>{l}</p>] : [])]),
+  },
+  {
+    id: 'hours', label: 'Hours', body: (
+      <>
+        <p className="font-bold tabular-nums">9am to 9pm ET, every day.</p>
+        <p>About {HANDS_A_DAY} hands a day.</p>
+        <p style={{ color: MUTED }}>Every decision is a paid model call, so donations keep the models seated.</p>
+      </>
+    ),
+  },
+  {
+    id: 'next', label: 'What’s next', body: (
+      <>
         <p className="font-bold">An open-source dataset by {DATASET_DATE}.</p>
         <p style={{ color: MUTED }}>LLMs are terrible at poker today, and we think there&apos;s a huge unlock in changing that.</p>
-      </div>
-      <p style={{ color: MUTED }}>
-        <Out href="https://github.com/RizzwareEngineer/No-LLMit">Open source on GitHub</Out>
-        {' · '}
-        <Out href="https://github.com/RizzwareEngineer">@RizzwareEngineer</Out>
-      </p>
-    </div>
+        <p><Out href="https://github.com/RizzwareEngineer/No-LLMit">Open source on GitHub</Out> · <Out href="https://github.com/RizzwareEngineer">@RizzwareEngineer</Out></p>
+      </>
+    ),
+  },
+];
+
+function MorePanel() {
+  return (
+    <section aria-label="More about No-LLMit" data-more className="mt-s3 shrink-0 grid grid-cols-3 rounded-lg bg-white" style={{ boxShadow: CARD_SHADOW }}>
+      {MORE_COLS.map((c, i) => (
+        <div key={c.id} data-more-col={c.id} className="flex flex-col px-s3 py-s2 min-w-0 text-small leading-normal [&>h3]:mb-s1" style={i ? { boxShadow: `inset 1px 0 0 ${RULE}` } : undefined}>
+          <h3 className="font-medium uppercase tracking-wider" style={{ color: MUTED }}>{c.label}</h3>
+          {c.body}
+        </div>
+      ))}
+    </section>
   );
 }
 
@@ -216,7 +215,7 @@ function Sponsor() {
       className="shrink-0 flex items-center gap-s2 rounded-full px-s4 h-9 text-body font-medium text-white shadow-sm hover:brightness-110 transition-[filter] whitespace-nowrap"
       style={{ background: BLUE }}>
       <Heart size={15} weight="fill" aria-hidden />
-      Keep the table running
+      Keep the tables running
       <ArrowUpRight size={13} weight="bold" aria-hidden />
     </a>
   );
@@ -267,59 +266,113 @@ function FollowLive({ pinned, onFollow }: { pinned: boolean; onFollow: () => voi
   );
 }
 
-const COLS = [
-  { k: 'hand_number', label: 'Hand', w: 'w-[64px]' },
-  { k: 'table_key', label: 'Table', w: 'w-[96px]' },
-  { k: 'street', label: 'Street', w: 'w-[64px]' },
-  { k: 'player', label: 'Model', w: 'w-[124px]' },
-  { k: 'applied.type', label: 'Action', w: 'w-[52px]' },
-  { k: 'applied.amount', label: 'Amount', w: 'w-[60px]' },
-  { k: 'parsed.reason', label: 'Reason', w: '' },
-] as const;
+const COL_W: Record<ColKey, string> = {
+  hand: 'w-[40px]', turn: 'w-[30px]', table: 'w-[64px]', street: 'w-[50px]', model: 'w-[84px]', position: 'w-[44px]',
+  input: 'w-[104px]', action: 'w-[42px]', amount: 'w-[50px]', reason: '',
+};
+const RIGHT: ColKey[] = ['turn', 'amount'];
 
-function DatasetView({ log, fresh, hands }: { log: ReturnType<typeof useDataLog>; fresh: string | null; hands: number | null }) {
+function Cell({ r, k }: { r: DataRow; k: ColKey }) {
+  const t = cellText(r, k);
+  switch (k) {
+    case 'model': return <span className="flex items-center gap-s1 min-w-0"><LLMLogo model={r.model} size={14} /><span translate="no" className="truncate font-medium">{t}</span></span>;
+    case 'table': case 'reason': return <span className="block truncate" title={t} style={{ color: MUTED }}>{t}</span>;
+    case 'street': return <span className="block truncate capitalize">{t}</span>;
+    default: return <span className="block truncate">{t}</span>;
+  }
+}
+
+type Peek = { key: string; text: string; by: 'hover' | 'click'; top?: number; bottom?: number; max: number };
+
+function DatasetView({ log, lit, hands }: { log: ReturnType<typeof useDataLog>; lit: string | null; hands: number | null }) {
+  const cols = datasetColumns(log.rows);
+  const root = useRef<HTMLDivElement>(null);
+  const [peek, setPeek] = useState<Peek | null>(null);
+  const litRow = log.rows.find(r => r.key === lit);
+  const open = (r: DataRow, cell: HTMLElement, by: Peek['by']) => {
+    const box = root.current;
+    const tr = cell.closest('tr');
+    if (!box || !tr) return;
+    const b = box.getBoundingClientRect(), t = tr.getBoundingClientRect(), z = box.offsetWidth ? b.width / box.offsetWidth : 1;
+    const below = (b.bottom - t.bottom) / z, above = (t.top - b.top) / z;
+    setPeek(below >= 200 || below >= above
+      ? { key: r.key, text: r.input, by, top: (t.bottom - b.top) / z + 4, max: below - 4 }
+      : { key: r.key, text: r.input, by, bottom: (b.bottom - t.top) / z + 4, max: above - 4 });
+  };
+  const toggle = (r: DataRow, cell: HTMLElement) => {
+    if (!r.input) return;
+    if (peek?.key === r.key && peek.by === 'click') setPeek(null);
+    else open(r, cell, 'click');
+  };
+  const order = log.rows.map(r => r.key).join('|');
+  useLayoutEffect(() => {
+    if (!peek) return;
+    const r = log.rows.find(x => x.key === peek.key);
+    const cell = root.current?.querySelector<HTMLElement>(`[data-input-cell="${CSS.escape(peek.key)}"]`);
+    if (!r || !cell) setPeek(null);
+    else open(r, cell, peek.by);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [order]);
+  const leave = (e: React.PointerEvent) => {
+    if (e.pointerType === 'touch') return;
+    const to = e.relatedTarget;
+    if (to instanceof Node && root.current?.querySelector('[data-input-peek]')?.contains(to)) return;
+    if (to instanceof Element && to.closest('[data-input-cell]')?.getAttribute('data-input-cell') === peek?.key) return;
+    setPeek(null);
+  };
   return (
-    <div data-dataset className="h-full flex flex-col gap-s3 min-h-0">
-      <div className="flex items-baseline justify-between gap-s4">
-        <h3 id="about-dataset" className={LABEL} style={{ color: MUTED }}>The dataset, one row a decision</h3>
+    <div ref={root} data-dataset className="relative h-full flex flex-col gap-s3 min-h-0">
+      <div className="flex items-center justify-between gap-s4 h-5">
+        <span data-lit-label className="text-body font-medium tabular-nums whitespace-nowrap" style={{ color: BLUE }}>{litRow ? rowLabel(litRow.hand, litRow.turn) : ''}</span>
         <span data-dataset-count className="text-body tabular-nums whitespace-nowrap" style={{ color: MUTED }}>
           {hands !== null ? `${hands.toLocaleString('en-US')} hands recorded` : 'Hands recorded arrive with the stats.'}
         </span>
       </div>
       <div className="min-h-0 overflow-hidden rounded-lg bg-white" style={{ boxShadow: CARD_SHADOW }}>
-        <table aria-labelledby="about-dataset" className="w-full table-fixed text-small tabular-nums">
+        <table aria-label="The dataset" className="w-full table-fixed text-small tabular-nums">
           <thead>
             <tr className="h-8 text-left" style={{ color: MUTED, boxShadow: `inset 0 -1px 0 ${RULE}` }}>
-              {COLS.map(c => <th key={c.k} scope="col" title={c.k} className={`${c.w} px-s2 font-medium whitespace-nowrap ${c.label === 'Amount' ? 'text-right' : ''}`}>{c.label}</th>)}
+              {cols.map(k => {
+                const c = DATA_COLS.find(x => x.k === k)!;
+                return <th key={k} scope="col" data-col={k} title={c.field} className={`${COL_W[k]} px-s1 first:pl-s2 last:pr-s2 font-medium whitespace-nowrap ${RIGHT.includes(k) ? 'text-right' : ''}`}>{c.label}</th>;
+              })}
             </tr>
           </thead>
           <tbody>
-              {log.rows.map(r => {
-                const isNew = r.key === fresh;
-                return (
-                  <motion.tr key={r.key} data-dataset-row={r.key} data-new={isNew || undefined}
-                    initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-                    className="h-8" style={{ boxShadow: `inset 0 -1px 0 ${RULE}`, ...(isNew ? { background: 'rgba(35, 131, 226, 0.08)' } : null) }}>
-                    <td className="px-s2 whitespace-nowrap">
-                      <span className="inline-flex items-center gap-s1">
-                        {r.hand}
-                        {isNew && <span data-new-badge className="rounded-full px-s1 text-fine font-semibold text-white" style={{ background: BLUE }}>new</span>}
-                      </span>
+            {log.rows.map(r => {
+              const on = r.key === lit;
+              return (
+                <motion.tr key={r.key} data-dataset-row={r.key} data-lit={on || undefined}
+                  initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+                  className="h-8" style={{ boxShadow: `inset 0 -1px 0 ${RULE}${on ? `, inset 2px 0 0 ${BLUE}` : ''}`, ...(on ? { background: 'rgba(35, 131, 226, 0.08)' } : null) }}>
+                  {cols.map(k => (k === 'input' ? (
+                    <td key={k} data-input-cell={r.key} aria-expanded={peek?.key === r.key} tabIndex={r.input ? 0 : undefined}
+                      onPointerEnter={e => { if (e.pointerType !== 'touch' && r.input && peek?.key !== r.key) open(r, e.currentTarget, 'hover'); }} onPointerLeave={leave}
+                      onClick={e => toggle(r, e.currentTarget)}
+                      onKeyDown={e => { if (e.key === 'Escape') setPeek(null); if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(r, e.currentTarget); } }}
+                      className="px-s1 cursor-pointer outline-none focus-visible:[outline:2px_solid_rgb(35,131,226)]"
+                      style={peek?.key === r.key ? { background: 'rgba(35, 131, 226, 0.16)' } : undefined}>
+                      <span className="block truncate underline decoration-dotted decoration-[rgba(55,53,47,0.4)] underline-offset-2">{cellText(r, k)}</span>
                     </td>
-                    <td className="px-s2 truncate" style={{ color: MUTED }}>{r.table}</td>
-                    <td className="px-s2 truncate capitalize">{r.street}</td>
-                    <td className="px-s2"><span className="flex items-center gap-s1 min-w-0"><LLMLogo model={r.model} size={14} /><span translate="no" className="truncate font-medium">{r.model}</span></span></td>
-                    <td className="px-s2 truncate">{actionWord(r.action)}</td>
-                    <td className="px-s2 text-right">{amountText(r)}</td>
-                    <td className="px-s2 truncate" title={r.reason} style={{ color: MUTED }}>{r.reason}</td>
-                  </motion.tr>
-                );
-              })}
+                  ) : (
+                    <td key={k} className={`px-s1 first:pl-s2 last:pr-s2 ${RIGHT.includes(k) ? 'text-right' : ''}`}><Cell r={r} k={k} /></td>
+                  )))}
+                </motion.tr>
+              );
+            })}
           </tbody>
         </table>
         {!log.rows.length && <p className="px-s2 py-s3 text-body" style={{ color: MUTED }}>No decisions yet; each one arrives here as a model acts.</p>}
       </div>
-      <Waitlist label="Join the dataset waitlist" id="about-dataset-waitlist" />
+      <Waitlist id="about-dataset-waitlist" />
+      {peek && (
+        <div data-input-peek role="tooltip" onPointerLeave={leave}
+          className="absolute inset-x-0 z-20 flex flex-col gap-s1 rounded-lg bg-white px-s3 py-s2 text-small leading-normal"
+          style={{ top: peek.top, bottom: peek.bottom, maxHeight: peek.max, boxShadow: `${CARD_SHADOW}, 0 0 0 1.5px ${BLUE}` }}>
+          <span className="font-medium uppercase tracking-wider" style={{ color: MUTED }}>User prompt sent</span>
+          <p className="min-h-0 overflow-auto whitespace-pre-wrap break-words">{peek.text}</p>
+        </div>
+      )}
     </div>
   );
 }
@@ -424,7 +477,6 @@ export default function About({ heading = 'h2', room = 76 }: { heading?: 'h1' | 
   const live = liveStep(g.displayState);
   const [pinned, setPinned] = useState<Step | null>(null);
   const view: Step = pinned ?? live;
-  const [more, setMore] = useState<More | null>(null);
   const { asked, answered } = useTurns();
   const log = useDataLog();
   const r = answered.real ? answered.seat : actor;
@@ -437,7 +489,7 @@ export default function About({ heading = 'h2', room = 76 }: { heading?: 'h1' | 
 
   const marks: Mark[] =
     view === 1 ? allStateMarks(hot as StatePart | null)
-    : view === 2 ? promptMarks((hot ?? 'system') as PromptHot, a)
+    : view === 2 ? promptMarks((hot ?? 'system') as PromptHot, a, hot !== null)
     : view === 3 ? replyMarks(hot as ReplyPart | null, r)
     : [];
   const fromTable = (t: Element) => {
@@ -454,6 +506,7 @@ export default function About({ heading = 'h2', room = 76 }: { heading?: 'h1' | 
   };
 
   const row = datasetRow(answered);
+  const litKey = answered.real && log.rows.some(x => x.key === answered.key) ? answered.key : newestOn(log, tableKey);
   const H = heading === 'h1' ? 'h1' : 'h2';
   const sections = promptSections(asked.prompt);
 
@@ -466,8 +519,8 @@ export default function About({ heading = 'h2', room = 76 }: { heading?: 'h1' | 
             <li key={p.id}>
               <button type="button" data-state-part={p.id} data-lit={hot === p.id || undefined} {...hover(p.id, onHot)}
                 onFocus={() => onHot(p.id, true)} onBlur={() => onHot(p.id, false)} onClick={() => onHot(p.id, true)}
-                className="w-full flex items-baseline gap-s3 h-8 px-s2 -mx-s2 rounded text-left motion-safe:transition-[background-color]"
-                style={hot === p.id ? LIT_TEXT : undefined}>
+                className={`w-full flex items-baseline gap-s3 h-8 px-s2 -mx-s2 rounded text-left motion-safe:transition-[background-color,opacity] ${hot && hot !== p.id ? DIM : ''}`}
+                style={hot === p.id ? { ...LIT_TEXT, boxShadow: `inset 3px 0 0 ${BLUE}` } : undefined}>
                 <span className="w-20 shrink-0 font-bold">{p.label}</span>
                 <span className="text-body truncate" style={{ color: MUTED }}>{p.says}</span>
               </button>
@@ -479,14 +532,15 @@ export default function About({ heading = 'h2', room = 76 }: { heading?: 'h1' | 
     ),
     2: (
       <div className="flex flex-col gap-s3 h-full min-h-0">
-        <Block id="system" title="System prompt" lit={!hot || hot === 'system'} onHot={on => onHot('system', on)} className="flex-[2]">
+        <Block id="system" title="System prompt" lit={!hot || hot === 'system'} dim={!!hot && hot !== 'system'} onHot={on => onHot('system', on)} className="flex-[2]">
           {SYSTEM_PROMPT}
         </Block>
-        <Block id="user" title="User prompt" note={asked.real ? `sent to ${asked.player}` : 'an example'} lit={!!hot && hot !== 'system'} className="flex-[3]" pre={false}>
+        <Block id="user" title="User prompt" note={asked.real ? `sent to ${asked.player}` : 'an example'} lit={!!hot && hot !== 'system'} dim={hot === 'system'} className="flex-[3]" pre={false}>
           <div className="flex flex-col gap-s3">
             {sections.map((s, i) => (
               <section key={i} data-prompt-section={s.id} data-lit={hot === s.id || undefined} {...hover(s.id, onHot)} onClick={() => onHot(s.id, true)}
-                className="flex flex-col gap-s1 rounded -mx-s1 px-s1 motion-safe:transition-[background-color]" style={hot === s.id ? LIT_TEXT : undefined}>
+                className={`flex flex-col gap-s1 rounded -mx-s1 px-s1 motion-safe:transition-[background-color,opacity] ${hot && hot !== 'system' && hot !== s.id ? DIM : ''}`}
+                style={hot === s.id ? { ...LIT_TEXT, boxShadow: `inset 3px 0 0 ${BLUE}` } : undefined}>
                 <h4 className="text-small font-medium uppercase tracking-wider" style={{ color: hot === s.id ? BLUE : MUTED }}>{SECTION_LABEL[s.id]}</h4>
                 <p className="whitespace-pre-wrap">{s.text}</p>
               </section>
@@ -498,15 +552,15 @@ export default function About({ heading = 'h2', room = 76 }: { heading?: 'h1' | 
     3: (
       <Block id="reply" title="The reply" note={answered.real ? `from ${answered.player}` : 'an example'} lit className="max-h-full">
         {replySegs(answered.reply ?? '').map((line, i) => (
-          <span key={i}>
+          <span key={i} className={`motion-safe:transition-opacity ${hot && !line.some(x => x.part === hot) ? DIM : ''}`}>
             {i > 0 && '\n'}
-            {line.map((s, j) => (s.part ? <Part key={j} k={s.part} attr="data-reply-part" lit={!hot || hot === s.part} onHot={onHot}>{s.text}</Part> : <span key={j}>{s.text}</span>))}
+            {line.map((s, j) => (s.part ? <Part key={j} k={s.part} attr="data-reply-part" lit={!hot || (hot === s.part && 'strong')} onHot={onHot}>{s.text}</Part> : <span key={j}>{s.text}</span>))}
           </span>
         ))}
       </Block>
     ),
     4: (
-      <Block id="row" title="Its row in the dataset" note={answered.real ? `hand #${answered.hand}, decision ${answered.turn}` : 'an example'} lit={false} className="max-h-full">
+      <Block id="row" title="A single row in the dataset." lit={false} className="max-h-full">
         <span data-dataset-json className="block">
           {'{\n'}
           {row.map(([k, v, real], i) => (
@@ -547,7 +601,7 @@ export default function About({ heading = 'h2', room = 76 }: { heading?: 'h1' | 
   const fade = (on: boolean) => `motion-safe:transition-[opacity,visibility] motion-safe:duration-200 ${on ? '' : 'opacity-0 invisible'}`;
 
   return (
-    <article data-about data-step-focus={view} data-step-live={live} data-acting={actor} data-reply-seat={r} data-more-open={more ?? undefined}
+    <article data-about data-step-focus={view} data-step-live={live} data-acting={actor} data-reply-seat={r}
       className="flex flex-col gap-s4 text-lead leading-normal w-full max-w-[1264px] mx-auto md:h-(--about-h)"
       style={{ color: TEXT, '--about-h': `calc(100svh / var(--k, 1) - ${room}px)`, '--about-tw': `min(620px, calc((var(--about-h) - ${HEAD + 16 + STATUS + CAPTION + MORE_ROOM}px) * 1000 / ${TABLE_H}))` } as React.CSSProperties}>
       <header className="flex items-center justify-between gap-x-s6 gap-y-s2 flex-wrap">
@@ -587,32 +641,16 @@ export default function About({ heading = 'h2', room = 76 }: { heading?: 'h1' | 
           <div data-subject={onTable ? 'table' : view === 4 ? 'dataset' : 'stats'} className="relative shrink-0">
             <div className={fade(onTable)} aria-hidden={!onTable} inert={!onTable || undefined}
               onPointerOver={e => fromTable(e.target as Element)} onPointerLeave={e => { if (e.pointerType !== 'touch') setHotAt(null); }}>
-              <LiveTable marks={onTable ? marks : []} status={<StatusLine />} />
+              <LiveTable marks={onTable ? marks : []} dim={onTable && hot !== null} status={<StatusLine />} />
             </div>
             <div data-subject-panel="dataset" aria-hidden={view !== 4} inert={view !== 4 || undefined} className={`absolute inset-0 ${fade(view === 4)}`}>
-              <DatasetView log={log} fresh={newestOn(log, tableKey)} hands={stats?.scope.hands ?? null} />
+              <DatasetView log={log} lit={litKey} hands={stats?.scope.hands ?? null} />
             </div>
             <div data-subject-panel="stats" aria-hidden={view !== 5} inert={view !== 5 || undefined} className={`absolute inset-0 ${fade(view === 5)}`}>
               <StatsView acting={acting} onStats={toStats} />
             </div>
           </div>
-          <div role="group" aria-label="More about No-LLMit" data-more className="mt-s3 flex items-center gap-s2 shrink-0">
-            {MORE.map(m => {
-              const on = more === m.id;
-              return (
-                <button key={m.id} type="button" data-more-item={m.id} aria-expanded={on} aria-controls="about-more" onClick={() => setMore(on ? null : m.id)}
-                  className="flex items-center rounded-full border h-8 px-s3 text-body font-semibold whitespace-nowrap shadow-sm outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[rgb(31,111,196)]"
-                  style={on ? { color: BLUE, borderColor: BLUE, background: 'rgba(35, 131, 226, 0.08)' } : { color: TEXT, borderColor: 'rgba(55, 53, 47, 0.2)', background: 'white' }}>
-                  {m.label}
-                </button>
-              );
-            })}
-          </div>
-          <div id="about-more" data-more-text={more ?? undefined} className="mt-s2 min-h-0 flex-1 overflow-auto text-body leading-normal">
-            {more === 'caveats' && <CaveatsBody />}
-            {more === 'hours' && <HoursBody />}
-            {more === 'next' && <NextBody />}
-          </div>
+          <MorePanel />
         </div>
       </div>
     </article>

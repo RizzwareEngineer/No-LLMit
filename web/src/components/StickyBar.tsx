@@ -3,24 +3,18 @@
 import { memo, useRef, useSyncExternalStore } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { SpeakerHigh, SpeakerSlash, SquaresFour } from '@phosphor-icons/react';
-import LLMLogo from '@/components/LLMLogo';
 import { BLUE, MUTED, TEXT } from '@/lib/stats';
 import { backToOverview, useScreen } from '@/components/Section';
 import SoundToggle, { UnitToggle } from '@/components/SoundToggle';
 import { useFillIn } from '@/lib/boxes';
 import { isSoundOn, setSoundOn, subscribeSound } from '@/lib/sound';
-import { barItems, barStatus, type BarPlace } from '@/lib/aboutData';
+import { BAR_ITEMS, barStatus, type BarPlace } from '@/lib/aboutData';
 
-const NAV_LABEL: Record<BarPlace, string> = { table: 'Table', all: 'All tables', stats: 'Stats', about: 'About' };
+const NAV_LABEL: Record<BarPlace, string> = { table: 'Table', stats: 'Stats', about: 'About' };
 export const BAR_PILL = 'flex items-center justify-center rounded-full border h-8 px-s3 text-body leading-5 font-semibold whitespace-nowrap shadow-sm outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[rgb(31,111,196)]';
 const PILL_STYLE = { color: TEXT, borderColor: 'rgba(55, 53, 47, 0.2)' };
 const HERE_STYLE = { color: BLUE, borderColor: BLUE, background: 'rgba(35, 131, 226, 0.08)' };
 
-const readAlt = () => new URLSearchParams(location.search).get('bar') === 'alt';
-const noSubBar = () => () => {};
-export const useBarAlt = () => useSyncExternalStore(noSubBar, readAlt, () => false);
-
-export type LiveStrip = { stakes: string; hand: number; actor: string | null };
 export type BarProps = {
   show: boolean;
   slide?: boolean;
@@ -30,12 +24,10 @@ export type BarProps = {
   watching?: number;
   place: BarPlace;
   go: Record<BarPlace, () => void>;
-  strip?: LiveStrip | null;
   width?: string;
 };
 
-export function TopBar({ show, slide = true, blank = false, label, tables, watching, place, go, strip, width = 'max-w-[calc(var(--stage-w)/var(--k,1))]' }: BarProps) {
-  const alt = useBarAlt();
+export function TopBar({ show, slide = true, blank = false, label, tables, watching, place, go, width = 'max-w-[calc(var(--stage-w)/var(--k,1))]' }: BarProps) {
   const status = barStatus(label, tables, watching);
   const row = useRef<HTMLDivElement>(null);
   useFillIn(row, !blank);
@@ -44,7 +36,6 @@ export function TopBar({ show, slide = true, blank = false, label, tables, watch
       {show && (
         <motion.div
           data-desk-bar
-          data-bar-variant={alt ? 'alt' : 'plain'}
           className="fixed top-0 inset-x-0 z-40 pb-px shadow-[inset_0_-1px_0_rgba(55,53,47,0.09)] bg-white/85 backdrop-blur-md max-md:hidden md:[zoom:var(--k,1)]"
           initial={{ y: slide ? '-100%' : 0, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
@@ -57,20 +48,8 @@ export function TopBar({ show, slide = true, blank = false, label, tables, watch
               <span aria-hidden className="inline-block size-2 rounded-full shrink-0" style={{ background: status.live ? 'rgb(220, 38, 38)' : MUTED }} />
               <span className="truncate" style={{ color: status.live ? TEXT : MUTED }}>{status.text}</span>
             </span>
-            {alt && strip && (
-              <span data-bar-strip className="flex items-center gap-s2 min-w-0 tabular-nums pl-s4 border-l" style={{ color: MUTED, borderColor: 'rgba(55, 53, 47, 0.16)' }}>
-                <span>{strip.stakes}</span>
-                <span aria-hidden>·</span>
-                <span>Hand #{strip.hand}</span>
-                {strip.actor && <>
-                  <span aria-hidden>·</span>
-                  <LLMLogo model={strip.actor} size={16} />
-                  <span translate="no" className="font-bold truncate" style={{ color: TEXT }}>{strip.actor}</span>
-                </>}
-              </span>
-            )}
             <nav aria-label="Screens" data-bar-nav className="ml-auto shrink-0 flex items-center gap-s2">
-              {barItems(tables).map(k => {
+              {BAR_ITEMS.map(k => {
                 const here = k === place;
                 return (
                   <button key={k} type="button" data-bar-item={k} aria-current={here ? 'page' : undefined} onClick={go[k]}

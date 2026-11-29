@@ -942,11 +942,6 @@ export default function Home() {
   const statusLabel = connection === 'down' ? 'Offline' : tableNotice ? (tableNotice.kind === 'closed' ? 'Closed' : 'Paused') : 'Live';
   const barGo = {
     table: () => window.scrollTo({ top: 0 }),
-    all: () => {
-      window.scrollTo({ top: 0, behavior: 'instant' });
-      if (shown === null) return;
-      if (landingShown) openAll(); else backToTables();
-    },
     stats: () => (screen === 'stats' ? undefined : screen === 'race' || screen === 'stats-table' || screen === 'pairwise' ? backToOverview() : pageTo('stats')),
     about: () => pageTo('about'),
   };
@@ -1094,8 +1089,7 @@ export default function Home() {
 
       {/* The status bars in a landmark of their own (their boxes are fixed: the header adds no box). */}
       <header aria-label="Table status">
-        {desk && <StickyBar show={!tableInView} slide={scrolled} blank={players.length === 0} label={statusLabel} tables={tables.length} watching={watching} place={barPlace(screen)} go={barGo}
-          strip={gameState ? { stakes: `${stakes.smallBlind}/${stakes.bigBlind}`, hand: handNumber, actor: displayState?.playerName ?? null } : null} />}
+        {desk && <StickyBar show={!tableInView} slide={scrolled} blank={players.length === 0} label={statusLabel} tables={tables.length} watching={watching} place={barPlace(screen)} go={barGo} />}
         {phone && <PhoneBar show={!(draftA && fill === 'none' && !tall) || !tableInView} blank={players.length === 0} live={isLive} watching={watching} handNumber={handNumber} pot={pot} bigBlind={stakes.bigBlind} />}
       </header>
       {phone && <TabBar tab={tab} onTab={onTab} />}

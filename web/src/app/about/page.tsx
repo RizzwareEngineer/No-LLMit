@@ -12,20 +12,17 @@ import { BLUE } from '@/lib/stats';
 
 function AboutBar() {
   const router = useRouter();
-  const { connection, tableNotice, tables, gameState, displayState } = useLive();
+  const { connection, tableNotice, tables, gameState } = useLive();
   const { usage, error } = useUsage(connection !== 'connecting');
   const label = connection === 'down' ? 'Offline' : tableNotice ? (tableNotice.kind === 'closed' ? 'Closed' : 'Paused') : 'Live';
   const go = {
     table: () => router.push('/'),
-    all: () => router.push('/?tables=1'),
     stats: () => { try { sessionStorage.setItem(OPEN_STATS, '1'); } catch {} router.push('/'); },
     about: () => window.scrollTo({ top: 0 }),
   };
-  const stakes = gameState?.stakes;
   return (
     <header aria-label="Table status">
-      <TopBar show slide={false} blank={!gameState} label={label} tables={tables.length} watching={error ? undefined : usage?.table?.spectators} place="about" go={go} width="max-w-[calc(1264px+32px)]"
-        strip={gameState && stakes ? { stakes: `${stakes.smallBlind}/${stakes.bigBlind}`, hand: gameState.handNumber, actor: displayState?.playerName ?? null } : null} />
+      <TopBar show slide={false} blank={!gameState} label={label} tables={tables.length} watching={error ? undefined : usage?.table?.spectators} place="about" go={go} width="max-w-[calc(1264px+32px)]" />
     </header>
   );
 }

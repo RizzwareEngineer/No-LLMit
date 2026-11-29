@@ -2,7 +2,8 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useInView } from 'motion/react';
-import { BLUE, MUTED } from '@/lib/stats';
+import { BLUE, MUTED, TEXT } from '@/lib/stats';
+import { BAR_PILL } from '@/components/StickyBar';
 import { joinWaitlist, waitlistCount } from '@/lib/waitlist';
 
 export const RULE = 'rgba(55, 53, 47, 0.16)';
@@ -16,7 +17,7 @@ export function Label({ as: Tag = 'p', className = '', children, ...rest }: { as
 }
 
 export const CAVEATS: [string, string][] = [
-  ['No memory between hands.', 'A model doesn’t remember how anyone played earlier, not even its own last hand.'],
+  ['No memory between hands.', ''],
   ['No tells or leaks.', 'The only information is the action on the table.'],
   ['An illegal or unreadable reply gets one retry.', 'If that fails too, it checks if it can, otherwise folds.'],
 ];
@@ -28,7 +29,7 @@ const SAID: Partial<Record<Status, string>> = {
   invalid: 'That doesn’t look like an email.',
   failed: 'Couldn’t join right now, try again.',
 };
-export function Waitlist({ label = 'Join the waitlist', id = 'about-waitlist-email' }: { label?: string; id?: string }) {
+export function Waitlist({ label = 'Join the dataset waitlist', id = 'about-waitlist-email' }: { label?: string; id?: string }) {
   const ref = useRef<HTMLFormElement>(null);
   // On About's dial the form is clipped out of view until its row turns forward: watch the dial's window instead.
   const near = useRef<Element | null>(null);
@@ -56,9 +57,9 @@ export function Waitlist({ label = 'Join the waitlist', id = 'about-waitlist-ema
   };
   const said = status && SAID[status];
   return (
-    <form ref={ref} onSubmit={submit} noValidate aria-label="Dataset waitlist" className="flex flex-col gap-1.5">
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-        <label htmlFor={id} className="sr-only">Email for the dataset waitlist</label>
+    <form ref={ref} onSubmit={submit} noValidate aria-label="Dataset waitlist" data-waitlist className="flex flex-col gap-s1">
+      <div className="flex items-center gap-s2 h-8">
+        <label htmlFor={id} className="shrink-0 text-body font-medium">Email</label>
         <input
           id={id}
           name="email"
@@ -66,17 +67,17 @@ export function Waitlist({ label = 'Join the waitlist', id = 'about-waitlist-ema
           required
           autoComplete="email"
           placeholder="you@example.com"
-          className="min-w-0 flex-1 @md:flex-none @md:w-52 rounded px-2.5 py-1 text-lead bg-white border outline-none focus:border-[rgb(35,131,226)]"
-          style={{ borderColor: 'rgba(55, 53, 47, 0.16)' }}
+          aria-invalid={status === 'invalid' || undefined}
+          className="min-w-0 flex-1 h-8 rounded-full px-s3 text-body bg-white border outline-none focus:border-[rgb(35,131,226)]"
+          style={{ borderColor: status === 'invalid' ? 'rgb(224, 62, 62)' : 'rgba(55, 53, 47, 0.2)' }}
         />
         <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden className="sr-only" />
-        <button type="submit" disabled={status === 'pending'} className="btn-brutal shrink-0 px-3 py-1 disabled:opacity-60">{label}</button>
-        {/* Held in place (invisible) until the count arrives, so the row keeps its height (skeleton-matches). */}
-        {/* A phone-narrow About (under @md): the email takes the row beside the button, the count its own line, and the
-            status line is held, so a submit never moves what is under it (About's split windows fit to the line). */}
-        <Label as="span" data-waitlist-count className={`@max-md:basis-full ${count === null ? 'invisible' : ''}`}>{count ? `${count.toLocaleString('en-US')} on the waitlist` : 'Be the first on the waitlist.'}</Label>
+        <button type="submit" disabled={status === 'pending'} className={`${BAR_PILL} shrink-0 bg-white hover:bg-[rgba(35,131,226,0.08)] disabled:opacity-60`} style={{ color: BLUE, borderColor: BLUE }}>{label}</button>
       </div>
-      <div aria-live="polite" className="-mt-1.5 @max-md:mt-0 @max-md:h-[21px]">{said && <Label className="mt-1.5 @max-md:mt-0">{said}</Label>}</div>
+      <div className="flex items-center justify-between gap-s2 h-5 text-body whitespace-nowrap">
+        <span aria-live="polite" data-waitlist-said className="truncate" style={{ color: status === 'joined' ? TEXT : MUTED }}>{said || ''}</span>
+        <Label as="span" data-waitlist-count className={`shrink-0 tabular-nums ${count === null ? 'invisible' : ''}`}>{count ? `${count.toLocaleString('en-US')} on the waitlist` : 'Be the first on the waitlist.'}</Label>
+      </div>
     </form>
   );
 }
