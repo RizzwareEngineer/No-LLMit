@@ -9,7 +9,7 @@ import { useAboutDraft } from '@/components/about/live';
 
 // About on the page's background (data-page), as wide as the home page's About screen on a large window (its block's
 // 1264px when no table stage sets it), so About lays out as it does there.
-// ?about=a, b or c: a draft of a shorter About (about/drafts.tsx); without one, About as it is.
+// ?about=a, b, c or d: a draft of a shorter About (about/drafts.tsx); without one, About as it is.
 export default function AboutPage() {
   const draft = useAboutDraft();
   return (

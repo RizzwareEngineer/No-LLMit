@@ -5232,9 +5232,90 @@ const DRAFT_ITEMS = () => [
   ['hours', /^hours$/i, '9am to 9pm ET'],
   ['next', /^what.s next$/i, 'open-source dataset'],
 ];
-group(() => check('about-drafts', 'The About drafts (/about?about=a, b, c) at 1440x900 and 390x844: the six required items each named by a heading, tab or button and opening to their words (the prompts from lib/systemPrompt.ts), the live table present and moved by the stream, no sideways scroll, and at most 60 words of copy on the desktop\'s first screen', async () => {
+group(() => check('about-drafts', 'The About drafts (/about?about=a, b, c, d) at 1440x900 and 390x844: the six required items each named by a heading, tab or button and opening to their words (the prompts from lib/systemPrompt.ts), the live table present and moved by the stream, no sideways scroll, and at most 60 words of copy on the desktop\'s first screen; d also shows both prompts whole with no click, marks every seat for the system prompt, the pot, hole cards, stacks and action for those parts of the user prompt (each lit itself), the acting seat for the reply, and has no empty band over 80px at 1440x900', async () => {
+  // Draft d (owner, 2026-11-29: A's moving highlight and B's prompt-to-table mapping, merged): both prompts shown whole,
+  // in the open (no click); hovering the system prompt marks every seat on the live table; hovering a part of the user
+  // prompt (the pot, the hole cards, the stacks, the action) marks that part on the table and lights the part itself; the
+  // reply marks the seat acting now; at 1440x900 no empty band over 80px runs across the page (its foot included). The
+  // prompt texts (data-prompt-text) are not counted in the first screen's 60 words.
+  const PROMPT_FULL = Object.fromEntries([...readSrc('lib/systemPrompt.ts').matchAll(/^export const (\w+) = `([^`]*)`/gm)].map(m => [m[1], m[2]]));
+  async function draftDShown(p, at) {
+    // Both prompts and the reply: whole, as in lib/systemPrompt.ts, drawn and not inside anything closed.
+    const shown = await p.evaluate(full => {
+      const vis = el => { if (!el?.getClientRects().length) return false; for (let e = el; e; e = e.parentElement) { const c = getComputedStyle(e); if (c.visibility === 'hidden' || c.display === 'none' || +c.opacity === 0 || (e.tagName === 'DETAILS' && !e.open)) return false; } return true; };
+      return Object.entries({ system: 'SYSTEM_PROMPT', user: 'EXAMPLE_USER_PROMPT', reply: 'EXAMPLE_REPLY' }).map(([k, name]) => {
+        const t = document.querySelector(`[data-about-draft=d] [data-prompt="${k}"] [data-prompt-text]`);
+        return !t ? `no ${k} block` : !vis(t) ? `the ${k} text is not shown without a click` : t.textContent !== full[name] ? `the ${k} text is not ${name} as written` : '';
+      }).filter(Boolean);
+    }, PROMPT_FULL);
+    return shown.map(x => `${at}: ${x}`);
+  }
+  async function draftD(p, at) {
+    const bad = [];
+    // The marks over the live table (Marks' [data-mark]) and what they cover: each target's centre inside some mark.
+    const hover = async (sel, want, label) => {
+      let last = '';
+      for (let tries = 0; tries < 4; tries++) {
+        // Wait for a seat on the clock (data-acting), so the acting seat's parts are there to mark.
+        await p.waitForFunction(() => +document.querySelector('[data-about-draft=d] [data-acting]')?.dataset.acting >= 0, { timeout: 30000, polling: 200 }).catch(() => {});
+        const el = await p.$(sel);
+        if (!el) return `${label}: nothing matches ${sel}`;
+        await p.evaluate(e => e.scrollIntoView({ block: 'center' }), el);
+        await p.mouse.move(1, 1); await sleep(150);
+        await el.hover(); await sleep(700);
+        last = await p.evaluate((sel, want) => {
+          const box = r => ({ l: r.left, t: r.top, r: r.right, b: r.bottom });
+          const marks = [...document.querySelectorAll('[data-about-draft=d] [data-live-table] [data-mark]')].map(m => box(m.getBoundingClientRect()));
+          const covered = el => { const r = el.getBoundingClientRect(), x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2; return marks.some(m => x >= m.l && x <= m.r && y >= m.t && y <= m.b); };
+          const sized = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+          const a = document.querySelector('[data-about-draft=d] [data-acting]')?.dataset.acting;
+          const table = document.querySelector('[data-about-draft=d] [data-live-table]');
+          const targets = want.split(' || ').map(q => [...table.querySelectorAll(q.replaceAll('$A', a))].filter(sized)).find(x => x.length) ?? [];
+          const why = [];
+          if (!targets.length) why.push(`no ${want} drawn on the table`);
+          const missed = targets.filter(t => !covered(t));
+          if (missed.length) why.push(`${missed.length} of ${targets.length} ${want.replaceAll('$A', a)} not marked (${marks.length} marks)`);
+          // The prompt part (or block) hovered is lit too: data-lit on it.
+          const src = document.querySelector(sel);
+          if (!src.closest('[data-lit]')) why.push(`${sel} itself not lit`);
+          return why.join(', ');
+        }, sel, want);
+        if (!last) return '';
+        await sleep(1500); // the actor moved between the hover and the measure: once more
+      }
+      return `${label}: ${last}`;
+    };
+    const checks = [
+      ['system prompt', '[data-about-draft=d] [data-prompt="system"] [data-prompt-text]', '[data-seat]'],
+      ['pot', '[data-about-draft=d] [data-part="pot"]', '[data-lod-pot] || [data-pot]'],
+      ['hole cards', '[data-about-draft=d] [data-part="hole"]', '[data-seat="$A"] [data-hole]'],
+      ['stacks', '[data-about-draft=d] [data-part="stacks"]', '[data-seat] [data-seat-top] [data-chips] || [data-seat] [data-lcp="seat-stack"]'],
+      ['action', '[data-about-draft=d] [data-part="action"]', '[data-seat] [data-action]'],
+      ['reply', '[data-about-draft=d] [data-prompt="reply"] [data-prompt-text]', '[data-seat="$A"]'],
+    ];
+    for (const [label, sel, want] of checks) { const why = await hover(sel, want, label); if (why) bad.push(`${at}: ${why}`); }
+    await p.mouse.move(1, 1);
+    // No empty band: every stretch of the page's height from the nav to its foot (at least the window) holds drawn content.
+    if (at.endsWith('1440x900')) {
+      const band = await p.evaluate(async () => {
+        scrollTo(0, 0); await new Promise(r => setTimeout(r, 300));
+        const ys = [], add = r => { if (r.width > 0 && r.height > 0) ys.push([r.top + scrollY, r.bottom + scrollY]); };
+        const tw = document.createTreeWalker(document.querySelector('main') ?? document.body, NodeFilter.SHOW_TEXT);
+        for (let n; (n = tw.nextNode());) if (n.textContent.trim()) { const g = document.createRange(); g.selectNodeContents(n); add(g.getBoundingClientRect()); }
+        document.querySelectorAll('main img, main svg, main input, main button, main pre, main [data-live-table], main [data-seat]').forEach(e => add(e.getBoundingClientRect()));
+        ys.sort((a, b) => a[0] - b[0]);
+        const top = document.querySelector('nav')?.getBoundingClientRect().bottom ?? 0, foot = Math.max(document.documentElement.scrollHeight, innerHeight);
+        let reach = top, worst = [0, 0];
+        for (const [t, b] of ys) { if (t - reach > worst[1] - worst[0]) worst = [reach, t]; reach = Math.max(reach, b); }
+        if (foot - reach > worst[1] - worst[0]) worst = [reach, foot];
+        return { gap: Math.round(worst[1] - worst[0]), at: Math.round(worst[0]), foot: Math.round(foot) };
+      });
+      if (band.gap > 80) bad.push(`${at}: an empty band of ${band.gap}px at y=${band.at} (page ${band.foot}px tall)`);
+    }
+    return bad;
+  }
   const bad = [], seen = [];
-  for (const d of ['a', 'b', 'c']) for (const [w, h] of [[1440, 900], [390, 844]]) {
+  for (const d of ['a', 'b', 'c', 'd']) for (const [w, h] of [[1440, 900], [390, 844]]) {
     const at = `${d} ${w}x${h}`, phone = w < 700;
     const p = await newPage();
     await p.setViewport({ width: w, height: h, isMobile: phone, hasTouch: phone, deviceScaleFactor: 1 });
@@ -5251,7 +5332,7 @@ group(() => check('about-drafts', 'The About drafts (/about?about=a, b, c) at 14
     }));
     if (!moved) bad.push(`${at}: the live table did not change in 15 s`);
     const first = await p.evaluate(() => {
-      const skip = 'nav, footer, [role=tab], [data-seg], [data-live-table], dialog, [role=dialog], [aria-hidden=true], .sr-only, input, label, a:not(:has([data-copy])), button:not(:has([data-copy]))';
+      const skip = 'nav, footer, [role=tab], [data-seg], [data-live-table], [data-prompt-text], dialog, [role=dialog], [aria-hidden=true], .sr-only, input, label, a:not(:has([data-copy])), button:not(:has([data-copy]))';
       const out = [], tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
       const hidden = el => { for (let e = el; e; e = e.parentElement) { const c = getComputedStyle(e); if (c.visibility === 'hidden' || c.display === 'none' || +c.opacity === 0) return true; } return false; };
       for (let n; (n = tw.nextNode());) {
@@ -5264,6 +5345,7 @@ group(() => check('about-drafts', 'The About drafts (/about?about=a, b, c) at 14
     });
     if (first.side > 0) bad.push(`${at}: scrolls ${first.side}px sideways`);
     if (!phone && first.words > 60) bad.push(`${at}: ${first.words} words on the first screen (at most 60)`);
+    if (d === 'd') bad.push(...await draftDShown(p, at)); // before anything on the page is clicked
     const opened = [];
     for (const [id, name, words] of DRAFT_ITEMS()) {
       const r = await p.evaluate(async (id, nameSrc, wordsSrc) => {
@@ -5291,6 +5373,7 @@ group(() => check('about-drafts', 'The About drafts (/about?about=a, b, c) at 14
       if (!r.ok) bad.push(`${at}: ${id} never showed its words`);
       opened.push(`${id}${r.clicks ? `(${r.clicks})` : ''}`);
     }
+    if (d === 'd' && !phone) bad.push(...await draftD(p, at));
     seen.push(`${at}: ${first.words} words, ${opened.join(' ')}`);
     await p.close();
   }

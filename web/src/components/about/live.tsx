@@ -9,13 +9,13 @@ import { useGameState } from '@/hooks/useGameState';
 import { useLayout } from '@/lib/tableSwitches';
 import { BLUE } from '@/lib/stats';
 
-// The About drafts (?about=a, b or c on /about): the live table, the same stream and the same PokerTable as the home page,
+// The About drafts (?about=a, b, c or d on /about): the live table, the same stream and the same PokerTable as the home page,
 // and what the drafts point at on it. One stream for the page (LiveProvider); the table is the real component at its
 // locked desktop geometry (1000px across, 200x128 seats), drawn smaller as one picture (Fit) where its column is narrower.
 
-export type Draft = 'a' | 'b' | 'c';
+export type Draft = 'a' | 'b' | 'c' | 'd';
 const noSub = () => () => {};
-const readDraft = (): Draft | null => { const v = new URLSearchParams(location.search).get('about'); return v === 'a' || v === 'b' || v === 'c' ? v : null; };
+const readDraft = (): Draft | null => { const v = new URLSearchParams(location.search).get('about'); return v === 'a' || v === 'b' || v === 'c' || v === 'd' ? v : null; };
 // null on the server and at hydration, so /about without a switch renders exactly as before.
 export const useAboutDraft = () => useSyncExternalStore(noSub, readDraft, () => null);
 
@@ -43,8 +43,11 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
 }
 
 // A mark on the live table: a ring round the part, and its number in a badge at the ring's top-left corner ('' for none).
-// `sel`: selectors tried in turn, joined by ' || ' (the first that finds a part wins).
-export type Mark = { n: number | string; sel: string };
+// `sel`: selectors tried in turn, joined by ' || ' (the first that finds a part wins). `all`: one mark on every part the
+// winning selector finds (every seat's stack), not only the first. `look`: 'ring' rings an unnumbered mark from outside
+// (a small part: a stack, the hole cards), 'tint' tints a numbered one from inside; by default a numbered mark rings and
+// an unnumbered one tints.
+export type Mark = { n: number | string; sel: string; all?: boolean; look?: 'ring' | 'tint' };
 
 // The table, its live caption (the turn's model, action and reason: the real ReasoningPanel caption) and the marks.
 export function LiveTable({ marks = [], caption = true, className = '' }: { marks?: Mark[]; caption?: boolean; className?: string }) {
@@ -96,8 +99,8 @@ export function LiveTable({ marks = [], caption = true, className = '' }: { mark
 // plays: measured on every animation frame while any mark shows (a seat's ring moves on as the turn does).
 function Marks({ box, marks }: { box: React.RefObject<HTMLDivElement | null>; marks: Mark[] }) {
   const reduce = useReducedMotion();
-  const [at, setAt] = useState<{ n: Mark['n']; x: number; y: number; w: number; h: number }[]>([]);
-  const key = marks.map(m => `${m.n}:${m.sel}`).join('|');
+  const [at, setAt] = useState<{ n: Mark['n']; ring: boolean; x: number; y: number; w: number; h: number }[]>([]);
+  const key = marks.map(m => `${m.n}:${m.sel}:${m.all ? 1 : 0}:${m.look ?? ''}`).join('|');
   useLayoutEffect(() => {
     if (!marks.length) return;
     let raf = 0;
@@ -105,9 +108,13 @@ function Marks({ box, marks }: { box: React.RefObject<HTMLDivElement | null>; ma
       const b = box.current?.getBoundingClientRect();
       if (b) {
         const next = marks.flatMap(m => {
-          // The first selector whose part is drawn (an empty board has no width: the felt then).
-          const r = m.sel.split(' || ').map(q => box.current!.querySelector(q)?.getBoundingClientRect()).find(x => x && x.width > 0 && x.height > 0);
-          return r && r.width ? [{ n: m.n, x: r.left - b.left, y: r.top - b.top, w: r.width, h: r.height }] : [];
+          const ring = m.look ? m.look === 'ring' : m.n !== '';
+          const drawn = (x?: DOMRect) => !!x && x.width > 0 && x.height > 0;
+          // The first selector whose part is drawn (an empty board has no width: the felt then); with `all`, every part it finds.
+          const rs = m.all
+            ? m.sel.split(' || ').map(q => [...box.current!.querySelectorAll(q)].map(e => e.getBoundingClientRect()).filter(drawn)).find(x => x.length) ?? []
+            : [m.sel.split(' || ').map(q => box.current!.querySelector(q)?.getBoundingClientRect()).find(drawn)].filter(drawn);
+          return rs.map(r => ({ n: m.n, ring, x: r!.left - b.left, y: r!.top - b.top, w: r!.width, h: r!.height }));
         });
         setAt(prev => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
       }
@@ -126,7 +133,7 @@ function Marks({ box, marks }: { box: React.RefObject<HTMLDivElement | null>; ma
           className={`absolute rounded-md ${reduce ? '' : 'transition-[left,top,width,height] duration-300'}`}
           // A numbered mark rings its part from just outside; an unnumbered one (one of many: every opponent's seat) tints
           // it from inside, so neighbouring seats' marks never run into each other.
-          style={m.n === ''
+          style={!m.ring
             ? { left: m.x + 2, top: m.y + 2, width: m.w - 4, height: m.h - 4, boxShadow: `inset 0 0 0 1.5px ${BLUE}`, background: 'rgba(35, 131, 226, 0.06)', transitionTimingFunction: 'cubic-bezier(0.22, 1, 0.36, 1)' }
             : { left: m.x - 4, top: m.y - 4, width: m.w + 8, height: m.h + 8, boxShadow: `0 0 0 2px ${BLUE}, 0 0 0 6px rgba(35, 131, 226, 0.15)`, transitionTimingFunction: 'cubic-bezier(0.22, 1, 0.36, 1)' }}
         >

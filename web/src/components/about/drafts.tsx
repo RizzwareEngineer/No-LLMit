@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowUpRight, CaretRight, Heart, X } from '@phosphor-icons/react';
+import { ArrowUpRight, ArrowsClockwise, CaretRight, Heart, X } from '@phosphor-icons/react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { CARD_SHADOW, Segmented, TITLE } from '@/components/ui';
 import PlaySoonButton from '@/components/PlaySoonButton';
@@ -12,13 +12,15 @@ import {
 } from '@/components/about/content';
 import { LiveProvider, LiveTable, stepMark, useLive, useStep, type Draft, type Mark, type Step } from '@/components/about/live';
 
-// Three drafts of a shorter About, on /about?about=a, b or c (owner, 2026-11-28: "the amount of text is just a little bit
+// Four drafts of a shorter About, on /about?about=a, b, c or d (owner, 2026-11-28: "the amount of text is just a little bit
 // too much still ... keep the table running"). Each keeps the six things About must say (how it works, the system
 // prompt, the user prompt, the caveats, the hours, what's next), shows a few lines at first and the rest on demand, and
 // puts the live table on the page as the thing being explained.
 //   a: the table explains itself: four numbered steps that follow the live hand on the table, the rest on tabs under them.
 //   b: one hand, annotated: the prompts in a code viewer beside the table; opening a part rings where it is on the table.
 //   c: six cards: one small card per topic beside the table; a card opens over the cards, the table plays on.
+//   d: a and b merged: the steps light the table and the prompts; both prompts and the reply in the open, their parts
+//      lighting the table and the table's parts lighting them.
 // The copy is About's own (about/content.tsx, lib/systemPrompt.ts), cut down; nothing here states a new fact.
 
 const WIDE = 'max-w-[1264px]';
@@ -468,9 +470,249 @@ function DraftC() {
   );
 }
 
+// ---- Draft D: A and B merged ----
+// A's highlight that follows the live hand over the table, and B's prompt parts that point at the table, both ways: the
+// step in focus lights its prompt and its part of the table; a part of a prompt under the pointer lights itself and its
+// part of the table; a part of the table under the pointer lights its part of the prompt. Both prompts and the reply are
+// shown whole, in the open: two prompts go in, one reply comes out (owner, 2026-11-29).
+
+// The steps of a decision, in a loop.
+const STEPS_D: { n: Step; title: string }[] = [
+  { n: 1, title: 'The Go engine runs the game.' },
+  { n: 2, title: 'Every model gets the same two prompts.' },
+  { n: 3, title: 'It sends back one standard reply.' },
+  { n: 4, title: 'Every hand is recorded in the dataset.' },
+];
+
+// What can be lit: a whole prompt (system, reply), or a part of the user prompt.
+type PartD = 'stacks' | 'position' | 'you' | 'hole' | 'action' | 'board' | 'pot' | 'legal';
+type HotD = 'system' | 'reply' | PartD;
+type Block = 'system' | 'user' | 'reply';
+
+// The user prompt (lib/systemPrompt.ts, a real render of llm/prompts.py's render_user_prompt) cut into its parts, its
+// text unchanged: each line split where a part starts and ends.
+type Seg = { text: string; part?: PartD };
+const POS_RE = '(?:SB|BB|UTG\\+\\d|UTG|MP\\+\\d|MP|LJ|HJ|CO|BTN)';
+function segLine(line: string): Seg[] {
+  const street = line.match(/^((?:Preflop|Flop|Turn|River)(?: \[[^\]]*\])*)(: )(.*)(\. )(Pot [\d,]+\.)$/);
+  if (street) {
+    const [, title, colon, acts, dot, pot] = street;
+    const t: Seg[] = title.split(/(\[[^\]]*\])/).filter(Boolean).map(x => (x.startsWith('[') ? { text: x, part: 'board' } : { text: x }));
+    return [...t, { text: colon }, { text: acts, part: 'action' }, { text: dot }, { text: pot, part: 'pot' }];
+  }
+  if (line.startsWith('Legal actions:')) return [{ text: line, part: 'legal' }];
+  const re = new RegExp(`(You are Player \\d+)|(\\(${POS_RE}\\))|([\\d,]+ \\([\\d.]+ BB\\))|(holding (?:[2-9TJQKA][shdc] ?)+)`, 'g');
+  const out: Seg[] = [];
+  let at = 0;
+  for (const m of line.matchAll(re)) {
+    if (m.index > at) out.push({ text: line.slice(at, m.index) });
+    const part: PartD = m[1] ? 'you' : m[2] ? 'position' : m[3] ? 'stacks' : 'hole';
+    // "holding As Kd" keeps no trailing space inside its part.
+    const text = m[0].replace(/ $/, '');
+    out.push({ text, part });
+    at = m.index + text.length;
+  }
+  if (at < line.length) out.push({ text: line.slice(at) });
+  return out;
+}
+const USER_SEGS = EXAMPLE_USER_PROMPT.split('\n').map(segLine);
+
+// Where each lit thing is on the live table (`a`: the seat acting now, -1 between turns).
+// A seat's stack: under its name on the desktop seat, under its logo on the phone's.
+const STACKS = '[data-seat] [data-seat-top] [data-chips] || [data-seat] [data-lcp="seat-stack"]';
+const allOf = (sel: string): Mark => ({ n: '', sel, all: true, look: 'ring' });
+function marksD(k: HotD, a: number): Mark[] {
+  const me = a >= 0 ? `[data-seat="${a}"]` : '';
+  switch (k) {
+    case 'system': return [{ n: '', sel: '[data-seat]', all: true }];
+    case 'reply': return me ? [{ n: 'Acting', sel: me }, { n: '', look: 'ring', sel: `${me} [data-action]` }, { n: '', look: 'ring', sel: '[data-caption]' }] : [];
+    case 'stacks': return [allOf(STACKS)];
+    case 'position': return [allOf('[data-seat] [data-position]')];
+    case 'action': return [allOf('[data-seat] [data-action]')];
+    case 'you': case 'legal': return me ? [{ n: 'You', sel: me }] : [];
+    case 'hole': return me ? [{ n: '', look: 'ring', sel: `${me} [data-hole]` }] : [];
+    case 'board': return [{ n: '', look: 'ring', sel: '[data-felt-cards] || [data-felt]' }];
+    case 'pot': return [{ n: '', look: 'ring', sel: '[data-lod-pot] || [data-pot]' }];
+  }
+}
+// The step in focus: its marks on the table, and the prompts it lights.
+function stepD(step: Step, a: number): { marks: Mark[]; blocks: Block[] } {
+  const me = a >= 0 ? `[data-seat="${a}"]` : '';
+  if (step === 1) return { marks: [{ n: 1, sel: '[data-felt]' }], blocks: [] };
+  if (step === 2) return { marks: [{ n: '', sel: '[data-seat]', all: true }, ...(me ? [{ n: 2, sel: me }] : [])], blocks: ['system', 'user'] };
+  if (step === 3) return { marks: me ? [{ n: 3, sel: me }, { n: '', look: 'ring', sel: '[data-caption]' }] : [{ n: 3, sel: '[data-caption]' }], blocks: ['reply'] };
+  return { marks: [{ n: 4, sel: me ? `${me} [data-action] || ${me}` : '[data-felt]' }], blocks: ['system', 'user', 'reply'] };
+}
+// A part of the table under the pointer, as the part of a prompt it is.
+function tablePart(t: Element, a: number): HotD | null {
+  if (t.closest('[data-lod-pot], [data-pot]')) return 'pot';
+  if (t.closest('[data-felt-cards]')) return 'board';
+  const seat = t.closest('[data-seat]');
+  if (!seat) return null;
+  if (t.closest('[data-seat-top] [data-chips], [data-lcp="seat-stack"]')) return 'stacks';
+  if (t.closest('[data-position]')) return 'position';
+  if (t.closest('[data-action]')) return 'action';
+  if (t.closest('[data-hole]') && seat.getAttribute('data-seat') === String(a)) return 'hole';
+  return 'system';
+}
+
+const LIT_PART = { background: 'rgba(35, 131, 226, 0.16)', boxShadow: `0 0 0 1.5px ${BLUE}` };
+const LIT_BLOCK = { background: 'rgba(35, 131, 226, 0.04)', boxShadow: `0 0 0 2px ${BLUE}, 0 0 0 6px rgba(35, 131, 226, 0.15)` };
+
+// The steps, numbered, in a loop: the one the live hand is on is lit; a click holds a step until "Follow the live hand".
+function RailD({ s }: { s: ReturnType<typeof useStep> }) {
+  return (
+    <section aria-labelledby="about-how" data-item="how" className="flex flex-col gap-2">
+      <div className="flex items-baseline justify-between gap-4">
+        <h2 id="about-how" className={LABEL} style={{ color: MUTED }}>How it works</h2>
+        <span className="text-[13px] whitespace-nowrap min-w-[150px] text-right">
+          {s.pinned ? (
+            <button type="button" onClick={() => s.setPinned(null)} className="font-medium hover:underline" style={{ color: BLUE }}>Follow the live hand</button>
+          ) : (
+            <span className="inline-flex items-center gap-1.5" style={{ color: MUTED }}>
+              <span aria-hidden className="size-1.5 rounded-full bg-[rgb(224,62,62)] motion-safe:animate-pulse" />Live
+            </span>
+          )}
+        </span>
+      </div>
+      <ol className="flex flex-col">
+        {STEPS_D.map(st => {
+          const on = s.step === st.n;
+          return (
+            <li key={st.n}>
+              <button
+                type="button"
+                data-open="how"
+                data-step={st.n}
+                aria-pressed={s.pinned === st.n}
+                onClick={() => s.setPinned(s.pinned === st.n ? null : st.n)}
+                className="w-full flex items-center gap-3 rounded-md px-2 py-1 -mx-2 text-left hover:bg-[rgba(55,53,47,0.04)]"
+              >
+                <span
+                  aria-hidden
+                  className="grid place-items-center size-6 shrink-0 rounded-full text-[13px] font-bold tabular-nums motion-safe:transition-colors"
+                  style={on ? { background: BLUE, color: 'white' } : { boxShadow: `inset 0 0 0 1.5px ${RULE}`, color: MUTED }}
+                >
+                  {st.n}
+                </span>
+                <span data-copy className={`font-bold whitespace-nowrap ${on ? '' : 'opacity-70'}`}>{st.title}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+      <p className="flex items-center gap-3 text-[14px]" style={{ color: MUTED }}>
+        <ArrowsClockwise size={16} weight="bold" aria-hidden className="ml-1 mr-0.5 shrink-0" />
+        Then it repeats for the next decision.
+      </p>
+    </section>
+  );
+}
+
+// One prompt, whole: its heading, then its text in a code box (lit as a block when the step or the pointer is on it).
+function PromptD({ id, title, lit, onHot, children }: { id: Block; title: string; lit: boolean; onHot?: (on: boolean) => void; children: React.ReactNode }) {
+  return (
+    <section
+      data-prompt={id}
+      data-item={id}
+      data-lit={lit || undefined}
+      aria-labelledby={`about-d-${id}`}
+      onPointerEnter={onHot && (() => onHot(true))}
+      onPointerLeave={onHot && (() => onHot(false))}
+      onFocus={onHot && (() => onHot(true))}
+      onBlur={onHot && (() => onHot(false))}
+      className="flex flex-col gap-1.5 -m-2 p-2 rounded-xl motion-safe:transition-[box-shadow,background-color]"
+      style={lit ? LIT_BLOCK : undefined}
+    >
+      <h3 id={`about-d-${id}`} className="font-bold">{title}</h3>
+      <pre
+        data-prompt-text
+        tabIndex={onHot ? 0 : undefined}
+        className="p-3 rounded-lg text-[13px] leading-relaxed whitespace-pre-wrap break-words font-mono outline-none focus-visible:[outline:2px_solid_rgb(35,131,226)]"
+        style={{ background: 'rgba(55, 53, 47, 0.04)' }}
+      >
+        {children}
+      </pre>
+    </section>
+  );
+}
+
+function DraftD() {
+  const { actor } = useLive();
+  const s = useStep();
+  const [hot, setHot] = useState<HotD | null>(null);
+  const focus = stepD(s.step, actor);
+  const marks = hot ? marksD(hot, actor) : focus.marks;
+  const blockLit = (b: Block) => (hot ? (b === 'system' && hot === 'system') || (b === 'reply' && hot === 'reply') : focus.blocks.includes(b));
+  const hotFor = (k: HotD) => (on: boolean) => setHot(h => (on ? k : h === k ? null : h));
+  const firstOf = new Set<PartD>();
+  const user = (
+    <PromptD id="user" title="The user prompt" lit={blockLit('user')}>
+      {USER_SEGS.map((line, i) => (
+        <span key={i}>
+          {i > 0 && '\n'}
+          {line.map((g, j) => {
+            if (!g.part) return <span key={j}>{g.text}</span>;
+            const k = g.part, first = !firstOf.has(k);
+            firstOf.add(k);
+            const lit = hot === k;
+            return (
+              <span
+                key={j}
+                data-part={k}
+                data-lit={lit || undefined}
+                tabIndex={first ? 0 : -1}
+                onPointerEnter={() => setHot(k)}
+                onPointerLeave={() => setHot(h => (h === k ? null : h))}
+                onFocus={() => setHot(k)}
+                onBlur={() => setHot(h => (h === k ? null : h))}
+                className="rounded-sm cursor-default outline-none motion-safe:transition-[background-color,box-shadow] [box-decoration-break:clone]"
+                style={lit ? LIT_PART : { background: 'rgba(35, 131, 226, 0.05)' }}
+              >
+                {g.text}
+              </span>
+            );
+          })}
+        </span>
+      ))}
+    </PromptD>
+  );
+  // On a wide window: the table, its live caption and the reply on the left, held in view (sticky under the nav) while
+  // the steps, the two prompts and the rest scroll by on the right: two prompts go in, one reply comes out. Narrower,
+  // one column in reading order: the table, the steps, the prompts, the reply, the rest.
+  return (
+    <div data-acting={actor} className="flex flex-col gap-6 xl:grid xl:grid-cols-[auto_528px] xl:gap-x-10">
+      <div className="max-xl:contents min-w-0">
+        <div className="max-xl:contents xl:sticky xl:top-[60px] flex flex-col gap-6">
+          <div className="max-xl:order-1" onPointerOver={e => setHot(tablePart(e.target as Element, actor))} onPointerLeave={() => setHot(null)}>
+            <LiveTable marks={marks} className="md:w-[var(--tw)]" />
+          </div>
+          <div className="max-xl:order-4">
+            <PromptD id="reply" title="The reply" lit={blockLit('reply')} onHot={hotFor('reply')}>{EXAMPLE_REPLY}</PromptD>
+          </div>
+        </div>
+      </div>
+      <div className="max-xl:contents flex flex-col gap-6 min-w-0">
+        <div className="max-xl:order-2"><RailD s={s} /></div>
+        <div className="max-xl:order-3 flex flex-col gap-6">
+          <PromptD id="system" title="The system prompt" lit={blockLit('system')} onHot={hotFor('system')}>{SYSTEM_PROMPT}</PromptD>
+          {user}
+        </div>
+        <div className="max-xl:order-5">
+          <Tabs tabs={[
+            { id: 'caveats', label: 'Caveats', opens: 'caveats', body: <Caveats /> },
+            { id: 'hours', label: 'Hours', opens: 'hours', body: <HoursBody /> },
+            { id: 'next', label: 'What’s next', opens: 'next', body: <NextBody /> },
+          ]} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // The drafts' page: the header, the draft, the footer; one stream for the table. `--tw`: the table's width on a desktop,
 // as big as the window's height leaves room for (each draft's own room).
-const ROOM: Record<Draft, [number, number, number]> = { a: [784, 310, 560], b: [730, 420, 540], c: [670, 310, 540] };
+const ROOM: Record<Draft, [number, number, number]> = { a: [784, 310, 560], b: [730, 420, 540], c: [670, 310, 540], d: [664, 300, 540] };
 export default function AboutDrafts({ draft }: { draft: Draft }) {
   const [w, room, min] = ROOM[draft];
   return (
@@ -483,7 +725,7 @@ export default function AboutDrafts({ draft }: { draft: Draft }) {
       >
         <div className="md:w-fit md:mx-auto flex flex-col gap-6 md:gap-7">
           <Head />
-          {draft === 'a' ? <DraftA /> : draft === 'b' ? <DraftB /> : <DraftC />}
+          {draft === 'a' ? <DraftA /> : draft === 'b' ? <DraftB /> : draft === 'c' ? <DraftC /> : <DraftD />}
         </div>
         <Footer />
       </article>
