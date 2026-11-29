@@ -11,7 +11,7 @@ import { deckSize, useCardLook, useCardSize } from "@/lib/tableSwitches";
 // every DEAL_STAGGER and slides for CARD_FLIGHT, so two rounds to nine seats land in about 2.7 s. Chips fly for FLIGHT.
 const DEAL_STAGGER = 0.14;
 export const CARD_FLIGHT = 0.28;
-const FLIGHT = 0.4;
+export const FLIGHT = 0.4;
 
 // Deal order: the seat left of the button gets the first card.
 function dealOrder(players: PlayerState[], idx: number) {

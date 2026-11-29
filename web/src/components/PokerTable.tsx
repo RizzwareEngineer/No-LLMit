@@ -179,6 +179,8 @@ export default function PokerTable({
     ...edge('left', layout.left, rows),
     ...edge('right', layout.right, rows),
   ];
+  // The dealer button sits by the button seat's bet spot (TableFelt's DealerButton); none until the button draw is done.
+  const buttonSpot = hidePositions ? null : feltBets.find(b => players[b.seat]?.isButton) ?? null;
   // Draft A's tall table (?table=tall): each seat's slot (tallSlots) and its bet on the felt in front of it (TALL_BET).
   const tallSeats = tallSlots(players.length || 9);
 
@@ -188,6 +190,7 @@ export default function PokerTable({
       pot={pot}
       betsOut={betsOut}
       bets={compact || tallFelt ? undefined : feltBets}
+      button={compact || tallFelt ? null : buttonSpot}
       compact={compact}
       plain={tallFelt}
       winners={Object.entries(winnersByIdx).map(([idx, info]) => ({

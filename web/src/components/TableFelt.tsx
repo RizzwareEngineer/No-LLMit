@@ -9,9 +9,9 @@ import { FarChips, useStackDraft } from "@/components/StackGlyph";
 // the pile and its amount stood (the zoom unfolds it with --lod-o).
 const FAR_TEXT = { maxWidth: 'calc(var(--lod-o) * 6em)', marginLeft: 'calc(var(--lod-o) * 6px)', overflow: 'hidden' } as const;
 import Link from "next/link";
-import { type CSSProperties, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { AnimatePresence } from "motion/react";
-import { Deck, DeckPhase } from "@/components/TableMotion";
+import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { AnimatePresence, useReducedMotion } from "motion/react";
+import { Deck, DeckPhase, FLIGHT } from "@/components/TableMotion";
 import { TableNoticePayload } from "@/lib/api";
 import type { ButtonDetermination } from "@/lib/stream";
 import { useSecondsDraw } from "@/hooks/useSecondsDraw";
@@ -44,6 +44,7 @@ interface TableFeltProps {
   pot: number; // the engine's pot, which already includes the bets still in front of the seats
   betsOut?: number; // sum of those bets
   bets?: FeltBet[]; // placed on the felt's edges (desktop; the phone table places its own, BetStack)
+  button?: FeltBet | null; // the button seat's bet spot: the dealer button sits beside it (DealerButton); null: none drawn
   winners?: WinnerDisplay[];
   nextDealAt?: number | null; // Date.now() of the next deal while the next-hand countdown shows; null: none
   buttonDetermination?: ButtonDetermination | null;
@@ -120,11 +121,54 @@ const EDGE: Record<FeltBet['side'], (at: number) => CSSProperties> = {
   right: at => ({ right: 10, top: `${at * 100}%`, transform: 'translateY(-50%)' }),
 };
 
+// The dealer button: a white disc with a dark rim on the felt in front of the button seat, beside that seat's bet spot,
+// on the same edge. Top seats: on the side of the bet toward the felt's middle (between the bets, over the pot's row:
+// the pot starts 44px down). Foot seats: on the side away from the middle (the middle of the foot is the countdown's).
+// Side seats: above or below the bet, toward the felt's middle (the corners hold the top and foot seats' bets).
+// BTN_OFF clears the widest bet (a five-stack pile and a seven-figure amount, 130px, centred on the spot) by 5px;
+// BTN_SIDE_OFF a side bet (26px tall) by 8px. An overlay: absolutely placed, it takes no room and moves nothing, and it
+// draws nothing outside its own box (its rim is inset; no shadow).
+const BTN = 30, BTN_OFF = 84, BTN_SIDE_OFF = 36;
+function buttonPlace({ side, at }: FeltBet): CSSProperties {
+  const along = `${at * 100}%`, half = BTN / 2;
+  if (side === 'top' || side === 'bottom') {
+    const dir = side === 'top' ? (at <= 0.5 ? 1 : -1) : (at < 0.5 ? -1 : 1);
+    return { [side]: 8, left: `calc(${along} + ${dir * BTN_OFF - half}px)` };
+  }
+  return { [side]: 10, top: `calc(${along} + ${(at <= 0.5 ? 1 : -1) * BTN_SIDE_OFF - half}px)` };
+}
+// It glides to the next button seat between hands at the chips' flight time (TableMotion's FLIGHT); with reduced motion,
+// on its first draw, or when another table is shown (`view`), it is simply there.
+function DealerButton({ spot, view }: { spot: FeltBet; view?: string | null }) {
+  const ref = useRef<HTMLDivElement>(null), reduce = useReducedMotion();
+  const was = useRef<{ seat: number; view?: string | null; x: number; y: number } | null>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const now = { seat: spot.seat, view, x: el.offsetLeft, y: el.offsetTop }, before = was.current;
+    was.current = now;
+    if (!before || reduce || before.view !== view || before.seat === now.seat) return;
+    const dx = before.x - now.x, dy = before.y - now.y;
+    el.getAnimations().forEach(a => a.cancel());
+    el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: FLIGHT * 1000, easing: 'ease-out' });
+  }, [spot.seat, spot.side, spot.at, view, reduce]);
+  return (
+    <div ref={ref} data-dealer-button={spot.seat} aria-hidden title="Dealer button"
+      className="absolute pointer-events-none rounded-full bg-white flex items-center justify-center font-bold select-none"
+      style={{ ...buttonPlace(spot), width: BTN, height: BTN, color: 'rgb(55, 53, 47)', boxShadow: 'inset 0 0 0 2px rgb(55, 53, 47)' }}>
+      {/* The word, and seen from far (the overview's small tables: PokerTable's lod) a D the size of the disc's middle. */}
+      <span className="text-[6.5px] leading-none tracking-[-0.02em]" style={{ opacity: 'var(--lod-o)' }}>DEALER</span>
+      <span aria-hidden className="absolute inset-0 flex items-center justify-center text-[15px] leading-none" style={{ opacity: 'calc(1 - var(--lod-o))' }}>D</span>
+    </div>
+  );
+}
+
 export default function TableFelt({ 
   cards, 
   pot, 
   betsOut = 0,
   bets,
+  button = null,
   winners = [],
   nextDealAt = null,
   buttonDetermination,
@@ -176,6 +220,7 @@ export default function TableFelt({
       style={compact || plain ? undefined : GRID}
     >
       {bets?.map(b => <BetStack key={b.seat} seat={b.seat} amount={b.amount} style={EDGE[b.side](b.at)} />)}
+      {button && !blank && <DealerButton spot={button} view={view} />}
 
 
       {/* Winner announcement or Pot */}
