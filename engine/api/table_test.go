@@ -854,8 +854,6 @@ func TestStreamAwayForOneTablesRingResumesByReplayWithEveryTablePublishing(t *te
 	}
 }
 
-// The cap counts the second call a turn holds back: with room for one more turn, a second turn is refused while the
-// first may still ask its model twice, and taken once the first settles without its retry.
 func TestCapCountsHeldCalls(t *testing.T) {
 	f := &floor{dailyCallCap: 3}
 	if !f.reserve("2026-01-01") {

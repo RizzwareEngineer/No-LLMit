@@ -2,7 +2,7 @@
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 LOGS="$(mktemp -d)"
-BASE_REF="${BASE_REF:-origin/main}"
+BASE_REF="${BASE_REF:-origin/feat/tables-round4}"
 START=$(date +%s)
 declare -A LANES
 

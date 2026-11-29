@@ -53,7 +53,7 @@ export function readTable(page: Page): Promise<DrawnTable> {
     const screen = document.querySelector('section[data-screen]')!;
     const seats = [...screen.querySelectorAll<HTMLElement>('[data-seat]')].filter(shown).map(s => ({
       seat: Number(s.dataset.seat),
-      stack: (s.querySelector('[data-lcp="seat-stack"]') ?? s.querySelector('[data-lod-text] > [data-chips]'))?.textContent?.trim() ?? null,
+      stack: (s.querySelector('[data-lcp="seat-stack"]') ?? s.querySelector('[data-lod-text] [data-chips]'))?.textContent?.trim() ?? null,
       cards: [...s.querySelectorAll('[data-hole] [role=img]')].filter(shown).map(c => c.getAttribute('aria-label') ?? ''),
       acting: s.classList.contains('border-animation') || !!s.querySelector('[data-clock-ring]'),
     }));

@@ -79,7 +79,8 @@ function addedLines(base) {
   return added;
 }
 
-const base = process.env.BASE_REF || process.argv[2] || 'origin/main';
+const target = process.env.BASE_REF || process.argv[2] || 'origin/main';
+const base = git('merge-base', target, 'HEAD').trim();
 const exempt = (process.env.COMMENT_CHECK_EXEMPT || '').split(',').filter(Boolean);
 const found = addedLines(base)
   .filter(l => !exempt.some(prefix => l.file.startsWith(prefix)))
@@ -87,7 +88,7 @@ const found = addedLines(base)
   .filter(l => l.comment !== null);
 for (const l of found) console.log(`${l.file}:${l.number}: ${l.comment}`);
 if (found.length) {
-  console.log(`${found.length} added comment line(s) against ${base}: intent belongs in names, types and tests`);
+  console.log(`${found.length} added comment line(s) against ${target} (${base.slice(0, 7)}): intent belongs in names, types and tests`);
   process.exit(1);
 }
-console.log(`no added comments against ${base}`);
+console.log(`no added comments against ${target} (${base.slice(0, 7)})`);

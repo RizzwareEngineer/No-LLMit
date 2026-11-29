@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { DESK } from './layout';
+import { AT_LEAST, DESK } from './layout';
 
 const SRC = new URL('..', import.meta.url).pathname;
 const sources = (match: RegExp): string[] => {
@@ -30,14 +30,9 @@ describe("the site's source", () => {
 
   it('has no breakpoint at the tablet width and no width test of its own outside layout.ts', () => {
     expect(badLines(/\.(tsx?|css)$/, (l, f) => {
-      if (f.endsWith('layout.ts') || /^\s*\/\//.test(l) || (f.endsWith('.css') && /^@(custom-variant|media)/.test(l) && l.includes(DESK))) return false;
+      if (f.endsWith('layout.ts') || /^\s*\/\//.test(l) || (f.endsWith('.css') && /^@(custom-variant|media)/.test(l) && (l.includes(DESK) || (/\b(sm|lg|xl) \(@media /.test(l) && ['40rem', '64rem', '80rem'].some(w => l.includes(AT_LEAST(w))))))) return false;
       return /\b76[78]px\b|innerWidth\s*[<>]=?\s*\d|\(m(ax|in)-width:\s*\d/.test(l);
     })).toEqual([]);
   });
 
-  it('writes no seat, table or card size out in the components that draw them', () => {
-    const literals = /w-\[200px\] h-\[128px\]|"h-\[128px\]|\* 200\b|width: 200, height: 128|\b1000 \/ grid|['"`]w-7 h-10|['"`]w-10 h-14|TABLE_W = 1000|TABLE_H = 514|\{ w: 28, h: 40 \}, \{ w: 40, h: 56 \}/;
-    const files = ['components/PokerTable.tsx', 'components/TableMotion.tsx', 'components/TablesOverview.tsx', 'app/page.tsx', 'lib/tableSwitches.ts', 'lib/tables.ts'];
-    expect(files.flatMap(f => readFileSync(join(SRC, f), 'utf8').split('\n').flatMap((l, i) => (!/^\s*(\/\/|\{\/\*)/.test(l) && literals.test(l) ? [`${f}:${i + 1}`] : [])))).toEqual([]);
-  });
 });

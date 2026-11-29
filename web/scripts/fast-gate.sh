@@ -1,11 +1,4 @@
 #!/usr/bin/env bash
-# The gate a change must pass, in one command (from web/):
-#   npm run gate            the fast set, a few minutes: every locked rule, the engine's money and rules, the prompts,
-#                           types, lint and unit tests, and the UI checks listed in checks.mjs's FAST
-#   npm run gate:nightly    the same with every UI check (about 35 min)
-# The UI checks run on a fresh fixture (scripts/fixture/serve.sh: the real engine on the seeded snapshot, the mock
-# model, the site built against it, every request through the endpoint guard). Exits non-zero on any failure.
-# Ports are serve.sh's (mock 5190, engine 8090, site 3301, guard 8899): the gate refuses to start while one is taken.
 set -u
 WEB="$(cd "$(dirname "$0")/.." && pwd)"; ROOT="$(cd "$WEB/.." && pwd)"
 UI_ARGS=(--fast); [ "${1-}" = "--nightly" ] && UI_ARGS=()
@@ -31,12 +24,11 @@ for port in 5190 8090 3301 8899; do
   if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then echo "port $port is taken: stop the fixture or server on it first"; exit 2; fi
 done
 (cd "$ROOT/engine" && go build -o /tmp/engine-bin .) || { echo "engine build failed"; exit 1; }
-# The build is reused while web/ (the check scripts aside) is unchanged since the last gate's.
 key=$(cd "$ROOT" && { git rev-parse HEAD:web; git diff HEAD -- web ':!web/scripts'; git ls-files -z --others --exclude-standard -- web ':!web/scripts' | xargs -0 cat 2>/dev/null; } | shasum | cut -c1-40)
 if [ "$(cat "$WEB/.next-fx/GATE_KEY" 2>/dev/null)" = "$key" ]; then echo "unchanged since the last build: reused"
 elif cp "$WEB/tsconfig.json" "$LOG/tsconfig.json" && (cd "$WEB" && NEXT_DIST_DIR=.next-fx NEXT_PUBLIC_API_URL=http://localhost:8090 NEXT_TELEMETRY_DISABLED=1 npx next build > "$LOG/build.txt" 2>&1); then echo "$key" > "$WEB/.next-fx/GATE_KEY"
 else tail -30 "$LOG/build.txt"; cp "$LOG/tsconfig.json" "$WEB/tsconfig.json"; echo "GATE: FAIL (build)"; exit 1; fi
-[ -f "$LOG/tsconfig.json" ] && cp "$LOG/tsconfig.json" "$WEB/tsconfig.json" # next build adds its build folder's types there
+[ -f "$LOG/tsconfig.json" ] && cp "$LOG/tsconfig.json" "$WEB/tsconfig.json"
 
 step "ui: fixture up"
 FX="$LOG/fx"; mkdir -p "$FX"

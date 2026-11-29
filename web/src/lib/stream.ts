@@ -28,8 +28,6 @@ export interface ButtonDetermination {
   isComplete: boolean;
 }
 
-type LLMDecision = LLMActionPayload;
-
 // One table as the page knows it.
 export interface TableView {
   gameState: GameState | null;

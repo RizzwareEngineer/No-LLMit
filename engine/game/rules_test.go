@@ -495,8 +495,6 @@ func TestPositionNames(t *testing.T) {
 
 // TryAction plays the move on a copy, the same as ProcessAction would, and leaves the game
 // alone: the engine shows the copy's move and then makes the copy the table.
-// A raise to more than the seat holds is refused and moves no chips (the engine's own check: the
-// model's move reaches ProcessAction through TryAction with the amount it asked for).
 func TestRaiseOverTheStackIsRefused(t *testing.T) {
 	gs := newTable(1000, 1000, 1000)
 	if err := gs.StartHand(); err != nil {

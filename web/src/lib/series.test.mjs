@@ -1,11 +1,8 @@
-// Trends' lines (series) and y fit: robustRange, and where a zoom's fit starts (fitFrom).
 // Run from web/: node --experimental-strip-types --test src/lib/series.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fitFrom, robustRange, series } from './series.ts';
 
-// The plotted figures are the engine's: running bb/100 from its cumulative big blinds (0 at hand 0), chips and big blinds
-// as they are, the all-in EV line from its own curve.
 test('series plots the engine\'s running bb/100, chips and big blinds', () => {
   const m = { cumulative_bb: [[0, 0], [10, 5], [200, -30]], cumulative_aiev_bb: [[0, 0], [10, 2]] };
   assert.deepEqual(series(m, 'bb100'), [[0, 0], [10, 50], [200, -15]]);

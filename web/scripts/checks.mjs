@@ -125,16 +125,14 @@ if (process.argv.includes('--changed')) {
   console.log(`--changed: ${ids ? [...ids].join(', ') : 'every check'}`);
 }
 
-// --fast: the fast gate's set (scripts/fast-gate.sh, npm run gate): every locked rule and the viewer-against-engine checks,
-// each the cheapest check a mutation of its rule fails (the nightly set is every check: npm run gate:nightly).
 const FAST = [
-  'seat-size', 'table-width', 'table-card-sizes', // the locked proportions: seats 200x128, table 1000px, cards 40x56 (28x40 phones)
-  'tables-view-no-replay', 'table-switch-midhand', // a view or layout change replays nothing
-  'tables-view-stable', 'tables-slide-continuous', // nothing outside the table moves; the stage is never empty mid-slide
-  'tables-pot-clear', // the pot never sits behind the board
-  'table-shows-engine-state', 'table-positions', 'clock-after-load', // the viewer shows the engine's state, seats and clock
-  'no-currency', 'table-bb-toggle', // every amount in one format, chips or BB
-  'matchups-bb100', 'leader-bb100', // the stats figures are the engine's
+  'seat-size', 'table-width', 'table-card-sizes',
+  'tables-view-no-replay', 'table-switch-midhand',
+  'tables-view-stable', 'tables-slide-continuous',
+  'tables-pot-clear',
+  'table-shows-engine-state', 'table-positions', 'clock-after-load',
+  'no-currency', 'table-bb-toggle',
+  'matchups-bb100', 'leader-bb100',
 ];
 if (process.argv.includes('--fast')) FAST.forEach(id => ONLY.add(id));
 const unknown = [...ONLY].filter(id => !IDS.includes(id));
@@ -374,7 +372,6 @@ main(() => check('table-width', 'The table stays 1000px wide', async () => {
   return { pass: Math.abs(w - 1000) <= 1, detail: `${w}px` };
 }));
 main(() => check('no-currency', 'No ¤ sign anywhere on the table screen', async () => {
-  // Judged on a drawn table: with no amount on the page (nothing loaded) there is nothing to judge, which fails.
   const { n, amounts } = await pg.evaluate(() => ({ n: (document.body.innerText.match(/¤/g) || []).length, amounts: [...document.querySelectorAll('section[data-screen] [data-chips]')].filter(e => e.getBoundingClientRect().width > 0).length }));
   return { pass: n === 0 && amounts > 0, detail: `${n} found among ${amounts} amounts drawn` };
 }));
@@ -1058,7 +1055,6 @@ group(() => check('phone-tables-scroll-cue', 'At 375x667, 390x844 and 430x932 (t
       }
     } finally { await p.close(); }
   }
-  // Every table fitting its box (none drawn, say) judges no cue: the Profiles table is wider than a phone's box.
   if (!seen.some(x => x.endsWith(': cue')) && !bad.length) bad.push(`no table wider than its box at any size: nothing judged (${seen.join(', ')})`);
   return { pass: !bad.length, detail: bad.length ? bad.join(' | ') : seen.join(', ') };
 }));
@@ -1400,9 +1396,6 @@ group(() => check('table-positions', 'Each seat\'s badge is the position the eng
   return { pass: !bad.length, detail: bad.length ? bad.join('; ') : seen.join(' | ') };
 }));
 
-// The viewer shows exactly the engine's state (owner: "the viewer shows exactly the engine's state"): after each state the
-// page is sent, every seat's stack, hole cards and bet, the board and the pot read as that state has them, in chips. The
-// states are the engine's last with the check's own moves on top (scriptStream), so the page cannot be ahead or behind.
 const CARD_NAME = c => { const r = { A: 'Ace', K: 'King', Q: 'Queen', J: 'Jack', T: '10' }[c[0]] ?? c[0], s = { h: 'hearts', d: 'diamonds', c: 'clubs', s: 'spades' }[c[1]]; return `${r} of ${s}`; };
 group(() => check('table-shows-engine-state', 'At 1440x900 and 390x844, after each state the page is sent (bets out preflop, the flop with bets, the river at showdown): every seat shows its stack and its hole cards, the felt the board, every bet out, the pot and the win, exactly as in the state (in chips)', async () => {
   const bad = [], seen = [];
@@ -1419,11 +1412,9 @@ group(() => check('table-shows-engine-state', 'At 1440x900 and 390x844, after ea
         const board = [...sec.querySelectorAll('[data-felt-cards] [role=img]')].filter(vis).map(c => c.getAttribute('aria-label'));
         const pot = [...sec.querySelectorAll('[aria-label^="Pot "]')].find(vis)?.getAttribute('aria-label').slice(4) ?? null;
         const bets = Object.fromEntries([...sec.querySelectorAll('[data-bet]')].filter(vis).map(b => [b.dataset.bet, b.querySelector('[data-chips]')?.textContent.trim() ?? '']));
-        // What a win is drawn as: "+N" on the winner's seat and in the pot's place.
         const wins = [...sec.querySelectorAll('[data-pot] [data-chips], [data-seat] [data-chips]')].filter(vis).map(e => e.textContent.trim()).filter(t => t.startsWith('+'));
         return { seats, board, pot, bets, wins, deck: !!document.querySelector('[data-deck]') };
       });
-      // The pot's number as drawn: its NumberFlow's accessible name (the digits it renders), not only its box's label.
       const potDrawn = async () => {
         for (const e of await p.$$('section[data-screen] [aria-label^="Pot "] number-flow-react')) {
           if (!(await e.evaluate(x => x.getBoundingClientRect().width > 0))) continue;
@@ -1453,7 +1444,6 @@ group(() => check('table-shows-engine-state', 'At 1440x900 and 390x844, after ea
       };
       await p.evaluate(() => window.__stream.bets()); await sleep(1500);
       await judge('bets out', await p.evaluate(() => window.__stream.last));
-      // The flop: three cards, each seat's stack down by what it put in, a bet of 20 in front of every other seat.
       await p.evaluate(() => {
         const s = window.__stream, l = s.last, put = l.players.map(q => q.currentBet);
         s.feed({ type: 'game_state', payload: s.last = { ...l, street: 'flop', communityCards: ['Kh', '7d', '2c'], currentBet: 20, pot: l.pot + 20 * Math.ceil(l.players.length / 2),
@@ -3691,8 +3681,6 @@ group(() => check('table-card-sizes', 'Hole cards 40x56 on desktop and 28x40 on 
         await p.evaluate(() => window.__stream.end(4000));
         // A board card, read while the hand's five show and before the deck takes their place (the phone hides the board
         // while the deck shows, and the deck's own wrapper is then the first thing in [data-felt-cards]).
-        // Waited for, not slept for: on a busy machine the end state or the deck drew later than a fixed sleep (seen as
-        // "deck none, board card none" on the phone in two runs of unchanged table code).
         const drawnSoon = sel => p.waitForFunction(s => [...document.querySelectorAll(s)].some(x => x.getBoundingClientRect().width > 0), { timeout: 6000, polling: 50 }, sel).catch(() => {});
         await drawnSoon('[data-felt-cards] [role=img]'); const board = await p.evaluate(box, '[data-felt-cards] [role=img]');
         await drawnSoon('[data-deck]'); await sleep(300);
@@ -3703,8 +3691,6 @@ group(() => check('table-card-sizes', 'Hole cards 40x56 on desktop and 28x40 on 
         if (!hole || unlike(deck) || unlike(board)) bad.push(`${tag}: deck ${wh(deck)}, board card ${wh(board)}, hole card ${wh(hole)}`);
         await sleep(700); await p.evaluate(() => window.__stream.deal()); await sleep(3500);
         const flown = await p.evaluate(() => [...window.__fl.values()]), hole2 = await p.evaluate(box, '[data-seat] [data-hole] > *');
-        // The locked size itself, in CSS px (offset sizes: the stage's fit-to-screen zoom is uniform on top): the checks
-        // above compare the cards with each other, which a change to every card at once passes.
         const css = await p.evaluate(() => { const c = [...document.querySelectorAll('[data-seat] [data-hole] [role=img]')].find(e => e.getBoundingClientRect().width > 0); return c ? [c.offsetWidth, c.offsetHeight] : null; });
         const locked = phoneAt(w, h) ? [28, 40] : [40, 56];
         if (!css || Math.abs(css[0] - locked[0]) > 1 || Math.abs(css[1] - locked[1]) > 1) bad.push(`${tag}: hole card ${css ? css.join('x') : 'none'}, not ${locked.join('x')}`);
@@ -4434,7 +4420,6 @@ main(() => check('history-default-bb100', 'Trends opens on bb/100; Chips is one 
 // The caption under the legend is gone (owner 2026-11-08, via the orchestrator): it said "Lines start at 20 hands · hover
 // for every model · click a label for its 95% band", and the lines no longer start at 20 hands.
 main(() => check('history-no-caption', 'No caption under the Trends legend (it said "Lines start at 20 hands · hover for every model · click a label for its 95% band")', async () => {
-  // Judged only with the Trends tile drawn (its plot in [data-plot]): a page without it would pass with nothing judged.
   const { t, plot } = await pg.evaluate(() => ({ plot: !!document.querySelector('#race-panel [data-plot] svg'), t: [...document.querySelectorAll('span, p')].filter(e => e.childElementCount === 0 && e.getBoundingClientRect().width > 0 && /Lines start at|hover for every model|click a label for its|bb\/100 starts once/.test(e.textContent)).map(e => e.textContent.trim()) }));
   return { pass: plot && !t.length, detail: !plot ? 'no Trends plot drawn: nothing judged' : t.length ? `still shows "${t[0]}"` : 'no caption' };
 }));
@@ -6012,7 +5997,6 @@ main(() => check('matchups-no-fade', 'Opening Matchups grows the matrix without 
     });
     if (o !== null) { frames++; min = Math.min(min, o); }
   }
-  // A frame with no matrix drawn judges nothing: at least one must have it.
   return { pass: frames > 0 && min >= 0.95, detail: frames ? `lowest matrix opacity ${min.toFixed(2)} over ${frames} frames` : 'no matrix drawn in any frame: nothing judged' };
 }));
 // Every matrix cell has one shape, and the matrix grows from the tile into the card without stretching: the card's
@@ -6034,7 +6018,7 @@ main(() => check('profiles-table-only', 'Opened Profiles shows the table only', 
   await goto(pg, 'stats-table'); await sleep(1500);
   const t = await pg.evaluate(() => { const s = document.getElementById('stats-table'); const b = s.getBoundingClientRect(); return `${s.innerText}\n${[...document.querySelectorAll('.card-chrome')].filter(c => { const r = c.getBoundingClientRect(); return r.top >= -2 && r.top < innerHeight / 2 && r.width > 900; }).map(c => c.innerText).join('\n')}`; });
   const bad = ['with its 95% interval', '±'].filter(s => t.includes(s));
-  const rows = await pg.evaluate(() => document.querySelectorAll('#stats-card tbody tr').length); // an empty card judges nothing
+  const rows = await pg.evaluate(() => document.querySelectorAll('#stats-card tbody tr').length);
   return { pass: rows > 0 && bad.length === 0, detail: !rows ? 'no rows drawn: nothing judged' : bad.length ? `found ${bad.join(', ')}` : `ok (${rows} rows)` };
 }));
 
@@ -6186,7 +6170,7 @@ main(() => check('profiles-no-name-gap', 'The Profiles tile has no gap between t
       return { n: names.length, slack: colEnd - nameEnd, cut: names.filter(n => n.scrollWidth > n.clientWidth + 1).length };
     });
     seen.push(`${w}x${h}: ${r.n} names, ${Math.round(r.slack)}px after the longest, ${r.cut} cut`);
-    if (!r.n || r.slack > 24 || r.cut) bad.push(w); // no names drawn: nothing judged
+    if (!r.n || r.slack > 24 || r.cut) bad.push(w);
   }
   return { pass: !bad.length, detail: seen.join(' | ') };
 }));
@@ -6195,7 +6179,7 @@ main(() => check('cards-no-scope', 'No hands/all time/blinds line, Session picke
   for (const [id, card] of [['stats-table', '#stats-card'], ['pairwise', '#pairwise-card']]) {
     await goto(pg, id); await sleep(1500);
     const r = await pg.evaluate(c => { const e = document.querySelector(c); return { t: e.innerText, rows: e.querySelectorAll('tbody tr, td[data-cell]').length, sel: !!e.querySelector('select'), bars: [...e.querySelectorAll('button')].some(b => b.textContent.trim() === 'Bars') }; }, card);
-    if (!r.rows) bad.push(`${id}: no rows drawn, nothing judged`); // an empty card has no scope line to show
+    if (!r.rows) bad.push(`${id}: no rows drawn, nothing judged`);
     if (/blinds \d|all time ·|Rank spread/.test(r.t)) bad.push(`${id}: scope text`);
     if (r.sel) bad.push(`${id}: session picker`);
     if (r.bars) bad.push(`${id}: Bars view`);
@@ -6314,7 +6298,6 @@ group(() => check('matchups-names-full', 'No Matchups model name is cut short, o
   return { pass: !bad.length, detail: bad.length ? `cut short: ${bad.join('; ')}` : seen.join(' | ') };
 }));
 main(() => check('tiles-no-scroll', 'Overview tiles never scroll (no scrollbar on a preview)', async () => {
-  // The three tiles must be there with their content: a page without them would pass with nothing judged.
   const { bad, drawn } = await pg.evaluate(() => { const ids = ['#stats-panel', '#pairwise-panel', '#race-panel']; return { drawn: ids.filter(s => document.querySelector(`${s} *`)).length, bad: ids.flatMap(s => [...document.querySelectorAll(`${s} *`)].filter(e => ['auto', 'scroll'].includes(getComputedStyle(e).overflowY)).map(() => s)) }; });
   return { pass: drawn === 3 && !bad.length, detail: drawn < 3 ? `${drawn} of 3 tiles drawn: nothing judged` : bad.length ? `scrollable inside ${[...new Set(bad)].join(', ')}` : 'none' };
 }));

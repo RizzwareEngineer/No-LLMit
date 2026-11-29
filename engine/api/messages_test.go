@@ -57,8 +57,6 @@ func TestActedIsPerStreet(t *testing.T) {
 	}
 }
 
-// The streamed state is the engine's: each seat's stack, bet and cards as the game holds them, and the pot every chip
-// put in this hand, bets still out included (the felt draws the pot from it).
 func TestStreamedStateIsTheEngines(t *testing.T) {
 	gs := game.NewGame(game.GameConfig{PlayerNames: []string{"A", "B", "C"}, StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}})
 	if err := gs.StartHand(); err != nil {

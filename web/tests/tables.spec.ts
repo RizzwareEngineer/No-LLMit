@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { DEFAULT_TABLE, expectedTable, frozenSnapshot, motionCount, readTable, recordMotion, resetMotion, routeToFrozenEngine } from './fixture/table';
 
-const tableLinks = ['Table 1/2, 100 bb', 'Table 5/10, 200 bb', 'Table 25/50, 500 bb', 'Table 50/100, 100 bb'];
+const tableLinks = ['Table 1/2, 100 bb', 'Table 5/10, 200 bb', 'Table 25/50, 500 bb', 'Table 100/200, 100 bb'];
 
 test('All tables goes back to the overview the table was opened from, and Forward returns to that table', async ({ page }) => {
   const snapshot = await frozenSnapshot();
@@ -41,8 +41,8 @@ test('the arrow to a neighbouring table opens that table and replays no deal', a
   await page.goto('/?tables=1&t=25-50-500bb');
   await expect.poll(() => readTable(page)).toEqual(expectedTable(snapshot.tables['25-50-500bb']));
   await resetMotion(page);
-  await page.getByRole('button', { name: 'Go to table 50/100, 100 bb' }).click();
-  await expect(page).toHaveURL(/[?&]t=50-100-100bb/);
-  await expect.poll(() => readTable(page)).toEqual(expectedTable(snapshot.tables['50-100-100bb']));
+  await page.getByRole('button', { name: 'Go to table 100/200, 100 bb' }).click();
+  await expect(page).toHaveURL(/[?&]t=100-200-100bb/);
+  await expect.poll(() => readTable(page)).toEqual(expectedTable(snapshot.tables['100-200-100bb']));
   expect(await motionCount(page)).toBe(0);
 });
