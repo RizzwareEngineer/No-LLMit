@@ -1874,7 +1874,7 @@ group(() => check('tables-zoom-lands', 'With ?tables=1 at 1440x790 and 1280x720,
   }
   return { pass: !bad.length, detail: bad.length ? bad.join('; ') : seen.join(' | ') };
 }));
-group(() => check('tables-edges', 'With ?tables=1&t=25-50-500bb at 1280x720, 1440x790, 1440x900 and 1728x1117, by default: an arrow button for every neighbour in the overview grid (named "Go to table …"), each as tall as the Stats button, none over a seat, a bet, the sidebar, the reasoning panel, the header, the Stats button or another button, every one at least 8px inside the window, no faded edge; "All tables" at the page\'s top-left (16,16) and About at its top-right (the page box\'s right edge, 16px down), neither cut, both clear of the header\'s text, one About link; every pill (arrows, Stats, All tables, About) the same height and type size; the table\'s box the one 1/2 draws (within 1px: the room for the pills is the same in every table). In 1/2 (a table below): its pill centred under the table, Stats where the overview draws it (within 1px). At 1440x790 and 1280x720 with edges=live and edges=outline the faded edges show instead (the table faded, or a tab with its label), none over those. Every way: a click on the right one moves to 100/200 (?t=100-200-100bb), and ← back to 25/50', async () => {
+group(() => check('tables-edges', 'With ?tables=1&t=25-50-500bb at 1280x720, 1440x790, 1440x900 and 1728x1117, by default: an arrow button for every neighbour in the overview grid (named "Go to table …"), each as tall as the Stats button (a small arrow, where its margin is narrower, between 28/40 of it and it), none over a seat, a bet, the sidebar, the reasoning panel, the header\'s text and controls, the Stats button or another button, every one at least 8px inside the window, no faded edge; "All tables" at the page\'s top-left (16,16) and About at its top-right (the page box\'s right edge, 16px down), neither cut, both clear of the header\'s text, one About link; every pill (arrows, Stats, All tables, About) the same height and type size; the table\'s box the one 1/2 draws (within 1px: the room for the pills is the same in every table). In 1/2 (a table below): its pill centred under the table, Stats where the overview draws it (within 1px). At 1440x790 and 1280x720 with edges=live and edges=outline the faded edges show instead (the table faded, or a tab with its label), none over those. Every way: a click on the right one moves to 100/200 (?t=100-200-100bb), and ← back to 25/50', async () => {
   const bad = [], seen = [];
   const runs = [...[[1280, 720], [1440, 790], [1440, 900], [1728, 1117]].map(s => [...s, 'buttons']), ...TABLE_SIZES.flatMap(s => ['live', 'outline'].map(v => [...s, v]))];
   const plainBox = {};
@@ -1891,11 +1891,11 @@ group(() => check('tables-edges', 'With ?tables=1&t=25-50-500bb at 1280x720, 144
         const meets = (a, b) => a[0] < b[2] - 0.5 && b[0] < a[2] - 0.5 && a[1] < b[3] - 0.5 && b[1] < a[3] - 0.5;
         const main = document.querySelector('.stage-zoom').parentElement;
         const stats = [...document.querySelectorAll('section[data-screen] button')].find(b => /^Stats/.test(b.textContent.trim()));
-        const keep = [...document.querySelectorAll('.stage-zoom [data-seat], .stage-zoom [data-bet], #phone-stats, [data-reasoning]'), ...[...main.parentElement.children].slice(0, [...main.parentElement.children].indexOf(main)).filter(e => e.offsetHeight), stats, ...document.querySelectorAll('[data-all-tables-button], [data-about-pill]')];
+        const keep = [...document.querySelectorAll('.stage-zoom [data-seat], .stage-zoom [data-bet], #phone-stats, [data-reasoning]'), ...[...main.parentElement.children].slice(0, [...main.parentElement.children].indexOf(main)).flatMap(e => [...e.querySelectorAll('h1, button, a, [data-status-row] > *, [data-session-progress]')]).filter(e => e.offsetHeight && !e.closest('[data-pill]')), stats, ...document.querySelectorAll('[data-all-tables-button], [data-about-pill]')];
         const els = [...document.querySelectorAll(sel)];
         return {
           stats: stats.getBoundingClientRect().height, faded: document.querySelectorAll('[data-edge]').length,
-          edges: els.map(e => ({ dir: e.dataset.edge ?? e.dataset.tableNav, tab: e.dataset.edgeTab !== undefined, name: e.getAttribute('aria-label'), h: e.getBoundingClientRect().height, w: e.getBoundingClientRect().width, vertical: getComputedStyle(e).writingMode !== 'horizontal-tb',
+          edges: els.map(e => ({ dir: e.dataset.edge ?? e.dataset.tableNav, form: e.dataset.pillForm, tab: e.dataset.edgeTab !== undefined, name: e.getAttribute('aria-label'), h: e.getBoundingClientRect().height, w: e.getBoundingClientRect().width, vertical: getComputedStyle(e).writingMode !== 'horizontal-tb',
             out: (([l, t, r, b]) => l < 8 - 0.5 || t < 8 - 0.5 || r > Math.min(document.documentElement.clientWidth, document.documentElement.getBoundingClientRect().right) - 8 + 0.5 || b > innerHeight - 8 + 0.5)(box(e)), font: getComputedStyle(e).fontSize,
             // Not cut by anything round it (a clipping parent): its four inner corners are its own.
             cut: (([l, t, r, b]) => [[l + 4, (t + b) / 2], [r - 4, (t + b) / 2], [(l + r) / 2, t + 4], [(l + r) / 2, b - 4]].some(([x, y]) => !e.contains(document.elementFromPoint(x, y))))(box(e)),
@@ -1928,7 +1928,7 @@ group(() => check('tables-edges', 'With ?tables=1&t=25-50-500bb at 1280x720, 144
         if (r.faded) bad.push(`${size}: ${r.faded} faded edges by default`);
         for (const e of r.edges) {
           const tall = e.vertical ? e.w : e.h;
-          if (Math.abs(tall - r.stats) > 0.5) bad.push(`${size}: the ${e.dir} button is ${tall.toFixed(1)}px, Stats ${r.stats.toFixed(1)}px`);
+          if (e.form === 'small' ? tall < r.stats * 28 / 40 - 0.5 || tall > r.stats + 0.5 : Math.abs(tall - r.stats) > 0.5) bad.push(`${size}: the ${e.dir} ${e.form} button is ${tall.toFixed(1)}px, Stats ${r.stats.toFixed(1)}px`);
           if (e.out) bad.push(`${size}: the ${e.dir} button is less than 8px inside the window`);
           if (e.cut) bad.push(`${size}: the ${e.dir} button is cut or covered`);
           if (e.font !== r.pills[0].font) bad.push(`${size}: the ${e.dir} button's type ${e.font}, Stats ${r.pills[0].font}`);
@@ -2003,7 +2003,7 @@ group(() => check('tables-pills-horizontal', 'Inside every table opened from the
         };
         return [...document.querySelectorAll('section[data-screen] [data-pill]')].filter(e => e.getClientRects().length).map(e => {
           const b = e.getBoundingClientRect(), all = [e, ...e.querySelectorAll('*')];
-          return { name: e.dataset.tableNav ? `${e.dataset.tableNav} "${e.textContent.trim()}"` : e.textContent.trim(), w: b.width, h: b.height, round: e.dataset.pillForm === 'round',
+          return { name: e.dataset.tableNav ? `${e.dataset.tableNav} "${e.textContent.trim()}"` : e.textContent.trim(), w: b.width, h: b.height, round: e.dataset.pillForm === 'round' || e.dataset.pillForm === 'small',
             vertical: all.filter(x => getComputedStyle(x).writingMode !== 'horizontal-tb').length, turned: all.filter(turned).length };
         });
       });
@@ -2091,7 +2091,7 @@ const PILLS_AS_DRAWN = () => {
   };
   const sec = document.querySelector('section[data-screen]'), stage = document.querySelector('.stage-zoom'), main = stage.parentElement;
   const table = stage.querySelector('[data-desk-table]'), side = stage.querySelector('#phone-stats'), reason = stage.querySelector('[data-reasoning]');
-  const pills = [...document.querySelectorAll('[data-table-nav]')].filter(shown).map(e => ({ dir: e.dataset.tableNav, form: e.dataset.pillForm, text: e.textContent.trim(), name: e.getAttribute('aria-label'), title: e.title, b: box(e),
+  const pills = [...document.querySelectorAll('[data-table-nav]')].filter(shown).map(e => ({ dir: e.dataset.tableNav, form: e.dataset.pillForm, where: e.dataset.pillWhere, text: e.textContent.trim(), name: e.getAttribute('aria-label'), title: e.title, b: box(e),
     vertical: [e, ...e.querySelectorAll('*')].some(x => getComputedStyle(x).writingMode !== 'horizontal-tb'), turned: [e, ...e.querySelectorAll('*')].some(turned) }));
   const parts = [];
   const add = (name, e) => { if (shown(e)) parts.push({ name, b: box(e) }); };
@@ -2121,8 +2121,8 @@ const judgePills = (tag, r, bad) => {
   const meets = (a, b) => Math.min(a[2], b[2]) - Math.max(a[0], b[0]) > 0.5 && Math.min(a[3], b[3]) - Math.max(a[1], b[1]) > 0.5;
   for (const q of r.pills) {
     const [l, t, rr, b] = q.b, mx = (l + rr) / 2, my = (t + b) / 2, name = `${q.dir} "${q.text || q.title}"`;
-    if (q.dir === 'up' && !(b <= tt + 0.5 && Math.abs(mx - cx) <= 8)) bad.push(`${tag}: ${name} not centred above the table (${q.b.map(Math.round)}; table ${r.T.map(Math.round)})`);
-    if (q.dir === 'down' && !(t >= tb - 0.5 && Math.abs(mx - cx) <= 8 && (b <= r.R[1] + 0.5 || t >= r.ST[3] - 0.5))) bad.push(`${tag}: ${name} not centred below the table (${q.b.map(Math.round)}; table ${r.T.map(Math.round)}, reasoning top ${Math.round(r.R[1])})`);
+    if (q.dir === 'up' && !(b <= tt + 0.5 && (Math.abs(mx - cx) <= 8 || q.where === 'status' || q.where === 'corner'))) bad.push(`${tag}: ${name} not centred above the table, nor on the status row's line or beside All tables (${q.b.map(Math.round)}; table ${r.T.map(Math.round)})`);
+    if (q.dir === 'down' && !(t >= tb - 0.5 && (Math.abs(mx - cx) <= 8 || q.where === 'stats') && (b <= r.R[1] + 0.5 || t >= r.ST[3] - 0.5))) bad.push(`${tag}: ${name} not centred below the table (${q.b.map(Math.round)}; table ${r.T.map(Math.round)}, reasoning top ${Math.round(r.R[1])})`);
     if (q.dir === 'left' && !(rr <= tl + 0.5 && Math.abs(my - cy) <= 8)) bad.push(`${tag}: ${name} not at the table's left, centred (${q.b.map(Math.round)}; table ${r.T.map(Math.round)})`);
     if (q.dir === 'right' && !(l >= r.S[2] - 0.5 && Math.abs(my - cy) <= 8)) bad.push(`${tag}: ${name} not right of Profits & Losses, centred on the table (${q.b.map(Math.round)}; P&L right ${Math.round(r.S[2])})`);
     if (q.vertical || q.turned) bad.push(`${tag}: ${name} not horizontal`);
@@ -2130,14 +2130,14 @@ const judgePills = (tag, r, bad) => {
     // Its label: the full "stakes · depth", the stakes alone (compact) or none (round); the full one its name and title.
     const want = q.title.replace(' · ', ', ');
     if (!/ · \d+ bb$/.test(q.title) || q.name !== `Go to table ${want}`) bad.push(`${tag}: ${name} named "${q.name}", title "${q.title}"`);
-    const okText = q.form === 'full' ? q.text === q.title : q.form === 'compact' ? q.text === q.title.split(' · ')[0] : q.form === 'round' ? q.text === '' : false;
+    const okText = q.form === 'full' ? q.text === q.title : q.form === 'compact' ? q.text === q.title.split(' · ')[0] : q.form === 'round' || q.form === 'small' ? q.text === '' : false;
     if (!okText) bad.push(`${tag}: ${name} reads "${q.text}" as a ${q.form} pill`);
     for (const x of r.parts) if (meets(q.b, x.b)) bad.push(`${tag}: ${name} over ${x.name}`);
     for (const o of r.pills) if (o !== q && q.dir < o.dir && meets(q.b, o.b)) bad.push(`${tag}: ${name} over the ${o.dir} pill`);
   }
 };
 const PLACE_SIZES = [...PILL_SIZES.map(([w, h]) => [w, h, '', false]), [1152, 720, ' (125%)', true], [960, 600, ' (150%)', true], [720, 450, ' (200%)', true], [480, 300, ' (300%)', true]];
-group(() => check('tables-pills-in-place', 'With 16 live tables, inside a table with four neighbours and one with two (opened from the overview) at 1280x720, 1440x790, 1440x900, 1728x1117 and 1000x625 and at browser zoom 125%, 150%, 200% and 300% of 1440x900 (desktop Chrome): the up pill above the table, the down pill below it (over the reasoning panel or under the stage), the left pill at the table\'s left and the right pill at the right of Profits & Losses, each centred on the table within 8px on the cross axis, reading across, whole inside the window, named and titled "stakes · depth" (its text that, the stakes alone when compact, none when round), and none over the table, a panel, the header\'s text and controls, the status row, today\'s session line (its box, shown or not), Stats, About, All tables or another pill; the stage\'s and the table\'s boxes the same (within 0.5px) in the table with four neighbours and the one with two', async () => {
+group(() => check('tables-pills-in-place', 'With 16 live tables, inside a table with four neighbours and one with two (opened from the overview) at 1280x720, 1440x790, 1440x900, 1728x1117 and 1000x625 and at browser zoom 125%, 150%, 200% and 300% of 1440x900 (desktop Chrome): the up pill above the table (centred on it in a gap, else on the status row\'s line or beside All tables), the down pill below it (centred under the stage, or on the Stats line), the left pill at the table\'s left and the right pill at the right of Profits & Losses centred on the table within 8px, reading across, whole inside the window, named and titled "stakes · depth" (its text that, the stakes alone when compact, none when round or small), and none over the table, a panel, the header\'s text and controls, the status row, today\'s session line (its box, shown or not), Stats, About, All tables or another pill; the stage\'s and the table\'s boxes the same (within 0.5px) in the table with four neighbours and the one with two', async () => {
   const bad = [], seen = [];
   for (const [w, h, z, fine] of PLACE_SIZES) {
     const size = `${w}x${h}${z}`;
@@ -3023,7 +3023,7 @@ const CONTROLS = () => {
     const hit = { w: reach(-1, 0) + reach(1, 0), h: reach(0, -1) + reach(0, 1) };
     return { name: (e.getAttribute('aria-label') || e.textContent.trim()).replace(/\s+/g, ' ').slice(0, 36), box: [r.left, r.top, r.right, r.bottom], w: r.width, h: r.height,
       pad: [c.paddingTop, c.paddingRight, c.paddingBottom, c.paddingLeft].join(' '), font: c.fontSize, radius: c.borderTopLeftRadius, border: c.borderTopWidth,
-      pill: e.matches('[data-pill]'), round: e.dataset.pillForm === 'round', cell: e.matches('[data-overview-cell]'), seat: !!e.closest('[data-seat]'), hit, vertical: c.writingMode.startsWith('vertical') };
+      pill: e.matches('[data-pill]'), round: e.dataset.pillForm === 'round' || e.dataset.pillForm === 'small', small: e.dataset.pillForm === 'small', cell: e.matches('[data-overview-cell]'), seat: !!e.closest('[data-seat]'), hit, vertical: c.writingMode.startsWith('vertical') };
   });
 };
 const launchViews = async (w, h, fn) => {
@@ -3038,7 +3038,7 @@ const launchViews = async (w, h, fn) => {
     return null;
   } finally { await p.close(); }
 };
-group(() => check('tables-button-family', 'At 1280x720, 1440x900 and 1728x1117, on the landing, the overview and inside a table: About and Stats are boxes of equal height, padding, font size, radius and border (the same within 0.5px), and so is every pill shown with them (All tables, the way back, the table arrows: an arrow on its side has the height across); every control on the first screen (the toggles, the cells, a seat\'s model link, Sponsor) has a hit area 24px or more each way; at 390x844 (the phone layout) the tab bar\'s Table, Stats and About are 44px or more each way', async () => {
+group(() => check('tables-button-family', 'At 1280x720, 1440x900 and 1728x1117, on the landing, the overview and inside a table: About and Stats are boxes of equal height, padding, font size, radius and border (the same within 0.5px), and so is every pill shown with them (All tables, the way back, the table arrows: an arrow on its side has the height across; a small arrow, in a margin too narrow for the round one, between 28/40 of the height and it); every control on the first screen (the toggles, the cells, a seat\'s model link, Sponsor) has a hit area 24px or more each way; at 390x844 (the phone layout) the tab bar\'s Table, Stats and About are 44px or more each way', async () => {
   const bad = [], seen = [];
   for (const [w, h] of LAUNCH_SIZES) {
     const size = `${w}x${h}`;
@@ -3049,7 +3049,7 @@ group(() => check('tables-button-family', 'At 1280x720, 1440x900 and 1728x1117, 
       for (const c of [about[0], ...fam]) {
         const hh = c.vertical ? c.w : c.h, pad = c.vertical ? c.pad.split(' ').slice(1).concat(c.pad.split(' ').slice(0, 1)).join(' ') : c.pad;
         // An arrow-only round pill (owner round 11) is a circle the family's height: no side padding.
-        const why = [Math.abs(hh - ref.h) > 0.5 && `height ${hh.toFixed(1)} (Stats ${ref.h.toFixed(1)})`, !c.vertical && !c.round && pad !== ref.pad && `padding ${pad} (Stats ${ref.pad})`,
+        const why = [(c.small ? hh < ref.h * 28 / 40 - 0.5 || hh > ref.h + 0.5 : Math.abs(hh - ref.h) > 0.5) && `height ${hh.toFixed(1)} (Stats ${ref.h.toFixed(1)})`, !c.vertical && !c.round && pad !== ref.pad && `padding ${pad} (Stats ${ref.pad})`,
           c.font !== ref.font && `font ${c.font} (Stats ${ref.font})`, c.radius !== ref.radius && `radius ${c.radius}`, c.border !== ref.border && `border ${c.border}`].filter(Boolean);
         if (why.length) bad.push(`${size} ${view} ${c.name}: ${why.join(', ')}`);
       }
