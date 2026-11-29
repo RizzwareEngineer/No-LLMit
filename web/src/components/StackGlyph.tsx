@@ -1,44 +1,14 @@
 'use client';
 
 import { createContext, useContext, useLayoutEffect, useRef, useState } from 'react';
-import { ARMS, INLAY, chipColumns, type Column, type Denom } from '@/lib/chips';
+import { ARMS, INLAY, R0, SEAT_GLYPH, SW, T, chipColumns, columnsLayout, radius, roomColumns, seatGlyphAt, type Denom } from '@/lib/chips';
+import { useAmountTexts } from '@/lib/amounts';
+import { Held } from '@/components/ui';
 
-// ?tables=1&stacks=1 (a draft, the overview only): each seat's stack drawn as the Lodge Card Club's chips without
-// numbers, seen from far away (PokerTable's lod), in the room the faded name and stack leave: the fewest chips for the
-// stack in dollars, one stepped column per denomination, the highest value on the left, each chip the Lodge's new-set
-// design in its base and pattern colours, at its size (lib/chips' one table). The felt's bets and the pot's chips are
-// drawn the same way. Without the switch, or on the page's own (near) table, nothing here is drawn.
+export const FarContext = createContext(false);
+export const useFar = () => useContext(FarContext);
 
-export type StackDraft = { bb: number } | null;
-// PokerTable provides it when it is drawn far (or zooming) and the switch is on.
-export const StackDraftContext = createContext<StackDraft>(null);
-export const useStackDraft = () => useContext(StackDraftContext);
-// The table's big blind in chips (the overview's SmallTable, the page's stage).
-export const TableDepth = createContext<{ bb: number } | null>(null);
-// ?stacks=1 with ?tables=1 (lib/tableSwitches), drawn far: the draft PokerTable provides.
-export const useStackDraftFor = (on: boolean, far: boolean): StackDraft => {
-  const t = useContext(TableDepth);
-  return on && far && t && t.bb > 0 ? { bb: t.bb } : null;
-};
-
-// A chip seen from above at an angle: a 39mm chip's radius R0, its top an ellipse half as tall, T thick (every chip the
-// same thickness; a larger chip only wider); columns PITCH apart (closer than a chip is wide, so they read as one pile, as
-// the felt's ChipStack does). In px of the table. MAX_W: the widest the columns may draw (a seat's glyph stays inside its
-// box, clear of the hole cards: SeatStack); seven or eight columns with large chips squeeze the pitch to keep to it.
-const R0 = 7, T = 3, PITCH = 10, SW = 0.8, MAX_W = 74;
-const radius = (d: Denom) => (R0 * d.diameter) / 39;
-// Its outline: black's is light so it keeps an edge on anything dark behind it; the rest are outlined dark so yellow
-// and pink keep theirs on the white seat.
 const rimOf = (d: Denom) => (d.value === 100 ? '#b9b9b9' : '#37352f');
-// Each column's centre, the drawing's width and height, and the bottom chip's top face (y), for these columns.
-export function columnsLayout(cols: Column[], tall: number) {
-  const rs = cols.length ? cols.map(c => radius(c.denom)) : [R0];
-  const ry = Math.max(...rs) / 2, last = rs.length - 1;
-  const pitch = last > 0 ? Math.min(PITCH, (MAX_W - 2 - rs[0] - rs[last]) / last) : PITCH;
-  const cx = rs.map((_, k) => 1 + rs[0] + k * pitch);
-  const w = Math.max(...cx.map((x, k) => x + rs[k])) + 1, h = Math.max(1, tall) * T + 2 * ry + 2;
-  return { cx, rs, w, h, base: h - T - ry - 1 };
-}
 
 // The edge: BANDS segments round it, alternately the pattern colour and the base, each BAND degrees; the chip turned by
 // `turn` (so a pile's bands do not line up). rad, f: degrees to radians, px rounded for the path.
@@ -86,11 +56,9 @@ function Chip({ cx, cy, d, turn, top }: { cx: number; cy: number; d: Denom; turn
 // elsewhere.
 const TURN = 17, turnOf = (i: number, k: number) => (11 + k * 23 + i * TURN) % 360;
 
-// The columns for `amount` dollars, bottom-aligned. 0: one chip's dashed outline (a busted seat shows an empty place, not
-// nothing). `was`: the amount before a real change of the same seat; the chips it did not have drop in.
-export function ChipColumns({ amount, was }: { amount: number; was?: number }) {
+export function ChipColumns({ amount, was, room }: { amount: number; was?: number; room?: number }) {
   const ref = useRef<SVGSVGElement>(null);
-  const { cols, capped } = chipColumns(amount);
+  const { cols, capped } = room ? roomColumns(amount, room) : chipColumns(amount);
   useLayoutEffect(() => {
     if (was === undefined || !ref.current) return;
     const before = new Map(chipColumns(was).cols.map(c => [c.denom.value, c.n]));
@@ -102,23 +70,20 @@ export function ChipColumns({ amount, was }: { amount: number; was?: number }) {
     });
   }, [was, amount]);
   const { cx, w, h, base } = columnsLayout(cols, Math.max(0, ...cols.map(c => c.n)));
+  const top = cols.reduce((k, c, i) => (c.denom.value === cols[k]?.denom.value && c.n > cols[k].n ? i : k), 0);
   return (
     <svg ref={ref} data-chip-columns={cols.length} data-value={amount} width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden className="block shrink-0 overflow-visible">
       {!cols.length && <ellipse data-glyph-empty cx={1 + R0} cy={base + T} rx={R0} ry={R0 / 2} fill="none" stroke="#37352f" strokeOpacity={0.75} strokeWidth={SW} strokeDasharray="2.5 1.5" />}
-      {/* Drawn right to left, so the highest value's column is in front of the pile. */}
       {cols.map((col, k) => ({ col, k })).reverse().map(({ col, k }) => (
-        <g key={col.denom.value} data-col data-denom={col.denom.value}>
+        <g key={k} data-col data-denom={col.denom.value}>
           {Array.from({ length: col.n }, (_, i) => <Chip key={i} cx={cx[k]} cy={base - i * T} d={col.denom} turn={turnOf(i, k)} top={i === col.n - 1} />)}
-          {/* Over what CAP-high columns hold: an up chevron on the top chip of the highest column, white on its black inlay. */}
-          {capped && k === 0 && <path data-glyph-cap d={`M ${cx[k] - 2.4} ${base - (col.n - 1) * T + 1} l 2.4 -1.8 l 2.4 1.8`} fill="none" stroke="#ffffff" strokeWidth={1.1} strokeLinecap="round" strokeLinejoin="round" />}
+          {capped && k === top && <path data-glyph-cap d={`M ${cx[k] - 2.4} ${base - (col.n - 1) * T + 1} l 2.4 -1.8 l 2.4 1.8`} fill="none" stroke="#ffffff" strokeWidth={1.1} strokeLinecap="round" strokeLinejoin="round" />}
         </g>
       ))}
     </svg>
   );
 }
 
-// A change of the same seat's stack (the same player at the same table): its value before, else undefined. A first draw
-// (a view change, a table drawn anew) has none, so it never animates.
 function usePrevious(id: string, v: number) {
   const [r, setR] = useState<{ id: string; v: number; prev?: number }>({ id, v });
   if (r.id !== id) setR({ id, v });
@@ -126,33 +91,32 @@ function usePrevious(id: string, v: number) {
   return r.id === id ? r.prev : undefined;
 }
 
-// The seat's glyph, inside its 200x128 box (Player's inner box; px of the table). Seen far, the logo has grown to fill
-// the seat's top-left and the hole cards its right (from x 78): the glyph stands in the free room under the logo, its
-// foot at FOOT, its left at the logo's edge (or further left, so its right stays CARDS_X clear of the cards); as the
-// zoom grows the table it travels up to the stack number's place, shrinking to the number's height, and fades into it
-// (--lod-t, --lod-o): the glyph becomes the number. At the cap it is CAP chips tall, under the logo seen farther.
 const FOOT = 125, LEFT = 12, CARDS_X = 76;
 export function SeatStack({ stack, name }: { stack: number; name: string }) {
-  const d = useStackDraft();
-  const prev = usePrevious(`${name}|${d?.bb}`, stack);
-  if (!d) return null;
+  const far = useFar();
+  const prev = usePrevious(name, stack);
+  if (!far) return null;
   const { cols } = chipColumns(stack), { w, h } = columnsLayout(cols, Math.max(0, ...cols.map(c => c.n)));
   const left = Math.min(LEFT, CARDS_X - w);
   return (
-    <div data-stack-glyph="1" data-bbs={Math.round(stack / d.bb)} aria-hidden className="absolute pointer-events-none origin-top-left"
-      // Far: at `left`, its foot at FOOT. Near: on the stack number (left 40, top 28), at its height.
+    <div data-stack-glyph="far" aria-hidden className="absolute pointer-events-none origin-top-left"
       style={{ opacity: 'calc(1 - var(--lod-o))', left: `calc(${left}px + ${40 - left}px * var(--lod-t))`, top: `calc(${FOOT - h}px + ${28 - FOOT + h}px * var(--lod-t))`, transform: `scale(calc(1 - ${1 - 14 / h} * var(--lod-t)))` }}>
       <ChipColumns amount={stack} was={prev} />
     </div>
   );
 }
-// A bet's or the pot's chips seen far, by the same rule, over the felt's own pile (which the zoom fades back in).
-export function FarChips({ amount }: { amount: number }) {
-  const d = useStackDraft();
-  if (!d) return null;
+
+export function SeatChips({ stack, name, text }: { stack: number; name: string; text: string }) {
+  const texts = useAmountTexts(stack);
+  const prev = usePrevious(name, stack);
+  const g = roomColumns(stack, SEAT_GLYPH.room), at = seatGlyphAt(0, g);
   return (
-    <span data-far-chips={amount} aria-hidden className="absolute left-1/2 bottom-0 -translate-x-1/2 pointer-events-none" style={{ opacity: 'calc(1 - var(--lod-o))' }}>
-      <ChipColumns amount={amount} />
+    <span data-seat-chips aria-hidden className="absolute left-0 top-0 flex items-start pointer-events-none">
+      <Held now={text} all={texts} className="invisible text-fine tabular-nums whitespace-nowrap" />
+      <span data-stack-glyph="near" data-value={stack} className="block" style={{ marginLeft: at.left, width: g.w, height: g.h }}>
+        <ChipColumns amount={stack} was={prev} room={SEAT_GLYPH.room} />
+      </span>
     </span>
   );
 }
+

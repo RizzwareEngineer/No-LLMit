@@ -38,3 +38,13 @@ export function Segmented<T extends string | number>({ label, options, value, on
     </div>
   );
 }
+
+export function Held({ now, all, className = '', align = 'start', style, nowProps }: { now: React.ReactNode; all: readonly string[]; className?: string; align?: 'start' | 'center' | 'end'; style?: React.CSSProperties; nowProps?: React.HTMLAttributes<HTMLSpanElement> & Record<`data-${string}`, unknown> }) {
+  const rest = [...new Set(all)].filter(t => t !== now);
+  return (
+    <span className={`inline-grid ${className}`} style={{ justifyItems: align, ...style }}>
+      <span {...nowProps} style={{ gridArea: '1 / 1' }}>{now}</span>
+      {rest.map(t => <span key={t} aria-hidden style={{ gridArea: '1 / 1', visibility: 'hidden' }}>{t}</span>)}
+    </span>
+  );
+}

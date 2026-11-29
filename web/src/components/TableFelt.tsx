@@ -3,11 +3,11 @@
 import Card from "@/components/Card";
 import NumberFlow from '@number-flow/react';
 import { CircleNotch, Moon } from "@phosphor-icons/react";
-import ChipStack from "@/components/ChipStack";
-import { FarChips, useStackDraft } from "@/components/StackGlyph";
-// A bet's or the pot's amount seen far with ?stacks=1: folded to no width with its gap, so the chips stand alone where
-// the pile and its amount stood (the zoom unfolds it with --lod-o).
-const FAR_TEXT = { maxWidth: 'calc(var(--lod-o) * 6em)', marginLeft: 'calc(var(--lod-o) * 6px)', overflow: 'hidden' } as const;
+import { ChipColumns, useFar } from "@/components/StackGlyph";
+import { Held } from "@/components/ui";
+import { FELT_ROOM, topChip } from "@/lib/chips";
+const FAR_TEXT = { maxWidth: 'calc(var(--lod-o) * 8em)', marginLeft: 'calc(var(--lod-o) * 6px)', overflow: 'hidden' } as const;
+const NEAR_TEXT = { marginLeft: 6 } as const;
 import Link from "next/link";
 import { type CSSProperties, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AnimatePresence } from "motion/react";
@@ -15,7 +15,7 @@ import { Deck, DeckPhase } from "@/components/TableMotion";
 import { TableNoticePayload } from "@/lib/api";
 import type { ButtonDetermination } from "@/lib/stream";
 import { useSecondsDraw } from "@/hooks/useSecondsDraw";
-import { amountParts, formatAmount, useBigBlind } from "@/lib/amounts";
+import { amountParts, formatAmount, useAmountTexts, useBigBlind } from "@/lib/amounts";
 import { BLUE } from "@/lib/stats";
 import { formatDuration, formatLocalTime } from "@/lib/time";
 import { useFillIn } from "@/lib/boxes";
@@ -96,13 +96,16 @@ function TableNoticeCard({ notice }: { notice: TableNoticePayload }) {
 // edges (EDGE); the phone table places each between its seat and the pot, as one chip (compact).
 export function BetStack({ seat, amount, style, compact }: { seat: number; amount: number; style: CSSProperties; compact?: boolean }) {
   const bb = useBigBlind();
-  const far = !!useStackDraft() && !compact; // ?stacks=1 seen far: the chips by the seats' rule, the amount folded away
+  const far = useFar() && !compact;
+  const texts = useAmountTexts(amount);
   if (amount <= 0) return null;
+  const text = formatAmount(amount, bb);
   return (
-    <div data-bet={seat} className={`absolute flex items-center ${compact ? 'gap-1' : far ? 'max-md:hidden' : 'gap-1.5 max-md:hidden'}`} style={style} title={`Bet ${formatAmount(amount, bb)}`}>
-      {far ? <span className="relative flex"><span className="flex" style={{ opacity: 'var(--lod-o)' }}><ChipStack amount={amount} /></span><FarChips amount={amount} /></span>
-        : <ChipStack amount={compact ? Math.min(amount, 9) : amount} />}
-      <span data-lod-text data-chips={amount} className="text-small font-bold tabular-nums leading-5" style={{ color: 'rgb(55, 53, 47)', ...(far ? FAR_TEXT : null) }}>{formatAmount(amount, bb)}</span>
+    <div data-bet={seat} className={`absolute flex items-center ${compact ? '' : 'max-md:hidden'}`} style={style} title={`Bet ${text}`}>
+      <ChipColumns amount={compact ? topChip(amount) : amount} room={FELT_ROOM} />
+      <span data-lod-text className="text-small font-bold tabular-nums leading-5 whitespace-nowrap" style={{ color: 'rgb(55, 53, 47)', ...(far ? FAR_TEXT : compact ? { marginLeft: 4 } : NEAR_TEXT) }}>
+        <Held now={text} all={texts} align="start" nowProps={{ 'data-chips': amount }} />
+      </span>
     </div>
   );
 }
@@ -138,7 +141,8 @@ export default function TableFelt({
 }: TableFeltProps) {
   const bb = useBigBlind(), size = useCardSize(), look = useCardLook(), still = useSyncExternalStore(noSub, isDraftA, () => false);
   const potIn = amountParts(pot, bb);
-  const stackFar = !!useStackDraft() && !compact; // ?stacks=1 seen far: the pot's chips by the seats' rule
+  const far = useFar() && !compact;
+  const potTexts = useAmountTexts(pot), collectedTexts = useAmountTexts(Math.max(0, pot - betsOut));
   // The pot's number rolls to a new amount the table brings, not to another table's: the render that changes the view
   // draws it at once.
   const [potView, setPotView] = useState(view);
@@ -207,14 +211,17 @@ export default function TableFelt({
           <div data-pot={compact || undefined} data-lod-potcol className={`flex flex-col items-center ${compact ? '' : 'gap-3'}`}>
             <div data-chips={pot} data-lod-pot className={`flex flex-row items-center gap-2 bg-white border-2 border-gray-700 shadow-sm ${compact ? 'h-[30px] px-3' : 'p-2 px-4'}`} aria-label={`Pot ${formatAmount(pot, bb)}`}>
               <div data-lod-text data-lod-pot-label className={`${compact ? 'text-fine' : 'text-small leading-4'} uppercase tracking-wider text-gray-600`}>POT</div>
-              <div className={`${compact ? 'text-body leading-5' : 'text-title leading-7'} text-gray-700 font-bold tabular-nums`}>
-                <NumberFlow animated={!still && view === potView} value={potIn.value} format={potIn.format} suffix={potIn.suffix} locales="en-US" />
+              <div data-pot-amount className={`${compact ? 'text-body leading-5' : 'text-title leading-7'} relative grid justify-items-center text-gray-700 font-bold tabular-nums`}>
+                {potTexts.map(t => <span key={t} aria-hidden className="whitespace-nowrap" style={{ gridArea: '1 / 1', visibility: 'hidden' }}>{t}</span>)}
+                <span className="absolute left-1/2 top-0 -translate-x-1/2 whitespace-nowrap"><NumberFlow animated={!still && view === potView} value={potIn.value} format={potIn.format} suffix={potIn.suffix} locales="en-US" /></span>
               </div>
             </div>
             {/* data-pot: where TableMotion's chips land (the phone's: the pot itself; only the board is under it) */}
-            {!compact && <div data-pot className={`flex items-center ${stackFar ? '' : 'gap-1.5'} h-[18px] ${collected > 0 ? '' : 'invisible'}`} aria-hidden={collected <= 0} title="Chips collected so far">
-              {stackFar ? <span className="relative flex"><span className="flex" style={{ opacity: 'var(--lod-o)' }}><ChipStack amount={collected} /></span>{collected > 0 && <FarChips amount={collected} />}</span> : <ChipStack amount={collected} />}
-              <span data-lod-text data-chips={collected} className="text-small font-bold tabular-nums leading-5" style={{ color: 'rgb(55, 53, 47)', ...(stackFar ? FAR_TEXT : null) }}>{formatAmount(collected, bb)}</span>
+            {!compact && <div data-pot className={`flex items-end h-[18px] ${collected > 0 ? '' : 'invisible'}`} aria-hidden={collected <= 0} title="Chips collected so far">
+              <ChipColumns amount={collected} room={FELT_ROOM} />
+              <span data-lod-text className="text-small font-bold tabular-nums leading-5 whitespace-nowrap" style={{ color: 'rgb(55, 53, 47)', ...(far ? FAR_TEXT : NEAR_TEXT) }}>
+                <Held now={formatAmount(collected, bb)} all={collectedTexts} nowProps={{ 'data-chips': collected }} />
+              </span>
             </div>}
           </div>
         )}

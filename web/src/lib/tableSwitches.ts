@@ -50,9 +50,6 @@ function tablesOverview(search: string) { return new URLSearchParams(search).get
 // The URL names the landing: no table in focus and not the overview.
 export const urlIsLanding = () => !query('t') && !tablesOverview(location.search);
 export const useTablesOverview = () => useSyncExternalStore(onUrl, () => tablesOverview(location.search), () => false);
-// ?tables=1&stacks=1 (a draft): the overview's seats show their stacks as chips, no numbers (StackGlyph).
-const stacksDraft = () => tablesOverview(location.search) && query('stacks') === '1';
-export const useStacksDraft = () => useSyncExternalStore(noSub, stacksDraft, () => false);
 // ?tables=1&shells=N (5 to 16, the supported tables: lib/tableSet; a draft): the overview filled up to N tables with
 // still mock tables (lib/shells), all one size, a wall. &layout=a (the grid as it is) or c (the grid, its tables under
 // READABLE_W drawn farther: TablesOverview) forces one; without it the room picks (TablesOverview). As "N:a", "N:c" or

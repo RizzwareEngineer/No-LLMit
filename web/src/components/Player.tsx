@@ -1,6 +1,6 @@
 "use client";
 
-import { SeatStack } from "@/components/StackGlyph";
+import { SeatChips, SeatStack } from "@/components/StackGlyph";
 import Card from "@/components/Card";
 import FitName from "@/components/FitName";
 import LLMLogo from "@/components/LLMLogo";
@@ -202,7 +202,6 @@ export default function Player({ player, active, position, winAmount, winDesc, i
         onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = 'rgba(55, 53, 47, 0.03)'; }}
         onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'inherit'; }}
       >
-        {/* ?stacks=1 on the overview (a draft): the stack as chips, seen from far away only (StackGlyph). */}
         <SeatStack stack={player.stack} name={player.name} />
         {/* Top-left, as in the original seat: logo, then the name over the stack. The name has the
             whole row because the hole cards sit bottom-right, so it fits on one line. */}
@@ -213,7 +212,10 @@ export default function Player({ player, active, position, winAmount, winDesc, i
             <LLMLogo model={player.name} size={20} lodGrow />
             <div data-lod-text className="flex flex-col min-w-0">
               <FitName name={player.name} className="text-fine font-bold" style={{ color: 'rgb(55, 53, 47)' }} />
-              <div data-chips={player.stack} className="text-fine tabular-nums whitespace-nowrap" style={{ color: MUTED }}>{formatAmount(player.stack, bb)}</div>
+              <div className="relative">
+                <div data-chips={player.stack} className="text-fine tabular-nums whitespace-nowrap" style={{ color: MUTED }}>{formatAmount(player.stack, bb)}</div>
+                <SeatChips stack={player.stack} name={player.name} text={formatAmount(player.stack, bb)} />
+              </div>
             </div>
           </div>
           {/* Position badge, top-right */}

@@ -1,8 +1,8 @@
-// ?stacks=1's chip breakdown (chips.ts), under plain Node.
 // Run from web/: node --experimental-strip-types --test src/lib/chips.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ARMS, CAP, CHIPS, DENOMS, INLAY, MAX_DRAWN, chipColumns, drawnValue } from './chips.ts';
+import { ARMS, CAP, CHIPS, DENOMS, FELT_ROOM, INLAY, MAX_DRAWN, SEAT_GLYPH, T, betRowWidth, chipColumns, columnsLayout, drawnValue, roomColumns, seatGlyphAt, splitTall, tallIn, topChip } from './chips.ts';
+import { unitText, unitTexts } from './format.ts';
 
 const STAKES = [[1, 2], [5, 10], [25, 50], [100, 200]];
 // The owner's table (round 13): the Lodge's new-set chips as sampled from its photos, $1 and $5 from the catalogue,
@@ -89,4 +89,53 @@ test('monotonic by value at 1/2, 5/10, 25/50 and 100/200, stacks 10 bb to 1000 b
     assert.ok(v >= prev && (capped || !prevCapped), `$${a}`);
     prev = v; prevCapped = capped;
   }
+});
+
+const DEPTHS = [100, 200, 500, 1000];
+
+test('a seat glyph fits the room beside the stack number for every supported table, up to twice its depth', () => {
+  for (const [, bb] of STAKES) for (const depth of DEPTHS) for (const k of [0.01, 0.37, 1, 1.5, 2]) {
+    const stack = Math.round(depth * bb * k), g = roomColumns(stack, SEAT_GLYPH.room);
+    assert.ok(g.h <= SEAT_GLYPH.room, `${stack}: ${g.h}px tall in ${SEAT_GLYPH.room}`);
+    assert.ok(g.w <= SEAT_GLYPH.right - 40 - 48 - SEAT_GLYPH.gap, `${stack}: ${g.w}px wide`);
+    assert.equal(drawnValue(g.cols), Math.min(stack, MAX_DRAWN), `${stack}: split columns keep the value`);
+    assert.ok(seatGlyphAt(48, g).fits);
+  }
+});
+
+test('felt bets and the pot fit their room', () => {
+  for (const a of [1, 99, 2500, 24999, 200000, 274999]) assert.ok(roomColumns(a, FELT_ROOM).h <= FELT_ROOM, `${a}`);
+  assert.equal(tallIn(SEAT_GLYPH.room), 6);
+  assert.ok(columnsLayout([{ denom: DENOMS[0], n: tallIn(FELT_ROOM) }], tallIn(FELT_ROOM)).h <= FELT_ROOM);
+  assert.ok(columnsLayout([{ denom: DENOMS[0], n: tallIn(FELT_ROOM) + 1 }], tallIn(FELT_ROOM) + 1).h > FELT_ROOM, 'tallIn is the most that fits');
+  assert.equal(T, 3);
+});
+
+test('splitTall: a column over the room becomes even columns of the same chip, nothing lost', () => {
+  const eight = [{ denom: DENOMS[0], n: 8 }, { denom: DENOMS[3], n: 1 }];
+  assert.deepEqual(splitTall(eight, 6).map(c => `${c.n}x${c.denom.value}`), ['4x25000', '4x25000', '1x500']);
+  assert.deepEqual(splitTall(eight, 8).map(c => c.n), [8, 1]);
+  assert.deepEqual(splitTall([{ denom: DENOMS[0], n: 10 }], 4).map(c => c.n), [4, 3, 3]);
+});
+
+test('the Chips/BB switch changes only text: every placement is worked from both texts, so it is the same in either unit', () => {
+  assert.deepEqual(unitTexts(1995, 10), ['1,995', '200 BB']);
+  assert.deepEqual(unitTexts(995, 10), ['995', '99.5 BB']);
+  assert.deepEqual(unitTexts(25000, 50, false), ['25,000', '500']);
+  assert.equal(unitText(5, 10), '0.5 BB');
+  assert.equal(unitText(1234, null), '1,234');
+  const w = t => t.length * 7;
+  for (const [a, bb] of [[5, 10], [1995, 10], [42, 2], [200000, 200]]) {
+    const texts = unitTexts(a, bb), wide = Math.max(...texts.map(w));
+    const inChips = seatGlyphAt(Math.max(w(texts[0]), wide), roomColumns(a, SEAT_GLYPH.room));
+    const inBB = seatGlyphAt(Math.max(w(texts[1]), wide), roomColumns(a, SEAT_GLYPH.room));
+    assert.deepEqual(inChips, inBB, `${a} at ${bb}: the glyph does not move`);
+    assert.equal(betRowWidth(20, texts, w), betRowWidth(20, [...texts].reverse(), w), 'the bet row is as wide in either unit');
+  }
+});
+
+test('the phone shows one chip for a bet: the highest chip the bet holds', () => {
+  assert.equal(topChip(7), 5);
+  assert.equal(topChip(30000), 25000);
+  assert.equal(topChip(1), 1);
 });

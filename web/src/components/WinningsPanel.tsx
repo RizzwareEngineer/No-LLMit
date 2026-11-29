@@ -4,7 +4,8 @@ import { motion } from "motion/react";
 import { CaretDown, CaretUp } from "@phosphor-icons/react";
 import LLMLogo from "@/components/LLMLogo";
 import { PlayerState } from "@/lib/api";
-import { formatAmount, useBigBlind } from "@/lib/amounts";
+import { formatAmount, useAmountTexts, useBigBlind } from "@/lib/amounts";
+import { Held } from "@/components/ui";
 import { useFillIn, useRememberedBox } from "@/lib/boxes";
 import { MUTED } from "@/lib/stats";
 import FitName from "@/components/FitName";
@@ -46,6 +47,8 @@ function RankingItem({ player, rank }: { player: PlayerState; rank: number }) {
   const bb = useBigBlind();
   const winnings = player.winnings || 0;
   const color = winnings > 0 ? 'rgb(15, 123, 108)' : winnings < 0 ? 'rgb(200, 50, 50)' : MUTED;
+  const sign = winnings > 0 ? '+' : winnings < 0 ? '−' : '';
+  const texts = useAmountTexts(Math.abs(winnings), false);
 
   return (
     // The name takes all the row the rank, logo and number leave it (owner's audit: names were cut while there was room).
@@ -60,7 +63,7 @@ function RankingItem({ player, rank }: { player: PlayerState; rank: number }) {
       <div className="flex flex-row items-center gap-0.5 shrink-0 text-body font-bold tabular-nums" style={{ color }}>
         {winnings > 0 && <CaretUp size={10} weight="bold" aria-hidden />}
         {winnings < 0 && <CaretDown size={10} weight="bold" aria-hidden />}
-        <span data-chips={Math.abs(winnings)}>{winnings > 0 ? '+' : winnings < 0 ? '−' : ''}{formatAmount(Math.abs(winnings), bb, false)}</span>
+        <Held now={sign + formatAmount(Math.abs(winnings), bb, false)} all={texts.map(t => sign + t)} align="end" nowProps={{ 'data-chips': Math.abs(winnings) }} />
       </div>
     </div>
   );

@@ -18,7 +18,6 @@ const MAC_TABLE_W = 819;
 const PICTURED_TAP = "[&_button]:relative [&_button]:after:absolute [&_button]:after:-inset-x-1 [&_button]:after:-inset-y-[24px] [&_button]:after:content-['']";
 const noSub = () => () => {};
 import ReasoningPanel, { Caption } from "@/components/ReasoningPanel";
-import { TableDepth } from "@/components/StackGlyph";
 import SoundToggle, { UnitToggle } from "@/components/SoundToggle";
 import UsageIndicator, { useUsage } from "@/components/UsageIndicator";
 import StatsSections from "@/components/StatsScreens";
@@ -519,8 +518,6 @@ export default function Home() {
   const landingView = overviewOn && (anim?.kind === 'in' ? urlLanding : landingMode);
   // The status row's per-table texts of every table, so on the overview the row keeps one width whatever table shows.
   const reserve = useMemo(() => overviewOn && !landingView ? { hands: tables.map(t => `Hand #${t.gameState?.handNumber || '0'}`), stakes: tables.map(t => `${t.gameState?.stakes.smallBlind ?? 0}/${t.gameState?.stakes.bigBlind ?? 0}`) } : undefined, [overviewOn, landingView, tables]);
-  // The stage's table's big blind, for ?stacks=1's chips while it zooms (seen far: StackGlyph).
-  const stageDepth = useMemo(() => (overviewOn ? { bb: stakes.bigBlind } : null), [overviewOn, stakes.bigBlind]);
   const atRest = !anim, hidden = overviewOn && shown === null && atRest; // the stage under the overview
   const showOverview = overviewOn && (shown === null || anim?.kind === 'in' || anim?.kind === 'out');
   const chrome = overviewOn && !!shown && atRest; // the way back and the neighbours, at rest on a table
@@ -1043,7 +1040,6 @@ export default function Home() {
             <div id="table" ref={tableRef} className="flex flex-col md:flex-row gap-4 md:gap-6 items-stretch relative max-md:contents">
               {/* Main game grid */}
               <CardLookContext.Provider value={cardLook}>
-              <TableDepth.Provider value={stageDepth}>
               <PokerTable
                 players={players}
                 currentPlayerIdx={currentPlayerIdx}
@@ -1063,7 +1059,6 @@ export default function Home() {
                 lod={zoomLod}
                 view={overviewOn ? stageKey : undefined}
               />
-              </TableDepth.Provider>
               </CardLookContext.Provider>
 
               {/* Right sidebar column - leaderboard, then API usage. Phones: the top of the stats (the tab bar's Stats lands
@@ -1237,6 +1232,10 @@ function StatusRow({ className = '', statusKnown, handKnown, perTable = true, fo
       <span className="text-body" style={{ color: MUTED }}>{reserve ? held(`${stakes.smallBlind}/${stakes.bigBlind}`, reserve.stakes) : <>{stakes.smallBlind}/{stakes.bigBlind}</>}</span>
       <div className="h-4 w-px" style={{ background: 'rgba(55, 53, 47, 0.09)' }} />
       <span className="text-body tabular-nums" style={{ color: MUTED }}>{elapsedTime}</span>
+      <span data-unit-switch className="flex items-center gap-x-4 !visible">
+        <span className="h-4 w-px" style={{ background: 'rgba(55, 53, 47, 0.09)' }} />
+        <UnitToggle bigBlind={stakes.bigBlind} />
+      </span>
     </div>
   );
   return (
@@ -1261,8 +1260,6 @@ function StatusRow({ className = '', statusKnown, handKnown, perTable = true, fo
           figures), never wider than the one remembered from the last visit, so on a refresh the remembered width holds
           it exactly (a "#00" blank was wider than "#2" and the row shifted 4px when a session's first hands arrived). */}
       {fold ? <div data-status-table aria-hidden={!perTable || undefined} className="flex items-center overflow-hidden shrink-0" style={midStyle}>{handItems}</div> : handItems}
-      <div className="h-4 w-px" style={{ background: 'rgba(55, 53, 47, 0.09)' }} />
-      <UnitToggle bigBlind={stakes.bigBlind} />
       <div className="h-4 w-px" style={{ background: 'rgba(55, 53, 47, 0.09)' }} />
       <SoundToggle />
     </div>
