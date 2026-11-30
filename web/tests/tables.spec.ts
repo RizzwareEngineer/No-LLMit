@@ -38,18 +38,28 @@ test('All tables opens the overview of every table in order, a table opened ther
   await expect(page.getByRole('button', { name: 'All tables' })).toBeVisible();
 });
 
-test('a table\'s arrows and arrow keys go to its neighbours on the overview grid, each its own table with no deal replayed', async ({ page }) => {
+test('a table\'s d-pad and arrow keys go to its neighbours on the overview grid, each its own table with no deal replayed', async ({ page }) => {
   const snapshot = await frozenSnapshot();
   await routeToFrozenEngine(page);
   await recordMotion(page);
   await page.goto('/?tables=1&t=25-50-500bb');
   await expect.poll(() => readTable(page)).toEqual(expectedTable(snapshot.tables['25-50-500bb']));
-  await expect.poll(() => page.getByRole('button', { name: /^Go to table / }).evaluateAll(bs => bs.map(b => b.getAttribute('aria-label')).sort())).toEqual(['Go to table 1/2, 100 bb', 'Go to table 100/200, 100 bb']);
+  const dpad = page.getByRole('group', { name: 'Neighbour tables' });
+  await expect(dpad.getByRole('button')).toHaveCount(4);
+  await expect.poll(() => dpad.getByRole('button').evaluateAll(bs => bs.map(b => [b.getAttribute('aria-label'), b.getAttribute('aria-disabled') === 'true'])))
+    .toEqual([['1/2 · 100 bb', false], ['No table to the left', true], ['100/200 · 100 bb', false], ['No table below', true]]);
+  await expect(page.locator('[data-dpad-label] span').filter({ visible: true })).toHaveCount(0);
   await resetMotion(page);
-  await page.getByRole('button', { name: 'Go to table 100/200, 100 bb' }).click();
+  await expect(dpad.getByRole('button', { name: 'No table below' })).toBeDisabled();
+  await dpad.getByRole('button', { name: 'No table below' }).click({ force: true });
+  await expect(page).toHaveURL(/[?&]t=25-50-500bb/);
+  await dpad.getByRole('button', { name: '100/200 · 100 bb' }).hover();
+  await expect(page.locator('[data-dpad-label]').getByText('100/200 · 100 bb', { exact: true })).toBeVisible();
+  await dpad.getByRole('button', { name: '100/200 · 100 bb' }).click();
   await expect(page).toHaveURL(/[?&]t=100-200-100bb/);
   await expect.poll(() => readTable(page)).toEqual(expectedTable(snapshot.tables['100-200-100bb']));
   await expect.poll(() => readPnl(page).then(p => [...p.names].sort())).toEqual(snapshot.tables['100-200-100bb'].state.players.map(p => p.name).sort());
+  await expect.poll(() => dpad.getByRole('button').evaluateAll(bs => bs.map(b => b.getAttribute('aria-label')))).toEqual(['5/10 · 200 bb', '25/50 · 500 bb', 'No table to the right', 'No table below']);
   await page.keyboard.press('ArrowUp');
   await expect(page).toHaveURL(new RegExp(`[?&]t=${DEFAULT_TABLE}`));
   await expect.poll(() => readTable(page)).toEqual(expectedTable(snapshot.tables[DEFAULT_TABLE]));

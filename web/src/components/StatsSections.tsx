@@ -6,7 +6,7 @@ import { motion, useReducedMotion, useScroll, useTransform } from 'motion/react'
 import LLMLogo from '@/components/LLMLogo';
 import About from '@/components/About';
 import { ArrowDown, CaretLeft, Warning } from '@phosphor-icons/react';
-import Panel, { Added, CARD, CARD_SHADOW, GLIDE, GLIDE_MS, HEADER, HUG, NEXT_BUTTON, NEXT_STYLE, PILL_MIN, OPEN, OUT, Segmented, StatsZoom, TITLE, backToOverview, currentScreen, hold, openPart, pageBy, setScreen, stopPaging, takePart } from '@/components/Section';
+import Panel, { Added, CARD, CARD_SHADOW, GLIDE, GLIDE_MS, HEADER, NEXT_BUTTON, NEXT_STYLE, PILL_MIN, OPEN, OUT, Segmented, StatsZoom, TITLE, backToOverview, currentScreen, hold, openPart, pageBy, setScreen, stopPaging, takePart } from '@/components/Section';
 import Fit from '@/components/Fit';
 import CumulativeChart, { H, LEGEND_H, W, sampleAt } from '@/components/CumulativeChart';
 import StatsTable, { MINI_CHROME, SLIDE, TABLE_VIEW, type TableView } from '@/components/StatsTable';
@@ -425,7 +425,7 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
                 away={{ x: 1 }}
                 className="row-start-3 md:row-start-2 md:col-start-2 max-md:h-(--mu-h)"
                 extra={on === 'pairwise' && <div className={`${ASIDE} added`}>{muAside}</div>}
-                fit="hug"
+                fit="content"
                 blank={blank}
                 {...tile('pairwise')}
               >
@@ -454,7 +454,7 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
           {part >= 3 && statsBody(true)}
         </Card>
 
-        <Card id="pairwise-card" title="Matchups" head={replayBar} aside={muAside} z="z-20" fit="hug" blank={blank || part < 4} record={muLineup === 'seated'}>
+        <Card id="pairwise-card" title="Matchups" head={replayBar} aside={muAside} z="z-20" fit blank={blank || part < 4} record={muLineup === 'seated'}>
           {part >= 4 && pairwiseBody(true, muFold ? field : muModels)}
         </Card>
       </div>
@@ -812,12 +812,12 @@ function Card({
   timeline?: string;
   ref?: React.Ref<HTMLElement>;
   z: string;
-  fit?: boolean | 'hug';
+  fit?: boolean;
   blank?: boolean;
   record?: boolean;
   children: React.ReactNode;
 }) {
-  const [chrome, size, attrs] = useRememberedBox<HTMLDivElement>(id, !blank && record, fit === 'hug' ? 'wh' : 'h');
+  const [chrome, size, attrs] = useRememberedBox<HTMLDivElement>(id, !blank && record, 'h');
   return (
     <section ref={ref} id={id} tabIndex={-1} aria-label={typeof title === 'string' ? `${title} card` : undefined} aria-labelledby={typeof title === 'string' ? undefined : `${id}-title`} className={`sticky top-0 h-svh outline-none ${z}`}>
       <Recede by={by} timeline={timeline} className="h-full">
@@ -825,7 +825,7 @@ function Card({
           <StatsZoom>
           {head}
           <div className="relative h-full md:h-(--block-h)">
-          <div ref={chrome} {...attrs} className={`${CARD} absolute ${fit === 'hug' ? HUG : `inset-x-0 inset-y-0 mb-auto max-h-full ${fit ? 'h-fit' : ''}`} ${blank ? '[&>*]:invisible' : ''}`} style={{ boxShadow: CARD_SHADOW, ...size }}>
+          <div ref={chrome} {...attrs} className={`${CARD} absolute inset-x-0 inset-y-0 mb-auto max-h-full ${fit ? 'h-fit' : ''} ${blank ? '[&>*]:invisible' : ''}`} style={{ boxShadow: CARD_SHADOW, ...size }}>
             <div className={HEADER}>
               <h2 id={`${id}-title`} className={TITLE} style={{ color: TEXT }}>{title}</h2>
               {aside && <div className={`${ASIDE} added`}>{aside}</div>}

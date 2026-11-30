@@ -78,7 +78,7 @@ export default function UsageIndicator({ usage, error }: { usage: UsageData | nu
       className={`relative bg-white rounded overflow-hidden ${usage || error ? '' : '[&>*]:invisible'}`}
       style={{ boxShadow: 'rgba(15, 15, 15, 0.1) 0px 0px 0px 1px, rgba(15, 15, 15, 0.1) 0px 2px 4px', ...size }}
     >
-      <div className="px-3 py-2">
+      <div className="px-3 py-s2">
         <div className="flex items-center gap-2 text-fine mb-1" style={{ color: MUTED }}>
           <Lightning size={11} weight="bold" style={{ color: barColor }} aria-hidden />
           <span className="uppercase font-bold">API Usage</span>
@@ -123,7 +123,7 @@ export default function UsageIndicator({ usage, error }: { usage: UsageData | nu
           </div>
         )}
 
-        <div className="mt-2 pt-2 border-t border-notion">
+        <div className="mt-s1 pt-s1 border-t border-notion">
           <a
             href={SPONSORS}
             target="_blank"

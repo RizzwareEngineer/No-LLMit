@@ -168,7 +168,7 @@ export default function Panel({
   away?: { x?: number; y?: number };
   lifted?: boolean;
   snap?: boolean;
-  fit?: number | 'content' | 'hug';
+  fit?: number | 'content';
   blank?: boolean;
   onOpen: () => void;
   className?: string;
@@ -220,7 +220,7 @@ export default function Panel({
         if (!(e.target as Element).closest('a, button, select, input, label')) open(e);
       } : undefined}
       onKeyDown={overview ? e => (e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget && open(e) : undefined}
-      className={`${CARD} overflow-hidden ${!focused ? 'relative flex-1' : fit === undefined ? 'absolute inset-0' : fit === 'hug' ? `absolute ${HUG}` : `absolute inset-x-0 inset-y-0 mb-auto max-h-full ${fit === 'content' ? 'h-fit' : ''}`} ${lifted ? 'z-20' : 'z-0'} ${overview ? 'cursor-pointer' : ''} ${blank ? '[&>*]:invisible' : ''}`}
+      className={`${CARD} overflow-hidden ${!focused ? 'relative flex-1' : fit === undefined ? 'absolute inset-0' : `absolute inset-x-0 inset-y-0 mb-auto max-h-full ${fit === 'content' ? 'h-fit' : ''}`} ${lifted ? 'z-20' : 'z-0'} ${overview ? 'cursor-pointer' : ''} ${blank ? '[&>*]:invisible' : ''}`}
       style={{ boxShadow: CARD_SHADOW, height: focused && typeof fit === 'number' ? fit : undefined }}
     >
       <motion.div layout="position" layoutDependency={place} transition={move} className={HEADER}>
@@ -308,5 +308,4 @@ export const NEXT_BUTTON = 'flex items-center justify-center gap-2 rounded-full 
 export const PILL_MIN = 'min-w-28';
 export const NEXT_STYLE = { color: 'rgb(55, 53, 47)', borderColor: 'rgba(55, 53, 47, 0.2)' };
 
-export const HUG = 'inset-0 mx-auto mb-auto w-fit h-fit max-w-full max-h-full';
 

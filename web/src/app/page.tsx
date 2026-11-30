@@ -33,15 +33,14 @@ import { EARLY_STREAM } from "@/lib/api";
 import { NEXT_BUTTON, NEXT_STYLE, PILL_MIN, OPEN_STATS, backToOverview, isPaging, pageBy, pageTo, pageToStats, resnap, scrollsInside, stopPaging, useScreen } from "@/components/Section";
 import { holdBoxes, useFillIn, useRememberedBox } from "@/lib/boxes";
 import { MUTED, BLUE } from "@/lib/stats";
-import { PHONE, PICTURE_ARGS, fitPicture, isPhone, isDraftA, pictureK } from "@/lib/layout";
-import { parseShells, useShellsKey, CardLookContext, setPageCardLook, useCardLookParam, OVERVIEW_FIRST, backToTables as toAllTables, backToLanding, clearFocus, defaultTableOf, openAllTables, pushFocus, urlIsLanding, useEdges, useFocusParam, useLayout, useTablesOverview, useTallTable } from "@/lib/tableSwitches";
+import { FIT_ARGS, PICTURE_ARGS, fitPicture, isPhone, isDraftA, pictureK, stageBox, pageColumn, FIT, PHONE } from "@/lib/layout";
+import { parseShells, useShellsKey, CardLookContext, setPageCardLook, useCardLookParam, OVERVIEW_FIRST, backToTables as toAllTables, backToLanding, clearFocus, defaultTableOf, openAllTables, pushFocus, urlIsLanding, useFocusParam, useLayout, useTablesOverview, useTallTable } from "@/lib/tableSwitches";
 import { type Anim, nextAnim, stageKeyOf, targetOf } from "@/lib/overviewMachine";
-import TablesOverview, { EASE, Edge, ZOOM_MS, stakesLabel, tableLabel, type EdgeRoom } from "@/components/TablesOverview";
+import TablesOverview, { EASE, ZOOM_MS, tableLabel } from "@/components/TablesOverview";
 import { type Dir, gridOf, neighbourKey, placeOf } from "@/lib/tableGrid";
-import { STEP } from "@/lib/tables";
 import { shellTables } from "@/lib/shells";
-import { NavPill, useFadeIn } from "@/components/TableNav";
-import { navPlace, type NavRoom, type NavWidths } from "@/lib/navPlace";
+import { DPad, useFadeIn } from "@/components/TableNav";
+import { dpadOf } from "@/lib/dpad";
 import { stageScale } from "@/lib/stageFit";
 import { wheelPaged, wheelStart, wheelStep } from "@/lib/wheel";
 import { TABLE_W } from "@/lib/sizes";
@@ -96,35 +95,30 @@ function TitleBlock({ as: H = 'h1', className, about = true }: { as?: 'h1' | 'p'
   );
 }
 
-function fitStage(phone: string, scale: typeof stageScale) {
+function fitStage(phone: string, box: typeof stageBox, scale: typeof stageScale, column: typeof pageColumn, f: typeof FIT) {
   const stage = document.querySelector<HTMLElement>('.stage-zoom'), screen = stage?.closest('section');
   if (!stage || !screen) return;
   const root = document.documentElement;
-  const box = (e: Element) => e.getBoundingClientRect();
   const kp = parseFloat(root.style.getPropertyValue('--k')) || 1;
   let k = 1;
   if (window.matchMedia(phone).matches) stage.style.zoom = '';
   else {
-    const cs = getComputedStyle(screen);
-    const kids = [...screen.children];
-    const k0 = box(screen).width / screen.offsetWidth || 1;
-    const half = (v: number) => Math.round(v * 2) / 2;
-    const chrome = half((box(kids[kids.length - 1]).bottom - box(kids[0]).top - box(stage).height) / k0
-      + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom));
-    const col = parseFloat(root.style.getPropertyValue('--col-w')) || box(screen).width;
-    const W = half(Math.min(box(screen).width, col) / kp), H = half(root.clientHeight / kp), sw = stage.offsetWidth, sh = stage.offsetHeight;
-    const [z, pk] = scale(W, H, chrome, sw, sh);
-    k = pk;
-    stage.style.zoom = String(z);
+    const cs = getComputedStyle(screen), bar = Math.max(0, parseFloat(cs.paddingBottom) - parseFloat(cs.paddingTop));
+    const fitted = box(root.getBoundingClientRect().width || innerWidth, root.clientHeight || innerHeight, kp, bar, f, scale, column);
+    k = fitted.k;
+    stage.style.zoom = String(fitted.zoom);
+    const c = `${fitted.width}px`;
+    if (root.style.getPropertyValue('--col-w') !== c) root.style.setProperty('--col-w', c);
+    screen.style.setProperty('--col-in', `${fitted.width / (fitted.k * kp)}px`);
   }
   const K = k * kp;
   screen.style.zoom = K !== 1 ? String(K) : '';
   screen.style.minHeight = K !== 1 ? `calc(100svh / ${K})` : '';
-  const w = parseFloat(root.style.getPropertyValue('--col-w')) || Math.min(box(stage).width, box(screen).width);
-  document.documentElement.style.setProperty('--sz', String(Math.floor((k < 1 ? w / kp / 1480 : Math.max(0.85, w / kp / 1480)) * kp * 10000) / 10000));
+  const w = parseFloat(root.style.getPropertyValue('--col-w')) || Math.min(stage.getBoundingClientRect().width, screen.getBoundingClientRect().width);
+  root.style.setProperty('--sz', String(Math.floor((k < 1 ? w / kp / 1480 : Math.max(0.85, w / kp / 1480)) * kp * 10000) / 10000));
 }
-const BEFORE_PAINT = `(${fitPicture})(${PICTURE_ARGS});(${fitStage})(${JSON.stringify(PHONE)},${stageScale});(${holdBoxes})(true)`;
-const fit = () => fitStage(PHONE, stageScale);
+const BEFORE_PAINT = `(${fitPicture})(${PICTURE_ARGS});(${fitStage})(${FIT_ARGS});(${holdBoxes})(true)`;
+const fit = () => fitStage(PHONE, stageBox, stageScale, pageColumn, FIT);
 
 const PAGE_KEYS: Record<string, 1 | -1> = { ArrowDown: 1, ArrowRight: 1, PageDown: 1, ArrowUp: -1, ArrowLeft: -1, PageUp: -1 };
 
@@ -162,7 +156,7 @@ const stageParts = (stage: HTMLElement) => ({
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const panelsOut = (panels: HTMLElement[]) => panels.map(p => p.animate([{ opacity: 1 }, { opacity: 0 }], { duration: reduced() ? 0 : 140, easing: 'ease-out', fill: 'forwards' }));
 const stop = (...els: (HTMLElement | null | undefined)[]) => els.forEach(e => e?.getAnimations().forEach(a => a.cancel()));
-const navParts = () => [...document.querySelectorAll<HTMLElement>('[data-table-nav], [data-edge], [data-all-tables-button]')];
+const navParts = () => [...document.querySelectorAll<HTMLElement>('[data-table-nav], [data-all-tables-button]')];
 const SLIDE_MS = 380, SLIDE_GAP = 48, SLIDE_EASE = 'cubic-bezier(0.65, 0, 0.35, 1)';
 function ghostOf(table: HTMLElement) {
   const g = table.cloneNode(true) as HTMLElement;
@@ -175,50 +169,11 @@ function ghostOf(table: HTMLElement) {
   return g;
 }
 
-type Rect = { left: number; top: number; right: number; bottom: number };
-function navRoomOf(screen: HTMLElement, main: HTMLElement, stage: HTMLElement, inPx: (r: DOMRect) => Rect, win: Rect, k: number): NavRoom {
-  const cut = parseFloat(getComputedStyle(screen).overflowClipMargin) || 0;
-  const edge = { left: Math.max(win.left, -cut), top: win.top, right: Math.min(win.right, screen.offsetWidth + cut), bottom: win.bottom };
-  const r4 = (r: Rect) => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
-  const at = (e: Element | null) => (e && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' ? r4(inPx(e.getBoundingClientRect())) : null);
-  const textAt = (e: Element) => { if (getComputedStyle(e).visibility === 'hidden') return null; const g = document.createRange(); g.selectNodeContents(e); const b = g.getBoundingClientRect(); return b.width ? r4(inPx(b)) : null; };
-  const union = (bs: (Rect | null)[]) => { const v = bs.filter((b): b is Rect => !!b); return v.length ? { left: Math.min(...v.map(b => b.left)), top: Math.min(...v.map(b => b.top)), right: Math.max(...v.map(b => b.right)), bottom: Math.max(...v.map(b => b.bottom)) } : null; };
-  const heads = [...main.parentElement!.children].slice(0, [...main.parentElement!.children].indexOf(main));
-  const row = screen.querySelector('[data-status-row]'), status = row ? union([...row.children].map(at)) : null;
-  const line = screen.querySelector('[data-session-progress]'), lineBox = line?.getClientRects().length ? r4(inPx(line.getBoundingClientRect())) : null;
-  const avoid = [
-    ...heads.flatMap(h => [...h.querySelectorAll('h1, p')].map(textAt)),
-    ...heads.flatMap(h => [...h.querySelectorAll('button, a')].map(at)),
-    lineBox,
-    ...[...stage.querySelectorAll('[data-seat]')].map(at),
-    status,
-    ...['[data-all-tables-button]', '[data-about-pill]', '[data-stats-button]'].map(q => at(screen.querySelector(q))),
-  ].filter((b): b is Rect => !!b && b.right > b.left);
-  const t = r4(inPx(stage.querySelector('[data-desk-table]')!.getBoundingClientRect())), st = r4(inPx(stage.getBoundingClientRect()));
-  const side = at(stage.querySelector('#phone-stats'));
-  const head = Math.max(...heads.map(at).map(b => b?.bottom ?? -Infinity), lineBox?.bottom ?? -Infinity, edge.top);
-  return {
-    win: edge, table: t, head, status, k, avoid,
-    stage: { left: Math.min(st.left, t.left), top: st.top, right: Math.max(st.right, side?.right ?? st.right), bottom: st.bottom },
-    corner: at(screen.querySelector('[data-all-tables-button]')),
-    stats: at(screen.querySelector('[data-stats-button]')),
-  };
-}
-
-let pillCanvas: CanvasRenderingContext2D | null = null;
-function pillWidths(label: string, stakes: string): NavWidths {
-  const btn = document.querySelector('[data-stats-button]');
-  pillCanvas ??= document.createElement('canvas').getContext('2d');
-  const fs = btn ? getComputedStyle(btn) : null, c = pillCanvas;
-  const w = (t: string) => (c && fs ? (c.font = `${fs.fontWeight} ${fs.fontSize} ${fs.fontFamily}`, Math.ceil(c.measureText(t).width)) : t.length * 9) + 16 + 8 + 40 + 2 + 4;
-  return { full: w(label), compact: w(stakes) };
-}
-
 function AboutPill() {
   return (
     <Link href="/about" data-about-pill data-pill
       onClick={e => { if (e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) { e.preventDefault(); pageTo('about', false); } }}
-      className={`absolute z-20 right-0 top-s4 max-md:hidden outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[rgb(31,111,196)] ${NEXT_BUTTON} ${PILL_MIN}`}
+      className={`relative z-20 max-md:hidden outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[rgb(31,111,196)] ${NEXT_BUTTON} ${PILL_MIN}`}
       style={NEXT_STYLE}>
       <Info size={16} weight="bold" aria-hidden style={{ color: BLUE }} /> About
     </Link>
@@ -226,23 +181,27 @@ function AboutPill() {
 }
 
 const QUIET_ICON = { color: 'rgba(55, 53, 47, 0.6)' };
-function AllTables({ ref, at, still, open = false, onClick, warm }: { ref: React.RefObject<HTMLButtonElement | null>; at: { left: number; top: number }; still: boolean; open?: boolean; onClick: () => void; warm?: () => void }) {
+function Corner({ children }: { children: React.ReactNode }) {
+  return <div data-corner className="relative z-20 flex items-center gap-s2">{children}</div>;
+}
+
+function AllTables({ ref, still, open = false, onClick, warm }: { ref: React.RefObject<HTMLButtonElement | null>; still: boolean; open?: boolean; onClick: () => void; warm?: () => void }) {
   useFadeIn(ref);
   return (
     <button ref={ref} type="button" data-all-tables-button data-pill data-all-tables-open={open || undefined} onClick={onClick} onPointerEnter={warm} onPointerDown={warm} onFocus={warm}
-      className={`absolute z-20 whitespace-nowrap outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[rgb(31,111,196)] ${NEXT_BUTTON}`}
-      style={{ ...NEXT_STYLE, ...at, pointerEvents: still ? 'none' : undefined }}>
+      className={`whitespace-nowrap outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[rgb(31,111,196)] ${NEXT_BUTTON}`}
+      style={{ ...NEXT_STYLE, pointerEvents: still ? 'none' : undefined }}>
       {open ? <SquaresFour size={16} weight="bold" aria-hidden style={QUIET_ICON} /> : <ArrowLeft size={16} weight="bold" aria-hidden style={QUIET_ICON} />} All tables
     </button>
   );
 }
 
-function LandingBack({ label, at, still, onClick }: { label: string; at: { left: number; top: number }; still: boolean; onClick: () => void }) {
+function LandingBack({ label, still, onClick }: { label: string; still: boolean; onClick: () => void }) {
   const ref = useFadeIn<HTMLButtonElement>();
   return (
     <button ref={ref} type="button" data-landing-back data-pill onClick={onClick}
-      className={`absolute z-20 whitespace-nowrap tabular-nums outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[rgb(31,111,196)] ${NEXT_BUTTON}`}
-      style={{ ...NEXT_STYLE, ...at, pointerEvents: still ? 'none' : undefined }}>
+      className={`whitespace-nowrap tabular-nums outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[rgb(31,111,196)] ${NEXT_BUTTON}`}
+      style={{ ...NEXT_STYLE, pointerEvents: still ? 'none' : undefined }}>
       <ArrowLeft size={16} weight="bold" aria-hidden style={QUIET_ICON} /> Back to {label}
     </button>
   );
@@ -380,7 +339,6 @@ export default function Home() {
 
   const screen = useScreen();
 
-  const edges = useEdges();
   const cardLook = useCardLookParam();
   useEffect(() => setPageCardLook(cardLook), [cardLook]);
   const keys = useMemo(() => tables.map(t => t.key), [tables]);
@@ -404,7 +362,7 @@ export default function Home() {
   const animId = useRef(0);
   const ghost = useRef<HTMLElement | null>(null);
   const dropGhost = () => { ghost.current?.remove(); ghost.current = null; };
-  const [room, setRoom] = useState<{ overview: Box; edges: Partial<Record<Dir, EdgeRoom>>; back: { left: number; top: number }; k: number; w: number; nav: NavRoom } | null>(null);
+  const [room, setRoom] = useState<{ overview: Box; k: number; w: number } | null>(null);
   const shellsN = parseShells(useShellsKey())?.n ?? 0;
   const gridKeys = useMemo(() => [...keys, ...shellTables(keys, shellsN - keys.length).map(t => t.key)], [keys, shellsN]);
   const grid = useMemo(() => (room ? gridOf(gridKeys, room.overview.width, room.overview.height) : null), [room, gridKeys]);
@@ -534,31 +492,13 @@ export default function Home() {
       if (stage.querySelector('[data-desk-table]')?.getAnimations().some(a => a.playState === 'running')) return;
       const s = screen.getBoundingClientRect(), k = s.width / screen.offsetWidth || 1, kp = pictureK();
       const inPx = (r: DOMRect) => ({ left: (r.left - s.left) / k, top: (r.top - s.top) / k, right: (r.right - s.left) / k, bottom: (r.bottom - s.top) / k, width: r.width / k, height: r.height / k });
-      const t = inPx(stage.querySelector('[data-desk-table]')!.getBoundingClientRect()), st = inPx(stage.getBoundingClientRect());
-      const lastHead = main.previousElementSibling!;
-      const side = inPx(stage.querySelector('#phone-stats')!.getBoundingClientRect()), head = inPx(lastHead.getBoundingClientRect()), b = inPx(btn.getBoundingClientRect());
-      const winRight = (Math.min(innerWidth, document.documentElement.clientWidth) - s.left) / k, winLeft = -s.left / k, foot = (innerHeight - s.top) / k;
-      const bTop = b.top;
-      const sRight = Math.min(screen.offsetWidth, winRight);
-      const LABEL = 124, TAB = 20, cx = t.left + t.width / 2, cy = t.top + t.height / 2, corner = (t.width / 5);
-      const lw = t.left - 20, rw = sRight - side.right - 20, ug = t.top - head.bottom, dg = bTop - st.bottom;
-      const edges: Partial<Record<Dir, EdgeRoom>> = {
-        left: lw >= LABEL ? { box: { left: 4, top: t.top, width: lw, height: t.height }, tab: false }
-          : { box: { left: lw >= 0 ? t.left - 6 - TAB : t.left + 8, top: lw >= 0 ? cy : t.top + 8, width: TAB, transform: lw >= 0 ? 'translateY(-50%)' : undefined }, tab: true },
-        right: rw >= LABEL ? { box: { left: side.right + 16, top: t.top, width: rw, height: t.height }, tab: false }
-          : { box: { left: rw >= 0 ? side.right + 6 : t.right - 8 - TAB, top: rw >= 0 ? cy : t.top + 8, width: TAB, transform: rw >= 0 ? 'translateY(-50%)' : undefined }, tab: true },
-        up: ug >= 72 ? { box: { left: t.left, top: head.bottom + 6, width: t.width, height: ug - 12 }, tab: false }
-          : { box: { left: ug >= TAB + 4 ? cx : t.left + corner / 2, top: ug >= TAB + 4 ? head.bottom + (ug - TAB) / 2 : t.top + 8, height: TAB, transform: 'translateX(-50%)' }, tab: true },
-        down: dg >= 72 ? { box: { left: t.left, top: st.bottom + 6, width: t.width, height: dg - 12 }, tab: false }
-          : { box: { left: dg >= TAB + 4 ? cx : t.left + corner / 2, top: dg >= TAB + 4 ? st.bottom + (dg - TAB) / 2 : t.bottom - 8 - TAB, height: TAB, transform: 'translateX(-50%)' }, tab: true },
-      };
-      const pad = parseFloat(getComputedStyle(screen).paddingTop);
+      const t = inPx(stage.querySelector('[data-desk-table]')!.getBoundingClientRect());
+      const head = inPx(main.previousElementSibling!.getBoundingClientRect()), bTop = inPx(btn.getBoundingClientRect()).top;
+      const winLeft = -s.left / k, foot = (innerHeight - s.top) / k;
       const next = {
         overview: { left: winLeft + 40 * kp / k, top: head.bottom + 6, width: (document.documentElement.clientWidth - 80 * kp) / k, height: Math.min(foot, bTop) - head.bottom - 12 },
-        edges,
-        back: { left: 0, top: pad }, k: k / kp,
+        k: k / kp,
         w: t.width,
-        nav: navRoomOf(screen, main, stage, inPx, { left: winLeft, top: -s.top / k, right: winRight, bottom: foot }, Math.min(1, k)),
       };
       setRoom(r => { if (JSON.stringify(r) === JSON.stringify(next)) return r; requestAnimationFrame(() => { if (live) measure(); }); return next; });
     };
@@ -689,6 +629,10 @@ export default function Home() {
     stats: () => (screen === 'stats' ? undefined : screen === 'race' || screen === 'stats-table' || screen === 'pairwise' ? backToOverview() : pageTo('stats')),
     about: () => pageTo('about'),
   };
+  const statusRow = (hide: string, line = false) => (
+    <StatusRow className={hide} line={line} statusKnown={statusKnown} handKnown={handKnown} perTable={perTable} fold={overviewOn} outDelay={anim?.kind === 'out' ? 140 : 0} zooming={anim?.kind === 'in' || anim?.kind === 'out'} isLive={isLive} label={statusLabel}
+      watching={watching} handNumber={handNumber} stakes={stakes} elapsedTime={elapsedTime} reserve={reserve} />
+  );
   const head = (hide: string, phone = false) => (
     <>
       <TitleBlock as={phone ? 'p' : 'h1'} className={`mb-1 text-center ${hide}`} about={phone} />
@@ -697,10 +641,33 @@ export default function Home() {
         <PlaySoonButton />
       </div>
 
-      <StatusRow className={hide} statusKnown={statusKnown} handKnown={handKnown} perTable={perTable} fold={overviewOn} outDelay={anim?.kind === 'out' ? 140 : 0} zooming={anim?.kind === 'in' || anim?.kind === 'out'} isLive={isLive} label={statusLabel}
-        watching={watching} handNumber={handNumber} stakes={stakes} elapsedTime={elapsedTime} reserve={reserve} />
+      {statusRow(hide)}
 
       <div className={hide}><SessionProgress table={usageError ? undefined : usage?.table} /></div>
+    </>
+  );
+  const deskHead = (
+    <>
+      <div data-head-title className="w-full max-w-(--col-in) h-10 shrink-0 grid grid-cols-[1fr_auto_1fr] items-center gap-x-s4 max-md:hidden">
+        <div className="flex justify-start">
+        {landingShown && <Corner><AllTables ref={backButton} open still={!atRest} onClick={openAll} warm={warm} /></Corner>}
+        {backShown && defaultTable && <Corner><LandingBack label={tableLabel(defaultTable)} still={!atRest} onClick={backToLanding} /></Corner>}
+        {navShown && <Corner>
+          <AllTables ref={backButton} still={!atRest} onClick={backToTables} />
+          <DPad arrows={dpadOf(gridRows, shown).map(({ dir, key }) => { const n = key ? tables.find(t => t.key === key) : null; return { dir, label: n ? tableLabel(n) : null }; })} still={!atRest} onGo={goTo} />
+        </Corner>}
+        </div>
+        <div className="flex items-baseline justify-center gap-x-s3 min-w-0">
+          <h1 className="text-title leading-none font-bold whitespace-nowrap" style={{ color: 'rgb(55, 53, 47)' }}>No-LLMit</h1>
+          <p className="text-small leading-tight text-balance" style={{ color: MUTED }}>Spectate (or play against) SOTA LLMs in a No Limit Texas Hold&apos;em cash game.</p>
+        </div>
+        <div className="flex justify-end"><AboutPill /></div>
+      </div>
+      <div data-head-status className="mt-s2 h-7 shrink-0 w-full max-w-(--col-in) grid grid-cols-[minmax(min-content,1fr)_auto_1fr] items-center gap-x-s4 max-md:hidden">
+        <div className="flex justify-end min-w-0"><PlaySoonButton line /></div>
+        {statusRow('', true)}
+        <div className="flex justify-start min-w-0"><SessionProgress line table={usageError ? undefined : usage?.table} /></div>
+      </div>
     </>
   );
   return (
@@ -711,7 +678,7 @@ export default function Home() {
       <main className="flex flex-col items-center-safe">
       <h1 className="sr-only md:hidden">No-LLMit</h1>
       <section data-screen aria-label="Live table" suppressHydrationWarning className="relative w-full min-h-svh snap-start snap-always max-md:snap-normal md:overflow-clip md:[overflow-clip-margin:12px] lg:[overflow-clip-margin:16px] max-md:overflow-x-clip flex flex-col items-center-safe justify-center-safe max-md:justify-start pt-s3 max-md:pt-[calc(48px+env(safe-area-inset-top))] pb-[calc(var(--spacing-s4)+var(--bar-h))] md:pb-[calc(var(--spacing-s3)+var(--bar-h))]">
-        {desk && head('max-md:hidden')}
+        {desk && deskHead}
 
         {phone && draftA && fill === 'none' && !tall && <Fit w={MAC_TABLE_W} data-a-head><div className={`flex flex-col items-center pb-6 ${PICTURED_TAP}`}>{head('', true)}</div></Fit>}
 
@@ -744,7 +711,7 @@ export default function Home() {
                 <div className="flex-1 flex flex-col min-h-0">
                   <WinningsPanel players={players} />
                 </div>
-                {desk && <div className="mt-s4 max-md:hidden">
+                {desk && <div className="mt-s3 max-md:hidden">
                   <UsageIndicator usage={usage} error={usageError} />
                 </div>}
               </div>
@@ -771,18 +738,6 @@ export default function Home() {
         {overviewOn && room && overviewEver && <div ref={overlay} className="absolute z-20" style={{ ...room.overview, ...(showOverview ? null : { visibility: 'hidden', pointerEvents: 'none' }) }} aria-hidden={!showOverview || undefined}>
           <TablesOverview tables={tables} w={room.overview.width} h={room.overview.height} nearW={room.w} k={room.k} onOpen={openTable} />
         </div>}
-        {desk && <AboutPill />}
-        {landingShown && room && <AllTables ref={backButton} open at={room.back} still={!atRest} onClick={openAll} warm={warm} />}
-        {backShown && room && defaultTable && <LandingBack label={tableLabel(defaultTable)} at={room.back} still={!atRest} onClick={backToLanding} />}
-        {navShown && room && <>
-          <AllTables ref={backButton} at={room.back} still={!atRest} onClick={backToTables} />
-          {(Object.keys(STEP) as Dir[]).map(d => {
-            const n = neighbour(d), r = room.edges[d];
-            if (!n) return null;
-            if (edges === 'buttons') { const spot = navPlace(d, room.nav, pillWidths(tableLabel(n), stakesLabel(n))); return <NavPill key={d} dir={d} label={tableLabel(n)} stakes={stakesLabel(n)} form={spot.form} where={spot.where} still={!atRest} onGo={() => goTo(d)} at={{ left: spot.left, top: spot.top, width: spot.width, height: spot.height }} />; }
-            return r && <Edge key={d} t={n} dir={d} variant={edges} room={r} width={room.w * (d === 'left' || d === 'right' ? 0.8 : 0.6)} onGo={() => goTo(d)} />;
-          })}
-        </>}
         </div>
         {desk && <StatsButton ref={statsButton} onClick={() => pageBy(1)} className="mt-s3 max-md:hidden" data-stats-button />}
 
@@ -836,8 +791,8 @@ export default function Home() {
 }
 
 const widthOf = (el: HTMLElement) => parseFloat(getComputedStyle(el).width) || 0;
-function StatusRow({ className = '', statusKnown, handKnown, perTable = true, fold = false, outDelay = 0, zooming = false, isLive, label, watching, handNumber, stakes, elapsedTime, reserve }: {
-  className?: string; statusKnown: boolean; handKnown: boolean; perTable?: boolean; fold?: boolean; outDelay?: number; zooming?: boolean; isLive: boolean; label: string; watching: number | undefined;
+function StatusRow({ className = '', line = false, statusKnown, handKnown, perTable = true, fold = false, outDelay = 0, zooming = false, isLive, label, watching, handNumber, stakes, elapsedTime, reserve }: {
+  className?: string; line?: boolean; statusKnown: boolean; handKnown: boolean; perTable?: boolean; fold?: boolean; outDelay?: number; zooming?: boolean; isLive: boolean; label: string; watching: number | undefined;
   handNumber: number; stakes: { smallBlind: number; bigBlind: number }; elapsedTime: string;
   reserve?: { hands: string[]; stakes: string[] };
 }) {
@@ -884,7 +839,7 @@ function StatusRow({ className = '', statusKnown, handKnown, perTable = true, fo
     </div>
   );
   return (
-    <div data-status-row className={`mb-1 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 [&_button]:relative [&_button]:after:absolute [&_button]:after:inset-x-0 [&_button]:after:-inset-y-1.5 [&_button]:after:content-[''] ${className}`}>
+    <div data-status-row className={`${line ? 'flex-nowrap whitespace-nowrap' : 'mb-1 flex-wrap'} flex items-center justify-center gap-x-4 gap-y-1 [&_button]:relative [&_button]:after:absolute [&_button]:after:inset-x-0 [&_button]:after:-inset-y-1.5 [&_button]:after:content-[''] ${className}`}>
       <div ref={labelRef} className={`flex items-center gap-2 ${statusKnown ? '' : '[&>*]:invisible'}`}>
         <span
           aria-hidden

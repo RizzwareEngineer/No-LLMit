@@ -35,9 +35,6 @@ const shellsKey = () => { if (!tablesOverview(location.search)) return ''; const
 export const parseShells = (k: string): ShellsDraft => { if (!k) return null; const [n, l] = k.split(':'); return { n: Number(n), layout: l === 'a' || l === 'c' ? l : null }; };
 export const useShellsKey = () => useSyncExternalStore(noSub, shellsKey, () => '');
 export const OVERVIEW_FIRST = `(${tablesOverview})(location.search)&&!new URLSearchParams(location.search).get('t')&&matchMedia(${JSON.stringify(DESK)}).matches&&document.documentElement.setAttribute('data-overview','')`;
-export type EdgesMode = 'buttons' | 'live' | 'outline';
-const edgesMode = (): EdgesMode => { const e = query('edges'); return e === 'live' || e === 'outline' ? e : 'buttons'; };
-export const useEdges = () => useSyncExternalStore(noSub, edgesMode, () => 'buttons' as const);
 export const useFocusParam = () => useSyncExternalStore(onUrl, () => query('t'), () => null);
 const depth = () => (history.state as { tablesDepth?: number } | null)?.tablesDepth ?? 0;
 const setFocus = (key: string | null, push: boolean) => {

@@ -10,6 +10,7 @@ import NameForm from '@/components/NameForm';
 import { DASH, MIN_HANDS, MIN_PAIR_HANDS, MUTED, ModelStats, TEXT, bb100Among, bb100Of, chips, modelHref, netColor, plural, signed, useChanges } from '@/lib/stats';
 import { figureEms, fitFigure } from '@/lib/format';
 import { matchupOrder } from '@/lib/sorting';
+import { matrixWidth } from '@/lib/matrixFit';
 
 const Fit = memo(function Fit({ n, room, full, px, at, move }: { n: number; room: number; full: number; px: number; at: boolean; move: typeof GLIDE | typeof NONE }) {
   return <motion.span aria-hidden layout layoutDependency={at} transition={move} className="inline-block">{fitFigure(n, room, px, full)}</motion.span>;
@@ -134,14 +135,14 @@ export default memo(function HeadToHead({
   const extras = sorted.some(m => adds(m.name));
   const strip = mini ? STRIP : 28;
   const namesW = mini ? `clamp(0px, 100cqw - (100cqh - ${strip}px), var(--names, ${NAMES}px))` : 'auto';
-  const Mw = mini ? `calc(100cqw - ${namesW})` : `calc(var(--card-m-phone, var(--card-m)) * ${grow})`;
   const Mh = mini ? `min(100cqh - ${strip}px, 100cqw - ${namesW})` : `calc(var(--card-m-phone, var(--card-mh)) * ${grow})`;
+  const Mw = mini ? matrixWidth(`100cqw - ${namesW}`, Mh) : `calc(${matrixWidth('var(--card-m-phone, var(--card-m))', 'var(--card-m-phone, var(--card-mh))')} * ${grow})`;
   const slot = { height: `calc(${Mh} / ${n})` };
   const rowH = { height: `calc((${Mh} - ${n + 2}px) / ${n})` };
   const pin = mini ? '' : 'sticky bg-white';
   const move = snap ? NONE : GLIDE;
   return (
-    <div ref={outer} className={`relative flex flex-col ${mini ? 'flex-1 min-h-0' : phone ? 'w-max flex-1' : 'w-max'} ${extras ? 'adds' : ''}`}>
+    <div ref={outer} className={`relative flex flex-col ${mini ? 'flex-1 min-h-0' : phone ? 'w-max flex-1' : 'w-max mx-auto'} ${extras ? 'adds' : ''}`}>
       <div className={`flex justify-center-safe tabular-nums ${mini ? 'flex-1 min-h-0' : 'text-body md:text-body'}`} style={{ containerType: mini ? 'size' : undefined, fontSize: mini || phone ? px : undefined }} onMouseLeave={() => setTip(null)}>
         <div className={`shrink-0 flex flex-col ${mini ? '' : `${pin} left-0 z-[2]`}`} style={{ width: namesW }}>
           <span className={`block shrink-0 ${pin && `${pin} top-0 z-[1]`}`} style={{ height: strip }} />

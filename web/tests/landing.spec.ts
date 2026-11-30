@@ -11,7 +11,7 @@ test('the landing is one table, 5/10 at 200 bb, drawn as the engine has it, with
   await expect(statusRow(page)).toContainText('5/10');
   await expect(page.getByRole('button', { name: 'All tables' })).toBeVisible();
   await expect(page.getByRole('link', { name: /^Table / })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /^Go to table / })).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'Neighbour tables' })).toHaveCount(0);
   expect(new URL(page.url()).search).toBe('');
   expect(await page.locator('body').innerText()).not.toContain('¤');
 });
@@ -27,5 +27,5 @@ test('without a 5/10 table at 200 bb the landing is the engine\'s first table, a
   await page.reload();
   await expect.poll(() => readTable(page)).toEqual(expectedTable(snapshot.tables[DEFAULT_TABLE]));
   await expect(page.getByRole('button', { name: 'All tables' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /^Go to table / })).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'Neighbour tables' })).toHaveCount(0);
 });

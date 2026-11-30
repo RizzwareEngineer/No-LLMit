@@ -8,12 +8,11 @@ import { MUTED, TEXT } from '@/lib/stats';
 import type { TableView } from '@/lib/stream';
 import { shellTables } from '@/lib/shells';
 import { parseShells, useShellsKey } from '@/lib/tableSwitches';
-import { GX, GY, LABEL_H, TABLE_H, TABLE_W, gridOf } from '@/lib/tableGrid';
+import { GX, GY, LABEL_H, TABLE_W, gridOf } from '@/lib/tableGrid';
 
 
 type KeyedTable = TableView & { key: string };
 
-const CARD = { boxShadow: 'rgba(15, 15, 15, 0.1) 0px 0px 0px 1px, rgba(15, 15, 15, 0.1) 0px 2px 4px' };
 const DOWN = 'rgb(200, 50, 50)';
 export const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
 export const ZOOM_MS = 360;
@@ -117,37 +116,5 @@ export default function TablesOverview({ tables, w, h, nearW, k = 1, onOpen }: {
         </div>
       )}
     </div>
-  );
-}
-
-export type EdgeRoom = { box: { left: number; top: number; width?: number; height?: number; transform?: string }; tab: boolean };
-const ARROW = { left: '←', right: '→', up: '↑', down: '↓' };
-export function Edge({ t, dir, variant, room, width, onGo }: {
-  t: KeyedTable; dir: 'left' | 'right' | 'up' | 'down'; variant: 'live' | 'outline'; room: EdgeRoom; width: number; onGo: () => void;
-}) {
-  const label = tableLabel(t), { box } = room, bw = box.width ?? 0, bh = box.height ?? 0;
-  const pill = `rounded bg-white px-1.5 text-small leading-5 font-bold whitespace-nowrap tabular-nums`;
-  const name = `Table ${label.replace(' · ', ', ')}`;
-  if (room.tab) return (
-    <button type="button" data-edge={dir} data-edge-tab aria-label={name} onClick={onGo} style={{ ...box, color: TEXT, ...CARD }}
-      className={`absolute z-20 flex items-center justify-center gap-1 ${pill} opacity-70 hover:opacity-100 focus-visible:opacity-100 transition-opacity outline-none focus-visible:outline-2 focus-visible:outline-[rgb(31,111,196)] ${dir === 'left' || dir === 'right' ? '[writing-mode:vertical-rl]' : ''}`}>
-      <span aria-hidden className="[writing-mode:horizontal-tb]" style={{ color: MUTED }}>{ARROW[dir]}</span>{label}
-    </button>
-  );
-  const h = TABLE_H * (width / TABLE_W), side = dir === 'left' || dir === 'right';
-  const place = dir === 'left' ? { right: 0, top: (bh - h) / 2 } : dir === 'right' ? { left: 0, top: (bh - h) / 2 }
-    : dir === 'up' ? { bottom: 0, left: (bw - width) / 2 } : { top: 0, left: (bw - width) / 2 };
-  const labelAt = side ? { top: Math.max(0, (bh - h) / 2 - 26), ...(dir === 'left' ? { right: 0 } : { left: 0 }) } : { left: 0, top: '50%', transform: 'translateY(-50%)' };
-  return (
-    <button type="button" data-edge={dir} aria-label={name} onClick={onGo}
-      className="group absolute z-20 rounded outline-none focus-visible:outline-2 focus-visible:outline-[rgb(31,111,196)]" style={box}>
-      <div className="absolute inset-0 overflow-hidden opacity-35 group-hover:opacity-60 group-focus-visible:opacity-60 transition-opacity">
-        <div className="absolute" style={{ ...place, width, height: h }}>
-          {variant === 'live' ? <SmallTable t={t} width={width} />
-            : <div className="w-full h-full rounded" style={{ boxShadow: 'inset 0 0 0 1.5px rgba(55, 53, 47, 0.45)' }} />}
-        </div>
-      </div>
-      <span data-edge-label className={`absolute ${pill} opacity-80 group-hover:opacity-100`} style={{ ...labelAt, color: TEXT, ...CARD }}>{label}</span>
-    </button>
   );
 }

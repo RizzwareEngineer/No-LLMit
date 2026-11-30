@@ -1,0 +1,49 @@
+import { describe, expect, it } from 'vitest';
+import { DPAD_DIRS, dpadOf, noTableName } from './dpad';
+import { gridOf } from './tableGrid';
+
+const nine = ['1-2-100bb', '1-2-200bb', '1-2-500bb', '5-10-100bb', '5-10-200bb', '5-10-500bb', '25-50-100bb', '25-50-200bb', '25-50-500bb'];
+const rows = [['1-2-100bb', '1-2-200bb', '1-2-500bb'], ['5-10-100bb', '5-10-200bb', '5-10-500bb'], ['25-50-100bb', '25-50-200bb', '25-50-500bb']];
+const targets = (r: string[][], k: string | null) => Object.fromEntries(dpadOf(r, k).map(t => [t.dir, t.key]));
+
+describe("the d-pad's four arrows", () => {
+  it('are always the same four, up, left, right and down, so the control keeps its shape', () => {
+    for (const k of [...nine, null]) expect(dpadOf(rows, k).map(t => t.dir)).toEqual(['up', 'left', 'right', 'down']);
+    expect(DPAD_DIRS).toEqual(['up', 'left', 'right', 'down']);
+  });
+
+  it('lead to all four grid neighbours from the middle of a 3 by 3 grid', () => {
+    expect(targets(rows, '5-10-200bb')).toEqual({ up: '1-2-200bb', left: '5-10-100bb', right: '5-10-500bb', down: '25-50-200bb' });
+  });
+
+  it('are disabled where a corner table has no neighbour', () => {
+    expect(targets(rows, '1-2-100bb')).toEqual({ up: null, left: null, right: '1-2-200bb', down: '5-10-100bb' });
+    expect(targets(rows, '25-50-500bb')).toEqual({ up: '5-10-500bb', left: '25-50-200bb', right: null, down: null });
+  });
+
+  it('are disabled along an edge only in the direction off the grid', () => {
+    expect(targets(rows, '1-2-200bb')).toEqual({ up: null, left: '1-2-100bb', right: '1-2-500bb', down: '5-10-200bb' });
+    expect(targets(rows, '5-10-100bb')).toEqual({ up: '1-2-100bb', left: null, right: '5-10-200bb', down: '25-50-100bb' });
+  });
+
+  it('follow the grid the overview draws, by stakes then depth', () => {
+    const g = gridOf([...nine].reverse(), 1400, 600);
+    expect(g.rows).toEqual(rows);
+    expect(targets(g.rows, '5-10-200bb')).toEqual({ up: '1-2-200bb', left: '5-10-100bb', right: '5-10-500bb', down: '25-50-200bb' });
+  });
+
+  it('go to the nearest table of a shorter row above or below', () => {
+    const uneven = [['1-2-100bb', '1-2-200bb'], ['5-10-100bb', '5-10-200bb', '5-10-500bb']];
+    expect(targets(uneven, '5-10-200bb')).toEqual({ up: '1-2-100bb', left: '5-10-100bb', right: '5-10-500bb', down: null });
+    expect(targets(uneven, '1-2-200bb').down).toBe('5-10-200bb');
+  });
+
+  it('are all disabled with no grid yet, no table shown, or a single table', () => {
+    for (const t of [targets(rows, null), Object.fromEntries(dpadOf(null, '5-10-200bb').map(t => [t.dir, t.key])), targets([['5-10-200bb']], '5-10-200bb')])
+      expect(t).toEqual({ up: null, left: null, right: null, down: null });
+  });
+
+  it('name a disabled arrow by the direction it has no table in', () => {
+    expect(DPAD_DIRS.map(noTableName)).toEqual(['No table above', 'No table to the left', 'No table to the right', 'No table below']);
+  });
+});
