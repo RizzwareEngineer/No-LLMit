@@ -97,6 +97,8 @@ func tablesFromEnv() []tableConfig {
 
 const callsPerTurn = 2
 
+const defaultDailyCallCap = 5000
+
 type floor struct {
 	mu           sync.Mutex
 	dailyCallCap int
@@ -112,7 +114,7 @@ type floor struct {
 
 func newFloor() *floor {
 	f := &floor{
-		dailyCallCap: envInt("DAILY_CALL_CAP", 5000),
+		dailyCallCap: envInt("DAILY_CALL_CAP", defaultDailyCallCap),
 		openHour:     envInt("TABLE_OPEN_HOUR", 0),
 		closeHour:    envInt("TABLE_CLOSE_HOUR", 24),
 	}
