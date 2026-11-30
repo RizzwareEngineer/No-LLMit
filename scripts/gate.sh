@@ -2,7 +2,6 @@
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 LOGS="$(mktemp -d)"
-BASE_REF="${BASE_REF:-origin/feat/tables-clean}"
 START=$(date +%s)
 declare -A LANES
 
@@ -24,7 +23,7 @@ web_build_and_types_lane() {
   npx tsc --noEmit -p .
 }
 web_lint_and_unit_lane() { cd "$ROOT/web" && npx eslint src tests playwright.config.ts vitest.config.ts && npx vitest run; }
-comments_lane() { cd "$ROOT" && BASE_REF="$BASE_REF" node scripts/no-new-comments.mjs; }
+comments_lane() { cd "$ROOT" && node --test scripts/*.test.mjs && node scripts/no-new-comments.mjs; }
 
 lane engine engine_lane
 lane python python_lane
