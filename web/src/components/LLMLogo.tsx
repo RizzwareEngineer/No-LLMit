@@ -8,11 +8,6 @@ interface LLMLogoProps {
   lodGrow?: boolean;
 }
 
-// Brand logos in public/logos, from @lobehub/icons-static-svg (MIT). The marks belong to
-// their owners and are used only to identify each model.
-
-// A vendor's second and third models get their own hue, so two Qwens never share a Race line
-// colour. Same rule as lib/families' colours: at least 3:1 on white and about 34+ ΔE from every other colour.
 const MODEL_COLORS: Record<string, string> = {
   'GPT-OSS 120B': '#440044',
   'Gemma 3 27B': '#665500',

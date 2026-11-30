@@ -9,25 +9,16 @@ import type {
   TableNoticePayload,
 } from './contract';
 
-// Game stream client for No-LLMit: Server-Sent Events from the engine (engine/api/stream.go)
-
-// The engine's address: an http(s) base URL without a trailing slash, such as https://engine.example.com. Unset, the site
-// talks to localhost; next.config.ts refuses a production Vercel build without it.
 export const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080';
 const STREAM_URL = `${API_URL}/stream`;
 
-// The home page opens its stream from an inline script as the HTML is parsed (page.tsx), so the first snapshot is in
-// by the time the page has hydrated instead of being asked for only then: the table's first paint waits on it. Its
-// messages wait in `q`, each with the time it arrived, until GameStream adopts it (connect) and becomes their `sink`:
-// the engine's figures (a shot clock's elapsedMs, nextHandInMs) count from when it sent them, so a message is timed
-// from its arrival, not from when the page drained it after hydrating (seconds later on a slow phone).
 type Early = { es: EventSource; q: [MessageEvent, number][]; sink: ((e: MessageEvent, at: number) => void) | null };
 export const EARLY_STREAM = `(function(){try{var es=new EventSource(${JSON.stringify(STREAM_URL)}),s={es:es,q:[],sink:null};es.onmessage=function(e){var t=Date.now();s.sink?s.sink(e,t):s.q.push([e,t])};window.__earlyStream=s}catch(e){}})()`;
 const adoptEarly = (): Early | null => {
   if (typeof window === 'undefined') return null;
   const w = window as unknown as { __earlyStream?: Early };
   const s = w.__earlyStream ?? null;
-  w.__earlyStream = undefined; // once: a reconnect opens a stream of its own
+  w.__earlyStream = undefined;
   if (!s || s.es.readyState === EventSource.CLOSED) { s?.es.close(); return null; }
   return s;
 };
@@ -40,8 +31,6 @@ export type GameState = GameStatePayload;
 
 type ConnectionStatus = 'open' | 'reconnecting' | 'gave_up';
 
-// The stream, reopened by this class on every error: EventSource never retries after a non-200
-// answer (a 502 from the edge while the engine restarts), so its own retry is not relied on.
 export class GameStream {
   private es: EventSource | null = null;
   private reconnectAttempts = 0;
@@ -49,9 +38,8 @@ export class GameStream {
   private reconnectDelay = 2000;
   private reconnectTimeout: ReturnType<typeof setTimeout> | null = null;
   onStatus?: (status: ConnectionStatus) => void;
-  onMessage?: (message: ServerMessage, receivedAt: number) => void; // receivedAt: Date.now() when it arrived
+  onMessage?: (message: ServerMessage, receivedAt: number) => void;
 
-  // Resolves on the first open, rejects on the first error; later ones go to the reconnect loop.
   connect(): Promise<void> {
     this.es?.close();
     const early = adoptEarly();
@@ -61,16 +49,16 @@ export class GameStream {
         this.onStatus?.('open');
         resolve();
       };
-      if (early && es.readyState === 1) es.onopen(new Event('open')); // the early stream opened already (1: OPEN)
+      if (early && es.readyState === 1) es.onopen(new Event('open'));
       es.onerror = () => {
         es.close();
         reject(new Error('stream error'));
-        if (this.es !== es) return; // replaced or disconnected
+        if (this.es !== es) return;
         this.es = null;
         this.handleReconnect();
       };
       const onMessage = (event: MessageEvent, at = Date.now()) => {
-        this.reconnectAttempts = 0; // a message (the snapshot first) proves the stream healthy; an open alone does not
+        this.reconnectAttempts = 0;
         try {
           this.onMessage?.(JSON.parse(event.data) as ServerMessage, at);
         } catch (e) {
@@ -94,22 +82,20 @@ export class GameStream {
       return;
     }
     this.reconnectAttempts++;
-    // The first reopen is spread over 1 s so a burst of viewers (the server ends every stream within 14 min) does not land at once.
     const delay = this.reconnectAttempts === 1
       ? Math.random() * 1000
       : this.reconnectDelay * this.reconnectAttempts * (0.5 + Math.random());
     this.reconnectTimeout = setTimeout(() => {
       this.reconnectTimeout = null;
-      this.connect().catch(() => {}); // an error schedules the next attempt
+      this.connect().catch(() => {});
     }, delay);
     this.onStatus?.('reconnecting');
   }
 
-  // Start over after giving up: a fresh round of reconnect attempts.
   retry() {
     this.disconnect();
     this.onStatus?.('reconnecting');
-    this.connect().catch(() => {}); // an error schedules the next attempt
+    this.connect().catch(() => {});
   }
 
   disconnect() {

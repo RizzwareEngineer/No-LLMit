@@ -8,12 +8,11 @@ import { missPct } from '@/components/StatsTable';
 import { SmallSampleNote, StatsMessage } from '@/components/StatsPanel';
 import { DASH, MIN_HANDS, MUTED, ModelStats, TEXT, ciHalf, modelHref, modelSlug, netColor, pct, signed, chips, grouped } from '@/lib/stats';
 
-const POSITION_ORDER = ['UTG', 'UTG+1', 'MP', 'MP+1', 'HJ', 'CO', 'BTN', 'SB', 'BB']; // the engine's names, in seat order
+const POSITION_ORDER = ['UTG', 'UTG+1', 'MP', 'MP+1', 'HJ', 'CO', 'BTN', 'SB', 'BB'];
 
-// Accepts the display-name slug in any case, the URL-encoded name, or the model id.
 function findModel(models: ModelStats[], param: string) {
   let raw = param;
-  try { raw = decodeURIComponent(param); } catch { /* malformed escape: use as is */ }
+  try { raw = decodeURIComponent(param); } catch { }
   const want = modelSlug(raw);
   return models.find(x => modelSlug(x.name) === want || modelSlug(x.model) === want || x.model.toLowerCase() === raw.toLowerCase());
 }
@@ -36,7 +35,6 @@ function Block({ title, children }: { title: string; children: React.ReactNode }
   );
 }
 
-// One model's opponents, by net chips.
 function Opponents({ m }: { m: ModelStats }) {
   const rows = Object.entries(m.vs ?? {}).sort((a, b) => b[1].net_chips - a[1].net_chips);
   if (rows.length === 0) return <p className="text-body" style={{ color: MUTED }}>No shared pots yet.</p>;
@@ -68,8 +66,6 @@ function Opponents({ m }: { m: ModelStats }) {
   );
 }
 
-// One model's detail in a modal <dialog>: a side drawer on desktop, a bottom sheet on phones
-// (styles in globals.css). The dialog gives focus trapping, Escape and an inert page for free.
 export default function ModelDrawer({
   models,
   error,
@@ -92,7 +88,6 @@ export default function ModelDrawer({
     if (!open && d.open) d.close();
   }, [open]);
 
-  // A model opened from inside the drawer starts at its top.
   useEffect(() => { ref.current?.querySelector('[data-scroll]')?.scrollTo({ top: 0 }); }, [slug]);
 
   const rank = (p: string) => (POSITION_ORDER.indexOf(p) + 1 || 99);
@@ -104,13 +99,11 @@ export default function ModelDrawer({
       className="drawer"
       aria-labelledby="drawer-title"
       onClose={onClose}
-      onClick={e => e.target === e.currentTarget && onClose()} // the backdrop
+      onClick={e => e.target === e.currentTarget && onClose()}
     >
       <div
         data-scroll
         className="h-full overflow-y-auto overscroll-contain p-5"
-        // Switching models inside the drawer replaces its history entry, so Back and close
-        // leave the drawer instead of stepping through every model viewed.
         onClick={e => {
           const a = (e.target as HTMLElement).closest('a[href^="#model="]');
           if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
@@ -118,7 +111,6 @@ export default function ModelDrawer({
           window.location.replace(a.getAttribute('href')!);
         }}
       >
-        {/* Phones: the bottom sheets' one shell (the grab handle, 12px top corners), as the Trends filters'. */}
         <div className="-mt-2"><div aria-hidden data-grab className="md:hidden mx-auto mb-2 h-1 w-10 rounded-full" style={{ background: 'rgba(55, 53, 47, 0.2)' }} /></div>
         <div className="flex items-start gap-3">
           {m && <LLMLogo model={m.name} size={36} />}
@@ -200,7 +192,6 @@ export default function ModelDrawer({
               </dl>
             </Block>
 
-            {/* Profiles' Mistakes group; API errors, latency and cost come from the provider, not the model. */}
             <Block title="Mistakes">
               <dl className="grid grid-cols-2 gap-4">
                 <Fact label="Fold when check free" value={pct(m.fold_when_check_free)} />

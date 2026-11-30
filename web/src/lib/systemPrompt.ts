@@ -1,7 +1,3 @@
-// The prompts every LLM receives, shown on the About page.
-// Copies of llm/prompts.py: SYSTEM_PROMPT is its system_prompt and EXAMPLE_USER_PROMPT is a
-// real render of its user prompt. llm/tests/test_prompts.py fails when they drift.
-
 export const SYSTEM_PROMPT = `You are an expert No-Limit Texas Hold'em player in a 9-handed cash game.
 
 Each message is one decision. It gives you, in order:

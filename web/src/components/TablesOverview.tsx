@@ -15,13 +15,11 @@ type KeyedTable = TableView & { key: string };
 
 const CARD = { boxShadow: 'rgba(15, 15, 15, 0.1) 0px 0px 0px 1px, rgba(15, 15, 15, 0.1) 0px 2px 4px' };
 const DOWN = 'rgb(200, 50, 50)';
-// The stats tile-to-card glide's curve (Section's glideEase), shorter: a table is one picture, not a card's content.
 export const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
 export const ZOOM_MS = 360;
 
 const stakesOf = (t: TableView) => t.gameState?.stakes ?? { smallBlind: 0, bigBlind: 0 };
 export const stakesLabel = (t: TableView) => { const { smallBlind, bigBlind } = stakesOf(t); return `${smallBlind}/${bigBlind}`; };
-// "5/10 · 200 bb": the stakes and the deepest a seat starts (the rebuy), in big blinds.
 export const tableLabel = (t: TableView) => {
   const { smallBlind, bigBlind } = stakesOf(t);
   return `${smallBlind}/${bigBlind}${t.startingStack && bigBlind ? ` · ${t.startingStack / bigBlind} bb` : ''}`;
@@ -31,7 +29,6 @@ export function gridFor(n: number, w: number, h: number) {
   return gridOf(Array.from({ length: n }, (_, i) => `x${i}`), w, h);
 }
 
-// PokerTable's props for a table drawn small (page.tsx works out the focused table's own).
 function smallTable(t: TableView) {
   const g = t.gameState, d = t.display, complete = g?.street === 'complete';
   const winnersByIdx: Record<number, { amount: number; handDesc: string }> = {};
@@ -48,8 +45,6 @@ function smallTable(t: TableView) {
   };
 }
 
-// The desktop table drawn `width` px across as one picture (Fit's transform), in its own big blind. Not interactive: the
-// Memoized: every stream message renders the page, and a table unchanged by it keeps its object (useGameState).
 const SmallTable = memo(function SmallTable({ t, width, far = false, farther = false, named = false }: { t: TableView; width: number; far?: boolean; farther?: boolean; named?: boolean }) {
   return (
     <TableBigBlind.Provider value={stakesOf(t).bigBlind || null}>
@@ -125,9 +120,6 @@ export default function TablesOverview({ tables, w, h, nearW, k = 1, onOpen }: {
   );
 }
 
-// A neighbouring table at the stage's edge (page.tsx measures the room): with room, its live table (or, ?edges=outline,
-// only its outline) faded and partly out of the box, its label in the box's free corner next to the stage, never over
-// its seats; without room, a slim tab with its label at that edge. A click or the arrow key goes there.
 export type EdgeRoom = { box: { left: number; top: number; width?: number; height?: number; transform?: string }; tab: boolean };
 const ARROW = { left: '←', right: '→', up: '↑', down: '↓' };
 export function Edge({ t, dir, variant, room, width, onGo }: {
@@ -143,10 +135,8 @@ export function Edge({ t, dir, variant, room, width, onGo }: {
     </button>
   );
   const h = TABLE_H * (width / TABLE_W), side = dir === 'left' || dir === 'right';
-  // The table runs out of the box on the side away from the stage, so the part showing is the side nearest it.
   const place = dir === 'left' ? { right: 0, top: (bh - h) / 2 } : dir === 'right' ? { left: 0, top: (bh - h) / 2 }
     : dir === 'up' ? { bottom: 0, left: (bw - width) / 2 } : { top: 0, left: (bw - width) / 2 };
-  // The label in the free room the table leaves: over it beside the stage (left, right), beside it (up, down).
   const labelAt = side ? { top: Math.max(0, (bh - h) / 2 - 26), ...(dir === 'left' ? { right: 0 } : { left: 0 }) } : { left: 0, top: '50%', transform: 'translateY(-50%)' };
   return (
     <button type="button" data-edge={dir} aria-label={name} onClick={onGo}

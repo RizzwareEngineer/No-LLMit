@@ -17,7 +17,6 @@ import (
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
 )
 
-// fakeSaver records saved hand IDs and fails the first fails attempts.
 type fakeSaver struct {
 	fails int
 	tries int
@@ -34,7 +33,6 @@ func (f *fakeSaver) save(h savedHand) error {
 
 func (f *fakeSaver) describe() string { return "fake" }
 
-// testTable is a table that publishes to its own hub and has a hand on.
 func testTable(t *testing.T) *Table {
 	gs := game.NewGame(game.GameConfig{PlayerNames: []string{"A", "B", "C"}, StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}})
 	if err := gs.StartHand(); err != nil {
@@ -43,7 +41,6 @@ func testTable(t *testing.T) *Table {
 	return &Table{id: "tbl_test", hub: newHub(), floor: &floor{dailyCallCap: 1000}, cfg: tableConfig{5, 10, 100}, gs: gs, now: time.Now, pause: time.Sleep}
 }
 
-// noticeKinds lists the table_notice kinds in the hub's recent frames, in order.
 func noticeKinds(h *hub) []string {
 	var kinds []string
 	for _, f := range h.since(0, false).frames {
@@ -59,8 +56,6 @@ func noticeKinds(h *hub) []string {
 	return kinds
 }
 
-// A failing save pauses the table behind the "saving" notice; the success that follows
-// clears it, and the hand is counted once.
 func TestFailingSavePausesUntilItSucceeds(t *testing.T) {
 	tbl := testTable(t)
 	saver := &fakeSaver{fails: 3}
@@ -82,15 +77,12 @@ func TestFailingSavePausesUntilItSucceeds(t *testing.T) {
 		t.Errorf("notice left as %q", tbl.notice.Kind)
 	}
 
-	// A save that works at once shows no notice.
 	tbl.saveWithRetry(savedHand{Record: history.HandRecord{HandID: "h2"}})
 	if got := strings.Join(noticeKinds(tbl.hub), ","); got != "saving," || len(notified) != 2 {
 		t.Errorf("notices %q, onSaved %v", got, notified)
 	}
 }
 
-// saveHand sends a real model hand to Supabase, but never a mock-provider hand or a hand
-// with no decision.
 func TestSaveHandKeepsMockHandsOutOfSupabase(t *testing.T) {
 	posts := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -118,11 +110,9 @@ func TestSaveHandKeepsMockHandsOutOfSupabase(t *testing.T) {
 	}
 }
 
-// Every table saves through one fileSaver: saving at once, each line stays whole, a hand's
-// prompts stay together, and every hand id is unique.
 func TestFileSaverKeepsEachTablesHandsWhole(t *testing.T) {
 	s := &fileSaver{dir: t.TempDir()}
-	big := strings.Repeat("x", 100_000) // well past what one write is sure to keep whole
+	big := strings.Repeat("x", 100_000)
 	var wg sync.WaitGroup
 	for table := range 4 {
 		wg.Add(1)

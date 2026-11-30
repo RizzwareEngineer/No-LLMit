@@ -17,7 +17,6 @@ interface WinningsPanelProps {
 
 export default function WinningsPanel({ players }: WinningsPanelProps) {
   const bb = useBigBlind();
-  // No state yet: a blank box at its size (a phone's is as tall as its rows: remembered).
   const [box, size, attrs] = useRememberedBox<HTMLDivElement>('pnl', players.length > 0);
   return (
     <div 
@@ -29,10 +28,8 @@ export default function WinningsPanel({ players }: WinningsPanelProps) {
     >
       <div className="flex items-start justify-between p-3 border-b border-notion">
         <div className="flex flex-col">
-          {/* Phones: a Stats window's title, as Trends, Profiles and Matchups (the desktop sidebar keeps its small label). */}
           <h2 className="text-body leading-4 font-medium uppercase tracking-wider max-md:text-title max-md:leading-8 max-md:font-bold max-md:normal-case max-md:tracking-normal" style={{ color: 'rgb(55, 53, 47)' }}>Profits & Losses</h2>
         </div>
-        {/* In big blinds the column's unit sits here, so the rows stay as narrow as in chips and no name is cut shorter. */}
         {bb && <span data-unit className="text-body leading-4 font-medium uppercase tracking-wider" style={{ color: MUTED }}>BB</span>}
       </div>
       <div className="flex-1 overflow-auto md:overflow-clip">
@@ -50,9 +47,6 @@ function RankingItem({ player, rank }: { player: PlayerState; rank: number }) {
   const texts = useAmountTexts(Math.abs(winnings), false);
 
   return (
-    // The name takes all the row the rank, logo and number leave it (owner's audit: names were cut while there was room).
-    // 4px between them: at 6px a five-digit figure left "DeepSeek Flash", the shortest form of "DeepSeek V4 Flash",
-    // 100px of the 102 it needs (desktop-table-text), and it was cut.
     <div className="flex flex-row items-center gap-1 p-2 px-2">
       <span className="text-body min-w-3.5 font-bold tabular-nums shrink-0" style={{ color: MUTED }}>{rank}.</span>
       <LLMLogo model={player.name} size={18} />
@@ -83,7 +77,6 @@ function Placeholder() {
   );
 }
 
-// Sorted by winnings. motion's layout animation slides rows to their new rank; not draggable.
 function Rankings({ players }: { players: PlayerState[] }) {
   const ranked = rankByWinnings(players);
 

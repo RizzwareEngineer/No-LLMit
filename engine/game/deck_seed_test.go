@@ -2,7 +2,6 @@ package game
 
 import "testing"
 
-// FIXTURE_SEED makes two decks deal the same cards; without it each deck is seeded from the clock.
 func TestFixtureSeedDealsTheSameCards(t *testing.T) {
 	t.Setenv("FIXTURE_SEED", "42")
 	a, b := NewDeck().Deal(52), NewDeck().Deal(52)

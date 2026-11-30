@@ -17,7 +17,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   themeColor: "#ffffff",
   colorScheme: "light",
-  viewportFit: "cover", // lets env(safe-area-inset-*) report the notch and home indicator; 0 on desktop
+  viewportFit: "cover",
 };
 
 export default function RootLayout({
@@ -27,8 +27,6 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" style={{ background: '#FFFFFF' }} suppressHydrationWarning>
-      {/* The game server's stream and stats open as soon as the page runs: its connection set up while the page loads
-          (the audit: an unpreconnected origin on the phone's critical path, about 150 ms). */}
       <head><link rel="preconnect" href={API_URL} crossOrigin="anonymous" /><script dangerouslySetInnerHTML={{ __html: PICTURE_SCRIPT }} /></head>
       <body
         className="h-full flex flex-col"

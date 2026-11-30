@@ -1,6 +1,3 @@
-"""FastAPI server: the engine posts the game state, the service asks the seat's model and
-returns the move. All prompt, parsing and retry logic lives here (decide.py)."""
-
 import hmac
 import os
 import time
@@ -16,9 +13,6 @@ import registry
 
 load_dotenv()
 
-# LLM_PROVIDER=openrouter calls real models and needs OPENROUTER_API_KEY.
-# LLM_PROVIDER=mock plays random legal actions without calling any model.
-# Unset or "auto" picks openrouter when a key is configured and mock otherwise.
 PROVIDER = os.getenv("LLM_PROVIDER", "auto")
 if PROVIDER == "auto":
     PROVIDER = "openrouter" if os.getenv("OPENROUTER_API_KEY") else "mock"
@@ -35,13 +29,8 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-# No /docs, /redoc or /openapi.json: the service is internal and has nothing to show a visitor.
 app = FastAPI(title="No-LLMit LLM Service", docs_url=None, redoc_url=None, openapi_url=None)
 
-# With LLM_SERVICE_TOKEN set, every route but /health (the platform's healthcheck) needs
-# "Authorization: Bearer <token>", which the engine sends from its own LLM_SERVICE_TOKEN.
-# The service must still never be reachable from the internet; this guards /decide, which
-# spends money, if it ever is.
 SERVICE_TOKEN = os.getenv("LLM_SERVICE_TOKEN", "")
 
 
@@ -56,7 +45,6 @@ async def require_token(request: Request, call_next):
 
 @app.get("/health")
 def health():
-    """Verify API key is configured."""
     if PROVIDER == "openrouter" and not os.getenv("OPENROUTER_API_KEY"):
         raise HTTPException(status_code=503, detail="OPENROUTER_API_KEY not configured")
     return {"status": "ok", "provider": PROVIDER}
@@ -64,33 +52,27 @@ def health():
 
 @app.get("/usage")
 def get_usage():
-    """Provider and what it has spent."""
     return {"provider": PROVIDER, "spend": get_spend()}
 
 
 @app.get("/prompt")
 def get_prompt():
-    """The system prompt every model receives, and the version that identifies it."""
     return {"prompt_version": prompt_version, "system_prompt": system_prompt}
 
 
 @app.post("/prompt")
 def render_prompt(request: DecisionRequest):
-    """The user prompt /decide sends the model for this game state, rendered without asking the model."""
     return {"prompt_version": prompt_version, "prompt": render_user_prompt(request)}
 
 
 @app.get("/models")
 def get_models(session: int = 0):
-    """The seated names and the seconds a turn may take (the engine's shot clock). With the mock provider the lineup rotates by session index so every
-    roster model gets hands locally; otherwise it is LINEUP (the default nine when unset)."""
     seated = registry.rotated_lineup(session) if PROVIDER == "mock" else registry.LINEUP
     return {"provider": PROVIDER, "seated": seated, "turn_budget_s": decide.TURN_BUDGET}
 
 
 @app.post("/decide", response_model=DecisionResponse)
 def decide_turn(request: DecisionRequest):
-    """The seat's move for the game state sent."""
     logger.info("")
     logger.info("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
     logger.info(f"🎯 {request.player_name} (Player {request.seat + 1}, {request.position})")

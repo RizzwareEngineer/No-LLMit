@@ -16,7 +16,7 @@ import { useFillIn } from "@/lib/boxes";
 import { arrivedClock, clockMs, clockShare, type Clock } from "@/lib/stream";
 import { useSecondsDraw } from "@/hooks/useSecondsDraw";
 
-const RING_R = 27, RING_C = 2 * Math.PI * RING_R; // the phone seat's shot clock ring round its logo
+const RING_R = 27, RING_C = 2 * Math.PI * RING_R;
 
 interface PlayerProps {
   player: PlayerState;
@@ -25,19 +25,18 @@ interface PlayerProps {
   winAmount?: number;
   winDesc?: string;
   isThinking?: boolean;
-  showAction?: boolean; // false until the seat has acted on this street: its last action is from an earlier one
-  seatIdx?: number; // where TableMotion's chips and cards fly to and from
+  showAction?: boolean;
+  seatIdx?: number;
   handNumber?: number;
-  dealDelays?: number[]; // seconds until each dealt card lands, when the deal is animated
-  compact?: boolean; // the phone table's seat (PokerTable), placed at `spot` (phoneTable.ts)
+  dealDelays?: number[];
+  compact?: boolean;
   spot?: Spot;
-  ring?: Clock | null; // the shot clock, for the seat on the clock; null: no clock
-  bubble?: string; // the action just taken, shown for a moment (phone)
-  onOpen?: () => void; // phone: a tap on the logo opens its basic stats (PokerTable's SeatStats); without it, the drawer
-  fillIn?: boolean; // fade in on mount (the table filling); false for a seat mounted by a layout switch mid-hand
+  ring?: Clock | null;
+  bubble?: string;
+  onOpen?: () => void;
+  fillIn?: boolean;
 }
 
-// Position badge colors, for exactly the engine's names (game.PositionName)
 const POSITION_COLORS: Record<string, string> = {
   'BTN': 'bg-amber-700 text-white',
   'SB': 'bg-blue-600 text-white',
@@ -50,13 +49,8 @@ const POSITION_COLORS: Record<string, string> = {
   'CO': 'bg-green-700 text-white',
 };
 
-// The phone seat's logo: a dark rim, the desktop seat's border drawn darker (the same dark border as the desktop's
-// seat cards), and its shadow. PokerTable's blank logo has the same.
-// The phone's position chip: one size for every name, as the desktop badges (w-8), wide enough for UTG+1 at 11px with
-// 4px a side.
 export const LOGO_RIM = { border: '2px solid rgb(55, 53, 47)', boxShadow: 'rgba(15, 15, 15, 0.1) 0px 2px 4px' } as const;
 
-// Full position names for tooltips
 function getPositionFullName(pos: string): string {
   const names: Record<string, string> = {
     'BTN': 'Button (Dealer)',
@@ -82,11 +76,7 @@ export default function Player({ player, active, position, winAmount, winDesc, i
   const cardClass = cardClassOf(size, look);
   const overlap = look === 'c' ? HOLE_OVERLAP_C[size] : 0;
   const seatBg = isWinner ? 'rgb(237, 253, 244)' : '#ffffff';
-  // A seat mounts where the blank one stood (PokerTable) when the table fills: its content fades in.
-  // Not a seat mounted by a layout switch (PokerTable): it shows the table as it was. Only how it mounted counts.
   const ref = useRef<HTMLDivElement>(null);
-  // The phone seat's shot clock: the share of the turn left (ring), drawn on each whole-second edge (useSecondsDraw);
-  // the whole ring with no clock; red for the last 5 s.
   const arc = useRef<SVGCircleElement>(null);
   useSecondsDraw(ring ? now => clockMs(arrivedClock(ring), now) : null, s => {
     const e = arc.current;
@@ -101,8 +91,6 @@ export default function Player({ player, active, position, winAmount, winDesc, i
     <div data-hole className={`flex flex-row items-center shrink-0 ${overlap ? '[&>*+*]:-ml-[var(--hole-overlap)]' : 'gap-1'}`} style={overlap ? { ['--hole-overlap' as string]: `${overlap}px` } : undefined}>
       {cards.length > 0 ? (
         cards.map((card, i) => (
-          // Face up as soon as it is dealt (no face-down deal). Keyed by hand, so a
-          // card dealt while watching shows once its flight lands.
           <motion.div
             key={`${handNumber}-${card}-${i}`}
             initial={dealDelays ? { opacity: 0 } : false}
@@ -135,16 +123,11 @@ export default function Player({ player, active, position, winAmount, winDesc, i
   const seatStyle = { boxShadow: 'rgba(15, 15, 15, 0.1) 0px 0px 0px 1px, rgba(15, 15, 15, 0.1) 0px 2px 4px', background: seatBg };
 
   if (compact && spot) {
-    // The phone table's seat (PokerTable): a round logo on the felt's rim with its position chip on the logo's lower
-    // edge, the stack and a short label under it, the two hole cards toward the middle (phoneTable's spot). The seat on
-    // the clock has the shot clock as a ring round its logo; its action shows over the logo for a moment (`bubble`). The
-    // box is the seat's whole extent (the cards' flights and the peek's bounds); only what it draws takes taps.
     const place = seatPlace(spot), [ox, oy] = place.logo, logo = logoFile(player.name);
     const c = spot.cards, R = RING_R, C = RING_C, tb = TEXT_BOX, say = bubbleAt(spot);
     return (
       <div ref={ref} data-seat={seatIdx} className={`absolute pointer-events-none transition-opacity ${folded && !isWinner ? 'opacity-40' : ''}`} style={place.style}>
         {active && (
-          // The shot clock (its arc drawn by useSecondsDraw, above).
           <svg data-clock-ring aria-hidden width={2 * R + 4} height={2 * R + 4} className="absolute -rotate-90" style={{ left: ox - R - 2, top: oy - R - 2 }}>
             <circle cx={R + 2} cy={R + 2} r={R} fill="none" stroke="rgba(31, 111, 196, 0.15)" strokeWidth={3} />
             <circle ref={arc} cx={R + 2} cy={R + 2} r={R} fill="none" strokeWidth={3} strokeLinecap="round"
@@ -157,7 +140,6 @@ export default function Player({ player, active, position, winAmount, winDesc, i
           {logo ? <img src={logo} alt="" width={28} height={28} /> : <span className="text-body font-bold" style={{ color: 'rgb(55, 53, 47)' }}>{player.name.slice(0, 2).toUpperCase()}</span>}
         </a>
         {position && (
-          // A tap on the chip (over the logo's lower edge) opens the seat's stats as a tap on the logo does.
           <div data-position title={getPositionFullName(position)} onClick={onOpen} className={`absolute pointer-events-auto rounded text-fine leading-4 font-bold whitespace-nowrap text-center ${positionColor}`}
             style={{ left: ox - CHIP.w / 2, top: oy + CHIP_TOP, width: CHIP.w, height: CHIP.h, boxShadow: '0 0 0 1.5px white' }}>
             {position}
@@ -170,10 +152,6 @@ export default function Player({ player, active, position, winAmount, winDesc, i
             : <div data-label data-lcp="seat-label" className="text-fine leading-[14px]" style={{ color: MUTED }}>{seatLabel(player.name)}</div>}
         </div>
         <div className="absolute pointer-events-auto" style={look === 'c' ? { left: ox + c[0] - (2 * 31 - overlap) / 2, top: oy + c[1] - 22 } : { left: ox + c[0] - 30, top: oy + c[1] - 20 }}>{hole}</div>
-        {/* The action, for a moment, on the seat's side away from the middle, where its cards never are: over the logo
-            for a seat in the table's top half (its cards are under it), under its stack, over its label, for one in the
-            bottom half (its cards are over it) and for the side seats whose neighbour sits over them (phoneTable's
-            bubbleAt). Never over its cards, logo, chip or stack, or over another seat. */}
         {bubble && (
           <div data-bubble className={`absolute z-10 rounded-full bg-white px-2 text-small leading-5 font-bold whitespace-nowrap ${say.align === 'center' ? '-translate-x-1/2' : ''} motion-safe:animate-[bubble_2s_ease-out_both]`}
             style={{ left: ox + say.x, top: oy + say.top, color: 'rgb(55, 53, 47)', boxShadow: 'rgba(15, 15, 15, 0.12) 0px 0px 0px 1px, rgba(15, 15, 15, 0.12) 0px 2px 6px' }}>
@@ -200,8 +178,6 @@ export default function Player({ player, active, position, winAmount, winDesc, i
         onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'inherit'; }}
       >
         <SeatStack stack={player.stack} name={player.name} />
-        {/* Top-left, as in the original seat: logo, then the name over the stack. The name has the
-            whole row because the hole cards sit bottom-right, so it fits on one line. */}
         <div data-seat-top className="flex items-start justify-between min-w-0 gap-2 p-3 pb-0">
           <div className="flex items-center min-w-0 gap-2">
             <LLMLogo model={player.name} size={20} lodGrow />
@@ -213,11 +189,9 @@ export default function Player({ player, active, position, winAmount, winDesc, i
               </div>
             </div>
           </div>
-          {/* Position badge, top-right */}
           {badge}
         </div>
 
-        {/* Bottom row: the action at the left, the hole cards at the right. */}
         <div data-seat-bottom className="mt-auto flex min-w-0 items-end justify-between gap-2 p-3 pt-0">
           <div data-lod-text className="flex items-center min-w-0 gap-2 mb-0.5">
             {isWinner ? (
@@ -235,7 +209,6 @@ export default function Player({ player, active, position, winAmount, winDesc, i
                 )}
               </div>
             ) : player.currentBet > 0 ? (
-              // Chips out with no action yet: the blinds. Their amount sits in front of the seat.
               <div data-action className="text-fine uppercase tracking-wider truncate" style={{ color: MUTED }}>
                 {position === 'SB' ? 'SMALL BLIND' : position === 'BB' ? 'BIG BLIND' : <>BET <span data-chips={player.currentBet}>{formatAmount(player.currentBet, bb)}</span></>}
               </div>

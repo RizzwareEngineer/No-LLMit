@@ -1,4 +1,3 @@
-// Stream message types and payloads sent to the frontend (web/) on GET /stream.
 package api
 
 import (
@@ -14,12 +13,12 @@ const (
 	MsgHandStart    MessageType = "hand_start"
 	MsgLLMThinking  MessageType = "llm_thinking"
 	MsgLLMAction    MessageType = "llm_action"
-	MsgButtonCard   MessageType = "button_card"   // Card dealt for button determination
-	MsgButtonWinner MessageType = "button_winner" // Who won the button
-	MsgTableNotice  MessageType = "table_notice"  // Table stopped or paused; an empty kind clears it
-	MsgSnapshot     MessageType = "snapshot"      // Every table as it is now; replaces all table state
-	MsgStats        MessageType = "stats"         // All-time stats: the full body, or the rows that changed
-	MsgTableStats   MessageType = "table_stats"   // One table's profit and loss, whole; the snapshot carries each table's last
+	MsgButtonCard   MessageType = "button_card"
+	MsgButtonWinner MessageType = "button_winner"
+	MsgTableNotice  MessageType = "table_notice"
+	MsgSnapshot     MessageType = "snapshot"
+	MsgStats        MessageType = "stats"
+	MsgTableStats   MessageType = "table_stats"
 )
 
 type ServerMessage struct {
@@ -38,8 +37,8 @@ type GameStatePayload struct {
 	Winners          []WinnerPayload      `json:"winners,omitempty"`
 	Stakes           StakesPayload        `json:"stakes"`
 	GameStartTime    string               `json:"gameStartTime"`
-	NextHandInMs     int                  `json:"nextHandInMs,omitempty"` // Shared table: time until the next hand is dealt
-	Pace             float64              `json:"pace,omitempty"`         // Shared table: multiplier on every pause, so the site types reasons in step
+	NextHandInMs     int                  `json:"nextHandInMs,omitempty"`
+	Pace             float64              `json:"pace,omitempty"`
 }
 
 type PlayerStatePayload struct {
@@ -51,9 +50,9 @@ type PlayerStatePayload struct {
 	CurrentBet int      `json:"currentBet"`
 	LastAction string   `json:"lastAction,omitempty"`
 	LastAmount int      `json:"lastAmount,omitempty"`
-	Acted      bool     `json:"acted,omitempty"` // LastAction was taken on the current street
+	Acted      bool     `json:"acted,omitempty"`
 	IsButton   bool     `json:"isButton"`
-	Position   string   `json:"position"` // BTN, SB, BB, UTG, ... as the models are told
+	Position   string   `json:"position"`
 	Winnings   int      `json:"winnings"`
 }
 
@@ -71,8 +70,6 @@ type StakesPayload struct {
 	BigBlind   int `json:"bigBlind"`
 }
 
-// TableNoticePayload says why the shared table is stopped. Kind is "closed", "cap",
-// "outage", "saving", or "" when the table runs again.
 type NoticeKind string
 
 const (
@@ -89,17 +86,14 @@ type TableNoticePayload struct {
 	ReopensAt string     `json:"reopensAt,omitempty"`
 }
 
-// Turn numbers a hand's turns from 1; a turn's llm_thinking and llm_action share it.
-// BudgetMs is how long the model has for this turn (client.TurnBudget); ElapsedMs is how
-// long it has had so far: 0 on the live event, worked out per stream in a snapshot.
 type LLMThinkingPayload struct {
-	Turn       int       `json:"turn"`
-	PlayerIdx  int       `json:"playerIdx"`
-	PlayerName string    `json:"playerName"`
-	BudgetMs   int       `json:"budgetMs"`
-	ElapsedMs  int       `json:"elapsedMs"`
-	Prompt     string    `json:"prompt,omitempty"`
-	startedAt  time.Time // when the turn began; never sent
+	Turn       int    `json:"turn"`
+	PlayerIdx  int    `json:"playerIdx"`
+	PlayerName string `json:"playerName"`
+	BudgetMs   int    `json:"budgetMs"`
+	ElapsedMs  int    `json:"elapsedMs"`
+	Prompt     string `json:"prompt,omitempty"`
+	startedAt  time.Time
 }
 
 type LLMActionPayload struct {
@@ -124,7 +118,6 @@ type ButtonWinnerPayload struct {
 	PlayerName string `json:"playerName"`
 }
 
-// ConvertGameState builds the spectator view; spectators see every hole card.
 func ConvertGameState(gs *game.GameState) GameStatePayload {
 	players := make([]PlayerStatePayload, len(gs.Players))
 	for i, p := range gs.Players {
@@ -183,9 +176,6 @@ func convertWinners(winners []game.Winner) []WinnerPayload {
 	return result
 }
 
-// ParseActionType reads an action name as the LLM service sends it (llm/schemas.py). ok is
-// false for anything it does not know, which callers must treat as an illegal move rather
-// than a fold.
 func ParseActionType(s string) (game.ActionType, bool) {
 	switch s {
 	case "FOLD":

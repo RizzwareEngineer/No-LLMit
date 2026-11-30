@@ -1,7 +1,3 @@
-// This file handles pot math. calculatePots figures out main pots and side pots (needed
-// when players go all-in for different amounts). awardPots gives money to winners, handling
-// split pots when hands tie. awardPotToLastPlayer handles the simple case when everyone
-// else folded. Called by game.go at the end of each hand.
 package game
 
 import (
@@ -18,13 +14,11 @@ type Winner struct {
 	PlayerIdx       int
 	Amount          int
 	HandType        HandType
-	HandDesc        string // e.g., "Full House, Kings over Aces"
-	EligiblePlayers []int  // Players who were competing for this pot
+	HandDesc        string
+	EligiblePlayers []int
 	PotNumber       int
 }
 
-// calculatePots splits the chips into a main pot and side pots, one per contribution level
-// of the players still in the hand.
 func (gs *GameState) calculatePots() {
 	put := make(map[int]int, len(gs.Players))
 	var live []int
@@ -37,10 +31,6 @@ func (gs *GameState) calculatePots() {
 	gs.Pots = SplitPots(put, live)
 }
 
-// SplitPots splits the chips each seat put in into a main pot and side pots, one per
-// contribution level of the live seats, each listing the live seats that can win it. A
-// folded seat's chips count toward each level only up to what it put in. stats uses it
-// too, so all-in EV splits the pots the way the table paid them.
 func SplitPots(put map[int]int, live []int) []Pot {
 	live = slices.Clone(live)
 	sort.SliceStable(live, func(i, j int) bool { return put[live[i]] < put[live[j]] })
@@ -58,7 +48,6 @@ func SplitPots(put map[int]int, live []int) []Pot {
 		pots = append(pots, Pot{Amount: amount, EligiblePlayers: slices.Clone(live[i:])})
 		prev = level
 	}
-	// Folded chips above the highest level (not expected, but never lose chips) join the top pot.
 	for _, c := range put {
 		if c > prev && len(pots) > 0 {
 			pots[len(pots)-1].Amount += c - prev
@@ -81,7 +70,6 @@ func (gs *GameState) collectBetsIntoPot() {
 	}
 }
 
-// awardPots pays out gs.Pots, which calculatePots has just set.
 func (gs *GameState) awardPots(communityCards []Card, evaluateFunc func([]Player, []Card, []int) []int) []Winner {
 	var winners []Winner
 	amountWon := make(map[int]int)
@@ -92,7 +80,7 @@ func (gs *GameState) awardPots(communityCards []Card, evaluateFunc func([]Player
 			continue
 		}
 
-		if len(pot.EligiblePlayers) == 1 { // Uncalled bet - return it
+		if len(pot.EligiblePlayers) == 1 {
 
 			playerIdx := pot.EligiblePlayers[0]
 			gs.Players[playerIdx].Stack += pot.Amount
@@ -105,7 +93,6 @@ func (gs *GameState) awardPots(communityCards []Card, evaluateFunc func([]Player
 		if len(potWinners) == 0 {
 			continue
 		}
-		// Seat order starting left of the button, so the odd chip goes to the first winner there.
 		n := len(gs.Players)
 		sort.Slice(potWinners, func(i, j int) bool {
 			return (potWinners[i]-gs.ButtonIdx-1+n)%n < (potWinners[j]-gs.ButtonIdx-1+n)%n
@@ -118,7 +105,7 @@ func (gs *GameState) awardPots(communityCards []Card, evaluateFunc func([]Player
 
 		for i, winnerIdx := range potWinners {
 			amount := splitAmount
-			if i == 0 { // Odd chip(s) to the first winner left of the button
+			if i == 0 {
 				amount += remainder
 			}
 
@@ -170,7 +157,6 @@ func (gs *GameState) awardPotToLastPlayer() *Winner {
 	gs.Players[lastPlayerIdx].Stack += totalPot
 	gs.Players[lastPlayerIdx].Winnings += profit
 
-	// Deduct contributions from losers (players who folded)
 	for i := range gs.Players {
 		if i != lastPlayerIdx && gs.Players[i].TotalBetThisHand > 0 {
 			gs.Players[i].Winnings -= gs.Players[i].TotalBetThisHand
@@ -179,8 +165,8 @@ func (gs *GameState) awardPotToLastPlayer() *Winner {
 
 	return &Winner{
 		PlayerIdx: lastPlayerIdx,
-		Amount:    totalPot,        // what the pot paid, as at showdown; Winnings carries the profit
-		HandDesc:  "others folded", // not "uncontested": someone may have called earlier (owner, 2026-11-21)
+		Amount:    totalPot,
+		HandDesc:  "others folded",
 	}
 }
 

@@ -1,7 +1,3 @@
-// Shared constants for No-LLMit
-
-// The full roster, in llm/registry.py MODELS order (a test there keeps them in sync).
-// The first nine are the default lineup.
 export const ALL_LLMS = [
   "GPT-OSS 20B",
   "Claude Haiku 5.5",

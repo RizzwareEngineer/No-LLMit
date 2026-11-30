@@ -8,8 +8,6 @@ import { useFillIn } from '@/lib/boxes';
 
 const DAY = 86_400_000;
 
-// The share of today's open hours gone. Hidden (but still holding its height, so nothing
-// moves) while the table is closed or has no hours.
 export default function SessionProgress({ table }: { table?: UsageData['table'] }) {
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => {
@@ -24,7 +22,7 @@ export default function SessionProgress({ table }: { table?: UsageData['table'] 
   if (now && table?.open && table.timezone && table.openHour !== undefined && table.closeHour !== undefined) {
     let open = zonedHourToday(table.openHour, table.timezone, new Date(now)).getTime();
     let close = zonedHourToday(table.closeHour, table.timezone, new Date(now)).getTime();
-    if (close <= open) { // overnight hours
+    if (close <= open) {
       if (now < close) open -= DAY;
       else close += DAY;
     }

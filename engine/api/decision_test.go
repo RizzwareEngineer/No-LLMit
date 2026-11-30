@@ -12,7 +12,6 @@ import (
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
 )
 
-// threeHanded deals A, B, C with 5/10 blinds and plays the given steps.
 func threeHanded(t *testing.T, steps ...func(*game.GameState)) *game.GameState {
 	t.Helper()
 	gs := game.NewGame(game.GameConfig{
@@ -45,9 +44,9 @@ func act(t *testing.T, at game.ActionType, amount int) func(*game.GameState) {
 
 func TestDecisionRequestRetellsTheHandAsData(t *testing.T) {
 	gs := threeHanded(t,
-		act(t, game.ActionRaise, 30), act(t, game.ActionCall, 0), act(t, game.ActionCall, 0), // preflop: BTN opens
-		act(t, game.ActionCheck, 0), act(t, game.ActionRaise, 40), act(t, game.ActionCall, 0), act(t, game.ActionFold, 0), // flop: BB bets
-		act(t, game.ActionCheck, 0), act(t, game.ActionCheck, 0), // turn
+		act(t, game.ActionRaise, 30), act(t, game.ActionCall, 0), act(t, game.ActionCall, 0),
+		act(t, game.ActionCheck, 0), act(t, game.ActionRaise, 40), act(t, game.ActionCall, 0), act(t, game.ActionFold, 0),
+		act(t, game.ActionCheck, 0), act(t, game.ActionCheck, 0),
 	)
 	if gs.Street != game.StreetRiver {
 		t.Fatalf("expected river, got %s", gs.Street)
@@ -96,7 +95,7 @@ func TestDecisionRequestRetellsTheHandAsData(t *testing.T) {
 func TestCoveredStackIsOfferedAnAllInCall(t *testing.T) {
 	gs := threeHanded(t)
 	sb := (gs.ButtonIdx + 1) % 3
-	gs.Players[sb].Stack = 60 // SB has 60 behind its 5-chip blind
+	gs.Players[sb].Stack = 60
 	act(t, game.ActionRaise, 200)(gs)
 	if gs.CurrentPlayerIdx != sb {
 		t.Fatalf("SB to act, got %d", gs.CurrentPlayerIdx)
@@ -111,7 +110,6 @@ func TestCoveredStackIsOfferedAnAllInCall(t *testing.T) {
 	if !reflect.DeepEqual(types, []string{"FOLD", "CALL", "ALL-IN"}) {
 		t.Errorf("legal types: %v", types)
 	}
-	// The engine plays that CALL as an all-in.
 	if _, err := gs.TryAction(game.Action{Type: game.ActionCall, PlayerIdx: sb}); err != nil {
 		t.Errorf("CALL should be legal: %v", err)
 	}
@@ -129,7 +127,7 @@ func TestDecideLLMTurnAppliesTheModelsMove(t *testing.T) {
 
 func TestDecideLLMTurnFallsBackOnEveryBadStatus(t *testing.T) {
 	for _, status := range []string{"illegal", "unparseable", "timeout", "api_error"} {
-		gs := threeHanded(t) // first to act faces the big blind: the fallback is a fold
+		gs := threeHanded(t)
 		turn := decideLLMTurn(gs, func() (*client.LLMDecisionResponse, error) {
 			return &client.LLMDecisionResponse{Action: "RAISE", Amount: 15, Status: status, Retried: true}, nil
 		})
@@ -137,7 +135,6 @@ func TestDecideLLMTurnFallsBackOnEveryBadStatus(t *testing.T) {
 			t.Errorf("%s: %+v", status, turn)
 		}
 	}
-	// Limped to the big blind, who can check for free.
 	gs := threeHanded(t, act(t, game.ActionCall, 0), act(t, game.ActionCall, 0))
 	turn := decideLLMTurn(gs, func() (*client.LLMDecisionResponse, error) {
 		return &client.LLMDecisionResponse{Action: "FOLD", Status: "api_error", Error: "502"}, nil
@@ -165,17 +162,10 @@ func TestDecideLLMTurnServiceDown(t *testing.T) {
 	}
 }
 
-// Many seeded random hands, each move a legal one the model was told about, sent back the
-// way the LLM service names it: the engine plays it without a fallback, the move shown and
-// saved is the one the engine then applied, and the hand retold to the model adds up to the
-// pot, the bet to call and each seat's stack.
 func TestEveryToldMoveIsPlayedAndTheRetoldHandAddsUp(t *testing.T) {
 	playRandomHands(t, 3, 40)
 }
 
-// playRandomHands plays 40 hands at each of games tables of 2 to 6 seats with random
-// stacks, checks every turn as above, and returns the saved records, each checked against
-// the stacks the engine left.
 func playRandomHands(t *testing.T, seed uint64, games int) []history.HandRecord {
 	t.Helper()
 	rng := rand.New(rand.NewPCG(seed, 4))
@@ -247,8 +237,6 @@ func playRandomHands(t *testing.T, seed uint64, games int) []history.HandRecord 
 	return records
 }
 
-// checkRetold replays the streets the model is told and checks they add up to the request's
-// pot and bet to call, and that every seat it lists has its real stack.
 func checkRetold(t *testing.T, gs *game.GameState, req client.DecisionRequest) {
 	t.Helper()
 	pot := 0
@@ -275,7 +263,7 @@ func checkRetold(t *testing.T, gs *game.GameState, req client.DecisionRequest) {
 	}
 	top := 0
 	if len(req.Streets) == 1 {
-		top = req.BigBlind // a blind posted all-in for less still leaves the full big blind to call
+		top = req.BigBlind
 	}
 	for _, b := range bets {
 		top = max(top, b)

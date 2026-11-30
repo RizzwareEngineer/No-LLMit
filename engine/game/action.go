@@ -1,6 +1,3 @@
-// This file handles all betting logic. When a player needs to act, GetValidActions tells them
-// what they can do (fold, check, call, raise, all-in). When they choose, ProcessAction validates
-// and executes it. Called by api/table.go for each model's move.
 package game
 
 import (
@@ -10,8 +7,8 @@ import (
 
 type ValidAction struct {
 	Type      ActionType
-	MinAmount int // For raise
-	MaxAmount int // For raise (player's stack)
+	MinAmount int
+	MaxAmount int
 }
 
 func (gs *GameState) GetValidActions() []ValidAction {
@@ -45,7 +42,7 @@ func (gs *GameState) GetValidActions() []ValidAction {
 			actions = append(actions, ValidAction{
 				Type:      ActionRaise,
 				MinAmount: minRaiseTotal,
-				MaxAmount: player.Stack + player.CurrentBet, // All-in raise
+				MaxAmount: player.Stack + player.CurrentBet,
 			})
 		}
 	}
@@ -91,8 +88,6 @@ func (gs *GameState) ProcessAction(action Action) error {
 		return err
 	}
 
-	// Record what actually happened (a short call or raise can become an all-in),
-	// with the amount the engine applied rather than the one the caller sent.
 	applied := player.LastAction
 	applied.Street = gs.Street
 	gs.recordActionForLLMs(action.PlayerIdx, applied.Type.String(), applied.Amount)
@@ -100,8 +95,6 @@ func (gs *GameState) ProcessAction(action Action) error {
 	return nil
 }
 
-// raiseCanBeAnswered: a raise needs an opponent who can respond. With everyone else in the
-// hand all-in, the actor can only call (all-in when covered) or fold.
 func (gs *GameState) raiseCanBeAnswered() bool {
 	for i := range gs.Players {
 		if p := &gs.Players[i]; i != gs.CurrentPlayerIdx && p.Status == PlayerActive && p.Stack > 0 {
@@ -113,8 +106,6 @@ func (gs *GameState) raiseCanBeAnswered() bool {
 
 var errNoRaise = fmt.Errorf("no opponent can answer a raise; call or fold")
 
-// TryAction plays the action on a copy of the game and returns the copy, or ProcessAction's
-// error; gs is not changed. ProcessAction changes only the players and plain fields.
 func (gs *GameState) TryAction(action Action) (*GameState, error) {
 	next := *gs
 	next.Players = slices.Clone(gs.Players)
@@ -150,7 +141,6 @@ func (gs *GameState) processCall(player *Player, action Action) error {
 		return fmt.Errorf("nothing to call, use check")
 	}
 
-	// If call amount is more than stack, it's an all-in call
 	if amountToCall >= player.Stack {
 		return gs.processAllIn(player, Action{Type: ActionAllIn, PlayerIdx: action.PlayerIdx})
 	}
@@ -165,7 +155,6 @@ func (gs *GameState) processCall(player *Player, action Action) error {
 }
 
 func (gs *GameState) processRaise(player *Player, action Action) error {
-	// action.Amount is the TOTAL bet amount
 	raiseToAmount := action.Amount
 	raiseAmount := raiseToAmount - gs.CurrentBet
 	totalNeeded := raiseToAmount - player.CurrentBet
@@ -177,17 +166,14 @@ func (gs *GameState) processRaise(player *Player, action Action) error {
 		return errNoRaise
 	}
 
-	// Validate minimum raise
 	if raiseAmount < gs.MinRaise && totalNeeded < player.Stack {
 		return fmt.Errorf("raise must be at least %d (minimum raise), you raised %d", gs.MinRaise, raiseAmount)
 	}
 
-	// Check if player has enough chips
 	if totalNeeded > player.Stack {
 		return fmt.Errorf("not enough chips: need %d, have %d", totalNeeded, player.Stack)
 	}
 
-	// If raise amount equals stack, it's an all-in
 	if totalNeeded == player.Stack {
 		return gs.processAllIn(player, Action{Type: ActionAllIn, PlayerIdx: action.PlayerIdx, Amount: player.Stack + player.CurrentBet})
 	}
@@ -198,7 +184,6 @@ func (gs *GameState) processRaise(player *Player, action Action) error {
 	player.HasActedThisRound = true
 	player.LastAction = &Action{Type: ActionRaise, Amount: raiseToAmount, PlayerIdx: action.PlayerIdx, Bet: gs.RaiseName() == "BET"}
 
-	// Update game state
 	gs.MinRaise = raiseAmount
 	gs.CurrentBet = raiseToAmount
 	gs.reopenRaising()
@@ -207,9 +192,6 @@ func (gs *GameState) processRaise(player *Player, action Action) error {
 	return nil
 }
 
-// RaiseName is what a sized move is called now: BET when nobody has bet on this street
-// (preflop the blinds count as the bet), else RAISE. The legal list the model gets, the
-// stream and the saved hand all name the move by it.
 func (gs *GameState) RaiseName() string {
 	if gs.CurrentBet == 0 {
 		return "BET"
@@ -234,17 +216,12 @@ func (gs *GameState) processAllIn(player *Player, action Action) error {
 	player.HasActedThisRound = true
 	player.LastAction = &Action{Type: ActionAllIn, Amount: totalBet, PlayerIdx: action.PlayerIdx}
 
-	// If this is a raise (totalBet > CurrentBet), update betting
 	if totalBet > gs.CurrentBet {
 		raiseAmount := totalBet - gs.CurrentBet
 		if raiseAmount >= gs.MinRaise {
 			gs.MinRaise = raiseAmount
 			gs.reopenRaising()
 		} else {
-			// Incomplete raise: a player who already acted may only call or fold, until the
-			// short all-ins since that action add up to a full raise (TDA 43). CurrentBet is
-			// the level they acted at; RaiseClosed remembers they acted once the round's
-			// acted flags are reset below.
 			for i := range gs.Players {
 				p := &gs.Players[i]
 				if i != action.PlayerIdx && p.Status == PlayerActive && (p.HasActedThisRound || p.RaiseClosed) {
@@ -260,7 +237,6 @@ func (gs *GameState) processAllIn(player *Player, action Action) error {
 	return nil
 }
 
-// reopenRaising lets everyone raise again after a full raise.
 func (gs *GameState) reopenRaising() {
 	for i := range gs.Players {
 		gs.Players[i].RaiseClosed = false
@@ -323,10 +299,6 @@ func (gs *GameState) isBettingRoundComplete() bool {
 	if withChips != 1 {
 		return false
 	}
-	// The last player with chips has no decision left once no opponent has more in than it
-	// has: nobody could answer a bet, and a fold would hand an all-in player chips it never
-	// covered. The board runs out. (Measured against the opponents' bets, not CurrentBet:
-	// a big blind all-in for less still sets CurrentBet to the full blind.)
 	for i := range gs.Players {
 		if p := &gs.Players[i]; p.Status == PlayerAllIn && p.CurrentBet > gs.Players[last].CurrentBet {
 			return false
@@ -367,7 +339,6 @@ func (gs *GameState) resetBettingRound() {
 
 func (gs *GameState) getFirstToAct() int {
 	if gs.Street == StreetPreflop {
-		// Preflop: UTG (left of BB) acts first
 		_, bbIdx := gs.blindSeats()
 		utgIdx := gs.getNextActivePlayer(bbIdx)
 
@@ -386,7 +357,6 @@ func (gs *GameState) getFirstToAct() int {
 		return -1
 	}
 
-	// Postflop: first active player left of button acts first
 	startIdx := (gs.ButtonIdx + 1) % len(gs.Players)
 	for i := 0; i < len(gs.Players); i++ {
 		idx := (startIdx + i) % len(gs.Players)

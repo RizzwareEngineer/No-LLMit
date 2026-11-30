@@ -12,8 +12,6 @@ import (
 	"testing"
 )
 
-// A gzipped stream is the plain stream's bytes exactly: the shared deflated segments, the
-// stored seq prefixes and the trailer make one gzip member whose CRC and length check out.
 func TestGzipSegmentsDecodeToThePlainFrames(t *testing.T) {
 	h := newHub()
 	big := []byte(`{"models":[` + strings.Repeat(`{"name":"m","hands":1250,"pnl":-1234567},`, 3000) + `{}]}`)
@@ -49,7 +47,7 @@ func TestGzipSegmentsDecodeToThePlainFrames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := io.ReadAll(zr) // checks the CRC and the length
+	got, err := io.ReadAll(zr)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,8 +59,6 @@ func TestGzipSegmentsDecodeToThePlainFrames(t *testing.T) {
 	}
 }
 
-// A client that accepts gzip gets the stream gzipped, each frame readable as it lands (the
-// stream never ends while it watches); one that does not gets it plain. Both read the same frames.
 func TestStreamIsGzippedWhenAccepted(t *testing.T) {
 	h := newHub()
 	h.publish("", nil, []byte(`{"models":[{"name":"m","pnl":-1250}]}`), ServerMessage{Type: MsgStats, Payload: map[string]any{}})
@@ -71,7 +67,7 @@ func TestStreamIsGzippedWhenAccepted(t *testing.T) {
 	defer srv.Close()
 
 	var bodies []io.Closer
-	defer func() { // before the server's Close, which waits for open streams
+	defer func() {
 		for _, b := range bodies {
 			b.Close()
 		}
@@ -82,7 +78,7 @@ func TestStreamIsGzippedWhenAccepted(t *testing.T) {
 	}
 	open := func(accept string) stream {
 		req, _ := http.NewRequest("GET", srv.URL, nil)
-		req.Header.Set("Accept-Encoding", accept) // set by hand, so the transport leaves the body as sent
+		req.Header.Set("Accept-Encoding", accept)
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			t.Fatal(err)
@@ -108,7 +104,7 @@ func TestStreamIsGzippedWhenAccepted(t *testing.T) {
 	if zs.enc != "gzip" || ps.enc != "" {
 		t.Fatalf("Content-Encoding %q with gzip accepted, %q without", zs.enc, ps.enc)
 	}
-	z := []string{next(zs), next(zs)} // the snapshot and the stats
+	z := []string{next(zs), next(zs)}
 	p := []string{next(ps), next(ps)}
 	h.publish("tbl_a", &tableSnap{}, nil, handStartMsg(5))
 	z, p = append(z, next(zs)), append(p, next(ps))
@@ -122,8 +118,6 @@ func TestStreamIsGzippedWhenAccepted(t *testing.T) {
 	}
 }
 
-// acceptsGzip parses the q value: the name is case-insensitive, and q=0 in any spelling, or a
-// q that does not parse, refuses gzip.
 func TestAcceptsGzipParsesQ(t *testing.T) {
 	for _, c := range []struct {
 		accept string
@@ -142,9 +136,6 @@ func TestAcceptsGzipParsesQ(t *testing.T) {
 	}
 }
 
-// The real handler, gzip accepted, to the end of a short stream life: every frame goes through
-// out.send (snapshot, stats, a live frame) and out.end writes the trailer, so reading the body to
-// EOF through gzip.NewReader checks the handler's own CRC and ISIZE.
 func TestGzipStreamEndsWithAValidTrailer(t *testing.T) {
 	t.Setenv("FIXTURE_STREAM_LIFE_S", "0.6")
 	h := newHub()
@@ -167,9 +158,9 @@ func TestGzipStreamEndsWithAValidTrailer(t *testing.T) {
 		t.Fatal(err)
 	}
 	br := bufio.NewReader(zr)
-	br.ReadString('\n') // the snapshot is out: publish a live frame mid-stream
+	br.ReadString('\n')
 	h.publish("tbl_a", &tableSnap{}, nil, handStartMsg(5))
-	rest, err := io.ReadAll(br) // to EOF: the trailer's CRC and length are checked here
+	rest, err := io.ReadAll(br)
 	if err != nil {
 		t.Fatalf("gzip body to EOF: %v", err)
 	}

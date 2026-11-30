@@ -1,7 +1,3 @@
-// GET /stream: one-way Server-Sent Events to every viewer. Tables publish
-// to the hub; the net/http goroutine of each stream is that viewer's only writer. It sends
-// a snapshot on connect, then the hub's recent frames after the last one it wrote, or a
-// fresh snapshot when it has fallen more than the ring (ringSize frames per table) behind.
 package api
 
 import (
@@ -21,55 +17,52 @@ import (
 )
 
 const (
-	ringSize          = 50 // frames kept per table: the ring holds ringSize for every table, as one table had alone
+	ringSize          = 50
 	maxStreams        = 6000
-	maxStreamsPerAddr = 50 // high: a mobile or office network puts many viewers behind one address
+	maxStreamsPerAddr = 50
 	heartbeatEvery    = 20 * time.Second
 	eventWriteWait    = 10 * time.Second
 	snapshotWriteWait = 60 * time.Second
-	streamLifetime    = 10 * time.Minute // plus a random 0 to 4 minutes (streamLife)
+	streamLifetime    = 10 * time.Minute
 )
 
 type frame struct {
 	seq    uint64
-	data   []byte // the whole SSE frame: "data: {...}\n\n"
-	packed []byte // the same frame deflated, for a gzipped stream (streamgz.go)
+	data   []byte
+	packed []byte
 }
 
-// tableSnap is one table as a joiner needs it. It is never changed once published.
 type tableSnap struct {
-	Key           string               `json:"key"`             // the configured table, as the stream and /api/stats?table= name it
-	Index         int                  `json:"index"`           // its place in the configured order; the snapshot lists tables in it
-	StartingStack int                  `json:"startingStack"`   // in chips; also the rebuy
-	Stats         json.RawMessage      `json:"stats,omitempty"` // the table's last table_stats payload; the hub fills it in per snapshot
+	Key           string               `json:"key"`
+	Index         int                  `json:"index"`
+	StartingStack int                  `json:"startingStack"`
+	Stats         json.RawMessage      `json:"stats,omitempty"`
 	State         GameStatePayload     `json:"state"`
 	Turn          *ServerMessage       `json:"turn"`
-	TurnApplied   bool                 `json:"turnApplied"` // Turn is an llm_action the state already shows
+	TurnApplied   bool                 `json:"turnApplied"`
 	Notice        *TableNoticePayload  `json:"notice"`
 	ButtonCards   []ButtonCardPayload  `json:"buttonCards"`
 	ButtonWinner  *ButtonWinnerPayload `json:"buttonWinner"`
-	nextHandAt    time.Time            // set while the hand is complete; nextHandInMs is worked out per stream
+	nextHandAt    time.Time
 }
 
 type hub struct {
 	mu         sync.RWMutex
 	seq        uint64
-	ring       []frame // the last len(ring) frames of every table, by seq; sized once (newHubFor)
+	ring       []frame
 	tables     map[string]*tableSnap
-	stats      []byte                     // the all-time GET /api/stats body as one stats frame, sent after every snapshot; nil until loaded
-	statsZ     []byte                     // stats deflated, for a gzipped stream
-	tableStats map[string]json.RawMessage // by table: its last table_stats payload, put in the snapshot
-	wake       chan struct{}              // closed and replaced on every publish
-	open       atomic.Int64               // streams open now
+	stats      []byte
+	statsZ     []byte
+	tableStats map[string]json.RawMessage
+	wake       chan struct{}
+	open       atomic.Int64
 
-	addrMu sync.Mutex // its own lock, so a connect never waits on a publish
+	addrMu sync.Mutex
 	addrs  map[string]int
 }
 
 func newHub() *hub { return newHubFor(1) }
 
-// newHubFor is a hub for n tables: every table publishes into the one ring, so it keeps ringSize frames per table and a
-// slow stream may fall as far behind, in time, as it could with one table before it is sent a snapshot instead.
 func newHubFor(n int) *hub {
 	return &hub{ring: make([]frame, ringSize*max(n, 1)), tables: map[string]*tableSnap{}, tableStats: map[string]json.RawMessage{}, wake: make(chan struct{}), addrs: map[string]int{}}
 }
@@ -80,9 +73,6 @@ type envelope struct {
 	Payload any         `json:"payload"`
 }
 
-// publish appends msgs as one step: table's snapshot (if snap is set) and the stats body
-// (if statsFull is set: the all-time body when table is "", else that table's table_stats
-// payload) change in the same locked step, then every writer is woken.
 func (h *hub) publish(table string, snap *tableSnap, statsFull []byte, msgs ...ServerMessage) {
 	bodies := make([][]byte, len(msgs))
 	packs := make([]packedBody, len(msgs))
@@ -98,7 +88,7 @@ func (h *hub) publish(table string, snap *tableSnap, statsFull []byte, msgs ...S
 	var statsPack packedBody
 	if statsFull != nil && table == "" {
 		stats = append(append([]byte(`{"type":"stats","payload":`), statsFull...), '}')
-		statsPack = packBody(stats) // deflated once, before the lock
+		statsPack = packBody(stats)
 	}
 	h.mu.Lock()
 	for i, b := range bodies {
@@ -112,7 +102,7 @@ func (h *hub) publish(table string, snap *tableSnap, statsFull []byte, msgs ...S
 		h.tableStats[table] = statsFull
 	}
 	if stats != nil {
-		h.stats = sseFrame(h.seq, stats) // framed once here; every stream shares the bytes
+		h.stats = sseFrame(h.seq, stats)
 		h.statsZ = statsPack.frame(h.seq)
 	}
 	old := h.wake
@@ -121,7 +111,6 @@ func (h *hub) publish(table string, snap *tableSnap, statsFull []byte, msgs ...S
 	close(old)
 }
 
-// sseFrame puts seq first in an encoded envelope, so frames are marshalled before the lock.
 func sseFrame(seq uint64, body []byte) []byte {
 	f := make([]byte, 0, len(body)+32)
 	f = append(f, `data: {"seq":`...)
@@ -133,11 +122,10 @@ func sseFrame(seq uint64, body []byte) []byte {
 	return append(f, "\n\n"...)
 }
 
-// view is what a writer sends next: the frames after its last one, or a snapshot.
 type view struct {
 	seq        uint64
 	frames     [][]byte
-	packed     [][]byte // frames deflated, in step
+	packed     [][]byte
 	snap       bool
 	tables     map[string]*tableSnap
 	tableStats map[string]json.RawMessage
@@ -179,7 +167,7 @@ func (v view) snapshotFrame() ([]byte, error) {
 		c.Stats = v.tableStats[id]
 		c.State.NextHandInMs = nextHandMs(c.nextHandAt)
 		if c.Turn != nil {
-			if p, ok := c.Turn.Payload.(LLMThinkingPayload); ok { // the shot clock resumes where it is
+			if p, ok := c.Turn.Payload.(LLMThinkingPayload); ok {
 				p.ElapsedMs = int(time.Since(p.startedAt).Milliseconds())
 				c.Turn = &ServerMessage{Type: c.Turn.Type, Payload: p}
 			}
@@ -189,7 +177,6 @@ func (v view) snapshotFrame() ([]byte, error) {
 		}
 		tables = append(tables, c)
 	}
-	// "tables" is an object by key, written in the configured order (a map would sort the keys).
 	b := []byte(`{"type":"snapshot","payload":{"tables":{`)
 	for i, c := range tables {
 		key, _ := json.Marshal(ids[i])
@@ -207,10 +194,6 @@ func (v view) snapshotFrame() ([]byte, error) {
 
 var heartbeat = []byte(": hb\n\n")
 
-// streamLife is how long one stream stays open: a random 10 to 14 minutes, under Railway's
-// 15-minute cut, so a burst's reconnects spread out.
-// FIXTURE_STREAM_LIFE_S (test fixtures only; production never sets it) closes every stream after exactly that many
-// seconds instead, so a fixture can make the page reconnect at a known time.
 func streamLife() time.Duration {
 	if s, err := strconv.ParseFloat(os.Getenv("FIXTURE_STREAM_LIFE_S"), 64); err == nil && s > 0 {
 		return time.Duration(s * float64(time.Second))
@@ -233,7 +216,7 @@ func (h *hub) handleStream(w http.ResponseWriter, r *http.Request) {
 		defer func() {
 			h.addrMu.Lock()
 			if h.addrs[addr]--; h.addrs[addr] <= 0 {
-				delete(h.addrs, addr) // so the map does not grow with every address ever seen
+				delete(h.addrs, addr)
 			}
 			h.addrMu.Unlock()
 		}()
@@ -295,7 +278,7 @@ func (v view) write(o *out) error {
 		if err != nil {
 			return err
 		}
-		if err := o.send(b, nil, snapshotWriteWait); err != nil { // per stream (its clocks), so deflated here
+		if err := o.send(b, nil, snapshotWriteWait); err != nil {
 			return err
 		}
 		if v.stats != nil {

@@ -20,7 +20,6 @@ func handStartMsg(n int) ServerMessage {
 	return ServerMessage{Type: MsgHandStart, Payload: map[string]int{"handNumber": n}}
 }
 
-// A publish that lands between a writer's read and its wait still wakes it.
 func TestPublishBetweenReadAndWaitWakes(t *testing.T) {
 	h := newHub()
 	v := h.since(0, true)
@@ -35,7 +34,6 @@ func TestPublishBetweenReadAndWaitWakes(t *testing.T) {
 	}
 }
 
-// A writer 50 behind is still served from the ring; 51 behind gets a snapshot.
 func TestWriterBehindGetsEventsThenSnapshot(t *testing.T) {
 	h := newHub()
 	for i := range 60 {
@@ -77,7 +75,6 @@ func parseFrames(t *testing.T, b []byte) []wireMsg {
 	return out
 }
 
-// Events from two tables keep one order, and the snapshot holds both tables.
 func TestTwoTablesShareOneOrder(t *testing.T) {
 	h := newHub()
 	h.publish("tbl_a", &tableSnap{State: GameStatePayload{HandNumber: 1}}, nil, handStartMsg(1))
@@ -104,7 +101,6 @@ func TestTwoTablesShareOneOrder(t *testing.T) {
 	}
 }
 
-// A snapshot taken after the notice is cleared and the turn has ended carries both as null.
 func TestSnapshotCarriesClearedNoticeAndTurnAsNull(t *testing.T) {
 	tbl := testTable(t)
 	thinking := ServerMessage{Type: MsgLLMThinking, Payload: LLMThinkingPayload{PlayerIdx: 1, PlayerName: "B"}}
@@ -117,7 +113,7 @@ func TestSnapshotCarriesClearedNoticeAndTurnAsNull(t *testing.T) {
 	}
 
 	tbl.setNotice(TableNoticePayload{})
-	tbl.turn = nil // as after hand_start (TestSnapshotKeepsTheAppliedActionUntilTheNextHand)
+	tbl.turn = nil
 	tbl.publish(ServerMessage{Type: MsgGameState})
 	b, _ = tbl.hub.since(0, true).snapshotFrame()
 	s := string(b)
@@ -128,8 +124,6 @@ func TestSnapshotCarriesClearedNoticeAndTurnAsNull(t *testing.T) {
 	}
 }
 
-// The stream answers with the SSE headers, a snapshot and the full stats, then live events;
-// at the cap it answers 503.
 func TestStreamServesSnapshotStatsAndEvents(t *testing.T) {
 	h := newHub()
 	h.publish("", nil, []byte(`{"models":[]}`), ServerMessage{Type: MsgStats, Payload: map[string]any{}})
@@ -178,8 +172,6 @@ func TestStreamServesSnapshotStatsAndEvents(t *testing.T) {
 	}
 }
 
-// Stats go out once per recompute that added a hand: the full body the first time, so a
-// stream that opened before any stats has rows to change, then only the rows that changed.
 func TestStatsEventCarriesChangedRows(t *testing.T) {
 	hands := statsHands(t)
 	c := newTestCache(nil)
@@ -188,7 +180,7 @@ func TestStatsEventCarriesChangedRows(t *testing.T) {
 		c.add(h)
 	}
 	c.recompute()
-	c.recompute() // nothing added: nothing published
+	c.recompute()
 	c.add(hands[4])
 	c.recompute()
 
@@ -251,8 +243,6 @@ func seatedIn(h history.HandRecord, name string) bool {
 	return false
 }
 
-// After an action is applied the snapshot still carries it, marked applied, so a viewer who
-// reconnects then keeps the revealed reasoning; the next hand_start ends it.
 func TestSnapshotKeepsTheAppliedActionUntilTheNextHand(t *testing.T) {
 	defer func(old func(client.DecisionRequest) (*client.LLMDecisionResponse, error)) { askLLM = old }(askLLM)
 	askLLM = func(client.DecisionRequest) (*client.LLMDecisionResponse, error) {
@@ -294,8 +284,6 @@ func TestSnapshotKeepsTheAppliedActionUntilTheNextHand(t *testing.T) {
 	}
 }
 
-// The live llm_thinking carries the model's budget and 0 elapsed; a snapshot built 20 s into
-// the turn carries 20 s elapsed, so a late joiner's shot clock shows what is left.
 func TestThinkingCarriesBudgetAndElapsed(t *testing.T) {
 	defer func(old func(client.DecisionRequest) (*client.LLMDecisionResponse, error)) { askLLM = old }(askLLM)
 	askLLM = func(client.DecisionRequest) (*client.LLMDecisionResponse, error) {
@@ -334,8 +322,6 @@ func TestThinkingCarriesBudgetAndElapsed(t *testing.T) {
 	}
 }
 
-// A model that leads the flop is shown betting, not raising, in its llm_action and on its
-// seat, as the legal list it was given named the move.
 func TestOpeningBetIsShownAsBet(t *testing.T) {
 	defer func(old func(client.DecisionRequest) (*client.LLMDecisionResponse, error)) { askLLM = old }(askLLM)
 	askLLM = func(client.DecisionRequest) (*client.LLMDecisionResponse, error) {
@@ -364,9 +350,6 @@ func TestOpeningBetIsShownAsBet(t *testing.T) {
 	}
 }
 
-// The llm_action, the seat and the saved hand show the move the engine applied, never the
-// model's own number: chips added on a call, 0 on a fallback fold, the street total all-in.
-// A fallback carries no reason: the model's text argued for a move that was not played.
 func TestShownMoveIsTheAppliedMove(t *testing.T) {
 	defer func(old func(client.DecisionRequest) (*client.LLMDecisionResponse, error)) { askLLM = old }(askLLM)
 	for _, c := range []struct {
@@ -382,7 +365,6 @@ func TestShownMoveIsTheAppliedMove(t *testing.T) {
 		askLLM = func(client.DecisionRequest) (*client.LLMDecisionResponse, error) { r := c.reply; return &r, nil }
 		tbl := testTable(t)
 		tbl.setPace(1e-6)
-		// The button opens to 35: the small blind, 5 in, faces a call of 30.
 		if err := tbl.gs.ProcessAction(game.Action{Type: game.ActionRaise, Amount: 35, PlayerIdx: tbl.gs.CurrentPlayerIdx}); err != nil {
 			t.Fatal(err)
 		}
@@ -402,8 +384,6 @@ func TestShownMoveIsTheAppliedMove(t *testing.T) {
 	}
 }
 
-// The hand after a voided one is dealt live: dealing it clears the outage notice, so a viewer
-// who joins during it sees the same table as one who was watching.
 func TestDealingTheProbeHandClearsTheOutageNotice(t *testing.T) {
 	tbl := testTable(t)
 	tbl.notice = TableNoticePayload{Kind: "outage", Message: "down"}
@@ -418,8 +398,6 @@ func TestDealingTheProbeHandClearsTheOutageNotice(t *testing.T) {
 	}
 }
 
-// A hand that settleStreet finishes (nobody left to act) ends with a game_state, so live
-// viewers see the final board.
 func TestSettledHandEndsWithTheFinalState(t *testing.T) {
 	tbl := testTable(t)
 	for range 3 {
@@ -427,7 +405,7 @@ func TestSettledHandEndsWithTheFinalState(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for tbl.settleStreet() { // a street per call
+	for tbl.settleStreet() {
 	}
 	frames := tbl.hub.since(0, false).frames
 	last := parseFrames(t, frames[len(frames)-1])[0]
@@ -438,8 +416,6 @@ func TestSettledHandEndsWithTheFinalState(t *testing.T) {
 	}
 }
 
-// A settled hand's game_state and a snapshot taken then count down to the same next hand,
-// and a game_state carries the table as it is at publish time.
 func TestGameStateAndSnapshotShareTheNextHandCountdown(t *testing.T) {
 	tbl := testTable(t)
 	tbl.gs.Street = game.StreetComplete
@@ -459,7 +435,7 @@ func TestGameStateAndSnapshotShareTheNextHandCountdown(t *testing.T) {
 		t.Errorf("live %+v, snapshot %+v", live, got)
 	}
 
-	tbl.nextHandAt = time.Now().Add(-time.Second) // passed: no countdown
+	tbl.nextHandAt = time.Now().Add(-time.Second)
 	tbl.publish(ServerMessage{Type: MsgGameState})
 	frames = tbl.hub.since(0, false).frames
 	if f := string(frames[len(frames)-1]); strings.Contains(f, "nextHandInMs") {
@@ -467,8 +443,6 @@ func TestGameStateAndSnapshotShareTheNextHandCountdown(t *testing.T) {
 	}
 }
 
-// Every stream ends between 10 and 14 minutes, before Railway's 15-minute cut, spread over
-// the whole range; the heartbeat is one SSE comment line, sent well inside that.
 func TestStreamLifeAndHeartbeat(t *testing.T) {
 	lo, hi := 14*time.Minute, 10*time.Minute
 	for range 2000 {
@@ -489,7 +463,6 @@ func TestStreamLifeAndHeartbeat(t *testing.T) {
 	}
 }
 
-// One address gets maxStreamsPerAddr streams; other addresses are not affected.
 func TestStreamCapPerAddress(t *testing.T) {
 	h := newHub()
 	h.addrs["1.2.3.4"] = maxStreamsPerAddr
@@ -518,7 +491,6 @@ func TestStreamCapPerAddress(t *testing.T) {
 	})
 }
 
-// FIXTURE_STREAM_LIFE_S fixes a stream's life (fixtures only); unset, it stays 10 to 14 minutes.
 func TestFixtureStreamLife(t *testing.T) {
 	t.Setenv("FIXTURE_STREAM_LIFE_S", "2.5")
 	if d := streamLife(); d != 2500*time.Millisecond {

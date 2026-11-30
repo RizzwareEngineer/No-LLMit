@@ -22,7 +22,6 @@ export const CAVEATS: [string, string][] = [
   ['An illegal or unreadable reply gets one retry.', 'If that fails too, it checks if it can, otherwise folds.'],
 ];
 
-// The hours and why donations matter, one sentence a line.
 type Status = 'pending' | 'joined' | 'invalid' | 'failed';
 const SAID: Partial<Record<Status, string>> = {
   joined: 'You’re on the list.',
@@ -31,7 +30,6 @@ const SAID: Partial<Record<Status, string>> = {
 };
 export function Waitlist({ label = 'Join the dataset waitlist', id = 'about-waitlist-email' }: { label?: string; id?: string }) {
   const ref = useRef<HTMLFormElement>(null);
-  // On About's dial the form is clipped out of view until its row turns forward: watch the dial's window instead.
   const near = useRef<Element | null>(null);
   useLayoutEffect(() => { near.current = ref.current!.closest('[data-dial]') ?? ref.current; }, []);
   const seen = useInView(near, { once: true, margin: '0px 0px 300px 0px' });

@@ -38,23 +38,22 @@ interface PokerTableProps {
   communityCards: string[];
   pot: number;
   winnersByIdx?: Record<number, WinnerInfo>;
-  nextDealAt?: number | null; // Date.now() of the next deal while the next-hand countdown shows (page.tsx); null: none
+  nextDealAt?: number | null;
   thinkingPlayerIdx?: number;
   buttonDetermination?: ButtonDetermination | null;
   notice?: TableNoticePayload | null;
   street: string;
   handNumber: number;
-  stats?: Record<string, ModelStats>; // by model name, for the phone seat's stats popup (SeatStats)
-  display?: DisplayState | null; // the turn on screen: the phone shows each action over its seat for a moment
-  clock?: Clock | null; // the shot clock while its turn is on screen (null: no clock): the phone's ring round the seat on the clock
+  stats?: Record<string, ModelStats>;
+  display?: DisplayState | null;
+  clock?: Clock | null;
   lod?: { k: number; morph?: boolean; farther?: boolean } | null;
-  still?: boolean; // a small copy (the tables overview, the stage's edges): no flights, no deal and no sounds, which find the page's one felt
+  still?: boolean;
   view?: string | null;
 }
 
 export const LOD = { logo: 2.8, hole: 1.3, board: 1.4, pot: 20, minText: 11, boardDown: 8, potUp: 6, fartherLogo: 3.2 } as const;
 
-// The phone's action bubble: "Raise 79", "Call 10", "Fold".
 const SAY: Record<string, string> = { FOLD: 'Fold', CHECK: 'Check', CALL: 'Call', RAISE: 'Raise', BET: 'Bet', ALL_IN: 'All-in' };
 
 export default function PokerTable({
@@ -77,29 +76,20 @@ export default function PokerTable({
   view,
 }: PokerTableProps) {
   const layout = getPlayerLayout(players.length || 9);
-  const hidePositions = !!buttonDetermination; // the position badges wait for the button draw
-  // The engine keeps each seat's last action until the hand ends; it shows only once taken on this street (the engine's
-  // `acted`). Before that the seat says WAITING, then THINKING on its turn, never an earlier street's action.
+  const hidePositions = !!buttonDetermination;
   const shown = (p: PlayerState) => !!p.acted;
 
-  // The deal: a late joiner sees the hand already dealt; a hand dealt while watching shows each card as its flight
-  // lands (TableMotion), unless motion is reduced. The deck is shuffled on the felt between hands.
   const reduce = useReducedMotion();
   const [firstHand, setFirstHand] = useState(0);
   const first = firstHandOf(firstHand, handNumber, players.length);
   if (first !== firstHand) setFirstHand(first);
-  // A layout switch (lib/layout: a rotated tablet, a resize or zoom across it) mounts the other layout's seats: they show
-  // the hand as it stands, not dealt again (no fade from nothing, no face down then turned over again). The hand on screen
-  // when the shown layout last changed is that hand; the next one is dealt as usual.
-  const mounted = useLayout(); // only the shown layout's table, once hydrated (null: both, CSS shows one)
+  const mounted = useLayout();
   const [shownAt, setShownAt] = useState({ mounted, view, hand: 0 });
   const nextShownAt = shownAtOf(shownAt, mounted, view, handNumber);
   if (nextShownAt !== shownAt) setShownAt(nextShownAt);
   const { switched, dealt } = holeCardsDealt({ reduce, still, firstHand, hand: handNumber, shownAtHand: shownAt.hand });
   const [deck, setDeck] = useState<DeckPhase | null>(null);
 
-  // Phones: a turn's action shows over its seat for 2 s once the table applies it (reasoning, then revealed), not for one
-  // already applied when the page joined. The shot clock's ring is the share of the turn's budget left, the desktop clock's time.
   const bb = useBigBlind();
   const turnKey = display ? `${handNumber}:${display.turn}` : '';
   const [turn, setTurn] = useState({ key: '', phase: '', bubble: null as { seat: number; text: string } | null });
@@ -119,8 +109,6 @@ export default function PokerTable({
 
   const draftA = useSyncExternalStore(noSub, isDraftA, () => false);
   const tall = useTallTable() && draftA;
-  // The phone seat whose stats are open (SeatStats), and the table's middle in the window then, where they show. The
-  // popup is the phone table's: when the desktop table replaces it, it closes, and does not come back on the next switch.
   const [open, setOpen] = useState<{ seat: number; at: { x: number; y: number } } | null>(null);
   if (mounted === 'desk' && open) setOpen(null);
   const oval = useRef<HTMLDivElement>(null);
@@ -131,13 +119,11 @@ export default function PokerTable({
   const closeStats = useCallback(() => setOpen(null), []);
 
   const cardStyle = { boxShadow: 'rgba(15, 15, 15, 0.1) 0px 0px 0px 1px, rgba(15, 15, 15, 0.1) 0px 2px 4px' };
-  // Until the first state arrives (`players` empty) the table stands in blank: the same grid, a blank seat box in every
-  // seat of the default lineup (the page's layout for 9) and the felt with nothing on it, so nothing moves when it fills.
   const blank = players.length === 0;
   const seat = (idx: number, spot?: Spot) => blank ? <div data-seat={idx} className="h-full w-full rounded bg-white" style={cardStyle} /> : players[idx] && (
     <Player
       player={players[idx]}
-      active={idx === currentPlayerIdx && street !== 'complete'} // between hands nobody is on the clock
+      active={idx === currentPlayerIdx && street !== 'complete'}
       position={hidePositions ? '' : players[idx].position}
       winAmount={winnersByIdx[idx]?.amount}
       winDesc={winnersByIdx[idx]?.handDesc}
@@ -155,8 +141,7 @@ export default function PokerTable({
     />
   );
 
-  // Each seat's bet sits on the felt edge it faces, centred on the seat's column or row.
-  const rows = Math.max(layout.left.length, layout.right.length); // left/right seats per side
+  const rows = Math.max(layout.left.length, layout.right.length);
   const betsOut = players.reduce((sum, p) => sum + p.currentBet, 0);
   const edge = (side: FeltBet['side'], seats: number[], n: number) =>
     seats.map((seat, i) => ({ seat, side, at: (i + 0.5) / n, amount: players[seat]?.currentBet ?? 0 }));
@@ -166,7 +151,6 @@ export default function PokerTable({
     ...edge('left', layout.left, rows),
     ...edge('right', layout.right, rows),
   ];
-  // Draft A's tall table (?table=tall): each seat's slot (tallSlots) and its bet on the felt in front of it (TALL_BET).
   const tallSeats = tallSlots(players.length || 9);
 
   const felt = (compact = false, tallFelt = false) => (
@@ -192,13 +176,10 @@ export default function PokerTable({
     />
   );
 
-  // Calculate fixed width based on layout
   const numCols = layout.top.length + (layout.left.length > 0 ? 1 : 0) + (layout.right.length > 0 ? 1 : 0);
   const tableWidth = numCols * SEAT.w;
   const line = '1px solid rgba(55, 53, 47, 0.09)';
 
-  // The desktop table: seats round the felt; the table is only for layout. Phone draft A (app/a) draws it on a phone too,
-  // at its own proportions (200x128 cells), scaled as one picture to the page's width (Fit).
   const deskTable = (cls: string) => (
       <FarContext.Provider value={!!lod}>
       <div
@@ -211,7 +192,6 @@ export default function PokerTable({
       >
         <table role="presentation" className="table-fixed w-full h-full" style={{ borderCollapse: 'collapse', borderSpacing: 0 }}>
           <tbody>
-            {/* TOP ROW */}
             <tr>
               {layout.left.length > 0 && (
                 <td className={SEAT_CELL_CLASS} style={{ borderRight: line, borderBottom: line }} />
@@ -230,7 +210,6 @@ export default function PokerTable({
               )}
             </tr>
 
-            {/* MIDDLE ROWS */}
             {Array.from({ length: rows }).map((_, rowIdx) => (
               <tr key={`middle-${rowIdx}`}>
                 {layout.left.length > 0 && (
@@ -257,7 +236,6 @@ export default function PokerTable({
               </tr>
             ))}
 
-            {/* BOTTOM ROW */}
             <tr>
               {layout.left.length > 0 && (
                 <td className={SEAT_CELL_CLASS} style={{ borderRight: line }} />
@@ -298,18 +276,7 @@ export default function PokerTable({
         view={view}
         ended={street === 'complete'}
       />}
-      {/* Phones: one table and nothing else: the felt a tall oval on the page drawn as the desktop's grid, each seat a round logo on its edge
-          with its position, stack, label and cards (Player's compact seat; phoneTable's geometry), each bet between its seat
-          and the pot, the pot and the board in the middle, the deck over the pot between hands. A logo taps open its model's
-          basic stats (SeatStats). data-oval: what the page watches for the bar. */}
       {mounted !== 'desk' && draftA && !tall && <Fit w={tableWidth} data-a-table className="md:hidden">{deskTable('block')}</Fit>}
-      {/* Draft A's tall table (?table=tall): a vertical table seen at an angle that fills the screen, the odd seat on top
-          (at the foot it would read as the viewer's own): the desktop's own seat cards (200x128, never resized), felt and pot, laid out TALL.w x TALL.h and drawn
-          as one picture (Fit) in the first screen's room over the caption (globals.css). Seat 0 on top, three down each side,
-          two at the foot. The felt is a 2D trapezoid with a
-          converging grid (TALL_FELT), not a 3D transform: the rotateX felt inside Fit's scale drew leaning right in Safari
-          (Chrome drew it straight), so the outline is computed and symmetric by construction.
-          data-a-table: draft A's card sizes and bets (globals.css), and the page's watch for the bar. */}
       {mounted !== 'desk' && tall && <div data-tall-room className="md:hidden flex flex-col justify-center">
         <Fit w={TALL.w} contain data-a-table data-tall-table>
           <div className="relative" style={{ height: TALL.h }}>
@@ -321,7 +288,6 @@ export default function PokerTable({
             <div className="absolute" style={TALL_MID}>{felt(false, true)}</div>
             {!blank && tallSeats.map((s, idx) => <BetStack key={idx} seat={idx} amount={players[idx]?.currentBet ?? 0} style={TALL_BET(s)} />)}
             {tallSeats.map((s, idx) => (
-              // White under the card, as the desktop table is: a folded seat fades on white, not on the felt's edge.
               <div key={idx} className="absolute rounded bg-white" style={{ left: TALL_SLOTS[s][0], top: TALL_SLOTS[s][1], width: SEAT.w, height: SEAT.h }}>{seat(idx)}</div>
             ))}
           </div>
@@ -335,7 +301,6 @@ export default function PokerTable({
             style={{ left: css([spot.x[0], spot.x[1] + spot.bet[0]]), top: css([spot.y[0], spot.y[1] + spot.bet[1]]), transform: 'translate(-50%, -50%)' }} />
         ))}
         {seatSpots(players.length || 9).map((spot, idx) => blank ? (
-          // Until the first state: each seat's logo, blank, where it will be.
           <div key={idx} data-seat={idx} className="absolute pointer-events-none" style={seatPlace(spot).style}>
             <div className="absolute rounded-full bg-white" style={{ left: seatPlace(spot).logo[0] - LOGO / 2, top: seatPlace(spot).logo[1] - LOGO / 2, width: LOGO, height: LOGO, ...LOGO_RIM }} />
           </div>
@@ -348,21 +313,11 @@ export default function PokerTable({
   );
 }
 
-// Draft A's tall table (PokerTable), in layout px of its picture. Every x pairs with its mirror (TALL.w - x - 200), so the
-// table is symmetric about its middle. The felt: top and bottom edges at the top and foot seats' middles, half as wide as
-// a and b (the far end about two thirds of the near one, a table seen from its foot); r its near corners' radius.
 const TALL = { w: 760, h: 960, top: 64, bottom: 896, a: 170, b: 250, r: 40 };
-// Each seat card's top left, clockwise from the top: down the right side, the foot (each centred in its half of the
-// felt's bottom edge as drawn, round corners and all), up the left. Side rows evenly spaced, each moved in with the
-// rail so it overlaps the felt by 50.
 const TALL_SLOTS = [[280, 0], [520, 208], [540, 416], [560, 624], [403, 832], [157, 832], [0, 624], [20, 416], [40, 208]];
-// Which slots a short table fills, in seat order: the side rows' middles go first, as pairs where they can.
 const TALL_FILL: Record<number, number[]> = { 6: [0, 1, 3, 4, 6, 8], 7: [0, 1, 3, 4, 5, 6, 8], 8: [0, 1, 2, 3, 4, 5, 6, 8] };
 const tallSlots = (count: number) => TALL_FILL[count] ?? TALL_SLOTS.map((_, i) => i).slice(0, count);
-// The pot and board: across the felt between the middle row's seats, a little over its middle so the middle row's bets
-// (TALL_BET, under each seat's middle) stay clear of the board; the button draw wraps to two rows in it.
 const TALL_MID = { left: 220, top: 290, width: 320, height: 280 };
-// A bet on the felt in front of its seat: under the top seat, over a foot seat, beside a side seat's lower half.
 const TALL_BET = (slot: number) => {
   const [x, y] = TALL_SLOTS[slot];
   return slot === 0 ? { left: x + 100, top: y + 150, transform: 'translate(-50%, -50%)' }
@@ -370,8 +325,6 @@ const TALL_BET = (slot: number) => {
     : slot < 4 ? { right: TALL.w - x + 12, top: y + 104, transform: 'translateY(-50%)' }
     : { left: x + 212, top: y + 104, transform: 'translateY(-50%)' };
 };
-// The felt's outline (its corners rounded, the far ones smaller) and the desktop's 20px grid seen in perspective: lines
-// that run up the table meet where the rails do; lines across it close up toward the far end.
 const TALL_FELT = (() => {
   const { w, top, bottom, a, b, r } = TALL, c = w / 2, far = bottom - b * (bottom - top) / (b - a);
   const pts = [[c - b, bottom], [c - a, top], [c + a, top], [c + b, bottom]], radii = [r, r * a / b, r * a / b, r];
@@ -390,7 +343,6 @@ const TALL_FELT = (() => {
   return { edge, grid };
 })();
 
-// Helper function to get player layout based on count (6-9 players)
 function getPlayerLayout(count: number): PlayerLayout {
   switch (count) {
     case 6:

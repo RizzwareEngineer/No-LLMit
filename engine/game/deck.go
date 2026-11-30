@@ -1,7 +1,3 @@
-// This file manages a standard 52-card deck. NewDeck creates and shuffles it, Deal pulls
-// cards off the top, burn discards one (per poker rules before community cards), and
-// Shuffle reshuffles all 52 for the next hand. Called by game.go during StartHand and
-// street transitions.
 package game
 
 import (
@@ -13,7 +9,7 @@ import (
 
 type Deck struct {
 	cards []Card
-	index int // Current position in deck
+	index int
 	rng   *rand.Rand
 }
 
@@ -28,8 +24,6 @@ func NewDeck() *Deck {
 	return d
 }
 
-// deckSeed seeds a new deck from the clock. FIXTURE_SEED (test fixtures only: web/scripts/fixture; production
-// never sets it) seeds it from that number instead, so a fixture deals the same cards every run.
 func deckSeed() int64 {
 	if v, err := strconv.ParseInt(os.Getenv("FIXTURE_SEED"), 10, 64); err == nil {
 		return v

@@ -34,7 +34,7 @@ func TestGetSeated(t *testing.T) {
 		t.Errorf("turn_budget_s 45: TurnBudget %v, %v", TurnBudget, err)
 	}
 
-	srv.Close() // the service is down
+	srv.Close()
 	if _, err := GetSeated(0); err == nil {
 		t.Fatal("expected an error when the service is down")
 	}
@@ -76,7 +76,6 @@ func TestGetLLMDecisionPostsTheStateAndReadsTheMove(t *testing.T) {
 	}
 }
 
-// With LLM_SERVICE_TOKEN set, both the move and the info requests carry it; unset, none does.
 func TestLLMServiceTokenIsSent(t *testing.T) {
 	var auths []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

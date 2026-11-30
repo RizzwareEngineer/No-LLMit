@@ -1,5 +1,3 @@
-"""Game states the engine would send, as the tests' fixtures."""
-
 import os
 
 os.environ["LLM_PROVIDER"] = "mock"
@@ -21,12 +19,10 @@ BLINDS = [{"seat": 7, "action": "post", "amount": 5}, {"seat": 8, "action": "pos
 
 
 def with_(r: DecisionRequest, **over) -> DecisionRequest:
-    """r with fields replaced, validated."""
     return DecisionRequest.model_validate({**r.model_dump(), **over})
 
 
 def preflop_request(**over) -> DecisionRequest:
-    """UTG to act first in, 9-handed 5/10."""
     fields = {
         "player_name": "Phi-4", "small_blind": 5, "big_blind": 10, "seats": SEATS,
         "streets": [{"street": "preflop", "actions": BLINDS}],
@@ -41,7 +37,6 @@ def preflop_request(**over) -> DecisionRequest:
 
 
 def flop_request() -> DecisionRequest:
-    """BB facing a flop bet after a three-way preflop pot."""
     seats = [dict(s) for s in SEATS]
     for s in seats:
         s["stack"] = {7: 1930, 8: 1970, 6: 1925}.get(s["seat"], s["stack"])
@@ -68,7 +63,6 @@ def flop_request() -> DecisionRequest:
 
 
 def turn_check_request() -> DecisionRequest:
-    """The flop hand one street on: BB called the 40 and is first to act on an unopened turn."""
     r = flop_request()
     streets = r.model_dump()["streets"]
     streets[1]["actions"].append({"seat": 8, "action": "call", "amount": 40})
@@ -79,7 +73,6 @@ def turn_check_request() -> DecisionRequest:
 
 
 def turn_request() -> DecisionRequest:
-    """UTG+1 with As Kd facing a turn bet from the small blind heads-up: the About page's example."""
     positions = ["SB", "BB", "UTG", "UTG+1", "MP", "MP+1", "HJ", "CO", "BTN"]
     stacks = [1075, 970, 1500, 1130, 1000, 1000, 1000, 1000, 870]
     return DecisionRequest(
@@ -109,8 +102,6 @@ def turn_request() -> DecisionRequest:
 
 
 def short_stack_request() -> DecisionRequest:
-    """A 60-chip stack facing a 200 raise: calling is all-in. The engine lists CALL (the last
-    60 chips) beside the ALL-IN (65, the street total)."""
     seats = [dict(s) for s in SEATS]
     for s in seats:
         s["stack"] = {7: 1953, 8: 1990, 0: 60, 1: 1800}.get(s["seat"], s["stack"])
@@ -127,8 +118,6 @@ def short_stack_request() -> DecisionRequest:
 
 
 def short_raise_request() -> DecisionRequest:
-    """150 behind facing a raise to 100 with 50 more to call: too short to min-raise, so the only
-    raise is the all-in."""
     return with_(preflop_request(), stack=150, to_call=100, legal_actions=[
         {"type": "FOLD"}, {"type": "CALL", "amount": 100}, {"type": "ALL-IN", "amount": 150},
     ])

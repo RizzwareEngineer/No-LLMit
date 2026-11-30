@@ -10,7 +10,6 @@ export function SmallSampleNote({ children }: { children: React.ReactNode }) {
   );
 }
 
-// Stands in for the stats while they load or when they cannot be had.
 export function StatsMessage({ error }: { error: string | null }) {
   return (
     <p className="text-body" style={{ color: MUTED }} role="status">

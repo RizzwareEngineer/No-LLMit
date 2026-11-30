@@ -1,6 +1,3 @@
-// Saves finished hands. With SUPABASE_URL and SUPABASE_SERVICE_KEY set, hands go to the
-// Supabase database; otherwise they are appended to local files for development. The table
-// waits for each save, retrying until it succeeds, so a hand is counted only once it is kept.
 package api
 
 import (
@@ -35,8 +32,6 @@ const (
 	maxSaveWait   = 60 * time.Second
 )
 
-// supabaseEnv returns the Supabase base URL and service key, both "" unless both are set.
-// The hand store, the stats and the waitlist all use it.
 func supabaseEnv() (base, key string) {
 	base, key = strings.TrimRight(os.Getenv("SUPABASE_URL"), "/"), os.Getenv("SUPABASE_SERVICE_KEY")
 	if base == "" || key == "" {
@@ -45,7 +40,6 @@ func supabaseEnv() (base, key string) {
 	return base, key
 }
 
-// handDir is where hands are kept without Supabase: HAND_LOG_DIR, by default "data".
 func handDir() string {
 	if dir := os.Getenv("HAND_LOG_DIR"); dir != "" {
 		return dir
@@ -67,8 +61,6 @@ func newSaver() handSaver {
 	return saver
 }
 
-// saveWithRetry saves a finished hand, retrying until it succeeds, and the table waits
-// meanwhile. After the first failure viewers see the "saving" notice until it succeeds.
 func (t *Table) saveWithRetry(h savedHand) {
 	failed := false
 	for wait := t.saveWait; ; wait = min(wait*2, maxSaveWait) {
@@ -96,8 +88,6 @@ func (t *Table) saveWithRetry(h savedHand) {
 	}
 }
 
-// supabaseSaver calls the save_hand database function, which writes the hand and its
-// prompts in one transaction and ignores a hand it already has.
 type supabaseSaver struct {
 	url  string
 	key  string
@@ -135,8 +125,6 @@ func (s *supabaseSaver) save(h savedHand) error {
 	return nil
 }
 
-// fileSaver appends one JSON line per hand to hands.jsonl and one per decision to
-// prompts.jsonl. Every table shares it; one save at a time keeps each hand's lines whole and together.
 type fileSaver struct {
 	dir string
 	mu  sync.Mutex

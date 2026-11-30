@@ -1,6 +1,5 @@
 import { GameController } from '@phosphor-icons/react';
 
-// The disabled "play against the LLMs" button: the home page's action row and About's "What's next" show the same one.
 export default function PlaySoonButton() {
   return (
     <button disabled className="btn-brutal-disabled px-3 py-1 text-body flex items-center gap-2">

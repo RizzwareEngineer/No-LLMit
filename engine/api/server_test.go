@@ -10,7 +10,6 @@ import (
 	"time"
 )
 
-// While one request waits on a slow usage fetch, the others get the last answer at once.
 func TestUsageRequestsDoNotQueueBehindAFetch(t *testing.T) {
 	defer func(old func() (json.RawMessage, error)) { getLLMUsage = old }(getLLMUsage)
 	release := make(chan struct{})
@@ -46,7 +45,6 @@ func TestUsageRequestsDoNotQueueBehindAFetch(t *testing.T) {
 	}
 }
 
-// /dev/pace exists only with DEV_CONTROLS=1; a POST sets the pace the next pause uses, and a bad value is a 400.
 func TestDevPace(t *testing.T) {
 	s := &Server{tables: []*Table{{floor: &floor{}}}}
 	s.tables[0].setPace(1)
@@ -86,7 +84,6 @@ func TestDevPace(t *testing.T) {
 	if w := do(on, "DELETE", "/dev/pace"); w.Code != http.StatusMethodNotAllowed {
 		t.Errorf("DELETE: %d", w.Code)
 	}
-	// Another site's page cannot set it; the local site can.
 	post := func(origin string) int {
 		w, r := httptest.NewRecorder(), httptest.NewRequest("POST", "/dev/pace?pace=0.7", nil)
 		r.Header.Set("Origin", origin)

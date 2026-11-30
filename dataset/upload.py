@@ -1,4 +1,4 @@
-"""Push an export directory to a Hugging Face dataset repo.
+HELP = """Push an export directory to a Hugging Face dataset repo.
 
   python upload.py --out out --pull        # before export: fetch the published hands/seats tables
   python upload.py --out out               # upload; needs HF_TOKEN and HF_REPO (e.g. user/no-llmit-hands)
@@ -17,11 +17,11 @@ from export import EXPORTED
 
 def files_to_upload(out):
     paths = (p.relative_to(out) for p in Path(out).rglob("*") if p.is_file())
-    return sorted(str(p) for p in paths if p.parts[0] not in (".cache", EXPORTED))  # .cache is snapshot_download's
+    return sorted(str(p) for p in paths if p.parts[0] not in (".cache", EXPORTED))
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(description=HELP, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", required=True)
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--pull", action="store_true", help="download published hands/seats Parquet into --out")

@@ -1,7 +1,3 @@
--- Several tables play at once: each hand row names its table (the engine's table key, e.g.
--- 5-10-200bb), so a query can pick one table without reading doc. Hands saved before
--- there were several tables have none in doc and stay null.
-
 alter table public.hands add column if not exists table_key text;
 alter table public.hands_voided add column if not exists table_key text;
 update public.hands set table_key = doc->>'table_key' where table_key is null and doc ? 'table_key';

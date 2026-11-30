@@ -1,7 +1,3 @@
-// This file evaluates poker hands. Given 7 cards (2 hole + 5 community), EvaluateHand
-// finds the best 5-card combination and ranks it (Royal Flush down to High Card).
-// findWinners compares multiple players' hands to determine who wins. getHandDescription
-// returns human-readable text like "Full House, Kings over Aces". Called by game.go at showdown.
 package game
 
 import "sort"
@@ -38,22 +34,21 @@ func (ht HandType) String() string {
 
 type HandResult struct {
 	HandType HandType
-	HandRank int    // Overall rank (higher is better); encodes every kicker
-	Kickers  []Rank // The ranks that name the hand, for its description
+	HandRank int
+	Kickers  []Rank
 }
 
-// Base values ensure any higher hand type always beats any lower type
 const (
 	baseHighCard      = 0
-	baseOnePair       = 100000000 // 10^8
-	baseTwoPair       = 200000000 // 2 * 10^8
-	baseThreeOfAKind  = 300000000 // 3 * 10^8
-	baseStraight      = 400000000 // 4 * 10^8
-	baseFlush         = 500000000 // 5 * 10^8
-	baseFullHouse     = 600000000 // 6 * 10^8
-	baseFourOfAKind   = 700000000 // 7 * 10^8
-	baseStraightFlush = 800000000 // 8 * 10^8
-	baseRoyalFlush    = 900000000 // 9 * 10^8
+	baseOnePair       = 100000000
+	baseTwoPair       = 200000000
+	baseThreeOfAKind  = 300000000
+	baseStraight      = 400000000
+	baseFlush         = 500000000
+	baseFullHouse     = 600000000
+	baseFourOfAKind   = 700000000
+	baseStraightFlush = 800000000
+	baseRoyalFlush    = 900000000
 )
 
 func EvaluateHand(cards []Card) HandResult {
@@ -200,7 +195,6 @@ func findWinners(players []Player, communityCards []Card, eligibleIndices []int)
 		return nil
 	}
 
-	// Find the best hand(s)
 	sort.Slice(hands, func(i, j int) bool {
 		return CompareHands(hands[i].result, hands[j].result) > 0
 	})
@@ -311,7 +305,6 @@ func checkStraight(cards []Card) (bool, Rank) {
 		}
 	}
 
-	// Check for wheel (A-2-3-4-5)
 	if unique[0] == Ace && unique[len(unique)-1] == Two {
 		has2, has3, has4, has5 := false, false, false, false
 		for _, r := range unique {
@@ -327,7 +320,7 @@ func checkStraight(cards []Card) (bool, Rank) {
 			}
 		}
 		if has2 && has3 && has4 && has5 {
-			return true, Five // 5-high straight
+			return true, Five
 		}
 	}
 

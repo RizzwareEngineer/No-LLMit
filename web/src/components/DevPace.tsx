@@ -6,7 +6,6 @@ import { MUTED } from "@/lib/stats";
 
 const PACE_URL = `${API_URL}/dev/pace`;
 
-// "0.5 = twice as fast": the pace multiplies every pause, so 1 / pace is the speed.
 function words(p: number): string {
   if (p === 1) return "normal speed";
   const x = Math.round((p < 1 ? 1 / p : p) * 10) / 10;
@@ -14,8 +13,6 @@ function words(p: number): string {
   return `pauses ${x} times as long`;
 }
 
-// The owner's pace dial, on /?pace with an engine started with DEV_CONTROLS=1 (engine/api/server.go).
-// Without either it draws nothing; it is fixed in the corner, so the page's layout never moves.
 export default function DevPace() {
   const [pace, setPace] = useState<number | null>(null);
 

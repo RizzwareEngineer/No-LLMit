@@ -1,5 +1,3 @@
-"""Round trip: export fixtures, reload the Parquet, and parse the PokerStars text back."""
-
 import glob
 import json
 import re
@@ -12,8 +10,7 @@ import pytest
 import export
 
 HERE = Path(__file__).parent
-GENERATED = HERE / "fixtures" / "generated"  # 40 hands played through the engine's recorder
-# Two engine hands where its payout differs from poker rules (from a 2400-hand fuzz run).
+GENERATED = HERE / "fixtures" / "generated"
 REPRO = HERE / "fixtures" / "repro_hands.jsonl"
 
 
@@ -26,11 +23,10 @@ def example_source(tmp_path):
 
 
 def repro_source(tmp_path):
-    """The repro hands carry no prompts, so give each decision a stand-in."""
     hands = [json.loads(line) for line in REPRO.read_text().splitlines()]
     prompts = [{"prompt_id": a["prompt_id"], "n": a["n"], "prompt": "P", "raw_reply": "R"}
                for h in hands for a in h["actions"]]
-    prompts[0]["retry_prompt"] = "F"  # a retried decision's follow-up message
+    prompts[0]["retry_prompt"] = "F"
     p = tmp_path / "repro_prompts.jsonl"
     p.write_text("".join(json.dumps(x) + "\n" for x in prompts))
     return REPRO, p
@@ -79,10 +75,9 @@ def test_files_and_row_counts(exported):
     days = sorted(p.name for p in out.glob("day=*"))
     assert set(days) == {"day=2026-10-09", "day=2026-11-02", "day=2026-11-03"}
     assert (out / ".exported-days").read_text().split() == [d[4:] for d in days]
-    # The generated hands run past midnight UTC but not ET, so they stay in one day.
     gen_days = {json.loads(line)["started_at"][:10] for line in (GENERATED / "hands.jsonl").read_text().splitlines()}
     assert gen_days == {"2026-11-02", "2026-11-03"}
-    assert len(read_day(out, "2026-11-03", "hands")) == 2  # only the repro hands
+    assert len(read_day(out, "2026-11-03", "hands")) == 2
     for d in days:
         for f in ("hands.jsonl", "hands.parquet", "seats.parquet", "decisions.parquet", "pokerstars.txt"):
             assert (out / d / f).stat().st_size > 0, f"{d}/{f}"
@@ -114,7 +109,7 @@ def test_every_prompt_id_resolves(exported):
         assert d["retry_prompt"] == p.get("retry_prompt")
         assert d["prompt_id"].startswith(d["hand_id"] + "-")
     statuses = Counter(d["status"] for d in decisions)
-    assert statuses["ok"] and len(statuses) > 1  # the fixtures cover fallbacks
+    assert statuses["ok"] and len(statuses) > 1
     assert any(d["retry_prompt"] for d in decisions)
 
 
@@ -132,14 +127,12 @@ def test_card(exported):
     assert "| `raw_reply` |" in card
 
 
-# A tiny PokerStars parser: enough to read back who did what, in order.
 ACTION = re.compile(r"^(?P<who>.+?): (?P<verb>folds|checks|calls|bets|raises|posts (?:small|big) blind)"
                     r"(?: (?P<a>\d+))?(?: to (?P<to>\d+))?(?P<allin> and is all-in)?$")
 STREET = re.compile(r"^\*\*\* (FLOP|TURN|RIVER) \*\*\*")
 
 
 def parse_stars(text):
-    """{hand number: [(street, player, verb, chips added, street total after, all-in)]}"""
     hands = {}
     for block in text.strip().split("\n\n\n"):
         lines = block.splitlines()
@@ -198,7 +191,7 @@ def test_pokerstars_round_trip(exported):
                     assert added == amount, a["prompt_id"]
                 elif kind in ("BET", "RAISE"):
                     assert street_total == amount, a["prompt_id"]
-    assert allins  # the fixtures cover all-ins and side pots
+    assert allins
 
 
 def test_pokerstars_summary_matches_net(exported):
@@ -211,7 +204,6 @@ def test_pokerstars_summary_matches_net(exported):
 
 
 def test_supabase_pagination(monkeypatch):
-    """load_supabase pages through every table and asks only for the day's hands."""
     hs, ps, _ = export.load_jsonl(GENERATED / "hands.jsonl", GENERATED / "prompts.jsonl")
     ps[0]["retry_prompt"] = "F"
     tables = {"hands": [{"doc": h} for h in hs], "decision_prompts": ps,
@@ -224,13 +216,13 @@ def test_supabase_pagination(monkeypatch):
         if path == "decision_prompts":
             wanted = set(params["hand_id"][4:-1].replace('"', "").split(","))
             rows = [p for p in rows if p["prompt_id"].rsplit("-", 1)[0] in wanted]
-        cols = params["select"].split(",")  # like PostgREST: only the selected columns come back
+        cols = params["select"].split(",")
         return [{k: r.get(k) for k in cols} for r in rows[params["offset"]:params["offset"] + params["limit"]]]
 
     monkeypatch.setattr(export, "_get", fake_get)
-    monkeypatch.setattr(export, "PAGE", 7)
+    monkeypatch.setattr(export, "ROWS_PER_REQUEST", 7)
     from datetime import date
-    hands, prompts, systems = export.load_supabase("https://x.supabase.co", "k", date(2026, 11, 1))  # DST ends: a 25-hour day
+    hands, prompts, systems = export.load_supabase("https://x.supabase.co", "k", date(2026, 11, 1))
     assert len(hands) == len(hs) and len(prompts) == len(ps) and systems[0]["system_prompt"] == "S"
     assert {p["prompt_id"]: p for p in prompts}[ps[0]["prompt_id"]]["retry_prompt"] == "F"
     first = calls[0][1]
@@ -241,7 +233,6 @@ def test_supabase_pagination(monkeypatch):
 
 
 def test_paged_survives_a_server_row_cap(monkeypatch):
-    """A server that caps responses below PAGE must not end the read at the first short page."""
     rows = list(range(25))
     monkeypatch.setattr(export, "_get", lambda b, k, path, p: rows[p["offset"]:p["offset"] + min(p["limit"], 4)])
     assert export._paged("b", "k", "t", {}, "id") == rows
@@ -267,7 +258,7 @@ def test_export_without_day_goes_one_day_at_a_time(monkeypatch, tmp_path, capsys
     days = [d for d, _ in loaded]
     assert days[0] == first.astimezone(export.hh.ET).date() and len(days) > 1
     assert all(b == 0 for _, b in loaded) and days == sorted(set(days))
-    assert days[-1] == export.datetime.now(export.hh.ET).date()  # every day through today
+    assert days[-1] == export.datetime.now(export.hh.ET).date()
     assert (out / ".exported-days").read_text().split() == sorted({export.hand_day(h) for h in hs})
     assert "hands," in capsys.readouterr().out
 
@@ -315,10 +306,9 @@ def test_bad_hand_is_left_out_not_raised(capsys):
 def test_pot_counts_every_chip(exported):
     out, hands, _ = exported
     pots = {h["hand_id"]: h["pot"] for h in read(out, "hands")}
-    # The engine's result.pots omits a single-eligible side pot holding a folded limper's 10 chips.
     assert pots["tbl_a00000-000020"] == 23 and pots["tbl_a00000-000004"] == 23
     assert pots["tbl_684679-000002"] == 387
-    for h in hands:  # every chip lost is in the pot, and the winners put something in too
+    for h in hands:
         assert pots[h["hand_id"]] > -sum(v for v in h["result"]["net"].values() if v < 0), h["hand_id"]
 
 
@@ -335,7 +325,6 @@ def test_decision_value_normalisation(exported):
 
 
 def _at_table(hand, prompts, table_id, key, sb, bb):
-    """hand and its prompts as dealt at another table: its own session, key and blinds."""
     h = json.loads(json.dumps(hand))
     old = h["hand_id"]
     h["table_id"], h["table_key"] = table_id, key
@@ -348,13 +337,11 @@ def _at_table(hand, prompts, table_id, key, sb, bb):
 
 
 def test_tables_dealing_at_once_stay_apart(tmp_path):
-    """Several tables play at once: the same hand number at the same moment at two tables is
-    two hands, each with its own id, table_key and PokerStars hand number."""
     import hh
     src, prompts, _ = export.load_jsonl(GENERATED / "hands.jsonl", GENERATED / "prompts.jsonl")
     a, pa_ = _at_table(src[0], prompts, "tbl_1111111111111111", "1-2-100bb", 1, 2)
     b, pb = _at_table(src[0], prompts, "tbl_2222222222222222", "5-10-200bb", 5, 10)
-    old = {k: v for k, v in src[1].items() if k != "table_key"}  # saved before there were several tables
+    old = {k: v for k, v in src[1].items() if k != "table_key"}
     old_prompts = [p for p in prompts if p["prompt_id"].startswith(old["hand_id"] + "-")]
     out = tmp_path / "out"
     export.export([a, b, old], pa_ + pb + old_prompts, [], str(out))

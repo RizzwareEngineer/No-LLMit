@@ -129,7 +129,7 @@ def test_openrouter_body_read_stall_is_a_read_timeout(monkeypatch):
     stall = urllib3.exceptions.ReadTimeoutError(None, None, "Read timed out.")
 
     def post(url, headers, json, timeout):
-        raise requests.ConnectionError(stall)  # what requests raises when the body stops arriving
+        raise requests.ConnectionError(stall)
 
     monkeypatch.setattr(openrouter.requests, "post", post)
     with pytest.raises(requests.ReadTimeout):

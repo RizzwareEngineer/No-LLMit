@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Smoke test of a deployed table, curl only, read-only (the waitlist POST is refused before it is read).
-#   scripts/smoke.sh ENGINE_URL SITE_URL     e.g. scripts/smoke.sh https://engine.example.com https://nollmit.vercel.app
-# Prints PASS or FAIL per check with what it saw; exits non-zero on any FAIL. Run it after each deploy.
 set -u
 [ $# -eq 2 ] || { echo "usage: scripts/smoke.sh ENGINE_URL SITE_URL"; exit 2; }
 ENGINE="${1%/}"; SITE="${2%/}"
@@ -10,7 +7,6 @@ TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 
 pass() { echo "PASS  $1: $2"; }
 fail() { echo "FAIL  $1: $2"; FAILS=$((FAILS + 1)); }
-# code URL [curl args...]: the status code, body in $TMP/body, headers in $TMP/head
 code() { local u="$1"; shift; curl -s -m 10 -o "$TMP/body" -D "$TMP/head" -w '%{http_code}' "$@" "$u" || true; }
 header() { grep -i "^$1:" "$TMP/head" | head -1 | cut -d: -f2- | tr -d '\r' | sed 's/^ *//'; }
 
@@ -25,7 +21,6 @@ elif grep -q '"open":false' "$TMP/body"; then pass "engine /api/usage" "200, tab
 else fail "engine /api/usage" "200 but no open state: $body"
 fi
 
-# The stream never ends: curl stops at 5 s (exit 28), which is expected.
 curl -sN -m 5 -o "$TMP/stream" -D "$TMP/head" "$ENGINE/stream" || true
 ct=$(header Content-Type)
 if [[ "$ct" != text/event-stream* ]]; then fail "engine /stream" "Content-Type '$ct'"

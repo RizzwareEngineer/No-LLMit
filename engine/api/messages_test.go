@@ -6,8 +6,6 @@ import (
 	"github.com/rizzwareengineer/no-LLMit/engine/game"
 )
 
-// A seat's action counts only on the street it was taken: a preflop call is not shown on the flop (the seat waits, then
-// thinks) until the seat acts there.
 func TestActedIsPerStreet(t *testing.T) {
 	gs := game.NewGame(game.GameConfig{PlayerNames: []string{"A", "B", "C"}, StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}})
 	if err := gs.StartHand(); err != nil {
@@ -21,7 +19,7 @@ func TestActedIsPerStreet(t *testing.T) {
 		}
 		return
 	}
-	play := func() int { // the seat on the clock checks or calls
+	play := func() int {
 		i := gs.CurrentPlayerIdx
 		typ := game.ActionCall
 		if gs.Players[i].CurrentBet == gs.CurrentBet {

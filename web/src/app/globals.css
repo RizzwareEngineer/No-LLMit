@@ -1,7 +1,5 @@
 @import "tailwindcss";
 
-/* The one switch between the desktop table and the phone layout (lib/layout.ts, whose DESK and PHONE these are, word for
-   word: layout.test.mjs checks it). Tailwind's md is redefined to it, so every md: and max-md: in the site follows it. */
 @custom-variant md (@media (((hover: hover) and (pointer: fine)) or ((min-width: 992px) and (min-height: 501px))));
 @custom-variant max-md (@media not all and (((hover: hover) and (pointer: fine)) or ((min-width: 992px) and (min-height: 501px))));
 @custom-variant sm (@media ((hover: hover) and (pointer: fine)) or (min-width: 40rem));
@@ -34,18 +32,15 @@ pre, code, kbd, samp { font-family: inherit; }
 
 :root {
   color-scheme: light;
-  /* The page: one off-white behind every screen of the home page and /about, so the table's panels and the stats and
-     About cards (all white, ringed) read as cards on it. */
   --page: #FAFAF9;
 }
 
 html {
-  scrollbar-gutter: stable; /* the open drawer locks scrolling without the page jumping sideways */
+  scrollbar-gutter: stable;
 }
 @media (((hover: hover) and (pointer: fine)) or ((min-width: 992px) and (min-height: 501px))) {
   html { overflow-y: scroll; }
 }
-/* The canvas too (side margins, a classic scrollbar's gutter, overscroll): over the root layout's inline white. */
 html:has([data-page]) {
   background: var(--page) !important;
 }
@@ -59,8 +54,6 @@ html:has([data-page]) {
 html:has(dialog[open]) {
   overflow: hidden;
 }
-/* About's prompt dialog holds the page behind it still (data-hold, about/content.tsx): no overscroll bounce, and every
-   CSS animation outside the dialog paused where it is, to go on from there when it closes. */
 html[data-hold] {
   overscroll-behavior: none;
 }
@@ -68,17 +61,11 @@ html[data-hold] body :not(dialog[open], dialog[open] *) {
   animation-play-state: paused !important;
 }
 
-/* Quiet hover lift for table rows, grid cells and leaderboard rows. */
 .lift {
   transition: transform 150ms ease-out, background-color 150ms ease-out, box-shadow 150ms ease-out;
 }
-/* Not under a pointer that has not moved since a stats tile opened or closed (data-still): the row it rests on mid-glide
-   would paint its background over the rows gliding past it. The desktop layout keeps it on every device (an iPad reports
-   a coarse pointer even with a trackpad); the phone layout only for a pointer that hovers, as a touch screen keeps
-   :hover on what was last tapped (a Profiles row tapped to compare and tapped again stayed lifted, grey and shadowed). */
 @media (((hover: hover) and (pointer: fine)) or ((min-width: 992px) and (min-height: 501px))) {
   .lift:not([data-still] *):hover { transform: translateY(-1px); background-color: #f9f9f8; box-shadow: 0 2px 6px rgba(15, 15, 15, 0.08); }
-  /* Opaque, so the sticky first cell (bg-white) matches the rest of the row. */
   tr.lift:not([data-still] *):hover > th { background-color: #f9f9f8; }
 }
 @media not all and (((hover: hover) and (pointer: fine)) or ((min-width: 992px) and (min-height: 501px))) {
@@ -87,7 +74,6 @@ html[data-hold] body :not(dialog[open], dialog[open] *) {
     tr.lift:not([data-still] *):hover > th { background-color: #f9f9f8; }
   }
 }
-/* Keep the focus ring when a focused row is also hovered. */
 .lift:focus-visible {
   outline: none;
   box-shadow: rgb(35, 131, 226) 0 0 0 2px;
@@ -97,7 +83,6 @@ html[data-hold] body :not(dialog[open], dialog[open] *) {
 .page-x-out { @apply -mx-[calc(12px*var(--k,1))] lg:-mx-[calc(16px*var(--k,1))]; }
 
 .drawer { --bar-k: 1; }
-/* Model detail: a drawer from the right on desktop, a bottom sheet on phones. */
 dialog.drawer {
   zoom: var(--k, 1);
   margin: 0 0 0 auto;
@@ -137,17 +122,14 @@ dialog.drawer::backdrop {
   from { opacity: 0; }
 }
 
-/* Notion divider border */
 .border-notion {
   border-color: rgba(55, 53, 47, 0.09);
 }
 
-/* Active player - More prominent blue highlight using outline (no layout shift) */
 .border-animation {
   outline: 3px solid rgb(35, 131, 226);
   outline-offset: -3px;
   background-color: rgba(35, 131, 226, 0.06);
-  /* Slow radiating glow so the seat to act is obvious; one cycle every 6s, never a blink. */
   animation: seat-glow 6s ease-in-out infinite;
   position: relative;
   z-index: 10;
@@ -159,7 +141,6 @@ dialog.drawer::backdrop {
 }
 
 
-/* Respect reduced motion: no pulsing seat, pulse dots, or spinners */
 @media (prefers-reduced-motion: reduce) {
   .border-animation,
   .animate-pulse,
@@ -201,7 +182,6 @@ dialog.drawer::backdrop {
   background-clip: padding-box;
 }
 
-/* Notion-style focus */
 button:focus-visible {
   outline: none;
   box-shadow: rgb(35, 131, 226) 0px 0px 0px 2px;
@@ -212,7 +192,6 @@ input:focus-visible {
   box-shadow: rgb(35, 131, 226) 0px 0px 0px 1px inset, rgb(35, 131, 226) 0px 0px 0px 2px;
 }
 
-/* Notion-style outline button (default) */
 .btn-brutal {
   background: transparent;
   color: rgb(55, 53, 47);
@@ -233,7 +212,6 @@ input:focus-visible {
   background: rgba(55, 53, 47, 0.08);
 }
 
-/* Disabled button */
 .btn-brutal-disabled {
   background: transparent;
   color: rgba(55, 53, 47, 0.35);
@@ -245,9 +223,6 @@ input:focus-visible {
   background: transparent;
 }
 
-/* The home page pages between whole screens: each [data-screen] is a snap point. Phones
-   swipe with mandatory snapping; wider screens page by wheel and keys (page.tsx), so
-   proximity only tidies a scrollbar drag that stops near a screen edge. */
 html:has([data-screen]) {
   scroll-snap-type: y mandatory;
 }
@@ -257,7 +232,6 @@ html:has([data-screen]) {
 
 .stats-room { --top: calc(var(--spacing-s6) * var(--k, 1)); --below: calc((var(--spacing-s6) + 40px + var(--spacing-s4)) * var(--k, 1)); --below-edge: calc(var(--spacing-s4) * var(--k, 1)); }
 
-/* Stats panels scroll inside themselves with a scrollbar that stays visible. */
 .panel-scroll::-webkit-scrollbar { width: calc(8px * var(--bar-k)); height: calc(8px * var(--bar-k)); }
 .panel-scroll::-webkit-scrollbar-thumb { background: rgba(55, 53, 47, 0.2); border-radius: calc(4px * var(--bar-k)); }
 .panel-scroll::-webkit-scrollbar-track { background: transparent; }
@@ -265,11 +239,6 @@ html:has([data-screen]) {
   .panel-scroll { scrollbar-width: thin; }
 }
 
-/* Stacked cards (StatsSections): each card after Race slides up over the one before it, which
-   shrinks a little and dims, pinned. Driven by the incoming screen's view timeline (named on its
-   snap point, scoped on the stats wrapper), so it tracks the scroll exactly both ways.
-   The receding layer has no box of its own: --dim inherits down to each card's chrome, whose
-   ::after darkens just the card. Browsers without scroll-driven animations use motion's useScroll. */
 @property --dim {
   syntax: '<number>';
   inherits: true;
@@ -284,28 +253,13 @@ html:has([data-screen]) {
   background: rgb(15, 15, 15);
   opacity: var(--dim, 0);
 }
-/* The card underneath shrinks and dims, then fades out before the next one lands: cards differ in size,
-   so one left showing would peek out around the new card. Only the opened card is ever visible.
-   The fade spans the whole range, evenly, so scrolling back up brings the card back exactly as scrolling
-   down took it away (a fade in the range's last 40% ran in the paged scroll's slow tail going down but in
-   its fast start going up, where the card popped back in about three times faster). */
 @keyframes recede { to { transform: scale(0.94); --dim: 0.14; opacity: 0; } }
 @keyframes recede-hide { to { opacity: 0; } }
-/* What a card adds to its overview tile's content (Profiles' extra columns and controls) fades in once, on mount. */
-/* Their times are Section's IN and OUT. */
-/* The fade in runs on --add (registered: it interpolates), which the part takes as its opacity: an opacity animation is
-   run by the compositor, which keeps the part in a layer of its own a while after it ends, and text drawn there came out
-   lighter than the same text in the card at the hand-over (Section's Swap and Added fade a variable for the same reason).
-   The parts a live re-sort moves in the DOM (.add-moves: Profiles' extra cells in each row, Matchups' All models rows,
-   names, logos and cells) take theirs from a host that stays put (.adds): a moved element restarts its own CSS
-   animation, and those parts faded in again at every re-sort. Parts never moved keep their own fade on mount. */
 @property --add {
   syntax: '<number>';
   inherits: true;
   initial-value: 1;
 }
-/* Section's Swap and Added fade it (motion animates a variable through the page's own animations): registered, it
-   interpolates; unregistered, it flipped from 0 to 1 halfway, and a header extra came or went in one frame. */
 @property --fade {
   syntax: '<number>';
   inherits: false;
@@ -317,16 +271,11 @@ html:has([data-screen]) {
   .add-in { animation: add-in 0.3s 0.08s ease-out both; opacity: var(--add); }
   .adds { animation: add-in 0.3s 0.08s ease-out both; }
   .adds .add-moves { animation: none; }
-  /* Closing a card (StatsSections' back): what it adds fades out, in the card and in the tile standing in under it,
-     before the tile glides back. An animation: a transition never starts on a property an animation holds. */
   .stats-room[data-leaving] :is(.add-in, .added) { animation: add-out 0.12s ease-out both; }
-  /* The tile standing in under the card (unseen until the swap) has them gone at once: it may mount a frame late. */
   .stats-room[data-leaving] :is(#stats-panel, #pairwise-panel) :is(.add-in, .added) { animation: none; opacity: 0 !important; }
 }
-/* Until the pointer moves after a tile opens or closes, no hover readout or underline (content moved under a still pointer). */
 .stats-room[data-still] [role=tooltip] { display: none !important; }
 .stats-room[data-still] .hover\:underline { text-decoration-line: none; }
-/* Only where scroll timelines exist: elsewhere a time-based run would fill straight to the end state. */
 @media (prefers-reduced-motion: no-preference) {
   @supports (animation-timeline: view()) and (timeline-scope: --a) {
   .recede {
@@ -336,7 +285,6 @@ html:has([data-screen]) {
   }
   }
 }
-/* Under reduced motion the card underneath does not shrink, but still hides behind the new one. */
 @media (prefers-reduced-motion: reduce) {
   @supports (animation-timeline: view()) and (timeline-scope: --a) {
   .recede {
@@ -347,18 +295,10 @@ html:has([data-screen]) {
   }
 }
 
-/* Phones (StatsSections' PHONE): the opened Matchups card's matrix keeps 14px figures readable (about 46px cells
-   for nine models), its card scrolling sideways under the sticky names; the desktop size (--card-m, set inline on
-   the stats block) follows the window. */
 @media not all and (((hover: hover) and (pointer: fine)) or ((min-width: 992px) and (min-height: 501px))) {
   .stats-room { --card-m-phone: 420px; }
 }
 
-/* Phones: the tab bar at the bottom (TabBar) takes --tab-h from every screen (page.tsx adds it to --bar-h, which the
-   screens leave free); the table (PokerTable's oval) is --oval-h tall: all the first screen leaves under the bar, over
-   its caption and the tab bar, less 12px (the table as big as the screen allows), and at least the 460px phoneTable.ts is laid out for. --phone-slack is the
-   first screen's room to spare, split above the table and under the caption. Registered lengths, so --bar-h reads as
-   one length (0px with no bars). */
 @property --tab-h { syntax: '<length>'; inherits: true; initial-value: 0px; }
 @property --bar-h { syntax: '<length>'; inherits: true; initial-value: 0px; }
 @media not all and (((hover: hover) and (pointer: fine)) or ((min-width: 992px) and (min-height: 501px))) {
@@ -369,15 +309,12 @@ html:has([data-screen]) {
     --phone-slack: max(0px, 100svh - var(--oval-h) - var(--tab-h) - 138px - env(safe-area-inset-top));
   }
 }
-/* The action over a phone seat (Player): in, held, out over its 2 s; under reduced motion it just shows and goes. */
 @keyframes bubble {
   0% { opacity: 0; transform: translateY(4px); }
   10%, 80% { opacity: 1; transform: none; }
   100% { opacity: 0; }
 }
 
-/* Card backs: Card's face-down side, the deck and the dealt cards' flights (TableMotion). The element is positioned by
-   its user (absolute or relative). Plain ink black with a hairline inset. */
 @layer components {
   .card-back { background: #37352f; }
   .card-back::before {
@@ -388,24 +325,16 @@ html:has([data-screen]) {
     border-radius: 2px;
   }
 }
-/* The phone seat's stats popup (SeatStats) opens with a small scale-in; under reduced motion it just shows. */
 @keyframes pop {
   from { opacity: 0; transform: scale(0.96); }
   to { opacity: 1; transform: none; }
 }
 
-/* Short phone-layout windows (a laptop zoomed past about 190%, a phone in a short browser): the full bars (44px on top,
-   52px below) would take over 15% of the height under 650px and half of it at 500%. There the top bar scrolls with the page (data-bar
-   rides at the page's top, --top-h 0: the windows below no longer leave room for it) and the tab bar compacts to at most
-   40px and under 15% of the height (its icons beside the labels, gone under 34px), so the table, the cards and About
-   get the window. */
 @media not all and (((hover: hover) and (pointer: fine)) or ((min-width: 992px) and (min-height: 501px))) {
 @media (max-height: 649px) {
   [data-page] {
     --top-h: 0px;
     --tab-h: calc(min(40px, 15svh - 4px) + env(safe-area-inset-bottom));
-    /* Trends, Profiles and Matchups' windows (StatsSections' WINDOW) stay at least this tall, so a card keeps its rows
-       (Profiles' fit had squeezed them to nothing at 300%); taller than the window, it scrolls freely inside (page.tsx). */
     --win-min: 560px;
   }
   [data-phone-bar] { position: absolute; }
@@ -417,13 +346,7 @@ html:has([data-screen]) {
 }
 }
 
-/* Phone draft A (app/a): the phone page with the desktop table at its own proportions (200x128 cells, 40x56 cards),
-   drawn at the phone's width (Fit). The caption, the opened stats cards, About and drawer are the phone's own. The rest of
-   the first screen is the landing fill (LandingFill: Trends, P&L or nothing); the stats window under it is the Mac's
-   overview, drawn the same way (StatsSections' MacOverview). ?table=tall: the tall table (PokerTable) and its caption
-   fill the first screen instead, no landing fill. */
 html.phone-a #phone-stats { display: none; }
-/* The overview landing's first paint (lib/tableSwitches' OVERVIEW_FIRST): the stage it is drawn over stays hidden. */
 html[data-overview] .stage-zoom { visibility: hidden; }
 @property --lod-t { syntax: '<number>'; inherits: true; initial-value: 1; }
 @property --lod-o { syntax: '<number>'; inherits: true; initial-value: 1; }
@@ -442,20 +365,10 @@ html.phone-a [data-a-table] [role=img] span { font-size: var(--text-body); }
 html.phone-a [data-a-table] [role=img] svg { width: 12px; height: 12px; }
 html.phone-a [data-a-table] [data-bet] { display: flex !important; }
 html.phone-a section[aria-label="Live table"][data-screen] { padding-bottom: 0; }
-/* The oval's centring gap: the desktop table has no use for it. On the page itself, where [data-page] sets it (on <html>
-   it never reached the page: the caption kept 6px of it, 14px over the fill, not 8). */
 html.phone-a [data-page] { --phone-slack: 0px; }
-/* The Mac's stats overview, drawn at a third of its size (StatsSections' MacOverview): its Trends tile's Replay would be a
-   7px target; the Trends card has its own. */
 [data-mac-overview] [data-tile-replay] { display: none; }
-/* The landing with no fill (?fill=none: the title, the table and the reasoning): centred between the bars, so the
-   white space is shared above and below. */
 html.phone-a[data-fill=none] section[aria-label="Live table"][data-screen] { justify-content: center; padding-top: env(safe-area-inset-top); padding-bottom: var(--bar-h, 0px); }
-/* Its top bar is out of the screen while the table shows (StickyBar's PhoneBar), from the first paint. */
 html.phone-a[data-fill=none] [data-phone-bar] { transform: translateY(-100%); }
-/* The tall table's room (?table=tall): the first screen under the top bar (the screen's 48px top) and over the bars, less
-   the caption at its own height, so Fit's contain has a height to fit the picture in, and an opened caption shrinks the
-   table rather than running under the tab bar. */
 html.phone-a .stage-zoom:has([data-tall-room]) { height: calc(100svh - 48px - env(safe-area-inset-top) - var(--bar-h, 0px)); }
 html.phone-a [data-tall-room] { flex: 1; min-height: 0; }
 

@@ -11,10 +11,10 @@ import { useFillIn } from "@/lib/boxes";
 
 interface ReasoningPanelProps {
   displayState: DisplayState | null;
-  clock: Clock | null; // the shot clock; null: no clock
-  blank?: boolean; // no table state yet: the bar at its size with nothing in it
-  street?: string; // the hand's street, named in the name cell between turns
-  turnKey: string; // the turn on screen (hand number and turn), so the typing resumes only for the same turn
+  clock: Clock | null;
+  blank?: boolean;
+  street?: string;
+  turnKey: string;
   whole?: boolean;
 }
 
@@ -28,12 +28,11 @@ export default function ReasoningPanel({
   turnKey,
   whole = false,
 }: ReasoningPanelProps) {
-  const bb = useBigBlind(); // the action's amount follows the Chips/BB switch; the model's own words stay as written
+  const bb = useBigBlind();
   const ref = useRef<HTMLDivElement>(null);
   useFillIn(ref, !blank);
 
   const phase = displayState?.phase;
-  // Between turns the name cell says where the hand is (never a bare dash, which read as a broken placeholder).
   const playerName = displayState?.playerName || STAGE[street ?? ''] || 'Next action';
   const reason = displayState?.reason;
   const action = displayState?.action;
@@ -43,8 +42,7 @@ export default function ReasoningPanel({
   const isReasoning = phase === 'reasoning';
   const isRevealed = phase === 'revealed';
   const showReason = isReasoning || isRevealed;
-  const showShotClock = (isThinking || isReasoning) && clock !== null; // Hide after action is revealed
-  // Its seconds, drawn on each whole-second edge (useSecondsDraw); red for the last 5 s.
+  const showShotClock = (isThinking || isReasoning) && clock !== null;
   const clockRef = useRef<HTMLSpanElement>(null);
   useSecondsDraw(showShotClock && clock ? now => clockMs(arrivedClock(clock), now) : null, s => {
     const e = clockRef.current;
@@ -53,7 +51,6 @@ export default function ReasoningPanel({
     e.style.color = s <= 5 ? 'rgb(235, 87, 87)' : BLUE;
   }, () => !!clock && arrivedClock(clock).running);
 
-  // Dynamic font size based on reason length
   const getReasonFontSize = (text: string | null | undefined) => {
     if (!text) return 'text-body leading-5';
     const len = text.length;
@@ -62,7 +59,6 @@ export default function ReasoningPanel({
     return 'text-fine';
   };
   const reasonFontSize = getReasonFontSize(reason);
-  // Full text for screen readers, announced once per action (not the typewriter partials)
   const spokenAction = action ? `${action.toLowerCase().replace('_', '-')}${amount > 0 ? ` ${formatAmount(amount, bb)}` : ''}` : '';
   const announcement = showReason && action ? `${playerName}: ${spokenAction}.${reason ? ` ${reason}` : ''}` : '';
 
@@ -74,7 +70,6 @@ export default function ReasoningPanel({
     >
       <p className="sr-only" aria-live="polite">{announcement}</p>
       <div className="flex h-full">
-        {/* Left section - Player name + countdown */}
         <div 
           className={`w-[200px] shrink-0 flex flex-col items-center justify-center border-r border-notion`}
           style={{ 
@@ -87,8 +82,6 @@ export default function ReasoningPanel({
             <span data-actor className="text-body leading-5 font-bold truncate" style={{ color: 'rgb(55, 53, 47)' }}>{playerName}</span>
           </div>
           
-          {/* Shot clock countdown - visible during thinking and reasoning only. Its line is always
-              reserved, so the name does not jump when the clock goes. */}
           {(
             <div className={`flex items-center gap-1 mt-1 ${showShotClock ? '' : 'invisible'}`}>
               <span ref={clockRef} data-clock className="h-7 text-title leading-7 font-bold tabular-nums" />
@@ -96,7 +89,6 @@ export default function ReasoningPanel({
           )}
         </div>
 
-        {/* Right section - Thinking or Reasoning text */}
         <div className="flex-1 flex flex-col justify-center px-4 min-w-0">
           {isThinking && (
             <div className="text-body leading-5 italic flex items-center gap-2" style={{ color: MUTED }}>
@@ -105,15 +97,11 @@ export default function ReasoningPanel({
             </div>
           )}
           
-          {/* The action shows even when the model gave no reason (an answer with only ACTION and AMOUNT, or the engine's fallback). */}
           {showReason && action && (
             <>
-              {/* Reasoning label with action. A narrow phone puts the action (in big blinds, longer) under the label
-                  rather than cutting it off. */}
               <div className="flex flex-wrap items-center gap-x-2 mb-1">
                 <span className="text-fine uppercase tracking-wider" style={{ color: BLUE }}>Reasoning</span>
                 {action && (
-                  // The same look as the action on each seat: mono, uppercase, bold, the amount muted.
                   <span className="flex flex-row items-center gap-1">
                     <span className="text-fine uppercase font-bold tracking-wider" style={{ color: 'rgb(55, 53, 47)' }}>{action.replace('_', '-')}</span>
                     {amount > 0 && action !== 'FOLD' && action !== 'CHECK' && (
@@ -141,9 +129,6 @@ export default function ReasoningPanel({
   );
 }
 
-// Phones: the caption under the table (page.tsx), in place of the bar above. The model on the clock and what it is doing,
-// then its reasoning typing out on two lines, the second fading out where a longer text is cut; a tap shows it all (a new
-// reason folds it again). It is always there: "Waiting for the next action" between turns.
 export function Caption({ displayState, blank = false, turnKey }: { displayState: DisplayState | null; blank?: boolean; turnKey: string }) {
   const bb = useBigBlind();
   const ref = useRef<HTMLButtonElement>(null);
@@ -176,7 +161,6 @@ export function Caption({ displayState, blank = false, turnKey }: { displayState
           </span>
         )}
       </span>
-      {/* The second line fades out at its end when a long reason is cut (the mask's bottom line). */}
       <span
         data-lcp="caption-reason"
         className={`block mt-1 text-body leading-[18px] italic ${expanded ? '' : 'line-clamp-2'}`}

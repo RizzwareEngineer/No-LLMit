@@ -8,14 +8,6 @@ import { pageTo, pageToStats } from '@/components/Section';
 import { isDraftA } from '@/lib/layout';
 import { DASH, MUTED, ModelStats, TEXT, BLUE, chips, ciHalf, grouped, netColor, signed } from '@/lib/stats';
 
-// Phones: a tapped seat's basic stats, over the middle of the table (owner 2026-11-15: "If they do click on a player
-// icon, they should be able to see the basic stats: BB, 100 hands, net, and all-in EV. For the more stats, they should
-// be prompted to go to the stats page"). The drawer's four facts (ModelDrawer), the seat's card look, and More stats,
-// which closes it and goes to the Stats tab. A tap outside, the close button, Escape or a scroll closes it; focus moves
-// in and back. On the page's top layer (a portal, z-50: over TableMotion's flying chips and cards), centred on `at` (moved in to fit),
-// the table's middle in the window.
-// Over a dim scrim (the drawer's 30%), so the seats it covers read as background, not as fragments round its edges;
-// More stats stays in view at its foot when a short window (500% zoom) makes the card scroll.
 export default function SeatStats({ name, stats: m, at, onClose }: { name: string; stats?: ModelStats; at: { x: number; y: number }; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -26,8 +18,6 @@ export default function SeatStats({ name, stats: m, at, onClose }: { name: strin
     window.addEventListener('scroll', onClose, { passive: true });
     return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('scroll', onClose); back?.focus?.({ preventScroll: true }); };
   }, [onClose]);
-  // Wholly inside the window, 8px clear, at any zoom: centred on `at` where it fits, else moved in (a short window, high
-  // zoom: the table's middle can sit near the window's bottom); taller than the window, it scrolls inside itself.
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;

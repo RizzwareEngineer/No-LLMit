@@ -9,14 +9,13 @@ import { useCardLook } from '@/lib/tableSwitches';
 interface CardProps {
   value: string;
   className?: string;
-  rise?: boolean; // rises into place as it mounts (a board card dealt while watching); otherwise it is simply there
+  rise?: boolean;
   covered?: number;
 }
 
 const RANK_NAMES: Record<string, string> = {
   A: 'Ace', K: 'King', Q: 'Queen', J: 'Jack', T: '10',
 };
-// Suit letter -> icon, colour (hearts red, diamonds blue, clubs green, spades grey) and name.
 const SUITS: Record<string, [typeof Heart, string, string]> = {
   h: [Heart, 'text-red-500', 'hearts'],
   d: [Diamond, 'text-blue-500', 'diamonds'],
@@ -29,7 +28,7 @@ const DEEP: Record<string, string> = { 'text-red-500': 'text-red-600', 'text-blu
 
 const Card = ({ value, className = "", rise = false, covered = 0 }: CardProps) => {
   const look = useCardLook();
-  const rank = value.slice(0, -1); // the ten is T, like every other rank: one letter, one size
+  const rank = value.slice(0, -1);
   const [Suit, suitColor, suitName] = SUITS[value.slice(-1)] ?? [null, 'text-neutral-200', undefined];
   const rankName = RANK_NAMES[rank] ?? rank;
   const label = !suitName ? 'hidden card' : `${rankName} of ${suitName}`;

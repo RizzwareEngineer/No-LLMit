@@ -5,20 +5,16 @@ import { typedSoFar, typingMs } from "@/lib/stream";
 
 interface TypewriterTextProps {
   text: string;
-  turn: string; // the turn's key (hand number and turn); the caller also keys the component by it and the text
+  turn: string;
   whole?: boolean;
 }
 
-let pace = 1; // the table's pace, from the stream's game_state; the page sets it
+let pace = 1;
 export const setTypingPace = (p?: number) => { pace = p || 1; };
-// The reason being typed and when it began, outside any one panel: crossing the layout switch swaps the reasoning
-// panel for the phone caption (or back), and the new one resumes where the typing stands. Keyed by the turn, so another
-// turn with the same words types afresh.
 let began: { key: string; at: number } | null = null;
 
 export default function TypewriterText({ text, turn, whole = false }: TypewriterTextProps) {
   const full = text.trim();
-  // Characters shown; one past the end keeps the cursor one more tick after the last character.
   const [n, setN] = useState(() => {
     if (typeof window === "undefined") return 0;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return full.length + 1;

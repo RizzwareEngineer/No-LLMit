@@ -17,37 +17,27 @@ export type StatsResponse = Omit<StatsPayload, 'models' | 'scope'> & {
   models: ModelStats[];
 };
 
-// Below this many hands bb/100 is mostly noise.
 export const MIN_HANDS = 500;
-// A pair's bb/100 under this many hands together is drawn faint: on the local data, pairs under 100 hands
-// swing to a 90th-percentile |bb/100| of 250-680 (max 1,100); from 100 hands up it is 135-210, as noisy
-// as the pairs with a thousand. Pairs accrue hands far slower than models (hands together ≤ either's hands),
-// so the models' 500 would leave a grid faint for a season.
 export const MIN_PAIR_HANDS = 100;
 
-// Big blinds per 100 hands from a chip net over `hands` hands; null with no hands.
 export const bb100Of = (net: number, bigBlind: number, hands: number) => (hands > 0 && bigBlind > 0 ? (net / bigBlind / hands) * 100 : null);
 
-// The leader by bb/100 among `rows` with at least MIN_HANDS hands (null when none qualifies).
 export function leaderBy<T extends { hands: number; bb100: number }>(rows: T[]): T | null {
   return rows.filter(r => r.hands >= MIN_HANDS).sort((a, b) => b.bb100 - a.bb100)[0] ?? null;
 }
 
 export const TEXT = 'rgb(55, 53, 47)';
-// Secondary text: 5.13:1 on white. Links and control text blue: 5.09:1 on white, white on it 5.09:1.
 export const MUTED = 'rgba(55, 53, 47, 0.72)';
 export const BLUE = 'rgb(31, 111, 196)';
 
 class StatsLoadingError extends Error {}
 
-// How long to wait before asking again while the engine answers 503.
 const LOADING_RETRY_MS = 10_000;
-// How often to refetch while all-in EV is still computing (partial: true).
 const PARTIAL_REFRESH_MS = 30_000;
 
 async function fetchStats(): Promise<StatsResponse> {
-  const res = await fetch(`${API_URL}/api/stats`); // always all time
-  if (res.status === 503) throw new StatsLoadingError(); // engine still building its first snapshot
+  const res = await fetch(`${API_URL}/api/stats`);
+  if (res.status === 503) throw new StatsLoadingError();
   if (!res.ok) throw new Error(`stats ${res.status}`);
   const json = await res.json();
   if (!Array.isArray(json?.models)) throw new Error('stats: unexpected shape');
@@ -55,13 +45,11 @@ async function fetchStats(): Promise<StatsResponse> {
 }
 
 interface StatsState {
-  data: StatsResponse | null; // the last good response; kept when a later fetch fails
-  loading: boolean; // the engine answered 503: its stats are still loading
+  data: StatsResponse | null;
+  loading: boolean;
   error: string | null;
 }
 
-// Fetches /api/stats, retrying every 10s while the engine answers 503 and every 30s while
-// the response is partial. Errors and 503s keep the last good data; callers show them as a status beside it.
 export function useStats(enabled = true): StatsState {
   const [state, setState] = useState<StatsState>({ data: null, loading: false, error: null });
   useEffect(() => {
@@ -90,9 +78,6 @@ export function useStats(enabled = true): StatsState {
   return state;
 }
 
-// Figures that changed between two snapshots: key -> new minus old, for keys in both. Callers pass
-// figures as displayed (rounded), so a change too small to show never flashes.
-// Figures as drawn text (a matrix's cells) compare as text; their delta is NaN.
 type Figures = Record<string, number | string>;
 export function diffValues(prev: Figures, next: Figures) {
   const out = new Map<string, number>();
@@ -106,10 +91,6 @@ export function diffValues(prev: Figures, next: Figures) {
 export const sameValues = (a: Figures, b: Figures) =>
   Object.keys(a).length === Object.keys(b).length && Object.keys(b).every(k => a[k] === b[k]);
 
-// What changed in `values` at the last change: `deltas` (see diffValues) and `seq`, which counts
-// the changes so far. It starts at 0 with no deltas, so nothing plays on first load; effects key
-// on `seq` so each plays once per change, never on a re-render with the same data. A new `basis` (what the figures are
-// drawn for, such as a cell's size) takes the figures as they are, with no change.
 export function useChanges(values: Figures, basis?: string) {
   const [s, setS] = useState({ prev: values, deltas: new Map<string, number>(), seq: 0, basis });
   if (s.basis !== basis) {
@@ -118,7 +99,6 @@ export function useChanges(values: Figures, basis?: string) {
     return next;
   }
   if (!sameValues(s.prev, values)) {
-    // Adjusting state while rendering (React's "storing information from previous renders").
     const deltas = diffValues(s.prev, values);
     const next = deltas.size ? { prev: values, deltas, seq: s.seq + 1, basis } : { ...s, prev: values };
     setS(next);
@@ -127,9 +107,6 @@ export function useChanges(values: Figures, basis?: string) {
   return s;
 }
 
-// Splits the roster for display. noHands: seated models without hands yet, listed with dashes.
-// unseated: roster models neither seated nor in these stats, shown muted under "Not seated yet".
-// Without a lineup (an older engine) unseated is every roster model without hands.
 export function rosterGroups(models: { name: string }[], seated: string[] | undefined) {
   const has = new Set(models.map(m => m.name));
   return {
@@ -138,16 +115,11 @@ export function rosterGroups(models: { name: string }[], seated: string[] | unde
   };
 }
 
-// The models at the table: those in `seated` when at least two of them have stats, else all
-// (a lineup still filling up). One rule for Race, Stats and Pairwise.
 export function seatedModels<T extends { name: string }>(models: T[], seated: string[] | undefined) {
   const at = seated ? models.filter(m => seated.includes(m.name)) : [];
   return at.length >= 2 ? at : models;
 }
 
-// A model's bb/100 against the opponents in `names` only: the chips it won from them per 100 hands it was
-// dealt in with one of them (its row's cells averaged, each weighted by their hands together), with that
-// hand count. Both 0 before any hand together.
 export function bb100Among(m: ModelStats, names: Set<string>, bigBlind: number) {
   let net = 0, hands = 0;
   for (const [n, v] of Object.entries(m.vs ?? {})) if (names.has(n) && n !== m.name) { net += v.net_chips; hands += v.hands ?? 0; }
@@ -157,19 +129,16 @@ export function bb100Among(m: ModelStats, names: Set<string>, bigBlind: number) 
 export const NOT_SEATED = 'Not seated yet';
 export const NOT_SEATED_HINT = 'Listed for future sessions; no hands played.';
 
-// In-page link that opens a model's drawer (the page watches the hash).
 export const modelHref = (name: string) => `#model=${modelSlug(name)}`;
 
 export const modelSlug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 export const ciHalf = (m: ModelStats) => (m.bb100_ci ? (m.bb100_ci[1] - m.bb100_ci[0]) / 2 : null);
 
-// The hover text for a bb/100 cell: its 95% interval, e.g. "95% range: +148 to +462".
 export const ciTitle = (m: ModelStats) => (m.bb100_ci ? `95% range: ${signed(m.bb100_ci[0], 0)} to ${signed(m.bb100_ci[1], 0)}` : undefined);
 
 export const DASH = '—';
 
-// The number formatters live in lib/format (no imports, so its unit test can load it).
 export { grouped, signed, signedBrief } from '@/lib/format';
 import { signed } from '@/lib/format';
 
@@ -182,7 +151,6 @@ export const pct = (n: number | null) => (n === null ? DASH : `${Math.round(n * 
 export const netColor = (n: number) =>
   n > 0 ? 'rgb(15, 123, 108)' : n < 0 ? 'rgb(200, 50, 50)' : MUTED;
 
-// Plain-language definitions shown on the stats table headers.
 export const STAT_DEFINITIONS: Record<string, string> = {
   hands: 'Hands dealt to this model in the selected range.',
   bb100: 'Big blinds won per 100 hands. Hover a value for its 95% confidence interval.',

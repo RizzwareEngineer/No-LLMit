@@ -1,8 +1,3 @@
-// The shared spectator tables: games that the server starts at boot, one per configured
-// table (TABLES), each played forever in its own goroutine, watched or not, inside the opening
-// hours and daily call cap they all share (floor). The server owns the clock, releasing each
-// LLM turn on a timer and publishing it to the hub (stream.go), so everyone watches the same
-// moment and late joiners get the current state. Started by server.go.
 package api
 
 import (
@@ -26,23 +21,20 @@ import (
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
 )
 
-// Display pacing: every viewer sees each step at the moment the table publishes it.
 const (
 	buttonCardDelay   = 2 * time.Second
 	buttonWinnerDelay = 5 * time.Second
-	thinkingDuration  = 5 * time.Second  // minimum time "Thinking..." is shown
-	minReasoning      = 5 * time.Second  // reasoning typewriter, 25ms per character
-	maxReasoning      = 10 * time.Second //
+	thinkingDuration  = 5 * time.Second
+	minReasoning      = 5 * time.Second
+	maxReasoning      = 10 * time.Second
 	postActionDelay   = 5 * time.Second
 	nextHandDelay     = 7 * time.Second
 )
 
-// tableConfig is one table's stakes and starting stack, in big blinds; the rebuy is the starting stack.
 type tableConfig struct {
 	SmallBlind, BigBlind, Depth int
 }
 
-// key names the table across restarts, e.g. "5-10-200bb": the stream and the stats key it by.
 func (c tableConfig) key() string {
 	return fmt.Sprintf("%d-%d-%dbb", c.SmallBlind, c.BigBlind, c.Depth)
 }
@@ -51,14 +43,10 @@ func (c tableConfig) startingStack() int { return c.Depth * c.BigBlind }
 
 var defaultTables = []tableConfig{{1, 2, 100}, {5, 10, 200}, {25, 50, 500}, {100, 200, 100}}
 
-// maxStartingStack bounds a table's depth times its big blind, so chip sums stay far from overflow.
 const maxStartingStack = 1_000_000_000
 
 var tableItem = regexp.MustCompile(`^(\d{1,9})/(\d{1,9}):(\d{1,9})$`)
 
-// parseTables reads TABLES: comma-separated SB/BB:DEPTH, depth in big blinds, e.g.
-// "1/2:100, 5/10:200"; spaces anywhere are ignored. The small blind must be below the big,
-// the depth 1 bb or more, and every table must differ from the others in stakes or depth.
 func parseTables(v string) ([]tableConfig, error) {
 	if strings.TrimSpace(v) == "" {
 		return nil, fmt.Errorf("no tables listed")
@@ -75,7 +63,7 @@ func parseTables(v string) ([]tableConfig, error) {
 			return nil, fmt.Errorf("%q is not SB/BB:DEPTH", item)
 		}
 		c := tableConfig{}
-		c.SmallBlind, _ = strconv.Atoi(m[1]) // at most 9 digits: always an int
+		c.SmallBlind, _ = strconv.Atoi(m[1])
 		c.BigBlind, _ = strconv.Atoi(m[2])
 		c.Depth, _ = strconv.Atoi(m[3])
 		switch {
@@ -94,7 +82,6 @@ func parseTables(v string) ([]tableConfig, error) {
 	return out, nil
 }
 
-// tablesFromEnv is TABLES, or defaultTables when it is unset or does not parse.
 func tablesFromEnv() []tableConfig {
 	v := os.Getenv("TABLES")
 	if v == "" {
@@ -108,21 +95,16 @@ func tablesFromEnv() []tableConfig {
 	return tables
 }
 
-// callsPerTurn is the most model calls one turn makes: the LLM service asks once more after
-// an unreadable or illegal reply.
 const callsPerTurn = 2
 
-// floor is what every table shares: one daily call budget, the opening hours and the pace.
 type floor struct {
-	mu           sync.Mutex // guards the calls
+	mu           sync.Mutex
 	dailyCallCap int
-	calls        int           // made on callsDay, or started: a turn counts its first call when it starts
-	held         int           // kept back for the second call of turns still being played
-	callsDay     string        // UTC, 2006-01-02
-	pace         atomic.Uint64 // math.Float64bits of the multiplier on every pause; /dev/pace changes it while the tables run
+	calls        int
+	held         int
+	callsDay     string
+	pace         atomic.Uint64
 
-	// Daily opening hours, e.g. 9 to 21 in America/New_York. hoursZone is nil when the
-	// tables are always open.
 	openHour  int
 	closeHour int
 	hoursZone *time.Location
@@ -147,9 +129,6 @@ func newFloor() *floor {
 	return f
 }
 
-// reserve starts a turn on day (UTC, 2006-01-02) when the day's cap leaves room for the
-// most calls it can make, and reports whether it did: the first call is counted, the second
-// held until settle says whether the turn made it. So the tables together never go past the cap.
 func (f *floor) reserve(day string) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -164,9 +143,6 @@ func (f *floor) reserve(day string) bool {
 	return true
 }
 
-// settle ends a turn reserve started on day: its held call is counted if the model was asked
-// twice, else given back. A turn from a day that has since ended changes nothing: its calls
-// were budgeted on that day.
 func (f *floor) settle(day string, retried bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -185,36 +161,32 @@ type Table struct {
 	hub          *hub
 	buttonCards  []ButtonCardPayload
 	buttonWinner *ButtonWinnerPayload
-	turn         *ServerMessage // the last llm_thinking or llm_action this hand
-	turns        int            // turns started this hand; the "turn" number of llm_thinking and llm_action
-	turnApplied  bool           // turn is an llm_action already applied to the table
+	turn         *ServerMessage
+	turns        int
+	turnApplied  bool
 	nextHandAt   time.Time
-	notice       TableNoticePayload // shown to everyone while the table is stopped; Kind "" when running
-	budgetDay    string             // the UTC day waitForBudget reserved the next turn's calls on; "" when none is reserved
+	notice       TableNoticePayload
+	budgetDay    string
 
 	*floor
 	cfg   tableConfig
-	index int // place in the configured order
+	index int
 
-	// Hand history: every finished hand is recorded and saved
-	id           string // this table's session: new on every start, it names its saved hands
+	id           string
 	saver        handSaver
-	saveWait     time.Duration // first wait between save attempts; doubles each time
+	saveWait     time.Duration
 	onSaved      func(history.HandRecord)
 	recorder     *handRecorder
-	rebought     []int  // seats topped up for the hand being played, or for a voided one: flagged on the next saved hand
-	promptVer    string // version of the cached system prompt
+	rebought     []int
+	promptVer    string
 	systemPrompt string
 
-	// time.Now and time.Sleep for the closed-hours and call-cap waits and the paced sleeps; a test swaps in a fake clock.
 	now   func() time.Time
 	pause func(time.Duration)
 
-	seated []string // the lineup, from lineup(); set before Run
+	seated []string
 }
 
-// NewTable is the table cfg describes, index in the configured order, sharing f with the
-// others. onSaved, if set, is called with each hand once it is saved.
 func NewTable(h *hub, f *floor, cfg tableConfig, index int, saver handSaver, onSaved func(history.HandRecord)) *Table {
 	idBytes := make([]byte, 8)
 	rand.Read(idBytes)
@@ -240,7 +212,6 @@ func (t *Table) isOpen() bool {
 	return h >= t.openHour && h < t.closeHour
 }
 
-// nextOpen is the next time the tables open after now. Only meaningful with hoursZone set.
 func (f *floor) nextOpen(now time.Time) time.Time {
 	now = now.In(f.hoursZone)
 	open := time.Date(now.Year(), now.Month(), now.Day(), f.openHour, 0, 0, 0, f.hoursZone)
@@ -250,13 +221,11 @@ func (f *floor) nextOpen(now time.Time) time.Time {
 	return open
 }
 
-// setNotice stores the notice and publishes it; an empty Kind clears it. Callers hold t.mu.
 func (t *Table) setNotice(n TableNoticePayload) {
 	t.notice = n
 	t.publish(ServerMessage{Type: MsgTableNotice, Payload: n})
 }
 
-// waitForOpenHours blocks between hands while the table is closed for the day.
 func (t *Table) waitForOpenHours() {
 	closed := false
 	for !t.isOpen() {
@@ -283,14 +252,13 @@ func (t *Table) waitForOpenHours() {
 	}
 }
 
-// TableUsage is what the frontend's usage widget shows: the floor every table shares.
 type TableUsage struct {
 	CallsToday   int    `json:"callsToday"`
 	DailyCallCap int    `json:"dailyCallCap"`
 	Open         bool   `json:"open"`
 	OpenHour     int    `json:"openHour"`
 	CloseHour    int    `json:"closeHour"`
-	Timezone     string `json:"timezone,omitempty"` // IANA zone of the hours; empty when always open
+	Timezone     string `json:"timezone,omitempty"`
 	Spectators   int    `json:"spectators"`
 }
 
@@ -329,9 +297,6 @@ func envFloat(key string, fallback float64) float64 {
 	return fallback
 }
 
-// publish sends one table step to every viewer and swaps in the table's snapshot with it.
-// The table is converted once: a game_state among msgs gets the snapshot's state as its
-// payload. Callers hold t.mu.
 func (t *Table) publish(msgs ...ServerMessage) {
 	snap := &tableSnap{
 		Key:           t.cfg.key(),
@@ -361,7 +326,6 @@ func (t *Table) publish(msgs ...ServerMessage) {
 	t.hub.publish(t.cfg.key(), snap, nil, msgs...)
 }
 
-// nextHandMs is the whole milliseconds until at, 0 once it has passed or when at is zero.
 func nextHandMs(at time.Time) int { return max(int(time.Until(at).Milliseconds()), 0) }
 
 func (f *floor) Pace() float64                       { return math.Float64frombits(f.pace.Load()) }
@@ -372,8 +336,6 @@ func (t *Table) sleep(d time.Duration) {
 	t.pause(t.paced(d))
 }
 
-// waitForBudget reserves the next turn's model calls against the day's cap every table shares
-// (see reserve), blocking once the cap is reached, until the next UTC day. playTurn settles it.
 func (t *Table) waitForBudget() {
 	for {
 		day := t.now().UTC().Format("2006-01-02")
@@ -401,7 +363,6 @@ func (t *Table) waitForBudget() {
 	}
 }
 
-// Run plays the table forever.
 func (t *Table) Run() {
 	t.startGame()
 	for {
@@ -438,13 +399,7 @@ func (t *Table) startGame() {
 	t.sleep(buttonWinnerDelay)
 }
 
-// lineup asks the LLM service who is seated: LINEUP in production, a rotation over the
-// whole roster with the mock provider. The session index it sends is the number of
-// sessions already in the local hand log (0 when hands go to Supabase). Every table seats
-// the same names, each turned on by its index (rotated).
 func lineup(saver handSaver) []string {
-	// FIXTURE_LINEUP (test fixtures only; production never sets it): seat these comma-separated names as given, e.g. the
-	// roster's longest names, whatever the LLM service would seat. The service is still asked, for the shot clock's budget.
 	if v := os.Getenv("FIXTURE_LINEUP"); v != "" {
 		var names []string
 		for _, n := range strings.Split(v, ",") {
@@ -458,7 +413,6 @@ func lineup(saver handSaver) []string {
 	}
 	session := 0
 	if fs, ok := saver.(*fileSaver); ok {
-		// shortcut: parses the whole local log once at startup; fine for dev-sized files.
 		hands, err := loadHandFile(filepath.Join(fs.dir, "hands.jsonl"))
 		if err != nil {
 			log.Printf("Lineup: reading local hands: %v", err)
@@ -474,16 +428,11 @@ func lineup(saver handSaver) []string {
 
 const lineupWait = 5 * time.Second
 
-// rotated is seated turned by n seats, so tables that share a lineup and a seeded deck do not
-// deal the same cards to the same models.
 func rotated(seated []string, n int) []string {
 	n %= len(seated)
 	return append(append([]string{}, seated[n:]...), seated[:n]...)
 }
 
-// seatedPlayers returns what fetch reports, asking wait apart until it answers with two or
-// more names: the lineup and every shot clock's budget come from the LLM service, and while
-// it is down no hand could be played anyway.
 func seatedPlayers(fetch func() ([]string, error), wait time.Duration) []string {
 	for i := 1; ; i++ {
 		names, err := fetch()
@@ -494,14 +443,13 @@ func seatedPlayers(fetch func() ([]string, error), wait time.Duration) []string 
 			log.Printf("Lineup: %v", names)
 			return names
 		}
-		if i%12 == 0 { // about once a minute
+		if i%12 == 0 {
 			log.Printf("!!! Lineup unavailable after %d tries (%v); waiting for the LLM service", i, err)
 		}
 		time.Sleep(wait)
 	}
 }
 
-// dealHand deals the next hand and publishes hand_start with it; the last hand's turn ends here.
 func (t *Table) dealHand() (handStart, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -515,7 +463,7 @@ func (t *Table) dealHand() (handStart, error) {
 	t.buttonWinner = nil
 	t.turn, t.turnApplied, t.turns = nil, false, 0
 	if t.notice.Kind == NoticeOutage {
-		t.setNotice(TableNoticePayload{}) // the probe hand plays live; if it fails too, the notice is set again
+		t.setNotice(TableNoticePayload{})
 	}
 	log.Printf("%s: started hand #%d", t.cfg.key(), t.gs.HandNumber)
 	t.publish(ServerMessage{Type: MsgHandStart, Payload: map[string]interface{}{"handNumber": t.gs.HandNumber}}, ServerMessage{Type: MsgGameState})
@@ -540,7 +488,7 @@ func (t *Table) playHand() {
 		t.mu.Unlock()
 		if dealt && !complete {
 			settled++
-			t.sleep(postActionDelay) // an all-in run-out deals a street per pause, like any street change
+			t.sleep(postActionDelay)
 			continue
 		}
 		if done {
@@ -550,15 +498,13 @@ func (t *Table) playHand() {
 		t.playTurn()
 	}
 
-	// Outside every lock: the save can wait on the database for as long as it is down.
 	if !t.gs.IsHandComplete() {
 		log.Printf("Hand #%d stalled on %s with nobody to act; dealing a new hand", t.gs.HandNumber, t.gs.Street)
 	} else if t.saveHand() {
-		// An outage: wait before the next hand, the probe; dealing it clears the notice.
 		wait := t.paced(outagePause)
 		t.mu.Lock()
 		start.restore(t.gs)
-		t.nextHandAt = time.Now().Add(wait) // the countdown and the notice name the same time
+		t.nextHandAt = time.Now().Add(wait)
 		t.notice = TableNoticePayload{
 			Kind:      NoticeOutage,
 			Message:   "The models can't be reached, so that hand doesn't count.",
@@ -566,7 +512,7 @@ func (t *Table) playHand() {
 		}
 		t.publish(ServerMessage{Type: MsgTableNotice, Payload: t.notice}, ServerMessage{Type: MsgGameState})
 		t.mu.Unlock()
-		time.Sleep(wait) // t.rebought is kept: the restored stacks still hold those rebuys
+		time.Sleep(wait)
 		return
 	}
 	t.rebought = nil
@@ -575,12 +521,8 @@ func (t *Table) playHand() {
 	}
 }
 
-// outagePause is how long the table waits after a voided hand before dealing the next one.
 const outagePause = 5 * time.Minute
 
-// handStart is what a voided hand puts back: every stack, winnings and the button, as they
-// were before the blinds, with the hand's cards, pot, moves and winners cleared, so viewers and
-// the next deal see the table as if the voided hand never was.
 type handStart struct {
 	stacks, winnings []int
 	button           int
@@ -601,12 +543,9 @@ func (s handStart) restore(gs *game.GameState) {
 		gs.Players[i].Winnings = s.winnings[i]
 	}
 	gs.ButtonIdx = s.button
-	gs.ClearHand() // the street stays complete, so the countdown to the next hand still shows
+	gs.ClearHand()
 }
 
-// outage reports whether a hand had no model decision at all because the calls failed: not
-// one reply was played, and at least one turn failed at the provider or the LLM service.
-// Such a hand measures nothing about the models; a hand of the models' own misses does.
 func outage(r history.HandRecord) bool {
 	failed := false
 	for _, a := range r.Actions {
@@ -620,10 +559,6 @@ func outage(r history.HandRecord) bool {
 	return failed
 }
 
-// saveHand saves the finished hand and returns once it is saved. Hands played by the mock
-// provider are only kept locally; they are not real model decisions. A hand that was an
-// outage (see outage) is voided instead: not saved, and the caller puts every stack and the
-// button back to start. Only the table goroutine changes t.gs and t.recorder, so no lock.
 func (t *Table) saveHand() (voided bool) {
 	record, prompts := t.recorder.finish(t.gs)
 	t.recorder = nil
@@ -631,8 +566,6 @@ func (t *Table) saveHand() (voided bool) {
 		log.Printf("Hand #%d voided: no model call succeeded", t.gs.HandNumber)
 		return true
 	}
-	// shortcut: a hand with no decision is not saved; heads-up, a blind posted all-in makes
-	// such a hand and its chips go unrecorded. Save it once two-seat tables exist.
 	if len(record.Actions) == 0 {
 		return false
 	}
@@ -656,8 +589,6 @@ func (t *Table) saveHand() (voided bool) {
 	return false
 }
 
-// settleStreet deals the next street, and publishes it, when the betting on this one is
-// already finished with nobody to act, as in an all-in run-out. Callers hold t.mu.
 func (t *Table) settleStreet() bool {
 	if t.gs.IsHandComplete() || t.gs.IsWaitingForAction() || !t.gs.NeedToAdvanceStreet() {
 		return false
@@ -667,8 +598,6 @@ func (t *Table) settleStreet() bool {
 	return true
 }
 
-// advanceStreet moves to the next street and, when that ends the hand, sets when the next
-// one is dealt; the caller publishes the game_state. Callers hold t.mu.
 func (t *Table) advanceStreet() {
 	if err := t.gs.AdvanceStreet(); err != nil {
 		log.Printf("Error advancing street: %v", err)
@@ -678,10 +607,9 @@ func (t *Table) advanceStreet() {
 	}
 }
 
-var askLLM = client.GetLLMDecision // a test swaps in scripted replies
+var askLLM = client.GetLLMDecision
 var renderPrompt = client.RenderPrompt
 
-// playTurn runs one LLM turn on the shared clock: thinking, reasoning, then the action.
 func (t *Table) playTurn() {
 	t.mu.Lock()
 	playerIdx := t.gs.CurrentPlayerIdx
@@ -705,8 +633,7 @@ func (t *Table) playTurn() {
 	t.publish(thinking)
 	t.mu.Unlock()
 
-	start := time.Now() // waitForBudget reserved the calls; settle below counts them
-	// Reading t.gs without the lock is safe here: only this goroutine changes it.
+	start := time.Now()
 	turn := decideLLMTurn(t.gs, func() (*client.LLMDecisionResponse, error) { return askLLM(req) })
 	decision := turn.decision
 	log.Printf("%s: %s: %s %d (%dms)", t.cfg.key(), playerName, decision.Action, decision.Amount, time.Since(start).Milliseconds())
@@ -721,13 +648,13 @@ func (t *Table) playTurn() {
 	t.mu.Lock()
 	reason := decision.Reason
 	if turn.fallback {
-		reason = "" // it argued for the model's own move, not the one played; the saved hand keeps it
+		reason = ""
 	}
 	whole := LLMActionPayload{
 		Turn:       turnNum,
 		PlayerIdx:  playerIdx,
 		PlayerName: playerName,
-		Action:     turn.applied.Type, // the engine's move, never the model's own wording or number
+		Action:     turn.applied.Type,
 		Amount:     turn.applied.Amount,
 		Reason:     reason,
 		Prompt:     cmp.Or(decision.Prompt, prompt),
@@ -746,30 +673,26 @@ func (t *Table) playTurn() {
 	t.sleep(min(max(reasoning, minReasoning), maxReasoning))
 
 	t.mu.Lock()
-	*t.gs = *turn.next // the table the shown move came from; nothing else changed t.gs meanwhile
+	*t.gs = *turn.next
 	t.recorder.endDecision(turn)
 	if t.gs.NeedToAdvanceStreet() {
 		t.advanceStreet()
 	}
-	t.turnApplied = true // the action stays the turn, shown as revealed, until the next llm_thinking or hand_start
+	t.turnApplied = true
 	t.publish(ServerMessage{Type: MsgGameState})
 	t.mu.Unlock()
 
 	t.sleep(postActionDelay)
 }
 
-// llmTurn is one model decision and the move the engine will apply for it.
 type llmTurn struct {
-	decision   *client.LLMDecisionResponse // the service's reply, as the model gave it
-	next       *game.GameState             // the table after the move: playTurn makes it the table
-	applied    history.AppliedAction       // the move next shows: the stream and the saved hand show this
-	serviceErr bool                        // the LLM service could not be reached
-	fallback   bool                        // action is not the model's own choice: CHECK when legal, otherwise FOLD
+	decision   *client.LLMDecisionResponse
+	next       *game.GameState
+	applied    history.AppliedAction
+	serviceErr bool
+	fallback   bool
 }
 
-// decideLLMTurn asks the LLM service for the current player's move. The service owns the
-// prompts, parsing and retries and reports a status; the engine checks the move against
-// the rules anyway and falls back (check when legal, else fold) if it cannot be applied.
 func decideLLMTurn(gs *game.GameState, ask func() (*client.LLMDecisionResponse, error)) llmTurn {
 	idx := gs.CurrentPlayerIdx
 	name := gs.Players[idx].Name
@@ -791,7 +714,6 @@ func decideLLMTurn(gs *game.GameState, ask func() (*client.LLMDecisionResponse, 
 	case d.Status != "ok":
 		log.Printf("%s: %s (%s), falling back", name, d.Status, d.Error)
 	case reason != "":
-		// Not expected: the service checked the reply against the legal list the engine sent.
 		log.Printf("%s: service returned an unplayable move (%s), falling back", name, reason)
 	}
 	if d.Status != "ok" || reason != "" {
@@ -801,7 +723,6 @@ func decideLLMTurn(gs *game.GameState, ask func() (*client.LLMDecisionResponse, 
 	return turn
 }
 
-// checkLLMDecision plays a reply on a copy of the table, or says why the engine cannot apply it.
 func checkLLMDecision(gs *game.GameState, idx int, d *client.LLMDecisionResponse) (*game.GameState, string) {
 	actionType, ok := ParseActionType(d.Action)
 	if !ok {
@@ -814,16 +735,14 @@ func checkLLMDecision(gs *game.GameState, idx int, d *client.LLMDecisionResponse
 	return next, ""
 }
 
-// fallbackAction plays CHECK when checking is legal, otherwise FOLD, on a copy of the table.
 func fallbackAction(gs *game.GameState, idx int) *game.GameState {
 	if next, err := gs.TryAction(game.Action{Type: game.ActionCheck, PlayerIdx: idx}); err == nil {
 		return next
 	}
-	next, _ := gs.TryAction(game.Action{Type: game.ActionFold, PlayerIdx: idx}) // the seat to act can always fold
+	next, _ := gs.TryAction(game.Action{Type: game.ActionFold, PlayerIdx: idx})
 	return next
 }
 
-// buildLLMValidActions converts game valid actions to LLM-friendly format
 func buildLLMValidActions(gs *game.GameState) []game.LLMValidAction {
 	validActions := gs.GetValidActions()
 	var llmActions []game.LLMValidAction
@@ -840,7 +759,6 @@ func buildLLMValidActions(gs *game.GameState) []game.LLMValidAction {
 			llmAction.Max = va.MaxAmount
 		case game.ActionAllIn:
 			if toCall := gs.CurrentBet - player.CurrentBet; toCall >= player.Stack {
-				// The bet covers the stack: the engine plays CALL as an all-in, so offer it.
 				llmActions = append(llmActions, game.LLMValidAction{Type: "CALL", Amount: player.Stack})
 			}
 			llmAction.Amount = va.MaxAmount

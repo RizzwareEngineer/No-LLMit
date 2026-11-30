@@ -8,7 +8,6 @@ export const contentType = "image/png";
 
 const FELT = "#0f7b6c";
 const INK = "#37352f";
-// The spade next/og would fetch from jsDelivr at build time (Twemoji, CC-BY 4.0: assets/LICENSE-twemoji.txt), from disk.
 const SPADE = `data:image/svg+xml;base64,${(await readFile(join(process.cwd(), "assets/twemoji-2660.svg"))).toString("base64")}`;
 
 export default function OpengraphImage() {

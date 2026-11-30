@@ -37,8 +37,6 @@ func TestNextOpen(t *testing.T) {
 	}
 }
 
-// The table waits for the LLM service however long it takes to start, so the lineup and the
-// shot clock's budget are always the service's own.
 func TestSeatedPlayersWaitsForAStartingService(t *testing.T) {
 	want, calls := []string{"A", "B", "C"}, 0
 	late := func() ([]string, error) {
@@ -55,8 +53,6 @@ func TestSeatedPlayersWaitsForAStartingService(t *testing.T) {
 	}
 }
 
-// A hand in which no model call succeeded is an outage; a hand with one answer, or one of
-// the models' own misses, is not.
 func TestOutage(t *testing.T) {
 	failed := client.LLMDecisionResponse{Action: "FOLD", Status: "api_error", Error: "401 Unauthorized"}
 	unreachable := client.LLMDecisionResponse{Action: "FOLD", Status: "service_error"}
@@ -72,7 +68,6 @@ func TestOutage(t *testing.T) {
 		{"the models' own misses", replies{miss, miss}, false},
 		{"misses and failures, no answer", replies{miss, failed}, true},
 	} {
-		// Button A acts first three-handed, then the small blind B; both folds end the hand.
 		r, _ := playTable(t, []string{"A", "B", "C"}, nil, nil, nil, c.script)
 		if got := outage(r); got != c.want {
 			t.Errorf("%s: outage %v, want %v (statuses %v)", c.name, got, c.want, statuses(r))
@@ -88,8 +83,6 @@ func statuses(r history.HandRecord) []string {
 	return out
 }
 
-// A voided hand puts every stack, winnings and the button back, so the next hand is dealt as
-// if it never was.
 func TestVoidedHandRestoresStacksAndButton(t *testing.T) {
 	gs := game.NewGame(game.GameConfig{PlayerNames: []string{"A", "B", "C", "D"}, StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}})
 	gs.ButtonIdx = 0
@@ -98,7 +91,7 @@ func TestVoidedHandRestoresStacksAndButton(t *testing.T) {
 	if err := gs.StartHand(); err != nil {
 		t.Fatal(err)
 	}
-	for !gs.IsHandComplete() && gs.IsWaitingForAction() { // D shoves for 7, the rest fold where they can
+	for !gs.IsHandComplete() && gs.IsWaitingForAction() {
 		typ := game.ActionFold
 		if gs.CurrentPlayerIdx == 3 {
 			typ = game.ActionAllIn
@@ -125,7 +118,6 @@ func TestVoidedHandRestoresStacksAndButton(t *testing.T) {
 	if len(gs.Winners) != 0 {
 		t.Errorf("winners %+v kept, so seats would show chips the hand no longer gave", gs.Winners)
 	}
-	// Viewers see the table as if the hand was never dealt: no pot, cards, bets or moves.
 	shown := ConvertGameState(gs)
 	if shown.Pot != 0 || len(shown.CommunityCards) != 0 || shown.Street != "complete" {
 		t.Errorf("pot %d, board %v, street %s after the void", shown.Pot, shown.CommunityCards, shown.Street)
@@ -137,7 +129,6 @@ func TestVoidedHandRestoresStacksAndButton(t *testing.T) {
 	}
 }
 
-// A rebuy made for a hand that is then voided is flagged on the next hand that is saved.
 func TestRebuyInAVoidedHandIsFlaggedOnTheNextHand(t *testing.T) {
 	defer func(old func(client.DecisionRequest) (*client.LLMDecisionResponse, error)) { askLLM = old }(askLLM)
 	status := "api_error"
@@ -153,7 +144,7 @@ func TestRebuyInAVoidedHandIsFlaggedOnTheNextHand(t *testing.T) {
 	tbl.onSaved = func(h history.HandRecord) { saved = append(saved, h) }
 	tbl.gs.Players[1].Stack = 0
 
-	tbl.playHand() // every call fails: voided
+	tbl.playHand()
 	if len(saved) != 0 || tbl.gs.Players[1].Stack != tbl.cfg.startingStack() {
 		t.Fatalf("voided hand: %d saved, B has %d", len(saved), tbl.gs.Players[1].Stack)
 	}
@@ -175,7 +166,6 @@ func TestRebuyInAVoidedHandIsFlaggedOnTheNextHand(t *testing.T) {
 	}
 }
 
-// fakeClock runs a table's waits without sleeping: each pause moves the clock on by its duration.
 func fakeClock(tbl *Table, at time.Time) *time.Time {
 	now := at
 	tbl.now = func() time.Time { return now }
@@ -183,7 +173,6 @@ func fakeClock(tbl *Table, at time.Time) *time.Time {
 	return &now
 }
 
-// Outside its hours the table says it is closed and when it reopens, waits until then, and clears the notice.
 func TestClosedTableWaitsForOpenHours(t *testing.T) {
 	ny, err := time.LoadLocation("America/New_York")
 	if err != nil {
@@ -214,7 +203,6 @@ func TestClosedTableWaitsForOpenHours(t *testing.T) {
 	}
 }
 
-// At the day's call cap the table says so and when it resumes, waits for the next UTC day, then plays on.
 func TestCapWaitsForTheNextUTCDay(t *testing.T) {
 	tbl := testTable(t)
 	now := fakeClock(tbl, time.Date(2026, 11, 13, 18, 30, 0, 0, time.UTC))
@@ -240,8 +228,6 @@ func TestCapWaitsForTheNextUTCDay(t *testing.T) {
 	}
 }
 
-// Every model call counts toward the day's cap, a retry as a second call, and the usage card
-// shows yesterday's calls as none once the UTC day has turned.
 func TestEveryModelCallCountsTowardTheCap(t *testing.T) {
 	defer func(old func(client.DecisionRequest) (*client.LLMDecisionResponse, error)) { askLLM = old }(askLLM)
 	for _, c := range []struct {
@@ -273,8 +259,6 @@ func TestEveryModelCallCountsTowardTheCap(t *testing.T) {
 	}
 }
 
-// An all-in preflop deals the flop, the turn and the river as three game_states, each after
-// the pause a street change has, then the showdown: not the whole board at once.
 func TestAllInRunOutDealsAStreetPerPause(t *testing.T) {
 	defer func(old func(client.DecisionRequest) (*client.LLMDecisionResponse, error)) { askLLM = old }(askLLM)
 	askLLM = func(client.DecisionRequest) (*client.LLMDecisionResponse, error) {
@@ -283,8 +267,8 @@ func TestAllInRunOutDealsAStreetPerPause(t *testing.T) {
 	}
 	tbl := testTable(t)
 	tbl.saver, tbl.dailyCallCap = &fakeSaver{}, 100
-	tbl.setPace(1e-6)                 // the wait for the next hand is a real sleep
-	paused := map[int]time.Duration{} // the pauses while the board had this many cards, before the hand ended
+	tbl.setPace(1e-6)
+	paused := map[int]time.Duration{}
 	tbl.pause = func(d time.Duration) {
 		if !tbl.gs.IsHandComplete() {
 			paused[len(tbl.gs.CommunityCards)] += d
@@ -374,8 +358,6 @@ func TestParseTablesSupportedSet(t *testing.T) {
 	}
 }
 
-// A TABLES the engine cannot play is ignored as a whole: one log line says which entry and
-// why, and the default tables play.
 func TestBadTablesFallBackToTheDefaultsWithALogLine(t *testing.T) {
 	var logged bytes.Buffer
 	log.SetOutput(&logged)
@@ -414,10 +396,8 @@ func keys(cs []tableConfig) []string {
 	return out
 }
 
-// testTables is one table per cfg, in order, sharing one hub and one floor, each on its own
-// fake clock and seated in turn from A, B and C.
 func testTables(cfgs ...tableConfig) ([]*Table, *hub) {
-	h, f := newHubFor(len(cfgs)), &floor{dailyCallCap: 1000} // as Server.Start sizes it
+	h, f := newHubFor(len(cfgs)), &floor{dailyCallCap: 1000}
 	f.setPace(1e-6)
 	var out []*Table
 	for i, cfg := range cfgs {
@@ -429,14 +409,12 @@ func testTables(cfgs ...tableConfig) ([]*Table, *hub) {
 	return out, h
 }
 
-// Two tables at different stakes deal at once, each in its own goroutine, and a model call
-// that hangs at one does not hold up the other.
 func TestTablesDealAtOnceAndNeverWaitOnEachOther(t *testing.T) {
 	defer func(old func(client.DecisionRequest) (*client.LLMDecisionResponse, error)) { askLLM = old }(askLLM)
 	release := make(chan struct{})
 	askLLM = func(req client.DecisionRequest) (*client.LLMDecisionResponse, error) {
 		if req.BigBlind == 100 {
-			<-release // the slow table: its first call hangs until the other has played two hands
+			<-release
 		}
 		r := reply("FOLD", 0)
 		return &r, nil
@@ -467,11 +445,11 @@ func TestTablesDealAtOnceAndNeverWaitOnEachOther(t *testing.T) {
 			}
 		}()
 	}
-	defer wg.Wait() // before askLLM is put back
+	defer wg.Wait()
 	defer close(done)
 	var once sync.Once
 	free := func() { once.Do(func() { close(release) }) }
-	defer free() // unless the test got that far
+	defer free()
 	for n := 1; n <= 2; n++ {
 		select {
 		case r := <-saved[0]:
@@ -496,17 +474,14 @@ func TestTablesDealAtOnceAndNeverWaitOnEachOther(t *testing.T) {
 	}
 }
 
-// sharedClock is one fake clock for tables that wait in their own goroutines, in lockstep:
-// it moves on only once every table still waiting has paused, so each sees every moment
-// the others do, however the goroutines are scheduled.
 type sharedClock struct {
 	mu      sync.Mutex
 	turned  *sync.Cond
 	at      time.Time
-	active  int           // tables still waiting; leave takes one away
-	paused  int           // of them, paused at this moment
-	step    time.Duration // how far this moment's pauses move the clock
-	moments int           // how many times the clock has moved
+	active  int
+	paused  int
+	step    time.Duration
+	moments int
 }
 
 func (c *sharedClock) now() time.Time {
@@ -527,7 +502,6 @@ func (c *sharedClock) pause(d time.Duration) {
 	}
 }
 
-// leave is a table done waiting: the clock no longer waits for it.
 func (c *sharedClock) leave() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -543,7 +517,6 @@ func (c *sharedClock) moveIfAllPaused() {
 	}
 }
 
-// onClock puts every table on one shared fake clock at at; each calls leave when done waiting.
 func onClock(tables []*Table, at time.Time) *sharedClock {
 	c := &sharedClock{at: at, active: len(tables)}
 	c.turned = sync.NewCond(&c.mu)
@@ -553,7 +526,6 @@ func onClock(tables []*Table, at time.Time) *sharedClock {
 	return c
 }
 
-// tableNotices is the table_notice kinds one table published, in order.
 func tableNotices(t *testing.T, h *hub, key string) []string {
 	var kinds []string
 	for _, f := range h.since(0, false).frames {
@@ -567,20 +539,17 @@ func tableNotices(t *testing.T, h *hub, key string) []string {
 	return kinds
 }
 
-// The daily cap is one budget for every table. Racing for the last calls, the tables start
-// only the turns the cap can pay for in full, a retry included, so the day's calls never go
-// past it: with 9 left, four turns that each retry (8 calls), or eight that do not (8 calls).
 func TestTablesNeverGoPastTheSharedCap(t *testing.T) {
 	for _, retried := range []bool{true, false} {
 		tables, _ := testTables(defaultTables...)
-		tables[0].dailyCallCap = 9 // the shared floor's: every table sees it
+		tables[0].dailyCallCap = 9
 		f := tables[0].floor
 		var wg sync.WaitGroup
 		var mu sync.Mutex
 		turns, over := map[string]int{}, 0
 		for _, tbl := range tables {
 			wg.Add(1)
-			go func() { // the table plays turns until the day has no room left for one
+			go func() {
 				defer wg.Done()
 				for {
 					if tbl.reserve("2026-11-13") {
@@ -593,7 +562,7 @@ func TestTablesNeverGoPastTheSharedCap(t *testing.T) {
 					if f.calls > f.dailyCallCap || f.calls+f.held > f.dailyCallCap {
 						over++
 					}
-					spent := f.held == 0 && f.calls+callsPerTurn > f.dailyCallCap // no turn in play can give a call back
+					spent := f.held == 0 && f.calls+callsPerTurn > f.dailyCallCap
 					f.mu.Unlock()
 					if spent {
 						return
@@ -614,17 +583,14 @@ func TestTablesNeverGoPastTheSharedCap(t *testing.T) {
 	}
 }
 
-// At the cap every waiting table says so, and at the next UTC day every one of them resumes,
-// none left waiting behind the others, with its notice cleared; the new day's count starts
-// with their turns only.
 func TestCapStopsAndResumesEveryTable(t *testing.T) {
 	tables, h := testTables(defaultTables...)
 	for _, tbl := range tables {
-		seat(tbl) // no frames yet: the ring keeps every notice
+		seat(tbl)
 	}
 	clock := onClock(tables, time.Date(2026, 11, 13, 23, 59, 0, 0, time.UTC))
 	f := tables[0].floor
-	f.dailyCallCap, f.calls, f.callsDay = 8, 7, "2026-11-13" // one call left: no turn can start
+	f.dailyCallCap, f.calls, f.callsDay = 8, 7, "2026-11-13"
 
 	var wg sync.WaitGroup
 	resumed := make([]time.Time, len(tables))
@@ -657,14 +623,12 @@ func TestCapStopsAndResumesEveryTable(t *testing.T) {
 	}
 }
 
-// A turn reserved before midnight and settled after it changes nothing on the new day: its
-// calls were budgeted on the old one.
 func TestTurnAcrossMidnightCountsOnItsOwnDay(t *testing.T) {
 	f := &floor{dailyCallCap: 10}
 	if !f.reserve("2026-11-13") {
 		t.Fatal("no room")
 	}
-	if !f.reserve("2026-11-14") { // another table, after midnight
+	if !f.reserve("2026-11-14") {
 		t.Fatal("no room on the new day")
 	}
 	f.settle("2026-11-13", true)
@@ -677,7 +641,6 @@ func TestTurnAcrossMidnightCountsOnItsOwnDay(t *testing.T) {
 	}
 }
 
-// Outside the hours every table says it is closed, and each clears the notice when it opens.
 func TestClosedNoticeReachesAndClearsEveryTable(t *testing.T) {
 	ny, err := time.LoadLocation("America/New_York")
 	if err != nil {
@@ -707,8 +670,6 @@ func TestClosedNoticeReachesAndClearsEveryTable(t *testing.T) {
 	}
 }
 
-// The snapshot lists every table in the configured order, each with its key, stakes,
-// starting stack and its last table_stats.
 func TestSnapshotHasEveryTable(t *testing.T) {
 	tables, h := testTables(defaultTables...)
 	for _, tbl := range tables {
@@ -721,7 +682,7 @@ func TestSnapshotHasEveryTable(t *testing.T) {
 	}
 	raw := string(b)
 	at := -1
-	for _, c := range defaultTables { // in order, though a map would sort 25-50 before 5-10
+	for _, c := range defaultTables {
 		i := strings.Index(raw, `"`+c.key()+`":{"key":"`+c.key()+`"`)
 		if i < at {
 			t.Errorf("%s out of order in %s", c.key(), raw)
@@ -744,7 +705,6 @@ func TestSnapshotHasEveryTable(t *testing.T) {
 	}
 }
 
-// seat deals the table its game without publishing anything.
 func seat(tbl *Table) {
 	tbl.gs = game.NewGame(game.GameConfig{
 		PlayerNames:   tbl.seated,
@@ -753,9 +713,6 @@ func seat(tbl *Table) {
 	})
 }
 
-// A viewer that reconnects, or falls more than the ring behind, gets each table's latest
-// table_stats in the snapshot: its own, never another table's, and none for a table that has
-// none yet, whatever came after on the stream.
 func TestSnapshotAfterFallingBehindHasEachTablesLatestStats(t *testing.T) {
 	tables, h := testTables(defaultTables...)
 	for _, tbl := range tables {
@@ -771,12 +728,12 @@ func TestSnapshotAfterFallingBehindHasEachTablesLatestStats(t *testing.T) {
 			h.publish(key, nil, b, ServerMessage{Type: MsgTableStats, Payload: json.RawMessage(b)})
 		}
 	}
-	for range len(h.ring) { // more than the ring holds since last
+	for range len(h.ring) {
 		tables[3].mu.Lock()
 		tables[3].publish(ServerMessage{Type: MsgGameState})
 		tables[3].mu.Unlock()
 	}
-	for _, v := range []view{h.since(last, false), h.since(0, true)} { // fell behind; reconnected
+	for _, v := range []view{h.since(last, false), h.since(0, true)} {
 		if !v.snap {
 			t.Fatalf("%d frames behind and no snapshot", v.seq-last)
 		}
@@ -797,18 +754,12 @@ func TestSnapshotAfterFallingBehindHasEachTablesLatestStats(t *testing.T) {
 	}
 }
 
-// With every table publishing at once (four tables at the fixture's pace interleave their frames), a stream away for as
-// long as one table's ringSize frames take is still sent the frames it missed, all of them and in seq order, not a
-// snapshot: the ring keeps ringSize frames per table, so four tables do not cut the window to a quarter. A stream
-// further behind than the whole ring still gets a snapshot.
 func TestStreamAwayForOneTablesRingResumesByReplayWithEveryTablePublishing(t *testing.T) {
 	tables, h := testTables(defaultTables...)
 	for _, tbl := range tables {
 		tbl.startGame()
 	}
 	last := h.since(0, true).seq
-	// One table's ringSize frames, with every other table publishing at the same rate in between (round robin, as the
-	// four tables' frames arrive on the fixture's stream).
 	for range ringSize {
 		for _, tbl := range tables {
 			tbl.mu.Lock()
@@ -843,7 +794,6 @@ func TestStreamAwayForOneTablesRingResumesByReplayWithEveryTablePublishing(t *te
 			t.Errorf("%s: %d frames replayed, want %d", tbl.cfg.key(), n, ringSize)
 		}
 	}
-	// One frame more than the whole ring: a snapshot, as before.
 	tables[0].mu.Lock()
 	tables[0].publish(ServerMessage{Type: MsgGameState})
 	tables[0].mu.Unlock()

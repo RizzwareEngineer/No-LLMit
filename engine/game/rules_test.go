@@ -1,5 +1,3 @@
-// Rules tests: betting, side pots, split pots and hand ranking, each against the
-// standard (TDA) no-limit hold'em rules.
 package game
 
 import (
@@ -9,7 +7,6 @@ import (
 	"testing"
 )
 
-// newTable seats players A, B, C... with the given stacks, button on seat 0, blinds 5/10.
 func newTable(stacks ...int) *GameState {
 	names := []string{"A", "B", "C", "D", "E", "F"}[:len(stacks)]
 	gs := NewGame(GameConfig{PlayerNames: names, StartingStack: 1000, Stakes: Stakes{SmallBlind: 5, BigBlind: 10}})
@@ -37,14 +34,13 @@ func offers(gs *GameState, typ ActionType) bool {
 }
 
 func TestShortAllInDoesNotReopenRaising(t *testing.T) {
-	// Button A(0), SB B(1), BB C(2). C has 150 in total.
 	gs := newTable(1000, 1000, 150)
 	if err := gs.StartHand(); err != nil {
 		t.Fatal(err)
 	}
-	act(t, gs, ActionRaise, 100) // A raises to 100 (a raise of 90)
-	act(t, gs, ActionCall, 0)    // B calls
-	act(t, gs, ActionAllIn, 0)   // C all-in to 150: a raise of 50, less than a full raise
+	act(t, gs, ActionRaise, 100)
+	act(t, gs, ActionCall, 0)
+	act(t, gs, ActionAllIn, 0)
 	if gs.CurrentPlayerIdx != 0 {
 		t.Fatalf("expected A to act, got %d", gs.CurrentPlayerIdx)
 	}
@@ -60,7 +56,7 @@ func TestShortAllInDoesNotReopenRaising(t *testing.T) {
 	if err := gs.ProcessAction(Action{Type: ActionAllIn, PlayerIdx: 0}); err == nil {
 		t.Error("engine accepted an all-in re-raise after an incomplete all-in raise")
 	}
-	act(t, gs, ActionCall, 0) // A calls 50 more
+	act(t, gs, ActionCall, 0)
 	if gs.CurrentPlayerIdx != 1 || offers(gs, ActionRaise) {
 		t.Errorf("B also acted before the short all-in; current=%d actions=%+v", gs.CurrentPlayerIdx, gs.GetValidActions())
 	}
@@ -75,26 +71,23 @@ func TestShortAllInDoesNotReopenRaising(t *testing.T) {
 }
 
 func TestShortAllInLetsUnactedPlayersRaise(t *testing.T) {
-	// Button A(0) with 140, SB B(1), BB C(2), D(3) first to act.
 	gs := newTable(140, 1000, 1000, 1000)
 	if err := gs.StartHand(); err != nil {
 		t.Fatal(err)
 	}
-	act(t, gs, ActionRaise, 100) // D raises to 100
-	act(t, gs, ActionAllIn, 0)   // A all-in to 140: incomplete raise
+	act(t, gs, ActionRaise, 100)
+	act(t, gs, ActionAllIn, 0)
 	if gs.CurrentPlayerIdx != 1 || !offers(gs, ActionRaise) {
 		t.Errorf("B has not acted yet and may raise; current=%d actions=%+v", gs.CurrentPlayerIdx, gs.GetValidActions())
 	}
-	act(t, gs, ActionRaise, 400) // a full raise reopens raising for D
-	act(t, gs, ActionFold, 0)    // C
+	act(t, gs, ActionRaise, 400)
+	act(t, gs, ActionFold, 0)
 	if gs.CurrentPlayerIdx != 3 || !offers(gs, ActionRaise) {
 		t.Errorf("a full raise reopens raising for D; current=%d actions=%+v", gs.CurrentPlayerIdx, gs.GetValidActions())
 	}
 }
 
 func TestThreeWaySidePots(t *testing.T) {
-	// A is all-in for 100, B all-in for 250, C and D put in 400; E folded after 300 and F
-	// after 20. Folded chips count toward each level up to what they put in.
 	gs := newTable(1000, 1000, 1000, 1000, 1000, 1000)
 	put := []int{100, 250, 400, 400, 300, 20}
 	status := []PlayerStatus{PlayerAllIn, PlayerAllIn, PlayerActive, PlayerActive, PlayerFolded, PlayerFolded}
@@ -109,8 +102,6 @@ func TestThreeWaySidePots(t *testing.T) {
 }
 
 func TestFoldedExcessGoesToSidePot(t *testing.T) {
-	// C is all-in for 50; A and B each put in 200 and B folds. The main pot is 150
-	// (50 x 3) for A or C, and the side pot is 300 for A alone.
 	gs := newTable(1000, 1000, 50)
 	gs.StartHand()
 	for i := range gs.Players {
@@ -127,7 +118,6 @@ func TestFoldedExcessGoesToSidePot(t *testing.T) {
 		t.Errorf("side pot belongs to A only, got %+v", gs.Pots[1])
 	}
 
-	// C wins the showdown: C collects only the main pot, A gets the side pot back.
 	before := gs.Players[0].Stack + gs.Players[2].Stack
 	gs.awardPots(nil, func(_ []Player, _ []Card, eligible []int) []int { return []int{2} })
 	if gs.Players[2].Stack != 150 {
@@ -142,7 +132,6 @@ func TestOddChipGoesLeftOfButton(t *testing.T) {
 	gs := newTable(1000, 1000, 1000)
 	gs.ButtonIdx = 0
 	gs.Pots = []Pot{{Amount: 21, EligiblePlayers: []int{0, 1, 2}}}
-	// Seats 0 and 2 tie. Left of the button the order is 1, 2, 0, so seat 2 gets the odd chip.
 	gs.awardPots(nil, func(_ []Player, _ []Card, _ []int) []int { return []int{0, 2} })
 	if gs.Players[2].Stack != 1011 || gs.Players[0].Stack != 1010 {
 		t.Errorf("want seat 2 +11 and seat 0 +10, got %d and %d", gs.Players[2].Stack-1000, gs.Players[0].Stack-1000)
@@ -187,8 +176,8 @@ func TestEvaluatorEdgeCases(t *testing.T) {
 func TestBBOptionAndCheckAround(t *testing.T) {
 	gs := newTable(1000, 1000, 1000)
 	gs.StartHand()
-	act(t, gs, ActionCall, 0) // A
-	act(t, gs, ActionCall, 0) // B
+	act(t, gs, ActionCall, 0)
+	act(t, gs, ActionCall, 0)
 	if gs.CurrentPlayerIdx != 2 {
 		t.Fatalf("BB should get the option, current=%d", gs.CurrentPlayerIdx)
 	}
@@ -213,7 +202,7 @@ func TestShortCallBecomesAllInAndRunsOut(t *testing.T) {
 	gs.StartHand()
 	act(t, gs, ActionRaise, 200)
 	act(t, gs, ActionFold, 0)
-	act(t, gs, ActionCall, 0) // C has 50 behind the BB, so the call is an all-in
+	act(t, gs, ActionCall, 0)
 	if gs.Players[2].Status != PlayerAllIn || gs.Players[2].TotalBetThisHand != 60 {
 		t.Fatalf("short call: status %v total %d", gs.Players[2].Status, gs.Players[2].TotalBetThisHand)
 	}
@@ -221,7 +210,7 @@ func TestShortCallBecomesAllInAndRunsOut(t *testing.T) {
 		t.Fatal("round should be complete")
 	}
 	before := gs.Players[0].Stack + gs.Players[1].Stack + gs.Players[2].Stack + gs.SimplifiedPotCalculation()
-	for _, board := range []int{3, 4, 5} { // one street per call, so the table can show each
+	for _, board := range []int{3, 4, 5} {
 		gs.AdvanceStreet()
 		if gs.IsHandComplete() || gs.IsWaitingForAction() || !gs.NeedToAdvanceStreet() || len(gs.CommunityCards) != board {
 			t.Fatalf("run-out street %d: complete=%v, player %d to act, board %d", board, gs.IsHandComplete(), gs.CurrentPlayerIdx, len(gs.CommunityCards))
@@ -235,7 +224,6 @@ func TestShortCallBecomesAllInAndRunsOut(t *testing.T) {
 }
 
 func TestRaiseNeedsAnOpponentWhoCanRespond(t *testing.T) {
-	// Button A(0), SB B(1), BB C(2); A acts first preflop.
 	type step struct {
 		typ ActionType
 		amt int
@@ -279,22 +267,19 @@ func TestRaiseNeedsAnOpponentWhoCanRespond(t *testing.T) {
 	}
 }
 
-// Short all-ins that together make a full raise reopen raising for a player who already acted
-// (TDA 43); one that does not leaves it closed.
 func TestCumulativeShortAllInsReopenRaising(t *testing.T) {
-	// Button A(0) 200, SB B(1), BB C(2), D(3), E(4) 150. Preflop order: D, E, A, B, C.
 	gs := newTable(200, 1000, 1000, 1000, 150)
 	if err := gs.StartHand(); err != nil {
 		t.Fatal(err)
 	}
-	act(t, gs, ActionRaise, 100) // D raises to 100: a raise of 90
-	act(t, gs, ActionAllIn, 0)   // E all-in 150: 50 more, short
+	act(t, gs, ActionRaise, 100)
+	act(t, gs, ActionAllIn, 0)
 	if d := gs.Players[3]; !d.RaiseClosed {
 		t.Fatal("D faces 50 more after one short all-in: raising should be closed")
 	}
-	act(t, gs, ActionAllIn, 0) // A all-in 200: 50 more again, 100 over D's bet in all
-	act(t, gs, ActionFold, 0)  // B
-	act(t, gs, ActionCall, 0)  // C calls 200 with 800 behind, so a raise can be answered
+	act(t, gs, ActionAllIn, 0)
+	act(t, gs, ActionFold, 0)
+	act(t, gs, ActionCall, 0)
 	if gs.CurrentPlayerIdx != 3 {
 		t.Fatalf("expected D to act, got %d", gs.CurrentPlayerIdx)
 	}
@@ -304,7 +289,6 @@ func TestCumulativeShortAllInsReopenRaising(t *testing.T) {
 			raise = &va
 		}
 	}
-	// D faces 100 more, a full raise (90): the minimum re-raise is 200 + 90.
 	if raise == nil || raise.MinAmount != 290 || raise.MaxAmount != 1000 {
 		t.Fatalf("D should be offered a raise from 290 to 1000; got %+v", gs.GetValidActions())
 	}
@@ -316,8 +300,6 @@ func TestCumulativeShortAllInsReopenRaising(t *testing.T) {
 	}
 }
 
-// Once nothing is owed and every opponent is all-in or folded, the last player with chips is
-// not asked: the board runs out, and no fold can hand an all-in player chips it never covered.
 func TestLoneStackWithNothingToCallIsNotAsked(t *testing.T) {
 	total := func(gs *GameState) (n int) {
 		for _, p := range gs.Players {
@@ -326,65 +308,58 @@ func TestLoneStackWithNothingToCallIsNotAsked(t *testing.T) {
 		return n
 	}
 	t.Run("a short shove folded round to the big blind", func(t *testing.T) {
-		// Button A(0), SB B(1), BB C(2), D(3) with 7 chips.
 		gs := newTable(1000, 1000, 1000, 7)
 		if err := gs.StartHand(); err != nil {
 			t.Fatal(err)
 		}
-		act(t, gs, ActionAllIn, 0) // D all-in for 7, less than the big blind
-		act(t, gs, ActionFold, 0)  // A
-		act(t, gs, ActionFold, 0)  // B
+		act(t, gs, ActionAllIn, 0)
+		act(t, gs, ActionFold, 0)
+		act(t, gs, ActionFold, 0)
 		if gs.IsWaitingForAction() || !gs.NeedToAdvanceStreet() {
 			t.Fatalf("the big blind has nothing to call and nobody to bet into, yet player %d is offered %+v", gs.CurrentPlayerIdx, gs.GetValidActions())
 		}
-		for gs.NeedToAdvanceStreet() { // the board runs out a street at a time
+		for gs.NeedToAdvanceStreet() {
 			gs.AdvanceStreet()
 		}
-		// D can win 19: his 7, 7 of the big blind and the small blind's 5. The big blind's other 3 were never called.
 		c, d := gs.Players[2].Stack, gs.Players[3].Stack
 		if !gs.IsHandComplete() || d > 19 || c+d != 1012 || total(gs) != 3007 {
 			t.Errorf("complete=%v, D has %d (at most 19), big blind %d (1012 between them), %d chips in all (3007)", gs.IsHandComplete(), d, c, total(gs))
 		}
 	})
 	t.Run("a free fold leaves one stack against an all-in", func(t *testing.T) {
-		// Button A(0), SB B(1), BB C(2) with 30 chips.
 		gs := newTable(1000, 1000, 30)
 		if err := gs.StartHand(); err != nil {
 			t.Fatal(err)
 		}
-		act(t, gs, ActionRaise, 100) // A raises to 100
-		act(t, gs, ActionCall, 0)    // B calls
-		act(t, gs, ActionCall, 0)    // C calls all-in for 30 in all
-		gs.AdvanceStreet()           // flop: main pot 90, side pot 140 between A and B
-		act(t, gs, ActionFold, 0)    // B folds with nothing to call
+		act(t, gs, ActionRaise, 100)
+		act(t, gs, ActionCall, 0)
+		act(t, gs, ActionCall, 0)
+		gs.AdvanceStreet()
+		act(t, gs, ActionFold, 0)
 		if gs.IsWaitingForAction() || !gs.NeedToAdvanceStreet() {
 			t.Fatalf("A is the only player with chips and owes nothing, yet player %d is offered %+v", gs.CurrentPlayerIdx, gs.GetValidActions())
 		}
-		for gs.NeedToAdvanceStreet() { // the board runs out a street at a time
+		for gs.NeedToAdvanceStreet() {
 			gs.AdvanceStreet()
 		}
-		// C put in 30 and can win 90; the side pot is A's whatever the cards.
 		a, c := gs.Players[0].Stack, gs.Players[2].Stack
 		if !gs.IsHandComplete() || c > 90 || a < 1040 || total(gs) != 2030 {
 			t.Errorf("complete=%v, C has %d (at most 90), A %d (at least 1040), %d chips in all (2030)", gs.IsHandComplete(), c, a, total(gs))
 		}
 	})
 	t.Run("a big blind all-in for less than the small blind's post", func(t *testing.T) {
-		// Button A(0), SB B(1), BB C(2) with 3 chips, D(3). The bet to call is nominally 10, but
-		// once the others fold nobody has more in than the small blind's 5.
 		gs := newTable(1000, 1000, 3, 1000)
 		if err := gs.StartHand(); err != nil {
 			t.Fatal(err)
 		}
-		act(t, gs, ActionFold, 0) // D
-		act(t, gs, ActionFold, 0) // A
+		act(t, gs, ActionFold, 0)
+		act(t, gs, ActionFold, 0)
 		if gs.IsWaitingForAction() || !gs.NeedToAdvanceStreet() {
 			t.Fatalf("the small blind has more in than the all-in big blind, yet player %d is offered %+v", gs.CurrentPlayerIdx, gs.GetValidActions())
 		}
-		for gs.NeedToAdvanceStreet() { // the board runs out a street at a time
+		for gs.NeedToAdvanceStreet() {
 			gs.AdvanceStreet()
 		}
-		// C can win 6: its 3 and 3 of the small blind's 5.
 		if b, c := gs.Players[1].Stack, gs.Players[2].Stack; !gs.IsHandComplete() || c > 6 || b+c != 1003 || total(gs) != 3003 {
 			t.Errorf("complete=%v, C has %d (at most 6), small blind %d (1003 between them), %d chips in all (3003)", gs.IsHandComplete(), c, b, total(gs))
 		}
@@ -394,14 +369,13 @@ func TestLoneStackWithNothingToCallIsNotAsked(t *testing.T) {
 		if err := gs.StartHand(); err != nil {
 			t.Fatal(err)
 		}
-		act(t, gs, ActionFold, 0) // D
-		act(t, gs, ActionFold, 0) // A
+		act(t, gs, ActionFold, 0)
+		act(t, gs, ActionFold, 0)
 		if gs.CurrentPlayerIdx != 1 || !offers(gs, ActionCall) || !offers(gs, ActionFold) || offers(gs, ActionRaise) {
 			t.Errorf("the small blind has 5 in against 8 and must call or fold; player %d is offered %+v", gs.CurrentPlayerIdx, gs.GetValidActions())
 		}
 	})
 	t.Run("heads-up, a blind posted all-in", func(t *testing.T) {
-		// Two seats: the button (seat 0) posts the small blind, seat 1 the big blind with its last 3 chips.
 		gs := newTable(1000, 3)
 		if err := gs.StartHand(); err != nil {
 			t.Fatal(err)
@@ -412,7 +386,7 @@ func TestLoneStackWithNothingToCallIsNotAsked(t *testing.T) {
 		if gs.IsWaitingForAction() || !gs.NeedToAdvanceStreet() {
 			t.Fatalf("nothing can be decided, yet player %d is offered %+v", gs.CurrentPlayerIdx, gs.GetValidActions())
 		}
-		for gs.NeedToAdvanceStreet() { // the board runs out a street at a time
+		for gs.NeedToAdvanceStreet() {
 			gs.AdvanceStreet()
 		}
 		if short := gs.Players[1].Stack; !gs.IsHandComplete() || short > 6 || total(gs) != 1003 {
@@ -439,22 +413,21 @@ func TestLoneStackWithNothingToCallIsNotAsked(t *testing.T) {
 		if err := gs.StartHand(); err != nil {
 			t.Fatal(err)
 		}
-		act(t, gs, ActionRaise, 100) // A
-		act(t, gs, ActionFold, 0)    // B
-		act(t, gs, ActionAllIn, 0)   // C all-in for 300
+		act(t, gs, ActionRaise, 100)
+		act(t, gs, ActionFold, 0)
+		act(t, gs, ActionAllIn, 0)
 		if gs.CurrentPlayerIdx != 0 || !offers(gs, ActionCall) || !offers(gs, ActionFold) {
 			t.Errorf("A owes 200 and must be asked; player %d is offered %+v", gs.CurrentPlayerIdx, gs.GetValidActions())
 		}
 	})
 }
 
-// A hand everyone folds pays the winner the whole pot, and Amount says so, as at showdown.
 func TestUncontestedWinnerAmountIsThePot(t *testing.T) {
-	gs := newTable(1000, 1000, 1000, 1000) // button A(0), SB B(1), BB C(2), UTG D(3)
+	gs := newTable(1000, 1000, 1000, 1000)
 	if err := gs.StartHand(); err != nil {
 		t.Fatal(err)
 	}
-	act(t, gs, ActionRaise, 30) // D
+	act(t, gs, ActionRaise, 30)
 	for range 3 {
 		act(t, gs, ActionFold, 0)
 	}
@@ -469,8 +442,6 @@ func TestUncontestedWinnerAmountIsThePot(t *testing.T) {
 	}
 }
 
-// Position names by table size, from the button clockwise: the seat before the button is
-// always CO. Heads-up the button posts the small blind, so the other seat is the big blind.
 func TestPositionNames(t *testing.T) {
 	want := map[int][]string{
 		2: {"BTN", "BB"},
@@ -484,7 +455,7 @@ func TestPositionNames(t *testing.T) {
 	}
 	for n, names := range want {
 		gs := NewGame(GameConfig{PlayerNames: make([]string, n), StartingStack: 1000, Stakes: Stakes{SmallBlind: 5, BigBlind: 10}})
-		gs.ButtonIdx = n - 1 // so seat i is i+1 clockwise of the button
+		gs.ButtonIdx = n - 1
 		for d, name := range names {
 			if got := gs.PositionName((n - 1 + d) % n); got != name {
 				t.Errorf("%d seats, %d from the button: %s, want %s", n, d, got, name)
@@ -493,8 +464,6 @@ func TestPositionNames(t *testing.T) {
 	}
 }
 
-// TryAction plays the move on a copy, the same as ProcessAction would, and leaves the game
-// alone: the engine shows the copy's move and then makes the copy the table.
 func TestRaiseOverTheStackIsRefused(t *testing.T) {
 	gs := newTable(1000, 1000, 1000)
 	if err := gs.StartHand(); err != nil {
@@ -515,7 +484,7 @@ func TestTryActionPlaysOnACopy(t *testing.T) {
 	if err := gs.StartHand(); err != nil {
 		t.Fatal(err)
 	}
-	act(t, gs, ActionCall, 0) // the button limps, so the history is not empty
+	act(t, gs, ActionCall, 0)
 	before, played := *gs, *gs
 	before.Players, before.LLMActionsThisHand = slices.Clone(gs.Players), slices.Clone(gs.LLMActionsThisHand)
 	played.Players, played.LLMActionsThisHand = slices.Clone(gs.Players), slices.Clone(gs.LLMActionsThisHand)
@@ -536,9 +505,6 @@ func TestTryActionPlaysOnACopy(t *testing.T) {
 	}
 }
 
-// Many seeded random hands, every move picked from GetValidActions: each offered move is
-// accepted, no stack goes below zero, every chip stays on the table (rebuys aside), the
-// winnings add up to zero, and every hand ends.
 func TestRandomPlayKeepsEveryChip(t *testing.T) {
 	seedDeck(t)
 	rng := rand.New(rand.NewPCG(1, 2))
@@ -546,7 +512,7 @@ func TestRandomPlayKeepsEveryChip(t *testing.T) {
 		n := 2 + game%5
 		stacks := make([]int, n)
 		for i := range stacks {
-			stacks[i] = 1 + rng.IntN(400) // short stacks make blinds, side pots and short all-ins common
+			stacks[i] = 1 + rng.IntN(400)
 		}
 		gs := newTable(stacks...)
 		chips := 0

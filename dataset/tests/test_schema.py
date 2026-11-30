@@ -1,7 +1,3 @@
-"""The Supabase schema with several tables: every migration applied in order to an empty
-Postgres database, then save_hand called the way the engine calls it. Runs only with
-PG_TEST_URL set to a scratch database (its public schema is dropped) and psql installed."""
-
 import json
 import os
 import shutil
@@ -15,7 +11,6 @@ URL = os.environ.get("PG_TEST_URL")
 
 pytestmark = pytest.mark.skipif(not URL or not shutil.which("psql"), reason="needs PG_TEST_URL and psql")
 
-# What Supabase provides before the migrations run.
 BOOTSTRAP = """
 drop schema if exists public cascade;
 create schema public;
@@ -53,10 +48,9 @@ def test_save_hand_records_each_tables_key():
     psql(BOOTSTRAP)
     for m in MIGRATIONS:
         psql(file=m)
-    # Two tables deal hand 1 at the same moment; a hand from before several tables has no key.
     for h in (hand("tbl_aaaaaaaaaaaaaaaa", "1-2-100bb"), hand("tbl_bbbbbbbbbbbbbbbb", "5-10-200bb"), hand("tbl_cccccc", None)):
         save(h)
-        save(h)  # the engine's retry: a no-op
+        save(h)
     rows = psql("select hand_id, coalesce(table_key, '-') from public.hands order by hand_id").splitlines()
     assert rows == ["tbl_aaaaaaaaaaaaaaaa-000001|1-2-100bb", "tbl_bbbbbbbbbbbbbbbb-000001|5-10-200bb", "tbl_cccccc-000001|-"]
     assert psql("select count(*) from public.decision_prompts") == "3"

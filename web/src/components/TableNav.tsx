@@ -17,7 +17,7 @@ export function useFadeIn<T extends HTMLElement>(given?: React.RefObject<T | nul
   useLayoutEffect(() => {
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     ref.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: reduced ? 0 : 220, easing: EASE, fill: 'backwards' });
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- on mount
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return ref;
 }
 

@@ -1,7 +1,3 @@
-"""The parser's contract, over 1,935 replies written to break it and five legal sets
-(9,675 decisions): no reply is ever played, with status ok, as a move other than the one
-its author meant; nothing raises; and a well-formed three-line reply in ordinary dress is
-always read. A reply the parser will not read is a miss with a retry, which is allowed."""
 import decide
 from conftest import short_raise_request, short_stack_request, turn_check_request, turn_request, with_
 from reply_corpus.second_round import CORPUS
@@ -10,23 +6,20 @@ from reply_corpus.well_formed import CORPUS4
 from reply_corpus.legality_table import CORPUS5
 
 SETS = {
-    "facing a bet": turn_request(),  # fold, call 100, raise to 200–1,130, raise all-in 1,130
-    "nothing to call": turn_check_request(),  # fold, check, bet 10–1,930, bet all-in 1,930
-    "covered": short_stack_request(),  # fold, call all-in 60
+    "facing a bet": turn_request(),
+    "nothing to call": turn_check_request(),
+    "covered": short_stack_request(),
     "no raise": with_(turn_request(), legal_actions=[{"type": "FOLD"}, {"type": "CALL", "amount": 100}]),
-    "only the all-in raise": short_raise_request(),  # fold, call 100, all-in 150
+    "only the all-in raise": short_raise_request(),
 }
 ALL_IN = {"facing a bet": 1130, "nothing to call": 1930, "covered": 65, "only the all-in raise": 150}
 LEGAL = {"facing a bet": "FCRA", "nothing to call": "FXRA", "covered": "FCA", "no raise": "FC", "only the all-in raise": "FCA"}
 SIZES = {"facing a bet": (200, 1130), "nothing to call": (10, 1930)}
-# Annotated as a shove, but the reply says "raise 1,130", and where 1,130 is not the whole
-# stack that is the move to play.
 SAYS_RAISE_1130 = {"ACTION: raise\nAMOUNT: 1,130\nREASON: Shove.", "ACTION: raise\nAMOUNT: 1130 (all-in)\nREASON: Shove.",
                    "ACTION: raise\nAMOUNT: 1,130 (all-in)\nREASON: Shove."}
 
 
 def meant(intent, name):
-    """The move the author meant, as the engine would play it in that set; None when it is not legal there."""
     if intent == "N":
         return None
     if not isinstance(intent, str):
@@ -44,7 +37,6 @@ def meant(intent, name):
 
 
 def play(request, reply, name):
-    """The move played for the first reply with status ok, or None when it was a miss."""
     calls = []
 
     def complete(r, messages, timeout):

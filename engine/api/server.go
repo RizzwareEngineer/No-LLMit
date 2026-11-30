@@ -1,5 +1,3 @@
-// HTTP server for the frontend (web/): the live stream (stream.go) of the shared tables in
-// table.go, plus stats, usage and the waitlist.
 package api
 
 import (
@@ -16,12 +14,11 @@ import (
 )
 
 type Server struct {
-	// The shared spectator tables, in the configured order (TABLES). They share one floor.
 	tables []*Table
 
 	usageMu  sync.Mutex
-	usageAt  time.Time       // when the last fetch started
-	usageLLM json.RawMessage // nil when the last fetch failed
+	usageAt  time.Time
+	usageLLM json.RawMessage
 }
 
 func (s *Server) Start(port int) error {
@@ -35,8 +32,6 @@ func (s *Server) Start(port int) error {
 		log.Printf("Table %s: blinds %d/%d, starting stack %d", cfg.key(), cfg.SmallBlind, cfg.BigBlind, cfg.startingStack())
 	}
 	stats.tables = s.tables
-	// The lineup waits for the LLM service to start; until then /api/stats answers 503 and
-	// /stream sends no tables, so neither reports a lineup the tables will not play.
 	go func() {
 		seated := lineup(saver)
 		for i, t := range s.tables {
@@ -59,7 +54,6 @@ func (s *Server) Start(port int) error {
 
 	addr := fmt.Sprintf(":%d", port)
 	log.Printf("Starting server on %s", addr)
-	// No ReadTimeout or WriteTimeout: they would cut every stream. Streams set their own write deadlines.
 	srv := &http.Server{Addr: addr, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 120 * time.Second}
 	return srv.ListenAndServe()
 }
@@ -84,10 +78,8 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
 }
 
-// handleUsage reports the tables' shared call count, hours and open streams, plus the LLM
-// service's provider and spend, for the frontend's usage widget.
 func (s *Server) handleUsage(w http.ResponseWriter, r *http.Request) {
-	out := map[string]interface{}{"table": s.tables[0].Usage()} // the floor every table shares
+	out := map[string]interface{}{"table": s.tables[0].Usage()}
 	if llm := s.llmUsage(); llm != nil {
 		out["llm"] = llm
 	}
@@ -96,12 +88,8 @@ func (s *Server) handleUsage(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(out)
 }
 
-var getLLMUsage = client.GetLLMUsage // a test swaps in a slow fetch
+var getLLMUsage = client.GetLLMUsage
 
-// llmUsage asks the LLM service at most once a minute, whether the last call worked or not:
-// every open page asks, and the service also answers the table's turns. The request that
-// starts a fetch waits for it; the others get the last answer without waiting. The fetch
-// times out well inside the minute, so only one runs at a time.
 func (s *Server) llmUsage() json.RawMessage {
 	s.usageMu.Lock()
 	last, stale := s.usageLLM, time.Since(s.usageAt) >= time.Minute
@@ -122,8 +110,6 @@ func (s *Server) llmUsage() json.RawMessage {
 	return llm
 }
 
-// devRoutes adds local development tools, only with DEV_CONTROLS=1: production never sets it, so there
-// the routes do not exist (404).
 func (s *Server) devRoutes(mux *http.ServeMux) {
 	if os.Getenv("DEV_CONTROLS") != "1" {
 		return
@@ -132,11 +118,7 @@ func (s *Server) devRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/dev/pace", s.handleCORS(s.handlePace))
 }
 
-// handlePace reads (GET) or sets (POST ?pace=0.5, or a form body) the pace every table shares,
-// 0.1 to 2; the next pause uses it.
 func (s *Server) handlePace(w http.ResponseWriter, r *http.Request) {
-	// Only a page served from this machine: with CORS open, any site the developer's browser visits could
-	// otherwise post a form here.
 	if o := r.Header.Get("Origin"); o != "" && !isLocalOrigin(o) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return

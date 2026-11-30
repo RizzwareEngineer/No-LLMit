@@ -8,7 +8,6 @@ import { localHoursLabel } from "@/lib/time";
 import { useFillIn, useRememberedBox } from "@/lib/boxes";
 import { SPONSORS } from "@/components/about/content";
 
-// What the engine's /api/usage reports
 export interface UsageData {
   table?: {
     callsToday: number;
@@ -27,8 +26,6 @@ export interface UsageData {
 
 const USAGE_POLL_MS = 30_000;
 
-// Polls /api/usage every 30 s from when the page's stream first opened (or failed), so viewers' requests are spread out,
-// never sent together on an event every page sees at once, and the first answer already counts this page as watching.
 export function useUsage(ready: boolean) {
   const [usage, setUsage] = useState<UsageData | null>(null);
   const [error, setError] = useState(false);
@@ -53,7 +50,7 @@ export function useUsage(ready: boolean) {
   return { usage, error };
 }
 
-const WARN_TEXT = 'rgb(140, 95, 20)'; // darker mustard, readable on white
+const WARN_TEXT = 'rgb(140, 95, 20)';
 
 export default function UsageIndicator({ usage, error }: { usage: UsageData | null; error: boolean }) {
   const table = usage?.table;
@@ -62,7 +59,6 @@ export default function UsageIndicator({ usage, error }: { usage: UsageData | nu
   const usedUsd = spend?.used_usd ?? 0;
   const limitUsd = spend?.limit_usd ?? null;
   const showSpend = !!spend && !isMock;
-  // Bar shows spend against the monthly limit when there is one, else today's calls against the cap
   const barIsSpend = showSpend && !!limitUsd;
   const usedPct = barIsSpend
     ? (usedUsd / limitUsd!) * 100
@@ -72,7 +68,6 @@ export default function UsageIndicator({ usage, error }: { usage: UsageData | nu
   const barColor = error ? MUTED : isCritical ? 'rgb(235, 87, 87)' : isLow ? 'rgb(203, 145, 47)' : 'rgb(15, 123, 108)';
   const hours = localHoursLabel(table);
   const calls = error || !table ? '???' : `${table.callsToday.toLocaleString('en-US')} / ${table.dailyCallCap.toLocaleString('en-US')}`;
-  // Until the first answer: a blank box as tall as its lines were (remembered).
   const [box, size, attrs] = useRememberedBox<HTMLDivElement>('usage', !!usage);
   useFillIn(box, !!(usage || error));
 
@@ -83,8 +78,6 @@ export default function UsageIndicator({ usage, error }: { usage: UsageData | nu
       className={`relative bg-white rounded overflow-hidden ${usage || error ? '' : '[&>*]:invisible'}`}
       style={{ boxShadow: 'rgba(15, 15, 15, 0.1) 0px 0px 0px 1px, rgba(15, 15, 15, 0.1) 0px 2px 4px', ...size }}
     >
-      {/* The card keeps its height (the sidebar sets the table's): py-2, mb-1 and the Sponsor row's mt-2 pt-2 plus one
-          16.5px line add up to what the paddings and the paid-call sentence did. */}
       <div className="px-3 py-2">
         <div className="flex items-center gap-2 text-fine mb-1" style={{ color: MUTED }}>
           <Lightning size={11} weight="bold" style={{ color: barColor }} aria-hidden />

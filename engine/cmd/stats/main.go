@@ -1,6 +1,3 @@
-// Prints the stats table for a hands.jsonl file, for checking numbers offline:
-//
-//	go run ./cmd/stats -in data/hands.jsonl
 package main
 
 import (

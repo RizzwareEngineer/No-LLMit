@@ -23,28 +23,21 @@ import (
 
 type replies = []client.LLMDecisionResponse
 
-// statsHands plays five three-handed hands through the engine. A is the button, B the
-// small blind and C the big blind every time; stacks are 2000 and blinds 5/10.
 func statsHands(t *testing.T) []history.HandRecord {
 	var hands []history.HandRecord
 	play := func(holes [][]string, board []string, script replies) {
 		h, _ := playTable(t, abc, nil, holes, board, script)
-		h.HandID = fmt.Sprintf("tbl_stats-%06d", len(hands)+1) // each test game restarts at hand 1
+		h.HandID = fmt.Sprintf("tbl_stats-%06d", len(hands)+1)
 		hands = append(hands, h)
 	}
-	// 1. A opens, B folds, C calls; C checks the flop, A c-bets and C folds.
 	play(nil, nil, replies{reply("RAISE", 30), reply("FOLD", 0), reply("CALL", 0),
 		reply("CHECK", 0), reply("RAISE", 40), reply("FOLD", 0)})
-	// 2. A and B limp, C folds when it could check; A's aces beat B at showdown.
 	play([][]string{{"As", "Ad"}, {"7c", "2d"}, {"5h", "6h"}}, []string{"Kh", "9s", "4c", "3d", "Jh"},
 		replies{reply("CALL", 0), reply("CALL", 0), reply("FOLD", 0),
 			reply("CHECK", 0), reply("CHECK", 0), reply("CHECK", 0), reply("CHECK", 0), reply("CHECK", 0), reply("CHECK", 0)})
-	// 3. A's raise is illegal twice and B's replies are unparseable: both forced folds.
 	play(nil, nil, replies{missed("illegal", "RAISE", 12), missed("unparseable", "FOLD", 0)})
-	// 4. A opens with Ah2h, C calls with TcJs and shoves the 9h8h7c flop; A calls and hits.
 	play([][]string{{"Ah", "2h"}, {"3c", "4d"}, {"Tc", "Js"}}, []string{"9h", "8h", "7c", "3h", "4s"},
 		replies{reply("RAISE", 30), reply("FOLD", 0), reply("CALL", 0), reply("ALL_IN", 0), reply("CALL", 0)})
-	// 5. A opens aces, B calls kings, C folds; B shoves the turn drawing dead and A calls.
 	play([][]string{{"As", "Ah"}, {"Ks", "Kh"}, {"4h", "5h"}}, []string{"Ac", "7d", "2c", "9s", "Qd"},
 		replies{reply("RAISE", 30), reply("CALL", 0), reply("FOLD", 0),
 			reply("CHECK", 0), reply("CHECK", 0), reply("ALL_IN", 0), reply("CALL", 0)})
@@ -83,14 +76,12 @@ func TestStatsFromScriptedHands(t *testing.T) {
 		}
 	}
 
-	// A: an ok preflop decision in 4 hands (hand 3 was a forced fold), voluntary in all 4,
-	// raised in 1, 4, 5. C-bet chances in 1 (bet) and 5 (checked); in 4 C bet first.
 	rate("A", "vpip", a.VPIP, 1)
 	rate("A", "pfr", a.PFR, 0.75)
 	null("A", "three_bet", a.ThreeBet)
 	rate("A", "cbet", a.CBet, 0.5)
 	null("A", "fold_to_cbet", a.FoldToCBet)
-	rate("A", "af", a.AF, 0.5) // one bet, two calls postflop
+	rate("A", "af", a.AF, 0.5)
 	rate("A", "wtsd", a.WTSD, 0.75)
 	rate("A", "wsd", a.WSD, 1)
 	rate("A", "avg_bet_pct_pot", a.AvgBetPctPot, 40.0/65)
@@ -98,7 +89,6 @@ func TestStatsFromScriptedHands(t *testing.T) {
 	rate("A", "error_rate", a.ErrorRate, 1.0/12)
 	rate("A", "retry_rate", a.RetryRate, 1.0/12)
 
-	// B: folded to the open in 1 and 4, limped in 2, called in 5; hand 3 is excluded.
 	rate("B", "vpip", b.VPIP, 0.5)
 	rate("B", "pfr", b.PFR, 0)
 	rate("B", "three_bet", b.ThreeBet, 0)
@@ -107,7 +97,6 @@ func TestStatsFromScriptedHands(t *testing.T) {
 	rate("B", "fold_when_check_free", b.FoldCheckFree, 0)
 	rate("B", "error_rate", b.ErrorRate, 1.0/10)
 
-	// C: called in 1 and 4, folded in 2 (for free) and 5; faced A's c-bet once and folded.
 	rate("C", "vpip", c.VPIP, 0.5)
 	rate("C", "pfr", c.PFR, 0)
 	rate("C", "three_bet", c.ThreeBet, 0)
@@ -115,7 +104,7 @@ func TestStatsFromScriptedHands(t *testing.T) {
 	rate("C", "fold_when_check_free", c.FoldCheckFree, 1.0/3)
 	rate("C", "wtsd", c.WTSD, 0.5)
 	rate("C", "wsd", c.WSD, 0)
-	null("C", "af", c.AF) // a shove and no calls
+	null("C", "af", c.AF)
 
 	if a.NetChips != 4070 || b.NetChips != -2025 || c.NetChips != -2045 {
 		t.Errorf("net chips %d %d %d", a.NetChips, b.NetChips, c.NetChips)
@@ -132,20 +121,16 @@ func TestStatsFromScriptedHands(t *testing.T) {
 	if v := a.Vs["B"]; v != (stats.Vs{Pots: 2, NetChips: 2010, Hands: 5}) {
 		t.Errorf("A vs B %+v", v)
 	}
-	// B and C never both put chips in, but were dealt in together every hand.
 	if v := b.Vs["C"]; v != (stats.Vs{Hands: 5}) {
 		t.Errorf("B vs C %+v", v)
 	}
 
-	// All-in EV. Hand 4: Ah2h has 362/990 of the 4005 pot after the flop shove (see
-	// stats.TestEquityFlushDrawByCount). Hand 5: kings were dead, so it equals the result.
 	wantA := 35 + 20 + 0 + (362.0/990*4005 - 2000) + 2010
 	wantC := -30 - 10 + 5 + (628.0/990*4005 - 2000) - 10
 	if math.Abs(a.AIEVBB100-wantA/10/5*100) > 1e-6 || math.Abs(c.AIEVBB100-wantC/10/5*100) > 1e-6 || b.AIEVBB100 != b.BB100 {
 		t.Errorf("aiev bb100: A %v want %v, C %v want %v, B %v want %v", a.AIEVBB100, wantA*2, c.AIEVBB100, wantC*2, b.AIEVBB100, b.BB100)
 	}
 
-	// Property: the table's bb/100 and all-in EV bb/100 sum to zero.
 	sum, aiev := 0.0, 0.0
 	for _, x := range s.Models {
 		sum += x.BB100
@@ -179,7 +164,6 @@ func (c *statsCache) get(url string) (int, stats.Stats) {
 	return w.Code, s
 }
 
-// gunzip is a stats answer's body; 503s are plain text.
 func gunzip(w *httptest.ResponseRecorder) []byte {
 	zr, err := gzip.NewReader(w.Body)
 	if err != nil {
@@ -198,7 +182,6 @@ func waitFor(t *testing.T, what string, ok func() bool) {
 	}
 }
 
-// The stats of trimmed hands are the stats of the hands as saved.
 func TestTrimHandKeepsWhatStatsRead(t *testing.T) {
 	hands := statsHands(t)
 	var trimmed []history.HandRecord
@@ -221,7 +204,7 @@ func TestStatsEndpoint(t *testing.T) {
 
 	c.seated = []string{"A", "B"}
 	go c.run()
-	c.Add(hands[4]) // a hand saved while loading is kept
+	c.Add(hands[4])
 	waitFor(t, "5 hands", func() bool { _, s := c.get("/api/stats"); return s.Scope.Hands == 5 })
 	if _, s := c.get("/api/stats"); !reflect.DeepEqual(s.Seated, c.seated) || s.GeneratedAt.IsZero() {
 		t.Errorf("all-time seated: %v, generated %v", s.Seated, s.GeneratedAt)
@@ -242,7 +225,7 @@ func TestStatsStay503UntilALoadSucceeds(t *testing.T) {
 	c.retryWait = 200 * time.Millisecond
 	go c.run()
 	<-failed
-	c.Add(hands[0]) // a hand saved meanwhile must not make the table look loaded
+	c.Add(hands[0])
 	time.Sleep(20 * time.Millisecond)
 	if code, s := c.get("/api/stats"); code != http.StatusServiceUnavailable {
 		t.Errorf("after a failed first load: %d with %d hands", code, s.Scope.Hands)
@@ -260,7 +243,7 @@ func TestStatsHandsInPlayOrder(t *testing.T) {
 		}
 	}
 	c := newTestCache(nil)
-	for _, i := range []int{3, 1, 4, 0, 2} { // saved out of play order, as spill replays can be
+	for _, i := range []int{3, 1, 4, 0, 2} {
 		c.add(hands[i])
 	}
 	for i, h := range c.hands {
@@ -296,8 +279,6 @@ func TestStatsTimelineByScopeAndGzip(t *testing.T) {
 	}
 	c.recompute()
 
-	// The timeline ends at /api/stats: the last profile row per model has its hands, and the
-	// matchups add up to its vs.
 	for _, url := range []string{""} {
 		_, s := c.get("/api/stats" + url)
 		code, tl := c.getTimeline("/api/stats/timeline" + url)
@@ -324,8 +305,6 @@ func TestStatsTimelineByScopeAndGzip(t *testing.T) {
 			}
 		}
 	}
-	// Both endpoints send the JSON gzipped whatever Accept-Encoding says, so a client that
-	// leaves it out cannot pull the raw body, five times the bytes.
 	for _, url := range []string{"/api/stats", "/api/stats/timeline"} {
 		for _, accept := range []string{"", "identity", "gzip, deflate, br"} {
 			w := httptest.NewRecorder()
@@ -347,7 +326,7 @@ func TestStatsTimelineByScopeAndGzip(t *testing.T) {
 }
 
 func TestLoadSupabaseHandsWithSmallRowCap(t *testing.T) {
-	const total, cap = 1201, 500 // the server returns at most 500 rows whatever is asked
+	const total, cap = 1201, 500
 	var ranges []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ranges = append(ranges, r.Header.Get("Range"))
@@ -370,9 +349,6 @@ func TestLoadSupabaseHandsWithSmallRowCap(t *testing.T) {
 	}
 }
 
-// After the first load, only hands saved since the last load are fetched, and they are added.
-// The poll asks by save time: another writer's hand can start before this engine's newest
-// hand yet land after the load, and asking by start time would never fetch it.
 func TestStatsPollsOnlyNewHands(t *testing.T) {
 	hands := statsHands(t)
 	var mu sync.Mutex
@@ -390,16 +366,16 @@ func TestStatsPollsOnlyNewHands(t *testing.T) {
 		if len(since) == 1 {
 			return nil, nil
 		}
-		return []history.HandRecord{hands[2], hands[3]}, nil // the other writer's late hand, and ours again
+		return []history.HandRecord{hands[2], hands[3]}, nil
 	}
 	c.pollEvery = 20 * time.Millisecond
 	c.seated = []string{"A", "B"}
 	start := time.Now()
 	go c.run()
 	waitFor(t, "2 hands", func() bool { _, s := c.get("/api/stats"); return s.Scope.Hands == 2 })
-	c.Add(hands[3]) // this engine's own hand, started after hands[2]
+	c.Add(hands[3])
 	waitFor(t, "4 hands", func() bool { _, s := c.get("/api/stats"); return s.Scope.Hands == 4 })
-	time.Sleep(60 * time.Millisecond) // more polls: nothing new, nothing added twice
+	time.Sleep(60 * time.Millisecond)
 	mu.Lock()
 	defer mu.Unlock()
 	if _, s := c.get("/api/stats"); s.Scope.Hands != 4 || loads != 1 {
@@ -431,8 +407,6 @@ func TestSupabaseHandsSince(t *testing.T) {
 	}
 }
 
-// TestStatsEventSize logs the bytes of one per-hand stats event after 2,000 hands (the dataset fixture's 40 nine-handed hands, cycled),
-// then one more. Run it with go test -run TestStatsEventSize -v ./api/.
 func TestStatsEventSize(t *testing.T) {
 	f, err := os.Open("../../dataset/tests/fixtures/generated/hands.jsonl")
 	if err != nil {
@@ -443,7 +417,6 @@ func TestStatsEventSize(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Hands that end all-in before the river are left out: each copy would be worked out again.
 	fixture = slices.DeleteFunc(fixture, func(h history.HandRecord) bool {
 		return len(h.Result.Showdown) > 1 && h.Actions[len(h.Actions)-1].Street != "river"
 	})
@@ -463,8 +436,6 @@ func TestStatsEventSize(t *testing.T) {
 	t.Logf("full stats frame %d bytes; per-hand stats event %d bytes", len(frames[0]), len(frames[len(frames)-1]))
 }
 
-// Over many random hands saved the way the table saves them, the stats lose no chip: the
-// models' nets add up to zero, and so do their all-in EV results once every all-in is worked out.
 func TestStatsOfRandomHandsAddUp(t *testing.T) {
 	hands := playRandomHands(t, 5, 2)
 	stats.WarmAIEV(hands, -1)
@@ -479,21 +450,18 @@ func TestStatsOfRandomHandsAddUp(t *testing.T) {
 	}
 }
 
-// Each table's stats count its own hands; a hand saved before there were several tables counts
-// under the table with its blinds, one at stakes no table plays in the combined stats only;
-// and the combined chips add mixed stakes up at the scope's big blind.
 func TestStatsPerTable(t *testing.T) {
-	hands := statsHands(t) // 5/10, no table_key: saved before there were several tables
+	hands := statsHands(t)
 	micro := hands[0]
 	micro.HandID, micro.TableKey, micro.Config.SmallBlind, micro.Config.BigBlind = "micro-1", "1-2-100bb", 1, 2
 	high := hands[1]
-	high.HandID, high.TableKey, high.Config.SmallBlind, high.Config.BigBlind = "high-1", "25-50-500bb", 25, 50 // at stakes no table plays
+	high.HandID, high.TableKey, high.Config.SmallBlind, high.Config.BigBlind = "high-1", "25-50-500bb", 25, 50
 	c := newTestCache(nil)
 	c.hub = newHub()
 	c.tables = []*Table{
 		{cfg: tableConfig{1, 2, 100}, seated: []string{"B", "C", "A"}},
 		{cfg: tableConfig{5, 10, 200}, seated: []string{"A", "B", "C"}},
-		{cfg: tableConfig{5, 10, 100}}, // the same blinds again: hands without a key count under the first only
+		{cfg: tableConfig{5, 10, 100}},
 	}
 	if code, _ := c.get("/api/stats?table=1-2-100bb"); code != http.StatusServiceUnavailable {
 		t.Errorf("before the first load: %d", code)
@@ -507,7 +475,7 @@ func TestStatsPerTable(t *testing.T) {
 	if all.Scope.Hands != 7 || all.Scope.BigBlind != 10 || all.Scope.TableID != "" {
 		t.Errorf("combined scope %+v", all.Scope)
 	}
-	for _, m := range all.Models { // net_chips is at the scope's big blind: it agrees with bb/100
+	for _, m := range all.Models {
 		if want := m.BB100 * float64(m.Hands) / 100 * 10; math.Abs(float64(m.NetChips)-want) > 1 {
 			t.Errorf("%s: net_chips %d, bb100 %.2f over %d hands says %.0f", m.Name, m.NetChips, m.BB100, m.Hands, want)
 		}
@@ -528,7 +496,6 @@ func TestStatsPerTable(t *testing.T) {
 		t.Errorf("a table not configured: %d, want 404", code)
 	}
 
-	// The stream: every table's profit and loss, in the snapshot and as table_stats.
 	v := c.hub.since(0, false)
 	sent := map[string]bool{}
 	for _, f := range v.frames {
@@ -547,7 +514,7 @@ func TestStatsPerTable(t *testing.T) {
 	if len(sent) != 3 || pnl.Hands != 1 || len(pnl.Models) != 3 || pnl.Models[0].NetChips < pnl.Models[2].NetChips {
 		t.Errorf("table_stats sent for %v; 1/2 table %+v", sent, pnl)
 	}
-	c.recompute() // nothing changed: nothing sent again
+	c.recompute()
 	if n := len(c.hub.since(0, false).frames); n != len(v.frames) {
 		t.Errorf("an unchanged recompute sent %d frames", n-len(v.frames))
 	}
