@@ -1,3 +1,5 @@
+import { PHONE_CARD } from './sizes';
+
 export type Lin = readonly [frac: number, px: number];
 export const at = (l: Lin, size: number) => l[0] * size + l[1];
 export const css = (l: Lin) => `calc(${+(l[0] * 100).toFixed(4)}% + ${+l[1].toFixed(2)}px)`;
@@ -5,7 +7,7 @@ export const css = (l: Lin) => `calc(${+(l[0] * 100).toFixed(4)}% + ${+l[1].toFi
 export const FELT = { side: 30, top: 40, bottom: 60 } as const;
 export const LOGO = 48;
 export const POT_TOP = -36;
-export const DECK = { w: 28, h: 40, top: 2 } as const;
+export const DECK = { w: PHONE_CARD.w, h: PHONE_CARD.h, top: 2 } as const;
 
 export interface Spot {
   x: Lin; y: Lin;

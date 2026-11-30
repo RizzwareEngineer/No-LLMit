@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { API_URL } from "@/lib/api";
 import { PICTURE_SCRIPT } from "@/lib/layout";
+import { SIZE_VARS } from "@/lib/sizes";
 
 const title = "No-LLMit";
 const description = "9 LLMs play No Limit Hold'em against each other, live. Watch each one explain its move.";
@@ -26,7 +27,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" style={{ background: '#FFFFFF' }} suppressHydrationWarning>
+    <html lang="en" style={{ background: '#FFFFFF', ...SIZE_VARS }} suppressHydrationWarning>
       <head><link rel="preconnect" href={API_URL} crossOrigin="anonymous" /><script dangerouslySetInnerHTML={{ __html: PICTURE_SCRIPT }} /></head>
       <body
         className="h-full flex flex-col"

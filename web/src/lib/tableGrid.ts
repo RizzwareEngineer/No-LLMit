@@ -1,3 +1,4 @@
+import { TABLE_H, TABLE_W } from './sizes';
 
 export function specOfKey(key: string) {
   const m = key.match(/^(\d+)-(\d+)-(\d+)bb$/);
@@ -10,7 +11,7 @@ export function byStakesThenDepth(a: string, b: string) {
 }
 export const sortKeys = (keys: readonly string[]) => [...keys].sort(byStakesThenDepth);
 
-export const TABLE_W = 1000, TABLE_H = 514;
+export { TABLE_W, TABLE_H };
 export const LABEL_H = 24, GX = 20, GY = 20;
 
 export type Grid = {
