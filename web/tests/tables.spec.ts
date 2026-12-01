@@ -11,6 +11,10 @@ test('All tables opens the overview of every table in order, a table opened ther
   await page.getByRole('button', { name: 'All tables' }).click();
   await expect(page).toHaveURL(/\?tables=1$/);
   await expect(page.getByRole('button', { name: 'All tables' })).toHaveCount(0);
+  const chips = page.locator('[data-status-table] button', { hasText: 'Chips' });
+  await expect(chips).toHaveCount(1);
+  expect(await chips.evaluate(b => { (b as HTMLElement).focus(); return document.activeElement === b; }), 'the folded Chips/BB switch takes no focus').toBe(false);
+  await expect(page.getByRole('button', { name: 'Chips' })).toHaveCount(0);
   await expect.poll(() => page.getByRole('link', { name: /^Table / }).evaluateAll(ls => ls.map(l => l.getAttribute('aria-label')))).toEqual(sortedKeys(keys).map(k => `Table ${tableName(k)}`));
   await expect.poll(() => readTable(page).then(t => t.seats.length)).toBe(seatsOfAllTables);
   for (const key of keys) {

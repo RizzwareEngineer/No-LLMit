@@ -717,7 +717,6 @@ const ASIDE = 'flex flex-wrap items-center gap-x-5 gap-y-1 min-w-0';
 
 const MARGIN = 'var(--top)';
 const BELOW = 'var(--below)';
-const R1_FLOOR = Math.ceil(H / 3);
 const A = (H / W).toFixed(5);
 const ROOM = `(100svh - 44px * var(--k, 1) - var(--bar-h, 0px) - ${MARGIN} - ${BELOW})`;
 const BLOCK = 'h-full w-full md:max-w-(--block-w) mx-auto flex flex-col justify-center';
@@ -730,7 +729,7 @@ const BLOCK_VARS = {
   '--mw': 'calc(var(--mu-col) - 32px - var(--names))',
   '--rows': `calc(${ROOM} - 12px)`,
   '--r1-max': `calc((var(--block-w) - 32px) * ${A} + 72px)`,
-  '--row2': muRow('var(--rows)', 'var(--mu-col)', 'var(--names)', 32, MU_V, R1_FLOOR),
+  '--row2': muRow('var(--rows)', 'var(--block-w)', 'var(--col2)', 'var(--mu-col)', 'var(--names)', 32, MU_V, 'var(--r1-max)'),
   '--row1': 'min(var(--rows) - var(--row2), var(--r1-max))',
   '--mini-row': 'calc((var(--row2) - 72px) / 10)',
   '--block-h': 'calc(var(--row1) + 12px + var(--row2))',

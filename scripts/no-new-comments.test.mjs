@@ -65,6 +65,7 @@ test('shell, yaml, Makefile, Dockerfile and .env.example: # comments fail, $# an
   assert.deepEqual(check('Makefile', 'verify:\n\tbash gate.sh # why\n'), ['2: # why']);
   assert.deepEqual(check('engine/Dockerfile', '# base\nFROM x\n'), ['1: # base']);
   assert.deepEqual(check('engine/.env.example', 'PORT=8080 # port\nURL=http://x/#frag\n'), ['1: # port']);
+  assert.deepEqual(check('engine/.dockerignore', '# why\n.env*\n!.env.example\n'), ['1: # why']);
 });
 
 test('files outside the source kinds and under node_modules are not read', () => {

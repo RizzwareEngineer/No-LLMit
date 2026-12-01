@@ -7,6 +7,7 @@ import { PlayerState } from "@/lib/api";
 import { RIFFLE, playSound } from "@/lib/sound";
 import { deckSize, useCardLook, useCardSize } from "@/lib/tableSwitches";
 import { CARD_CLASS } from "@/lib/sizes";
+import { checkVisible } from "@/lib/visible";
 import { type Arrival, CARD_FLIGHT, type MotionFrame, type ShuffleMemo, type Surface, animationsFor, arrivalOf, dealStart, motionFrame, shuffleOf, shuffleWait, winnersKey } from "@/lib/tableMotion";
 
 export { CARD_FLIGHT };
@@ -28,7 +29,7 @@ type Root = Pick<ParentNode, 'querySelectorAll'>;
 function visibleRect(root: Root, selector: string): DOMRect | null {
   for (const el of root.querySelectorAll(selector)) {
     const r = el.getBoundingClientRect();
-    if ((r.width > 0 || r.height > 0) && el.checkVisibility({ visibilityProperty: true })) return r;
+    if ((r.width > 0 || r.height > 0) && checkVisible(el, { visibilityProperty: true })) return r;
   }
   return null;
 }

@@ -205,10 +205,10 @@ describe("the stream's messages reduced to the tables on screen", () => {
     expect([t[T].notice, t[T].buttonDetermination]).toEqual([null, null]);
     t = applyMessage(t, msg({ table: T, ...thinkingTurn(1, 2, 30000, 0) }), 800);
     expect(t[T].display).toEqual({ phase: 'thinking', turn: 1, playerIdx: 2, playerName: 'B', reason: null, action: null, amount: 0 });
-    expect(t[T].clock).toEqual({ budgetMs: 30000, elapsedMs: 0, received: 800, running: true });
+    expect(t[T].clock).toEqual({ id: expect.any(Number), budgetMs: 30000, elapsedMs: 0, received: 800, running: true });
     t = applyMessage(t, msg({ table: T, ...actionTurn(1) }), 2800);
     expect(t[T].display).toEqual({ phase: 'reasoning', turn: 1, playerIdx: 2, playerName: 'B', reason: 'strong', action: 'RAISE', amount: 60 });
-    expect(t[T].clock).toEqual({ budgetMs: 30000, elapsedMs: 0, received: 800, running: false, stoppedAt: 2800 });
+    expect(t[T].clock).toEqual({ id: expect.any(Number), budgetMs: 30000, elapsedMs: 0, received: 800, running: false, stoppedAt: 2800 });
     t = applyMessage(t, msg({ table: T, type: 'game_state', payload: state(1, { street: 'complete', nextHandInMs: 5000 }) }), 4000);
     expect(t[T].display!.phase).toBe('revealed');
     expect(t[T].clock!.stoppedAt, 'a stopped clock stays where it stopped').toBe(2800);
@@ -312,18 +312,18 @@ describe('the reason typing at a negative pace', () => {
 
 describe('the shot clock', () => {
   it('holds a stopped clock at the moment it stopped', () => {
-    expect(clockMs({ budgetMs: 10_000, elapsedMs: 1000, received: 0, running: false, stoppedAt: 4000 }, 99_000)).toBe(5000);
-    expect(clockMs({ budgetMs: 10_000, elapsedMs: 1000, received: 0, running: true }, 4000)).toBe(5000);
-    expect(clockMs({ budgetMs: 10_000, elapsedMs: 0, received: 1000, running: false }, 3000), 'stopped with no time: read now').toBe(8000);
+    expect(clockMs({ id: 0, budgetMs: 10_000, elapsedMs: 1000, received: 0, running: false, stoppedAt: 4000 }, 99_000)).toBe(5000);
+    expect(clockMs({ id: 0, budgetMs: 10_000, elapsedMs: 1000, received: 0, running: true }, 4000)).toBe(5000);
+    expect(clockMs({ id: 0, budgetMs: 10_000, elapsedMs: 0, received: 1000, running: false }, 3000), 'stopped with no time: read now').toBe(8000);
   });
 
   it('rounds the seconds left up', () => {
-    expect(clockLeft({ budgetMs: 10_000, elapsedMs: 0, received: 0, running: true }, 8999)).toBe(2);
-    expect(clockLeft({ budgetMs: 10_000, elapsedMs: 0, received: 0, running: true }, 9000)).toBe(1);
+    expect(clockLeft({ id: 0, budgetMs: 10_000, elapsedMs: 0, received: 0, running: true }, 8999)).toBe(2);
+    expect(clockLeft({ id: 0, budgetMs: 10_000, elapsedMs: 0, received: 0, running: true }, 9000)).toBe(1);
   });
 
   it('draws the ring as the share of the budget left, even for a viewer who joins mid-turn', () => {
-    const c = { budgetMs: 30_000, elapsedMs: 12_000, received: 1000, running: true };
+    const c = { id: 0, budgetMs: 30_000, elapsedMs: 12_000, received: 1000, running: true };
     expect(clockShare(clockLeft(c, 1000), c.budgetMs)).toBe(0.6);
     expect(clockShare(clockLeft(c, 19_000), c.budgetMs)).toBe(0);
     expect(clockShare(clockLeft({ ...c, budgetMs: 29_500, elapsedMs: 0 }, 1000), 29_500)).toBe(1);
@@ -342,7 +342,7 @@ describe('the shot clock', () => {
     t = go(t, { type: 'llm_thinking', payload: { turn: 2, playerIdx: 1, playerName: 'B', budgetMs: 30000, elapsedMs: 0 } }, 17000);
     expect(arrivedClock(committed).running, 'the next turn arriving too leaves the old turn stopped').toBe(false);
     expect(arrivedClock(t[M].clock!)).toBe(t[M].clock);
-    const other = { budgetMs: 1, elapsedMs: 0, received: 5, running: true };
+    const other = { id: -5, budgetMs: 1, elapsedMs: 0, received: 5, running: true };
     expect(arrivedClock(other), 'a clock never seen is its own').toBe(other);
     t = go(t, { type: 'game_state', payload: { players: [], street: 'complete', pot: 0, nextHandInMs: 7000 } }, 20000);
     t = go(t, { table: 'other', type: 'game_state', payload: { players: [], street: 'complete', pot: 0, nextHandInMs: 9000 } }, 20000);
@@ -352,16 +352,34 @@ describe('the shot clock', () => {
     expect(arrivedDealAt(31000), 'a deal time never seen is its own').toBe(31000);
   });
 
-  it('tells a turn from another by its arrival, its budget and the time it had run', () => {
-    const seen = { budgetMs: 20_000, elapsedMs: 500, received: 777_000, running: false, stoppedAt: 778_000 };
+  it("keeps two tables' clocks and deal times apart when their frames arrive in the same millisecond", () => {
+    const go = (t: Tables, table: string, m: Omit<ServerMessage, 'seq' | 'table'>, at: number) => { t = applyMessage(t, msg({ table, ...m }), at); arrive(t); return t; };
+    const thinking = { type: 'llm_thinking' as const, payload: { turn: 1, playerIdx: 0, playerName: 'A', budgetMs: 45000, elapsedMs: 0 } };
+    let t = go({}, 'one', thinking, 4_400_000);
+    t = go(t, 'two', thinking, 4_400_000);
+    const one = t.one.clock!, two = t.two.clock!;
+    t = go(t, 'one', { type: 'llm_action', payload: { turn: 1, playerIdx: 0, playerName: 'A', action: 'CALL', amount: 1, reason: 'r' } }, 4_402_000);
+    expect(arrivedClock(one).running, 'the table that moved has its clock stopped').toBe(false);
+    expect(arrivedClock(two), 'the other table keeps its own running clock').toBe(two);
+    expect(clockLeft(arrivedClock(two), 4_410_000)).toBe(35);
+    const done = { type: 'game_state' as const, payload: { players: [], street: 'complete', pot: 0, nextHandInMs: 7000 } };
+    t = go(t, 'one', done, 4_420_000);
+    t = go(t, 'two', done, 4_420_000);
+    go(t, 'one', { type: 'game_state', payload: { players: [], street: 'complete', pot: 0, nextHandInMs: 180000 } }, 4_420_000);
+    expect(arrivedDealAt(4_427_000), "a deal time two tables share never takes one table's later time").toBe(4_427_000);
+  });
+
+  it('tells a turn from another by its own identity, not by its times', () => {
+    const seen = { id: -777, budgetMs: 20_000, elapsedMs: 500, received: 777_000, running: false, stoppedAt: 778_000 };
     arrive({ x: { ...EMPTY_TABLE, clock: seen } });
     const committed = { ...seen, running: true, stoppedAt: undefined };
     expect(arrivedClock(committed)).toBe(seen);
-    for (const other of [{ ...committed, received: 777_001 }, { ...committed, budgetMs: 20_001 }, { ...committed, elapsedMs: 501 }]) expect(arrivedClock(other)).toBe(other);
+    const twin = { ...committed, id: -778 };
+    expect(arrivedClock(twin), 'another turn with the very same times is its own').toBe(twin);
   });
 
   it('remembers the last 32 clocks and the last 8 deal times of a table, newest first', () => {
-    const clocks = Array.from({ length: 40 }, (_, i) => ({ budgetMs: 9_000, elapsedMs: 0, received: 900_000 + i, running: true }));
+    const clocks = Array.from({ length: 40 }, (_, i) => ({ id: -900_000 - i, budgetMs: 9_000, elapsedMs: 0, received: 900_000 + i, running: true }));
     for (const c of clocks) arrive({ y: { ...EMPTY_TABLE, clock: c } });
     const stopped = (c: (typeof clocks)[number]) => ({ ...c, running: false });
     expect(arrivedClock(stopped(clocks[39]))).toBe(clocks[39]);
@@ -376,10 +394,10 @@ describe('the shot clock', () => {
   });
 
   it('reads the oldest remembered clock too', () => {
-    const first = { budgetMs: 1, elapsedMs: 0, received: 1_000_000, running: false };
-    for (let i = 0; i < 31; i++) arrive({ w: { ...EMPTY_TABLE, clock: { budgetMs: 2, elapsedMs: 0, received: 2_000_000 + i, running: true } } });
+    const first = { id: -1_000_000, budgetMs: 1, elapsedMs: 0, received: 1_000_000, running: false };
+    for (let i = 0; i < 31; i++) arrive({ w: { ...EMPTY_TABLE, clock: { id: -2_000_000 - i, budgetMs: 2, elapsedMs: 0, received: 2_000_000 + i, running: true } } });
     arrive({ w: { ...EMPTY_TABLE, clock: first } });
-    for (let i = 0; i < 31; i++) arrive({ w: { ...EMPTY_TABLE, clock: { budgetMs: 3, elapsedMs: 0, received: 3_000_000 + i, running: true } } });
+    for (let i = 0; i < 31; i++) arrive({ w: { ...EMPTY_TABLE, clock: { id: -3_000_000 - i, budgetMs: 3, elapsedMs: 0, received: 3_000_000 + i, running: true } } });
     expect(arrivedClock({ ...first, running: true })).toBe(first);
   });
 });

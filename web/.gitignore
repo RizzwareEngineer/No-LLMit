@@ -41,7 +41,6 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# written by next dev (Next.js agent rules)
 /AGENTS.md
 
 .e2e-fixture/

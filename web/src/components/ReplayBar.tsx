@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react';
 import { Pause, Play } from '@phosphor-icons/react';
 import { BLUE, MUTED, TEXT } from '@/lib/stats';
+import { checkVisible } from '@/lib/visible';
 import { Timeline, pauseReplay, playReplay, resumeReplay, seekReplay, skipReplay, useReplayHand, useReplayHeld } from '@/lib/timeline';
 
 
@@ -30,7 +31,7 @@ function useFocusBack(replaying: boolean) {
   const was = useRef(replaying);
   useEffect(() => {
     const el = bar.current, r = el?.getBoundingClientRect();
-    const seen = !!el && !!r && r.width > 0 && r.bottom > 0 && r.top < innerHeight && el.checkVisibility({ opacityProperty: true });
+    const seen = !!el && !!r && r.width > 0 && r.bottom > 0 && r.top < innerHeight && checkVisible(el, { opacityProperty: true });
     const inside = !!el && (el.contains(document.activeElement) || (document.activeElement === document.body && seen));
     if (inside && was.current !== replaying) bar.current!.querySelector<HTMLElement>(replaying ? '[data-replay-play]' : '[data-stats-replay]')?.focus({ preventScroll: true });
     was.current = replaying;

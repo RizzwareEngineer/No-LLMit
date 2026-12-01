@@ -37,6 +37,7 @@ export interface TableView {
 type TablePnL = TablePnLPayload;
 
 export interface Clock {
+  id: number;
   budgetMs: number;
   elapsedMs: number;
   received: number;
@@ -63,13 +64,15 @@ type Turn = { type: 'llm_thinking' | 'llm_action'; payload: unknown };
 
 type SnapshotTable = Omit<StreamSnapshotTable, 'turn' | 'key' | 'index' | 'startingStack'> & { startingStack?: number; turn: Turn | null };
 
+let clockIds = 0;
+
 function applyTurn(v: TableView, turn: Turn, now: number): TableView {
   if (turn.type === 'llm_thinking') {
     const p = turn.payload as LLMThinkingPayload;
     return {
       ...v,
       display: { phase: 'thinking', turn: p.turn, playerIdx: p.playerIdx, playerName: p.playerName, reason: null, action: null, amount: 0, ...(p.prompt ? { prompt: p.prompt } : {}) },
-      clock: p.budgetMs ? { budgetMs: p.budgetMs, elapsedMs: p.elapsedMs ?? 0, received: now, running: true } : null,
+      clock: p.budgetMs ? { id: ++clockIds, budgetMs: p.budgetMs, elapsedMs: p.elapsedMs ?? 0, received: now, running: true } : null,
     };
   }
   const p = turn.payload as LLMActionPayload;
@@ -200,12 +203,12 @@ export function arrive(t: Tables) {
     if (v.dealAt !== null) { const c = dealChains.get(key) ?? []; recent(c, v.dealAt, 8); dealChains.set(key, c); }
   }
 }
-const sameTurn = (a: Clock, b: Clock) => a.received === b.received && a.budgetMs === b.budgetMs && a.elapsedMs === b.elapsedMs;
+const sameTurn = (a: Clock, b: Clock) => a.id === b.id;
 export function arrivedClock(c: Clock): Clock {
   for (let i = arrivedClocks.length - 1; i >= 0; i--) if (sameTurn(arrivedClocks[i], c)) return arrivedClocks[i];
   return c;
 }
 export function arrivedDealAt(d: number) {
-  for (const c of dealChains.values()) if (c.includes(d)) return c.at(-1)!;
-  return d;
+  const ends = new Set([...dealChains.values()].filter(c => c.includes(d)).map(c => c.at(-1)!));
+  return ends.size === 1 ? [...ends][0] : d;
 }
