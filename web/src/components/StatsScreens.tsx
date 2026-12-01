@@ -4,7 +4,7 @@ import { memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStor
 import type { StatsResponse } from '@/lib/stats';
 import { PHONE, isDraftA } from '@/lib/layout';
 import { isPaging } from '@/components/Section';
-import { ABOUT_WINDOW, SCREENS, WINDOW, backOf } from '@/lib/statsScreens';
+import { ABOUT_WINDOW, END_SCREEN, SCREENS, WINDOW, backOf } from '@/lib/statsScreens';
 
 let StatsSections: typeof import('@/components/StatsSections').default | null = null;
 const loadStats = () => import('@/components/StatsSections').catch(() => import('@/components/StatsSections')).then(m => { StatsSections = m.default; });
@@ -72,13 +72,14 @@ function StatsHold({ phone, failed, ref }: { phone: boolean; failed: boolean; re
         <section id="stats-table" data-screen aria-label="Profiles" className={WINDOW}>{note}</section>
         <section id="pairwise" data-screen aria-label="Matchups" className={WINDOW}>{note}</section>
       </>}
-      <section id="about" data-screen data-end aria-label="About" className={ABOUT_WINDOW}>{note}</section>
+      <section id="about" data-screen aria-label="About" className={ABOUT_WINDOW}>{note}</section>
+      <section id={END_SCREEN} data-screen data-end aria-label="Good to know" className={ABOUT_WINDOW}>{note}</section>
     </div>
   );
   return (
     <div ref={ref} className="stats-room relative isolate w-full">
       {SCREENS.map(id => (
-        <div key={id} id={id} data-screen data-end={id === 'about' || undefined} data-back={backOf(id)} aria-hidden={!failed || undefined} className="relative h-svh snap-start snap-always">{note}</div>
+        <div key={id} id={id} data-screen data-end={id === END_SCREEN || undefined} data-back={backOf(id)} aria-hidden={!failed || undefined} className="relative h-svh snap-start snap-always">{note}</div>
       ))}
     </div>
   );

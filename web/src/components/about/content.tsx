@@ -16,6 +16,15 @@ export function Label({ as: Tag = 'p', className = '', children, ...rest }: { as
   return <Tag {...rest} className={`text-body leading-normal ${className}`} style={{ color: MUTED }}>{children}</Tag>;
 }
 
+export function Fact({ head, line }: { head: string; line: string }) {
+  return (
+    <div className="flex flex-col">
+      <p className="font-bold">{head}</p>
+      <p style={{ color: MUTED }}>{line}</p>
+    </div>
+  );
+}
+
 export const CAVEATS: [string, string][] = [
   ['No memory between hands.', 'A model doesn’t remember how anyone played earlier, not even its own last hand.'],
   ['No tells or leaks.', 'The only information is the action on the table.'],

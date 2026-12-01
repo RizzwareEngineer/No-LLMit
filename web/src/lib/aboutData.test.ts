@@ -3,7 +3,7 @@ import type { GameState, PlayerState, ServerMessage } from './api';
 import type { ModelStats } from './stats';
 import { type Tables, applyMessage } from './stream';
 import {
-  type DataRow, BAR_ITEMS, DATA_COLS, EMPTY_LOG, LOG_MAX, amountText, actionWord, bandRange, barPlace, cellText, datasetColumns, inputPreview, oneLine, rowLabel, rowPreview, tabStep, barStatus, chartModels, halfWidth, logDecisions, newestOn,
+  type DataRow, BAR_ITEMS, DATA_COLS, EMPTY_LOG, LOG_MAX, amountText, actionWord, bandRange, barPlace, cellText, datasetColumns, inputPreview, rowLabel, rowPreview, barStatus, chartModels, halfWidth, logDecisions, newestOn,
   promptSections, rateBand, sectionOf, ticks,
 } from './aboutData';
 import { EXAMPLE_USER_PROMPT } from './systemPrompt';
@@ -142,8 +142,9 @@ test('the top bar reads Live with every table and the watching count; closed rea
   assert.deepEqual(barStatus('Offline', 0, undefined), { live: false, text: 'Offline' });
 });
 
-test('the top bar marks the screen the page is on and lists only Table, Stats and About', () => {
+test('the top bar marks the screen the page is on, About on both About screens, and lists only Table, Stats and About', () => {
   assert.strictEqual(barPlace('about'), 'about');
+  assert.strictEqual(barPlace('about-good-to-know'), 'about');
   for (const s of ['stats', 'race', 'stats-table', 'pairwise']) assert.strictEqual(barPlace(s), 'stats');
   assert.strictEqual(barPlace(''), 'table');
   assert.deepEqual(BAR_ITEMS, ['table', 'stats', 'about']);
@@ -188,13 +189,6 @@ test('the highlighted row is labelled with its real hand and decision numbers', 
   assert.strictEqual(rowLabel(2, null), '');
 });
 
-test('a collapsed row previews its text on one line', () => {
-  assert.strictEqual(oneLine('You are an expert.\n\nEach message   is one decision.'), 'You are an expert. Each message is one decision.');
-  assert.strictEqual(oneLine('  \n '), '');
-  assert.ok(!oneLine(EXAMPLE_USER_PROMPT).includes('\n'));
-  assert.ok(oneLine(EXAMPLE_USER_PROMPT).startsWith('Blinds 5/10. Opponents: Player 1 (SB)'));
-});
-
 test('the dataset row previews its label and the action', () => {
   assert.strictEqual(rowPreview(2, 13, 'CALL', 100), 'Hand 2 · decision 13 · call 100');
   assert.strictEqual(rowPreview(2, 13, 'RAISE', 1250), 'Hand 2 · decision 13 · raise 1,250');
@@ -203,16 +197,6 @@ test('the dataset row previews its label and the action', () => {
   assert.strictEqual(rowPreview(2, 13, 'ALL_IN', 900), 'Hand 2 · decision 13 · all-in 900');
   assert.strictEqual(rowPreview(2, 13, null, 0), 'Hand 2 · decision 13');
   assert.strictEqual(rowPreview(null, null, 'CALL', 100), 'An example · call 100');
-});
-
-test('arrow keys move between tabs and wrap, Home and End go to the ends', () => {
-  assert.strictEqual(tabStep(0, 'ArrowRight', 3), 1);
-  assert.strictEqual(tabStep(2, 'ArrowRight', 3), 0);
-  assert.strictEqual(tabStep(0, 'ArrowLeft', 3), 2);
-  assert.strictEqual(tabStep(1, 'Home', 3), 0);
-  assert.strictEqual(tabStep(0, 'End', 3), 2);
-  assert.strictEqual(tabStep(1, 'Enter', 3), null);
-  assert.strictEqual(tabStep(0, 'ArrowRight', 0), null);
 });
 
 test('a logged row keeps the seat position and the prompt the decision was sent', () => {

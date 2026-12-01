@@ -5,9 +5,15 @@ import { TAGLINE, WHY } from '../src/lib/copy';
 
 const words = (s: string) => s.replace(/\s+/g, ' ').trim();
 const about = (page: Page) => page.locator('article[data-about]');
-const block = (page: Page, id: string) => about(page).locator(`[data-prompt="${id}"]`);
-const head = (page: Page, id: string) => about(page).locator(`[data-disclosure-head="${id}"]`);
-const body = (page: Page, id: string) => block(page, id).getByRole('region');
+const frame = (page: Page) => about(page).locator('[data-frame]');
+const sheet = (page: Page, n: number) => frame(page).locator(`[data-detail="${n}"]`);
+const action = (page: Page, n: number) => frame(page).locator(`[data-detail-action="${n}"]`);
+const STEPS = [
+  'Every model gets the same system prompt and user prompt.',
+  'Every model sends back one standard reply.',
+  'Every hand is recorded in an open-source dataset.',
+  'Every hand is used to benchmark each model.',
+];
 const DATASET_COLUMNS = ['Model', 'Table', 'Hand', 'Input', 'Action', 'Amount', 'Reason'];
 
 async function openAbout(page: Page) {
@@ -15,43 +21,105 @@ async function openAbout(page: Page) {
   await page.locator('[data-about-pill]').first().click();
   await expect(about(page).getByRole('heading', { name: 'About No-LLMit' })).toBeVisible();
 }
+const toStep = (page: Page, n: number) => about(page).getByRole('button', { name: STEPS[n - 1] }).click();
 
-async function openDisclosure(page: Page, id: string) {
-  await expect(head(page, id)).toHaveAttribute('aria-expanded', 'false');
-  await expect(body(page, id)).toBeHidden();
-  await head(page, id).click();
-  await expect(head(page, id)).toHaveAttribute('aria-expanded', 'true');
-  await expect(body(page, id)).toBeVisible();
-}
+test('About opens on one line with its tagline, lists the four steps and nothing else under them, and shows one picture per step', async ({ page }) => {
+  await routeToStatsEngine(page);
+  await openAbout(page);
+  await expect(about(page).locator('[data-intro] [data-tagline]')).toHaveText(TAGLINE);
+  await expect(about(page).locator('[data-why]')).toHaveCount(0);
+  await expect(about(page).locator('[data-tabs], [role=tablist]')).toHaveCount(0);
+  const steps = about(page).locator('[data-region="steps"]');
+  await expect(steps.locator('[data-step] [data-copy]')).toHaveText(STEPS);
+  await expect(steps.locator('[data-loop]')).toHaveText('Then it repeats for the next decision.');
+  await expect(steps.locator(':scope > *')).toHaveCount(3);
+  await expect(steps.locator('[data-prompt], [data-detail], details, [aria-expanded]')).toHaveCount(0);
+  const pictures = { 1: 'table', 2: 'table', 3: 'dataset', 4: 'stats' } as const;
+  for (const n of [1, 2, 3, 4] as const) {
+    await toStep(page, n);
+    await expect(about(page)).toHaveAttribute('data-step-focus', String(n));
+    await expect(about(page).locator(`[data-step="${n}"]`)).toHaveAttribute('aria-current', 'step');
+    await expect(frame(page)).toHaveAttribute('data-subject', pictures[n]);
+    await expect(frame(page).locator(`[data-picture="${pictures[n]}"]`)).toBeVisible();
+    for (const other of ['table', 'dataset', 'stats'].filter(p => p !== pictures[n])) await expect(frame(page).locator(`[data-picture="${other}"]`)).toBeHidden();
+  }
+  await toStep(page, 1);
+  await expect(frame(page).locator('[data-picture="table"] [data-caption]')).toBeVisible();
+  await toStep(page, 3);
+  await expect(frame(page).getByRole('table', { name: 'The dataset' })).toBeVisible();
+  await expect(frame(page).getByRole('form', { name: 'Dataset waitlist' })).toBeVisible();
+  await toStep(page, 4);
+  await expect(frame(page).locator('[data-stats-view] [data-figure] dt')).toHaveText(['Hands recorded', 'Models', 'Tables']);
+  await expect(frame(page).locator('[data-about-stats]')).toBeVisible();
+  await expect(page.locator('form[data-waitlist]')).toHaveCount(1);
+});
 
-test('About shows the system prompt the model service sends, and the user prompt and the reply of the decision on the table as the stream sent them', async ({ page, request }) => {
+test('each step opens its detail over the picture, and it closes with its button and with Escape', async ({ page }) => {
+  await routeToStatsEngine(page);
+  await openAbout(page);
+  const labels = ['See the prompts', 'See the reply', 'See one row', 'How to read this'];
+  for (const n of [1, 2, 3, 4]) {
+    await toStep(page, n);
+    await expect(action(page, n)).toHaveText(labels[n - 1]);
+    await expect(sheet(page, n)).toHaveCount(0);
+    await action(page, n).click();
+    await expect(sheet(page, n)).toBeVisible();
+    await expect(sheet(page, n)).toHaveAttribute('data-cover', n <= 2 ? 'side' : 'whole');
+    await expect(action(page, n)).toHaveAttribute('aria-expanded', 'true');
+    await expect(about(page)).toHaveAttribute('data-step-focus', String(n));
+    await sheet(page, n).locator('[data-detail-close]').click();
+    await expect(sheet(page, n)).toHaveCount(0);
+    await expect(action(page, n)).toBeFocused();
+    await action(page, n).click();
+    await expect(sheet(page, n)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(sheet(page, n)).toHaveCount(0);
+    await expect(action(page, n)).toHaveAttribute('aria-expanded', 'false');
+  }
+  await action(page, 4).click();
+  await expect(sheet(page, 4).locator('[data-reading] p')).toHaveText([
+    'BB per 100 is big blinds won per 100 hands.',
+    'The band is its 95% confidence interval.',
+    'It narrows as a model plays more hands.',
+    'Below 500 hands, BB per 100 is mostly noise.',
+  ]);
+  await toStep(page, 3);
+  await expect(sheet(page, 4)).toHaveCount(0);
+});
+
+test('the detail panels show the system prompt the model service sends, and the user prompt, the reply and the row of the decision on the table as the stream sent them', async ({ page, request }) => {
   const served = await (await request.get(`http://127.0.0.1:${FIXTURE_PORTS.model}/prompt`)).json() as { system_prompt: string };
-  const turn = (await frozenSnapshot()).tables[DEFAULT_TABLE].turn!.payload as { prompt: string; playerName: string };
-  const action = await frozenAction();
-  const answer = action.payload as { reply: string; playerName: string; turn: number; reason: string };
+  const turn = (await frozenSnapshot()).tables[DEFAULT_TABLE].turn!.payload as { prompt: string; playerName: string; playerIdx: number };
+  const act = await frozenAction();
+  const answer = act.payload as { reply: string; playerName: string; turn: number };
   const statsFetches: string[] = [];
   page.on('request', r => { if (/\/api\/stats(\?|$)/.test(r.url())) statsFetches.push(r.url()); });
   const client = await routeToFrozenEngine(page);
   await openAbout(page);
-  await about(page).getByRole('button', { name: 'Every model gets the same system prompt and user prompt.' }).click();
-  await expect(block(page, 'user').locator('[data-disclosure-preview]')).toHaveText(words(turn.prompt));
-  await openDisclosure(page, 'system');
-  await expect.poll(async () => words(await body(page, 'system').innerText())).toBe(words(served.system_prompt));
-  await openDisclosure(page, 'user');
-  await expect(head(page, 'system')).toHaveAttribute('aria-expanded', 'false');
-  await expect(body(page, 'system')).toBeHidden();
-  await expect(head(page, 'user')).toContainText(`sent to ${turn.playerName}`);
-  await expect.poll(async () => words((await block(page, 'user').locator('[data-prompt-section] p').allInnerTexts()).join(' '))).toBe(words(turn.prompt));
-  expect(await client.push(action)).toBe(1);
-  await about(page).getByRole('button', { name: 'Every model sends back one standard reply.' }).click();
-  await expect(block(page, 'reply').locator('[data-prompt-title]')).toContainText(`from ${answer.playerName}`);
-  await expect.poll(async () => block(page, 'reply').locator('[data-prompt-text]').innerText()).toBe(answer.reply);
-  await about(page).getByRole('button', { name: 'Every hand is recorded in an open-source dataset.' }).click();
-  await expect(block(page, 'row').locator('[data-disclosure-preview]')).toContainText(`decision ${answer.turn}`);
-  await openDisclosure(page, 'row');
-  await expect(block(page, 'row').locator('[data-row-field="player"]')).toHaveText(JSON.stringify(answer.playerName));
-  await expect(block(page, 'row').locator('[data-row-field="n"]')).toHaveText(String(answer.turn));
-  const dataset = about(page).getByRole('table', { name: 'The dataset' });
+  await toStep(page, 1);
+  await action(page, 1).click();
+  const prompts = sheet(page, 1);
+  await expect(prompts.locator('[data-detail-note]')).toHaveText(`sent to ${turn.playerName}`);
+  await expect.poll(async () => words(await prompts.locator('[data-prompt="system"] [data-prompt-text]').innerText())).toBe(words(served.system_prompt));
+  await expect.poll(async () => words((await prompts.locator('[data-prompt="user"] [data-prompt-section] p').allInnerTexts()).join(' '))).toBe(words(turn.prompt));
+  await prompts.locator('[data-prompt-section="you"]').hover();
+  await expect(prompts.locator('[data-prompt-section="you"]')).toHaveAttribute('data-lit', 'true');
+  await expect(frame(page).locator('[data-mark-part="you"]').first()).toBeAttached();
+  await prompts.locator('[data-prompt-section="blinds"]').hover();
+  await expect(frame(page).locator('[data-mark-part="blinds"]')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  expect(await client.push(act)).toBe(1);
+  await toStep(page, 2);
+  await action(page, 2).click();
+  await expect(sheet(page, 2).locator('[data-detail-note]')).toHaveText(`from ${answer.playerName}`);
+  await expect.poll(async () => sheet(page, 2).locator('[data-prompt="reply"] [data-prompt-text]').innerText()).toBe(answer.reply);
+  await expect(sheet(page, 2).locator('[data-reply-part]')).toHaveCount(3);
+  await sheet(page, 2).locator('[data-reply-part="reason"]').hover();
+  await expect(frame(page).locator('[data-mark-part="reason"]')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await toStep(page, 3);
+  const dataset = frame(page).getByRole('table', { name: 'The dataset' });
+  await expect(dataset).toBeVisible();
   const headers = (await dataset.getByRole('columnheader').allInnerTexts()).map(h => h.trim());
   expect(headers).toEqual(DATASET_COLUMNS.filter(c => headers.includes(c)));
   for (const c of DATASET_COLUMNS.filter(c => c !== 'Amount')) expect(headers).toContain(c);
@@ -59,28 +127,34 @@ test('About shows the system prompt the model service sends, and the user prompt
   await expect(lit).toHaveCount(1);
   await expect(lit).toContainText(answer.playerName);
   await expect(lit).toContainText(DEFAULT_TABLE);
-  await expect(about(page).locator('[data-lit-label]')).toContainText(`decision ${answer.turn}`);
+  await expect(frame(page).locator('[data-lit-label]')).toContainText(`decision ${answer.turn}`);
+  await action(page, 3).click();
+  await expect(sheet(page, 3).locator('[data-detail-note]')).toContainText(`decision ${answer.turn}`);
+  await expect(sheet(page, 3).locator('[data-row-field="player"]')).toHaveText(JSON.stringify(answer.playerName));
+  await expect(sheet(page, 3).locator('[data-row-field="n"]')).toHaveText(String(answer.turn));
   expect(statsFetches).toEqual([]);
 });
 
-test('About opens with the tagline and the why, and lists four steps in order: prompts, reply, dataset, benchmark', async ({ page }) => {
-  await routeToFrozenEngine(page);
+test('with step 1 in focus every model is lit and the acting model holds the spotlight, which moves when the turn does', async ({ page }) => {
+  const snap = await frozenSnapshot();
+  const turn = snap.tables[DEFAULT_TABLE].turn!.payload as { playerIdx: number; turn: number };
+  const players = snap.tables[DEFAULT_TABLE].state.players;
+  const act = await frozenAction() as { seq: number; table: string };
+  const client = await routeToFrozenEngine(page);
   await openAbout(page);
-  await expect(about(page).locator('[data-tagline]')).toHaveText(TAGLINE);
-  await expect(about(page).locator('[data-why] p')).toHaveText([...WHY]);
-  const steps = about(page).locator('[data-step] [data-copy]');
-  await expect(steps).toHaveText([
-    'Every model gets the same system prompt and user prompt.',
-    'Every model sends back one standard reply.',
-    'Every hand is recorded in an open-source dataset.',
-    'Every hand is used to benchmark each model.',
-  ]);
-  await expect(about(page).locator('[data-step-panel="1"] [data-disclosure-head]')).toHaveCount(2);
-  await expect(about(page).locator('[data-step-panel="2"] [data-prompt="reply"]')).toHaveCount(1);
-  await expect(about(page).locator('[data-step-panel="3"] [data-disclosure-head="row"]')).toHaveCount(1);
-  await expect(about(page).locator('[data-step-panel="4"]')).toContainText('BB per 100');
-  await expect(about(page).locator('[data-subject-panel="stats"] [data-about-stats]')).toHaveCount(1);
-  await expect(about(page).locator('[data-subject-panel="dataset"]').getByRole('button', { name: 'Join the dataset waitlist', includeHidden: true })).toHaveCount(1);
+  await toStep(page, 1);
+  const lights = frame(page).locator('[data-spot-seat]');
+  await expect(lights).toHaveCount(players.filter(p => p.name).length);
+  await expect(frame(page).locator('[data-spot-seat][data-light="spot"]')).toHaveAttribute('data-spot-seat', String(turn.playerIdx));
+  await expect(frame(page).locator('[data-spot-seat][data-light="spot"]')).toHaveCount(1);
+  await expect(frame(page).locator('[data-veil]')).toHaveCount(1);
+  const next = (turn.playerIdx + 3) % players.length;
+  await client.push({ seq: act.seq + 1, table: act.table, type: 'llm_thinking', payload: { turn: turn.turn + 1, playerIdx: next, playerName: players[next].name, budgetMs: 30000, elapsedMs: 0 } });
+  await expect(frame(page).locator('[data-spot-seat][data-light="spot"]')).toHaveAttribute('data-spot-seat', String(next));
+  await expect(frame(page).locator(`[data-spot-seat="${turn.playerIdx}"]`)).toHaveAttribute('data-light', 'lit');
+  await toStep(page, 3);
+  await toStep(page, 1);
+  await expect(frame(page).locator('[data-spot-seat][data-light="spot"]')).toHaveAttribute('data-spot-seat', String(next));
 });
 
 test('the dataset waitlist counts sign-ups, refuses an address that is not one without sending it, and takes a real one', async ({ page }) => {
@@ -88,8 +162,8 @@ test('the dataset waitlist counts sign-ups, refuses an address that is not one w
   page.on('request', r => { if (r.method() === 'POST' && r.url().endsWith('/api/waitlist')) posts.push(r.postData() ?? ''); });
   await routeToStatsEngine(page);
   await openAbout(page);
-  await about(page).getByRole('button', { name: 'Every hand is recorded in an open-source dataset.' }).click();
-  const form = about(page).getByRole('form', { name: 'Dataset waitlist' });
+  await toStep(page, 3);
+  const form = frame(page).getByRole('form', { name: 'Dataset waitlist' });
   const email = form.getByRole('textbox', { name: 'Email', exact: true });
   await expect(form.locator('[data-waitlist-count]')).toHaveText('Be the first on the waitlist.');
   await email.fill('not an email');
@@ -105,31 +179,40 @@ test('the dataset waitlist counts sign-ups, refuses an address that is not one w
   expect(posts.map(p => JSON.parse(p))).toEqual([{ email: 'viewer@example.com' }]);
 });
 
-test('Caveats, Hours and What’s next are tabs: one panel at a time, arrow keys move and wrap, Home and End go to the ends', async ({ page }) => {
+test('Good to know follows the walkthrough: the why, then Caveats, Hours and What’s next side by side, with a link back to the waitlist at step 3', async ({ page }) => {
   await routeToStatsEngine(page);
   await openAbout(page);
-  const tabs = about(page).getByRole('tablist', { name: 'More about No-LLMit' });
-  const tab = (name: string) => tabs.getByRole('tab', { name, exact: true });
-  const panel = (id: string) => about(page).locator(`[data-tab-panel="${id}"]`);
-  await expect(tabs.getByRole('tab')).toHaveText(['Caveats', 'Hours', 'What’s next']);
-  const only = async (name: string, id: string) => {
-    await expect(tab(name)).toHaveAttribute('aria-selected', 'true');
-    await expect(tab(name)).toBeFocused();
-    for (const other of ['caveats', 'hours', 'next']) await expect(panel(other)).toHaveAttribute('aria-hidden', String(other !== id));
-  };
-  await expect(tab('Caveats')).toHaveAttribute('aria-selected', 'true');
-  await tab('Caveats').focus();
-  await page.keyboard.press('ArrowRight');
-  await only('Hours', 'hours');
-  await expect(panel('hours')).toContainText('9am to 9pm ET');
-  await page.keyboard.press('End');
-  await only('What’s next', 'next');
-  await page.keyboard.press('ArrowRight');
-  await only('Caveats', 'caveats');
-  await page.keyboard.press('ArrowLeft');
-  await only('What’s next', 'next');
-  await page.keyboard.press('Home');
-  await only('Caveats', 'caveats');
-  await tab('Hours').click();
-  await only('Hours', 'hours');
+  await toStep(page, 1);
+  await about(page).locator('[data-good-next]').click();
+  const good = page.locator('article[data-good-to-know]');
+  await expect(good.getByRole('heading', { name: 'Good to know' })).toBeInViewport();
+  await expect(page.locator('[data-desk-bar] [aria-current="page"]')).toHaveAttribute('data-bar-item', 'about');
+  await expect(good.locator('[data-why] p')).toHaveText([...WHY]);
+  await expect(good.locator('[data-good] > h3')).toHaveText(['Caveats', 'Hours', 'What’s next']);
+  await expect(good.locator('[data-good="caveats"]')).toContainText('No memory between hands.');
+  await expect(good.locator('[data-good="hours"]')).toContainText('9am to 9pm ET');
+  await expect(good.locator('[data-good="next"]')).toContainText('An open-source dataset by');
+  await expect(good.locator('[data-good="next"]')).toContainText('Play vs. LLMs');
+  await expect(good.getByRole('form')).toHaveCount(0);
+  await expect(good.locator('button[aria-expanded], [role=tab]')).toHaveCount(0);
+  await good.getByRole('link', { name: 'Join the dataset waitlist' }).click();
+  await expect(about(page).getByRole('heading', { name: 'About No-LLMit' })).toBeInViewport();
+  await expect(about(page)).toHaveAttribute('data-step-focus', '3');
+  await expect(frame(page).getByRole('textbox', { name: 'Email', exact: true })).toBeFocused();
+  await expect(page.locator('[data-desk-bar] [aria-current="page"]')).toHaveAttribute('data-bar-item', 'about');
+});
+
+test('/about shows the walkthrough and then Good to know, a wheel scroll apart', async ({ page }) => {
+  await routeToStatsEngine(page);
+  await page.goto('/about');
+  await expect(about(page).getByRole('heading', { level: 1, name: 'About No-LLMit' })).toBeInViewport();
+  const good = page.getByRole('heading', { name: 'Good to know' });
+  await expect(good).not.toBeInViewport();
+  await page.mouse.move(400, 400);
+  await page.mouse.wheel(0, 100);
+  await expect(good).toBeInViewport();
+  await expect(about(page).getByRole('heading', { name: 'About No-LLMit' })).not.toBeInViewport();
+  await page.mouse.wheel(0, -100);
+  await expect(about(page).getByRole('heading', { name: 'About No-LLMit' })).toBeInViewport();
+  await expect(good).not.toBeInViewport();
 });

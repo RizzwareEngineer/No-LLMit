@@ -1,6 +1,7 @@
 import type { GameState } from './api';
 import type { DisplayState } from './stream';
 import type { ModelStats } from './stats';
+import { isAboutScreen } from './statsScreens';
 
 export type DataRow = { key: string; table: string; hand: number; turn: number; street: string; model: string; position: string; input: string; action: string; amount: number; reason: string };
 export type LogTable = { key: string; gameState: GameState | null; display: DisplayState | null };
@@ -81,22 +82,9 @@ export function datasetColumns(rows: readonly DataRow[]): ColKey[] {
 
 export const rowLabel = (hand: number | null, turn: number | null): string => (hand === null || turn === null ? '' : `Hand ${hand} · decision ${turn}`);
 
-export const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
-
 export function rowPreview(hand: number | null, turn: number | null, action: string | null, amount: number): string {
   const act = action ? [actionWord(action), amountText({ action, amount })].filter(Boolean).join(' ') : '';
   return [rowLabel(hand, turn) || 'An example', act].filter(Boolean).join(' · ');
-}
-
-export function tabStep(at: number, key: string, count: number): number | null {
-  if (count <= 0) return null;
-  switch (key) {
-    case 'ArrowRight': return (at + 1) % count;
-    case 'ArrowLeft': return (at - 1 + count) % count;
-    case 'Home': return 0;
-    case 'End': return count - 1;
-    default: return null;
-  }
 }
 
 export type BandPoint = { n: number; mid: number; lo: number; hi: number };
@@ -172,7 +160,7 @@ export function barStatus(label: string, tables: number, watching: number | unde
 
 export type BarPlace = 'table' | 'stats' | 'about';
 export function barPlace(screen: string): BarPlace {
-  if (screen === 'about') return 'about';
+  if (isAboutScreen(screen)) return 'about';
   if (screen === 'stats' || screen === 'race' || screen === 'stats-table' || screen === 'pairwise') return 'stats';
   return 'table';
 }

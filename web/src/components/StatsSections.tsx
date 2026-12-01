@@ -4,7 +4,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExt
 import { flushSync } from 'react-dom';
 import { motion, useReducedMotion, useScroll, useTransform } from 'motion/react';
 import LLMLogo from '@/components/LLMLogo';
-import About from '@/components/About';
+import { AboutPhoneScreens, AboutWideScreens } from '@/components/about/screens';
 import { ArrowDown, CaretLeft, Warning } from '@phosphor-icons/react';
 import Panel, { Added, CARD, CARD_SHADOW, GLIDE, GLIDE_MS, HEADER, NEXT_BUTTON, NEXT_STYLE, PILL_MIN, OPEN, OUT, Segmented, StatsZoom, TITLE, backToOverview, currentScreen, hold, openPart, pageBy, setScreen, stopPaging, takePart } from '@/components/Section';
 import Fit from '@/components/Fit';
@@ -15,14 +15,14 @@ import { StatsMessage } from '@/components/StatsPanel';
 import { tileColumn } from '@/lib/matrixFit';
 import { MIN_HANDS, MUTED, ModelStats, TEXT, leaderBy, netColor, seatedModels, signedBrief, StatsResponse } from '@/lib/stats';
 import { remember, remembered, useRememberedBox } from '@/lib/boxes';
-import { ABOUT_WINDOW, SCREENS, WINDOW, backOf } from '@/lib/statsScreens';
+import { END_SCREEN, SCREENS, WINDOW, backOf, isAboutScreen, type AboutScreen } from '@/lib/statsScreens';
 import { Timeline, matchupsAt, playedAt, profilesAt, syncAttrs, useReplayHand, useReplaySnap, useTimeline } from '@/lib/timeline';
 import { useReplayDraft } from '@/lib/replayDraft';
 import { timelineRefresh } from '@/lib/replay';
 import { StatsReplayBar } from '@/components/ReplayBar';
 
 type Screen = (typeof SCREENS)[number];
-type Tile = Exclude<Screen, 'stats' | 'about'>;
+type Tile = Exclude<Screen, 'stats' | AboutScreen>;
 const TILES: Record<Tile, { panel: string; land: string }> = {
   race: { panel: 'race-panel', land: 'race-panel' },
   'stats-table': { panel: 'stats-panel', land: 'stats-card' },
@@ -60,7 +60,7 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
     return () => clearTimeout(t);
   }, [part]);
   useEffect(() => {
-    const go = (e: Event) => { if ((e as CustomEvent<string>).detail === 'about') setPart(n => Math.max(n, 2)); };
+    const go = (e: Event) => { if (isAboutScreen((e as CustomEvent<string>).detail)) setPart(n => Math.max(n, 2)); };
     window.addEventListener('screenchange', go);
     return () => window.removeEventListener('screenchange', go);
   }, []);
@@ -148,7 +148,7 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
       if (!busy) put(isTile(id) ? 'race' : null, arrived && card);
       if (!arrived) return;
       setScreen(id);
-      stage.current?.toggleAttribute('inert', card || id === 'about');
+      stage.current?.toggleAttribute('inert', card || isAboutScreen(id));
       statsCard.current?.toggleAttribute('inert', id === 'pairwise');
     };
     const io = new IntersectionObserver(
@@ -381,7 +381,7 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
           id={id}
           ref={id === 'stats-table' ? statsScreen : id === 'pairwise' ? pairwiseScreen : undefined}
           data-screen
-          data-end={id === 'about' || undefined}
+          data-end={id === END_SCREEN || undefined}
           data-back={backOf(id)}
           aria-hidden
           className="h-svh snap-start snap-always"
@@ -443,11 +443,7 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
           </div>
         </Recede>
 
-        <section aria-label="About" className="relative z-10 h-svh page-x-out bg-(--page)">
-          <div data-about-screen className="h-full overflow-hidden page-x pt-[calc(60px*var(--k,1))]">
-            <div className="w-full mx-auto md:[zoom:var(--k,1)] md:[--bar-k:1]">{part >= 2 && <About heading="h2" room={ABOUT_ROOM} />}</div>
-          </div>
-        </section>
+        <AboutWideScreens on={part >= 2} />
 
         <div className="h-svh" aria-hidden />
 
@@ -463,7 +459,6 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
   );
 }
 
-const ABOUT_ROOM = 76;
 const LAZY = '[content-visibility:auto] [contain-intrinsic-size:auto_100svh]';
 const PARTS = { race: 'race-panel', 'stats-table': 'stats-panel', pairwise: 'pairwise-card' } as const;
 type Part = keyof typeof PARTS;
@@ -598,13 +593,7 @@ function PhoneStats({ stats: data, error }: { stats: StatsResponse | null; error
           </AtHand>
         ), '[&_.panel-scroll]:[container-type:inline-size]')}
       </section>}
-      <section id="about" data-screen data-end aria-label="About" className={`${ABOUT_WINDOW} ${LAZY}`}>
-        <div className="panel-scroll h-full overflow-auto">
-          <div className="px-3 pt-[calc(var(--top-h)+8px)] pb-[calc(var(--bar-h,0px)+16px)]">
-            <About heading="h2" />
-          </div>
-        </div>
-      </section>
+      <AboutPhoneScreens className={LAZY} />
     </div>
   );
 }

@@ -51,3 +51,27 @@ test('a wheel scroll up from About comes back to the Stats screen', async ({ pag
   await page.mouse.wheel(0, -100);
   await expect(current(page)).toHaveAttribute('data-bar-item', 'stats');
 });
+
+test('a wheel scroll down from About goes on to Good to know with About still marked, and back up through About to Stats', async ({ page }) => {
+  await onStats(page);
+  await wheelOver(page, '#stats-panel');
+  await expect(current(page)).toHaveAttribute('data-bar-item', 'about');
+  const about = page.getByRole('heading', { name: 'About No-LLMit' });
+  const good = page.getByRole('heading', { name: 'Good to know' });
+  await expect(about).toBeInViewport();
+  await page.waitForTimeout(800);
+  await page.mouse.wheel(0, 100);
+  await expect(good).toBeInViewport();
+  await expect(about).not.toBeInViewport();
+  await expect(current(page)).toHaveAttribute('data-bar-item', 'about');
+  await page.waitForTimeout(800);
+  await page.mouse.wheel(0, 100);
+  await page.waitForTimeout(800);
+  await expect(good).toBeInViewport();
+  await page.mouse.wheel(0, -100);
+  await expect(about).toBeInViewport();
+  await expect(good).not.toBeInViewport();
+  await page.waitForTimeout(800);
+  await page.mouse.wheel(0, -100);
+  await expect(current(page)).toHaveAttribute('data-bar-item', 'stats');
+});
