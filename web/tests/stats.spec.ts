@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { routeToStatsEngine } from './fixture/table';
+import { batchIntersectionsUntilScrollEnd, mountStatsRoom } from './fixture/busy';
 
 const PROFILES_BY_HAND = [
   ['GPT-OSS 20B', '8', '+981', '−218', '63%', '38%', '0%', '1.7', '100%', '0%', '100%', '60%', '0%', '4.2%'],
@@ -66,3 +67,12 @@ for (const [tile, card] of [['race-panel', '[data-stage] > :first-child'], ['sta
     await expect(page.getByRole('region', { name: 'About' }).first()).toBeInViewport();
   });
 }
+
+test('the Trends race plays after Stats also when a busy browser hands the chart its visibility changes in one batch', async ({ page }) => {
+  await batchIntersectionsUntilScrollEnd(page);
+  await routeToStatsEngine(page);
+  await page.goto('/');
+  await mountStatsRoom(page);
+  await page.getByRole('button', { name: 'Stats', exact: true }).click();
+  await expect(page.locator('#race-panel [data-race-clock]')).toBeVisible();
+});

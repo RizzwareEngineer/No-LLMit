@@ -15,6 +15,7 @@ import { H, RATE_FROM, W, fitFrom, robustRange, series, type Metric } from '@/li
 import { SCALE_FROM, settledValues } from '@/lib/chartScale';
 import { isPhone } from '@/lib/layout';
 import { digitsAs, labelRoom, labelWidth, widestValue } from '@/lib/endLabels';
+import { intersectingNow } from '@/lib/visible';
 
 
 const GRID = 'rgba(55, 53, 47, 0.12)';
@@ -334,8 +335,8 @@ export default function CumulativeChart({
   useEffect(() => {
     const el = area.current;
     if (!el || !race || reduce || replayStarted() || replayDraft()) return;
-    const io = new IntersectionObserver(([e]) => {
-      if (!e.isIntersecting) return;
+    const io = new IntersectionObserver(es => {
+      if (!intersectingNow(es)) return;
       io.disconnect();
       if (!replayStarted()) playReplay();
     }, { threshold: 0.4 });

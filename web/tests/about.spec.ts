@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { DEFAULT_TABLE, frozenAction, frozenSnapshot, routeToFrozenEngine, routeToStatsEngine } from './fixture/table';
 import { FIXTURE_PORTS } from './fixture/ports';
+import { batchIntersectionsUntilScrollEnd, mountStatsRoom } from './fixture/busy';
 import { TAGLINE, WHY } from '../src/lib/copy';
 
 const words = (s: string) => s.replace(/\s+/g, ' ').trim();
@@ -154,6 +155,24 @@ test('with step 1 in focus every model is lit and the acting model holds the spo
   await expect(frame(page).locator(`[data-spot-seat="${turn.playerIdx}"]`)).toHaveAttribute('data-light', 'lit');
   await toStep(page, 3);
   await toStep(page, 1);
+  await expect(frame(page).locator('[data-spot-seat][data-light="spot"]')).toHaveAttribute('data-spot-seat', String(next));
+});
+
+test('the spotlight still moves with the turn when a busy browser hands the About picture its visibility changes in one batch', async ({ page }) => {
+  const snap = await frozenSnapshot();
+  const turn = snap.tables[DEFAULT_TABLE].turn!.payload as { playerIdx: number; turn: number };
+  const players = snap.tables[DEFAULT_TABLE].state.players;
+  const act = await frozenAction() as { seq: number; table: string };
+  await batchIntersectionsUntilScrollEnd(page);
+  const client = await routeToFrozenEngine(page);
+  await page.goto('/');
+  await mountStatsRoom(page);
+  await page.locator('[data-about-pill]').first().click();
+  await expect(about(page).getByRole('heading', { name: 'About No-LLMit' })).toBeInViewport();
+  await toStep(page, 1);
+  await expect(frame(page).locator('[data-spot-seat][data-light="spot"]')).toHaveAttribute('data-spot-seat', String(turn.playerIdx));
+  const next = (turn.playerIdx + 3) % players.length;
+  await client.push({ seq: act.seq + 1, table: act.table, type: 'llm_thinking', payload: { turn: turn.turn + 1, playerIdx: next, playerName: players[next].name, budgetMs: 30000, elapsedMs: 0 } });
   await expect(frame(page).locator('[data-spot-seat][data-light="spot"]')).toHaveAttribute('data-spot-seat', String(next));
 });
 

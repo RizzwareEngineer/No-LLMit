@@ -9,6 +9,7 @@ import { useGameState } from '@/hooks/useGameState';
 import { useLayout } from '@/lib/tableSwitches';
 import { BLUE } from '@/lib/stats';
 import { NO_SPOT, seatLight, type SeatLight, type Spot } from '@/lib/aboutSpot';
+import { intersectingNow } from '@/lib/visible';
 
 type Game = ReturnType<typeof useGameState>;
 export type LiveValue = Game & { actor: number; tableKey: string | null };
@@ -107,7 +108,7 @@ function Marks({ box, marks, dim, spot }: { box: React.RefObject<HTMLDivElement 
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    const io = new IntersectionObserver(([e]) => setInView(e.isIntersecting));
+    const io = new IntersectionObserver(es => setInView(intersectingNow(es)));
     io.observe(el);
     return () => io.disconnect();
   }, [box]);
