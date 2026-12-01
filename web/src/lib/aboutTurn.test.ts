@@ -1,7 +1,7 @@
 import { assert, test } from 'vitest';
 import type { GameState, PlayerState, ServerMessage } from './api';
 import { type DisplayState, type Tables, applyMessage } from './stream';
-import { NO_TURNS, followStep, exampleDecision, aboutTurns, datasetRow, parseReply, promptShown, replySegs, replyShown } from './aboutTurn';
+import { NO_TURNS, followStep, exampleDecision, aboutTurns, datasetRow, legalFromPrompt, parseReply, promptShown, replySegs, replyShown } from './aboutTurn';
 import { EXAMPLE_REPLY, EXAMPLE_USER_PROMPT } from './systemPrompt';
 
 const EXAMPLE_DECISION = exampleDecision(EXAMPLE_USER_PROMPT, EXAMPLE_REPLY);
@@ -123,4 +123,25 @@ test('following the live hand shows the prompts while a model thinks and the rep
   assert.equal(followStep(1, d('revealed')), 2);
   assert.equal(followStep(1, null), 1);
   assert.equal(followStep(2, null), 2);
+});
+
+const legalLine = (line: string, streetBet?: number) => legalFromPrompt(`Blinds 5/10.\n\nLegal actions: ${line}.`, streetBet);
+
+test("the legal actions are read from the engine's own line in the prompt", () => {
+  assert.deepEqual(legalLine('fold, check, bet 10–1,930, bet all-in 1,930'), [{ type: 'FOLD' }, { type: 'CHECK' }, { type: 'BET', min: 10, max: 1930 }, { type: 'ALL-IN', amount: 1930 }]);
+  assert.deepEqual(legalLine('fold, call 100, raise to 200–1,130, raise all-in 1,130'), [{ type: 'FOLD' }, { type: 'CALL', amount: 100 }, { type: 'RAISE', min: 200, max: 1130 }, { type: 'ALL-IN', amount: 1130 }]);
+  assert.deepEqual(legalLine('fold, call 100, all-in 150'), [{ type: 'FOLD' }, { type: 'CALL', amount: 100 }, { type: 'ALL-IN', amount: 150 }]);
+  assert.deepEqual(legalLine('fold, call all-in 60', 5), [{ type: 'FOLD' }, { type: 'CALL', amount: 60 }, { type: 'ALL-IN', amount: 65 }], 'call all-in: the call of the whole stack and the all-in to the street total');
+  assert.deepEqual(legalLine('fold, call 50'), [{ type: 'FOLD' }, { type: 'CALL', amount: 50 }], 'raising closed: no raise and no all-in');
+  assert.deepEqual(legalFromPrompt('no legal line here'), []);
+});
+
+test('the About decision takes the minimum raise the engine sent, never one of its own', () => {
+  const bets = [5, 10, 90, 90, 0, 0, 0, 0, 0];
+  const gs: GameState = { ...state(), currentPlayerIdx: 1, players: state().players.map((p, i) => ({ ...p, currentBet: bets[i] })) };
+  const prompt = 'Blinds 5/10.\n\nLegal actions: fold, call 80, raise to 150–2,000, raise all-in 2,000.';
+  const d: DisplayState = { phase: 'thinking', turn: 9, playerIdx: 1, playerName: 'M1', reason: null, action: null, amount: 0, prompt };
+  assert.deepEqual(aboutTurns(NO_TURNS, T, gs, d).asked!.legal, [{ type: 'FOLD' }, { type: 'CALL', amount: 80 }, { type: 'RAISE', min: 150, max: 2000 }, { type: 'ALL-IN', amount: 2000 }]);
+  const closed = { ...d, turn: 10, prompt: 'Blinds 5/10.\n\nLegal actions: fold, call 80.' };
+  assert.deepEqual(aboutTurns(NO_TURNS, T, gs, closed).asked!.legal, [{ type: 'FOLD' }, { type: 'CALL', amount: 80 }]);
 });

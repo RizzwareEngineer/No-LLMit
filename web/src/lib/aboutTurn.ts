@@ -29,22 +29,21 @@ export const exampleDecision = (prompt: string, reply: string): AboutDecision =>
   legal: [{ type: 'FOLD' }, { type: 'CALL', amount: 100 }, { type: 'RAISE', min: 200, max: 1130 }, { type: 'ALL-IN', amount: 1130 }],
 });
 
-export function legalOf(gs: GameState, seat: number): Legal[] {
-  const ps = gs.players, me = ps[seat];
-  if (!me || me.status !== 'active' || me.stack <= 0) return [];
-  const bets = ps.map(p => p.currentBet), top = Math.max(0, ...bets);
-  const toCall = top - me.currentBet, under = Math.max(0, ...bets.filter(b => b < top));
-  const minTotal = top + Math.max(gs.stakes.bigBlind, top - under);
-  const canRespond = ps.some((p, i) => i !== seat && p.status === 'active' && p.stack > 0);
-  const out: Legal[] = [{ type: 'FOLD' }];
-  if (toCall === 0) out.push({ type: 'CHECK' });
-  else if (toCall > 0 && toCall < me.stack) out.push({ type: 'CALL', amount: toCall });
-  if (canRespond && me.stack > toCall && me.stack >= minTotal - me.currentBet) out.push({ type: top === 0 ? 'BET' : 'RAISE', min: minTotal, max: me.stack + me.currentBet });
-  if (canRespond || me.stack <= toCall) {
-    if (toCall >= me.stack) out.push({ type: 'CALL', amount: me.stack });
-    out.push({ type: 'ALL-IN', amount: me.stack + me.currentBet });
-  }
-  return out;
+const chips = (s: string) => Number(s.replace(/,/g, ''));
+
+export function legalFromPrompt(prompt: string, streetBet = 0): Legal[] {
+  const line = prompt.match(/^Legal actions: (.*)\.$/m)?.[1];
+  if (!line) return [];
+  return line.split(', ').flatMap((part): Legal[] => {
+    let m: RegExpMatchArray | null;
+    if (part === 'fold') return [{ type: 'FOLD' }];
+    if (part === 'check') return [{ type: 'CHECK' }];
+    if ((m = part.match(/^call all-in ([\d,]+)$/))) return [{ type: 'CALL', amount: chips(m[1]) }, { type: 'ALL-IN', amount: chips(m[1]) + streetBet }];
+    if ((m = part.match(/^call ([\d,]+)$/))) return [{ type: 'CALL', amount: chips(m[1]) }];
+    if ((m = part.match(/^(bet|raise to) ([\d,]+)–([\d,]+)$/))) return [{ type: m[1] === 'bet' ? 'BET' : 'RAISE', min: chips(m[2]), max: chips(m[3]) }];
+    if ((m = part.match(/^(?:(?:bet|raise) )?all-in ([\d,]+)$/))) return [{ type: 'ALL-IN', amount: chips(m[1]) }];
+    return [];
+  });
 }
 
 export function aboutTurns(held: AboutTurns, table: string | null, gs: GameState | null, d: DisplayState | null): AboutTurns {
@@ -53,7 +52,7 @@ export function aboutTurns(held: AboutTurns, table: string | null, gs: GameState
   const same = held.asked?.key === key ? held.asked : null;
   const asked: AboutDecision = same ?? {
     key, real: true, table, hand: gs.handNumber, turn: d.turn, street: gs.street, seat: d.playerIdx, player: d.playerName,
-    prompt: d.prompt, reply: null, action: null, amount: 0, reason: '', legal: d.phase === 'thinking' ? legalOf(gs, d.playerIdx) : [],
+    prompt: d.prompt, reply: null, action: null, amount: 0, reason: '', legal: d.phase === 'thinking' ? legalFromPrompt(d.prompt, gs.players[d.playerIdx]?.currentBet) : [],
   };
   if (d.phase === 'thinking' || !d.reply) {
     if (same) return held;
