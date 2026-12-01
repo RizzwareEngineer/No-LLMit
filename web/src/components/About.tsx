@@ -125,7 +125,7 @@ function Sponsor() {
 function StatusLine() {
   const { gameState: gs } = useLive();
   return (
-    <div data-status-row className={`mb-s1 flex items-center gap-s2 h-8 pr-[180px] text-body tabular-nums whitespace-nowrap shrink-0 ${gs ? '' : 'invisible'}`} style={{ color: MUTED }}>
+    <div data-status-row className={`mb-s1 flex items-center gap-s2 h-8 md:pr-[180px] text-body tabular-nums whitespace-nowrap shrink-0 ${gs ? '' : 'invisible'}`} style={{ color: MUTED }}>
       <span data-hand-no className="font-medium" style={{ color: TEXT }}>Hand #{gs?.handNumber ?? 0}</span>
       <span aria-hidden>·</span>
       <span data-blinds>Blinds {gs?.stakes.smallBlind ?? 0}/{gs?.stakes.bigBlind ?? 0}</span>
@@ -184,7 +184,7 @@ function Cell({ r, k }: { r: DataRow; k: ColKey }) {
 type Peek = { key: string; text: string; by: 'hover' | 'click'; top?: number; bottom?: number; max: number };
 
 function FrameHead({ children }: { children: React.ReactNode }) {
-  return <div className="mb-s1 flex items-center gap-s3 h-8 pr-[180px] shrink-0 min-w-0 whitespace-nowrap">{children}</div>;
+  return <div className="mb-s1 flex items-center gap-s3 h-8 md:pr-[180px] max-md:pr-[150px] shrink-0 min-w-0 whitespace-nowrap">{children}</div>;
 }
 
 function DatasetView({ log, lit, hands }: { log: ReturnType<typeof useDataLog>; lit: string | null; hands: number | null }) {
@@ -363,14 +363,14 @@ function StatsView({ acting, onStats }: { acting: string | null; onStats: () => 
               <span translate="no" className="font-bold truncate">{m.name}</span>
               <span style={{ color: MUTED }}>{i === 0 ? 'leads' : 'acting'}</span>
               <span className="ml-auto font-bold" style={{ color: netColor(m.bb100) }}>{signed(m.bb100, 1)}</span>
-              <span style={{ color: MUTED }}>{m.bb100_ci ? `${signed(m.bb100_ci[0], 0)} to ${signed(m.bb100_ci[1], 0)}` : ''}</span>
-              <span className="w-24 text-right" style={{ color: MUTED }}>{m.hands.toLocaleString('en-US')} hands</span>
+              <span className="whitespace-nowrap max-md:hidden" style={{ color: MUTED }}>{m.bb100_ci ? `${signed(m.bb100_ci[0], 0)} to ${signed(m.bb100_ci[1], 0)}` : ''}</span>
+              <span className="w-24 text-right whitespace-nowrap max-md:hidden" style={{ color: MUTED }}>{m.hands.toLocaleString('en-US')} hands</span>
             </li>
           ))}
         </ul>
       </div>
-      <div className="shrink-0 mt-s3 pt-s3 flex items-end justify-between gap-s4" style={{ boxShadow: `inset 0 1px 0 ${RULE}` }}>
-        <dl className="flex gap-s8">
+      <div className="shrink-0 mt-s3 pt-s3 flex flex-wrap items-end justify-between gap-s4" style={{ boxShadow: `inset 0 1px 0 ${RULE}` }}>
+        <dl className="flex gap-s8 max-md:gap-s4">
           {figures.map(([k, v]) => (
             <div key={k} data-figure className="flex flex-col">
               <dt className="text-body" style={{ color: MUTED }}>{k}</dt>
@@ -630,7 +630,7 @@ export default function About({ heading = 'h2', room = 76 }: { heading?: 'h1' | 
           </p>
         </section>
         <div data-region="frame" data-frame data-subject={picture} data-view={view}
-          ref={frame} className="relative min-h-0 min-w-0 rounded-xl bg-white md:h-full"
+          ref={frame} className="relative min-h-0 min-w-0 rounded-xl bg-white md:h-full max-md:min-h-[560px] max-md:flex max-md:flex-col"
           style={{ boxShadow: CARD_SHADOW }}>
           <div data-picture="table" aria-hidden={!onTable} inert={!onTable || undefined}
             className={`p-s4 md:absolute md:inset-0 ${fade(onTable)}`}
@@ -643,7 +643,7 @@ export default function About({ heading = 'h2', room = 76 }: { heading?: 'h1' | 
           <div data-picture="stats" data-subject-panel="stats" aria-hidden={view !== 4} inert={view !== 4 || undefined} className={`absolute inset-0 p-s4 overflow-hidden ${fade(view === 4)}`}>
             <StatsView acting={acting} onStats={toStats} />
           </div>
-          <div className="absolute top-s4 right-s4 z-40">
+          <div className="z-40 md:absolute md:top-s4 md:right-s4 max-md:relative max-md:order-first max-md:flex max-md:justify-end max-md:px-s4 max-md:pt-s4">
             <DetailAction key={view} step={view} open={detail === view} onToggle={() => send({ kind: 'toggle', step: view })} ref={el => { actions.current[view] = el; }} />
           </div>
           <AnimatePresence>
