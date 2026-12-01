@@ -850,7 +850,7 @@ function StatusRow({ className = '', line = false, statusKnown, handKnown, perTa
         </span>
       </div>
 
-      {fold ? <div data-status-table aria-hidden={!perTable || undefined} className="flex items-center overflow-hidden shrink-0" style={midStyle}>{handItems}</div> : handItems}
+      {fold ? <div data-status-table aria-hidden={!perTable || undefined} inert={!perTable || undefined} className="flex items-center overflow-hidden shrink-0" style={midStyle}>{handItems}</div> : handItems}
       <div className="h-4 w-px" style={{ background: 'rgba(55, 53, 47, 0.09)' }} />
       <SoundToggle />
     </div>
