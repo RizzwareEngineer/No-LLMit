@@ -163,7 +163,7 @@ test('the spotlight still moves with the turn when a busy browser hands the Abou
   const turn = snap.tables[DEFAULT_TABLE].turn!.payload as { playerIdx: number; turn: number };
   const players = snap.tables[DEFAULT_TABLE].state.players;
   const act = await frozenAction() as { seq: number; table: string };
-  await batchIntersectionsUntilScrollEnd(page);
+  await batchIntersectionsUntilScrollEnd(page, 'article[data-about] [data-live-table]');
   const client = await routeToFrozenEngine(page);
   await page.goto('/');
   await mountStatsRoom(page);

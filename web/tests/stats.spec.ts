@@ -69,7 +69,7 @@ for (const [tile, card] of [['race-panel', '[data-stage] > :first-child'], ['sta
 }
 
 test('the Trends race plays after Stats also when a busy browser hands the chart its visibility changes in one batch', async ({ page }) => {
-  await batchIntersectionsUntilScrollEnd(page);
+  await batchIntersectionsUntilScrollEnd(page, '#race-panel *');
   await routeToStatsEngine(page);
   await page.goto('/');
   await mountStatsRoom(page);
