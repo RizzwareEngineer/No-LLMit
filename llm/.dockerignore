@@ -1,4 +1,3 @@
-# Never copy local secrets, saved hands or caches into an image.
 .env*
 !.env.example
 __pycache__/

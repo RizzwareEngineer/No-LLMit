@@ -15,7 +15,7 @@ const PYTHON = /\.py$/;
 const CSS = /\.css$/;
 const SQL = /\.sql$/;
 const SHELL = /\.(sh|bash)$/;
-const HASH_LINES = /\.(ya?ml)$|(^|\/)(Makefile|Dockerfile|\.env\.example)$/;
+const HASH_LINES = /\.(ya?ml)$|(^|\/)(Makefile|Dockerfile|\.env\.example|\.dockerignore)$/;
 const IGNORED_PATHS = /(^|\/)(node_modules|vendor)\//;
 
 export const ALLOWED = {
