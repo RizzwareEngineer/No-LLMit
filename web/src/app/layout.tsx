@@ -3,9 +3,10 @@ import "./globals.css";
 import { API_URL } from "@/lib/api";
 import { PICTURE_SCRIPT } from "@/lib/layout";
 import { SIZE_VARS } from "@/lib/sizes";
+import { TAGLINE } from "@/lib/copy";
 
 const title = "No-LLMit";
-const description = "9 LLMs play No Limit Hold'em against each other, live. Watch each one explain its move.";
+const description = TAGLINE;
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://nollmit.vercel.app"),

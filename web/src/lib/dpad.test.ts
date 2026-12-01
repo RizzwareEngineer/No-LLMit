@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DPAD_DIRS, dpadOf, noTableName } from './dpad';
+import { CENTRE, DPAD_DIRS, dpadLabelOf, dpadLabels, dpadOf, dpadOn, noTableName } from './dpad';
 import { gridOf } from './tableGrid';
 
 const nine = ['1-2-100bb', '1-2-200bb', '1-2-500bb', '5-10-100bb', '5-10-200bb', '5-10-500bb', '25-50-100bb', '25-50-200bb', '25-50-500bb'];
@@ -45,5 +45,33 @@ describe("the d-pad's four arrows", () => {
 
   it('name a disabled arrow by the direction it has no table in', () => {
     expect(DPAD_DIRS.map(noTableName)).toEqual(['No table above', 'No table to the left', 'No table to the right', 'No table below']);
+  });
+});
+
+describe("the d-pad's centre and its label", () => {
+  const arrows = [{ dir: 'up' as const, label: '1/2 · 100 bb' }, { dir: 'left' as const, label: null }, { dir: 'right' as const, label: '100/200 · 100 bb' }, { dir: 'down' as const, label: null }];
+
+  it('shows on a single table, the landing included, only when the engine has more than one table', () => {
+    expect(dpadOn(4, true)).toBe(true);
+    expect(dpadOn(2, true)).toBe(true);
+    expect(dpadOn(1, true)).toBe(false);
+    expect(dpadOn(0, true)).toBe(false);
+    expect(dpadOn(4, false), 'not on the overview').toBe(false);
+  });
+
+  it('names its centre All tables, beside the d-pad while the centre is hot', () => {
+    expect(CENTRE).toBe('All tables');
+    expect(dpadLabelOf(arrows, 'centre')).toBe('All tables');
+  });
+
+  it('names the table an arrow leads to while it is hot, and nothing for a dimmed arrow or nothing hot', () => {
+    expect(dpadLabelOf(arrows, 'right')).toBe('100/200 · 100 bb');
+    expect(dpadLabelOf(arrows, 'left')).toBeNull();
+    expect(dpadLabelOf(arrows, null)).toBeNull();
+  });
+
+  it('reserves room for every label it can show, the centre first, each once', () => {
+    expect(dpadLabels(arrows)).toEqual(['All tables', '1/2 · 100 bb', '100/200 · 100 bb']);
+    expect(dpadLabels([{ label: 'a' }, { label: 'a' }, { label: null }])).toEqual(['All tables', 'a']);
   });
 });

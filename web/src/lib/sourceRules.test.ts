@@ -2,6 +2,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { AT_LEAST, DESK } from './layout';
+import { TAGLINE } from './copy';
 
 const SRC = new URL('..', import.meta.url).pathname;
 const sources = (match: RegExp): string[] => {
@@ -35,4 +36,7 @@ describe("the site's source", () => {
     })).toEqual([]);
   });
 
+  it("writes the site's one-liner only in copy.ts, and the old one nowhere", () => {
+    expect(badLines(/\.tsx?$/, (l, f) => !f.endsWith('copy.ts') && (l.includes(TAGLINE) || /Spectate \(or play against\)/.test(l)))).toEqual([]);
+  });
 });

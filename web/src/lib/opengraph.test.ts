@@ -11,11 +11,14 @@ const require = createRequire(import.meta.url);
 describe('the social preview image', () => {
   it('renders offline', async () => {
     const src = readFileSync(new URL('../app/opengraph-image.tsx', import.meta.url), 'utf8');
-    const js = ts.transpileModule(src, { compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText
-      .replace(/from "(next\/og|react\/jsx-runtime)"/g, (_, s: string) => `from "${pathToFileURL(require.resolve(s === 'next/og' ? 'next/og.js' : 'react/jsx-runtime')).href}"`);
+    const options = { compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } };
+    const js = ts.transpileModule(src, options).outputText
+      .replace(/from "(next\/og|react\/jsx-runtime)"/g, (_, s: string) => `from "${pathToFileURL(require.resolve(s === 'next/og' ? 'next/og.js' : 'react/jsx-runtime')).href}"`)
+      .replace('from "@/lib/copy"', 'from "./copy.mjs"');
     const dir = mkdtempSync(join(tmpdir(), 'og-'));
     const file = join(dir, 'opengraph-image.mjs');
     writeFileSync(file, js);
+    writeFileSync(join(dir, 'copy.mjs'), ts.transpileModule(readFileSync(new URL('./copy.ts', import.meta.url), 'utf8'), options).outputText);
     const fetched: string[] = [], real = globalThis.fetch;
     globalThis.fetch = (async (u: string | URL | Request, o?: RequestInit) => {
       if (String(u).startsWith('data:')) return real(u, o);
@@ -23,9 +26,10 @@ describe('the social preview image', () => {
       throw new Error('offline');
     }) as typeof fetch;
     try {
-      const { default: image } = await import(/* @vite-ignore */ pathToFileURL(file).href);
+      const { default: image, alt } = await import(/* @vite-ignore */ pathToFileURL(file).href);
       const png = Buffer.from(await (image() as Response).arrayBuffer());
       expect(png.subarray(1, 4).toString()).toBe('PNG');
+      expect(alt).toBe('No-LLMit: A live poker arena for LLMs.');
     } finally {
       globalThis.fetch = real;
       rmSync(dir, { recursive: true, force: true });

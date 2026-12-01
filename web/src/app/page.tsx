@@ -5,7 +5,7 @@ import type { CSSProperties } from "react";
 import { flushSync } from "react-dom";
 import Link from "next/link";
 import { MotionConfig } from "motion/react";
-import { ArrowLeft, CircleNotch, Info, SquaresFour } from "@phosphor-icons/react";
+import { CircleNotch, Info } from "@phosphor-icons/react";
 import PokerTable from "@/components/PokerTable";
 import WinningsPanel from "@/components/WinningsPanel";
 import LandingFill, { useFill } from "@/components/LandingFill";
@@ -34,14 +34,15 @@ import { NEXT_BUTTON, NEXT_STYLE, PILL_MIN, OPEN_STATS, backToOverview, isPaging
 import { holdBoxes, useFillIn, useRememberedBox } from "@/lib/boxes";
 import { MUTED, BLUE } from "@/lib/stats";
 import { FIT_ARGS, PICTURE_ARGS, fitPicture, isPhone, isDraftA, pictureK, stageBox, pageColumn, FIT, PHONE } from "@/lib/layout";
-import { parseShells, useShellsKey, CardLookContext, setPageCardLook, useCardLookParam, OVERVIEW_FIRST, backToTables as toAllTables, backToLanding, clearFocus, defaultTableOf, openAllTables, pushFocus, urlIsLanding, useFocusParam, useLayout, useTablesOverview, useTallTable } from "@/lib/tableSwitches";
+import { parseShells, useShellsKey, CardLookContext, setPageCardLook, useCardLookParam, OVERVIEW_FIRST, backToTables as toAllTables, clearFocus, defaultTableOf, openAllTables, pushFocus, stepTo, urlIsLanding, useFocusParam, useLayout, useTablesOverview, useTallTable } from "@/lib/tableSwitches";
 import { type Anim, nextAnim, stageKeyOf, targetOf } from "@/lib/overviewMachine";
 import TablesOverview, { EASE, ZOOM_MS, tableLabel } from "@/components/TablesOverview";
 import { type Dir, gridOf, neighbourKey, placeOf } from "@/lib/tableGrid";
 import { shellTables } from "@/lib/shells";
-import { DPad, useFadeIn } from "@/components/TableNav";
-import { dpadOf } from "@/lib/dpad";
-import { stageScale } from "@/lib/stageFit";
+import { DPad } from "@/components/TableNav";
+import { dpadOf, dpadOn } from "@/lib/dpad";
+import { HEAD, SUBTITLE_LINE, stageScale } from "@/lib/stageFit";
+import { TAGLINE } from "@/lib/copy";
 import { wheelPaged, wheelStart, wheelStep } from "@/lib/wheel";
 import { TABLE_W } from "@/lib/sizes";
 import { type ViewReason, reasonWholeOf, viewReasonOf } from "@/lib/tableMotion";
@@ -81,7 +82,7 @@ function TitleBlock({ as: H = 'h1', className, about = true }: { as?: 'h1' | 'p'
     <div className={className}>
       <H className="text-display font-bold text-balance" style={{ color: 'rgb(55, 53, 47)', lineHeight: 1.1 }}>No-LLMit</H>
       <p className="text-body" style={{ color: MUTED }}>
-        Spectate (or play against) SOTA LLMs in a No Limit Texas Hold&apos;em cash game.{about && ' '}
+        {TAGLINE}{about && ' '}
         {about && <Link
           href="/about"
           onClick={e => { if (e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) { e.preventDefault(); pageTo('about', isPhone()); } }}
@@ -156,7 +157,7 @@ const stageParts = (stage: HTMLElement) => ({
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const panelsOut = (panels: HTMLElement[]) => panels.map(p => p.animate([{ opacity: 1 }, { opacity: 0 }], { duration: reduced() ? 0 : 140, easing: 'ease-out', fill: 'forwards' }));
 const stop = (...els: (HTMLElement | null | undefined)[]) => els.forEach(e => e?.getAnimations().forEach(a => a.cancel()));
-const navParts = () => [...document.querySelectorAll<HTMLElement>('[data-table-nav], [data-all-tables-button]')];
+const navParts = () => [...document.querySelectorAll<HTMLElement>('[data-table-nav]')];
 const SLIDE_MS = 380, SLIDE_GAP = 48, SLIDE_EASE = 'cubic-bezier(0.65, 0, 0.35, 1)';
 function ghostOf(table: HTMLElement) {
   const g = table.cloneNode(true) as HTMLElement;
@@ -180,31 +181,8 @@ function AboutPill() {
   );
 }
 
-const QUIET_ICON = { color: 'rgba(55, 53, 47, 0.6)' };
 function Corner({ children }: { children: React.ReactNode }) {
   return <div data-corner className="relative z-20 flex items-center gap-s2">{children}</div>;
-}
-
-function AllTables({ ref, still, open = false, onClick, warm }: { ref: React.RefObject<HTMLButtonElement | null>; still: boolean; open?: boolean; onClick: () => void; warm?: () => void }) {
-  useFadeIn(ref);
-  return (
-    <button ref={ref} type="button" data-all-tables-button data-pill data-all-tables-open={open || undefined} onClick={onClick} onPointerEnter={warm} onPointerDown={warm} onFocus={warm}
-      className={`whitespace-nowrap outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[rgb(31,111,196)] ${NEXT_BUTTON}`}
-      style={{ ...NEXT_STYLE, pointerEvents: still ? 'none' : undefined }}>
-      {open ? <SquaresFour size={16} weight="bold" aria-hidden style={QUIET_ICON} /> : <ArrowLeft size={16} weight="bold" aria-hidden style={QUIET_ICON} />} All tables
-    </button>
-  );
-}
-
-function LandingBack({ label, still, onClick }: { label: string; still: boolean; onClick: () => void }) {
-  const ref = useFadeIn<HTMLButtonElement>();
-  return (
-    <button ref={ref} type="button" data-landing-back data-pill onClick={onClick}
-      className={`whitespace-nowrap tabular-nums outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[rgb(31,111,196)] ${NEXT_BUTTON}`}
-      style={{ ...NEXT_STYLE, pointerEvents: still ? 'none' : undefined }}>
-      <ArrowLeft size={16} weight="bold" aria-hidden style={QUIET_ICON} /> Back to {label}
-    </button>
-  );
 }
 
 export default function Home() {
@@ -350,16 +328,13 @@ export default function Home() {
   const atRest = !anim, hidden = overviewOn && shown === null && atRest;
   const showOverview = overviewOn && (shown === null || anim?.kind === 'in' || anim?.kind === 'out');
   const chrome = overviewOn && !!shown && atRest;
-  const navShown = overviewOn && !!shown && !landingView && (atRest || anim?.kind === 'out' || anim?.kind === 'slideOut');
-  const landingShown = overviewOn && !!shown && landingView && (atRest || anim?.kind === 'out');
-  const backShown = overviewOn && shown === null && (atRest || anim?.kind === 'in');
-  const defaultTable = tables.find(t => t.key === defaultKey);
+  const navShown = dpadOn(tables.length, overviewOn && !!shown) && (atRest || anim?.kind === 'out' || anim?.kind === 'slideOut');
   const [overviewEver, setOverviewEver] = useState(false);
   if (overviewOn && !overviewEver && (switchOn || !!focusParam || !!anim || shown === null)) setOverviewEver(true);
   const warm = useCallback(() => setOverviewEver(true), []);
   const openAll = () => { flushSync(() => setOverviewEver(true)); openAllTables(); };
   const mainRef = useRef<HTMLDivElement>(null), statsButton = useRef<HTMLButtonElement>(null), overlay = useRef<HTMLDivElement>(null);
-  const backButton = useRef<HTMLButtonElement>(null);
+  const centreButton = useRef<HTMLButtonElement>(null);
   const animId = useRef(0);
   const ghost = useRef<HTMLElement | null>(null);
   const dropGhost = () => { ghost.current?.remove(); ghost.current = null; };
@@ -409,7 +384,6 @@ export default function Home() {
       table.animate([{ '--lod-t': 0 }, { '--lod-t': 1 }], { duration: ZOOM_MS, easing: EASE, fill: 'both' });
       table.animate([{ '--lod-o': 0 }, { '--lod-o': 0, offset: 2 / 3 }, { '--lod-o': 1 }], { duration: ZOOM_MS, easing: 'linear', fill: 'both' });
       stop(...panels);
-      panelsOut([...document.querySelectorAll<HTMLElement>('[data-landing-back]')]);
       overlay.current?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ZOOM_MS, easing: EASE, fill: 'forwards' });
       grow.finished.then(landed, () => {});
     } else if (kind === 'out') {
@@ -462,7 +436,7 @@ export default function Home() {
     if (was === undefined || was === shown) return;
     const a = document.activeElement;
     if (a && a !== document.body && !a.closest('[data-overview]')) return;
-    const to = shown ? backButton.current : document.querySelector<HTMLElement>(`[data-overview-cell="${was}"]`);
+    const to = shown ? centreButton.current : document.querySelector<HTMLElement>(`[data-overview-cell="${was}"]`);
     to?.focus({ preventScroll: true });
   }, [overviewOn, atRest, shown]);
   const neighbour = (d: Dir) => {
@@ -471,14 +445,15 @@ export default function Home() {
   };
   const openTable = pushFocus;
   const backToTables = () => { if (target !== null) toAllTables(); };
-  const goTo = (d: Dir) => { const n = neighbour(d); if (n && atRest && shown === target) pushFocus(n.key); };
+  const goTo = (d: Dir) => { const n = neighbour(d); if (n && atRest && shown === target) stepTo(n.key); };
+  const centre = () => { if (landingView) openAll(); else backToTables(); };
   useEffect(() => {
-    if (!overviewOn || (shown === null && atRest) || landingView) return;
+    if (!overviewOn || (shown === null && atRest)) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || window.scrollY > 8) return;
       if (e.target instanceof Element && e.target.closest('input, select, textarea, [contenteditable], dialog')) return;
       const d = ARROWS[e.key];
-      if (e.key === 'Escape') backToTables();
+      if (e.key === 'Escape' && !landingView) backToTables();
       else if (d) goTo(d);
       else return;
       e.preventDefault();
@@ -649,22 +624,20 @@ export default function Home() {
   );
   const deskHead = (
     <>
-      <div data-head-title className="w-full max-w-(--col-in) h-10 shrink-0 grid grid-cols-[1fr_auto_1fr] items-center gap-x-s4 max-md:hidden">
+      <div data-head-title className="w-full max-w-(--col-in) shrink-0 grid grid-cols-[1fr_auto_1fr] items-center gap-x-s4 max-md:hidden" style={{ height: HEAD.title }}>
         <div className="flex justify-start">
-        {landingShown && <Corner><AllTables ref={backButton} open still={!atRest} onClick={openAll} warm={warm} /></Corner>}
-        {backShown && defaultTable && <Corner><LandingBack label={tableLabel(defaultTable)} still={!atRest} onClick={backToLanding} /></Corner>}
         {navShown && <Corner>
-          <AllTables ref={backButton} still={!atRest} onClick={backToTables} />
-          <DPad arrows={dpadOf(gridRows, shown).map(({ dir, key }) => { const n = key ? tables.find(t => t.key === key) : null; return { dir, label: n ? tableLabel(n) : null }; })} still={!atRest} onGo={goTo} />
+          <DPad arrows={dpadOf(gridRows, shown ?? null).map(({ dir, key }) => { const n = key ? tables.find(t => t.key === key) : null; return { dir, label: n ? tableLabel(n) : null }; })}
+            still={!atRest} onGo={goTo} onCentre={centre} centreRef={centreButton} warm={warm} />
         </Corner>}
         </div>
-        <div className="flex items-baseline justify-center gap-x-s3 min-w-0">
-          <h1 className="text-title leading-none font-bold whitespace-nowrap" style={{ color: 'rgb(55, 53, 47)' }}>No-LLMit</h1>
-          <p className="text-small leading-tight text-balance" style={{ color: MUTED }}>Spectate (or play against) SOTA LLMs in a No Limit Texas Hold&apos;em cash game.</p>
+        <div className="flex flex-col items-center text-center whitespace-nowrap">
+          <h1 className="text-display leading-none font-bold" style={{ color: 'rgb(55, 53, 47)' }}>No-LLMit</h1>
+          <p className="text-body" style={{ color: MUTED, lineHeight: `${SUBTITLE_LINE}px` }}>{TAGLINE}</p>
         </div>
         <div className="flex justify-end"><AboutPill /></div>
       </div>
-      <div data-head-status className="mt-s2 h-7 shrink-0 w-full max-w-(--col-in) grid grid-cols-[minmax(min-content,1fr)_auto_1fr] items-center gap-x-s4 max-md:hidden">
+      <div data-head-status className="shrink-0 w-full max-w-(--col-in) grid grid-cols-[minmax(min-content,1fr)_auto_1fr] items-center gap-x-s4 max-md:hidden" style={{ marginTop: HEAD.gap, height: HEAD.status }}>
         <div className="flex justify-end min-w-0"><PlaySoonButton line /></div>
         {statusRow('', true)}
         <div className="flex justify-start min-w-0"><SessionProgress line table={usageError ? undefined : usage?.table} /></div>

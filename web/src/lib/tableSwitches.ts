@@ -51,6 +51,7 @@ const landed = () => {
   traversing = null;
   removeEventListener('popstate', landed);
   if (key) setFocus(key, true);
+  else if (query('t')) setView(true, false, history.state);
 };
 export const pushFocus = (key: string) => { if (traversing) traversing.key = key; else if (query('t') !== key) setFocus(key, true); };
 export const clearFocus = () => setFocus(null, false);
@@ -62,10 +63,12 @@ const setView = (overview: boolean, push: boolean, state: object) => {
   dispatchEvent(new Event('focuschange'));
 };
 export const openAllTables = () => { if (!traversing && urlIsLanding()) setView(true, true, { tablesDepth: 0, fromLanding: true }); };
-export const backToLanding = () => {
-  if (traversing || query('t')) return;
-  if ((history.state as { fromLanding?: boolean } | null)?.fromLanding) history.back();
-  else setView(false, true, { tablesDepth: 0 });
+export const stepTo = (key: string) => {
+  if (traversing || !urlIsLanding()) { pushFocus(key); return; }
+  const u = new URL(location.href);
+  u.searchParams.set('tables', '1');
+  history.pushState({ tablesDepth: 0, fromLanding: true }, '', u);
+  setFocus(key, true);
 };
 export const backToTables = () => {
   const d = depth();
