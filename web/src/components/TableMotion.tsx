@@ -104,7 +104,7 @@ const RiffleCard = memo(function RiffleCard({ k, spread }: { k: number; spread: 
   );
 });
 
-type Due = { hand: number; timer: ReturnType<typeof setTimeout> } | null;
+type Due = { at: string; timer: ReturnType<typeof setTimeout> } | null;
 const clearDue = (due: { current: Due }) => { if (due.current) clearTimeout(due.current.timer); due.current = null; };
 
 interface TableMotionProps {
@@ -217,10 +217,10 @@ export default function TableMotion({ players, handNumber, boardCount, winnerIdx
   const shuffleEpoch = useRef<number | null>(null);
   const away = useRef(false);
   const due = useRef<Due>(null);
-  const played = useRef(0);
-  const riffle = useEffectEvent((hand: number, deckToo: boolean) => {
+  const played = useRef('');
+  const riffle = useEffectEvent((at: string, deckToo: boolean) => {
     due.current = null;
-    played.current = hand;
+    played.current = at;
     if (away.current || !onScreen(anchor.current?.parentElement ?? document)) return;
     if (!deckToo) {
       playSound('shuffle');
@@ -239,12 +239,12 @@ export default function TableMotion({ players, handNumber, boardCount, winnerIdx
     const arrival = arrivalOf(memo.current !== null, shuffleEpoch.current !== epoch, away.current);
     shuffleEpoch.current = epoch;
     away.current = !shown;
-    const { memo: next, hand, deck: deckToo } = shuffleOf(memo.current, { view, hand: handNumber, ended, dealAt: nextDealAt, notice, onScreen: shown, reduce: !!reduce }, surface, arrival);
+    const { memo: next, deck: deckToo, at } = shuffleOf(memo.current, { view, hand: handNumber, ended, dealAt: nextDealAt, notice, onScreen: shown, reduce: !!reduce }, surface, arrival);
     memo.current = next;
-    if (due.current?.hand === hand) return;
+    if (due.current?.at === at) return;
     clearDue(due);
-    const wait = hand && hand !== played.current ? shuffleWait(nextDealAt, Date.now(), RIFFLE.length) : -1;
-    if (wait >= 0) due.current = { hand, timer: setTimeout(() => riffle(hand, deckToo), wait) };
+    const wait = at && at !== played.current ? shuffleWait(nextDealAt, Date.now(), RIFFLE.length) : -1;
+    if (wait >= 0) due.current = { at, timer: setTimeout(() => riffle(at, deckToo), wait) };
   }, [players, handNumber, ended, nextDealAt, notice, view, epoch, surface, reduce]);
   useEffect(() => {
     const root = anchor.current?.parentElement;

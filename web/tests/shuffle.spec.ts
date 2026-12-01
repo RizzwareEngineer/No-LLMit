@@ -88,7 +88,7 @@ test('no shuffle on the About screen over hand changes', async ({ page }) => {
   expect(await riffles(page)).toEqual([]);
 });
 
-test('no shuffle at the first hand change after a table switch, from the overview or by the d-pad', async ({ page }) => {
+test('no shuffle at the first hand change after a table switch, from the overview or by the d-pad, and one at the end of the first hand watched whole', async ({ page }) => {
   const d = await dealer(page);
   await page.goto('/?tables=1');
   await page.getByRole('link', { name: `Table ${tableName('1-2-100bb')}` }).click();
@@ -96,9 +96,17 @@ test('no shuffle at the first hand change after a table switch, from the overvie
   await page.waitForTimeout(800);
   await handOver(page, d, ['1-2-100bb']);
   expect(await riffles(page)).toEqual([]);
+  await page.waitForTimeout(500);
+  await d.end('1-2-100bb');
+  await expect.poll(() => riffles(page), { timeout: PAUSE_MS }).toEqual(['stage']);
+  await pause(page);
+  await d.next('1-2-100bb');
   await page.getByRole('group', { name: 'Neighbour tables' }).getByRole('button', { name: tableName(DEFAULT_TABLE).replace(', ', ' · ') }).click();
   await expect(page).toHaveURL(new RegExp(`[?&]t=${DEFAULT_TABLE}`));
   await page.waitForTimeout(800);
   await handOver(page, d, [DEFAULT_TABLE]);
-  expect(await riffles(page)).toEqual([]);
+  expect(await riffles(page)).toEqual(['stage']);
+  await page.waitForTimeout(500);
+  await d.end(DEFAULT_TABLE);
+  await expect.poll(() => riffles(page), { timeout: PAUSE_MS }).toEqual(['stage', 'stage']);
 });

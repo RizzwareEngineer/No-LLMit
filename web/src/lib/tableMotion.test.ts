@@ -265,6 +265,13 @@ describe('the shuffle between hands', () => {
     expect(walk([{ hand: 7 }, { hand: 8 }, { hand: 8, ended: true }, { hand: 8, ended: true }])).toEqual([0, 0, 8, 8]);
   });
 
+  it('names each pause by its table and hand, so another table at the same hand number gets its own shuffle', () => {
+    const a = shuffleOf({ view: 'a', from: 2 }, at({ hand: 2, ended: true, view: 'a' }), 'table', 'live');
+    const b = shuffleOf({ view: 'b', from: 2 }, at({ hand: 2, ended: true, view: 'b' }), 'table', 'live');
+    expect([a.at, b.at]).toEqual(['a#2', 'b#2']);
+    expect(shuffleOf({ view: 'a', from: 2 }, at({ hand: 2, view: 'a' }), 'table', 'live').at, 'no pause, no name').toBe('');
+  });
+
   it('names how a state arrived: the first a load, a new stream a reconnect, after being away shown, else live', () => {
     expect(arrivalOf(false, true, true)).toBe('load');
     expect(arrivalOf(true, true, true)).toBe('reconnect');

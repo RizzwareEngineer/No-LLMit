@@ -66,11 +66,11 @@ export type ShuffleMemo = { view: string | null | undefined; from: number };
 export const arrivalOf = (seen: boolean, epochChanged: boolean, away: boolean): Arrival =>
   !seen ? 'load' : epochChanged ? 'reconnect' : away ? 'shown' : 'live';
 
-export function shuffleOf(prev: ShuffleMemo | null, next: ShuffleFrame, surface: Surface, arrival: Arrival): { memo: ShuffleMemo; hand: number; deck: boolean } {
+export function shuffleOf(prev: ShuffleMemo | null, next: ShuffleFrame, surface: Surface, arrival: Arrival): { memo: ShuffleMemo; hand: number; deck: boolean; at: string } {
   const fresh = !prev || arrival !== 'live' || surface !== 'table' || !next.onScreen || prev.view !== next.view;
   const from = fresh ? next.hand + 1 : prev.from;
   const hand = surface === 'table' && next.onScreen && next.ended && !!next.dealAt && !next.notice && next.hand > 0 && next.hand >= from ? next.hand : 0;
-  return { memo: { view: next.view, from }, hand, deck: hand > 0 && !next.reduce };
+  return { memo: { view: next.view, from }, hand, deck: hand > 0 && !next.reduce, at: hand ? `${next.view ?? ''}#${hand}` : '' };
 }
 
 export const shuffleWait = (nextDealAt: number | null, now: number, riffleS: number) => (nextDealAt ? nextDealAt - now - riffleS * 1000 - SHUFFLE_CLEAR_MS : -1);
