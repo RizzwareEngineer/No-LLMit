@@ -12,7 +12,9 @@ import { replayDraft, useReplayDraft } from '@/lib/replayDraft';
 import { PLAY_MS, Timeline, playReplay, playedAt, replaySpeed, replayStarted, replayStep, skipReplay, syncAttrs, useReplay } from '@/lib/timeline';
 import { playSound } from '@/lib/sound';
 import { H, RATE_FROM, W, fitFrom, robustRange, series, type Metric } from '@/lib/series';
+import { SCALE_FROM, settledValues } from '@/lib/chartScale';
 import { isPhone } from '@/lib/layout';
+import { digitsAs, labelRoom, labelWidth, widestValue } from '@/lib/endLabels';
 
 
 const GRID = 'rgba(55, 53, 47, 0.12)';
@@ -167,8 +169,17 @@ function steps(range: number, count: number) {
 type Scene = { key: string; camera: boolean; span: number; x0: number; x1: number; lines: Map<string, Pts>; evs: Map<string, Pts> };
 
 const PILL_ROOM = 250;
+let pen: CanvasRenderingContext2D | null = null;
+const textW = (t: string, font: string) => {
+  pen ??= typeof document === 'undefined' ? null : document.createElement('canvas').getContext('2d');
+  if (!pen) return t.length * 7.2;
+  pen.font = font;
+  return pen.measureText(t).width;
+};
 const PILL_H = 22;
 const PILL_GAP = 10;
+const PILL_GAPS = 16;
+const PILL_SLACK = 6;
 const HALO = '0 0 1px white, 0 0 2px white, 0 0 2px white, 0 0 3px white, 0 0 4px white';
 const ZOOM_MIN = 20;
 
@@ -304,6 +315,12 @@ export default function CumulativeChart({
     if (el) setBox(b => (b.w === el.clientWidth && b.h === el.clientHeight ? b : { w: el.clientWidth, h: el.clientHeight }));
   }, []);
   useLayoutEffect(measure, [mini, measure]);
+  const [face, setFace] = useState('sans-serif');
+  useLayoutEffect(() => {
+    const read = () => { if (area.current) setFace(`${getComputedStyle(area.current).fontFamily}|${document.fonts?.status ?? ''}`); };
+    read();
+    document.fonts?.ready.then(read);
+  }, []);
   useEffect(() => {
     const ro = new ResizeObserver(measure);
     ro.observe(area.current!);
@@ -468,7 +485,8 @@ export default function CumulativeChart({
   const drawn = new Map(fading(old.lines, lines).map(n => [n, drawnOf(nowX, old.lines.get(n), lines.get(n))]));
   const evDrawn = fading(old.evs, evs).map(n => ({ n, p: drawnOf(nowX, old.evs.get(n), evs.get(n)), o: fade(old.evs, evs, n) }));
 
-  const fitAt = new Map(race && rate ? [...byName.keys()].map(n => [n, table ? onTable(table, n, [[RATE_FROM, 0]], byName.get(n)!.hands)[0]?.[0] ?? Infinity : RATE_FROM]) : []);
+  const settle = compact ? RATE_FROM : SCALE_FROM;
+  const fitAt = new Map(race && rate ? [...byName.keys()].map(n => [n, table ? onTable(table, n, [[settle, 0]], byName.get(n)!.hands)[0]?.[0] ?? Infinity : settle]) : []);
   const fitted = (n: string, p: Pts) => (fitAt.size ? p.filter(q => q[0] >= (fitAt.get(n) ?? Infinity)) : p);
   let want: [number, number];
   if (race) {
@@ -485,7 +503,7 @@ export default function CumulativeChart({
     const ahead = handNow === null ? [] : [...lines].flatMap(([n, p]) => fitted(n, trace(p, nowX, nowX + look * perS, Infinity)).map(q => q[1]));
     const [d0, d1] = [wb[0], Math.min(wb[1], nowX)];
     const dest = k < 1 ? [...lines].flatMap(([n, p]) => fitted(n, trace(p, lerp(d0, d1, 0.75), d1)).map(q => q[1])) : [];
-    const must = [...recent, ...tips, ...ahead, ...dest];
+    const must = [...recent, ...tips, ...ahead, ...dest, ...(compact ? [] : settledValues(inView))];
     want = inView.length
       ? robustRange(all, tips, must)
       : robustRange([...lines].flatMap(([n, p]) => fitted(n, trace(p, from, lastHand)).map(q => q[1])));
@@ -516,8 +534,13 @@ export default function CumulativeChart({
   const u = race && !compact && s > 0 ? Math.max(Math.min(1.5, 1 / s), TYPE.fine / (TYPE.body * s)) : 1;
   const fs = TYPE.body * u;
   const ts = TYPE.body * u;
-  const [pillH, pillRoom] = [PILL_H * u, compact ? Math.min(PILL_ROOM, Math.round(lw * 0.3)) : PILL_ROOM * u];
-  const right = 12;
+  const pillFont = `500 ${ts}px ${face.split('|')[0]}`;
+  const valueOf = (v: number) => (rate ? signed(Math.round(v), 0) : fmt(v));
+  const ended = [...drawn].filter(([n, p]) => p.length && byName.has(n));
+  const rankW = textW(digitsAs(String(ended.length)), pillFont);
+  const labelW = Math.max(0, ...ended.map(([n, p]) => labelWidth({ rank: rankW, logo: Math.round(15 * u), name: textW(n, pillFont), value: textW(widestValue([valueOf(p.at(-1)![1])]), pillFont), gaps: PILL_GAPS })));
+  const [pillH, pillRoom] = [PILL_H * u, compact ? Math.min(PILL_ROOM, Math.round(lw * 0.3)) : labelRoom([labelW], PILL_GAP + PILL_SLACK, PILL_ROOM * u)];
+  const right = race && !compact ? 0 : 12;
   const left = 10 + ts * 0.62 * (compact ? 7 : 8);
   const padTop = ts + 14;
   const padBottom = ts + 10 + ts + 8;
@@ -573,8 +596,8 @@ export default function CumulativeChart({
     const tx = x(n), raw = y(v);
     const ty = Math.min(Math.max(raw, padTop), padTop + plotH);
     const grown = Math.min(1, Math.max(0, (tx - Math.max(left, x(pts(m)[0][0]))) / 24), Math.max(0, (tx - left) / 48));
-    const val = rate ? signed(Math.round(v), 0) : fmt(v);
-    return { m, n, v, val, tx, ty, off: Math.sign(raw - ty), w: Math.min(pillRoom - 12 * u, (38 + (m.name.length + val.length) * 7.2) * u), o: fade(old.lines, lines, m.name) * grown };
+    const val = valueOf(v);
+    return { m, n, v, val, tx, ty, off: Math.sign(raw - ty), w: Math.min(pillRoom - (compact ? 12 * u : PILL_GAP), (38 + (m.name.length + val.length) * 7.2) * u), o: fade(old.lines, lines, m.name) * grown };
   });
   const tNow = progress * (PLAY_MS / 1000);
   const [rk, setRk] = useState<{ order: string[]; ev: Overtake | null; pairs: Record<string, number>; swaps: { a: string; b: string; lead: boolean; vis: boolean }[] }>({ order: [], ev: null, pairs: {}, swaps: [] });
@@ -963,7 +986,7 @@ export default function CumulativeChart({
                 ref={el => { if (el) pillEls.current.set(e.m.name, el); else pillEls.current.delete(e.m.name); }}
                 className={`absolute flex items-center leading-none text-left tabular-nums ${interactive ? '' : 'pointer-events-none'}`}
                 style={{
-                  left: e.tx + PILL_GAP, top: pillYs[i] - pillH / 2, height: pillH, maxWidth: pillRoom - 12 * u, fontSize: ts, textShadow: HALO,
+                  left: e.tx + PILL_GAP, top: pillYs[i] - pillH / 2, height: pillH, maxWidth: pillRoom - (compact ? 12 * u : PILL_GAP), fontSize: ts, textShadow: HALO,
                   color: modelColor(e.m.name),
                   opacity: (hot ? (hot !== e.m ? 0.45 : 1) : emphOn && e.m.name !== emphOn ? 1 - 0.3 * emph : 1) * e.o,
                 }}
