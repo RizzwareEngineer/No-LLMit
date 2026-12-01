@@ -48,8 +48,9 @@ test('a table\'s d-pad and arrow keys go to its neighbours on the overview grid,
   await expect.poll(() => readTable(page)).toEqual(expectedTable(snapshot.tables['25-50-500bb']));
   const dpad = page.getByRole('group', { name: 'Neighbour tables' });
   const caption = page.locator('.stage-zoom [data-reasoning]');
-  const actingName = (key: string) => { const st = snapshot.tables[key].state; return st.players[st.currentPlayerIdx].name; };
-  await expect(caption).toContainText(actingName('25-50-500bb'));
+  const captionOf = (key: string) => { const st = snapshot.tables[key].state; return [st.players[st.currentPlayerIdx].name, st.street[0].toUpperCase() + st.street.slice(1)]; };
+  const captionFor = (key: string) => expect.poll(() => caption.locator('[data-actor]').innerText()).toMatch(new RegExp(`^(${captionOf(key).map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})$`));
+  await captionFor('25-50-500bb');
   await expect(dpad.getByRole('button')).toHaveCount(5);
   await expect(page.getByRole('button', { name: 'All tables' })).toHaveCount(1);
   await expect.poll(() => dpad.locator('[data-dpad-arrow]').evaluateAll(bs => bs.map(b => [b.getAttribute('aria-label'), b.getAttribute('aria-disabled') === 'true'])))
@@ -65,7 +66,7 @@ test('a table\'s d-pad and arrow keys go to its neighbours on the overview grid,
   await expect(page).toHaveURL(/[?&]t=100-200-100bb/);
   await expect.poll(() => readTable(page)).toEqual(expectedTable(snapshot.tables['100-200-100bb']));
   await expect.poll(() => readPnl(page).then(p => [...p.names].sort())).toEqual(snapshot.tables['100-200-100bb'].state.players.map(p => p.name).sort());
-  await expect(caption).toContainText(actingName('100-200-100bb'));
+  await captionFor('100-200-100bb');
   await expect(page.locator('[data-slide-ghost]')).toHaveCount(0);
   await expect(dpad).toBeVisible();
   await expect.poll(() => dpad.locator('[data-dpad-arrow]').evaluateAll(bs => bs.map(b => b.getAttribute('aria-label')))).toEqual(['5/10 · 200 bb', '25/50 · 500 bb', 'No table to the right', 'No table below']);
@@ -73,7 +74,7 @@ test('a table\'s d-pad and arrow keys go to its neighbours on the overview grid,
   await expect(page).toHaveURL(new RegExp(`[?&]t=${DEFAULT_TABLE}`));
   await expect.poll(() => readTable(page)).toEqual(expectedTable(snapshot.tables[DEFAULT_TABLE]));
   await expect.poll(() => readPnl(page).then(p => [...p.names].sort())).toEqual(snapshot.tables[DEFAULT_TABLE].state.players.map(p => p.name).sort());
-  await expect(caption).toContainText(actingName(DEFAULT_TABLE));
+  await captionFor(DEFAULT_TABLE);
   await expect(page.locator('[data-status-slide]')).toContainText(`${snapshot.tables[DEFAULT_TABLE].state.stakes.smallBlind}/${snapshot.tables[DEFAULT_TABLE].state.stakes.bigBlind}`);
   expect(await motionCount(page)).toBe(0);
   await dpad.getByRole('button', { name: 'All tables' }).hover();

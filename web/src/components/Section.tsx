@@ -137,7 +137,6 @@ export function StatsZoom({ children }: { children: React.ReactNode }) {
   return <MotionConfig transformPagePoint={toLayout}>{children}</MotionConfig>;
 }
 
-export const FILL = 'absolute inset-x-0 top-0 h-(--fill-h) max-md:inset-y-0 max-md:mb-auto max-md:max-h-full max-md:h-fit';
 export const GLIDE_MS = 500;
 const glideEase = cubicBezier(0.22, 1, 0.36, 1);
 export const GLIDE = { duration: GLIDE_MS / 1000, ease: (t: number) => { const v = glideEase(t); return v > 1 - 3e-4 ? 1 : v; } } as const;
@@ -169,7 +168,7 @@ export default function Panel({
   away?: { x?: number; y?: number };
   lifted?: boolean;
   snap?: boolean;
-  fit?: number | 'content' | 'fill';
+  fit?: number | 'content';
   blank?: boolean;
   onOpen: () => void;
   className?: string;
@@ -221,7 +220,7 @@ export default function Panel({
         if (!(e.target as Element).closest('a, button, select, input, label')) open(e);
       } : undefined}
       onKeyDown={overview ? e => (e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget && open(e) : undefined}
-      className={`${CARD} overflow-hidden ${!focused ? 'relative flex-1' : fit === undefined ? 'absolute inset-0' : fit === 'fill' ? FILL : `absolute inset-x-0 inset-y-0 mb-auto max-h-full ${fit === 'content' ? 'h-fit' : ''}`} ${lifted ? 'z-20' : 'z-0'} ${overview ? 'cursor-pointer' : ''} ${blank ? '[&>*]:invisible' : ''}`}
+      className={`${CARD} overflow-hidden ${!focused ? 'relative flex-1' : fit === undefined ? 'absolute inset-0' : `absolute inset-x-0 inset-y-0 mb-auto max-h-full ${fit === 'content' ? 'h-fit' : ''}`} ${lifted ? 'z-20' : 'z-0'} ${overview ? 'cursor-pointer' : ''} ${blank ? '[&>*]:invisible' : ''}`}
       style={{ boxShadow: CARD_SHADOW, height: focused && typeof fit === 'number' ? fit : undefined }}
     >
       <motion.div layout="position" layoutDependency={place} transition={move} className={HEADER}>

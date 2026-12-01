@@ -6,7 +6,7 @@ import { motion, useReducedMotion, useScroll, useTransform } from 'motion/react'
 import LLMLogo from '@/components/LLMLogo';
 import { AboutPhoneScreens, AboutWideScreens } from '@/components/about/screens';
 import { ArrowDown, CaretLeft, Warning } from '@phosphor-icons/react';
-import Panel, { Added, CARD, CARD_SHADOW, GLIDE, GLIDE_MS, HEADER, NEXT_BUTTON, NEXT_STYLE, PILL_MIN, OPEN, OUT, Segmented, StatsZoom, TITLE, backToOverview, currentScreen, hold, openPart, pageBy, setScreen, stopPaging, takePart } from '@/components/Section';
+import Panel, { Added, CARD, CARD_SHADOW, GLIDE_MS, HEADER, NEXT_BUTTON, NEXT_STYLE, PILL_MIN, OPEN, OUT, Segmented, StatsZoom, TITLE, backToOverview, currentScreen, hold, openPart, pageBy, setScreen, stopPaging, takePart } from '@/components/Section';
 import Fit from '@/components/Fit';
 import CumulativeChart, { H, LEGEND_H, W, sampleAt } from '@/components/CumulativeChart';
 import StatsTable, { MINI_CHROME, SLIDE, TABLE_VIEW, type TableView } from '@/components/StatsTable';
@@ -401,7 +401,7 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
                 '--mu-h': `calc(max(${27 * field.length + 2}px, 100cqw - ${32 + NAMES}px) + ${MU_V}px)`,
               } as React.CSSProperties}
             >
-              <Panel id="race-panel" title="Trends" away={{ y: -1 }} className="row-start-1 md:col-span-2 max-md:h-(--race-tile)" aside={lead} fit={raceFit} blank={blank} {...tile('race')}>
+              <Panel id="race-panel" title="Trends" away={{ y: -1 }} className="row-start-1 md:col-span-2 max-md:h-(--race-tile)" aside={lead} blank={blank} {...tile('race')}>
                 {ready ? (
                   part >= 1 && <CumulativeChart race mini={!zoomed} bigBlind={bigBlind} models={field} everyone={models} timeline={tl} />
                 ) : message}
@@ -426,7 +426,6 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
                 away={{ x: 1 }}
                 className="row-start-3 md:row-start-2 md:col-start-2 max-md:h-(--mu-h)"
                 extra={on === 'pairwise' && <div className={`${ASIDE} added`}>{muAside}</div>}
-                fit="fill"
                 blank={blank}
                 {...tile('pairwise')}
               >
@@ -434,12 +433,7 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
               </Panel>
             </div>
             </StatsZoom>
-            <motion.div inert={on !== null} initial={false} animate={{ opacity: on === null ? 1 : 0 }} transition={GLIDE}
-              data-about-band className="shrink-0 flex justify-center mt-[calc(var(--spacing-s6)*var(--k,1)/var(--sz,1))] max-md:mt-s6">
-              <button onClick={() => pageBy(1)} data-pill data-about-next className={`${NEXT_BUTTON} ${PILL_MIN} md:[zoom:calc(var(--k,1)/var(--sz,1))]`} style={NEXT_STYLE}>
-                About <ArrowDown size={16} weight="bold" aria-hidden />
-              </button>
-            </motion.div>
+            <AboutCue />
           </div>
         </Recede>
 
@@ -451,7 +445,7 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
           {part >= 3 && statsBody(true)}
         </Card>
 
-        <Card id="pairwise-card" title="Matchups" head={replayBar} aside={muAside} z="z-20" fill blank={blank || part < 4} record={muLineup === 'seated'}>
+        <Card id="pairwise-card" title="Matchups" head={replayBar} aside={muAside} z="z-20" blank={blank || part < 4} record={muLineup === 'seated'}>
           {part >= 4 && pairwiseBody(true, muFold ? field : muModels)}
         </Card>
       </div>
@@ -736,8 +730,6 @@ const BLOCK_VARS = {
   '--row1': 'min(var(--rows) - var(--row2), var(--r1-max))',
   '--mini-row': 'calc((var(--row2) - 72px) / 10)',
   '--block-h': 'calc(var(--row1) + 12px + var(--row2))',
-  '--about-band': 'calc((var(--spacing-s6) + 40px) * var(--k, 1) / var(--sz, 1))',
-  '--fill-h': 'calc(var(--block-h) + var(--about-band))',
   '--mu-col': muColumn('var(--block-w) - 12px'),
   '--card-m': `calc(var(--block-w) - 32px - var(--names) - ${TOTALS}px)`,
   '--card-mh': `calc(var(--card-m) * tan(atan2(var(--row2) - ${MU_V}px, var(--mw))))`,
@@ -790,7 +782,6 @@ function Card({
   ref,
   z,
   fit = false,
-  fill = false,
   blank = false,
   record = true,
   head,
@@ -805,7 +796,6 @@ function Card({
   ref?: React.Ref<HTMLElement>;
   z: string;
   fit?: boolean;
-  fill?: boolean;
   blank?: boolean;
   record?: boolean;
   children: React.ReactNode;
@@ -817,7 +807,7 @@ function Card({
         <div className={`@container ${BLOCK} ${WIDE}`} style={WIDE_VARS}>
           <StatsZoom>
           {head}
-          <div className={`relative h-full ${fill ? 'md:h-(--fill-h)' : 'md:h-(--block-h)'}`}>
+          <div className="relative h-full md:h-(--block-h)">
           <div ref={chrome} {...attrs} className={`${CARD} absolute inset-x-0 inset-y-0 mb-auto max-h-full ${fit ? 'h-fit' : ''} ${blank ? '[&>*]:invisible' : ''}`} style={{ boxShadow: CARD_SHADOW, ...size }}>
             <div className={HEADER}>
               <h2 id={`${id}-title`} className={TITLE} style={{ color: TEXT }}>{title}</h2>
@@ -827,9 +817,20 @@ function Card({
           </div>
           </div>
           </StatsZoom>
+          <AboutCue />
         </div>
       </Recede>
     </section>
+  );
+}
+
+function AboutCue() {
+  return (
+    <div data-about-band className="shrink-0 flex justify-center mt-[calc(var(--spacing-s6)*var(--k,1)/var(--sz,1))] max-md:mt-s6">
+      <button onClick={() => pageBy(1)} data-pill data-about-next className={`${NEXT_BUTTON} ${PILL_MIN} md:[zoom:calc(var(--k,1)/var(--sz,1))]`} style={NEXT_STYLE}>
+        About <ArrowDown size={16} weight="bold" aria-hidden />
+      </button>
+    </div>
   );
 }
 

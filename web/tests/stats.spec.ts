@@ -51,3 +51,18 @@ test('Matchups shows each pair\'s hand-computed bb/100 and the pair that never s
     return Object.fromEntries(rows.map(([name, ...cells]) => [name, Object.fromEntries(cells.flatMap((c, i) => columns[i] === name ? [] : [[columns[i], c.includes('never sat together') ? 'never sat together' : c.split(' ')[0].replace(/^([−+]?[\d,.]+)\1$/, '$1')]]))]));
   }).toEqual(MATCHUPS_BY_HAND);
 });
+
+for (const [tile, card] of [['race-panel', '[data-stage] > :first-child'], ['stats-panel', '#stats-card'], ['pairwise-panel', '#pairwise-card']] as const) {
+  test(`the About cue stays under the opened ${tile.replace('-panel', '')} card and goes on to About`, async ({ page }) => {
+    await routeToStatsEngine(page);
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Stats', exact: true }).click();
+    await expect(page.locator('#race-panel [data-race-clock]')).toBeVisible({ timeout: 20_000 });
+    await page.locator(`#${tile}`).click({ position: { x: 30, y: 20 } });
+    await expect(page.locator('.stats-room[data-glide]')).toHaveCount(0);
+    const cue = page.locator(`${card} [data-about-next]`).first();
+    await expect(cue).toBeInViewport();
+    await cue.click({ timeout: 2_000 });
+    await expect(page.getByRole('region', { name: 'About' }).first()).toBeInViewport();
+  });
+}
