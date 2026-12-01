@@ -47,6 +47,7 @@ import { wheelPaged, wheelStart, wheelStep } from "@/lib/wheel";
 import { TABLE_W } from "@/lib/sizes";
 import { type ViewReason, reasonWholeOf, viewReasonOf } from "@/lib/tableMotion";
 import { elapsedClock } from "@/lib/time";
+import { SLIDE_EASE, SLIDE_GAP, SLIDE_MS, UNIT_BOXES, type UnitBox, clipOf, pushOf, slideKind, unitBoxAttr } from "@/lib/stageUnit";
 
 const isModelHash = (h: string) => h.startsWith("#model=");
 let lastHash = "";
@@ -155,19 +156,28 @@ const stageParts = (stage: HTMLElement) => ({
   panels: [stage.querySelector<HTMLElement>('#phone-stats'), stage.querySelector<HTMLElement>('[data-reasoning]')].filter(e => !!e),
 });
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-const panelsOut = (panels: HTMLElement[]) => panels.map(p => p.animate([{ opacity: 1 }, { opacity: 0 }], { duration: reduced() ? 0 : 140, easing: 'ease-out', fill: 'forwards' }));
+const panelsOut = (panels: HTMLElement[]) => panels.map(p => p.animate([{ opacity: 1 }, { opacity: 0 }], { duration: reduced() ? 0 : ZOOM_MS / 2, easing: 'ease-out', fill: 'forwards' }));
 const stop = (...els: (HTMLElement | null | undefined)[]) => els.forEach(e => e?.getAnimations().forEach(a => a.cancel()));
 const navParts = () => [...document.querySelectorAll<HTMLElement>('[data-table-nav]')];
-const SLIDE_MS = 380, SLIDE_GAP = 48, SLIDE_EASE = 'cubic-bezier(0.65, 0, 0.35, 1)';
-function ghostOf(table: HTMLElement) {
-  const g = table.cloneNode(true) as HTMLElement;
-  g.removeAttribute('data-desk-table');
+type Ghost = { box: UnitBox; clip: HTMLElement; real: HTMLElement; ghost: HTMLElement };
+function ghostOf(el: HTMLElement) {
+  const g = el.cloneNode(true) as HTMLElement;
+  g.classList.remove('stage-zoom');
+  g.removeAttribute('data-stage-key');
   g.querySelectorAll('[id]').forEach(e => e.removeAttribute('id'));
+  g.querySelectorAll('[data-desk-table]').forEach(e => e.removeAttribute('data-desk-table'));
   g.querySelectorAll('[data-flight], [data-deck]').forEach(e => e.remove());
   g.setAttribute('data-slide-ghost', '');
   g.setAttribute('aria-hidden', 'true');
   g.inert = true;
+  Object.assign(g.style, { gridArea: '1 / 1', pointerEvents: 'none' });
   return g;
+}
+function unitGhosts(): Ghost[] {
+  return UNIT_BOXES.flatMap(b => {
+    const clip = document.querySelector<HTMLElement>(`[${unitBoxAttr(b)}]`), real = clip?.firstElementChild;
+    return clip && real instanceof HTMLElement ? [{ box: b, clip, real, ghost: ghostOf(real) }] : [];
+  });
 }
 
 function AboutPill() {
@@ -328,7 +338,7 @@ export default function Home() {
   const atRest = !anim, hidden = overviewOn && shown === null && atRest;
   const showOverview = overviewOn && (shown === null || anim?.kind === 'in' || anim?.kind === 'out');
   const chrome = overviewOn && !!shown && atRest;
-  const navShown = dpadOn(tables.length, overviewOn && !!shown) && (atRest || anim?.kind === 'out' || anim?.kind === 'slideOut');
+  const navShown = dpadOn(tables.length, overviewOn && !!shown) && (atRest || anim?.kind === 'out' || anim?.kind === 'slideOut' || anim?.kind === 'slideIn');
   const [overviewEver, setOverviewEver] = useState(false);
   if (overviewOn && !overviewEver && (switchOn || !!focusParam || !!anim || shown === null)) setOverviewEver(true);
   const warm = useCallback(() => setOverviewEver(true), []);
@@ -336,8 +346,11 @@ export default function Home() {
   const mainRef = useRef<HTMLDivElement>(null), statsButton = useRef<HTMLButtonElement>(null), overlay = useRef<HTMLDivElement>(null);
   const centreButton = useRef<HTMLButtonElement>(null);
   const animId = useRef(0);
-  const ghost = useRef<HTMLElement | null>(null);
-  const dropGhost = () => { ghost.current?.remove(); ghost.current = null; };
+  const ghost = useRef<Ghost[] | null>(null);
+  const dropGhost = () => {
+    ghost.current?.forEach(({ clip, real, ghost: g }) => { g.remove(); stop(real); clip.style.clipPath = ''; });
+    ghost.current = null;
+  };
   const [room, setRoom] = useState<{ overview: Box; k: number; w: number } | null>(null);
   const shellsN = parseShells(useShellsKey())?.n ?? 0;
   const gridKeys = useMemo(() => [...keys, ...shellTables(keys, shellsN - keys.length).map(t => t.key)], [keys, shellsN]);
@@ -396,27 +409,29 @@ export default function Home() {
       table.style.zIndex = '30';
       table.style.transformOrigin = '0 0';
       const shrink = table.animate([{ transform: 'none' }, { transform: `translate(${(cell.left - b.left) / z()}px, ${(cell.top - b.top) / z()}px) scale(${cell.width / b.width})` }],
-        { duration: ZOOM_MS, delay: 140, easing: EASE, fill: 'forwards' });
-      table.animate([{ '--lod-t': 1 }, { '--lod-t': 0 }], { duration: ZOOM_MS, delay: 140, easing: EASE, fill: 'both' });
-      table.animate([{ '--lod-o': 1 }, { '--lod-o': 0, offset: 1 / 3 }, { '--lod-o': 0 }], { duration: ZOOM_MS, delay: 140, easing: 'linear', fill: 'both' });
-      overlay.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ZOOM_MS, delay: 140, easing: EASE, fill: 'backwards' });
+        { duration: ZOOM_MS, easing: EASE, fill: 'forwards' });
+      table.animate([{ '--lod-t': 1 }, { '--lod-t': 0 }], { duration: ZOOM_MS, easing: EASE, fill: 'both' });
+      table.animate([{ '--lod-o': 1 }, { '--lod-o': 0, offset: 1 / 3 }, { '--lod-o': 0 }], { duration: ZOOM_MS, easing: 'linear', fill: 'both' });
+      overlay.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ZOOM_MS, easing: EASE, fill: 'backwards' });
       shrink.finished.then(done, () => {});
     } else if (kind === 'slideOut') {
       dropGhost();
-      panelsOut(navParts());
-      const wait = table.animate([{ transform: 'none' }, { transform: 'none' }], { duration: reduced() ? 0 : 140 });
-      wait.finished.then(() => { if (!mine()) return; if (!reduced()) ghost.current = ghostOf(table); setAnim({ ...anim, kind: 'slideIn' }); }, () => {});
+      if (slideKind(reduced()) === 'push') ghost.current = unitGhosts();
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setAnim({ ...anim, kind: 'slideIn' });
     } else {
       stop(table, ...panels);
       const g = ghost.current;
-      if (reduced() || !g) { dropGhost(); landed(); return; }
-      Object.assign(g.style, { position: 'absolute', left: `${table.offsetLeft}px`, top: `${table.offsetTop}px`, width: `${table.offsetWidth}px`, margin: '0', pointerEvents: 'none', zIndex: '1' });
-      (table.offsetParent ?? table.parentElement)!.appendChild(g);
-      const D = [dx * (table.offsetWidth + SLIDE_GAP), dy * (table.offsetHeight + SLIDE_GAP)];
+      if (!g?.length) { dropGhost(); landed(); return; }
       const o = { duration: SLIDE_MS, easing: SLIDE_EASE };
-      g.animate([{ transform: 'none', opacity: 1 }, { opacity: 1, offset: 0.55 }, { transform: `translate(${-D[0]}px, ${-D[1]}px)`, opacity: 0 }], o);
-      const arrive = table.animate([{ transform: `translate(${D[0]}px, ${D[1]}px)`, opacity: 0 }, { opacity: 1, offset: 0.45 }, { transform: 'none', opacity: 1 }], o);
-      arrive.finished.then(() => { dropGhost(); landed(); }, () => {});
+      const arrive = g.map(({ box, clip, real, ghost: gh }) => {
+        clip.style.clipPath = clipOf(box);
+        clip.appendChild(gh);
+        const p = pushOf([dx, dy], { w: real.offsetWidth, h: real.offsetHeight }, SLIDE_GAP[box]);
+        gh.animate([{ transform: p.out[0] }, { transform: p.out[1] }], { ...o, fill: 'forwards' });
+        return real.animate([{ transform: p.in[0] }, { transform: p.in[1] }], o).finished;
+      });
+      Promise.all(arrive).then(() => { if (!mine()) return; dropGhost(); landed(); }, () => {});
     }
   }, [anim]);
   useEffect(() => {
@@ -465,7 +480,7 @@ export default function Home() {
     const main = mainRef.current, stage = stageRef.current, screen = stage?.closest('section'), btn = statsButton.current;
     if (!overviewOn || !main || !stage || !screen || !btn) return;
     const measure = () => {
-      if (stage.querySelector('[data-desk-table]')?.getAnimations().some(a => a.playState === 'running')) return;
+      if ([stage, stage.querySelector('[data-desk-table]')].some(e => e?.getAnimations().some(a => a.playState === 'running'))) return;
       const s = screen.getBoundingClientRect(), k = s.width / screen.offsetWidth || 1, kp = pictureK();
       const inPx = (r: DOMRect) => ({ left: (r.left - s.left) / k, top: (r.top - s.top) / k, right: (r.right - s.left) / k, bottom: (r.bottom - s.top) / k, width: r.width / k, height: r.height / k });
       const t = inPx(stage.querySelector('[data-desk-table]')!.getBoundingClientRect());
@@ -494,6 +509,7 @@ export default function Home() {
     const seen = new Map<Element, boolean>();
     const io = new IntersectionObserver(es => {
       for (const e of es) seen.set(e.target, e.isIntersecting);
+      if (ghost.current) return;
       setTableInView([...seen.values()].some(Boolean));
       if (!first) setScrolled(true);
       first = false;
@@ -606,7 +622,7 @@ export default function Home() {
     about: () => pageTo('about'),
   };
   const statusRow = (hide: string, line = false) => (
-    <StatusRow className={hide} line={line} statusKnown={statusKnown} handKnown={handKnown} perTable={perTable} fold={overviewOn} outDelay={anim?.kind === 'out' ? 140 : 0} zooming={anim?.kind === 'in' || anim?.kind === 'out'} isLive={isLive} label={statusLabel}
+    <StatusRow className={hide} line={line} statusKnown={statusKnown} handKnown={handKnown} perTable={perTable} fold={overviewOn} zooming={anim?.kind === 'in' || anim?.kind === 'out'} isLive={isLive} label={statusLabel}
       watching={watching} handNumber={handNumber} stakes={stakes} elapsedTime={elapsedTime} reserve={reserve} />
   );
   const head = (hide: string, phone = false) => (
@@ -656,7 +672,7 @@ export default function Home() {
 
         {phone && draftA && fill === 'none' && !tall && <Fit w={MAC_TABLE_W} data-a-head><div className={`flex flex-col items-center pb-6 ${PICTURED_TAP}`}>{head('', true)}</div></Fit>}
 
-        <div ref={mainRef} data-stage-main className="mt-s3 max-md:mt-0 flex items-center-safe justify-center-safe w-full md:w-auto" suppressHydrationWarning>
+        <div ref={mainRef} data-stage-main {...{ [unitBoxAttr('stage')]: '' }} className="mt-s3 max-md:mt-0 flex md:grid md:place-items-center-safe items-center-safe justify-center-safe w-full md:w-auto md:[&>*]:[grid-area:1/1]" suppressHydrationWarning>
           <div ref={stageRef} data-stage-key={overviewOn ? stageKey ?? '' : undefined} className="stage-zoom flex flex-col w-full md:w-auto" style={hidden ? { visibility: 'hidden' } : undefined} suppressHydrationWarning>
             <div id="table" ref={tableRef} className="flex flex-col md:flex-row gap-s4 md:gap-s6 items-stretch relative max-md:contents">
               <CardLookContext.Provider value={cardLook}>
@@ -766,8 +782,8 @@ export default function Home() {
 }
 
 const widthOf = (el: HTMLElement) => parseFloat(getComputedStyle(el).width) || 0;
-function StatusRow({ className = '', line = false, statusKnown, handKnown, perTable = true, fold = false, outDelay = 0, zooming = false, isLive, label, watching, handNumber, stakes, elapsedTime, reserve }: {
-  className?: string; line?: boolean; statusKnown: boolean; handKnown: boolean; perTable?: boolean; fold?: boolean; outDelay?: number; zooming?: boolean; isLive: boolean; label: string; watching: number | undefined;
+function StatusRow({ className = '', line = false, statusKnown, handKnown, perTable = true, fold = false, zooming = false, isLive, label, watching, handNumber, stakes, elapsedTime, reserve }: {
+  className?: string; line?: boolean; statusKnown: boolean; handKnown: boolean; perTable?: boolean; fold?: boolean; zooming?: boolean; isLive: boolean; label: string; watching: number | undefined;
   handNumber: number; stakes: { smallBlind: number; bigBlind: number }; elapsedTime: string;
   reserve?: { hands: string[]; stakes: string[] };
 }) {
@@ -790,7 +806,7 @@ function StatusRow({ className = '', line = false, statusKnown, handKnown, perTa
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (fold && el && Math.abs(widthOf(el) - (midW ?? -1)) > 0.01) setMidW(widthOf(el));
   });
-  const glide = (p: string) => `${p} ${ZOOM_MS}ms ${EASE} ${perTable ? 0 : outDelay}ms`;
+  const glide = (p: string) => `${p} ${ZOOM_MS}ms ${EASE}`;
   const midStyle: CSSProperties | undefined = fold ? {
     width: perTable ? midW ?? undefined : 0, marginLeft: perTable ? 0 : -16, opacity: perTable ? 1 : 0,
     transition: reduced() || !zooming ? 'none' : ['width', 'margin-left', 'opacity'].map(glide).join(', '),
@@ -799,14 +815,19 @@ function StatusRow({ className = '', line = false, statusKnown, handKnown, perTa
   useFillIn(handRef, handKnown);
   const [labelBox, labelSize, labelAttrs] = useRememberedBox<HTMLSpanElement>('status-label', statusKnown, 'wh');
   const [handBox, handSize, handAttrs] = useRememberedBox<HTMLSpanElement>(fold && reserve ? 'hand-no-tables' : 'hand-no', handKnown, 'wh');
-  const handItems = (
-    <div ref={handRef} data-status-hand className={`${fold ? 'flex items-center gap-x-4 shrink-0' : 'contents'} ${handKnown ? '' : '[&>*]:invisible'}`}>
-      <div className="h-4 w-px" style={{ background: 'rgba(55, 53, 47, 0.09)' }} />
+  const perTableItems = (
+    <>
       <span ref={handBox} {...handAttrs} className="text-body tabular-nums" style={{ color: MUTED, ...handSize }}>{reserve ? held(`Hand #${handNumber || '0'}`, reserve.hands) : <>Hand #{handNumber || '0'}</>}</span>
       <div className="h-4 w-px" style={{ background: 'rgba(55, 53, 47, 0.09)' }} />
       <span className="text-body" style={{ color: MUTED }}>{reserve ? held(`${stakes.smallBlind}/${stakes.bigBlind}`, reserve.stakes) : <>{stakes.smallBlind}/{stakes.bigBlind}</>}</span>
       <div className="h-4 w-px" style={{ background: 'rgba(55, 53, 47, 0.09)' }} />
       <span className="text-body tabular-nums" style={{ color: MUTED }}>{elapsedTime}</span>
+    </>
+  );
+  const handItems = (
+    <div ref={handRef} data-status-hand className={`${fold ? 'flex items-center gap-x-4 shrink-0' : 'contents'} ${handKnown ? '' : '[&>*]:invisible'}`}>
+      <div className="h-4 w-px" style={{ background: 'rgba(55, 53, 47, 0.09)' }} />
+      {fold ? <span {...{ [unitBoxAttr('status')]: '' }} className="inline-grid [&>*]:[grid-area:1/1]"><span data-status-slide className="flex items-center gap-x-4">{perTableItems}</span></span> : perTableItems}
       <span data-unit-switch className="flex items-center gap-x-4 !visible">
         <span className="h-4 w-px" style={{ background: 'rgba(55, 53, 47, 0.09)' }} />
         <UnitToggle bigBlind={stakes.bigBlind} />

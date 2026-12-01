@@ -47,6 +47,9 @@ test('a table\'s d-pad and arrow keys go to its neighbours on the overview grid,
   await page.goto('/?tables=1&t=25-50-500bb');
   await expect.poll(() => readTable(page)).toEqual(expectedTable(snapshot.tables['25-50-500bb']));
   const dpad = page.getByRole('group', { name: 'Neighbour tables' });
+  const caption = page.locator('.stage-zoom [data-reasoning]');
+  const actingName = (key: string) => { const st = snapshot.tables[key].state; return st.players[st.currentPlayerIdx].name; };
+  await expect(caption).toContainText(actingName('25-50-500bb'));
   await expect(dpad.getByRole('button')).toHaveCount(5);
   await expect(page.getByRole('button', { name: 'All tables' })).toHaveCount(1);
   await expect.poll(() => dpad.locator('[data-dpad-arrow]').evaluateAll(bs => bs.map(b => [b.getAttribute('aria-label'), b.getAttribute('aria-disabled') === 'true'])))
@@ -62,10 +65,16 @@ test('a table\'s d-pad and arrow keys go to its neighbours on the overview grid,
   await expect(page).toHaveURL(/[?&]t=100-200-100bb/);
   await expect.poll(() => readTable(page)).toEqual(expectedTable(snapshot.tables['100-200-100bb']));
   await expect.poll(() => readPnl(page).then(p => [...p.names].sort())).toEqual(snapshot.tables['100-200-100bb'].state.players.map(p => p.name).sort());
+  await expect(caption).toContainText(actingName('100-200-100bb'));
+  await expect(page.locator('[data-slide-ghost]')).toHaveCount(0);
+  await expect(dpad).toBeVisible();
   await expect.poll(() => dpad.locator('[data-dpad-arrow]').evaluateAll(bs => bs.map(b => b.getAttribute('aria-label')))).toEqual(['5/10 · 200 bb', '25/50 · 500 bb', 'No table to the right', 'No table below']);
   await page.keyboard.press('ArrowUp');
   await expect(page).toHaveURL(new RegExp(`[?&]t=${DEFAULT_TABLE}`));
   await expect.poll(() => readTable(page)).toEqual(expectedTable(snapshot.tables[DEFAULT_TABLE]));
+  await expect.poll(() => readPnl(page).then(p => [...p.names].sort())).toEqual(snapshot.tables[DEFAULT_TABLE].state.players.map(p => p.name).sort());
+  await expect(caption).toContainText(actingName(DEFAULT_TABLE));
+  await expect(page.locator('[data-status-slide]')).toContainText(`${snapshot.tables[DEFAULT_TABLE].state.stakes.smallBlind}/${snapshot.tables[DEFAULT_TABLE].state.stakes.bigBlind}`);
   expect(await motionCount(page)).toBe(0);
   await dpad.getByRole('button', { name: 'All tables' }).hover();
   await expect(page.locator('[data-dpad-label]').getByText('All tables', { exact: true })).toBeVisible();
