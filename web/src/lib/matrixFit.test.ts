@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { CELL_RATIO, PROFILES_SHARE, TILE_RATIO, cardMatrix, figureStep, matrixWidth, muColumn, muRow, scaled, statsRow, tileHeight, tileMatrix } from './matrixFit';
+import { CELL_RATIO, PROFILES_SHARE, SAMPLE, TILE_AIR, TILE_LINES, TILE_RATIO, cardMatrix, figureStep, matrixWidth, muColumn, muRow, scaled, statsRow, tileFigures, tileHeight, tileMatrix } from './matrixFit';
+import { figureEms } from './format';
 import { TYPE } from './type';
 
 const card = (w: number, h: number, fit = 9, n = fit) => cardMatrix({ w, h, fit, n, names: 140, totals: 72, strip: 28 });
@@ -136,5 +137,43 @@ describe('the opened Matchups card', () => {
   it('scales a column made for the body step to another step', () => {
     expect(scaled(70, TYPE.body)).toBe(70);
     expect(scaled(70, TYPE.lead)).toBe(80);
+  });
+});
+
+describe('what a Matchups tile cell shows', () => {
+  const at = (cellW: number, cellH: number, z = 1) => tileFigures({ cellW: cellW * z, cellH: cellH * z, px: TYPE.body * z, line: TYPE.body * 1.5 * z });
+  const SCREENS = { '1280x720': [40, 31, 0.7796], '1440x790': [40, 31, 0.85], '1440x900': [46, 35, 0.8967] };
+
+  it('shows the body-size figure only with 3 screen px of air each side and 1.6 lines of height', () => {
+    const fig = figureEms(SAMPLE) * TYPE.body * 1.05;
+    expect(TILE_AIR).toBe(3);
+    expect(TILE_LINES).toBe(1.6);
+    expect(at(fig + 6, 34)).toBe(true);
+    expect(at(fig + 5.9, 34)).toBe(false);
+    expect(at(80, TILE_LINES * 21)).toBe(true);
+    expect(at(80, TILE_LINES * 21 - 0.1)).toBe(false);
+  });
+
+  it('weighs the air in screen pixels, so a zoomed-out tile needs a little more room', () => {
+    const fig = figureEms(SAMPLE) * TYPE.body * 1.05;
+    expect(at(fig + 6, 34, 1)).toBe(true);
+    expect(at(fig + 6, 34, 0.8)).toBe(false);
+    expect(at(fig + 6 / 0.8, 34, 0.8)).toBe(true);
+  });
+
+  it('draws colour only where 9 rows leave cells 24 to 32 screen px tall: 1280x720, 1440x790 and 1440x900', () => {
+    for (const [w, h, z] of Object.values(SCREENS)) expect(at(w, h, z)).toBe(false);
+  });
+
+  it('shows figures in the 50 by 39 screen px cells of 1728x1117', () => {
+    expect(at(47, 36, 1.0761)).toBe(true);
+    expect(at(47, 33, 1.0761)).toBe(false);
+    expect(at(43, 36, 1.0761)).toBe(false);
+  });
+
+  it('decides from the cell alone, the same for every figure a cell could show', () => {
+    expect(tileFigures.length).toBe(1);
+    expect(figureEms(SAMPLE)).toBeGreaterThanOrEqual(figureEms('+999'));
+    expect(figureEms(SAMPLE)).toBeGreaterThanOrEqual(figureEms('−9.9k'));
   });
 });

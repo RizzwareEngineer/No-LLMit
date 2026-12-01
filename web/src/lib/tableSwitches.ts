@@ -25,6 +25,7 @@ const query = (k: string) => new URLSearchParams(window.location.search).get(k);
 const noSub = () => () => {};
 const onUrl = (cb: () => void) => { addEventListener('popstate', cb); addEventListener('focuschange', cb); return () => { removeEventListener('popstate', cb); removeEventListener('focuschange', cb); }; };
 export const useTallTable = () => useSyncExternalStore(noSub, () => query('table') === 'tall', () => false);
+export const useTopMatchups = () => useSyncExternalStore(noSub, () => query('mu') === 'top3', () => false);
 export const DEFAULT_TABLE = '5-10-200bb';
 export const defaultTableOf = (keys: readonly string[]) => (keys.includes(DEFAULT_TABLE) ? DEFAULT_TABLE : keys[0] ?? null);
 function tablesOverview(search: string) { return new URLSearchParams(search).get('tables') === '1'; }

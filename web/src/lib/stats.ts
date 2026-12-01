@@ -22,6 +22,20 @@ export const MIN_PAIR_HANDS = 100;
 
 export const bb100Of = (net: number, bigBlind: number, hands: number) => (hands > 0 && bigBlind > 0 ? (net / bigBlind / hands) * 100 : null);
 
+export type Pair = { a: string; b: string; bb: number; hands: number };
+export function topMatchups(models: readonly ModelStats[], bigBlind: number, count = 3): Pair[] {
+  const pairs = models.flatMap((a, i) => models.slice(i + 1).flatMap(b => {
+    const own = a.vs?.[b.name], back = b.vs?.[a.name];
+    const hands = own?.hands ?? back?.hands ?? 0;
+    const net = own ? own.net_chips : back ? -back.net_chips : 0;
+    const bb = bb100Of(net, bigBlind, hands);
+    return bb === null ? [] : [{ a: a.name, b: b.name, bb, hands }];
+  }));
+  const met = pairs.filter(p => p.hands >= MIN_PAIR_HANDS).sort((x, y) => Math.abs(y.bb) - Math.abs(x.bb) || y.hands - x.hands);
+  const rest = pairs.filter(p => p.hands < MIN_PAIR_HANDS).sort((x, y) => y.hands - x.hands || Math.abs(y.bb) - Math.abs(x.bb));
+  return [...met, ...rest].slice(0, count);
+}
+
 export function leaderBy<T extends { hands: number; bb100: number }>(rows: T[]): T | null {
   return rows.filter(r => r.hands >= MIN_HANDS).sort((a, b) => b.bb100 - a.bb100)[0] ?? null;
 }

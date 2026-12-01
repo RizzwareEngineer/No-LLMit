@@ -36,7 +36,11 @@ export function cardMatrix({ w, h, fit, n, names, totals, strip, ratio = CELL_RA
   return { cellW, cellH, width: cellW * n, height: cellH * n };
 }
 
-const SAMPLE = '+1.5k';
+export const SAMPLE = '+1.5k';
+export const TILE_AIR = 3;
+export const TILE_LINES = 1.6;
+export type TileCell = { cellW: number; cellH: number; px: number; line: number };
+export const tileFigures = ({ cellW, cellH, px, line }: TileCell) => figureEms(SAMPLE) * px * 1.05 + 2 * TILE_AIR <= cellW && cellH >= TILE_LINES * line;
 export function figureStep(cellW: number, cellH: number) {
   const fits = (px: number) => figureEms(SAMPLE) * px * 1.05 + 3 <= cellW && cellH >= px * 3;
   return fits(TYPE.lead) ? TYPE.lead : TYPE.body;

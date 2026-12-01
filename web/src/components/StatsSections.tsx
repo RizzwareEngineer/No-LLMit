@@ -10,7 +10,8 @@ import Panel, { Added, CARD, CARD_SHADOW, GLIDE_MS, HEADER, NEXT_BUTTON, NEXT_ST
 import Fit from '@/components/Fit';
 import CumulativeChart, { H, LEGEND_H, W, sampleAt } from '@/components/CumulativeChart';
 import StatsTable, { MINI_CHROME, SLIDE, TABLE_VIEW, type TableView } from '@/components/StatsTable';
-import HeadToHead, { NAMES, STRIP, TOTALS } from '@/components/HeadToHead';
+import HeadToHead, { NAMES, STRIP, TOTALS, TopMatchups } from '@/components/HeadToHead';
+import { useTopMatchups } from '@/lib/tableSwitches';
 import { StatsMessage } from '@/components/StatsPanel';
 import { muColumn, muRow } from '@/lib/matrixFit';
 import { MIN_HANDS, MUTED, ModelStats, TEXT, leaderBy, matchupField, netColor, seatedModels, signedBrief, StatsResponse } from '@/lib/stats';
@@ -351,11 +352,12 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
     </>
   );
   const seatedNames = useMemo(() => muField.map(m => m.name), [muField]);
+  const top3 = useTopMatchups();
   const pairwiseBody = (card: boolean, lineup: ModelStats[], snap = false) => !ready ? message : (
     <AtHand tl={tl} models={lineup}>
       {(ms, hand) => (
         <div {...syncAttrs(tl, hand)} className="contents">
-          <HeadToHead models={ms} bigBlind={bigBlind} mini={!card} snap={snap} fitTo={seatedNames} leader={leaderAt(tl, ms, hand)?.m.name} />
+          {!card && top3 ? <TopMatchups models={ms} bigBlind={bigBlind} fitTo={seatedNames} /> : <HeadToHead models={ms} bigBlind={bigBlind} mini={!card} snap={snap} fitTo={seatedNames} leader={leaderAt(tl, ms, hand)?.m.name} />}
         </div>
       )}
     </AtHand>

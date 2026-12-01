@@ -7,10 +7,10 @@ import { motion } from 'motion/react';
 import { GLIDE, NONE } from '@/components/Section';
 import LLMLogo from '@/components/LLMLogo';
 import NameForm from '@/components/NameForm';
-import { DASH, MIN_HANDS, MIN_PAIR_HANDS, MUTED, ModelStats, TEXT, bb100Among, bb100Of, chips, modelHref, netColor, plural, signed, useChanges } from '@/lib/stats';
+import { DASH, MIN_HANDS, MIN_PAIR_HANDS, MUTED, ModelStats, TEXT, bb100Among, bb100Of, chips, modelHref, netColor, plural, signed, topMatchups, useChanges } from '@/lib/stats';
 import { figureEms, fitFigure } from '@/lib/format';
 import { matchupOrder } from '@/lib/sorting';
-import { TILE_RATIO, cardMatrix, figureStep, matrixWidth, scaled, tileHeight } from '@/lib/matrixFit';
+import { TILE_RATIO, cardMatrix, figureStep, matrixWidth, scaled, tileFigures, tileHeight } from '@/lib/matrixFit';
 
 const Fit = memo(function Fit({ n, room, full, px, at, move }: { n: number; room: number; full: number; px: number; at: boolean; move: typeof GLIDE | typeof NONE }) {
   return <motion.span aria-hidden layout layoutDependency={at} transition={move} className="inline-block">{fitFigure(n, room, px, full)}</motion.span>;
@@ -73,6 +73,7 @@ export default memo(function HeadToHead({
   };
   const [square, setSquare] = useState<HTMLDivElement | null>(null);
   const [cell, setCell] = useState(0);
+  const [bare, setBare] = useState(true);
   const wide = !mini && !phone;
   const namesCol = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState<{ w: number; h: number; names: number; at: number } | null>(null);
@@ -98,13 +99,22 @@ export default memo(function HeadToHead({
     if (!deltas.size || !outer.current) return;
     for (const el of outer.current.querySelectorAll<HTMLElement>('[data-cell]')) if (deltas.has(el.dataset.cell!)) flash(el);
   }, [seq, deltas]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = square;
     if (!el) return;
-    const ro = new ResizeObserver(() => setCell(el.offsetWidth / models.length));
+    const read = () => {
+      setCell(el.offsetWidth / models.length);
+      const td = el.querySelector<HTMLElement>('td');
+      if (!mini || !td) return;
+      const z = (td as HTMLElement & { currentCSSZoom?: number }).currentCSSZoom ?? 1;
+      setBare(!tileFigures({ cellW: td.offsetWidth * z, cellH: td.offsetHeight * z, px: TILE_PX * z, line: (parseFloat(getComputedStyle(td).lineHeight) || TILE_PX * 1.5) * z }));
+    };
+    read();
+    const ro = new ResizeObserver(read);
     ro.observe(el);
-    return () => ro.disconnect();
-  }, [square, models.length]);
+    addEventListener('resize', read);
+    return () => { ro.disconnect(); removeEventListener('resize', read); };
+  }, [square, models.length, mini]);
   useLayoutEffect(() => {
     const host = wide ? outer.current?.closest<HTMLElement>('.panel-scroll') : null;
     const names = namesCol.current;
@@ -162,9 +172,10 @@ export default memo(function HeadToHead({
   const rowH = { height: `calc((${Mh} - ${n + 2}px) / ${n})` };
   const pin = mini ? '' : 'sticky bg-white';
   const move = snap ? NONE : GLIDE;
+  const blank = mini && bare;
   return (
     <div ref={outer} className={`relative flex flex-col ${mini ? 'flex-1 min-h-0' : phone ? 'w-max flex-1' : 'w-max mx-auto my-auto'} ${extras ? 'adds' : ''}`}>
-      <div className={`flex justify-center-safe tabular-nums ${mini ? 'flex-1 min-h-0' : 'text-body md:text-body'}`} style={{ containerType: mini ? 'size' : undefined, fontSize: px }} onMouseLeave={() => setTip(null)}>
+      <div data-figures={mini ? String(!blank) : undefined} className={`flex justify-center-safe tabular-nums ${mini ? 'flex-1 min-h-0' : 'text-body md:text-body'}`} style={{ containerType: mini ? 'size' : undefined, fontSize: px }} onMouseLeave={() => setTip(null)}>
         <div ref={namesCol} className={`shrink-0 flex flex-col ${mini ? '' : `${pin} left-0 z-[2]`}`} style={{ width: namesW, fontSize: px }}>
           <span className={`block shrink-0 ${pin && `${pin} top-0 z-[1]`}`} style={{ height: strip }} />
           {sorted.map(row => (
@@ -210,9 +221,10 @@ export default memo(function HeadToHead({
                         data-hands={hands}
                         className={`relative p-0 text-center rounded-sm whitespace-nowrap overflow-hidden ${add}`}
                         style={{ color: TEXT, background: tint(bb), opacity: hands < MIN_PAIR_HANDS ? FAINT : undefined, outline: tip?.row === row.name && tip.col === col.name ? `2px solid ${TEXT}` : undefined }}
+                        title={blank ? `${row.name} ${signed(bb)} bb/100 vs ${col.name}, ${plural(hands, 'hand')} together` : undefined}
                         onMouseMove={mini ? undefined : e => show(e, row.name, col.name)}
                       >
-                        <Fit n={bb} room={room} full={full} px={px} at={mini} move={move} />
+                        {!blank && <Fit n={bb} room={room} full={full} px={px} at={mini} move={move} />}
                         <span className="sr-only">{signed(bb)} bb/100 vs {col.name} over {plural(hands, 'hand')} together{v!.pots ? `, ${plural(v!.pots, 'pot')}` : ''}</span>
                       </td>
                     );
@@ -276,5 +288,33 @@ export default memo(function HeadToHead({
         tip.host,
       )}
     </div>
+  );
+});
+
+const pairsOf = (sorted: ModelStats[], bigBlind: number) => sorted.flatMap(row => sorted.filter(col => col !== row).map(col => {
+  const v = row.vs?.[col.name];
+  const hands = v?.hands ?? 0;
+  return { bb: v ? bb100Of(v.net_chips, bigBlind, hands) : null, hands };
+}));
+
+export const TopMatchups = memo(function TopMatchups({ models, bigBlind, fitTo }: { models: ModelStats[]; bigBlind: number; fitTo?: string[] }) {
+  const sorted = matchupOrder(models, fitTo);
+  const top = topMatchups(sorted, bigBlind);
+  if (top.length === 0) return <p className="text-body" style={{ color: MUTED }}>No shared pots yet.</p>;
+  const tint = pairTint(pairsOf(sorted, bigBlind));
+  const side = 'flex items-center gap-1.5 min-w-0 font-medium';
+  return (
+    <ol aria-label="Matchups: the three pairs with the most telling bb/100 between them" className="flex-1 min-h-0 flex flex-col justify-evenly text-body tabular-nums" style={{ color: TEXT }}>
+      {top.map(p => (
+        <li key={`${p.a}|${p.b}`} data-pair={`${p.a}|${p.b}`} className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-3">
+          <span className={`${side} justify-end`}><span data-name translate="no" className="truncate">{p.a}</span><LLMLogo model={p.a} size={16} /></span>
+          <span className="flex flex-col items-center">
+            <span data-bb className="rounded-sm px-2 font-bold whitespace-nowrap" style={{ background: tint(p.bb), opacity: p.hands < MIN_PAIR_HANDS ? FAINT : undefined }}>{signed(p.bb)} bb/100</span>
+            <span data-hands className="text-small whitespace-nowrap" style={{ color: MUTED }}>{plural(p.hands, 'hand')} together</span>
+          </span>
+          <span className={side}><LLMLogo model={p.b} size={16} /><span data-name translate="no" className="truncate">{p.b}</span></span>
+        </li>
+      ))}
+    </ol>
   );
 });

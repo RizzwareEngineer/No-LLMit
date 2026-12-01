@@ -126,3 +126,64 @@ test('the Trends race plays after Stats also when a busy browser hands the chart
   await page.getByRole('button', { name: 'Stats', exact: true }).click();
   await expect(page.locator('#race-panel [data-race-clock]')).toBeVisible();
 });
+
+async function overviewAtAllTime(page: Page, query = '') {
+  await page.setViewportSize({ width: 1440, height: 790 });
+  await routeToStatsEngine(page);
+  await page.goto(`/${query}`);
+  await page.getByRole('button', { name: 'Stats', exact: true }).click();
+  await expect(page.locator('#race-panel [data-race-clock]')).toBeVisible({ timeout: 20_000 });
+  await page.locator('#race-panel').click({ position: { x: 30, y: 20 }, scroll: 'none' });
+  await expect(page.locator('.stats-room[data-glide]')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Skip', exact: true }).click({ scroll: 'none' });
+  await expect(page.locator('[data-scope]').first()).toHaveAttribute('data-scope', 'all time');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.stats-room[data-glide]')).toHaveCount(0);
+}
+
+test('the Matchups tile at 1440x790 draws 9 by 9 cells, all with figures or all colour only, each named with its figure', async ({ page }) => {
+  await overviewAtAllTime(page);
+  const tile = page.locator('#pairwise-panel');
+  await expect(tile.locator('[data-figures]')).toHaveAttribute('data-figures', /^(true|false)$/);
+  await expect(tile.locator('table thead th[scope=col]')).toHaveCount(9);
+  await expect(tile.locator('table tbody tr')).toHaveCount(9);
+  await expect(tile.locator('table tbody tr td')).toHaveCount(81);
+  const figures = (await tile.locator('[data-figures]').getAttribute('data-figures')) === 'true';
+  const cells = await tile.locator('td[data-hands]').evaluateAll(tds => tds.map(td => ({
+    pair: td.getAttribute('data-cell')!,
+    drawn: (td.querySelector('[aria-hidden]')?.textContent ?? '').trim(),
+    title: td.getAttribute('title') ?? '',
+  })));
+  expect(cells.length).toBe(10);
+  expect(new Set(cells.map(c => c.drawn !== '')).size).toBe(1);
+  expect(cells.every(c => (c.drawn !== '') === figures)).toBe(true);
+  for (const c of cells) {
+    const [row, col] = c.pair.split('|');
+    const figure = MATCHUPS_BY_HAND[row][col];
+    await expect(tile.locator(`td[data-cell="${c.pair}"]`)).toHaveAccessibleName(new RegExp(`^${figure.replace(/[.+]/g, '\\$&')} bb/100 vs ${col} `));
+    if (!figures) expect(c.title).toContain(`${row} ${figure} bb/100 vs ${col}`);
+  }
+});
+
+test('with ?mu=top3 the Matchups tile lists the three most telling pairs once each, with the hand-computed figures', async ({ page }) => {
+  await overviewAtAllTime(page, '?mu=top3');
+  const rows = page.locator('#pairwise-panel li[data-pair]');
+  await expect(rows).toHaveCount(3);
+  await expect(page.locator('#pairwise-panel table')).toHaveCount(0);
+  const shown = await rows.evaluateAll(lis => lis.map(li => [
+    ...[...li.querySelectorAll('[data-name]')].map(n => (n.textContent ?? '').trim()),
+    (li.querySelector('[data-bb]')?.textContent ?? '').trim(),
+    (li.querySelector('[data-hands]')?.textContent ?? '').trim(),
+  ]));
+  expect(shown).toEqual([
+    ['GPT-OSS 20B', 'Claude Haiku 5.5', '+525.0 bb/100', '8 hands together'],
+    ['GPT-OSS 20B', 'Gemma 3 12B', '+730.0 bb/100', '5 hands together'],
+    ['Claude Haiku 5.5', 'Gemma 3 12B', '+70.0 bb/100', '5 hands together'],
+  ]);
+  expect(new Set(shown.map(([a, b]) => [a, b].sort().join('|'))).size).toBe(3);
+  for (const [a, b, bb] of shown) expect(bb.split(' ')[0]).toBe(MATCHUPS_BY_HAND[a][b]);
+  await page.locator('#pairwise-panel').click({ position: { x: 30, y: 20 }, scroll: 'none' });
+  await expect(page.locator('.stats-room[data-glide]')).toHaveCount(0);
+  await expect(page.locator('#pairwise-card table tbody tr')).toHaveCount(9);
+  await expect(page.locator('#pairwise-card li[data-pair]')).toHaveCount(0);
+});
