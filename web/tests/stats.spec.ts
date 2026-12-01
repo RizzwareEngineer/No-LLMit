@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { routeToStatsEngine } from './fixture/table';
+import { STATS_ENGINE_URL } from './fixture/ports';
 
 const PROFILES_BY_HAND = [
   ['GPT-OSS 20B', '8', '+981', '−218', '63%', '38%', '0%', '1.7', '100%', '0%', '100%', '60%', '0%', '4.2%'],
@@ -14,6 +15,9 @@ const MATCHUPS_BY_HAND: Record<string, Record<string, string>> = {
   'Claude Haiku 5.5': { 'GPT-OSS 20B': '−525.0', 'Llama 3.1 8B': '−300.0', 'Gemma 3 12B': '+70.0' },
   'Gemma 3 12B': { 'GPT-OSS 20B': '−730.0', 'Llama 3.1 8B': 'never sat together', 'Claude Haiku 5.5': '−70.0' },
 };
+
+const NEVER = 'never sat together';
+const statsFixture = async () => (await (await fetch(`${STATS_ENGINE_URL}/api/stats`)).json()) as { seated: string[]; models: { name: string; hands: number }[] };
 
 const cellText = (raw: string) => raw.replace(/[▲▼]/g, '').replace(/95% range.*$/, '').trim();
 
@@ -44,12 +48,58 @@ test('Profiles shows the hand-computed figures of the fixture hands, best bb/100
 });
 
 test('Matchups shows each pair\'s hand-computed bb/100 and the pair that never sat together', async ({ page }) => {
+  const { seated } = await statsFixture();
   await statsAtAllTime(page);
+  const expected = Object.fromEntries(seated.map(row => [row, Object.fromEntries(seated.filter(col => col !== row).map(col => [col, MATCHUPS_BY_HAND[row]?.[col] ?? NEVER]))]));
   await expect.poll(async () => {
     const columns = (await page.locator('#pairwise-card table thead th').allTextContents()).slice(1).map(h => h.trim());
     const rows = await tableRows(page, 'pairwise-card');
-    return Object.fromEntries(rows.map(([name, ...cells]) => [name, Object.fromEntries(cells.flatMap((c, i) => columns[i] === name ? [] : [[columns[i], c.includes('never sat together') ? 'never sat together' : c.split(' ')[0].replace(/^([−+]?[\d,.]+)\1$/, '$1')]]))]));
-  }).toEqual(MATCHUPS_BY_HAND);
+    return Object.fromEntries(rows.map(([name, ...cells]) => [name, Object.fromEntries(cells.flatMap((c, i) => columns[i] === name ? [] : [[columns[i], c.includes(NEVER) ? NEVER : c.split(' ')[0].replace(/^([−+]?[\d,.]+)\1$/, '$1')]]))]));
+  }).toEqual(expected);
+});
+
+const matrix = (page: Page, at: string) => page.locator(`${at} table`).first().evaluate(t => ({
+  columns: [...t.querySelectorAll('thead th')].slice(1).map(th => (th.textContent ?? '').trim()),
+  rows: [...t.querySelectorAll('tbody tr')].map(tr => (tr.querySelector('th')?.textContent ?? '').trim()),
+  cells: [...t.querySelectorAll('tbody tr')].map(tr => tr.querySelectorAll('td').length),
+}));
+
+async function nineSeated() {
+  const { seated, models } = await statsFixture();
+  const played = models.filter(m => m.hands > 0 && seated.includes(m.name)).map(m => m.name);
+  expect(seated).toHaveLength(9);
+  expect(played.length).toBeGreaterThan(1);
+  expect(played.length).toBeLessThan(9);
+  const order = [...Object.keys(MATCHUPS_BY_HAND).filter(n => played.includes(n)), ...seated.filter(n => !played.includes(n))];
+  return { order, square: { columns: order, rows: order, cells: order.map(() => 9) } };
+}
+
+const unordered = (m: Awaited<ReturnType<typeof matrix>>) => ({ columns: [...m.columns].sort(), rows: [...m.rows].sort(), cells: m.cells });
+
+test('Matchups seats all 9 seated models from the first hand, those without hands after the rest in seat order, in the tile and the opened card', async ({ page }) => {
+  const { order, square } = await nineSeated();
+  expect(order.slice(0, 4)).toEqual(['GPT-OSS 20B', 'Llama 3.1 8B', 'Claude Haiku 5.5', 'Gemma 3 12B']);
+  await routeToStatsEngine(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Stats', exact: true }).click();
+  await expect.poll(() => matrix(page, '#pairwise-panel').then(unordered)).toEqual(unordered(square));
+  await page.locator('#pairwise-panel').click({ position: { x: 30, y: 20 } });
+  await expect(page.locator('.stats-room[data-glide]')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Skip', exact: true }).click();
+  await expect(page.locator('#pairwise-card [data-scope]').first()).toHaveAttribute('data-scope', 'all time');
+  await expect.poll(() => matrix(page, '#pairwise-card')).toEqual(square);
+  await expect.poll(() => matrix(page, '#pairwise-panel')).toEqual(square);
+  await expect(page.locator('#pairwise-card table tbody tr').last().locator('td')).toHaveText(Array(9).fill(new RegExp(`${NEVER}|^$`)));
+  await expect(page.locator('#pairwise-card').getByText('No shared pots yet.')).toHaveCount(0);
+});
+
+test('Matchups on the phone seats all 9 seated models too', async ({ page }) => {
+  const { square } = await nineSeated();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await routeToStatsEngine(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Stats', exact: true }).click();
+  await expect.poll(() => matrix(page, '#pairwise-card').then(unordered)).toEqual(unordered(square));
 });
 
 for (const [tile, card] of [['race-panel', '[data-stage] > :first-child'], ['stats-panel', '#stats-card'], ['pairwise-panel', '#pairwise-card']] as const) {

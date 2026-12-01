@@ -47,7 +47,6 @@ export default memo(function HeadToHead({
   bigBlind,
   mini = false,
   snap = false,
-  hand = null,
   fitTo,
   leader,
   phone = false,
@@ -56,7 +55,6 @@ export default memo(function HeadToHead({
   bigBlind: number;
   mini?: boolean;
   snap?: boolean;
-  hand?: number | null;
   fitTo?: string[];
   leader?: string | null;
   phone?: boolean;
@@ -64,7 +62,7 @@ export default memo(function HeadToHead({
   const outer = useRef<HTMLDivElement>(null);
   const [tip, setTip] = useState<{ row: string; col: string; at: DOMRect; host: HTMLElement } | null>(null);
   const tipEl = useRef<HTMLDivElement>(null);
-  const sorted = matchupOrder(models);
+  const sorted = matchupOrder(models, fitTo);
   const names = new Set(sorted.map(m => m.name));
   const among = new Map(sorted.map(m => [m.name, bb100Among(m, names, bigBlind)]));
   const cellOf = (row: ModelStats, col: string) => {
@@ -138,7 +136,7 @@ export default memo(function HeadToHead({
     addEventListener('scroll', off, true);
     return () => removeEventListener('scroll', off, true);
   }, [tip]);
-  if (hand === null && !models.some(m => Object.keys(m.vs ?? {}).length > 0)) {
+  if (models.length === 0) {
     return <p className="text-body" style={{ color: MUTED }}>No shared pots yet.</p>;
   }
 

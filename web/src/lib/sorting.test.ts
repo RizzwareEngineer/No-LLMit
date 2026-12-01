@@ -126,7 +126,21 @@ describe('the Matchups grid', () => {
   });
 
   it('keeps models that tie in the order they came', () => {
-    expect(names(matchupOrder([row('X', { bb100: 1 }), row('Y', { bb100: 1 }), row('Z', { bb100: 2 })]))).toEqual(['Z', 'X', 'Y']);
+    expect(names(matchupOrder([row('X', { hands: 5, bb100: 1 }), row('Y', { hands: 5, bb100: 1 }), row('Z', { hands: 5, bb100: 2 })]))).toEqual(['Z', 'X', 'Y']);
+  });
+
+  it('puts models with no hands after every model with hands, in seat order, whatever their bb/100', () => {
+    const seats = ['Q', 'D', 'P', 'A', 'R', 'B'];
+    const field = [row('R', { bb100: 50 }), row('A', ROWS[0]), row('P', { bb100: 0 }), row('B', ROWS[1]), row('Q', { bb100: -5 }), row('D', ROWS[3])];
+    expect(names(matchupOrder(field, seats))).toEqual(['D', 'A', 'B', 'Q', 'P', 'R']);
+  });
+
+  it('keeps unseated models with no hands after the seated ones, in the order they came', () => {
+    expect(names(matchupOrder([row('Z', {}), row('Y', {}), row('X', {}), row('W', { hands: 1, bb100: -9 })], ['X']))).toEqual(['W', 'X', 'Z', 'Y']);
+  });
+
+  it('keeps models with no hands in the order they came when no seats are given', () => {
+    expect(names(matchupOrder([row('N', { bb100: 9 }), row('M', {}), row('C', ROWS[2])]))).toEqual(['C', 'N', 'M']);
   });
 });
 

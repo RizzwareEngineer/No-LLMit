@@ -120,6 +120,17 @@ export function seatedModels<T extends { name: string }>(models: T[], seated: st
   return at.length >= 2 ? at : models;
 }
 
+export const noHandsRow = (name: string): ModelStats => ({
+  name, model: '', hands: 0, net_chips: 0, bb100: 0, bb100_ci: null, aiev_bb100: null, vpip: null, pfr: null, three_bet: null, af: null, cbet: null, fold_to_cbet: null,
+  wtsd: null, wsd: null, fold_when_check_free: null, miss_rate: null, biggest_pot_won: 0, biggest_pot_lost: 0, by_position: {}, cumulative_bb: [], cumulative_aiev_bb: [], vs: {},
+});
+
+export function matchupField(models: ModelStats[], seated: string[] | undefined, all = false) {
+  if (!seated?.length) return models;
+  const missing = seated.filter(name => !models.some(m => m.name === name)).map(noHandsRow);
+  return all ? [...models, ...missing] : seated.map(name => models.find(m => m.name === name) ?? missing.find(m => m.name === name)!);
+}
+
 export function bb100Among(m: ModelStats, names: Set<string>, bigBlind: number) {
   let net = 0, hands = 0;
   for (const [n, v] of Object.entries(m.vs ?? {})) if (names.has(n) && n !== m.name) { net += v.net_chips; hands += v.hands ?? 0; }

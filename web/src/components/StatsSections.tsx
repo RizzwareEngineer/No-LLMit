@@ -13,7 +13,7 @@ import StatsTable, { MINI_CHROME, SLIDE, TABLE_VIEW, type TableView } from '@/co
 import HeadToHead, { NAMES, STRIP, TOTALS } from '@/components/HeadToHead';
 import { StatsMessage } from '@/components/StatsPanel';
 import { muColumn, muRow } from '@/lib/matrixFit';
-import { MIN_HANDS, MUTED, ModelStats, TEXT, leaderBy, netColor, seatedModels, signedBrief, StatsResponse } from '@/lib/stats';
+import { MIN_HANDS, MUTED, ModelStats, TEXT, leaderBy, matchupField, netColor, seatedModels, signedBrief, StatsResponse } from '@/lib/stats';
 import { remember, remembered, useRememberedBox } from '@/lib/boxes';
 import { END_SCREEN, SCREENS, WINDOW, backOf, isAboutScreen, type AboutScreen } from '@/lib/statsScreens';
 import { Timeline, matchupsAt, playedAt, profilesAt, syncAttrs, useReplayHand, useReplaySnap, useTimeline } from '@/lib/timeline';
@@ -314,6 +314,8 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
   const models = ready ? data.models : [];
   const seated = data?.seated;
   const field = useMemo(() => seatedModels(data?.models ?? [], seated), [data, seated]);
+  const muField = useMemo(() => matchupField(data?.models ?? [], seated), [data, seated]);
+  const muAll = useMemo(() => matchupField(data?.models ?? [], seated, true), [data, seated]);
   const bigBlind = data?.scope.big_blind ?? 10;
   const hands = data?.scope.hands;
   const fetched = useTimeline(timelineRefresh(hands));
@@ -322,12 +324,12 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
   const replayBar = draft && <StatsReplayBar tl={tl} />;
   const lead = ready && <Leader tl={tl} models={field} />;
   const [muLineup, setMuLineup] = useState<'seated' | 'all'>('seated');
-  const muModels = muLineup === 'all' ? models : field;
+  const muModels = muLineup === 'all' ? muAll : muField;
   const muAside = ready && (
     <>
       <div className="flex min-w-0 items-center gap-2 text-body" style={{ color: MUTED }}>
         <span className="shrink-0">Lineup</span>
-        <Segmented label="Lineup" options={[{ label: 'Seated now', value: 'seated' as const }, { label: 'All models', value: 'all' as const, disabled: models.length <= field.length }]} value={muLineup} onChange={setMuLineup} />
+        <Segmented label="Lineup" options={[{ label: 'Seated now', value: 'seated' as const }, { label: 'All models', value: 'all' as const, disabled: muAll.length <= muField.length }]} value={muLineup} onChange={setMuLineup} />
       </div>
       <Leader tl={tl} models={muModels} />
     </>
@@ -348,12 +350,12 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
       <SyncedProfiles tl={tl} models={models} seated={seated} mini={!card} snap={snap} view={profView} />
     </>
   );
-  const seatedNames = useMemo(() => field.map(m => m.name), [field]);
+  const seatedNames = useMemo(() => muField.map(m => m.name), [muField]);
   const pairwiseBody = (card: boolean, lineup: ModelStats[], snap = false) => !ready ? message : (
     <AtHand tl={tl} models={lineup}>
       {(ms, hand) => (
         <div {...syncAttrs(tl, hand)} className="contents">
-          <HeadToHead models={ms} hand={hand} bigBlind={bigBlind} mini={!card} snap={snap} fitTo={seatedNames} leader={leaderAt(tl, ms, hand)?.m.name} />
+          <HeadToHead models={ms} bigBlind={bigBlind} mini={!card} snap={snap} fitTo={seatedNames} leader={leaderAt(tl, ms, hand)?.m.name} />
         </div>
       )}
     </AtHand>
@@ -398,7 +400,7 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
               style={{
                 '--race-tile': raceTile && `${raceTile}px`,
                 '--focus-h': on === 'race' && raceFit ? `${raceFit}px` : PHONE_BOX,
-                '--mu-h': `calc(max(${27 * field.length + 2}px, 100cqw - ${32 + NAMES}px) + ${MU_V}px)`,
+                '--mu-h': `calc(max(${27 * muField.length + 2}px, 100cqw - ${32 + NAMES}px) + ${MU_V}px)`,
               } as React.CSSProperties}
             >
               <Panel id="race-panel" title="Trends" away={{ y: -1 }} className="row-start-1 md:col-span-2 max-md:h-(--race-tile)" aside={lead} blank={blank} {...tile('race')}>
@@ -429,7 +431,7 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
                 blank={blank}
                 {...tile('pairwise')}
               >
-                {pairwiseBody(on === 'pairwise', field, snap)}
+                {pairwiseBody(on === 'pairwise', muField, snap)}
               </Panel>
             </div>
             </StatsZoom>
@@ -446,7 +448,7 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
         </Card>
 
         <Card id="pairwise-card" title="Matchups" head={replayBar} aside={muAside} z="z-20" blank={blank || part < 4} record={muLineup === 'seated'}>
-          {part >= 4 && pairwiseBody(true, muFold ? field : muModels)}
+          {part >= 4 && pairwiseBody(true, muFold ? muField : muModels)}
         </Card>
       </div>
     </div>
@@ -464,12 +466,14 @@ function PhoneStats({ stats: data, error }: { stats: StatsResponse | null; error
   const models = ready ? data.models : [];
   const seated = data?.seated;
   const field = useMemo(() => seatedModels(data?.models ?? [], seated), [data, seated]);
+  const muField = useMemo(() => matchupField(data?.models ?? [], seated), [data, seated]);
+  const muAll = useMemo(() => matchupField(data?.models ?? [], seated, true), [data, seated]);
   const bigBlind = data?.scope.big_blind ?? 10;
   const hands = data?.scope.hands;
   const fetched = useTimeline(timelineRefresh(hands));
   const tl = useMemo(() => (fetched && hands !== undefined && hands > fetched.hands ? { ...fetched, hands } : fetched), [fetched, hands]);
   const [muLineup, setMuLineup] = useState<'seated' | 'all'>('seated');
-  const muModels = muLineup === 'all' ? models : field;
+  const muModels = muLineup === 'all' ? muAll : muField;
   const profView = useState<TableView>(TABLE_VIEW);
   const room = useRef<HTMLDivElement>(null);
   const draftA = useSyncExternalStore(noop, isDraftA, () => false);
@@ -541,10 +545,10 @@ function PhoneStats({ stats: data, error }: { stats: StatsResponse | null; error
     </div>
   );
   return (
-    <div ref={room} className="stats-room relative w-full" style={{ ...BLOCK_VARS, '--card-m-phone': `min(100cqw - 36px, clamp(${26 * Math.max(1, field.length)}px, max(100svh, var(--win-min, 0px)) - var(--top-h) - 8px - var(--bar-h, 0px) - 8px - 32px - 104px - 28px - 116px, ${40 * Math.max(1, field.length)}px))` } as React.CSSProperties}>
+    <div ref={room} className="stats-room relative w-full" style={{ ...BLOCK_VARS, '--card-m-phone': `min(100cqw - 36px, clamp(${26 * Math.max(1, muField.length)}px, max(100svh, var(--win-min, 0px)) - var(--top-h) - 8px - var(--bar-h, 0px) - 8px - 32px - 104px - 28px - 116px, ${40 * Math.max(1, muField.length)}px))` } as React.CSSProperties}>
       {draftA && !open && (
         <section id="stats" data-screen aria-label="Stats" className={WINDOW}>
-          <MacOverview ready={ready} blank={blank} message={message} tl={tl} models={models} field={field} seated={seated} bigBlind={bigBlind} profView={profView} />
+          <MacOverview ready={ready} blank={blank} message={message} tl={tl} models={models} field={field} muField={muField} seated={seated} bigBlind={bigBlind} profView={profView} />
         </section>
       )}
       {shown('race') && <section id="race" data-screen aria-label="Trends" className={WINDOW}>
@@ -573,7 +577,7 @@ function PhoneStats({ stats: data, error }: { stats: StatsResponse | null; error
           <>
             <div className="flex flex-wrap min-w-0 items-center gap-x-2 gap-y-1 text-body" style={{ color: MUTED }}>
               <span className="shrink-0">Lineup</span>
-              <Segmented label="Lineup" options={[{ label: 'Seated now', value: 'seated' as const }, { label: 'All models', value: 'all' as const, disabled: models.length <= field.length }]} value={muLineup} onChange={setMuLineup} />
+              <Segmented label="Lineup" options={[{ label: 'Seated now', value: 'seated' as const }, { label: 'All models', value: 'all' as const, disabled: muAll.length <= muField.length }]} value={muLineup} onChange={setMuLineup} />
             </div>
             <Leader tl={tl} models={muModels} />
           </>
@@ -581,7 +585,7 @@ function PhoneStats({ stats: data, error }: { stats: StatsResponse | null; error
           <AtHand tl={tl} models={muModels}>
             {(ms, hand) => (
               <div {...syncAttrs(tl, hand)} className="contents">
-                <HeadToHead models={ms} hand={hand} bigBlind={bigBlind} fitTo={field.map(m => m.name)} leader={leaderAt(tl, ms, hand)?.m.name} phone />
+                <HeadToHead models={ms} bigBlind={bigBlind} fitTo={muField.map(m => m.name)} leader={leaderAt(tl, ms, hand)?.m.name} phone />
               </div>
             )}
           </AtHand>
@@ -593,7 +597,7 @@ function PhoneStats({ stats: data, error }: { stats: StatsResponse | null; error
 }
 
 const MAC = { w: 1218, rows: 797 };
-function MacOverview({ ready, blank, message, tl, models, field, seated, bigBlind, profView }: { ready: boolean; blank: boolean; message: React.ReactNode; tl: Timeline | null; models: ModelStats[]; field: ModelStats[]; seated?: string[]; bigBlind: number; profView: [TableView, React.Dispatch<React.SetStateAction<TableView>>] }) {
+function MacOverview({ ready, blank, message, tl, models, field, muField, seated, bigBlind, profView }: { ready: boolean; blank: boolean; message: React.ReactNode; tl: Timeline | null; models: ModelStats[]; field: ModelStats[]; muField: ModelStats[]; seated?: string[]; bigBlind: number; profView: [TableView, React.Dispatch<React.SetStateAction<TableView>>] }) {
   const room = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = room.current;
@@ -610,8 +614,8 @@ function MacOverview({ ready, blank, message, tl, models, field, seated, bigBlin
     };
     measure();
     document.fonts?.ready.then(measure);
-  }, [ready, models, field]);
-  const seatedNames = useMemo(() => field.map(m => m.name), [field]);
+  }, [ready, models, muField]);
+  const seatedNames = useMemo(() => muField.map(m => m.name), [muField]);
   const tile = (part: Part, title: string, cls: string, body: React.ReactNode, aside?: React.ReactNode) => (
     <div className={`flex flex-col min-h-0 min-w-0 ${cls}`}>
       <section
@@ -639,10 +643,10 @@ function MacOverview({ ready, blank, message, tl, models, field, seated, bigBlin
             {tile('race', 'Trends', 'col-span-2', ready ? <CumulativeChart race mini bigBlind={bigBlind} models={field} everyone={models} timeline={tl} /> : message, ready && <Leader tl={tl} models={field} />)}
             {tile('stats-table', 'Profiles', 'row-start-2 col-start-1', ready ? <SyncedProfiles tl={tl} models={models} seated={seated} mini view={profView} /> : message)}
             {tile('pairwise', 'Matchups', 'row-start-2 col-start-2', ready ? (
-              <AtHand tl={tl} models={field}>
+              <AtHand tl={tl} models={muField}>
                 {(ms, hand) => (
                   <div {...syncAttrs(tl, hand)} className="contents">
-                    <HeadToHead models={ms} hand={hand} bigBlind={bigBlind} mini fitTo={seatedNames} leader={leaderAt(tl, ms, hand)?.m.name} />
+                    <HeadToHead models={ms} bigBlind={bigBlind} mini fitTo={seatedNames} leader={leaderAt(tl, ms, hand)?.m.name} />
                   </div>
                 )}
               </AtHand>
