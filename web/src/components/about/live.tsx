@@ -61,6 +61,8 @@ export function LiveTable({ marks = [], caption = true, className = '', status, 
       display={d}
       clock={onClock ? g.clock : null}
       view={g.tableKey}
+      surface="about"
+      epoch={g.epoch}
     />
   );
   const box = useRef<HTMLDivElement>(null);

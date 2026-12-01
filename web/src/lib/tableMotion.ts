@@ -42,9 +42,9 @@ export function motionFrame(view: string | null | undefined, hand: number, playe
   };
 }
 
-export function animationsFor(prev: MotionFrame | null, next: MotionFrame): Animations {
+export function animationsFor(prev: MotionFrame | null, next: MotionFrame, arrival: Arrival = 'live'): Animations {
   if (!prev || next.ids.length === 0) return { kind: 'none' };
-  if (prev.view !== next.view) return { kind: 'adopt' };
+  if (prev.view !== next.view || arrival === 'load' || arrival === 'reconnect') return { kind: 'adopt' };
   const newHand = next.hand !== prev.hand;
   const streetClosed = !newHand && next.ids.every(id => next.bets[id] === 0) && Object.values(prev.bets).some(b => b > 0);
   return {
@@ -58,22 +58,27 @@ export function animationsFor(prev: MotionFrame | null, next: MotionFrame): Anim
   };
 }
 
-export type ViewEntry = { view: string | null | undefined; hand: number } | null;
+export type Surface = 'table' | 'small' | 'about';
+export type Arrival = 'live' | 'load' | 'reconnect' | 'shown';
+export type ShuffleFrame = { view: string | null | undefined; hand: number; ended: boolean; dealAt: number | null; notice: boolean; onScreen: boolean; reduce: boolean };
+export type ShuffleMemo = { view: string | null | undefined; from: number };
 
-export const entryOnView = (entry: ViewEntry, view: string | null | undefined, ended: boolean, hand: number): ViewEntry =>
-  view !== undefined && entry?.view !== view ? { view, hand: ended ? hand : 0 } : entry;
+export const arrivalOf = (seen: boolean, epochChanged: boolean, away: boolean): Arrival =>
+  !seen ? 'load' : epochChanged ? 'reconnect' : away ? 'shown' : 'live';
 
-export function shuffleHand(entry: ViewEntry, view: string | null | undefined, hand: number, nextDealAt: number | null, notice: boolean) {
-  const unseen = view !== undefined && entry?.view === view && entry.hand === hand;
-  return nextDealAt && !notice && !unseen ? hand : 0;
+export function shuffleOf(prev: ShuffleMemo | null, next: ShuffleFrame, surface: Surface, arrival: Arrival): { memo: ShuffleMemo; hand: number; deck: boolean } {
+  const fresh = !prev || arrival !== 'live' || surface !== 'table' || !next.onScreen || prev.view !== next.view;
+  const from = fresh ? next.hand + 1 : prev.from;
+  const hand = surface === 'table' && next.onScreen && next.ended && !!next.dealAt && !next.notice && next.hand > 0 && next.hand >= from ? next.hand : 0;
+  return { memo: { view: next.view, from }, hand, deck: hand > 0 && !next.reduce };
 }
 
 export const shuffleWait = (nextDealAt: number | null, now: number, riffleS: number) => (nextDealAt ? nextDealAt - now - riffleS * 1000 - SHUFFLE_CLEAR_MS : -1);
 
-export type ShownAt<M> = { mounted: M; view: string | null | undefined; hand: number };
+export type ShownAt<M> = { mounted: M; view: string | null | undefined; epoch: number; hand: number };
 
-export const shownAtOf = <M>(shownAt: ShownAt<M>, mounted: M, view: string | null | undefined, hand: number): ShownAt<M> =>
-  mounted !== shownAt.mounted || view !== shownAt.view ? { mounted, view, hand } : shownAt;
+export const shownAtOf = <M>(shownAt: ShownAt<M>, mounted: M, view: string | null | undefined, epoch: number, hand: number): ShownAt<M> =>
+  mounted !== shownAt.mounted || view !== shownAt.view || epoch !== shownAt.epoch ? { mounted, view, epoch, hand } : shownAt;
 
 export const firstHandOf = (firstHand: number, hand: number, seats: number) => (!firstHand && hand && seats ? hand : firstHand);
 

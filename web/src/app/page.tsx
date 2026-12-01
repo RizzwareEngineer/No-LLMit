@@ -229,6 +229,7 @@ export default function Home() {
     buttonDetermination,
     stats,
     tables,
+    epoch,
     retry,
   } = game;
   const multiNow = mounted === 'desk' && tables.length > 1;
@@ -704,6 +705,7 @@ export default function Home() {
                 still={hidden}
                 lod={zoomLod}
                 view={overviewOn ? stageKey : undefined}
+                epoch={epoch}
               />
               </CardLookContext.Provider>
 

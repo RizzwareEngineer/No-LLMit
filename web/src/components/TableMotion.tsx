@@ -1,13 +1,13 @@
 "use client";
 
-import { memo, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
+import { memo, useEffect, useEffectEvent, useRef, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { animate, motion, useReducedMotion } from "motion/react";
 import { PlayerState } from "@/lib/api";
 import { RIFFLE, playSound } from "@/lib/sound";
 import { deckSize, useCardLook, useCardSize } from "@/lib/tableSwitches";
 import { CARD_CLASS } from "@/lib/sizes";
-import { CARD_FLIGHT, type MotionFrame, type ViewEntry, animationsFor, dealStart, entryOnView, motionFrame, shuffleHand, shuffleWait, winnersKey } from "@/lib/tableMotion";
+import { type Arrival, CARD_FLIGHT, type MotionFrame, type ShuffleMemo, type Surface, animationsFor, arrivalOf, dealStart, motionFrame, shuffleOf, shuffleWait, winnersKey } from "@/lib/tableMotion";
 
 export { CARD_FLIGHT };
 const FLIGHT = 0.4;
@@ -23,16 +23,18 @@ type Snapshot = MotionFrame & {
   betAt: Record<string, { x: number; y: number }>;
 };
 
-function visibleRect(selector: string): DOMRect | null {
-  for (const el of document.querySelectorAll(selector)) {
+type Root = Pick<ParentNode, 'querySelectorAll'>;
+
+function visibleRect(root: Root, selector: string): DOMRect | null {
+  for (const el of root.querySelectorAll(selector)) {
     const r = el.getBoundingClientRect();
     if ((r.width > 0 || r.height > 0) && el.checkVisibility({ visibilityProperty: true })) return r;
   }
   return null;
 }
 
-function onScreen() {
-  const r = visibleRect('[data-felt]');
+function onScreen(root: Root) {
+  const r = visibleRect(root, '[data-felt]');
   return !document.hidden && !!r && r.bottom > 0 && r.top < window.innerHeight;
 }
 
@@ -42,8 +44,8 @@ const FLIGHT_CLASS = {
   chip: 'absolute left-0 top-0 -ml-[7px] -mt-[4px] w-3.5 h-[7px] rounded-[50%] bg-white opacity-0 will-change-transform shadow-[0_0_0_0.6px_#37352f,0_2px_0_#37352f]',
 };
 
-function stageZoom() {
-  const felt = [...document.querySelectorAll<HTMLElement>('[data-felt]')].find(e => e.offsetWidth > 0);
+function stageZoom(root: Root) {
+  const felt = [...root.querySelectorAll<HTMLElement>('[data-felt]')].find(e => e.offsetWidth > 0);
   return felt ? felt.getBoundingClientRect().width / felt.offsetWidth : 1;
 }
 
@@ -102,6 +104,9 @@ const RiffleCard = memo(function RiffleCard({ k, spread }: { k: number; spread: 
   );
 });
 
+type Due = { hand: number; timer: ReturnType<typeof setTimeout> } | null;
+const clearDue = (due: { current: Due }) => { if (due.current) clearTimeout(due.current.timer); due.current = null; };
+
 interface TableMotionProps {
   players: PlayerState[];
   handNumber: number;
@@ -112,10 +117,14 @@ interface TableMotionProps {
   notice?: boolean;
   view?: string | null;
   ended?: boolean;
+  surface?: Surface;
+  epoch?: number;
 }
 
-export default function TableMotion({ players, handNumber, boardCount, winnerIdxs, nextDealAt, onDeck, notice = false, view, ended = false }: TableMotionProps) {
+export default function TableMotion({ players, handNumber, boardCount, winnerIdxs, nextDealAt, onDeck, notice = false, view, ended = false, surface = 'table', epoch = 0 }: TableMotionProps) {
   const layerRef = useRef<HTMLDivElement>(null);
+  const anchor = useRef<HTMLSpanElement>(null);
+  const flightEpoch = useRef<number | null>(null);
   const prev = useRef<Snapshot | null>(null);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const deck = useRef<DeckPhase | null>(null);
@@ -127,16 +136,19 @@ export default function TableMotion({ players, handNumber, boardCount, winnerIdx
   });
 
   useEffect(() => {
+    const root: Root = anchor.current?.parentElement ?? document;
     const before = prev.current;
-    const felt = visibleRect('[data-felt]');
-    const bet = (idx: number) => visibleRect(`[data-bet="${idx}"]`);
+    const felt = visibleRect(root, '[data-felt]');
+    const bet = (idx: number) => visibleRect(root, `[data-bet="${idx}"]`);
     const now: Snapshot = { ...motionFrame(view, handNumber, players, boardCount, winners), betAt: {} };
     players.forEach((p, idx) => {
       const r = felt && bet(idx);
       if (felt && r) now.betAt[p.id] = { x: r.left + r.width / 2 - felt.left, y: r.top + r.height / 2 - felt.top };
     });
     prev.current = now;
-    const plan = animationsFor(before, now);
+    const arrival: Arrival = flightEpoch.current === null ? 'load' : flightEpoch.current !== epoch ? 'reconnect' : 'live';
+    flightEpoch.current = epoch;
+    const plan = animationsFor(before, now, arrival);
     if (!before || plan.kind === 'none') return;
     if (plan.kind === 'adopt') {
       timers.current.forEach(clearTimeout);
@@ -152,24 +164,24 @@ export default function TableMotion({ players, handNumber, boardCount, winnerIdx
       timers.current = [];
       if (deck.current === 'riffle') showDeck('ready');
     }
-    if (!onScreen()) {
+    if (!onScreen(root)) {
       if (newHand && deck.current) showDeck(null);
       return;
     }
     const layer = reduce ? null : layerRef.current;
-    const z = stageZoom();
-    const seat = (idx: number) => visibleRect(`[data-seat="${idx}"]`);
+    const z = stageZoom(root);
+    const seat = (idx: number) => visibleRect(root, `[data-seat="${idx}"]`);
 
     if (newHand) {
       layer?.replaceChildren();
       if (plan.deal) {
-        const from = visibleRect('[data-deck]') ?? visibleRect('[data-felt-cards]');
+        const from = visibleRect(root, '[data-deck]') ?? visibleRect(root, '[data-felt-cards]');
         let done = 0;
         players.forEach((p, idx) => {
           p.holeCards?.forEach((_, round) => {
             const delay = dealStart(players, idx, round);
             done = Math.max(done, delay + CARD_FLIGHT);
-            if (layer) fly(layer, 'card', from, visibleRect(`[data-seat="${idx}"] [data-hole] > :nth-child(${round + 1})`), delay, z);
+            if (layer) fly(layer, 'card', from, visibleRect(root, `[data-seat="${idx}"] [data-hole] > :nth-child(${round + 1})`), delay, z);
             timers.current.push(setTimeout(() => playSound('deal'), (delay + CARD_FLIGHT) * 1000));
           });
         });
@@ -179,7 +191,7 @@ export default function TableMotion({ players, handNumber, boardCount, winnerIdx
       playSound('deal');
     }
 
-    const pot = visibleRect('[data-pot]');
+    const pot = visibleRect(root, '[data-pot]');
     const betWas = (id: string): Box | null => {
       const at = before.betAt[id];
       return at && felt ? { left: felt.left + at.x, top: felt.top + at.y, width: 0, height: 0 } : null;
@@ -194,38 +206,59 @@ export default function TableMotion({ players, handNumber, boardCount, winnerIdx
     if (plan.showdown) {
       const after = chips ? FLIGHT : 0;
       winnerIdxs.forEach((idx, i) => {
-        if (layer) fly(layer, 'chip', visibleRect('[data-pot]'), seat(idx), after + i * 0.06, z);
+        if (layer) fly(layer, 'chip', visibleRect(root, '[data-pot]'), seat(idx), after + i * 0.06, z);
       });
       playSound('showdown');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [players, handNumber, boardCount, winners, reduce]);
+  }, [players, handNumber, boardCount, winners, reduce, epoch]);
 
-  const [entry, setEntry] = useState<ViewEntry>(null);
-  const seen = entryOnView(entry, view, ended, handNumber);
-  if (seen !== entry) setEntry(seen);
-  const pauseOf = shuffleHand(entry, view, handNumber, nextDealAt, notice);
-  const shuffle = useEffectEvent(() => {
-    const wait = shuffleWait(nextDealAt, Date.now(), RIFFLE.length);
-    if (wait < 0) return;
-    const t = setTimeout(() => {
-      if (!onScreen()) return;
-      if (reduce) {
-        playSound('shuffle');
-        return;
-      }
-      showDeck('riffle');
-      requestAnimationFrame(() => playSound('shuffle'));
-      timers.current.push(
-        setTimeout(() => showDeck('ready'), RIFFLE.length * 1000),
-        setTimeout(() => showDeck(null), (RIFFLE.length + 3) * 1000),
-      );
-    }, wait);
-    return () => clearTimeout(t);
+  const memo = useRef<ShuffleMemo | null>(null);
+  const shuffleEpoch = useRef<number | null>(null);
+  const away = useRef(false);
+  const due = useRef<Due>(null);
+  const played = useRef(0);
+  const riffle = useEffectEvent((hand: number, deckToo: boolean) => {
+    due.current = null;
+    played.current = hand;
+    if (away.current || !onScreen(anchor.current?.parentElement ?? document)) return;
+    if (!deckToo) {
+      playSound('shuffle');
+      return;
+    }
+    showDeck('riffle');
+    requestAnimationFrame(() => playSound('shuffle'));
+    timers.current.push(
+      setTimeout(() => showDeck('ready'), RIFFLE.length * 1000),
+      setTimeout(() => showDeck(null), (RIFFLE.length + 3) * 1000),
+    );
   });
   useEffect(() => {
-    if (pauseOf) return shuffle();
-  }, [pauseOf]);
+    const root: Root = anchor.current?.parentElement ?? document;
+    const shown = onScreen(root);
+    const arrival = arrivalOf(memo.current !== null, shuffleEpoch.current !== epoch, away.current);
+    shuffleEpoch.current = epoch;
+    away.current = !shown;
+    const { memo: next, hand, deck: deckToo } = shuffleOf(memo.current, { view, hand: handNumber, ended, dealAt: nextDealAt, notice, onScreen: shown, reduce: !!reduce }, surface, arrival);
+    memo.current = next;
+    if (due.current?.hand === hand) return;
+    clearDue(due);
+    const wait = hand && hand !== played.current ? shuffleWait(nextDealAt, Date.now(), RIFFLE.length) : -1;
+    if (wait >= 0) due.current = { hand, timer: setTimeout(() => riffle(hand, deckToo), wait) };
+  }, [players, handNumber, ended, nextDealAt, notice, view, epoch, surface, reduce]);
+  useEffect(() => {
+    const root = anchor.current?.parentElement;
+    const leave = () => { away.current = true; clearDue(due); };
+    const onVisibility = () => { if (document.hidden) leave(); };
+    document.addEventListener('visibilitychange', onVisibility);
+    const seen = new Map<Element, boolean>();
+    const io = new IntersectionObserver(es => {
+      for (const e of es) seen.set(e.target, e.isIntersecting);
+      if (![...seen.values()].some(Boolean)) leave();
+    });
+    root?.querySelectorAll('[data-felt]').forEach(f => io.observe(f));
+    return () => { document.removeEventListener('visibilitychange', onVisibility); io.disconnect(); clearDue(due); };
+  }, []);
 
   useEffect(() => {
     const pending = timers;
@@ -233,5 +266,10 @@ export default function TableMotion({ players, handNumber, boardCount, winnerIdx
   }, []);
 
   const body = useSyncExternalStore(noSubscribe, () => document.body, () => null);
-  return body && createPortal(<div ref={layerRef} aria-hidden className="pointer-events-none fixed inset-0 z-40 overflow-hidden" />, body);
+  return (
+    <>
+      <span ref={anchor} hidden />
+      {body && createPortal(<div ref={layerRef} aria-hidden className="pointer-events-none fixed inset-0 z-40 overflow-hidden" />, body)}
+    </>
+  );
 }

@@ -48,7 +48,7 @@ const SmallTable = memo(function SmallTable({ t, width, far = false, farther = f
   return (
     <TableBigBlind.Provider value={stakesOf(t).bigBlind || null}>
       <div data-small-table inert={!named || undefined} aria-hidden={!named || undefined} className={named ? 'pointer-events-none' : undefined} style={{ width }}>
-        <Fit w={TABLE_W}><PokerTable {...smallTable(t)} still lod={far ? { k: TABLE_W / width, farther } : null} /></Fit>
+        <Fit w={TABLE_W}><PokerTable {...smallTable(t)} still surface="small" lod={far ? { k: TABLE_W / width, farther } : null} /></Fit>
       </div>
     </TableBigBlind.Provider>
   );

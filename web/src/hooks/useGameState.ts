@@ -22,6 +22,7 @@ interface UseGameStateReturn {
   buttonDetermination: ButtonDetermination | null;
   stats: StatsResponse | null;
   tables: (TableView & { key: string })[];
+  epoch: number;
   retry: () => void;
 }
 
@@ -30,6 +31,7 @@ export function useGameState(focus: string | null = null): UseGameStateReturn {
   const [stats, setStats] = useState<StatsResponse | null>(null);
   const [connection, setConnection] = useState<Connection>('connecting');
   const [gaveUp, setGaveUp] = useState(false);
+  const [epoch, setEpoch] = useState(0);
   const streamRef = useRef<GameStream | null>(null);
 
   const all = keyedTables(tables);
@@ -49,6 +51,7 @@ export function useGameState(focus: string | null = null): UseGameStateReturn {
         latest = applyMessage(latest, m, at);
         arrive(latest);
         setTables(latest);
+        if (m.type === 'snapshot') setEpoch(e => e + 1);
       }
     };
     stream.onStatus = (status) => {
@@ -80,6 +83,7 @@ export function useGameState(focus: string | null = null): UseGameStateReturn {
     buttonDetermination: table.buttonDetermination,
     stats,
     tables: all,
+    epoch,
     retry: () => streamRef.current?.retry(),
   };
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CARD_FLIGHT, DEAL_STAGGER, type MotionFrame, SHUFFLE_CLEAR_MS, type ShownAt, animationsFor, dealOrder, dealStart, entryOnView, firstHandOf,
-  type ViewReason, holeCardsDealt, motionFrame, reasonWholeOf, shownAtOf, shuffleHand, shuffleWait, viewReasonOf, winnersKey,
+  type Arrival, CARD_FLIGHT, DEAL_STAGGER, type MotionFrame, SHUFFLE_CLEAR_MS, type ShownAt, type ShuffleFrame, type ShuffleMemo, type Surface, animationsFor, arrivalOf, dealOrder, dealStart, firstHandOf,
+  type ViewReason, holeCardsDealt, motionFrame, reasonWholeOf, shownAtOf, shuffleOf, shuffleWait, viewReasonOf, winnersKey,
 } from './tableMotion';
 
 type Seat = { id: string; stack: number; currentBet: number };
@@ -166,17 +166,25 @@ describe('the hole cards a seat shows', () => {
   });
 
   it('notes the hand on screen when the view or the layout changes, and keeps the same note otherwise', () => {
-    const at: ShownAt<string | null> = { mounted: 'desk', view: 'a', hand: 0 };
-    expect(shownAtOf(at, 'desk', 'a', 9)).toBe(at);
-    expect(shownAtOf(at, 'desk', 'b', 9)).toEqual({ mounted: 'desk', view: 'b', hand: 9 });
-    expect(shownAtOf(at, 'phone', 'a', 9)).toEqual({ mounted: 'phone', view: 'a', hand: 9 });
+    const at: ShownAt<string | null> = { mounted: 'desk', view: 'a', epoch: 1, hand: 0 };
+    expect(shownAtOf(at, 'desk', 'a', 1, 9)).toBe(at);
+    expect(shownAtOf(at, 'desk', 'b', 1, 9)).toEqual({ mounted: 'desk', view: 'b', epoch: 1, hand: 9 });
+    expect(shownAtOf(at, 'phone', 'a', 1, 9)).toEqual({ mounted: 'phone', view: 'a', epoch: 1, hand: 9 });
+  });
+
+  it('notes the hand a reconnect brought like a view change, so its cards show as they stand', () => {
+    const at: ShownAt<string> = { mounted: 'desk', view: 'a', epoch: 1, hand: 4 };
+    const after = shownAtOf(at, 'desk', 'a', 2, 7);
+    expect(after).toEqual({ mounted: 'desk', view: 'a', epoch: 2, hand: 7 });
+    expect(holeCardsDealt({ reduce: false, still: false, firstHand: 3, hand: 7, shownAtHand: after.hand }).dealt).toBe(false);
+    expect(holeCardsDealt({ reduce: false, still: false, firstHand: 3, hand: 8, shownAtHand: after.hand }).dealt).toBe(true);
   });
 
   it('walks a view change then the next hand: the adopted hand shows as it stands, the next is dealt', () => {
-    let shownAt: ShownAt<string> = { mounted: 'desk', view: 'a', hand: 0 }, first = 0;
+    let shownAt: ShownAt<string> = { mounted: 'desk', view: 'a', epoch: 1, hand: 0 }, first = 0;
     const step = (view: string, hand: number) => {
       first = firstHandOf(first, hand, 9);
-      shownAt = shownAtOf(shownAt, 'desk', view, hand);
+      shownAt = shownAtOf(shownAt, 'desk', view, 1, hand);
       return holeCardsDealt({ reduce: false, still: false, firstHand: first, hand, shownAtHand: shownAt.hand }).dealt;
     };
     expect([step('a', 10), step('a', 11), step('b', 40), step('b', 41), step('a', 12)]).toEqual([false, true, false, true, false]);
@@ -184,36 +192,84 @@ describe('the hole cards a seat shows', () => {
 });
 
 describe('the shuffle between hands', () => {
-  it('starts from the hand the countdown is for', () => {
-    expect(shuffleHand(null, undefined, 8, 50_000, false)).toBe(8);
+  type Step = { hand: number; ended?: boolean; view?: string | null; arrival?: Arrival; surface?: Surface; onScreen?: boolean; notice?: boolean; dealAt?: number | null };
+  const at = (s: Step): ShuffleFrame => ({ view: s.view === undefined ? 't' : s.view, hand: s.hand, ended: !!s.ended, dealAt: s.dealAt === undefined ? (s.ended ? 50_000 : null) : s.dealAt, notice: !!s.notice, onScreen: s.onScreen ?? true, reduce: false });
+  const walk = (steps: Step[]) => {
+    let memo: ShuffleMemo | null = null;
+    return steps.map(s => {
+      const r = shuffleOf(memo, at(s), s.surface ?? 'table', s.arrival ?? (memo ? 'live' : 'load'));
+      memo = r.memo;
+      return r.hand;
+    });
+  };
+  const shuffled = (steps: Step[]) => walk(steps).filter(Boolean);
+
+  it('plays between two hands on a full-size table watched since before the previous hand ended', () => {
+    expect(walk([{ hand: 7 }, { hand: 7, ended: true }, { hand: 8 }, { hand: 8, ended: true }, { hand: 9 }])).toEqual([0, 0, 0, 8, 0]);
   });
 
-  it('starts none without a deal time or under a notice', () => {
-    expect(shuffleHand(null, undefined, 8, null, false)).toBe(0);
-    expect(shuffleHand(null, undefined, 8, 50_000, true)).toBe(0);
+  it('plays none at the end of the hand the page loaded into, mid-hand or between hands', () => {
+    expect(shuffled([{ hand: 7 }, { hand: 7, ended: true }])).toEqual([]);
+    expect(shuffled([{ hand: 7, ended: true }, { hand: 7, ended: true }])).toEqual([]);
+    expect(shuffled([{ hand: 7, ended: true }, { hand: 8 }, { hand: 8, ended: true }]), 'the first hand watched whole').toEqual([8]);
   });
 
-  it('starts none for a pause that was under way when the table came into view', () => {
-    const entry = entryOnView(null, 'b', true, 8);
-    expect(entry).toEqual({ view: 'b', hand: 8 });
-    expect(shuffleHand(entry, 'b', 8, 50_000, false)).toBe(0);
-    expect(shuffleHand(entry, 'b', 9, 50_000, false)).toBe(9);
+  it('plays none on a reload, which is a load again, mid-hand or between hands', () => {
+    const reload = (s: Step[]) => shuffled([{ hand: 6 }, { hand: 6, ended: true }, { hand: 7 }, ...s]);
+    expect(reload([{ hand: 7, arrival: 'load' }, { hand: 7, ended: true }])).toEqual([]);
+    expect(reload([{ hand: 7, ended: true, arrival: 'load' }])).toEqual([]);
+    expect(shuffled([{ hand: 7, ended: true, arrival: 'load' }])).toEqual([]);
   });
 
-  it('notes a table that came into view mid-hand as hand 0, so its own pause shuffles', () => {
-    const entry = entryOnView(null, 'b', false, 8);
-    expect(entry).toEqual({ view: 'b', hand: 0 });
-    expect(shuffleHand(entry, 'b', 8, 50_000, false)).toBe(8);
+  it("never plays on the overview's small tables nor on the About screen's table, over any number of hands", () => {
+    for (const surface of ['small', 'about'] as const)
+      expect(shuffled([6, 7, 8, 9].flatMap(hand => [{ hand, surface }, { hand, ended: true, surface }])), surface).toEqual([]);
   });
 
-  it('keeps the note while the view stays, and notes nothing without the overview', () => {
-    const entry = { view: 'b', hand: 8 };
-    expect(entryOnView(entry, 'b', true, 9)).toBe(entry);
-    expect(entryOnView(null, undefined, true, 9)).toBeNull();
-    expect(entryOnView(entry, undefined, true, 9), 'the overview off: the note stays').toBe(entry);
-    expect(shuffleHand(null, 'b', 8, 50_000, false)).toBe(8);
-    expect(shuffleHand({ view: 'a', hand: 8 }, 'b', 8, 50_000, false), 'a note of another table').toBe(8);
-    expect(shuffleHand({ view: undefined, hand: 8 }, undefined, 8, 50_000, false)).toBe(8);
+  it('plays none for the Table screen while the Stats or About screen is in view, nor when scrolled back during a pause', () => {
+    expect(shuffled([{ hand: 7 }, { hand: 8 }, { hand: 8, onScreen: false }, { hand: 8, ended: true, onScreen: false }, { hand: 8, ended: true, arrival: 'shown' }])).toEqual([]);
+  });
+
+  it('with reduced motion asked for, sounds the shuffle at the same moment and draws no riffled deck', () => {
+    let memo: ShuffleMemo | null = null;
+    const out = [{ hand: 7 }, { hand: 8 }, { hand: 8, ended: true }].map((s, i) => { const r = shuffleOf(memo, { ...at(s), reduce: true }, 'table', i ? 'live' : 'load'); memo = r.memo; return [r.hand, r.deck]; });
+    expect(out).toEqual([[0, false], [0, false], [8, false]]);
+    expect(shuffleOf(null, at({ hand: 8, ended: true }), 'table', 'live').deck, 'never without a shuffle').toBe(false);
+  });
+
+  it('plays none at the first hand change after a table is opened from the overview, the d-pad or the centre button', () => {
+    expect(walk([{ hand: 3, view: null }, { hand: 7, view: 'b' }, { hand: 7, ended: true, view: 'b' }, { hand: 8, view: 'b' }, { hand: 8, ended: true, view: 'b' }])).toEqual([0, 0, 0, 0, 8]);
+    expect(walk([{ hand: 3, view: 'a' }, { hand: 3, ended: true, view: 'a' }, { hand: 9, ended: true, view: 'b' }, { hand: 10, view: 'b' }, { hand: 10, ended: true, view: 'b' }]), 'arrived during a pause').toEqual([0, 0, 0, 0, 10]);
+    expect(shuffled([{ hand: 3, view: 'a' }, { hand: 4, view: 'a' }, { hand: 5, view: 'b' }, { hand: 5, ended: true, view: 'a' }]), 'back on the first table').toEqual([]);
+  });
+
+  it('plays none on a reconnect, and the first hand watched whole after it plays', () => {
+    expect(walk([{ hand: 7 }, { hand: 8 }, { hand: 8, ended: true, arrival: 'reconnect' }, { hand: 9 }, { hand: 9, ended: true }])).toEqual([0, 0, 0, 0, 9]);
+    expect(shuffled([{ hand: 7 }, { hand: 8 }, { hand: 8, arrival: 'reconnect' }, { hand: 8, ended: true }])).toEqual([]);
+  });
+
+  it('plays none when the tab is shown again or the table scrolls back into view, before a hand watched whole', () => {
+    expect(shuffled([{ hand: 7 }, { hand: 8 }, { hand: 8, onScreen: false }, { hand: 8, ended: true, arrival: 'shown' }])).toEqual([]);
+    expect(shuffled([{ hand: 7 }, { hand: 8 }, { hand: 8, ended: true, onScreen: false }, { hand: 8, ended: true, arrival: 'shown' }])).toEqual([]);
+    expect(walk([{ hand: 7 }, { hand: 8, onScreen: false }, { hand: 8, arrival: 'shown' }, { hand: 9 }, { hand: 9, ended: true }])).toEqual([0, 0, 0, 0, 9]);
+  });
+
+  it('plays none without a deal time, under a notice, off screen, or before the first hand', () => {
+    expect(shuffled([{ hand: 7 }, { hand: 8 }, { hand: 8, ended: true, dealAt: null }])).toEqual([]);
+    expect(shuffled([{ hand: 7 }, { hand: 8 }, { hand: 8, ended: true, notice: true }])).toEqual([]);
+    expect(shuffled([{ hand: 7 }, { hand: 8 }, { hand: 8, ended: true, onScreen: false }])).toEqual([]);
+    expect(shuffled([{ hand: 0, arrival: 'live' }, { hand: 0, ended: true }])).toEqual([]);
+  });
+
+  it('plays for the same pause each time it is asked, so a repeat state keeps one shuffle', () => {
+    expect(walk([{ hand: 7 }, { hand: 8 }, { hand: 8, ended: true }, { hand: 8, ended: true }])).toEqual([0, 0, 8, 8]);
+  });
+
+  it('names how a state arrived: the first a load, a new stream a reconnect, after being away shown, else live', () => {
+    expect(arrivalOf(false, true, true)).toBe('load');
+    expect(arrivalOf(true, true, true)).toBe('reconnect');
+    expect(arrivalOf(true, false, true)).toBe('shown');
+    expect(arrivalOf(true, false, false)).toBe('live');
   });
 
   it('starts the riffle so that it ends 1.1 s before the deal', () => {
@@ -221,6 +277,21 @@ describe('the shuffle between hands', () => {
     expect(shuffleWait(10_000, 4_000, 0.9)).toBe(4_000);
     expect(shuffleWait(10_000, 9_000, 0.9)).toBeLessThan(0);
     expect(shuffleWait(null, 0, 0.9)).toBe(-1);
+  });
+});
+
+describe('deals and chip flights on a load, a reconnect or the tab shown again', () => {
+  it('replays nothing a reconnect brought, even a new hand, and animates what comes live after it', () => {
+    const before = frame('a', 7, seats([100, 0], [100, 0]));
+    const back = frame('a', 9, seats([95, 5], [90, 10]));
+    expect(animationsFor(before, back, 'reconnect')).toEqual({ kind: 'adopt' });
+    expect(animationsFor(back, frame('a', 10, seats([95, 5], [90, 10])), 'live')).toMatchObject({ kind: 'events', deal: true });
+  });
+
+  it('animates nothing on a load, and a state seen while away is already the one compared against', () => {
+    expect(animationsFor(null, frame('a', 9, seats([100, 0])), 'load')).toEqual({ kind: 'none' });
+    expect(animationsFor(frame('a', 7, seats([100, 0])), frame('a', 9, seats([100, 0])), 'load')).toEqual({ kind: 'adopt' });
+    expect(animationsFor(frame('a', 9, seats([100, 0])), frame('a', 9, seats([100, 0])), 'shown')).toMatchObject({ kind: 'events', newHand: false, chipsOut: [] });
   });
 });
 

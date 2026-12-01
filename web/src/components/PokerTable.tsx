@@ -15,7 +15,7 @@ import { useLayout, useTallTable } from "@/lib/tableSwitches";
 import SeatStats from "@/components/SeatStats";
 import { isDraftA } from "@/lib/layout";
 import { SEAT, SEAT_CELL_CLASS, SEAT_ROW_CLASS } from "@/lib/sizes";
-import { firstHandOf, holeCardsDealt, shownAtOf } from "@/lib/tableMotion";
+import { type Surface, firstHandOf, holeCardsDealt, shownAtOf } from "@/lib/tableMotion";
 import Fit from "@/components/Fit";
 const noSub = () => () => {};
 import type { ButtonDetermination, Clock, DisplayState } from "@/lib/stream";
@@ -50,6 +50,8 @@ interface PokerTableProps {
   lod?: { k: number; morph?: boolean; farther?: boolean } | null;
   still?: boolean;
   view?: string | null;
+  surface?: Surface;
+  epoch?: number;
 }
 
 export const LOD = { logo: 2.8, hole: 1.3, board: 1.4, pot: 20, minText: 11, boardDown: 8, potUp: 6, fartherLogo: 3.2 } as const;
@@ -74,6 +76,8 @@ export default function PokerTable({
   still = false,
   lod = null,
   view,
+  surface = 'table',
+  epoch = 0,
 }: PokerTableProps) {
   const layout = getPlayerLayout(players.length || 9);
   const hidePositions = !!buttonDetermination;
@@ -84,8 +88,8 @@ export default function PokerTable({
   const first = firstHandOf(firstHand, handNumber, players.length);
   if (first !== firstHand) setFirstHand(first);
   const mounted = useLayout();
-  const [shownAt, setShownAt] = useState({ mounted, view, hand: 0 });
-  const nextShownAt = shownAtOf(shownAt, mounted, view, handNumber);
+  const [shownAt, setShownAt] = useState({ mounted, view, epoch, hand: 0 });
+  const nextShownAt = shownAtOf(shownAt, mounted, view, epoch, handNumber);
   if (nextShownAt !== shownAt) setShownAt(nextShownAt);
   const { switched, dealt } = holeCardsDealt({ reduce, still, firstHand, hand: handNumber, shownAtHand: shownAt.hand });
   const [deck, setDeck] = useState<DeckPhase | null>(null);
@@ -275,6 +279,8 @@ export default function PokerTable({
         notice={!!notice}
         view={view}
         ended={street === 'complete'}
+        surface={surface}
+        epoch={epoch}
       />}
       {mounted !== 'desk' && draftA && !tall && <Fit w={tableWidth} data-a-table className="md:hidden">{deskTable('block')}</Fit>}
       {mounted !== 'desk' && tall && <div data-tall-room className="md:hidden flex flex-col justify-center">
