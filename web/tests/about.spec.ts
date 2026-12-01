@@ -22,7 +22,8 @@ async function openAbout(page: Page) {
   await page.locator('[data-about-pill]').first().click();
   await expect(about(page).getByRole('heading', { name: 'About No-LLMit' })).toBeVisible();
 }
-const toStep = (page: Page, n: number) => about(page).getByRole('button', { name: STEPS[n - 1] }).click();
+const IN_VIEW = { scroll: 'none' } as const;
+const toStep = (page: Page, n: number) => about(page).getByRole('button', { name: STEPS[n - 1] }).click(IN_VIEW);
 
 test('About opens on one line with its tagline, lists the four steps and nothing else under them, and shows one picture per step', async ({ page }) => {
   await routeToStatsEngine(page);
@@ -63,21 +64,21 @@ test('each step opens its detail over the picture, and it closes with its button
     await toStep(page, n);
     await expect(action(page, n)).toHaveText(labels[n - 1]);
     await expect(sheet(page, n)).toHaveCount(0);
-    await action(page, n).click();
+    await action(page, n).click(IN_VIEW);
     await expect(sheet(page, n)).toBeVisible();
     await expect(sheet(page, n)).toHaveAttribute('data-cover', n <= 2 ? 'side' : 'whole');
     await expect(action(page, n)).toHaveAttribute('aria-expanded', 'true');
     await expect(about(page)).toHaveAttribute('data-step-focus', String(n));
-    await sheet(page, n).locator('[data-detail-close]').click();
+    await sheet(page, n).locator('[data-detail-close]').click(IN_VIEW);
     await expect(sheet(page, n)).toHaveCount(0);
     await expect(action(page, n)).toBeFocused();
-    await action(page, n).click();
+    await action(page, n).click(IN_VIEW);
     await expect(sheet(page, n)).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(sheet(page, n)).toHaveCount(0);
     await expect(action(page, n)).toHaveAttribute('aria-expanded', 'false');
   }
-  await action(page, 4).click();
+  await action(page, 4).click(IN_VIEW);
   await expect(sheet(page, 4).locator('[data-reading] p')).toHaveText([
     'BB per 100 is big blinds won per 100 hands.',
     'The band is its 95% confidence interval.',
@@ -98,7 +99,7 @@ test('the detail panels show the system prompt the model service sends, and the 
   const client = await routeToFrozenEngine(page);
   await openAbout(page);
   await toStep(page, 1);
-  await action(page, 1).click();
+  await action(page, 1).click(IN_VIEW);
   const prompts = sheet(page, 1);
   await expect(prompts.locator('[data-detail-note]')).toHaveText(`sent to ${turn.playerName}`);
   await expect.poll(async () => words(await prompts.locator('[data-prompt="system"] [data-prompt-text]').innerText())).toBe(words(served.system_prompt));
@@ -111,7 +112,7 @@ test('the detail panels show the system prompt the model service sends, and the 
   await page.keyboard.press('Escape');
   expect(await client.push(act)).toBe(1);
   await toStep(page, 2);
-  await action(page, 2).click();
+  await action(page, 2).click(IN_VIEW);
   await expect(sheet(page, 2).locator('[data-detail-note]')).toHaveText(`from ${answer.playerName}`);
   await expect.poll(async () => sheet(page, 2).locator('[data-prompt="reply"] [data-prompt-text]').innerText()).toBe(answer.reply);
   await expect(sheet(page, 2).locator('[data-reply-part]')).toHaveCount(3);
@@ -129,7 +130,7 @@ test('the detail panels show the system prompt the model service sends, and the 
   await expect(lit).toContainText(answer.playerName);
   await expect(lit).toContainText(DEFAULT_TABLE);
   await expect(frame(page).locator('[data-lit-label]')).toContainText(`decision ${answer.turn}`);
-  await action(page, 3).click();
+  await action(page, 3).click(IN_VIEW);
   await expect(sheet(page, 3).locator('[data-detail-note]')).toContainText(`decision ${answer.turn}`);
   await expect(sheet(page, 3).locator('[data-row-field="player"]')).toHaveText(JSON.stringify(answer.playerName));
   await expect(sheet(page, 3).locator('[data-row-field="n"]')).toHaveText(String(answer.turn));
@@ -186,12 +187,12 @@ test('the dataset waitlist counts sign-ups, refuses an address that is not one w
   const email = form.getByRole('textbox', { name: 'Email', exact: true });
   await expect(form.locator('[data-waitlist-count]')).toHaveText('Be the first on the waitlist.');
   await email.fill('not an email');
-  await form.getByRole('button', { name: 'Join the dataset waitlist' }).click();
+  await form.getByRole('button', { name: 'Join the dataset waitlist' }).click(IN_VIEW);
   await expect(form.locator('[data-waitlist-said]')).toHaveText('That doesn’t look like an email.');
   await expect(email).toHaveAttribute('aria-invalid', 'true');
   expect(posts).toEqual([]);
   await email.fill('viewer@example.com');
-  await form.getByRole('button', { name: 'Join the dataset waitlist' }).click();
+  await form.getByRole('button', { name: 'Join the dataset waitlist' }).click(IN_VIEW);
   await expect(form.locator('[data-waitlist-said]')).toHaveText('You’re on the list.');
   await expect(email).not.toHaveAttribute('aria-invalid', 'true');
   await expect(form.locator('[data-waitlist-count]')).toHaveText('1 on the waitlist');
@@ -202,7 +203,7 @@ test('Good to know follows the walkthrough: the why, then Caveats, Hours and Wha
   await routeToStatsEngine(page);
   await openAbout(page);
   await toStep(page, 1);
-  await about(page).locator('[data-good-next]').click();
+  await about(page).locator('[data-good-next]').click(IN_VIEW);
   const good = page.locator('article[data-good-to-know]');
   await expect(good.getByRole('heading', { name: 'Good to know' })).toBeInViewport();
   await expect(page.locator('[data-desk-bar] [aria-current="page"]')).toHaveAttribute('data-bar-item', 'about');
@@ -214,7 +215,7 @@ test('Good to know follows the walkthrough: the why, then Caveats, Hours and Wha
   await expect(good.locator('[data-good="next"]')).toContainText('Play vs. LLMs');
   await expect(good.getByRole('form')).toHaveCount(0);
   await expect(good.locator('button[aria-expanded], [role=tab]')).toHaveCount(0);
-  await good.getByRole('link', { name: 'Join the dataset waitlist' }).click();
+  await good.getByRole('link', { name: 'Join the dataset waitlist' }).click(IN_VIEW);
   await expect(about(page).getByRole('heading', { name: 'About No-LLMit' })).toBeInViewport();
   await expect(about(page)).toHaveAttribute('data-step-focus', '3');
   await expect(frame(page).getByRole('textbox', { name: 'Email', exact: true })).toBeFocused();
