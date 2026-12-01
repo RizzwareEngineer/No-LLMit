@@ -10,7 +10,7 @@ import NameForm from '@/components/NameForm';
 import { DASH, MIN_HANDS, MIN_PAIR_HANDS, MUTED, ModelStats, TEXT, bb100Among, bb100Of, chips, modelHref, netColor, plural, signed, useChanges } from '@/lib/stats';
 import { figureEms, fitFigure } from '@/lib/format';
 import { matchupOrder } from '@/lib/sorting';
-import { matrixWidth } from '@/lib/matrixFit';
+import { cardMatrix, figureStep, matrixWidth, scaled } from '@/lib/matrixFit';
 
 const Fit = memo(function Fit({ n, room, full, px, at, move }: { n: number; room: number; full: number; px: number; at: boolean; move: typeof GLIDE | typeof NONE }) {
   return <motion.span aria-hidden layout layoutDependency={at} transition={move} className="inline-block">{fitFigure(n, room, px, full)}</motion.span>;
@@ -27,6 +27,7 @@ function flash(el: HTMLElement) {
 export const NAMES = 140;
 export const TOTALS = 72;
 export const STRIP = 18;
+const CARD_STRIP = 28;
 const TILE_PX = TYPE.body;
 const PAD = 2.5;
 const TOTAL_TITLE = 'Big blinds won from the models shown per 100 hands dealt in with one of them.\nThe row\'s cells averaged, each weighted by their hands together.';
@@ -74,9 +75,17 @@ export default memo(function HeadToHead({
   };
   const [square, setSquare] = useState<HTMLDivElement | null>(null);
   const [cell, setCell] = useState(0);
+  const wide = !mini && !phone;
+  const namesCol = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState<{ w: number; h: number; names: number; at: number } | null>(null);
+  const seats = Math.max(1, Math.min(models.length, fitTo?.length ?? models.length));
+  const matrixAt = (b: NonNullable<typeof box>, at: number) => cardMatrix({ w: b.w, h: b.h, fit: seats, n: models.length, names: (b.names * at) / b.at, totals: scaled(TOTALS, at), strip: CARD_STRIP });
+  const base = wide && box ? matrixAt(box, TYPE.body) : null;
+  const step = base ? figureStep(base.cellW, base.cellH) : TYPE.body;
+  const sized = base && matrixAt(box!, step);
   const fit = Math.floor((cell - 3) / (figureEms('+1.5k') * 1.05));
-  const px = phone ? (fit >= TYPE.fine ? stepAtMost(Math.min(TYPE.body, fit)) : Math.max(9, fit)) : mini ? TILE_PX : TYPE.body;
-  const totals = mini ? 0 : TOTALS;
+  const px = phone ? (fit >= TYPE.fine ? stepAtMost(Math.min(TYPE.body, fit)) : Math.max(9, fit)) : mini ? TILE_PX : step;
+  const totals = mini ? 0 : scaled(TOTALS, step);
   const room = cell - 1 - 2 * PAD;
   const full = cell - 1;
   const totalFig = (n: number) => (phone ? fitFigure(n, 34, 12) : fitFigure(n, totals - 8, px));
@@ -98,6 +107,20 @@ export default memo(function HeadToHead({
     ro.observe(el);
     return () => ro.disconnect();
   }, [square, models.length]);
+  useLayoutEffect(() => {
+    const host = wide ? outer.current?.closest<HTMLElement>('.panel-scroll') : null;
+    const names = namesCol.current;
+    if (!host || !names) { setBox(null); return; }
+    const read = () => setBox(b => {
+      const w = host.clientWidth, h = host.clientHeight, n = names.offsetWidth, at = parseFloat(getComputedStyle(names).fontSize) || TYPE.body;
+      return b && b.w === w && b.h === h && b.names === n && b.at === at ? b : { w, h, names: n, at };
+    });
+    read();
+    const ro = new ResizeObserver(read);
+    ro.observe(host);
+    ro.observe(names);
+    return () => ro.disconnect();
+  }, [wide]);
   useLayoutEffect(() => {
     const el = tipEl.current;
     if (!tip || !el) return;
@@ -133,21 +156,21 @@ export default memo(function HeadToHead({
   const grow = mini ? 1 : n / Math.max(1, Math.min(n, fitTo?.length ?? n));
   const adds = (name: string) => (!mini && fitTo?.includes(name) === false ? 'add-in add-moves' : '');
   const extras = sorted.some(m => adds(m.name));
-  const strip = mini ? STRIP : 28;
+  const strip = mini ? STRIP : CARD_STRIP;
   const namesW = mini ? `clamp(0px, 100cqw - (100cqh - ${strip}px), var(--names, ${NAMES}px))` : 'auto';
-  const Mh = mini ? `min(100cqh - ${strip}px, 100cqw - ${namesW})` : `calc(var(--card-m-phone, var(--card-mh)) * ${grow})`;
-  const Mw = mini ? matrixWidth(`100cqw - ${namesW}`, Mh) : `calc(${matrixWidth('var(--card-m-phone, var(--card-m))', 'var(--card-m-phone, var(--card-mh))')} * ${grow})`;
+  const Mh = mini ? `min(100cqh - ${strip}px, 100cqw - ${namesW})` : sized ? `${sized.height}px` : `calc(var(--card-m-phone, var(--card-mh)) * ${grow})`;
+  const Mw = mini ? matrixWidth(`100cqw - ${namesW}`, Mh) : sized ? `${sized.width}px` : `calc(${matrixWidth('var(--card-m-phone, var(--card-m))', 'var(--card-m-phone, var(--card-mh))')} * ${grow})`;
   const slot = { height: `calc(${Mh} / ${n})` };
   const rowH = { height: `calc((${Mh} - ${n + 2}px) / ${n})` };
   const pin = mini ? '' : 'sticky bg-white';
   const move = snap ? NONE : GLIDE;
   return (
-    <div ref={outer} className={`relative flex flex-col ${mini ? 'flex-1 min-h-0' : phone ? 'w-max flex-1' : 'w-max mx-auto'} ${extras ? 'adds' : ''}`}>
-      <div className={`flex justify-center-safe tabular-nums ${mini ? 'flex-1 min-h-0' : 'text-body md:text-body'}`} style={{ containerType: mini ? 'size' : undefined, fontSize: mini || phone ? px : undefined }} onMouseLeave={() => setTip(null)}>
-        <div className={`shrink-0 flex flex-col ${mini ? '' : `${pin} left-0 z-[2]`}`} style={{ width: namesW }}>
+    <div ref={outer} className={`relative flex flex-col ${mini ? 'flex-1 min-h-0' : phone ? 'w-max flex-1' : 'w-max mx-auto my-auto'} ${extras ? 'adds' : ''}`}>
+      <div className={`flex justify-center-safe tabular-nums ${mini ? 'flex-1 min-h-0' : 'text-body md:text-body'}`} style={{ containerType: mini ? 'size' : undefined, fontSize: px }} onMouseLeave={() => setTip(null)}>
+        <div ref={namesCol} className={`shrink-0 flex flex-col ${mini ? '' : `${pin} left-0 z-[2]`}`} style={{ width: namesW, fontSize: px }}>
           <span className={`block shrink-0 ${pin && `${pin} top-0 z-[1]`}`} style={{ height: strip }} />
           {sorted.map(row => (
-            <a key={row.name} data-row-name href={modelHref(row.name)} tabIndex={mini ? -1 : undefined} style={{ ...slot, color: TEXT }} title={row.name} aria-label={phone ? row.name : undefined} className={`${mini ? 'pointer-events-none' : ''} flex items-center justify-end min-w-0 pr-1 whitespace-nowrap ${mini ? 'text-body font-medium' : 'text-body font-bold md:font-medium md:text-body hover:underline'} ${adds(row.name)}`}>
+            <a key={row.name} data-row-name href={modelHref(row.name)} tabIndex={mini ? -1 : undefined} style={{ ...slot, color: TEXT }} title={row.name} aria-label={phone ? row.name : undefined} className={`${mini ? 'pointer-events-none' : ''} flex items-center justify-end min-w-0 pr-1 whitespace-nowrap ${mini ? 'text-body font-medium' : phone ? 'text-body font-bold md:font-medium md:text-body hover:underline' : 'font-bold md:font-medium hover:underline'} ${adds(row.name)}`}>
               <motion.span layout="position" layoutDependency={mini} transition={move} translate="no" className="truncate rounded-sm px-1" style={{ background: row.name === leader ? HOT : undefined }}>{phone ? <LLMLogo model={row.name} size={24} /> : row.name}</motion.span>
             </a>
           ))}

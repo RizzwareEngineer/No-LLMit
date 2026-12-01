@@ -12,6 +12,7 @@ import CumulativeChart, { H, LEGEND_H, W, sampleAt } from '@/components/Cumulati
 import StatsTable, { MINI_CHROME, SLIDE, TABLE_VIEW, type TableView } from '@/components/StatsTable';
 import HeadToHead, { NAMES, STRIP, TOTALS } from '@/components/HeadToHead';
 import { StatsMessage } from '@/components/StatsPanel';
+import { tileColumn } from '@/lib/matrixFit';
 import { MIN_HANDS, MUTED, ModelStats, TEXT, leaderBy, netColor, seatedModels, signedBrief, StatsResponse } from '@/lib/stats';
 import { remember, remembered, useRememberedBox } from '@/lib/boxes';
 import { ABOUT_WINDOW, SCREENS, WINDOW, backOf } from '@/lib/statsScreens';
@@ -393,7 +394,7 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
             <StatsZoom>
             {replayBar}
             <div
-              className={`relative grid gap-3 grid-cols-1 md:h-(--block-h) md:grid-cols-[var(--p)_minmax(0,1fr)] md:grid-rows-[var(--row1)_var(--row2)] ${on ? 'max-md:h-(--focus-h) max-md:overflow-hidden' : ''}`}
+              className={`relative grid gap-3 grid-cols-1 md:h-(--block-h) md:grid-cols-[minmax(0,1fr)_var(--mu-col)] md:grid-rows-[var(--row1)_var(--row2)] ${on ? 'max-md:h-(--focus-h) max-md:overflow-hidden' : ''}`}
               style={{
                 '--race-tile': raceTile && `${raceTile}px`,
                 '--focus-h': on === 'race' && raceFit ? `${raceFit}px` : PHONE_BOX,
@@ -425,7 +426,7 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
                 away={{ x: 1 }}
                 className="row-start-3 md:row-start-2 md:col-start-2 max-md:h-(--mu-h)"
                 extra={on === 'pairwise' && <div className={`${ASIDE} added`}>{muAside}</div>}
-                fit="content"
+                fit="fill"
                 blank={blank}
                 {...tile('pairwise')}
               >
@@ -454,7 +455,7 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
           {part >= 3 && statsBody(true)}
         </Card>
 
-        <Card id="pairwise-card" title="Matchups" head={replayBar} aside={muAside} z="z-20" fit blank={blank || part < 4} record={muLineup === 'seated'}>
+        <Card id="pairwise-card" title="Matchups" head={replayBar} aside={muAside} z="z-20" fill blank={blank || part < 4} record={muLineup === 'seated'}>
           {part >= 4 && pairwiseBody(true, muFold ? field : muModels)}
         </Card>
       </div>
@@ -651,7 +652,7 @@ function MacOverview({ ready, blank, message, tl, models, field, seated, bigBlin
     <div data-mac-overview className="flex-1 min-h-0 flex flex-col justify-center">
       <Fit w={MAC.w} contain>
         <div ref={room} className="@container" style={{ ...BLOCK_VARS, '--block-w': `${MAC.w}px`, '--rows': `${MAC.rows}px` } as React.CSSProperties}>
-          <div className="relative grid gap-3 h-(--block-h) grid-cols-[var(--p)_minmax(0,1fr)] grid-rows-[var(--row1)_var(--row2)]">
+          <div className="relative grid gap-3 h-(--block-h) grid-cols-[minmax(0,1fr)_var(--mu-col)] grid-rows-[var(--row1)_var(--row2)]">
             {tile('race', 'Trends', 'col-span-2', ready ? <CumulativeChart race mini bigBlind={bigBlind} models={field} everyone={models} timeline={tl} /> : message, ready && <Leader tl={tl} models={field} />)}
             {tile('stats-table', 'Profiles', 'row-start-2 col-start-1', ready ? <SyncedProfiles tl={tl} models={models} seated={seated} mini view={profView} /> : message)}
             {tile('pairwise', 'Matchups', 'row-start-2 col-start-2', ready ? (
@@ -748,6 +749,9 @@ const BLOCK_VARS = {
   '--row1': 'min(var(--rows) - var(--row2), var(--r1-max))',
   '--mini-row': 'calc((var(--row2) - 72px) / 10)',
   '--block-h': 'calc(var(--row1) + 12px + var(--row2))',
+  '--about-band': 'calc((var(--spacing-s6) + 40px) * var(--k, 1) / var(--sz, 1))',
+  '--fill-h': 'calc(var(--block-h) + var(--about-band))',
+  '--mu-col': tileColumn('var(--block-w) - 12px', 'var(--p)', 'var(--names)', 32, `var(--row2) - ${MU_V}px`),
   '--card-m': `calc(var(--block-w) - 32px - var(--names) - ${TOTALS}px)`,
   '--card-mh': `calc(var(--card-m) * tan(atan2(var(--row2) - ${MU_V}px, var(--mw))))`,
 } as React.CSSProperties;
@@ -799,6 +803,7 @@ function Card({
   ref,
   z,
   fit = false,
+  fill = false,
   blank = false,
   record = true,
   head,
@@ -813,6 +818,7 @@ function Card({
   ref?: React.Ref<HTMLElement>;
   z: string;
   fit?: boolean;
+  fill?: boolean;
   blank?: boolean;
   record?: boolean;
   children: React.ReactNode;
@@ -824,7 +830,7 @@ function Card({
         <div className={`@container ${BLOCK} ${WIDE}`} style={WIDE_VARS}>
           <StatsZoom>
           {head}
-          <div className="relative h-full md:h-(--block-h)">
+          <div className={`relative h-full ${fill ? 'md:h-(--fill-h)' : 'md:h-(--block-h)'}`}>
           <div ref={chrome} {...attrs} className={`${CARD} absolute inset-x-0 inset-y-0 mb-auto max-h-full ${fit ? 'h-fit' : ''} ${blank ? '[&>*]:invisible' : ''}`} style={{ boxShadow: CARD_SHADOW, ...size }}>
             <div className={HEADER}>
               <h2 id={`${id}-title`} className={TITLE} style={{ color: TEXT }}>{title}</h2>
