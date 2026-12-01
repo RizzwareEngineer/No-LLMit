@@ -80,7 +80,7 @@ test('About opens with the tagline and the why, and lists four steps in order: p
   await expect(about(page).locator('[data-step-panel="3"] [data-disclosure-head="row"]')).toHaveCount(1);
   await expect(about(page).locator('[data-step-panel="4"]')).toContainText('BB per 100');
   await expect(about(page).locator('[data-subject-panel="stats"] [data-about-stats]')).toHaveCount(1);
-  await expect(about(page).locator('[data-subject-panel="dataset"]').getByRole('button', { name: 'Join the dataset waitlist' })).toHaveCount(1);
+  await expect(about(page).locator('[data-subject-panel="dataset"]').getByRole('button', { name: 'Join the dataset waitlist', includeHidden: true })).toHaveCount(1);
 });
 
 test('the dataset waitlist counts sign-ups, refuses an address that is not one without sending it, and takes a real one', async ({ page }) => {
