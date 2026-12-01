@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { CELL_RATIO, PROFILES_SHARE, TILE_RATIO, cardMatrix, figureStep, matrixWidth, muColumn, muRow, scaled, statsRow } from './matrixFit';
+import { CELL_RATIO, PROFILES_SHARE, TILE_RATIO, cardMatrix, figureStep, matrixWidth, muColumn, muRow, scaled, statsRow, tileHeight, tileMatrix } from './matrixFit';
 import { TYPE } from './type';
 
 const card = (w: number, h: number, fit = 9, n = fit) => cardMatrix({ w, h, fit, n, names: 140, totals: 72, strip: 28 });
@@ -18,54 +18,79 @@ describe("the Matchups matrix's width", () => {
 
   it('is what the tile and the opened card draw', () => {
     const src = readFileSync(new URL('../components/HeadToHead.tsx', import.meta.url), 'utf8');
-    expect(src).toContain('matrixWidth(`100cqw - ${namesW}`, Mh)');
-    expect(src).toContain("matrixWidth('var(--card-m-phone, var(--card-m))', 'var(--card-m-phone, var(--card-mh))')");
+        expect(src).toContain("matrixWidth('var(--card-m-phone, var(--card-m))', 'var(--card-m-phone, var(--card-mh))')");
     expect(src).toContain('cardMatrix({');
   });
 });
 
-describe("the overview's Profiles and Matchups row", () => {
+describe("the overview's Trends, Profiles and Matchups rows", () => {
   const SIZES = {
-    '1280x720': { blockW: 1480, rows: 742.8, names: 128 },
-    '1440x790': { blockW: 1479.6, rows: 743.3, names: 128 },
-    '1440x900': { blockW: 1480.1, rows: 826.6, names: 128 },
-    '1728x1117': { blockW: 1480, rows: 861, names: 127 },
+    '1280x720': { rows: 743, before: 378.1 },
+    '1440x790': { rows: 743, before: 378.2 },
+    '1440x900': { rows: 827, before: 420.8 },
+    '1728x1117': { rows: 861, before: 438.2 },
   };
-  const at = (s: { blockW: number; rows: number; names: number }) => statsRow({ ...s, gap: 12, chrome: 32, under: 90, floor: 157 });
+  const blockW = 1480, names = 128, side = 1016;
+  const r1max = ((blockW - 32) * 470) / 1220 + 72;
+  const mucol = (blockW - 12) * (1 - PROFILES_SHARE);
+  const at = (rows: number, more: { side?: number; blockW?: number } = {}) => statsRow({ blockW, rows, side, mucol, names, chrome: 32, under: 90, r1max, ...more });
+  const matrixOf = (rows: number, n: number) => tileMatrix({ w: mucol - 32, h: at(rows).row2 - 72, n, names, strip: 18 });
 
-  it('gives Profiles between 40 and 50 percent of the row and Matchups the rest', () => {
-    expect(PROFILES_SHARE).toBeGreaterThanOrEqual(0.4);
-    expect(PROFILES_SHARE).toBeLessThanOrEqual(0.5);
-    for (const s of Object.values(SIZES)) {
-      const r = at(s);
-      expect(r.profiles / (s.blockW - 12)).toBeCloseTo(PROFILES_SHARE);
-      expect(r.profiles + r.matchups).toBeCloseTo(s.blockW - 12);
-    }
-  });
-
-  it('makes the tile matrix cells between square and 1.3 times as wide as tall, filling the tile', () => {
-    expect(TILE_RATIO).toBeGreaterThanOrEqual(1);
-    expect(TILE_RATIO).toBeLessThanOrEqual(1.3);
-    for (const s of Object.values(SIZES)) {
-      const r = at(s);
-      expect(r.ratio).toBeGreaterThanOrEqual(1);
-      expect(r.ratio).toBeLessThanOrEqual(1.3 + 1e-9);
-    }
-  });
-
-  it('keeps a floor for the Trends row and lets the cells widen rather than overflow when the rows run out', () => {
-    const r = statsRow({ blockW: 1480, rows: 500, names: 128, gap: 12, chrome: 32, under: 90, floor: 157 });
-    expect(r.row1).toBe(157);
-    expect(r.ratio).toBeGreaterThan(TILE_RATIO);
-  });
-
-  it('is written as the CSS the grid uses', () => {
+  it('splits Profiles and Matchups half and half', () => {
+    expect(PROFILES_SHARE).toBe(0.5);
     expect(muColumn('var(--w)')).toBe('calc((var(--w)) * 0.5)');
-    expect(muRow('var(--rows)', 'var(--mu-col)', 'var(--names)', 32, 90, 157)).toBe('min(var(--rows) - 157px, (var(--mu-col) - 32px - var(--names)) / 1.3 + 90px)');
+  });
+
+  it('gives Trends at least the height it had before the Matchups cells were squared, at every window size', () => {
+    for (const { rows, before } of Object.values(SIZES)) expect(at(rows).row1).toBeGreaterThanOrEqual(before - 0.5);
+  });
+
+  it('keeps Trends the taller row, however the sizes run', () => {
+    for (const rows of [300, 500, 743, 900, 1400]) for (const s of [200, 600, 1016, 1300]) for (const w of [900, 1480]) {
+      const r = at(rows, { side: s, blockW: w });
+      expect(r.row1).toBeGreaterThanOrEqual(r.row2);
+      expect(r.row1 + r.row2).toBeLessThanOrEqual(rows + 1e-9);
+    }
+  });
+
+  it('draws the tile cells 1.3 wide to 1 tall from the height that is left, and fits them in the tile', () => {
+    expect(TILE_RATIO).toBe(1.3);
+    for (const { rows } of Object.values(SIZES)) for (const n of [4, 9]) {
+      const m = matrixOf(rows, n);
+      expect(m.cellW / m.cellH).toBeCloseTo(TILE_RATIO);
+      expect(m.height + 18).toBeLessThanOrEqual(at(rows).row2 - 72 + 1e-9);
+      expect(names + m.width).toBeLessThanOrEqual(mucol - 32 + 1e-9);
+      expect(m.left).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  it('caps the cells by the width in a tile too narrow for the height, keeping the shape', () => {
+    const m = tileMatrix({ w: 400, h: 600, n: 4, names: 128, strip: 18 });
+    expect(m.width).toBeCloseTo(272);
+    expect(m.cellW / m.cellH).toBeCloseTo(TILE_RATIO);
+    expect(m.left).toBeCloseTo(0);
+    expect(tileMatrix({ w: 100, h: 10, n: 4, names: 128, strip: 18 }).width).toBe(0);
+  });
+
+  it('centres a matrix narrower than its tile', () => {
+    const m = tileMatrix({ w: 700, h: 300, n: 4, names: 128, strip: 18 });
+    expect(m.height).toBeCloseTo(282);
+    expect(m.left * 2 + m.width + 128).toBeCloseTo(700);
+    expect(m.left).toBeGreaterThan(0);
+  });
+
+  it('is written as the CSS the grid and the tile use', () => {
+    expect(muRow('var(--rows)', 'var(--b)', 'var(--s)', 'var(--m)', 'var(--n)', 32, 90, 'var(--x)')).toBe(
+      'min(var(--rows) / 2, var(--rows) * tan(atan2(var(--b), var(--b) + 1.51 * var(--s))), var(--x) * min(1, tan(atan2(var(--b), 1.51 * var(--s)))), (var(--m) - 32px - var(--n)) / 1.3 + 90px)',
+    );
+    expect(tileHeight('100cqw - 9px', '100cqh - 18px')).toBe('min(100cqh - 18px, (100cqw - 9px) / 1.3)');
     const src = readFileSync(new URL('../components/StatsSections.tsx', import.meta.url), 'utf8');
     expect(src).toContain("'--mu-col': muColumn(");
     expect(src).toContain("'--row2': muRow(");
     expect(src.match(/grid-cols-\[minmax\(0,1fr\)_var\(--mu-col\)\]/g)?.length).toBe(2);
+    const h2h = readFileSync(new URL('../components/HeadToHead.tsx', import.meta.url), 'utf8');
+    expect(h2h).toContain('tileHeight(`100cqw - ${namesW}`, `100cqh - ${strip}px`)');
+    expect(h2h).toContain('matrixWidth(`100cqw - ${namesW}`, Mh, TILE_RATIO)');
   });
 });
 

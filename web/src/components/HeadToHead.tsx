@@ -10,7 +10,7 @@ import NameForm from '@/components/NameForm';
 import { DASH, MIN_HANDS, MIN_PAIR_HANDS, MUTED, ModelStats, TEXT, bb100Among, bb100Of, chips, modelHref, netColor, plural, signed, useChanges } from '@/lib/stats';
 import { figureEms, fitFigure } from '@/lib/format';
 import { matchupOrder } from '@/lib/sorting';
-import { cardMatrix, figureStep, matrixWidth, scaled } from '@/lib/matrixFit';
+import { TILE_RATIO, cardMatrix, figureStep, matrixWidth, scaled, tileHeight } from '@/lib/matrixFit';
 
 const Fit = memo(function Fit({ n, room, full, px, at, move }: { n: number; room: number; full: number; px: number; at: boolean; move: typeof GLIDE | typeof NONE }) {
   return <motion.span aria-hidden layout layoutDependency={at} transition={move} className="inline-block">{fitFigure(n, room, px, full)}</motion.span>;
@@ -158,8 +158,8 @@ export default memo(function HeadToHead({
   const extras = sorted.some(m => adds(m.name));
   const strip = mini ? STRIP : CARD_STRIP;
   const namesW = mini ? `clamp(0px, 100cqw - (100cqh - ${strip}px), var(--names, ${NAMES}px))` : 'auto';
-  const Mh = mini ? `min(100cqh - ${strip}px, 100cqw - ${namesW})` : sized ? `${sized.height}px` : `calc(var(--card-m-phone, var(--card-mh)) * ${grow})`;
-  const Mw = mini ? matrixWidth(`100cqw - ${namesW}`, Mh) : sized ? `${sized.width}px` : `calc(${matrixWidth('var(--card-m-phone, var(--card-m))', 'var(--card-m-phone, var(--card-mh))')} * ${grow})`;
+  const Mh = mini ? tileHeight(`100cqw - ${namesW}`, `100cqh - ${strip}px`) : sized ? `${sized.height}px` : `calc(var(--card-m-phone, var(--card-mh)) * ${grow})`;
+  const Mw = mini ? matrixWidth(`100cqw - ${namesW}`, Mh, TILE_RATIO) : sized ? `${sized.width}px` : `calc(${matrixWidth('var(--card-m-phone, var(--card-m))', 'var(--card-m-phone, var(--card-mh))')} * ${grow})`;
   const slot = { height: `calc(${Mh} / ${n})` };
   const rowH = { height: `calc((${Mh} - ${n + 2}px) / ${n})` };
   const pin = mini ? '' : 'sticky bg-white';
