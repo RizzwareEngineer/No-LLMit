@@ -216,3 +216,28 @@ test('/about shows the walkthrough and then Good to know, a wheel scroll apart',
   await expect(about(page).getByRole('heading', { name: 'About No-LLMit' })).toBeInViewport();
   await expect(good).not.toBeInViewport();
 });
+
+test('the About marks measure the table only while About is on screen', async ({ page }) => {
+  await routeToFrozenEngine(page);
+  await page.addInitScript(() => {
+    const w = window as unknown as { boxReads: number };
+    w.boxReads = 0;
+    const read = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function () { if (this.matches('[data-live-table]')) w.boxReads++; return read.call(this); };
+  });
+  const readsIn = async (ms: number) => {
+    const reads = () => page.evaluate(() => (window as unknown as { boxReads: number }).boxReads);
+    const before = await reads();
+    await page.waitForTimeout(ms);
+    return (await reads()) - before;
+  };
+  await page.goto('/');
+  const live = page.locator('[data-live-table]');
+  await expect(live).toHaveCount(1);
+  await expect(live).not.toBeInViewport();
+  await page.waitForTimeout(300);
+  expect(await readsIn(600), 'below the fold: no measuring').toBe(0);
+  await live.scrollIntoViewIfNeeded();
+  await expect(live).toBeInViewport();
+  await expect.poll(() => readsIn(300), 'on screen: the marks follow the table').toBeGreaterThan(0);
+});

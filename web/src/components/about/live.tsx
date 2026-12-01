@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useReducedMotion } from 'motion/react';
 import PokerTable from '@/components/PokerTable';
 import { Caption } from '@/components/ReasoningPanel';
@@ -103,8 +103,16 @@ function Marks({ box, marks, dim, spot }: { box: React.RefObject<HTMLDivElement 
   const [{ w, h }, setSize] = useState({ w: 0, h: 0 });
   const key = marks.map(m => `${m.n}:${m.sel}:${m.all ? 1 : 0}:${m.look ?? ''}:${m.part ?? ''}:${m.strong ? 1 : 0}`).join('|') + `#${spot.lit.join(',')}@${spot.on}`;
   const on = marks.length > 0 || spot.lit.length > 0;
+  const [inView, setInView] = useState(true);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const io = new IntersectionObserver(([e]) => setInView(e.isIntersecting));
+    io.observe(el);
+    return () => io.disconnect();
+  }, [box]);
   useLayoutEffect(() => {
-    if (!on) return;
+    if (!on || !inView) return;
     let raf = 0;
     const tick = () => {
       const el = box.current, b = el?.getBoundingClientRect(), z = b && el!.offsetWidth ? b.width / el!.offsetWidth : 1;
@@ -133,7 +141,7 @@ function Marks({ box, marks, dim, spot }: { box: React.RefObject<HTMLDivElement 
     tick();
     return () => cancelAnimationFrame(raf);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  }, [key, inView]);
   const shown = marks.length ? at : [];
   const lit = spot.lit.length ? seats : [];
   const ease = reduce ? undefined : `300ms ${EASE}`;
