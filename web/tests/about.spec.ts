@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DEFAULT_TABLE, frozenAction, frozenSnapshot, routeToFrozenEngine, routeToStatsEngine } from './fixture/table';
 import { FIXTURE_PORTS } from './fixture/ports';
 import { batchIntersectionsUntilScrollEnd, mountStatsRoom } from './fixture/busy';
@@ -23,6 +23,7 @@ async function openAbout(page: Page) {
   await expect(about(page).getByRole('heading', { name: 'About No-LLMit' })).toBeVisible();
 }
 const IN_VIEW = { scroll: 'none' } as const;
+const hoverInSheet = async (part: Locator) => { await part.scrollIntoViewIfNeeded(); await part.hover(IN_VIEW); };
 const toStep = (page: Page, n: number) => about(page).getByRole('button', { name: STEPS[n - 1] }).click(IN_VIEW);
 
 test('About opens on one line with its tagline, lists the four steps and nothing else under them, and shows one picture per step', async ({ page }) => {
@@ -104,10 +105,10 @@ test('the detail panels show the system prompt the model service sends, and the 
   await expect(prompts.locator('[data-detail-note]')).toHaveText(`sent to ${turn.playerName}`);
   await expect.poll(async () => words(await prompts.locator('[data-prompt="system"] [data-prompt-text]').innerText())).toBe(words(served.system_prompt));
   await expect.poll(async () => words((await prompts.locator('[data-prompt="user"] [data-prompt-section] p').allInnerTexts()).join(' '))).toBe(words(turn.prompt));
-  await prompts.locator('[data-prompt-section="you"]').hover();
+  await hoverInSheet(prompts.locator('[data-prompt-section="you"]'));
   await expect(prompts.locator('[data-prompt-section="you"]')).toHaveAttribute('data-lit', 'true');
   await expect(frame(page).locator('[data-mark-part="you"]').first()).toBeAttached();
-  await prompts.locator('[data-prompt-section="blinds"]').hover();
+  await hoverInSheet(prompts.locator('[data-prompt-section="blinds"]'));
   await expect(frame(page).locator('[data-mark-part="blinds"]')).toHaveCount(1);
   await page.keyboard.press('Escape');
   expect(await client.push(act)).toBe(1);
@@ -116,7 +117,7 @@ test('the detail panels show the system prompt the model service sends, and the 
   await expect(sheet(page, 2).locator('[data-detail-note]')).toHaveText(`from ${answer.playerName}`);
   await expect.poll(async () => sheet(page, 2).locator('[data-prompt="reply"] [data-prompt-text]').innerText()).toBe(answer.reply);
   await expect(sheet(page, 2).locator('[data-reply-part]')).toHaveCount(3);
-  await sheet(page, 2).locator('[data-reply-part="reason"]').hover();
+  await hoverInSheet(sheet(page, 2).locator('[data-reply-part="reason"]'));
   await expect(frame(page).locator('[data-mark-part="reason"]')).toHaveCount(1);
   await page.keyboard.press('Escape');
   await toStep(page, 3);
