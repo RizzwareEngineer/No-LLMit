@@ -99,3 +99,10 @@ export const replySegs = (text: string): ReplySeg[][] => text.split('\n').map(l 
   const m = l.match(/^(ACTION|AMOUNT|REASON)(:\s*)(.*)$/i);
   return m ? [{ text: m[1] + m[2] }, { text: m[3], part: m[1].toLowerCase() as ReplyPart }] : [{ text: l }];
 });
+
+export type LiveStep = 1 | 2;
+
+export function followStep(last: LiveStep, d: DisplayState | null): LiveStep {
+  if (!d) return last;
+  return d.phase === 'thinking' ? 1 : 2;
+}

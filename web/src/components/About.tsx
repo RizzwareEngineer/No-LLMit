@@ -15,21 +15,20 @@ import { CAVEATS, DATASET_DATE, HANDS_A_DAY, LABEL, Label, RULE, SPONSORS, Waitl
 import { LiveTable, useLive, type Mark } from '@/components/about/live';
 import Disclosure, { useOverflows } from '@/components/about/disclosure';
 import Tabs, { type Tab } from '@/components/about/tabs';
-import { NO_TURNS, aboutTurns, datasetRow, exampleDecision, promptShown, replySegs, replyShown, type AboutDecision, type ReplyPart } from '@/lib/aboutTurn';
+import { NO_TURNS, aboutTurns, followStep, type LiveStep, datasetRow, exampleDecision, promptShown, replySegs, replyShown, type AboutDecision, type ReplyPart } from '@/lib/aboutTurn';
 import {
   DATA_COLS, EMPTY_LOG, SECTION_LABEL, bandRange, cellText, chartModels, datasetColumns, logDecisions, newestOn, oneLine, promptSections, rateBand, rowLabel, rowPreview, ticks,
   type BandPoint, type ColKey, type DataRow, type PromptSection,
 } from '@/lib/aboutData';
-import type { DisplayState } from '@/lib/stream';
+import { TAGLINE, WHY } from '@/lib/copy';
 
-type Step = 1 | 2 | 3 | 4 | 5;
+type Step = 1 | 2 | 3 | 4;
 
 const STEPS: { n: Step; title: string }[] = [
-  { n: 1, title: 'A Go engine manages the game state.' },
-  { n: 2, title: 'Every model gets the same two prompts.' },
-  { n: 3, title: 'It sends back one standard reply.' },
-  { n: 4, title: 'Every hand is recorded in a dataset.' },
-  { n: 5, title: 'The stats are computed from every recorded hand.' },
+  { n: 1, title: 'Every model gets the same system prompt and user prompt.' },
+  { n: 2, title: 'Every model sends back one standard reply.' },
+  { n: 3, title: 'Every hand is recorded in an open-source dataset.' },
+  { n: 4, title: 'Every hand is used to benchmark each model.' },
 ];
 
 const EXAMPLE = exampleDecision(EXAMPLE_USER_PROMPT, EXAMPLE_REPLY);
@@ -40,11 +39,6 @@ const STRONG_TEXT = { background: 'rgba(35, 131, 226, 0.28)', color: TEXT, boxSh
 const QUIET_TEXT = { background: 'rgba(35, 131, 226, 0.05)' } as const;
 const BOX = { background: 'rgba(55, 53, 47, 0.04)', color: TEXT } as const;
 
-function liveStep(d: DisplayState | null): Step {
-  if (!d) return 1;
-  return d.phase === 'thinking' ? 2 : 3;
-}
-
 const tight = (sel: string, part?: string, strong = false): Mark => ({ n: '', sel, all: true, look: 'tight', part, strong });
 const NAMES = '[data-seat] [data-seat-top] [data-lod-text] > :first-child';
 const LOGOS = '[data-seat] [data-lod-logo]';
@@ -53,33 +47,6 @@ const BETS = '[data-bet]';
 const BOARD = '[data-felt-cards] [role=img]';
 const POT = '[data-lod-pot]';
 const seat = (i: number) => `[data-seat="${i}"]`;
-
-type StatePart = 'pot' | 'bets' | 'cards' | 'stacks' | 'positions';
-const STATE_PARTS: { id: StatePart; label: string; says: string }[] = [
-  { id: 'pot', label: 'Pot', says: 'Every chip bet so far this hand.' },
-  { id: 'bets', label: 'Bets', says: 'What each seat has put in on this street.' },
-  { id: 'cards', label: 'Cards', says: 'The board and every seat’s hole cards.' },
-  { id: 'stacks', label: 'Stacks', says: 'The chips each seat has behind.' },
-  { id: 'positions', label: 'Positions', says: 'Each seat’s place from the button.' },
-];
-function stateMarks(p: StatePart, strong: boolean): Mark[] {
-  switch (p) {
-    case 'pot': return [tight(POT, p, strong)];
-    case 'bets': return [tight(BETS, p, strong)];
-    case 'cards': return [tight(BOARD, p, strong), tight('[data-seat] [data-hole]', p, strong)];
-    case 'stacks': return [tight(STACKS, p, strong)];
-    case 'positions': return [tight('[data-seat] [data-position]', p, strong)];
-  }
-}
-const allStateMarks = (hot: StatePart | null) => (hot ? stateMarks(hot, true) : STATE_PARTS.flatMap(p => stateMarks(p.id, false)));
-function statePartAt(t: Element): StatePart | null {
-  if (t.closest('[data-bet]')) return 'bets';
-  if (t.closest('[data-lod-pot]')) return 'pot';
-  if (t.closest('[data-felt-cards], [data-hole]')) return 'cards';
-  if (t.closest('[data-position]')) return 'positions';
-  if (t.closest('[data-seat-chips], [data-seat-top] [data-chips]')) return 'stacks';
-  return null;
-}
 
 type PromptHot = 'system' | PromptSection;
 function promptMarks(k: PromptHot, a: number, strong: boolean): Mark[] {
@@ -459,7 +426,9 @@ export default function About({ heading = 'h2', room = 76 }: { heading?: 'h1' | 
   const router = useRouter();
   const g = useLive();
   const { actor, gameState, stats, tableKey } = g;
-  const live = liveStep(g.displayState);
+  const [live, setLive] = useState<LiveStep>(1);
+  const seen = followStep(live, g.displayState);
+  if (seen !== live) setLive(seen);
   const [pinned, setPinned] = useState<Step | null>(null);
   const view: Step = pinned ?? live;
   const { asked, answered } = useTurns();
@@ -470,7 +439,7 @@ export default function About({ heading = 'h2', room = 76 }: { heading?: 'h1' | 
   const hot = hotAt?.view === view ? hotAt.k : null;
   const onHot = (k: string | null, on: boolean) => setHotAt(h => (on && k ? { view, k } : h?.k === k ? null : h));
   const acting = answered.real ? answered.player : gameState?.players[actor]?.name ?? null;
-  const onTable = view <= 3;
+  const onTable = view <= 2;
   const [openAt, setOpenAt] = useState<{ view: Step; id: string } | null>(null);
   const opened = openAt?.view === view ? openAt.id : null;
   const toggle = (id: string) => {
@@ -484,14 +453,12 @@ export default function About({ heading = 'h2', room = 76 }: { heading?: 'h1' | 
   }
 
   const marks: Mark[] =
-    view === 1 ? allStateMarks(hot as StatePart | null)
-    : view === 2 ? promptMarks((hot ?? 'system') as PromptHot, a, hot !== null)
-    : view === 3 ? replyMarks(hot as ReplyPart | null, r)
+    view === 1 ? promptMarks((hot ?? 'system') as PromptHot, a, hot !== null)
+    : view === 2 ? replyMarks(hot as ReplyPart | null, r)
     : [];
   const fromTable = (t: Element) => {
-    const k = view === 1 ? statePartAt(t)
-      : view === 2 ? promptPartAt(t, a)
-      : view === 3 ? (t.closest('[data-caption]') ? 'reason' : r >= 0 && t.closest(`${seat(r)} [data-action]`) ? 'action' : null)
+    const k = view === 1 ? promptPartAt(t, a)
+      : view === 2 ? (t.closest('[data-caption]') ? 'reason' : r >= 0 && t.closest(`${seat(r)} [data-action]`) ? 'action' : null)
       : null;
     setHotAt(k ? { view, k } : null);
   };
@@ -508,25 +475,6 @@ export default function About({ heading = 'h2', room = 76 }: { heading?: 'h1' | 
 
   const panels: Record<Step, React.ReactNode> = {
     1: (
-      <div className="flex flex-col gap-s1">
-        <h3 id="about-p1" className={LABEL} style={{ color: MUTED }}>The game state</h3>
-        <ul aria-labelledby="about-p1" className="flex flex-col">
-          {STATE_PARTS.map(p => (
-            <li key={p.id}>
-              <button type="button" data-state-part={p.id} data-lit={hot === p.id || undefined} {...hover(p.id, onHot)}
-                onFocus={() => onHot(p.id, true)} onBlur={() => onHot(p.id, false)} onClick={() => onHot(p.id, true)}
-                className={`w-full flex items-baseline gap-s3 h-8 px-s2 -mx-s2 rounded text-left motion-safe:transition-[background-color,opacity] ${hot && hot !== p.id ? DIM : ''}`}
-                style={hot === p.id ? { ...LIT_TEXT, boxShadow: `inset 3px 0 0 ${BLUE}` } : undefined}>
-                <span className="w-20 shrink-0 font-bold">{p.label}</span>
-                <span className="text-body truncate" style={{ color: MUTED }}>{p.says}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-        <Label>Point at a part to find it on the table.</Label>
-      </div>
-    ),
-    2: (
       <div className="flex flex-col gap-s2 h-full min-h-0">
         <Disclosure id="system" title="System prompt" preview={oneLine(SYSTEM_PROMPT)} open={opened === 'system'} onToggle={() => toggle('system')}
           lit={!hot || hot === 'system'} dim={!!hot && hot !== 'system'} onHot={on => onHot('system', on)}>
@@ -547,7 +495,7 @@ export default function About({ heading = 'h2', room = 76 }: { heading?: 'h1' | 
         </Disclosure>
       </div>
     ),
-    3: (
+    2: (
       <Block id="reply" title="The reply" note={answered.real ? `from ${answered.player}` : 'an example'} lit className="max-h-full">
         {replySegs(answered.reply ?? '').map((line, i) => (
           <span key={i} className={`motion-safe:transition-opacity ${hot && !line.some(x => x.part === hot) ? DIM : ''}`}>
@@ -557,7 +505,7 @@ export default function About({ heading = 'h2', room = 76 }: { heading?: 'h1' | 
         ))}
       </Block>
     ),
-    4: (
+    3: (
       <div className="flex flex-col h-full min-h-0">
         <Disclosure id="row" title="A single row in the dataset." preview={rowPreview(answered.hand, answered.turn, answered.action, answered.amount)} open={opened === 'row'} onToggle={() => toggle('row')}>
           <span data-dataset-json className="block">
@@ -574,7 +522,7 @@ export default function About({ heading = 'h2', room = 76 }: { heading?: 'h1' | 
         </Disclosure>
       </div>
     ),
-    5: (
+    4: (
       <div className="flex flex-col gap-s2">
         <h3 className={LABEL} style={{ color: MUTED }}>Reading the stats</h3>
         <p><span className="font-bold">BB per 100</span> is big blinds won per 100 hands.</p>
@@ -605,13 +553,16 @@ export default function About({ heading = 'h2', room = 76 }: { heading?: 'h1' | 
       className="flex flex-col gap-s4 text-lead leading-normal w-full max-w-[calc(var(--col-w,1328px)/var(--k,1))] mx-auto md:h-(--about-h)"
       style={{ color: TEXT, '--about-h': `calc(100svh / var(--k, 1) - ${room}px)`, '--about-tw': `min(620px, calc((var(--about-h) - ${HEAD + 16 + STATUS + CAPTION + MORE_ROOM}px) * 1000 / ${TABLE_H}))` } as React.CSSProperties}>
       <header className="flex items-center justify-between gap-x-s6 gap-y-s2 flex-wrap">
-        <div className="flex items-baseline gap-x-s3 gap-y-s1 flex-wrap min-w-0">
-          <H className="text-title leading-8 font-bold">About No-LLMit</H>
-          <p data-tagline className="text-lead" style={{ color: MUTED }}>A poker pseudo-benchmark for LLMs.</p>
-        </div>
+        <H className="text-title leading-8 font-bold">About No-LLMit</H>
         <Sponsor />
       </header>
-      <div className="flex flex-col gap-s6 md:grid md:grid-cols-[minmax(0,1fr)_var(--about-tw)] md:gap-x-s8 md:flex-1 md:min-h-0">
+      <div className="flex flex-col gap-s6 md:grid md:grid-cols-[minmax(0,1fr)_var(--about-tw)] md:grid-rows-[auto_minmax(0,1fr)] md:gap-x-s8 md:gap-y-s3 md:flex-1 md:min-h-0">
+        <div data-intro className="flex flex-col gap-s2 min-w-0">
+          <p data-tagline className="text-lead" style={{ color: MUTED }}>{TAGLINE}</p>
+          <div data-why className="text-body leading-normal" style={{ color: MUTED }}>
+            {WHY.map(line => <p key={line}>{line}</p>)}
+          </div>
+        </div>
         <section aria-labelledby="about-how" data-item="how" className="flex flex-col gap-s3 min-h-0 min-w-0 max-md:order-2">
           <div className="flex items-center justify-between gap-s4 h-6">
             <h3 id="about-how" className={LABEL} style={{ color: MUTED }}>How it works</h3>
@@ -637,16 +588,16 @@ export default function About({ heading = 'h2', room = 76 }: { heading?: 'h1' | 
             })}
           </div>
         </section>
-        <div data-about-right className="flex flex-col min-h-0 min-w-0 max-md:order-1">
-          <div data-subject={onTable ? 'table' : view === 4 ? 'dataset' : 'stats'} className="relative shrink-0">
+        <div data-about-right className="flex flex-col min-h-0 min-w-0 max-md:order-1 md:col-start-2 md:row-start-1 md:row-span-2">
+          <div data-subject={onTable ? 'table' : view === 3 ? 'dataset' : 'stats'} className="relative shrink-0">
             <div className={fade(onTable)} aria-hidden={!onTable} inert={!onTable || undefined}
               onPointerOver={e => fromTable(e.target as Element)} onPointerLeave={e => { if (e.pointerType !== 'touch') setHotAt(null); }}>
               <LiveTable marks={onTable ? marks : []} dim={onTable && hot !== null} status={<StatusLine />} />
             </div>
-            <div data-subject-panel="dataset" aria-hidden={view !== 4} inert={view !== 4 || undefined} className={`absolute inset-0 ${fade(view === 4)}`}>
+            <div data-subject-panel="dataset" aria-hidden={view !== 3} inert={view !== 3 || undefined} className={`absolute inset-0 ${fade(view === 3)}`}>
               <DatasetView log={log} lit={litKey} hands={stats?.scope.hands ?? null} />
             </div>
-            <div data-subject-panel="stats" aria-hidden={view !== 5} inert={view !== 5 || undefined} className={`absolute inset-0 ${fade(view === 5)}`}>
+            <div data-subject-panel="stats" aria-hidden={view !== 4} inert={view !== 4 || undefined} className={`absolute inset-0 ${fade(view === 4)}`}>
               <StatsView acting={acting} onStats={toStats} />
             </div>
           </div>

@@ -1,7 +1,7 @@
 import { assert, test } from 'vitest';
 import type { GameState, PlayerState, ServerMessage } from './api';
-import { type Tables, applyMessage } from './stream';
-import { NO_TURNS, exampleDecision, aboutTurns, datasetRow, parseReply, promptShown, replySegs, replyShown } from './aboutTurn';
+import { type DisplayState, type Tables, applyMessage } from './stream';
+import { NO_TURNS, followStep, exampleDecision, aboutTurns, datasetRow, parseReply, promptShown, replySegs, replyShown } from './aboutTurn';
 import { EXAMPLE_REPLY, EXAMPLE_USER_PROMPT } from './systemPrompt';
 
 const EXAMPLE_DECISION = exampleDecision(EXAMPLE_USER_PROMPT, EXAMPLE_REPLY);
@@ -114,4 +114,13 @@ test('parseReply reads the last try of a retried reply', () => {
 
 test('the reply splits into its action, amount and reason', () => {
   assert.deepEqual(replySegs(REPLY).map(l => l.filter(s => s.part).map(s => s.part)), [['action'], ['amount'], ['reason']]);
+});
+
+test('following the live hand shows the prompts while a model thinks and the reply after, and keeps the last one with no turn', () => {
+  const d = (phase: DisplayState['phase']): DisplayState => ({ phase, turn: 1, playerIdx: 0, playerName: 'M0', reason: null, action: null, amount: 0 });
+  assert.equal(followStep(2, d('thinking')), 1);
+  assert.equal(followStep(1, d('reasoning')), 2);
+  assert.equal(followStep(1, d('revealed')), 2);
+  assert.equal(followStep(1, null), 1);
+  assert.equal(followStep(2, null), 2);
 });

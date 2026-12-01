@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { DEFAULT_TABLE, frozenAction, frozenSnapshot, routeToFrozenEngine, routeToStatsEngine } from './fixture/table';
 import { FIXTURE_PORTS } from './fixture/ports';
+import { TAGLINE, WHY } from '../src/lib/copy';
 
 const words = (s: string) => s.replace(/\s+/g, ' ').trim();
 const about = (page: Page) => page.locator('article[data-about]');
@@ -32,7 +33,7 @@ test('About shows the system prompt the model service sends, and the user prompt
   page.on('request', r => { if (/\/api\/stats(\?|$)/.test(r.url())) statsFetches.push(r.url()); });
   const client = await routeToFrozenEngine(page);
   await openAbout(page);
-  await about(page).getByRole('button', { name: 'Every model gets the same two prompts.' }).click();
+  await about(page).getByRole('button', { name: 'Every model gets the same system prompt and user prompt.' }).click();
   await expect(block(page, 'user').locator('[data-disclosure-preview]')).toHaveText(words(turn.prompt));
   await openDisclosure(page, 'system');
   await expect.poll(async () => words(await body(page, 'system').innerText())).toBe(words(served.system_prompt));
@@ -42,10 +43,10 @@ test('About shows the system prompt the model service sends, and the user prompt
   await expect(head(page, 'user')).toContainText(`sent to ${turn.playerName}`);
   await expect.poll(async () => words((await block(page, 'user').locator('[data-prompt-section] p').allInnerTexts()).join(' '))).toBe(words(turn.prompt));
   expect(await client.push(action)).toBe(1);
-  await about(page).getByRole('button', { name: 'It sends back one standard reply.' }).click();
+  await about(page).getByRole('button', { name: 'Every model sends back one standard reply.' }).click();
   await expect(block(page, 'reply').locator('[data-prompt-title]')).toContainText(`from ${answer.playerName}`);
   await expect.poll(async () => block(page, 'reply').locator('[data-prompt-text]').innerText()).toBe(answer.reply);
-  await about(page).getByRole('button', { name: 'Every hand is recorded in a dataset.' }).click();
+  await about(page).getByRole('button', { name: 'Every hand is recorded in an open-source dataset.' }).click();
   await expect(block(page, 'row').locator('[data-disclosure-preview]')).toContainText(`decision ${answer.turn}`);
   await openDisclosure(page, 'row');
   await expect(block(page, 'row').locator('[data-row-field="player"]')).toHaveText(JSON.stringify(answer.playerName));
@@ -62,12 +63,32 @@ test('About shows the system prompt the model service sends, and the user prompt
   expect(statsFetches).toEqual([]);
 });
 
+test('About opens with the tagline and the why, and lists four steps in order: prompts, reply, dataset, benchmark', async ({ page }) => {
+  await routeToFrozenEngine(page);
+  await openAbout(page);
+  await expect(about(page).locator('[data-tagline]')).toHaveText(TAGLINE);
+  await expect(about(page).locator('[data-why] p')).toHaveText([...WHY]);
+  const steps = about(page).locator('[data-step] [data-copy]');
+  await expect(steps).toHaveText([
+    'Every model gets the same system prompt and user prompt.',
+    'Every model sends back one standard reply.',
+    'Every hand is recorded in an open-source dataset.',
+    'Every hand is used to benchmark each model.',
+  ]);
+  await expect(about(page).locator('[data-step-panel="1"] [data-disclosure-head]')).toHaveCount(2);
+  await expect(about(page).locator('[data-step-panel="2"] [data-prompt="reply"]')).toHaveCount(1);
+  await expect(about(page).locator('[data-step-panel="3"] [data-disclosure-head="row"]')).toHaveCount(1);
+  await expect(about(page).locator('[data-step-panel="4"]')).toContainText('BB per 100');
+  await expect(about(page).locator('[data-subject-panel="stats"] [data-about-stats]')).toHaveCount(1);
+  await expect(about(page).locator('[data-subject-panel="dataset"]').getByRole('button', { name: 'Join the dataset waitlist' })).toHaveCount(1);
+});
+
 test('the dataset waitlist counts sign-ups, refuses an address that is not one without sending it, and takes a real one', async ({ page }) => {
   const posts: string[] = [];
   page.on('request', r => { if (r.method() === 'POST' && r.url().endsWith('/api/waitlist')) posts.push(r.postData() ?? ''); });
   await routeToStatsEngine(page);
   await openAbout(page);
-  await about(page).getByRole('button', { name: 'Every hand is recorded in a dataset.' }).click();
+  await about(page).getByRole('button', { name: 'Every hand is recorded in an open-source dataset.' }).click();
   const form = about(page).getByRole('form', { name: 'Dataset waitlist' });
   const email = form.getByRole('textbox', { name: 'Email', exact: true });
   await expect(form.locator('[data-waitlist-count]')).toHaveText('Be the first on the waitlist.');
