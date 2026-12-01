@@ -8,7 +8,7 @@ import NameForm from '@/components/NameForm';
 import { isPhone } from '@/lib/layout';
 import { GLIDE, GLIDE_MS, NONE } from '@/components/Section';
 import { dashRows } from '@/lib/profileRows';
-import { TILE_ROOMY, roomyOnly, tileColumns } from '@/lib/tileColumns';
+import { tileColumns } from '@/lib/tileColumns';
 import { DEFAULT_PROFILE_SORT, PROFILE_VALUES, ariaSortOf, nextProfileSort, sortProfiles } from '@/lib/sorting';
 import { BLUE, MIN_HANDS, MUTED, ModelStats, STAT_DEFINITIONS, DASH, TEXT, ciTitle, modelHref, netColor, pct, signedBrief, rosterGroups, NOT_SEATED, NOT_SEATED_HINT } from '@/lib/stats';
 
@@ -294,7 +294,6 @@ function Grid({
   const head = `sticky top-0 z-10 bg-white text-body ${mini ? 'px-1 @sm:px-2 py-0' : 'px-2 md:px-1.5 py-1.5'}`;
   const rowH = mini ? 'h-(--mini-row) text-body' : 'card-row h-[var(--phone-row,40px)] md:h-[var(--card-row,40px)]';
   const added = (c: Column) => (!mini && !MINI[0].columns.includes(c) ? 'add-in' : '');
-  const roomy = (c: Column) => (mini && roomyOnly(c.key) ? TILE_ROOMY : '');
   const cell = mini ? 'px-1 @sm:px-2' : 'px-2 md:px-1.5';
   const pin = mini ? '' : 'max-md:sticky max-md:left-0 max-md:bg-white';
   const nameCell = `${cell} ${pin} ${pin && 'max-md:z-[1]'} w-px whitespace-nowrap text-left ${mini ? 'font-medium' : 'font-bold md:font-medium'}`;
@@ -321,8 +320,8 @@ function Grid({
         </Glides>
       </th>
       {columns.map(c => (
-        <td key={c.key} className={`${cell} ${added(c) && 'add-in add-moves'} ${roomy(c)} relative text-right whitespace-nowrap`} style={{ background: i === null ? undefined : shade(c, i) }}>
-          <Glides at={at} move={move}>{c === BB100 ? (mini ? <span style={{ color: netColor(m.bb100) }}>{signedBrief(m.bb100)}</span> : <Bb100 m={m} />) : <>{i !== null && mark(c, m)}{c.render(m)}</>}</Glides>
+        <td key={c.key} className={`${cell} ${added(c) && 'add-in add-moves'} relative text-right whitespace-nowrap`} style={{ background: i === null ? undefined : shade(c, i) }}>
+          <Glides at={at} move={move}>{c === BB100 ? <Bb100 m={m} /> : <>{i !== null && mark(c, m)}{c.render(m)}</>}</Glides>
         </td>
       ))}
     </tr>
@@ -346,7 +345,7 @@ function Grid({
         )}
         <tr className={`border-b border-notion ${mini ? rowH : ''}`}>
           <th scope="col" className={`${head} ${pin} text-left font-medium align-bottom`} style={{ color: MUTED }}><Glides at={mini} move={glide}><span className={mini ? '@max-2xs:sr-only' : ''}>Model</span></Glides></th>
-          {columns.map(c => <HeaderCell key={c.key} col={c} sort={sort} onSort={mini ? undefined : () => onSort(c)} className={`${head} ${added(c)} ${roomy(c)}`} mini={mini} move={glide} />)}
+          {columns.map(c => <HeaderCell key={c.key} col={c} sort={sort} onSort={mini ? undefined : () => onSort(c)} className={`${head} ${added(c)}`} mini={mini} move={glide} />)}
         </tr>
       </thead>
       <tbody className="divide-y divide-black/10">
@@ -354,7 +353,7 @@ function Grid({
         {noHands.map(name => (
           <tr key={name} className={rowH}>
             <th scope="row" className={nameCell}><Name name={name} mini={mini} /></th>
-            {columns.map(c => <td key={c.key} className={`${cell} ${added(c) && 'add-in add-moves'} ${roomy(c)} text-right`} style={{ color: MUTED }}>{DASH}</td>)}
+            {columns.map(c => <td key={c.key} className={`${cell} ${added(c) && 'add-in add-moves'} text-right`} style={{ color: MUTED }}>{DASH}</td>)}
           </tr>
         ))}
       </tbody>

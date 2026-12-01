@@ -12,7 +12,7 @@ import CumulativeChart, { H, LEGEND_H, W, sampleAt } from '@/components/Cumulati
 import StatsTable, { MINI_CHROME, SLIDE, TABLE_VIEW, type TableView } from '@/components/StatsTable';
 import HeadToHead, { NAMES, STRIP, TOTALS } from '@/components/HeadToHead';
 import { StatsMessage } from '@/components/StatsPanel';
-import { tileColumn } from '@/lib/matrixFit';
+import { muColumn, muRow } from '@/lib/matrixFit';
 import { MIN_HANDS, MUTED, ModelStats, TEXT, leaderBy, netColor, seatedModels, signedBrief, StatsResponse } from '@/lib/stats';
 import { remember, remembered, useRememberedBox } from '@/lib/boxes';
 import { END_SCREEN, SCREENS, WINDOW, backOf, isAboutScreen, type AboutScreen } from '@/lib/statsScreens';
@@ -719,9 +719,7 @@ const ASIDE = 'flex flex-wrap items-center gap-x-5 gap-y-1 min-w-0';
 
 const MARGIN = 'var(--top)';
 const BELOW = 'var(--below)';
-const DOM = 1.1;
-const AREA = 1.51;
-const R1_MIN = Math.ceil(H / 1.5 + 72);
+const R1_FLOOR = Math.ceil(H / 3);
 const A = (H / W).toFixed(5);
 const ROOM = `(100svh - 44px * var(--k, 1) - var(--bar-h, 0px) - ${MARGIN} - ${BELOW})`;
 const BLOCK = 'h-full w-full md:max-w-(--block-w) mx-auto flex flex-col justify-center';
@@ -731,16 +729,16 @@ const BLOCK_VARS = {
   '--p': `var(--prof-w, ${NAMES + MINI_CHROME}px)`,
   '--names': `var(--mu-names, ${NAMES}px)`,
   '--col2': 'calc(var(--block-w) - var(--p) - 12px)',
-  '--mw': 'calc(var(--col2) - 32px - var(--names))',
+  '--mw': 'calc(var(--mu-col) - 32px - var(--names))',
   '--rows': `calc(${ROOM} - 12px)`,
   '--r1-max': `calc((var(--block-w) - 32px) * ${A} + 72px)`,
-  '--row2': `min(${DOM} * var(--rows) / ${1 + DOM}, var(--rows) - min(${R1_MIN}px, var(--rows) / 2), var(--rows) * tan(atan2(var(--block-w), var(--block-w) + ${AREA} * var(--col2))), var(--r1-max) * min(${DOM}, tan(atan2(var(--block-w), ${AREA} * var(--col2)))), var(--mw) + ${MU_V}px)`,
+  '--row2': muRow('var(--rows)', 'var(--mu-col)', 'var(--names)', 32, MU_V, R1_FLOOR),
   '--row1': 'min(var(--rows) - var(--row2), var(--r1-max))',
   '--mini-row': 'calc((var(--row2) - 72px) / 10)',
   '--block-h': 'calc(var(--row1) + 12px + var(--row2))',
   '--about-band': 'calc((var(--spacing-s6) + 40px) * var(--k, 1) / var(--sz, 1))',
   '--fill-h': 'calc(var(--block-h) + var(--about-band))',
-  '--mu-col': tileColumn('var(--block-w) - 12px', 'var(--p)', 'var(--names)', 32, `var(--row2) - ${MU_V}px`),
+  '--mu-col': muColumn('var(--block-w) - 12px'),
   '--card-m': `calc(var(--block-w) - 32px - var(--names) - ${TOTALS}px)`,
   '--card-mh': `calc(var(--card-m) * tan(atan2(var(--row2) - ${MU_V}px, var(--mw))))`,
 } as React.CSSProperties;

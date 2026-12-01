@@ -3,8 +3,20 @@ import { TYPE } from './type';
 
 export const CELL_RATIO = 1.6;
 export const matrixWidth = (room: string, height: string, ratio = CELL_RATIO) => `min(${room}, (${height}) * ${ratio})`;
-export const tileColumn = (whole: string, least: string, names: string, chrome: number, height: string, ratio = CELL_RATIO) =>
-  `min(${whole} - ${least}, ${names} + ${chrome}px + (${height}) * ${ratio})`;
+export const PROFILES_SHARE = 0.5;
+export const TILE_RATIO = 1.3;
+export const muColumn = (whole: string, share = PROFILES_SHARE) => `calc((${whole}) * ${1 - share})`;
+export const muRow = (rows: string, column: string, names: string, chrome: number, under: number, floor: number, ratio = TILE_RATIO) =>
+  `min(${rows} - ${floor}px, (${column} - ${chrome}px - ${names}) / ${ratio} + ${under}px)`;
+
+export type StatsRow = { profiles: number; matchups: number; row1: number; row2: number; ratio: number };
+export function statsRow({ blockW, rows, gap, names, chrome, under, floor, share = PROFILES_SHARE, ratio = TILE_RATIO }: { blockW: number; rows: number; gap: number; names: number; chrome: number; under: number; floor: number; share?: number; ratio?: number }): StatsRow {
+  const whole = blockW - gap;
+  const matchups = whole * (1 - share);
+  const row2 = Math.min(rows - floor, (matchups - chrome - names) / ratio + under);
+  const mw = matchups - chrome - names, mh = row2 - under;
+  return { profiles: whole - matchups, matchups, row1: rows - row2, row2, ratio: Math.min(mw / mh, CELL_RATIO) };
+}
 
 export type CardMatrix = { cellW: number; cellH: number; width: number; height: number };
 export function cardMatrix({ w, h, fit, n, names, totals, strip, ratio = CELL_RATIO }: { w: number; h: number; fit: number; n: number; names: number; totals: number; strip: number; ratio?: number }): CardMatrix {
