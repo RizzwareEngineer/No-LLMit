@@ -16,6 +16,10 @@ test('the landing is one table, 5/10 at 200 bb, drawn as the engine has it, unde
   await expect(dpad.getByRole('button', { name: 'All tables' })).toBeVisible();
   await expect.poll(() => dpad.locator('[data-dpad-arrow]').evaluateAll(bs => bs.map(b => [b.getAttribute('aria-label'), b.getAttribute('aria-disabled') === 'true'])))
     .toEqual([['No table above', true], ['1/2 · 100 bb', false], ['No table to the right', true], ['100/200 · 100 bb', false]]);
+  const play = page.locator('[data-head-title]').getByRole('button', { name: 'Play vs. LLMs (coming soon)' });
+  await expect(play).toHaveAttribute('aria-disabled', 'true');
+  await expect(play).toHaveText('Play (soon)');
+  await expect(statusRow(page).getByRole('button', { name: /Play/ })).toHaveCount(0);
   expect(new URL(page.url()).search).toBe('');
   expect(await page.locator('body').innerText()).not.toContain('¤');
 });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CENTRE, DPAD_DIRS, dpadLabelOf, dpadLabels, dpadOf, dpadOn, noTableName } from './dpad';
+import { CENTRE, DPAD_CELL, DPAD_VARS, dpadCell, dpadTopCss, DPAD_DIRS, DPAD_INK, contrast, dpadBox, dpadLabelOf, dpadLabels, dpadOf, dpadOn, dpadTop, noTableName } from './dpad';
+import { HEAD } from './stageFit';
 import { gridOf } from './tableGrid';
 
 const nine = ['1-2-100bb', '1-2-200bb', '1-2-500bb', '5-10-100bb', '5-10-200bb', '5-10-500bb', '25-50-100bb', '25-50-200bb', '25-50-500bb'];
@@ -73,5 +74,39 @@ describe("the d-pad's centre and its label", () => {
   it('reserves room for every label it can show, the centre first, each once', () => {
     expect(dpadLabels(arrows)).toEqual(['All tables', '1/2 · 100 bb', '100/200 · 100 bb']);
     expect(dpadLabels([{ label: 'a' }, { label: 'a' }, { label: null }])).toEqual(['All tables', 'a']);
+  });
+});
+
+describe("the d-pad's size and ink", () => {
+  it('gives every button a hit area of at least 28 by 28 and stays within about 96 by 96', () => {
+    expect(DPAD_CELL).toBeGreaterThanOrEqual(28);
+    const box = dpadBox();
+    expect(box.w).toBeLessThanOrEqual(96);
+    expect(box.h).toBeLessThanOrEqual(96);
+  });
+
+  it('keeps 28 screen pixels per button when the page is zoomed out to fit a small window', () => {
+    for (const zoom of [0.75, 0.888, 1, 1.2]) {
+      expect(dpadCell(zoom) * zoom).toBeGreaterThanOrEqual(DPAD_CELL - 1e-9);
+      expect(dpadBox(dpadCell(zoom)).w * zoom).toBeLessThanOrEqual(Math.max(96, dpadBox().w * zoom));
+    }
+    expect(dpadCell(1.2)).toBe(DPAD_CELL);
+    expect(DPAD_VARS['--dpad-cell']).toBe('max(28px, 28px / var(--zk, 1))');
+    expect(dpadTopCss(80)).toBe('calc((80px - var(--dpad-box)) / 2)');
+  });
+
+  it('sits centred on the header band, so the band does not grow', () => {
+    const band = HEAD.title + HEAD.gap + HEAD.status;
+    const top = dpadTop(band, dpadBox().h);
+    expect(top).toBeLessThanOrEqual(0);
+    expect(-top).toBeLessThanOrEqual(HEAD.top / 2);
+    expect(top * 2 + dpadBox().h).toBe(band);
+  });
+
+  it('draws enabled arrows at 4.5:1 or more on the control and disabled ones clearly fainter', () => {
+    expect(contrast(DPAD_INK.on, DPAD_INK.face)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(DPAD_INK.off, DPAD_INK.face)).toBeLessThan(2);
+    expect(contrast('rgb(0, 0, 0)', 'rgb(255, 255, 255)')).toBeCloseTo(21, 5);
+    expect(contrast('rgb(255, 255, 255)', 'rgb(255, 255, 255)')).toBeCloseTo(1, 5);
   });
 });

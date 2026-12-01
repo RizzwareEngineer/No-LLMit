@@ -18,7 +18,7 @@ import SoundToggle, { UnitToggle } from "@/components/SoundToggle";
 import UsageIndicator, { useUsage } from "@/components/UsageIndicator";
 import StatsSections from "@/components/StatsScreens";
 import { LiveCtx, liveValueOf } from "@/components/about/live";
-import PlaySoonButton from "@/components/PlaySoonButton";
+import PlaySoonButton, { PlayPill } from "@/components/PlaySoonButton";
 import { ModelDrawer, loadDrawer, onDrawerLoaded } from "@/lib/drawer";
 import StickyBar, { PhoneBar } from "@/components/StickyBar";
 import StatsButton from "@/components/StatsButton";
@@ -40,7 +40,7 @@ import TablesOverview, { EASE, ZOOM_MS, tableLabel } from "@/components/TablesOv
 import { type Dir, gridOf, neighbourKey, placeOf } from "@/lib/tableGrid";
 import { shellTables } from "@/lib/shells";
 import { DPad } from "@/components/TableNav";
-import { dpadOf, dpadOn } from "@/lib/dpad";
+import { DPAD_VARS, dpadOf, dpadOn, dpadTopCss } from "@/lib/dpad";
 import { HEAD, SUBTITLE_LINE, stageScale } from "@/lib/stageFit";
 import { TAGLINE } from "@/lib/copy";
 import { wheelPaged, wheelStart, wheelStep } from "@/lib/wheel";
@@ -115,6 +115,7 @@ function fitStage(phone: string, box: typeof stageBox, scale: typeof stageScale,
   }
   const K = k * kp;
   screen.style.zoom = K !== 1 ? String(K) : '';
+  screen.style.setProperty('--zk', String(K));
   screen.style.minHeight = K !== 1 ? `calc(100svh / ${K})` : '';
   const w = parseFloat(root.style.getPropertyValue('--col-w')) || Math.min(stage.getBoundingClientRect().width, screen.getBoundingClientRect().width);
   root.style.setProperty('--sz', String(Math.floor((k < 1 ? w / kp / 1480 : Math.max(0.85, w / kp / 1480)) * kp * 10000) / 10000));
@@ -191,8 +192,9 @@ function AboutPill() {
   );
 }
 
+const HEAD_BAND = HEAD.title + HEAD.gap + HEAD.status;
 function Corner({ children }: { children: React.ReactNode }) {
-  return <div data-corner className="relative z-20 flex items-center gap-s2">{children}</div>;
+  return <div data-corner className="absolute left-0 z-20" style={{ ...DPAD_VARS, top: dpadTopCss(HEAD_BAND) } as CSSProperties}>{children}</div>;
 }
 
 export default function Home() {
@@ -641,7 +643,7 @@ export default function Home() {
   const deskHead = (
     <>
       <div data-head-title className="w-full max-w-(--col-in) shrink-0 grid grid-cols-[1fr_auto_1fr] items-center gap-x-s4 max-md:hidden" style={{ height: HEAD.title }}>
-        <div className="flex justify-start">
+        <div className="relative self-stretch">
         {navShown && <Corner>
           <DPad arrows={dpadOf(gridRows, shown ?? null).map(({ dir, key }) => { const n = key ? tables.find(t => t.key === key) : null; return { dir, label: n ? tableLabel(n) : null }; })}
             still={!atRest} onGo={goTo} onCentre={centre} centreRef={centreButton} warm={warm} />
@@ -651,10 +653,10 @@ export default function Home() {
           <h1 className="text-display leading-none font-bold" style={{ color: 'rgb(55, 53, 47)' }}>No-LLMit</h1>
           <p className="text-body" style={{ color: MUTED, lineHeight: `${SUBTITLE_LINE}px` }}>{TAGLINE}</p>
         </div>
-        <div className="flex justify-end"><AboutPill /></div>
+        <div className="flex justify-end items-center gap-s2"><PlayPill /><AboutPill /></div>
       </div>
-      <div data-head-status className="shrink-0 w-full max-w-(--col-in) grid grid-cols-[minmax(min-content,1fr)_auto_1fr] items-center gap-x-s4 max-md:hidden" style={{ marginTop: HEAD.gap, height: HEAD.status }}>
-        <div className="flex justify-end min-w-0"><PlaySoonButton line /></div>
+      <div data-head-status className="shrink-0 w-full max-w-(--col-in) grid grid-cols-[1fr_auto_1fr] items-center gap-x-s4 max-md:hidden" style={{ marginTop: HEAD.gap, height: HEAD.status }}>
+        <div aria-hidden />
         {statusRow('', true)}
         <div className="flex justify-start min-w-0"><SessionProgress line table={usageError ? undefined : usage?.table} /></div>
       </div>
