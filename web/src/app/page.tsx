@@ -1,32 +1,58 @@
 "use client";
 
-import { useMemo, useState, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import { useCallback, useMemo, useState, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import type { CSSProperties } from "react";
+import { flushSync } from "react-dom";
 import Link from "next/link";
 import { MotionConfig } from "motion/react";
-import { ArrowDown, CircleNotch } from "@phosphor-icons/react";
+import { CircleNotch, Info } from "@phosphor-icons/react";
 import PokerTable from "@/components/PokerTable";
 import WinningsPanel from "@/components/WinningsPanel";
-import ReasoningPanel from "@/components/ReasoningPanel";
+import LandingFill, { useFill } from "@/components/LandingFill";
+import Fit from "@/components/Fit";
+const MAC_TABLE_W = 819;
+const PICTURED_TAP = "[&_button]:relative [&_button]:after:absolute [&_button]:after:-inset-x-1 [&_button]:after:-inset-y-[24px] [&_button]:after:content-['']";
+const noSub = () => () => {};
+import ReasoningPanel, { Caption } from "@/components/ReasoningPanel";
 import SoundToggle, { UnitToggle } from "@/components/SoundToggle";
 import UsageIndicator, { useUsage } from "@/components/UsageIndicator";
-import StatsSections from "@/components/StatsSections";
-import PlaySoonButton from "@/components/PlaySoonButton";
-import ModelDrawer from "@/components/ModelDrawer";
-import StickyBar from "@/components/StickyBar";
+import StatsSections from "@/components/StatsScreens";
+import { LiveCtx, liveValueOf } from "@/components/about/live";
+import PlaySoonButton, { PlayPill } from "@/components/PlaySoonButton";
+import { ModelDrawer, loadDrawer, onDrawerLoaded } from "@/lib/drawer";
+import StickyBar, { PhoneBar } from "@/components/StickyBar";
+import StatsButton from "@/components/StatsButton";
+import { barPlace } from "@/lib/aboutData";
+import TabBar, { type Tab } from "@/components/TabBar";
 import SessionProgress from "@/components/SessionProgress";
+import DevPace from "@/components/DevPace";
+import { setTypingPace } from "@/components/TypewriterText";
+import { isSoundOn, unlockOnFirstGesture } from "@/lib/sound";
 import { useGameState } from "@/hooks/useGameState";
-import { NEXT_BUTTON, NEXT_STYLE, isPaging, pageBy, pageTo, resnap, scrollsInside } from "@/components/Section";
+import { EARLY_STREAM } from "@/lib/api";
+import { NEXT_BUTTON, NEXT_STYLE, PILL_MIN, OPEN_STATS, backToOverview, isPaging, pageBy, pageTo, pageToStats, resnap, scrollsInside, stopPaging, useScreen } from "@/components/Section";
 import { holdBoxes, useFillIn, useRememberedBox } from "@/lib/boxes";
-import { useTypeSwitch } from "@/lib/tableSwitches";
 import { MUTED, BLUE } from "@/lib/stats";
+import { FIT_ARGS, PICTURE_ARGS, fitPicture, isPhone, isDraftA, pictureK, stageBox, pageColumn, FIT, PHONE } from "@/lib/layout";
+import { parseShells, useShellsKey, CardLookContext, setPageCardLook, useCardLookParam, OVERVIEW_FIRST, backToTables as toAllTables, clearFocus, defaultTableOf, openAllTables, pushFocus, stepTo, urlIsLanding, useFocusParam, useLayout, useTablesOverview, useTallTable } from "@/lib/tableSwitches";
+import { type Anim, nextAnim, stageKeyOf, targetOf } from "@/lib/overviewMachine";
+import TablesOverview, { EASE, ZOOM_MS, tableLabel } from "@/components/TablesOverview";
+import { type Dir, gridOf, neighbourKey, placeOf } from "@/lib/tableGrid";
+import { shellTables } from "@/lib/shells";
+import { DPad } from "@/components/TableNav";
+import { DPAD_VARS, dpadOf, dpadOn, dpadTopCss } from "@/lib/dpad";
+import { HEAD, SUBTITLE_LINE, stageScale } from "@/lib/stageFit";
+import { TAGLINE } from "@/lib/copy";
+import { wheelPaged, wheelStart, wheelStep } from "@/lib/wheel";
+import { TABLE_W } from "@/lib/sizes";
+import { type ViewReason, reasonWholeOf, viewReasonOf } from "@/lib/tableMotion";
+import { elapsedClock } from "@/lib/time";
+import { SLIDE_EASE, SLIDE_GAP, SLIDE_MS, UNIT_BOXES, type UnitBox, clipOf, pushOf, slideKind, unitBoxAttr } from "@/lib/stageUnit";
 
-// The URL hash: #model=<slug> opens the model drawer, and Back closes it.
-// openedInPage: the drawer's history entry was pushed by a click here, not a deep link, so
-// closing it should step back instead of leaving an extra entry behind.
 const isModelHash = (h: string) => h.startsWith("#model=");
 let lastHash = "";
 let openedInPage = false;
-let goingBack = false; // history.back() is async: ignore a second close until the hash changes
+let goingBack = false;
 const subscribeHash = (cb: () => void) => {
   lastHash = window.location.hash;
   openedInPage = false;
@@ -41,260 +67,509 @@ const subscribeHash = (cb: () => void) => {
   return () => window.removeEventListener("hashchange", onChange);
 };
 const closeModel = () => {
-  if (!isModelHash(window.location.hash) || goingBack) return; // Back already left the drawer's entry
+  if (!isModelHash(window.location.hash) || goingBack) return;
   if (openedInPage) {
     openedInPage = false;
     goingBack = true;
     history.back();
     return;
   }
-  history.replaceState(null, "", window.location.pathname + window.location.search);
-  window.dispatchEvent(new HashChangeEvent("hashchange")); // replaceState does not fire it
+  history.replaceState(history.state, "", window.location.pathname + window.location.search);
+  window.dispatchEvent(new HashChangeEvent("hashchange"));
 };
 
-// Fit-to-screen: the stage (table, sidebar, reasoning) takes one uniform zoom so the whole
-// table screen fits the window, up to 125% (the size the owner chose) and down to 75%; below
-// that the screen scrolls instead of shrinking further. Browser zoom shrinks the CSS viewport,
-// so it lowers this scale and is never fought. Phones (< 768px) reflow to the list layout at 1.
-// The stage's width as drawn (at most the screen's, where it scrolls at the floor) is --stage-w on the root: the
-// stats overview, its cards, About and the sticky bar take that column (StatsSections), so every screen has its margins.
-// Self-contained (nothing from outside its body): BEFORE_PAINT runs its source inline too.
-function fitStage() {
+function TitleBlock({ as: H = 'h1', className, about = true }: { as?: 'h1' | 'p'; className: string; about?: boolean }) {
+  return (
+    <div className={className}>
+      <H className="text-display font-bold text-balance" style={{ color: 'rgb(55, 53, 47)', lineHeight: 1.1 }}>No-LLMit</H>
+      <p className="text-body" style={{ color: MUTED }}>
+        {TAGLINE}{about && ' '}
+        {about && <Link
+          href="/about"
+          onClick={e => { if (e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) { e.preventDefault(); pageTo('about', isPhone()); } }}
+          className="underline underline-offset-2 decoration-1 decoration-[rgba(31,111,196,0.4)]"
+          style={{ color: BLUE }}
+        >
+          ⓘ About
+        </Link>}
+      </p>
+    </div>
+  );
+}
+
+function fitStage(phone: string, box: typeof stageBox, scale: typeof stageScale, column: typeof pageColumn, f: typeof FIT) {
   const stage = document.querySelector<HTMLElement>('.stage-zoom'), screen = stage?.closest('section');
   if (!stage || !screen) return;
-  if (window.innerWidth < 768) stage.style.zoom = '';
+  const root = document.documentElement;
+  const kp = parseFloat(root.style.getPropertyValue('--k')) || 1;
+  let k = 1;
+  if (window.matchMedia(phone).matches) stage.style.zoom = '';
   else {
-    const cs = getComputedStyle(screen);
-    const kids = [...screen.children];
-    // Everything on the screen but the stage: header, gaps, Stats button and padding.
-    const chrome = kids[kids.length - 1].getBoundingClientRect().bottom - kids[0].getBoundingClientRect().top
-      - stage.getBoundingClientRect().height + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
-    // offsetWidth/offsetHeight are the stage's unzoomed size.
-    const s = Math.min(screen.clientWidth / stage.offsetWidth, (document.documentElement.clientHeight - chrome) / stage.offsetHeight);
-    stage.style.zoom = String(Math.floor(Math.min(1.25, Math.max(0.75, s)) * 1000) / 1000);
+    const cs = getComputedStyle(screen), bar = Math.max(0, parseFloat(cs.paddingBottom) - parseFloat(cs.paddingTop));
+    const fitted = box(root.getBoundingClientRect().width || innerWidth, root.clientHeight || innerHeight, kp, bar, f, scale, column);
+    k = fitted.k;
+    stage.style.zoom = String(fitted.zoom);
+    const c = `${fitted.width}px`;
+    if (root.style.getPropertyValue('--col-w') !== c) root.style.setProperty('--col-w', c);
+    screen.style.setProperty('--col-in', `${fitted.width / (fitted.k * kp)}px`);
   }
-  document.documentElement.style.setProperty('--stage-w', `${Math.min(stage.getBoundingClientRect().width, screen.clientWidth)}px`);
+  const K = k * kp;
+  screen.style.zoom = K !== 1 ? String(K) : '';
+  screen.style.setProperty('--zk', String(K));
+  screen.style.minHeight = K !== 1 ? `calc(100svh / ${K})` : '';
+  const w = parseFloat(root.style.getPropertyValue('--col-w')) || Math.min(stage.getBoundingClientRect().width, screen.getBoundingClientRect().width);
+  root.style.setProperty('--sz', String(Math.floor((k < 1 ? w / kp / 1480 : Math.max(0.85, w / kp / 1480)) * kp * 10000) / 10000));
 }
-// The prerendered page, as parsed, before its first paint: the stage fitted and the blank boxes at their remembered sizes
-// (lib/boxes), as the effects set them once React has hydrated, so nothing changes size when it does. Run where the
-// parser has just passed the table screen, and again after the stats.
-const BEFORE_PAINT = `(${fitStage})();(${holdBoxes})(true)`;
+const BEFORE_PAINT = `(${fitPicture})(${PICTURE_ARGS});(${fitStage})(${FIT_ARGS});(${holdBoxes})(true)`;
+const fit = () => fitStage(PHONE, stageBox, stageScale, pageColumn, FIT);
 
 const PAGE_KEYS: Record<string, 1 | -1> = { ArrowDown: 1, ArrowRight: 1, PageDown: 1, ArrowUp: -1, ArrowLeft: -1, PageUp: -1 };
 
+function roomInside(dir: number) {
+  const h = window.innerHeight;
+  for (const s of document.querySelectorAll<HTMLElement>('[data-screen]')) {
+    const r = s.getBoundingClientRect();
+    if (r.top > 1 || r.bottom < h - 1) continue;
+    if (r.height <= h + 8) return { room: 0, ahead: null };
+    let room = dir > 0 ? r.bottom - h : -r.top, ahead: number | null = null;
+    for (const e of s.querySelectorAll<HTMLElement>('[class*="snap-start"]')) {
+      if (!/start/.test(getComputedStyle(e).scrollSnapAlign)) continue;
+      const t = e.getBoundingClientRect().top;
+      if (dir > 0 && t > -1) room = Math.min(room, t - h);
+      if (dir < 0 && t < h + 1) room = Math.min(room, -t);
+      if (dir > 0 && t > 1 && t <= h + 1) ahead = Math.min(ahead ?? t, t);
+    }
+    return { room: Math.max(0, room), ahead };
+  }
+  return { room: 0, ahead: null };
+}
+
+function useHeld(v: string | null) {
+  const [held, setHeld] = useState(v);
+  if (v && v !== held) setHeld(v);
+  return v ?? held;
+}
+
+const ARROWS: Record<string, Dir> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' };
+type Box = { left: number; top: number; width: number; height: number };
+const stageParts = (stage: HTMLElement) => ({
+  table: stage.querySelector<HTMLElement>('[data-desk-table]')!,
+  panels: [stage.querySelector<HTMLElement>('#phone-stats'), stage.querySelector<HTMLElement>('[data-reasoning]')].filter(e => !!e),
+});
+const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const panelsOut = (panels: HTMLElement[]) => panels.map(p => p.animate([{ opacity: 1 }, { opacity: 0 }], { duration: reduced() ? 0 : ZOOM_MS / 2, easing: 'ease-out', fill: 'forwards' }));
+const stop = (...els: (HTMLElement | null | undefined)[]) => els.forEach(e => e?.getAnimations().forEach(a => a.cancel()));
+const navParts = () => [...document.querySelectorAll<HTMLElement>('[data-table-nav]')];
+type Ghost = { box: UnitBox; clip: HTMLElement; real: HTMLElement; ghost: HTMLElement };
+function ghostOf(el: HTMLElement) {
+  const g = el.cloneNode(true) as HTMLElement;
+  g.classList.remove('stage-zoom');
+  g.removeAttribute('data-stage-key');
+  g.querySelectorAll('[id]').forEach(e => e.removeAttribute('id'));
+  g.querySelectorAll('[data-desk-table]').forEach(e => e.removeAttribute('data-desk-table'));
+  g.querySelectorAll('[data-flight], [data-deck]').forEach(e => e.remove());
+  g.setAttribute('data-slide-ghost', '');
+  g.setAttribute('aria-hidden', 'true');
+  g.inert = true;
+  Object.assign(g.style, { gridArea: '1 / 1', pointerEvents: 'none' });
+  return g;
+}
+function unitGhosts(): Ghost[] {
+  return UNIT_BOXES.flatMap(b => {
+    const clip = document.querySelector<HTMLElement>(`[${unitBoxAttr(b)}]`), real = clip?.firstElementChild;
+    return clip && real instanceof HTMLElement ? [{ box: b, clip, real, ghost: ghostOf(real) }] : [];
+  });
+}
+
+function AboutPill() {
+  return (
+    <Link href="/about" data-about-pill data-pill
+      onClick={e => { if (e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) { e.preventDefault(); pageTo('about', false); } }}
+      className={`relative z-20 max-md:hidden outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[rgb(31,111,196)] ${NEXT_BUTTON} ${PILL_MIN}`}
+      style={NEXT_STYLE}>
+      <Info size={16} weight="bold" aria-hidden style={{ color: BLUE }} /> About
+    </Link>
+  );
+}
+
+const HEAD_BAND = HEAD.title + HEAD.gap + HEAD.status;
+function Corner({ children }: { children: React.ReactNode }) {
+  return <div data-corner className="absolute left-0 z-20" style={{ ...DPAD_VARS, top: dpadTopCss(HEAD_BAND) } as CSSProperties}>{children}</div>;
+}
+
 export default function Home() {
-  useTypeSwitch(); // ?type=2
+  const mounted = useLayout(), desk = mounted !== 'phone', phone = mounted !== 'desk';
+  const focusParam = useFocusParam();
+  const switchOn = useTablesOverview();
+  const [multi, setMulti] = useState(false);
+  const overviewOn = multi;
+  const [shown, setShown] = useState<string | null | undefined>(undefined);
+  const [anim, setAnim] = useState<Anim | null>(null);
+  const [landingMode, setLandingMode] = useState(false);
+  const stageKey = useHeld(overviewOn ? stageKeyOf(shown, anim) : focusParam);
+  const game = useGameState(stageKey);
   const {
     gameState,
+    dealAt,
     connection,
     gaveUp,
     tableNotice,
     displayState,
-    shotClockRemaining,
+    clock,
     buttonDetermination,
     stats,
+    tables,
+    epoch,
     retry,
-  } = useGameState();
+  } = game;
+  const multiNow = mounted === 'desk' && tables.length > 1;
+  if (multiNow !== multi) setMulti(multiNow);
+  useEffect(() => setTypingPace(gameState?.pace), [gameState?.pace]);
+  useEffect(() => {
+    if (!isSoundOn()) return;
+    const once = unlockOnFirstGesture();
+    return () => { window.removeEventListener('pointerdown', once); window.removeEventListener('keydown', once); };
+  }, []);
 
   const [elapsedTime, setElapsedTime] = useState<string>('00:00:00');
-  const [nextHandCountdown, setNextHandCountdown] = useState<number | null>(null);
-  const { usage, error: usageError } = useUsage(connection !== 'connecting'); // the hub counts this page once its stream opens
+  const [counting, setCounting] = useState(false);
+  const { usage, error: usageError } = useUsage(connection !== 'connecting');
   const watching = usageError ? undefined : usage?.table?.spectators;
   const isLive = connection === 'open' && !tableNotice;
-  // The connection bar only once the server has been unreachable for a while (useGameState): a bar shown and hidden on a
-  // normal load moved every screen by its height (--bar-h).
   const bar = connection === 'down';
-  // The status label and the hand counter, blinds and timer stand in blank until they are known, then fade in together,
-  // with what the label appends (· N watching), so the row changes once and unseen. The label and the hand number hold
-  // their remembered widths while blank (lib/boxes), so the toggles beside them do not move when they fill in.
   const statusKnown = connection === 'down' || (!!gameState && (!!usage || usageError));
   const handKnown = statusKnown && (gameState?.handNumber ?? 0) > 0;
-  const labelRef = useRef<HTMLDivElement>(null), handRef = useRef<HTMLDivElement>(null);
-  useFillIn(labelRef, statusKnown);
-  useFillIn(handRef, handKnown);
-  const [labelBox, labelSize, labelAttrs] = useRememberedBox<HTMLSpanElement>('status-label', statusKnown, 'wh');
-  const [handBox, handSize, handAttrs] = useRememberedBox<HTMLSpanElement>('hand-no', handKnown, 'wh');
 
-  // Timer effect - update elapsed time every second using server's gameStartTime. Before the paint, so the row's first
-  // frame has the time and not 00:00:00.
   useLayoutEffect(() => {
     if (!gameState?.gameStartTime) return;
     
     const serverStartTime = new Date(gameState.gameStartTime);
     
     const updateTimer = () => {
-      const now = new Date();
-      const diff = Math.floor((now.getTime() - serverStartTime.getTime()) / 1000);
-      const hours = Math.floor(diff / 3600).toString().padStart(2, '0');
-      const minutes = Math.floor((diff % 3600) / 60).toString().padStart(2, '0');
-      const seconds = (diff % 60).toString().padStart(2, '0');
-      setElapsedTime(`${hours}:${minutes}:${seconds}`);
+      setElapsedTime(elapsedClock(serverStartTime.getTime(), Date.now()));
     };
     
-    // Update immediately
     updateTimer();
     
-    // Then update every second
     const interval = setInterval(updateTimer, 1000);
 
     return () => clearInterval(interval);
   }, [gameState?.gameStartTime]);
 
-  // Derived state
   const players = gameState?.players || [];
   const pot = gameState?.pot || 0;
   const communityCards = gameState?.communityCards || [];
   const street = gameState?.street || 'preflop';
-  // Use displayState.playerIdx for highlight when actively displaying a player's turn
-  // This keeps the highlight on the current player during reasoning + 5s wait
   const currentPlayerIdx = displayState?.playerIdx ?? (gameState?.currentPlayerIdx ?? -1);
   const stakes = gameState?.stakes || { smallBlind: 5, bigBlind: 10 };
   const handNumber = gameState?.handNumber || 0;
+  const turnKey = displayState ? `${handNumber}:${displayState.turn}` : '';
   const winners = gameState?.winners || [];
-  // Seats whose cards are face up: the engine's list, and the turn on screen until a game_state carries it.
-  const peeked = gameState?.peeked ?? [];
+  const reasonKey = displayState?.reason ? `${turnKey}|${displayState.reason}` : '';
+  const [viewReason, setViewReason] = useState<ViewReason>({ key: stageKey, reason: null });
+  const nextViewReason = viewReasonOf(viewReason, overviewOn, stageKey, !!anim, reasonKey);
+  if (nextViewReason !== viewReason) setViewReason(nextViewReason);
+  const reasonWhole = reasonWholeOf(viewReason, overviewOn, stageKey, reasonKey);
   const isHandComplete = street === 'complete';
 
-  // All-time stats feed the leaderboard, the drawer and the stats sections; the stream sends them on connect and as each hand is saved.
-  // No stats event yet means loading; once the stream has given up with none, that is the error.
   const statsError = !stats && gaveUp ? "can't reach the game server" : null;
-  // Hover stats on the seats: all-time.
   const seatStats = useMemo(() => (stats ? Object.fromEntries(stats.models.map(m => [m.name, m])) : undefined), [stats]);
 
   const hash = useSyncExternalStore(subscribeHash, () => window.location.hash, () => '');
-  // The URL names no stats screen: an old #stats, #race or #pairwise link opens the page at its top.
+  const draftA = useSyncExternalStore(noSub, isDraftA, () => false);
+  const fill = useFill();
+  const tall = useTallTable();
   useEffect(() => {
     if (!window.location.hash || isModelHash(window.location.hash)) return;
-    history.replaceState(null, "", window.location.pathname + window.location.search);
+    history.replaceState(history.state, "", window.location.pathname + window.location.search);
     const top = () => window.scrollTo({ top: 0, behavior: "instant" });
     top();
-    // A production build hydrates before the load event, and the browser still scrolls to the old anchor until then.
     if (document.readyState !== "complete") window.addEventListener("load", top, { once: true });
   }, []);
+  useEffect(() => {
+    let asked = false;
+    try { asked = sessionStorage.getItem(OPEN_STATS) === '1'; } catch {}
+    if (!asked) return;
+    let tries = 0, t: ReturnType<typeof setTimeout> | undefined;
+    const go = () => {
+      if (!document.getElementById(isPhone() ? 'phone-stats' : 'stats') && tries++ < 40) { t = setTimeout(go, 100); return; }
+      try { sessionStorage.removeItem(OPEN_STATS); } catch {}
+      if (!isPhone()) pageTo('stats', true);
+      else if (isDraftA()) pageToStats(true);
+      else pageTo('phone-stats', true);
+    };
+    const start = () => { t = setTimeout(go, 150); };
+    if (document.readyState === 'complete') start(); else window.addEventListener('load', start, { once: true });
+    return () => { clearTimeout(t); window.removeEventListener('load', start); };
+  }, []);
   const drawerSlug = hash.startsWith('#model=') ? hash.slice('#model='.length) : null;
+  const [drawerEver, setDrawerEver] = useState(false);
+  const [drawerFailed, setDrawerFailed] = useState(false);
+  useEffect(() => {
+    if (!drawerSlug || drawerEver) return;
+    let live = true;
+    loadDrawer().then(() => { if (live) { setDrawerFailed(false); setDrawerEver(true); } }, () => { if (live) { setDrawerFailed(true); closeModel(); } });
+    return () => { live = false; };
+  }, [drawerSlug, drawerEver]);
+  useEffect(() => onDrawerLoaded(() => setDrawerFailed(false)), []);
+  useEffect(() => {
+    if (!drawerFailed) return;
+    const clear = () => setDrawerFailed(false);
+    const t = setTimeout(clear, 6000);
+    addEventListener('pointerdown', clear, { capture: true, passive: true });
+    addEventListener('keydown', clear, { capture: true, passive: true });
+    return () => { clearTimeout(t); removeEventListener('pointerdown', clear, { capture: true }); removeEventListener('keydown', clear, { capture: true }); };
+  }, [drawerFailed]);
+  useEffect(() => {
+    const near = (e: Event) => { if (e.target instanceof Element && e.target.closest('a[href^="#model="]')) { loadDrawer().catch(() => {}); off(); } };
+    const off = () => { removeEventListener('pointerover', near, true); removeEventListener('touchstart', near, true); };
+    addEventListener('pointerover', near, { capture: true, passive: true });
+    addEventListener('touchstart', near, { capture: true, passive: true });
+    return off;
+  }, []);
+
+  const screen = useScreen();
+
+  const cardLook = useCardLookParam();
+  useEffect(() => setPageCardLook(cardLook), [cardLook]);
+  const keys = useMemo(() => tables.map(t => t.key), [tables]);
+  const defaultKey = defaultTableOf(keys), urlLanding = !focusParam && !switchOn;
+  const target = targetOf(focusParam, keys) ?? (switchOn ? null : defaultKey);
+  const landingView = overviewOn && (anim?.kind === 'in' ? urlLanding : landingMode);
+  const reserve = useMemo(() => overviewOn && !landingView ? { hands: tables.map(t => `Hand #${t.gameState?.handNumber || '0'}`), stakes: tables.map(t => `${t.gameState?.stakes.smallBlind ?? 0}/${t.gameState?.stakes.bigBlind ?? 0}`) } : undefined, [overviewOn, landingView, tables]);
+  const atRest = !anim, hidden = overviewOn && shown === null && atRest;
+  const showOverview = overviewOn && (shown === null || anim?.kind === 'in' || anim?.kind === 'out');
+  const chrome = overviewOn && !!shown && atRest;
+  const navShown = dpadOn(tables.length, overviewOn && !!shown) && (atRest || anim?.kind === 'out' || anim?.kind === 'slideOut' || anim?.kind === 'slideIn');
+  const [overviewEver, setOverviewEver] = useState(false);
+  if (overviewOn && !overviewEver && (switchOn || !!focusParam || !!anim || shown === null)) setOverviewEver(true);
+  const warm = useCallback(() => setOverviewEver(true), []);
+  const openAll = () => { flushSync(() => setOverviewEver(true)); openAllTables(); };
+  const mainRef = useRef<HTMLDivElement>(null), statsButton = useRef<HTMLButtonElement>(null), overlay = useRef<HTMLDivElement>(null);
+  const centreButton = useRef<HTMLButtonElement>(null);
+  const animId = useRef(0);
+  const ghost = useRef<Ghost[] | null>(null);
+  const dropGhost = () => {
+    ghost.current?.forEach(({ clip, real, ghost: g }) => { g.remove(); stop(real); clip.style.clipPath = ''; });
+    ghost.current = null;
+  };
+  const [room, setRoom] = useState<{ overview: Box; k: number; w: number } | null>(null);
+  const shellsN = parseShells(useShellsKey())?.n ?? 0;
+  const gridKeys = useMemo(() => [...keys, ...shellTables(keys, shellsN - keys.length).map(t => t.key)], [keys, shellsN]);
+  const grid = useMemo(() => (room ? gridOf(gridKeys, room.overview.width, room.overview.height) : null), [room, gridKeys]);
+  const gridRows = grid?.rows ?? null, placeAt = useCallback((k: string) => (gridRows ? placeOf(gridRows, k) : null), [gridRows]);
+  const perTable = !overviewOn || !(anim ? anim.kind === 'out' : (shown === undefined ? target === null : shown === null));
+  const zoomLod = overviewOn && room && grid?.tw && grid.tw < room.w && (anim?.kind === 'in' || anim?.kind === 'out') ? { k: TABLE_W / grid.tw, morph: true } : null;
+  useEffect(() => { if (overviewOn && focusParam && keys.length && !keys.includes(focusParam)) clearFocus(); }, [overviewOn, focusParam, keys]);
+  useEffect(() => {
+    if (overviewOn) return;
+    animId.current++;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setShown(undefined); setAnim(null); setLandingMode(false);
+    if (tables.length || gaveUp) document.documentElement.removeAttribute('data-overview');
+  }, [overviewOn, tables.length, gaveUp]);
+  useLayoutEffect(() => {
+    if (!overviewOn) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (shown === undefined) { setShown(target); setLandingMode(target !== null && urlLanding); return; }
+    document.documentElement.removeAttribute('data-overview');
+    if (anim) return;
+    if (shown === target) { if (landingMode !== (shown !== null && urlLanding)) setLandingMode(shown !== null && urlLanding); return; }
+    const next = nextAnim(++animId.current, shown, target, keys, gridRows ? placeAt : 1);
+    if (next) setAnim(next);
+  }, [overviewOn, shown, anim, target, keys, gridRows, placeAt, urlLanding, landingMode]);
+  useLayoutEffect(() => {
+    const stage = stageRef.current;
+    if (!anim || !stage) return;
+    const { id, kind, from, to, v: [dx, dy] } = anim, { table, panels } = stageParts(stage);
+    const mine = () => animId.current === id;
+    const cellOf = (key: string | null) => document.querySelector(`[data-overview-cell="${key}"] [data-small-table]`)?.getBoundingClientRect();
+    const z = () => table.getBoundingClientRect().width / table.offsetWidth;
+    const rest = () => { table.style.zIndex = table.style.transformOrigin = ''; };
+    const landed = () => { if (!mine()) return; rest(); setShown(to); setLandingMode(to !== null && urlIsLanding()); setAnim(null); };
+    if (kind === 'in' || kind === 'out') dropGhost();
+    if (kind === 'in') {
+      const cell = cellOf(to);
+      if (!cell || reduced()) { stop(table, ...panels, overlay.current); landed(); return; }
+      const b = table.getBoundingClientRect();
+      table.style.zIndex = '30';
+      table.style.transformOrigin = '0 0';
+      const grow = table.animate([{ transform: `translate(${(cell.left - b.left) / z()}px, ${(cell.top - b.top) / z()}px) scale(${cell.width / b.width})` }, { transform: 'none' }],
+        { duration: ZOOM_MS, easing: EASE });
+      table.animate([{ '--lod-t': 0 }, { '--lod-t': 1 }], { duration: ZOOM_MS, easing: EASE, fill: 'both' });
+      table.animate([{ '--lod-o': 0 }, { '--lod-o': 0, offset: 2 / 3 }, { '--lod-o': 1 }], { duration: ZOOM_MS, easing: 'linear', fill: 'both' });
+      stop(...panels);
+      overlay.current?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ZOOM_MS, easing: EASE, fill: 'forwards' });
+      grow.finished.then(landed, () => {});
+    } else if (kind === 'out') {
+      const cell = cellOf(from);
+      const done = () => { if (!mine()) return; stop(table, ...panels, overlay.current); rest(); flushSync(() => { setShown(null); setLandingMode(false); setAnim(null); }); };
+      stop(overlay.current);
+      if (!cell || reduced()) { done(); return; }
+      panelsOut([...panels, ...navParts()]);
+      const b = table.getBoundingClientRect();
+      table.style.zIndex = '30';
+      table.style.transformOrigin = '0 0';
+      const shrink = table.animate([{ transform: 'none' }, { transform: `translate(${(cell.left - b.left) / z()}px, ${(cell.top - b.top) / z()}px) scale(${cell.width / b.width})` }],
+        { duration: ZOOM_MS, easing: EASE, fill: 'forwards' });
+      table.animate([{ '--lod-t': 1 }, { '--lod-t': 0 }], { duration: ZOOM_MS, easing: EASE, fill: 'both' });
+      table.animate([{ '--lod-o': 1 }, { '--lod-o': 0, offset: 1 / 3 }, { '--lod-o': 0 }], { duration: ZOOM_MS, easing: 'linear', fill: 'both' });
+      overlay.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ZOOM_MS, easing: EASE, fill: 'backwards' });
+      shrink.finished.then(done, () => {});
+    } else if (kind === 'slideOut') {
+      dropGhost();
+      if (slideKind(reduced()) === 'push') ghost.current = unitGhosts();
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setAnim({ ...anim, kind: 'slideIn' });
+    } else {
+      stop(table, ...panels);
+      const g = ghost.current;
+      if (!g?.length) { dropGhost(); landed(); return; }
+      const o = { duration: SLIDE_MS, easing: SLIDE_EASE };
+      const arrive = g.map(({ box, clip, real, ghost: gh }) => {
+        clip.style.clipPath = clipOf(box);
+        clip.appendChild(gh);
+        const p = pushOf([dx, dy], { w: real.offsetWidth, h: real.offsetHeight }, SLIDE_GAP[box]);
+        gh.animate([{ transform: p.out[0] }, { transform: p.out[1] }], { ...o, fill: 'forwards' });
+        return real.animate([{ transform: p.in[0] }, { transform: p.in[1] }], o).finished;
+      });
+      Promise.all(arrive).then(() => { if (!mine()) return; dropGhost(); landed(); }, () => {});
+    }
+  }, [anim]);
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (anim?.kind !== 'out' || !anim.from || !stage) return;
+    const key = anim.from;
+    const shrinking = () => stageParts(stage).table.getAnimations().some(a => a.playState === 'running');
+    const reopen = (e: MouseEvent) => { if (e.button !== 0 || !e.detail || !shrinking()) return; e.preventDefault(); e.stopPropagation(); pushFocus(key); };
+    stage.addEventListener('click', reopen, true);
+    return () => stage.removeEventListener('click', reopen, true);
+  }, [anim]);
+  const lastShown = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (!overviewOn || !atRest || shown === undefined) return;
+    const was = lastShown.current;
+    lastShown.current = shown;
+    if (was === undefined || was === shown) return;
+    const a = document.activeElement;
+    if (a && a !== document.body && !a.closest('[data-overview]')) return;
+    const to = shown ? centreButton.current : document.querySelector<HTMLElement>(`[data-overview-cell="${was}"]`);
+    to?.focus({ preventScroll: true });
+  }, [overviewOn, atRest, shown]);
+  const neighbour = (d: Dir) => {
+    const k = shown && gridRows ? neighbourKey(gridRows, shown, d) : null;
+    return k ? tables.find(t => t.key === k) ?? null : null;
+  };
+  const openTable = pushFocus;
+  const backToTables = () => { if (target !== null) toAllTables(); };
+  const goTo = (d: Dir) => { const n = neighbour(d); if (n && atRest && shown === target) stepTo(n.key); };
+  const centre = () => { if (landingView) openAll(); else backToTables(); };
+  useEffect(() => {
+    if (!overviewOn || (shown === null && atRest)) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || window.scrollY > 8) return;
+      if (e.target instanceof Element && e.target.closest('input, select, textarea, [contenteditable], dialog')) return;
+      const d = ARROWS[e.key];
+      if (e.key === 'Escape' && !landingView) backToTables();
+      else if (d) goTo(d);
+      else return;
+      e.preventDefault();
+    };
+    addEventListener('keydown', onKey, true);
+    return () => removeEventListener('keydown', onKey, true);
+  });
+  useLayoutEffect(() => {
+    const main = mainRef.current, stage = stageRef.current, screen = stage?.closest('section'), btn = statsButton.current;
+    if (!overviewOn || !main || !stage || !screen || !btn) return;
+    const measure = () => {
+      if ([stage, stage.querySelector('[data-desk-table]')].some(e => e?.getAnimations().some(a => a.playState === 'running'))) return;
+      const s = screen.getBoundingClientRect(), k = s.width / screen.offsetWidth || 1, kp = pictureK();
+      const inPx = (r: DOMRect) => ({ left: (r.left - s.left) / k, top: (r.top - s.top) / k, right: (r.right - s.left) / k, bottom: (r.bottom - s.top) / k, width: r.width / k, height: r.height / k });
+      const t = inPx(stage.querySelector('[data-desk-table]')!.getBoundingClientRect());
+      const head = inPx(main.previousElementSibling!.getBoundingClientRect()), bTop = inPx(btn.getBoundingClientRect()).top;
+      const winLeft = -s.left / k, foot = (innerHeight - s.top) / k;
+      const next = {
+        overview: { left: winLeft + 40 * kp / k, top: head.bottom + 6, width: (document.documentElement.clientWidth - 80 * kp) / k, height: Math.min(foot, bTop) - head.bottom - 12 },
+        k: k / kp,
+        w: t.width,
+      };
+      setRoom(r => { if (JSON.stringify(r) === JSON.stringify(next)) return r; requestAnimationFrame(() => { if (live) measure(); }); return next; });
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    for (const e of [screen, stage, ...main.parentElement!.children]) if (e !== main) ro.observe(e);
+    let live = true;
+    document.fonts?.ready.then(() => { if (live) measure(); });
+    return () => { live = false; ro.disconnect(); };
+  }, [overviewOn, chrome, atRest]);
 
   const tableRef = useRef<HTMLDivElement>(null);
-  // Plain IntersectionObserver: motion's useInView never reports "out" for an element that
-  // starts out of view (a reload below the table).
   const [tableInView, setTableInView] = useState(true);
-  const [scrolled, setScrolled] = useState(false); // the sticky bar slides in on a scroll, not on a load below the table
+  const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
     let first = true;
-    // The top 44px sit under the bar itself, so they do not count as visible.
-    const io = new IntersectionObserver(([e]) => {
-      setTableInView(e.isIntersecting);
+    const seen = new Map<Element, boolean>();
+    const io = new IntersectionObserver(es => {
+      for (const e of es) seen.set(e.target, e.isIntersecting);
+      if (ghost.current) return;
+      setTableInView([...seen.values()].some(Boolean));
       if (!first) setScrolled(true);
       first = false;
     }, { rootMargin: '-44px 0px 0px 0px' });
-    if (tableRef.current) io.observe(tableRef.current);
+    const row = tableRef.current;
+    if (row) [row, ...row.querySelectorAll('[data-oval], [data-a-table]')].forEach(e => io.observe(e));
     return () => io.disconnect();
-  }, []);
+  }, [mounted, tall]);
 
-  // The stage's fit (fitStage), kept as the window, the stage or the screen change size.
   const stageRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const stage = stageRef.current, screen = stage?.closest('section');
     if (!stage || !screen) return;
-    fitStage();
-    const ro = new ResizeObserver(fitStage);
+    fit();
+    const ro = new ResizeObserver(fit);
     ro.observe(stage);
     ro.observe(screen);
-    window.addEventListener('resize', fitStage);
-    return () => { ro.disconnect(); window.removeEventListener('resize', fitStage); };
+    window.addEventListener('resize', fit);
+    return () => { ro.disconnect(); window.removeEventListener('resize', fit); };
   }, []);
 
-  // ↑ ↓ ← →, PageUp/PageDown and Space page between screens, unless a field, the drawer or a panel
-  // that can still scroll that way has the keys. Down on the last screen goes back to the overview (pageBy).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      // Space and Shift+Space page like PageDown and PageUp (the browser's own Space scroll stopped wherever proximity snap left it).
       const space = e.key === ' ';
       const dir = space ? (e.shiftKey ? -1 : 1) : PAGE_KEYS[e.key];
       if (!dir || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || (e.shiftKey && !space)) return;
       const t = e.target instanceof Element ? e.target : null;
       if (t?.closest('input, select, textarea, [contenteditable], dialog')) return;
-      if (space && t?.closest('button, a, summary, [role=button], [role=checkbox], [role=switch]')) return; // Space presses those
+      if (space && t?.closest('button, a, summary, [role=button], [role=checkbox], [role=switch]')) return;
       const sideways = e.key === 'ArrowLeft' || e.key === 'ArrowRight';
       if (sideways ? t?.closest('.panel-scroll') : scrollsInside(t, dir)) return;
       e.preventDefault();
       pageBy(dir);
     };
-    // One wheel or trackpad gesture moves exactly one screen. Wheel inside a panel scrolls the
-    // panel until it reaches its end. Events in the paged direction keep the lock alive, so
-    // momentum after a flick never pages twice; a reversal is a new gesture and pages at once.
-    // Only a page that moved arms the lock: scrolling into either end of the page must not
-    // swallow the reversal that follows (the trap on the last screen).
-    let lockUntil = 0;
-    let lockDir = 0;
-    let insideUntil = 0; // the gesture scrolled a panel: its rest never pages
-    let lastAbs = 0;
-    let rises = 0; // events in a row with a growing |deltaY|: momentum only decays, a new swipe ramps up
-    let lastT = 0;
-    let riseAt = -1; // when the current ramp began, if it began from rest (a gap or a near-zero delta): a new touch
-    let armedAt = 0; // when the lock or the panel guard was last armed
+    let wheel = wheelStart();
     const onWheel = (e: WheelEvent) => {
       if (e.ctrlKey || e.defaultPrevented) return;
       const t = e.target instanceof Element ? e.target : null;
       if (t?.closest('dialog')) return;
-      const now = e.timeStamp; // when the input happened, so main-thread jank never reads as a pause
-      // Chrome lets a page cancel a wheel gesture only from its first event: one left alone makes the rest of the
-      // gesture uncancelable, and the browser then scrolls it natively alongside pageBy (mid-way landings, skips).
-      // So a gesture's start that is not clearly sideways (no delta, a finger's diagonal jitter) is claimed too,
-      // as is anything sideways mid-gesture; a clear sideways swipe stays the browser's (back/forward, a wide table).
-      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) {
-        if (Math.abs(e.deltaX) < 3 || now < lockUntil) e.preventDefault();
-        return;
-      }
       const dir = e.deltaY > 0 ? 1 : -1;
-      // A reversal pages only when it is deliberate: one small opposite event in a noisy
-      // momentum tail just extends the lock. The lock comes before the panel check: the tail of a
-      // flick that paged onto a card must not scroll that card's panel, then page again at its end.
-      const abs = Math.abs(e.deltaY);
-      if (abs > lastAbs) {
-        // From rest: after a real pause, or from a near-zero delta. 120 ms, not less: when the main thread is busy
-        // Chrome coalesces a steady swipe's events, so gaps of 30-60 ms with growing deltas arrive mid-gesture,
-        // which read as a new touch and paged a second screen in one gesture.
-        if (!rises) riseAt = now - lastT > 120 || lastAbs <= 2 ? now : -1;
-        rises++;
-      } else rises = 0;
-      lastAbs = abs;
-      lastT = now;
-      const fresh = rises >= 3 && abs >= 8 && riseAt > armedAt; // fingers down again after this gesture was handled (3 rises: a coalescing spike in a momentum tail gives 2)
-      if (now < lockUntil && !fresh && (dir === lockDir || abs < 10)) {
-        e.preventDefault();
-        lockUntil = Math.max(lockUntil, now + 200);
-        return;
-      }
-      // A gesture that scrolls a panel stops at the panel's end; only a new one pages on.
-      if (scrollsInside(t, dir)) {
-        if (now >= insideUntil) armedAt = now;
-        insideUntil = now + 200;
-        return;
-      }
+      const px = Math.abs(e.deltaY) * (e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? window.innerHeight : 1);
+      const [next, act] = wheelStep(wheel, { t: e.timeStamp, dx: e.deltaX, dy: e.deltaY, px, inside: () => scrollsInside(t, dir), room: () => roomInside(dir) });
+      wheel = next;
+      if (act.kind === 'native') return;
       e.preventDefault();
-      if (now < insideUntil && !fresh) {
-        insideUntil = now + 200;
-        return;
-      }
-      if (Math.abs(e.deltaY) < 4) return;
-      lockUntil = pageBy(dir) ? now + 700 : 0;
-      armedAt = now;
-      lockDir = dir;
+      if (act.kind === 'scroll') window.scrollBy({ top: act.by, behavior: 'instant' });
+      else if (act.kind === 'snap') window.scrollBy({ top: act.by });
+      else if (act.kind === 'page') wheel = wheelPaged(wheel, e.timeStamp, pageBy(act.dir));
     };
-    // Keyboard focus scrolls the focused element into view, which can stop between screens;
-    // focus inside the stats stage lands on the overview at least. A resize moves every screen
-    // edge; phones skip this (their URL bar resizes constantly, and mandatory snap re-snaps).
     const onFocus = (e: FocusEvent) => {
       const t = e.target instanceof Element ? e.target : null;
       if (!t?.matches(':focus-visible') || t.closest('dialog')) return;
       const stats = document.getElementById('stats');
       const min = stats && t.closest('[data-stage]') ? stats.getBoundingClientRect().top + window.scrollY : 0;
-      requestAnimationFrame(() => !isPaging() && resnap(min)); // a click-to-jump focuses its destination as it pages
+      requestAnimationFrame(() => !isPaging() && resnap(min));
     };
-    const onResize = () => window.innerWidth >= 768 && resnap();
-    // A scrollbar drag, Home/End or autoscroll can stop between screens; put the page back on one
-    // (desktop only, like onResize). A paged scroll ends on an edge by itself.
-    const onScrollEnd = () => window.innerWidth >= 768 && !isPaging() && resnap();
+    const onResize = () => !isPhone() && resnap();
+    const onScrollEnd = () => !isPhone() && !isPaging() && resnap(0, true);
     window.addEventListener('keydown', onKey);
     window.addEventListener('wheel', onWheel, { passive: false });
     window.addEventListener('focusin', onFocus);
@@ -309,29 +584,19 @@ export default function Home() {
     };
   }, []);
 
-  // Next hand countdown: the server deals the next hand and tells us how long is left.
-  const nextHandInMs = gameState?.nextHandInMs;
-  useEffect(() => {
-    if (!isHandComplete) {
-      // Mirrors the server's next-hand timer into the local countdown.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setNextHandCountdown(null);
-    } else if (nextHandInMs) {
-      setNextHandCountdown(Math.ceil(nextHandInMs / 1000));
-    }
-  }, [isHandComplete, nextHandInMs]);
+  useLayoutEffect(() => {
+    const left = isHandComplete && dealAt ? dealAt - Date.now() : 0;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setCounting(left > 0);
+    if (left <= 0) return;
+    let live = true;
+    const t = setTimeout(() => { if (live) setCounting(false); }, left + 1);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [isHandComplete, dealAt]);
 
-  useEffect(() => {
-    if (nextHandCountdown === null || nextHandCountdown <= 0) return;
-
-    const timer = setTimeout(() => {
-      setNextHandCountdown(prev => prev !== null ? prev - 1 : null);
-    }, 1000);
-
-    return () => clearTimeout(timer);
-  }, [nextHandCountdown]);
-
-  // Calculate winners by player index for display on player cards
   const winnersByIdx = isHandComplete && winners.length > 0
     ? winners.reduce((acc, w) => {
         if (!acc[w.playerIdx]) {
@@ -342,152 +607,252 @@ export default function Home() {
       }, {} as Record<number, { amount: number; handDesc: string }>)
     : {};
 
+  const tab: Tab = tableInView ? 'table' : screen === 'about' ? 'about' : 'stats';
+  const onTab = (t: Tab) => {
+    if (t === 'table') { stopPaging(); window.scrollTo(isPhone() ? { top: 0, behavior: 'instant' } : { top: 0 }); }
+    else if (t === 'about') pageTo('about', isPhone());
+    else if (!isPhone() && (screen === 'race' || screen === 'stats-table' || screen === 'pairwise')) backToOverview();
+    else if (isPhone() && tab === 'stats') { if (draftA) backToOverview(); }
+    else if (draftA) pageToStats(true);
+    else pageTo('phone-stats', true);
+  };
+
+  const statusLabel = connection === 'down' ? 'Offline' : tableNotice ? (tableNotice.kind === 'closed' ? 'Closed' : 'Paused') : 'Live';
+  const barGo = {
+    table: () => window.scrollTo({ top: 0 }),
+    stats: () => (screen === 'stats' ? undefined : screen === 'race' || screen === 'stats-table' || screen === 'pairwise' ? backToOverview() : pageTo('stats')),
+    about: () => pageTo('about'),
+  };
+  const statusRow = (hide: string, line = false) => (
+    <StatusRow className={hide} line={line} statusKnown={statusKnown} handKnown={handKnown} perTable={perTable} fold={overviewOn} zooming={anim?.kind === 'in' || anim?.kind === 'out'} isLive={isLive} label={statusLabel}
+      watching={watching} handNumber={handNumber} stakes={stakes} elapsedTime={elapsedTime} reserve={reserve} />
+  );
+  const head = (hide: string, phone = false) => (
+    <>
+      <TitleBlock as={phone ? 'p' : 'h1'} className={`mb-1 text-center ${hide}`} about={phone} />
+
+      <div className={`mb-s1 flex items-center justify-center gap-3 ${hide}`}>
+        <PlaySoonButton />
+      </div>
+
+      {statusRow(hide)}
+
+      <div className={hide}><SessionProgress table={usageError ? undefined : usage?.table} /></div>
+    </>
+  );
+  const deskHead = (
+    <>
+      <div data-head-title className="w-full max-w-(--col-in) shrink-0 grid grid-cols-[1fr_auto_1fr] items-center gap-x-s4 max-md:hidden" style={{ height: HEAD.title }}>
+        <div className="relative self-stretch">
+        {navShown && <Corner>
+          <DPad arrows={dpadOf(gridRows, shown ?? null).map(({ dir, key }) => { const n = key ? tables.find(t => t.key === key) : null; return { dir, label: n ? tableLabel(n) : null }; })}
+            still={!atRest} onGo={goTo} onCentre={centre} centreRef={centreButton} warm={warm} />
+        </Corner>}
+        </div>
+        <div className="flex flex-col items-center text-center whitespace-nowrap">
+          <h1 className="text-display leading-none font-bold" style={{ color: 'rgb(55, 53, 47)' }}>No-LLMit</h1>
+          <p className="text-body" style={{ color: MUTED, lineHeight: `${SUBTITLE_LINE}px` }}>{TAGLINE}</p>
+        </div>
+        <div className="flex justify-end items-center gap-s2"><PlayPill /><AboutPill /></div>
+      </div>
+      <div data-head-status className="shrink-0 w-full max-w-(--col-in) grid grid-cols-[1fr_auto_1fr] items-center gap-x-s4 max-md:hidden" style={{ marginTop: HEAD.gap, height: HEAD.status }}>
+        <div aria-hidden />
+        {statusRow('', true)}
+        <div className="flex justify-start min-w-0"><SessionProgress line table={usageError ? undefined : usage?.table} /></div>
+      </div>
+    </>
+  );
   return (
     <MotionConfig reducedMotion="user">
-    {/* --bar-h: room the connection bar takes at the bottom, so it never covers a screen's edge. data-page: the page's
-        one background (globals.css) behind every screen. */}
-    <div data-page className="px-3 lg:px-4" style={{ ['--bar-h' as string]: bar ? '40px' : '0px' }}>
+    <div data-page className="page-x" style={{ ['--bar-h' as string]: bar ? 'calc(40px + var(--tab-h))' : 'var(--tab-h)' }}>
+      <script dangerouslySetInnerHTML={{ __html: EARLY_STREAM }} />
+      <script dangerouslySetInnerHTML={{ __html: OVERVIEW_FIRST }} />
       <main className="flex flex-col items-center-safe">
-      {/* Screen 1: the live table and nothing else. Each screen is a scroll-snap point (globals.css). */}
-      <section data-screen aria-label="Live table" className="relative w-full min-h-svh snap-start snap-always overflow-x-auto flex flex-col items-center-safe justify-center-safe pt-3 pb-[calc(1rem+var(--bar-h))] lg:pt-4">
-      {/* Header - Title centered */}
-        <div className="mb-1 text-center">
-          <h1 className="text-[28px] font-bold text-balance" style={{ color: 'rgb(55, 53, 47)', lineHeight: 1.1 }}>No-LLMit</h1>
-          <p className="text-[14px]" style={{ color: MUTED }}>
-            Spectate (or play against) SOTA LLMs in a No Limit Texas Hold&apos;em cash game.{' '}
-            {/* The home page's last screen; /about stays its own page (a new tab, a shared link). */}
-            <Link
-              href="/about"
-              onClick={e => { if (e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) { e.preventDefault(); pageTo('about'); } }}
-              className="hover:underline"
-              style={{ color: BLUE }}
-            >
-              ⓘ About
-            </Link>
-          </p>
-        </div>
+      <h1 className="sr-only md:hidden">No-LLMit</h1>
+      <section data-screen aria-label="Live table" suppressHydrationWarning className="relative w-full min-h-svh snap-start snap-always max-md:snap-normal md:overflow-clip md:[overflow-clip-margin:12px] lg:[overflow-clip-margin:16px] max-md:overflow-x-clip flex flex-col items-center-safe justify-center-safe max-md:justify-start pt-s3 max-md:pt-[calc(48px+env(safe-area-inset-top))] pb-[calc(var(--spacing-s4)+var(--bar-h))] md:pb-[calc(var(--spacing-s3)+var(--bar-h))]">
+        {desk && deskHead}
 
-        {/* Action buttons row */}
-        <div className="mb-1.5 flex items-center justify-center gap-3">
-          <PlaySoonButton />
-        </div>
+        {phone && draftA && fill === 'none' && !tall && <Fit w={MAC_TABLE_W} data-a-head><div className={`flex flex-col items-center pb-6 ${PICTURED_TAP}`}>{head('', true)}</div></Fit>}
 
-        {/* Status row - live indicator, hand counter, blinds, timer */}
-        <div className="mb-1 flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
-          {/* Live indicator */}
-          <div ref={labelRef} className={`flex items-center gap-2 ${statusKnown ? '' : '[&>*]:invisible'}`}>
-            <span
-              aria-hidden
-              className="inline-block w-2.5 h-2.5 rounded-full"
-              style={{ background: isLive ? 'rgb(220, 38, 38)' : MUTED }}
-            />
-            <span ref={labelBox} {...labelAttrs} className="text-[14px] font-medium tabular-nums" style={{ color: 'rgb(55, 53, 47)', ...labelSize }}>
-              {connection === 'down' ? 'Offline' : tableNotice ? (tableNotice.kind === 'closed' ? 'Closed' : 'Paused') : 'Live'}
-              {statusKnown && watching !== undefined && ` · ${watching.toLocaleString()} watching`}
-            </span>
-          </div>
-
-          {/* Hand counter, blinds, timer. Held blank until the first state, so the row keeps its width (a phone wraps it
-              to the same lines) and nothing under it moves when they fill in. */}
-          <div ref={handRef} className={`contents ${handKnown ? '' : '[&>*]:invisible'}`}>
-            <div className="h-4 w-px" style={{ background: 'rgba(55, 53, 47, 0.09)' }} />
-            <span ref={handBox} {...handAttrs} className="text-[14px] tabular-nums" style={{ color: MUTED, ...handSize }}>Hand #{handNumber || '00'}</span>
-            <div className="h-4 w-px" style={{ background: 'rgba(55, 53, 47, 0.09)' }} />
-            <span className="text-[14px]" style={{ color: MUTED }}>{stakes.smallBlind}/{stakes.bigBlind}</span>
-            <div className="h-4 w-px" style={{ background: 'rgba(55, 53, 47, 0.09)' }} />
-            <span className="text-[14px] tabular-nums" style={{ color: MUTED }}>{elapsedTime}</span>
-          </div>
-          <div className="h-4 w-px" style={{ background: 'rgba(55, 53, 47, 0.09)' }} />
-          <UnitToggle bigBlind={stakes.bigBlind} />
-          <div className="h-4 w-px" style={{ background: 'rgba(55, 53, 47, 0.09)' }} />
-          <SoundToggle />
-        </div>
-
-        <SessionProgress table={usageError ? undefined : usage?.table} />
-
-        {/* Main content: a fixed gap under the header, not pushed to the middle of the screen */}
-        <div className="mt-6 flex items-center-safe justify-center-safe w-full md:w-auto">
-          {/* suppressHydrationWarning: BEFORE_PAINT fits it before React hydrates. */}
-          <div ref={stageRef} className="stage-zoom flex flex-col w-full md:w-auto" suppressHydrationWarning>
-            {/* Row 1: Table + Winnings (stacked on phones) */}
-            <div id="table" ref={tableRef} className="flex flex-col md:flex-row gap-4 md:gap-6 items-stretch relative">
-              {/* Main game grid */}
+        <div ref={mainRef} data-stage-main {...{ [unitBoxAttr('stage')]: '' }} className="mt-s3 max-md:mt-0 flex md:grid md:place-items-center-safe items-center-safe justify-center-safe w-full md:w-auto md:[&>*]:[grid-area:1/1]" suppressHydrationWarning>
+          <div ref={stageRef} data-stage-key={overviewOn ? stageKey ?? '' : undefined} className="stage-zoom flex flex-col w-full md:w-auto" style={hidden ? { visibility: 'hidden' } : undefined} suppressHydrationWarning>
+            <div id="table" ref={tableRef} className="flex flex-col md:flex-row gap-s4 md:gap-s6 items-stretch relative max-md:contents">
+              <CardLookContext.Provider value={cardLook}>
               <PokerTable
                 players={players}
                 currentPlayerIdx={currentPlayerIdx}
                 communityCards={communityCards}
                 pot={pot}
                 winnersByIdx={winnersByIdx}
-                nextHandCountdown={nextHandCountdown}
+                nextDealAt={counting ? dealAt : null}
                 thinkingPlayerIdx={(displayState?.phase === 'thinking' || displayState?.phase === 'reasoning') ? displayState.playerIdx : undefined}
-                peeked={displayState ? [...peeked, displayState.playerIdx] : peeked}
                 buttonDetermination={buttonDetermination}
                 notice={tableNotice}
                 street={street}
                 handNumber={handNumber}
                 stats={seatStats}
+                display={displayState}
+                clock={displayState?.phase === 'thinking' || displayState?.phase === 'reasoning' ? clock : null}
+                still={hidden}
+                lod={zoomLod}
+                view={overviewOn ? stageKey : undefined}
+                epoch={epoch}
               />
+              </CardLookContext.Provider>
 
-              {/* Right sidebar column - leaderboard, then API usage */}
-              <div className="flex flex-col w-full md:w-[240px] shrink-0">
+              <div id="phone-stats" className="flex flex-col w-full md:w-[240px] shrink-0 max-md:order-1 max-md:snap-start max-md:snap-always max-md:pt-[calc(var(--top-h)+12px)]">
                 <div className="flex-1 flex flex-col min-h-0">
                   <WinningsPanel players={players} />
                 </div>
-                <div className="mt-4">
+                {desk && <div className="mt-s3 max-md:hidden">
                   <UsageIndicator usage={usage} error={usageError} />
-                </div>
+                </div>}
               </div>
             </div>
 
-            {/* Reasoning Panel - LLM thinking + reasoning */}
-            <div className="mt-4 w-full">
+            {desk && <div data-reasoning className="mt-s3 w-full max-md:hidden" suppressHydrationWarning>
               <ReasoningPanel
                 displayState={displayState}
-                shotClockRemaining={shotClockRemaining}
+                clock={clock}
                 blank={players.length === 0}
+                street={players.length ? street : undefined}
+                turnKey={turnKey}
+                whole={reasonWhole}
               />
-            </div>
+            </div>}
+            {phone && <div className={`md:hidden ${draftA ? 'mt-2' : 'mt-1.5'} w-full`} style={{ marginBottom: 'calc(var(--phone-slack, 0px) / 2 + 8px)' }}>
+              <Caption displayState={displayState} blank={players.length === 0} turnKey={turnKey} />
+            </div>}
+            {phone && draftA && !tall && <LandingFill stats={stats} players={players} />}
           </div>
         </div>
 
-        <button onClick={() => pageBy(1)} className={`mt-6 ${NEXT_BUTTON}`} style={NEXT_STYLE}>
-          Stats <ArrowDown size={16} weight="bold" aria-hidden />
-        </button>
+        <div data-tables-ui className="contents">
+        {overviewOn && room && overviewEver && <div ref={overlay} className="absolute z-20" style={{ ...room.overview, ...(showOverview ? null : { visibility: 'hidden', pointerEvents: 'none' }) }} aria-hidden={!showOverview || undefined}>
+          <TablesOverview tables={tables} w={room.overview.width} h={room.overview.height} nearW={room.w} k={room.k} onOpen={openTable} />
+        </div>}
+        </div>
+        {desk && <StatsButton ref={statsButton} onClick={() => pageBy(1)} className="mt-s3 max-md:hidden" data-stats-button />}
+
       </section>
       <script dangerouslySetInnerHTML={{ __html: BEFORE_PAINT }} />
 
-      {/* Screens 2-5: the overview, then race, stats and pairwise one at a time. */}
-      <StatsSections stats={stats} error={statsError} />
+      <LiveCtx.Provider value={liveValueOf(game, stageKey ?? defaultTableOf(tables.map(t => t.key)))}>
+        <StatsSections stats={stats} error={statsError} />
+      </LiveCtx.Provider>
       <script dangerouslySetInnerHTML={{ __html: BEFORE_PAINT }} />
       </main>
 
-      <StickyBar show={!tableInView} slide={scrolled} blank={players.length === 0} pot={pot} handNumber={handNumber} display={displayState} />
-      <ModelDrawer models={stats?.models ?? []} error={statsError} slug={drawerSlug} onClose={closeModel} />
+      <header aria-label="Table status">
+        {desk && <StickyBar show={!tableInView} slide={scrolled} blank={players.length === 0} label={statusLabel} tables={tables.length} watching={watching} place={barPlace(screen)} go={barGo} />}
+        {phone && <PhoneBar show={!(draftA && fill === 'none' && !tall) || !tableInView} blank={players.length === 0} live={isLive} watching={watching} handNumber={handNumber} pot={pot} bigBlind={stakes.bigBlind} />}
+      </header>
+      {phone && <TabBar tab={tab} onTab={onTab} />}
+      {drawerEver && ModelDrawer && <ModelDrawer models={stats?.models ?? []} error={statsError} slug={drawerSlug} onClose={closeModel} />}
+      {drawerFailed && !drawerEver && (
+        <p role="status" className="fixed left-1/2 -translate-x-1/2 z-50 rounded bg-white px-3 py-1.5 text-body leading-5 whitespace-nowrap" style={{ top: 'calc(var(--top-h, 0px) + 8px)', color: 'rgb(55, 53, 47)', boxShadow: 'rgba(15, 15, 15, 0.1) 0px 0px 0px 1px, rgba(15, 15, 15, 0.1) 0px 2px 4px' }}>
+          Model page did not load. Reload the page.
+        </p>
+      )}
 
-      {/* Fixed notification bar for connection status */}
       {bar && (
-        <div role="status" className="fixed bottom-0 left-0 right-0 px-4 py-2 flex items-center justify-center gap-4 z-50" style={{ background: 'rgb(203, 145, 47)', color: 'rgb(30, 28, 24)' }}>
+        <div role="status" className="fixed bottom-0 left-0 right-0 px-4 py-2 flex items-center justify-center gap-4 z-50" style={{ bottom: 'var(--tab-h)', background: 'rgb(203, 145, 47)', color: 'rgb(30, 28, 24)' }}>
           <div className="flex items-center gap-2">
             {gaveUp ? (
-              <span className="text-sm font-medium">Can&apos;t reach the game server.</span>
+              <span className="text-body leading-5 font-medium">Can&apos;t reach the game server.</span>
             ) : (
               <>
                 <CircleNotch size={14} className="animate-spin" aria-hidden />
-                <span className="text-sm font-medium">Connecting to the game server…</span>
+                <span className="text-body leading-5 font-medium">Connecting to the game server…</span>
               </>
             )}
           </div>
           {gaveUp && (
             <button
               onClick={retry}
-              className="text-xs bg-white/40 hover:bg-white/60 px-3 py-1 rounded font-bold"
+              className="text-small leading-4 bg-white/40 hover:bg-white/60 px-3 py-1 max-md:min-h-11 max-md:min-w-11 rounded font-bold"
             >
               Retry
             </button>
           )}
         </div>
       )}
+      <DevPace />
     </div>
     </MotionConfig>
+  );
+}
+
+const widthOf = (el: HTMLElement) => parseFloat(getComputedStyle(el).width) || 0;
+function StatusRow({ className = '', line = false, statusKnown, handKnown, perTable = true, fold = false, zooming = false, isLive, label, watching, handNumber, stakes, elapsedTime, reserve }: {
+  className?: string; line?: boolean; statusKnown: boolean; handKnown: boolean; perTable?: boolean; fold?: boolean; zooming?: boolean; isLive: boolean; label: string; watching: number | undefined;
+  handNumber: number; stakes: { smallBlind: number; bigBlind: number }; elapsedTime: string;
+  reserve?: { hands: string[]; stakes: string[] };
+}) {
+  const held = (now: string, all: string[]) => (
+    <span className="inline-grid justify-items-center">
+      {[now, ...all.filter(l => l !== now)].map((l, i) => <span key={i} aria-hidden={i ? true : undefined} style={{ gridArea: '1 / 1', visibility: i ? 'hidden' : undefined }}>{l}</span>)}
+    </span>
+  );
+  const labelRef = useRef<HTMLDivElement>(null), handRef = useRef<HTMLDivElement>(null);
+  const [midW, setMidW] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const el = handRef.current;
+    if (!fold || !el) return;
+    const ro = new ResizeObserver(() => setMidW(widthOf(el)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [fold]);
+  useLayoutEffect(() => {
+    const el = handRef.current;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (fold && el && Math.abs(widthOf(el) - (midW ?? -1)) > 0.01) setMidW(widthOf(el));
+  });
+  const glide = (p: string) => `${p} ${ZOOM_MS}ms ${EASE}`;
+  const midStyle: CSSProperties | undefined = fold ? {
+    width: perTable ? midW ?? undefined : 0, marginLeft: perTable ? 0 : -16, opacity: perTable ? 1 : 0,
+    transition: reduced() || !zooming ? 'none' : ['width', 'margin-left', 'opacity'].map(glide).join(', '),
+  } : undefined;
+  useFillIn(labelRef, statusKnown);
+  useFillIn(handRef, handKnown);
+  const [labelBox, labelSize, labelAttrs] = useRememberedBox<HTMLSpanElement>('status-label', statusKnown, 'wh');
+  const [handBox, handSize, handAttrs] = useRememberedBox<HTMLSpanElement>(fold && reserve ? 'hand-no-tables' : 'hand-no', handKnown, 'wh');
+  const perTableItems = (
+    <>
+      <span ref={handBox} {...handAttrs} className="text-body tabular-nums" style={{ color: MUTED, ...handSize }}>{reserve ? held(`Hand #${handNumber || '0'}`, reserve.hands) : <>Hand #{handNumber || '0'}</>}</span>
+      <div className="h-4 w-px" style={{ background: 'rgba(55, 53, 47, 0.09)' }} />
+      <span className="text-body" style={{ color: MUTED }}>{reserve ? held(`${stakes.smallBlind}/${stakes.bigBlind}`, reserve.stakes) : <>{stakes.smallBlind}/{stakes.bigBlind}</>}</span>
+      <div className="h-4 w-px" style={{ background: 'rgba(55, 53, 47, 0.09)' }} />
+      <span className="text-body tabular-nums" style={{ color: MUTED }}>{elapsedTime}</span>
+    </>
+  );
+  const handItems = (
+    <div ref={handRef} data-status-hand className={`${fold ? 'flex items-center gap-x-4 shrink-0' : 'contents'} ${handKnown ? '' : '[&>*]:invisible'}`}>
+      <div className="h-4 w-px" style={{ background: 'rgba(55, 53, 47, 0.09)' }} />
+      {fold ? <span {...{ [unitBoxAttr('status')]: '' }} className="inline-grid [&>*]:[grid-area:1/1]"><span data-status-slide className="flex items-center gap-x-4">{perTableItems}</span></span> : perTableItems}
+      <span data-unit-switch className="flex items-center gap-x-4 !visible">
+        <span className="h-4 w-px" style={{ background: 'rgba(55, 53, 47, 0.09)' }} />
+        <UnitToggle bigBlind={stakes.bigBlind} />
+      </span>
+    </div>
+  );
+  return (
+    <div data-status-row className={`${line ? 'flex-nowrap whitespace-nowrap' : 'mb-1 flex-wrap'} flex items-center justify-center gap-x-4 gap-y-1 [&_button]:relative [&_button]:after:absolute [&_button]:after:inset-x-0 [&_button]:after:-inset-y-1.5 [&_button]:after:content-[''] ${className}`}>
+      <div ref={labelRef} className={`flex items-center gap-2 ${statusKnown ? '' : '[&>*]:invisible'}`}>
+        <span
+          aria-hidden
+          className="inline-block w-2.5 h-2.5 rounded-full"
+          style={{ background: isLive ? 'rgb(220, 38, 38)' : MUTED }}
+        />
+        <span ref={labelBox} {...labelAttrs} className="text-body font-medium tabular-nums" style={{ color: 'rgb(55, 53, 47)', ...labelSize }}>
+          {label}
+          {statusKnown && watching !== undefined && ` · ${watching.toLocaleString('en-US')} watching`}
+        </span>
+      </div>
+
+      {fold ? <div data-status-table aria-hidden={!perTable || undefined} inert={!perTable || undefined} className="flex items-center overflow-hidden shrink-0" style={midStyle}>{handItems}</div> : handItems}
+      <div className="h-4 w-px" style={{ background: 'rgba(55, 53, 47, 0.09)' }} />
+      <SoundToggle />
+    </div>
   );
 }

@@ -1,11 +1,10 @@
-// Entry point. Starts the HTTP server (api/server.go) on port 8080.
 package main
 
 import (
 	"log"
 	"os"
 	"strconv"
-	_ "time/tzdata" // TABLE_TIMEZONE must resolve inside the minimal container image
+	_ "time/tzdata"
 
 	"github.com/rizzwareengineer/no-LLMit/engine/api"
 )

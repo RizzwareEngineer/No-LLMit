@@ -9,22 +9,17 @@ import (
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
 )
 
-// Timeline is GET /api/stats/timeline: Profiles and Matchups as of past hands, so the web
-// can replay them in step with the race chart. Models are indexes into Models.
 type Timeline struct {
 	GeneratedAt   time.Time     `json:"generated_at"`
 	Hands         int           `json:"hands"`
-	Models        []string      `json:"models"`         // by name
-	ProfileStep   int           `json:"profile_step"`   // hands between profile snapshots
-	MatchupBucket int           `json:"matchup_bucket"` // hands summed into one matchups change point
-	Profiles      Table[[]any]  `json:"profiles"`       // hand, model, hands, bb100, vpip, pfr, af
-	Matchups      Table[[4]int] `json:"matchups"`       // hand, a, b, chips
-	// Who was dealt in: each row is the hand (1-based) a lineup started at, then the seated models,
-	// ascending; it holds until the next row. Any pair's hands together by any hand follows from it.
-	Lineups [][]int `json:"lineups"`
+	Models        []string      `json:"models"`
+	ProfileStep   int           `json:"profile_step"`
+	MatchupBucket int           `json:"matchup_bucket"`
+	Profiles      Table[[]any]  `json:"profiles"`
+	Matchups      Table[[4]int] `json:"matchups"`
+	Lineups       [][]int       `json:"lineups"`
 }
 
-// Table is rows of values in the order of Fields, rather than repeating object keys.
 type Table[R any] struct {
 	Fields []string `json:"fields"`
 	Rows   []R      `json:"rows"`
@@ -40,9 +35,9 @@ type timelineBuilder struct {
 	n       int
 	tl      Timeline
 	index   map[string]int
-	touched []bool         // by model: in a hand since the last matchups change point
-	sent    map[[2]int]int // per pair, the running net already sent
-	lineup  []int          // the last lineup sent, by model index
+	touched []bool
+	sent    map[[2]int]int
+	lineup  []int
 }
 
 func newTimelineBuilder(hands []history.HandRecord) *timelineBuilder {
@@ -75,7 +70,6 @@ func newTimelineBuilder(hands []history.HandRecord) *timelineBuilder {
 
 func ceilDiv(a, b int) int { return (a + b - 1) / b }
 
-// after records the state once hand i (0-based) has been added to accs.
 func (b *timelineBuilder) after(i int, h history.HandRecord, accs map[string]*acc) {
 	hand, last := i+1, i == b.n-1
 	seated := make([]int, 0, len(h.Seats))
@@ -102,8 +96,6 @@ func (b *timelineBuilder) after(i int, h history.HandRecord, accs map[string]*ac
 				if v == nil {
 					continue
 				}
-				// Sending the change in the rounded running total makes the changes add up
-				// to vs.net_chips exactly, which rounds the same running total.
 				key := [2]int{ma, mb}
 				if d := int(math.Round(v.net)) - b.sent[key]; d != 0 {
 					b.sent[key] += d
@@ -118,7 +110,7 @@ func (b *timelineBuilder) after(i int, h history.HandRecord, accs map[string]*ac
 		for m, name := range b.tl.Models {
 			a := accs[name]
 			if a == nil {
-				continue // not seated yet
+				continue
 			}
 			b.tl.Profiles.Rows = append(b.tl.Profiles.Rows, []any{hand, m, len(a.bbs), round(a.bb100(), 2),
 				roundPtr(a.vpip.rate(), 4), roundPtr(a.pfr.rate(), 4), roundPtr(a.af(), 3)})
@@ -133,7 +125,6 @@ func round(x float64, places int) float64 {
 	return math.Round(x*p) / p
 }
 
-// roundPtr is nil (JSON null) for a rate with nothing to count.
 func roundPtr(x *float64, places int) any {
 	if x == nil {
 		return nil

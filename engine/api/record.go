@@ -1,7 +1,3 @@
-// Builds the saved record of a hand: who sat where with which cards, every decision in
-// order with the situation the player faced and what they did, and the result. The
-// prompt and raw reply for each decision are kept separately (HandPrompt) and linked by
-// prompt_id. Used by table.go; store.go saves the result.
 package api
 
 import (
@@ -14,28 +10,26 @@ import (
 
 const handRecordSchema = 1
 
-// HandPrompt is the exact text one decision was made from and the reply to it.
 type HandPrompt struct {
 	PromptID    string `json:"prompt_id"`
 	N           int    `json:"n"`
 	Prompt      string `json:"prompt"`
-	RawReply    string `json:"raw_reply"`              // both replies when retried, separated by "--- retry ---"
-	RetryPrompt string `json:"retry_prompt,omitempty"` // the follow-up message after an invalid reply
+	RawReply    string `json:"raw_reply"`
+	RetryPrompt string `json:"retry_prompt,omitempty"`
 }
 
-// handRecorder accumulates one hand's record as it is played.
 type handRecorder struct {
 	record  history.HandRecord
 	prompts []HandPrompt
 	pending *history.ActionRecord
 }
 
-// newHandRecorder is called right after StartHand, once blinds are posted and cards dealt.
-func newHandRecorder(gs *game.GameState, tableID string, rebought []int) *handRecorder {
+func newHandRecorder(gs *game.GameState, tableID, tableKey string, rebought []int) *handRecorder {
 	r := &handRecorder{record: history.HandRecord{
 		Schema:     handRecordSchema,
 		HandID:     fmt.Sprintf("%s-%06d", tableID, gs.HandNumber),
 		TableID:    tableID,
+		TableKey:   tableKey,
 		HandNumber: gs.HandNumber,
 		StartedAt:  time.Now().UTC(),
 		Config:     history.HandConfig{SmallBlind: gs.Stakes.SmallBlind, BigBlind: gs.Stakes.BigBlind, Memory: "none"},
@@ -51,7 +45,7 @@ func newHandRecorder(gs *game.GameState, tableID string, rebought []int) *handRe
 	}
 	for i, p := range gs.Players {
 		if len(p.HoleCards) == 0 {
-			continue // not dealt in
+			continue
 		}
 		r.record.Seats = append(r.record.Seats, history.SeatRecord{
 			Seat:       i,
@@ -68,8 +62,6 @@ func newHandRecorder(gs *game.GameState, tableID string, rebought []int) *handRe
 	return r
 }
 
-// beginDecision captures the situation the current player faces, before they act. The
-// prompt text arrives with the reply (the LLM service renders it) and is stored in endDecision.
 func (r *handRecorder) beginDecision(gs *game.GameState, legal []game.LLMValidAction) {
 	idx := gs.CurrentPlayerIdx
 	p := gs.Players[idx]
@@ -88,9 +80,6 @@ func (r *handRecorder) beginDecision(gs *game.GameState, legal []game.LLMValidAc
 	r.prompts = append(r.prompts, HandPrompt{PromptID: r.pending.PromptID, N: n})
 }
 
-// appliedAction is the move seat idx made in next, the table after it, as the stream's
-// llm_action and the saved hand name it: chips added on a CALL, the street total on a BET, RAISE or ALL_IN,
-// 0 on FOLD and CHECK.
 func appliedAction(next *game.GameState, idx int) history.AppliedAction {
 	applied := next.Players[idx].LastAction
 	name := applied.Name()
@@ -100,7 +89,6 @@ func appliedAction(next *game.GameState, idx int) history.AppliedAction {
 	return history.AppliedAction{Type: name, Amount: applied.Amount}
 }
 
-// endDecision records the reply and what the engine applied for it.
 func (r *handRecorder) endDecision(turn llmTurn) {
 	decision := turn.decision
 	a := r.pending
@@ -118,7 +106,7 @@ func (r *handRecorder) endDecision(turn llmTurn) {
 	case turn.serviceErr:
 		a.Status = "service_error"
 	case turn.fallback && (a.Status == "" || a.Status == "ok"):
-		a.Status = "illegal" // the service said ok but the engine refused the move
+		a.Status = "illegal"
 	case a.Status == "":
 		a.Status = "ok"
 	}
@@ -140,7 +128,6 @@ func (r *handRecorder) endDecision(turn llmTurn) {
 	}
 }
 
-// finish is called once the hand is complete and pots are awarded.
 func (r *handRecorder) finish(gs *game.GameState) (history.HandRecord, []HandPrompt) {
 	r.record.EndedAt = time.Now().UTC()
 	r.record.Board = game.CardStrings(gs.CommunityCards)
@@ -148,7 +135,7 @@ func (r *handRecorder) finish(gs *game.GameState) (history.HandRecord, []HandPro
 	wentToShowdown := false
 	r.record.Result = history.HandResult{Pots: []history.PotRecord{}, Showdown: []history.ShowdownRecord{}, Net: map[string]int{}}
 	for _, w := range gs.Winners {
-		if w.PotNumber != 0 { // 0 is a pot won by everyone else folding
+		if w.PotNumber != 0 {
 			wentToShowdown = true
 		}
 		r.record.Result.Pots = append(r.record.Result.Pots, history.PotRecord{Amount: w.Amount, WinnerSeat: w.PlayerIdx, EligibleSeats: w.EligiblePlayers, PotNumber: w.PotNumber})

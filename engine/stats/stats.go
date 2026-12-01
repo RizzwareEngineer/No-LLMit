@@ -1,5 +1,3 @@
-// Turns saved hands into the per-model statistics served at GET /api/stats. The shape
-// is docs/stats-api-contract.json; every formula is written out in docs/stats.md.
 package stats
 
 import (
@@ -14,11 +12,8 @@ type Stats struct {
 	GeneratedAt time.Time `json:"generated_at"`
 	Scope       Scope     `json:"scope"`
 	Models      []Model   `json:"models"`
-	// Seated is the table's current lineup, set by the engine; absent until it knows it.
-	Seated []string `json:"seated,omitempty"`
-	// Partial is true while some all-ins are still being worked out; those hands count at
-	// their actual result in aiev_bb100 until then.
-	Partial bool `json:"partial"`
+	Seated      []string  `json:"seated,omitempty"`
+	Partial     bool      `json:"partial"`
 }
 
 type Scope struct {
@@ -29,37 +24,35 @@ type Scope struct {
 	Sessions      int    `json:"sessions"`
 }
 
-// Rates are null when nothing qualified for them (for example c-bet with no c-bet chance).
 type Model struct {
-	Name           string              `json:"name"`
-	Model          string              `json:"model"`
-	Hands          int                 `json:"hands"`
-	NetChips       int                 `json:"net_chips"`
-	BB100          float64             `json:"bb100"`
-	BB100CI        *[2]float64         `json:"bb100_ci"`
-	AIEVBB100      float64             `json:"aiev_bb100"`
-	VPIP           *float64            `json:"vpip"`
-	PFR            *float64            `json:"pfr"`
-	ThreeBet       *float64            `json:"three_bet"`
-	AF             *float64            `json:"af"`
-	CBet           *float64            `json:"cbet"`
-	FoldToCBet     *float64            `json:"fold_to_cbet"`
-	WTSD           *float64            `json:"wtsd"`
-	WSD            *float64            `json:"wsd"`
-	AvgBetPctPot   *float64            `json:"-"` // this and the other "-" fields: only cmd/stats prints them
-	FoldCheckFree  *float64            `json:"fold_when_check_free"`
-	ErrorRate      *float64            `json:"-"`
-	RetryRate      *float64            `json:"-"`
-	MissRate       *float64            `json:"miss_rate"`
-	AvgLatencyMs   int                 `json:"-"`
-	CostUSD        float64             `json:"-"`
-	BiggestPotWon  int                 `json:"biggest_pot_won"`
-	BiggestPotLost int                 `json:"biggest_pot_lost"`
-	ByPosition     map[string]Position `json:"by_position"`
-	CumulativeBB   [][2]float64        `json:"cumulative_bb"`
-	// The same curve scored by all-in EV: a hand that ended all-in counts its equity share, not the runout.
-	CumulativeAIEVBB [][2]float64  `json:"cumulative_aiev_bb"`
-	Vs               map[string]Vs `json:"vs"`
+	Name             string              `json:"name"`
+	Model            string              `json:"model"`
+	Hands            int                 `json:"hands"`
+	NetChips         int                 `json:"net_chips"`
+	BB100            float64             `json:"bb100"`
+	BB100CI          *[2]float64         `json:"bb100_ci"`
+	AIEVBB100        float64             `json:"aiev_bb100"`
+	VPIP             *float64            `json:"vpip"`
+	PFR              *float64            `json:"pfr"`
+	ThreeBet         *float64            `json:"three_bet"`
+	AF               *float64            `json:"af"`
+	CBet             *float64            `json:"cbet"`
+	FoldToCBet       *float64            `json:"fold_to_cbet"`
+	WTSD             *float64            `json:"wtsd"`
+	WSD              *float64            `json:"wsd"`
+	AvgBetPctPot     *float64            `json:"-"`
+	FoldCheckFree    *float64            `json:"fold_when_check_free"`
+	ErrorRate        *float64            `json:"-"`
+	RetryRate        *float64            `json:"-"`
+	MissRate         *float64            `json:"miss_rate"`
+	AvgLatencyMs     int                 `json:"-"`
+	CostUSD          float64             `json:"-"`
+	BiggestPotWon    int                 `json:"biggest_pot_won"`
+	BiggestPotLost   int                 `json:"biggest_pot_lost"`
+	ByPosition       map[string]Position `json:"by_position"`
+	CumulativeBB     [][2]float64        `json:"cumulative_bb"`
+	CumulativeAIEVBB [][2]float64        `json:"cumulative_aiev_bb"`
+	Vs               map[string]Vs       `json:"vs"`
 }
 
 type Position struct {
@@ -72,16 +65,13 @@ type Position struct {
 type Vs struct {
 	Pots     int `json:"pots"`
 	NetChips int `json:"net_chips"`
-	Hands    int `json:"hands"` // hands both were dealt in
+	Hands    int `json:"hands"`
 }
 
-// SessionID is the session a hand belongs to. Until there is a sessions table, each
-// table id is one session.
 func SessionID(h history.HandRecord) string { return h.TableID }
 
 const maxCurvePoints = 200
 
-// count is a numerator over a denominator; its rate is null when the denominator is 0.
 type count struct{ n, d float64 }
 
 func (c *count) add(hit bool) {
@@ -101,14 +91,14 @@ func (c count) rate() *float64 {
 
 type acc struct {
 	name, model                       string
-	bbs, aievBBs                      []float64 // per hand, in big blinds
-	bbSum                             float64   // of bbs, added in the same order mean would
-	net                               int
+	bbs, aievBBs                      []float64
+	bbSum                             float64
+	net                               float64
 	vpip, pfr, threeBet, cbet, ftc    count
 	wtsd, wsd, checkFree, errs, retry count
 	miss                              count
 	aggr, calls                       float64
-	betPct                            count // n is the sum of bet/pot, d the number of bets
+	betPct                            count
 	latency                           float64
 	cost                              float64
 	potWon, potLost                   int
@@ -125,18 +115,14 @@ type posAcc struct {
 type vsAcc struct {
 	pots  int
 	net   float64
-	hands int // hands both were dealt in, pot or not
+	hands int
 }
 
-// Compute builds the stats for the given hands, which must be in the order played. It
-// never runs the equity calculator: call WarmAIEV first. GeneratedAt and Seated are left
-// for the caller.
 func Compute(hands []history.HandRecord) Stats {
 	s, _ := compute(hands, nil)
 	return s
 }
 
-// ComputeWithTimeline is Compute plus the timeline, from the same pass over the hands.
 func ComputeWithTimeline(hands []history.HandRecord) (Stats, Timeline) {
 	tl := newTimelineBuilder(hands)
 	return compute(hands, tl)
@@ -153,10 +139,11 @@ func compute(hands []history.HandRecord, tl *timelineBuilder) (Stats, Timeline) 
 	}
 
 	sessions := map[string]bool{}
+	ref := scopeBigBlind(hands)
 	for hi, h := range hands {
 		sessions[SessionID(h)] = true
-		out.Scope = Scope{TableID: h.TableID, PromptVersion: h.Config.PromptVersion, BigBlind: h.Config.BigBlind}
-		if !addHand(h, get) {
+		out.Scope = Scope{TableID: h.TableID, PromptVersion: h.Config.PromptVersion, BigBlind: ref}
+		if !addHand(h, get, ref) {
 			out.Partial = true
 		}
 		if tl != nil {
@@ -181,12 +168,27 @@ func compute(hands []history.HandRecord, tl *timelineBuilder) (Stats, Timeline) 
 	return out, tl.result()
 }
 
+func bigBlind(h history.HandRecord) int { return max(h.Config.BigBlind, 1) }
+
+func scopeBigBlind(hands []history.HandRecord) int {
+	n := map[int]int{}
+	ref := 0
+	for _, h := range hands {
+		bb := bigBlind(h)
+		n[bb]++
+		if n[bb] > n[ref] || n[bb] == n[ref] && bb > ref {
+			ref = bb
+		}
+	}
+	return ref
+}
+
 func aggressive(a history.ActionRecord) bool {
 	switch a.Applied.Type {
 	case "BET", "RAISE":
 		return true
 	case "ALL_IN":
-		return a.StackBefore > a.ToCall // more than a call
+		return a.StackBefore > a.ToCall
 	}
 	return false
 }
@@ -208,7 +210,6 @@ func checkLegal(a history.ActionRecord) bool {
 	return false
 }
 
-// seatHand is what one seat did in one hand.
 type seatHand struct {
 	name             string
 	a                *acc
@@ -220,14 +221,10 @@ type seatHand struct {
 	showdown, wonPot bool
 }
 
-// addHand adds one hand to the accumulators. It returns false when the hand's all-in EV
-// was not computed yet and its actual result stood in.
-func addHand(h history.HandRecord, get func(string) *acc) bool {
-	bb := float64(h.Config.BigBlind)
-	if bb == 0 {
-		bb = 1
-	}
-	sh := make(map[int]*seatHand, len(h.Seats)) // sized: a full table outgrows a small map
+func addHand(h history.HandRecord, get func(string) *acc, ref int) bool {
+	bb := float64(bigBlind(h))
+	chips := float64(ref) / bb
+	sh := make(map[int]*seatHand, len(h.Seats))
 	for _, s := range h.Seats {
 		a := get(s.Name)
 		sh[s.Seat] = &seatHand{name: s.Name, a: a}
@@ -236,7 +233,7 @@ func addHand(h history.HandRecord, get func(string) *acc) bool {
 		}
 	}
 
-	raises, pfa := 0, -1 // preflop aggressive actions so far, and the last aggressor
+	raises, pfa := 0, -1
 	flopBet, cbetMade, raisedAfterCbet, pfaActed := false, false, false, false
 	ftcSeen := map[int]bool{}
 	for _, act := range h.Actions {
@@ -250,8 +247,6 @@ func addHand(h history.HandRecord, get func(string) *acc) bool {
 
 		a.errs.add(!ok)
 		a.retry.add(act.Retried)
-		// The model's own miss: its reply was still illegal or unreadable after its one retry, so the
-		// engine checked or folded for it. Provider failures (timeouts, API errors) have statuses of their own.
 		a.miss.add(act.Status == "illegal" || act.Status == "unparseable")
 		a.latency += float64(act.LatencyMs)
 		if act.CostUSD != nil {
@@ -321,7 +316,6 @@ func addHand(h history.HandRecord, get func(string) *acc) bool {
 			s.showdown, s.inPot = true, true
 		}
 	}
-	// The pot is every chip put in, less the part of the biggest bet nobody called.
 	var put []int
 	contrib := contributions(h)
 	for _, c := range contrib {
@@ -350,7 +344,7 @@ func addHand(h history.HandRecord, get func(string) *acc) bool {
 	for _, seat := range h.Seats {
 		s, a := sh[seat.Seat], sh[seat.Seat].a
 		net := netOf(&h, seat.Seat)
-		a.net += net
+		a.net += float64(net) * chips
 		a.bbs = append(a.bbs, float64(net)/bb)
 		a.bbSum += float64(net) / bb
 		a.aievBBs = append(a.aievBBs, aiev[seat.Seat]/bb)
@@ -384,13 +378,11 @@ func addHand(h history.HandRecord, get func(string) *acc) bool {
 			a.wsd.add(s.wonPot)
 		}
 		if net > 0 {
-			a.potWon = max(a.potWon, totalPot)
+			a.potWon = max(a.potWon, int(math.Round(float64(totalPot)*chips)))
 		} else if net < 0 && s.inPot {
-			a.potLost = max(a.potLost, totalPot)
+			a.potLost = max(a.potLost, int(math.Round(float64(totalPot)*chips)))
 		}
 
-		// Head to head: each loser's chips are shared among the winners in proportion
-		// to what they won, and only hands where both put chips in or reached showdown count.
 		for _, other := range h.Seats {
 			if other.Seat == seat.Seat {
 				continue
@@ -400,16 +392,16 @@ func addHand(h history.HandRecord, get func(string) *acc) bool {
 				v = &vsAcc{}
 				a.vs[other.Name] = v
 			}
-			v.hands++ // dealt in together: the hands bb/100 between them is per 100 of
+			v.hands++
 			if !s.inPot || !sh[other.Seat].inPot {
 				continue
 			}
 			v.pots++
 			on := netOf(&h, other.Seat)
 			if net > 0 && on < 0 {
-				v.net += float64(-on) * float64(net) / totalWon
+				v.net += float64(-on) * float64(net) / totalWon * chips
 			} else if net < 0 && on > 0 {
-				v.net -= float64(-net) * float64(on) / totalWon
+				v.net -= float64(-net) * float64(on) / totalWon * chips
 			}
 		}
 	}
@@ -421,7 +413,7 @@ func (a *acc) result() Model {
 	decisions := int(a.errs.d)
 	m := Model{
 		Name: a.name, Model: a.model, Hands: n,
-		NetChips: a.net, BB100: a.bb100(), BB100CI: ci95(a.bbs), AIEVBB100: 100 * mean(a.aievBBs),
+		NetChips: int(math.Round(a.net)), BB100: a.bb100(), BB100CI: ci95(a.bbs), AIEVBB100: 100 * mean(a.aievBBs),
 		VPIP: a.vpip.rate(), PFR: a.pfr.rate(), AF: a.af(), ThreeBet: a.threeBet.rate(),
 		CBet: a.cbet.rate(), FoldToCBet: a.ftc.rate(), WTSD: a.wtsd.rate(), WSD: a.wsd.rate(),
 		AvgBetPctPot: a.betPct.rate(), FoldCheckFree: a.checkFree.rate(),
@@ -441,7 +433,6 @@ func (a *acc) result() Model {
 	return m
 }
 
-// bb100 is 100 × mean(bbs), from the running sum so timeline snapshots cost nothing.
 func (a *acc) bb100() float64 {
 	if len(a.bbs) == 0 {
 		return 0
@@ -449,7 +440,6 @@ func (a *acc) bb100() float64 {
 	return 100 * (a.bbSum / float64(len(a.bbs)))
 }
 
-// af is postflop bets and raises over calls; null with no calls.
 func (a *acc) af() *float64 {
 	if a.calls == 0 {
 		return nil
@@ -469,8 +459,6 @@ func mean(xs []float64) float64 {
 	return sum / float64(len(xs))
 }
 
-// ci95 is the 95% confidence interval of bb/100 by the normal approximation:
-// 100 × (mean ± 1.96 × sample standard deviation / √n). Null below two hands.
 func ci95(bbs []float64) *[2]float64 {
 	n := float64(len(bbs))
 	if n < 2 {
@@ -484,13 +472,11 @@ func ci95(bbs []float64) *[2]float64 {
 	return &[2]float64{100 * (m - half), 100 * (m + half)}
 }
 
-// curve is the running total in big blinds after each hand, starting at [0, 0], thinned
-// to at most maxCurvePoints evenly spaced points that always include the last hand.
 func curve(bbs []float64) [][2]float64 {
 	n := len(bbs)
 	step := 1
 	if n+1 > maxCurvePoints {
-		step = (n + maxCurvePoints - 3) / (maxCurvePoints - 2) // ceil(n / (max-2))
+		step = (n + maxCurvePoints - 3) / (maxCurvePoints - 2)
 	}
 	out := [][2]float64{{0, 0}}
 	total := 0.0

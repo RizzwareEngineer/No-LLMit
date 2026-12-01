@@ -3,17 +3,27 @@
 import Card from "@/components/Card";
 import NumberFlow from '@number-flow/react';
 import { CircleNotch, Moon } from "@phosphor-icons/react";
-import ChipStack from "@/components/ChipStack";
+import { ChipColumns, useFar } from "@/components/StackGlyph";
+import { Held } from "@/components/ui";
+import { FELT_ROOM, topChip } from "@/lib/chips";
+const FAR_TEXT = { maxWidth: 'calc(var(--lod-o) * 8em)', marginLeft: 'calc(var(--lod-o) * 6px)', overflow: 'hidden' } as const;
+const NEAR_TEXT = { marginLeft: 6 } as const;
 import Link from "next/link";
-import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AnimatePresence } from "motion/react";
 import { Deck, DeckPhase } from "@/components/TableMotion";
 import { TableNoticePayload } from "@/lib/api";
 import type { ButtonDetermination } from "@/lib/stream";
-import { amountParts, formatAmount, useBigBlind } from "@/lib/amounts";
+import { useSecondsDraw } from "@/hooks/useSecondsDraw";
+import { amountParts, formatAmount, useAmountTexts, useBigBlind } from "@/lib/amounts";
 import { BLUE } from "@/lib/stats";
 import { formatDuration, formatLocalTime } from "@/lib/time";
 import { useFillIn } from "@/lib/boxes";
+import { DECK } from "@/lib/phoneTable";
+import { cardClassOf, useCardLook, useCardSize } from "@/lib/tableSwitches";
+import { isDraftA } from "@/lib/layout";
+const noSub = () => () => {};
+import { arrivedDealAt } from "@/lib/stream";
 
 interface WinnerDisplay {
   name: string;
@@ -21,7 +31,6 @@ interface WinnerDisplay {
   handDesc: string;
 }
 
-// A bet in front of a seat, on the felt's edge facing it. `at` is 0..1 along that edge.
 export interface FeltBet {
   seat: number;
   side: 'top' | 'bottom' | 'left' | 'right';
@@ -31,18 +40,21 @@ export interface FeltBet {
 
 interface TableFeltProps {
   cards: string[];
-  pot: number; // the engine's pot, which already includes the bets still in front of the seats
-  betsOut?: number; // sum of those bets
-  bets?: FeltBet[]; // desktop only: placed on the felt's edges
+  pot: number;
+  betsOut?: number;
+  bets?: FeltBet[];
   winners?: WinnerDisplay[];
-  nextHandCountdown?: number | null;
+  nextDealAt?: number | null;
   buttonDetermination?: ButtonDetermination | null;
   notice?: TableNoticePayload | null;
-  deck?: DeckPhase | null; // the deck between hands, in the board's place (TableMotion)
-  blank?: boolean; // no state yet: the felt at its size with nothing on it
+  deck?: DeckPhase | null;
+  blank?: boolean;
+  compact?: boolean;
+  plain?: boolean;
+  fillIn?: boolean;
+  view?: string | null;
 }
 
-// Shown on the felt while the table is closed or at its daily call cap.
 function TableNoticeCard({ notice }: { notice: TableNoticePayload }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -55,40 +67,48 @@ function TableNoticeCard({ notice }: { notice: TableNoticePayload }) {
   return (
     <div
       role="status"
+      data-lod-text
       className="flex flex-col items-center gap-1 bg-white px-4 py-3 rounded text-center max-w-[360px]"
       style={{ boxShadow: 'rgba(15, 15, 15, 0.1) 0px 0px 0px 1px, rgba(15, 15, 15, 0.1) 0px 2px 4px', color: 'rgb(55, 53, 47)' }}
     >
-      <div className="flex items-center gap-2 text-[13px] font-bold">
+      <div className="flex items-center gap-2 text-body font-bold">
         <Moon size={14} weight="bold" aria-hidden />
         {headline}
       </div>
-      {/* A notice with no reopen time and no headline of its own (saving) says its message once. */}
       {(reopens || headline !== notice.message) && (
-        <div className="text-[13px]">
+        <div className="text-body">
           {reopens
             ? <>Reopens at {formatLocalTime(reopens)} your time (in {formatDuration(reopens.getTime() - now)}).</>
             : notice.message}
         </div>
       )}
-      <Link href="/about" className="text-[12px] hover:underline" style={{ color: BLUE }}>
+      <Link href="/about" className="text-small hover:underline" style={{ color: BLUE }}>
         What is this? About No-LLMit
       </Link>
     </div>
   );
 }
 
-// A small chip stack and the amount, like CoinPoker: each street's bets sit in front of the seats. Not on a phone: its
-// seats sit in a grid below the felt and show their own bets, so edge bets would line up with none (and cover the board).
-function BetStack({ seat, amount, style }: { seat: number; amount: number; style: CSSProperties }) {
+export function BetStack({ seat, amount, style, compact }: { seat: number; amount: number; style: CSSProperties; compact?: boolean }) {
   const bb = useBigBlind();
+  const far = useFar() && !compact;
+  const texts = useAmountTexts(amount);
   if (amount <= 0) return null;
+  const text = formatAmount(amount, bb);
   return (
-    <div data-bet={seat} className="absolute flex items-center gap-1.5 max-md:hidden" style={style} title={`Bet ${formatAmount(amount, bb)}`}>
-      <ChipStack amount={amount} />
-      <span data-chips={amount} className="text-[12px] font-bold tabular-nums leading-5" style={{ color: 'rgb(55, 53, 47)' }}>{formatAmount(amount, bb)}</span>
+    <div data-bet={seat} className={`absolute flex items-center ${compact ? '' : 'max-md:hidden'}`} style={style} title={`Bet ${text}`}>
+      <ChipColumns amount={compact ? topChip(amount) : amount} room={FELT_ROOM} />
+      <span data-lod-text className="text-small font-bold tabular-nums leading-5 whitespace-nowrap" style={{ color: 'rgb(55, 53, 47)', ...(far ? FAR_TEXT : compact ? { marginLeft: 4 } : NEAR_TEXT) }}>
+        <Held now={text} all={texts} align="start" nowProps={{ 'data-chips': amount }} />
+      </span>
     </div>
   );
 }
+
+export const GRID: CSSProperties = {
+  backgroundImage: 'linear-gradient(to right, rgba(0,0,0,0.03) 1px, transparent 1px), linear-gradient(to bottom, rgba(0,0,0,0.03) 1px, transparent 1px)',
+  backgroundSize: '20px 20px',
+};
 
 const EDGE: Record<FeltBet['side'], (at: number) => CSSProperties> = {
   top: at => ({ top: 8, left: `${at * 100}%`, transform: 'translateX(-50%)' }),
@@ -103,90 +123,106 @@ export default function TableFelt({
   betsOut = 0,
   bets,
   winners = [],
-  nextHandCountdown,
+  nextDealAt = null,
   buttonDetermination,
   notice,
   deck,
   blank = false,
+  compact = false,
+  plain = false,
+  fillIn = true,
+  view,
 }: TableFeltProps) {
-  const bb = useBigBlind();
+  const bb = useBigBlind(), size = useCardSize(), look = useCardLook(), still = useSyncExternalStore(noSub, isDraftA, () => false);
   const potIn = amountParts(pot, bb);
+  const far = useFar() && !compact;
+  const potTexts = useAmountTexts(pot), collectedTexts = useAmountTexts(Math.max(0, pot - betsOut));
+  const [potView, setPotView] = useState(view);
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => setPotView(view), [view]);
   const collected = Math.max(0, pot - betsOut);
-  // Show button determination if in progress
   const showButtonDetermination = buttonDetermination && buttonDetermination.cards.length > 0;
   const ref = useRef<HTMLDivElement>(null);
-  useFillIn(ref, !blank);
-  // Cards dealt while watching rise into place; the ones already out when the felt fills fade in with it.
+  const [fill] = useState(fillIn);
+  useFillIn(ref, fill && !blank);
   const [live, setLive] = useState(false);
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- after the commit that filled the felt
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { if (!blank) setLive(true); }, [blank]);
+  const [entered, setEntered] = useState({ view, keys: new Set<string>() });
+  if (view !== entered.view) setEntered({ view, keys: new Set([...cards.map((c, i) => `${c}-${i}`), ...(buttonDetermination?.cards ?? []).map((bc, i) => `b${i}-${bc.card}`)]) });
+  if (entered.keys.size && !cards.length && !buttonDetermination?.cards.length) setEntered({ view, keys: new Set() });
+  const rises = (key: string) => live && !entered.keys.has(key);
+  const countBox = useRef<HTMLElement>(null), countText = useRef<HTMLSpanElement>(null);
+  useSecondsDraw(nextDealAt ? now => arrivedDealAt(nextDealAt) - now : null, s => {
+    if (s === null || !countText.current || !countBox.current) return;
+    countText.current.textContent = `${s}s`;
+    countBox.current.style.visibility = s > 0 ? '' : 'hidden';
+  });
   return (
     <div 
       ref={ref}
       data-felt
-      className={`relative flex flex-col items-center justify-center gap-3 w-full h-full ${bets ? 'pt-[44px] pb-3' : 'py-2'} ${blank ? '[&>*]:invisible' : ''}`}
-      style={{
-        backgroundImage: `
-          linear-gradient(to right, rgba(0,0,0,0.03) 1px, transparent 1px),
-          linear-gradient(to bottom, rgba(0,0,0,0.03) 1px, transparent 1px)
-        `,
-        backgroundSize: '20px 20px',
-      }}
+      className={`relative flex flex-col items-center w-full h-full ${compact ? 'justify-start' : `justify-center gap-3 ${bets ? 'pt-[44px] pb-3' : 'py-2'}`} ${blank ? '[&>*]:invisible' : ''}`}
+      style={compact || plain ? undefined : GRID}
     >
       {bets?.map(b => <BetStack key={b.seat} seat={b.seat} amount={b.amount} style={EDGE[b.side](b.at)} />)}
 
-      {/* Winner announcement or Pot */}
-      <div className="h-[74px] w-full flex items-start justify-center">
-        {winners.length > 0 ? (
-          <div data-pot className="flex flex-col items-center bg-green-50 p-2 px-3 border border-green-500 max-w-full overflow-hidden">
+
+      <div className={`${compact ? 'h-[30px]' : 'h-[74px]'} w-full flex items-start justify-center`}>
+        {winners.length > 0 && compact ? (
+          <div data-pot className={`h-[30px] max-w-[220px] px-3 flex items-center gap-1 bg-green-50 border border-green-500 text-small leading-4 whitespace-nowrap`}>
+            <span className="text-green-700 font-bold truncate">{winners[0].name}</span>
+            <span data-chips={winners[0].amount} className="text-green-700 tabular-nums">+{formatAmount(winners[0].amount, bb)}</span>
+            {winners.length > 1 && <span className="text-green-700">+{winners.length - 1}</span>}
+          </div>
+        ) : winners.length > 0 ? (
+          <div data-pot data-lod-text className="flex flex-col items-center bg-green-50 border border-green-500 overflow-hidden p-2 px-3 max-w-full">
             {winners.slice(0, 1).map((w, i) => (
               <div key={i} className="text-center">
-                <span className="text-green-700 font-bold text-xs">{w.name}</span>
-                <span data-chips={w.amount} className="text-green-700 text-xs whitespace-nowrap tabular-nums"> +{formatAmount(w.amount, bb)}</span>
-                <div className="text-green-700 text-[11px] truncate">{w.handDesc}</div>
+                <span className="text-green-700 font-bold text-small leading-4">{w.name}</span>
+                <span data-chips={w.amount} className="text-green-700 text-small leading-4 whitespace-nowrap tabular-nums"> +{formatAmount(w.amount, bb)}</span>
+                <div className="text-green-700 text-fine truncate">{w.handDesc}</div>
               </div>
             ))}
             {winners.length > 1 && (
-              <span className="text-green-700 text-[11px]">+{winners.length - 1} more</span>
+              <span className="text-green-700 text-fine">+{winners.length - 1} more</span>
             )}
           </div>
         ) : (
-          // One labelled number, as the big rooms do it: POT is the whole pot, bets out included
-          // (the number pot odds need). The chips already collected are drawn under it as a chip
-          // stack with a bare amount, like the stacks in front of the seats; no second label.
-          <div className="flex flex-col items-center gap-3">
-            <div data-chips={pot} className="flex flex-row items-center gap-2 bg-white p-2 px-4 border-2 border-gray-700 shadow-sm" aria-label={`Pot ${formatAmount(pot, bb)}`}>
-              <div className="text-xs uppercase tracking-wider text-gray-600">POT</div>
-              <div className="text-[20px] leading-7 text-gray-700 font-bold tabular-nums">
-                <NumberFlow value={potIn.value} format={potIn.format} suffix={potIn.suffix} />
+          <div data-pot={compact || undefined} data-lod-potcol className={`flex flex-col items-center ${compact ? '' : 'gap-3'}`}>
+            <div data-chips={pot} data-lod-pot className={`flex flex-row items-center gap-2 bg-white border-2 border-gray-700 shadow-sm ${compact ? 'h-[30px] px-3' : 'p-2 px-4'}`} aria-label={`Pot ${formatAmount(pot, bb)}`}>
+              <div data-lod-text data-lod-pot-label className={`${compact ? 'text-fine' : 'text-small leading-4'} uppercase tracking-wider text-gray-600`}>POT</div>
+              <div data-pot-amount className={`${compact ? 'text-body leading-5' : 'text-title leading-7'} relative grid justify-items-center text-gray-700 font-bold tabular-nums`}>
+                {potTexts.map(t => <span key={t} aria-hidden className="whitespace-nowrap" style={{ gridArea: '1 / 1', visibility: 'hidden' }}>{t}</span>)}
+                <span className="absolute left-1/2 top-0 -translate-x-1/2 whitespace-nowrap"><NumberFlow animated={!still && view === potView} value={potIn.value} format={potIn.format} suffix={potIn.suffix} locales="en-US" /></span>
               </div>
             </div>
-            {/* data-pot: where TableMotion's chips land */}
-            <div data-pot className={`flex items-center gap-1.5 h-[18px] ${collected > 0 ? '' : 'invisible'}`} aria-hidden={collected <= 0} title="Chips collected so far">
-              <ChipStack amount={collected} />
-              <span data-chips={collected} className="text-[12px] font-bold tabular-nums leading-5" style={{ color: 'rgb(55, 53, 47)' }}>{formatAmount(collected, bb)}</span>
-            </div>
+            {!compact && <div data-pot className={`flex items-end h-[18px] ${collected > 0 ? '' : 'invisible'}`} aria-hidden={collected <= 0} title="Chips collected so far">
+              <ChipColumns amount={collected} room={FELT_ROOM} />
+              <span data-lod-text className="text-small font-bold tabular-nums leading-5 whitespace-nowrap" style={{ color: 'rgb(55, 53, 47)', ...(far ? FAR_TEXT : NEAR_TEXT) }}>
+                <Held now={formatAmount(collected, bb)} all={collectedTexts} nowProps={{ 'data-chips': collected }} />
+              </span>
+            </div>}
           </div>
         )}
       </div>
 
-      {/* Community cards or Button Determination; between hands, the deck being shuffled in the board's place */}
-      <div data-felt-cards className="flex gap-2 min-h-[70px] items-center">
+      <div data-felt-cards className={`flex items-center ${compact ? 'relative z-10 mt-1 h-[42px] gap-1' : 'gap-2 min-h-[70px]'}`}>
         {notice ? (
           <TableNoticeCard notice={notice} />
         ) : showButtonDetermination ? (
           <div className="flex flex-col items-center gap-2">
-            <div className="flex gap-1 justify-center">
+            <div className={`flex gap-1 justify-center${plain ? ' flex-wrap' : ''}`}>
               {buttonDetermination.cards.map((bc, i) => (
                 <div key={i} className="flex flex-col items-center gap-0.5">
-                  <Card value={bc.card} className="w-7 h-10" rise={live} />
-                  <span className="text-[11px] text-gray-600 truncate max-w-[40px]">{bc.playerName.split(' ')[0]}</span>
+                  <Card value={bc.card} className={cardClassOf(size, look)} rise={rises(`b${i}-${bc.card}`)} />
+                  <span data-lod-text className="text-fine text-gray-600 truncate max-w-[40px]">{bc.playerName.split(' ')[0]}</span>
                 </div>
               ))}
             </div>
             {buttonDetermination.isComplete && buttonDetermination.winnerName && (
-              <div className="bg-amber-100 border border-amber-500 px-3 py-1 rounded animate-pulse">
-                <span className="text-amber-700 font-bold text-xs">
+              <div data-lod-text className="bg-amber-100 border border-amber-500 px-3 py-1 rounded animate-pulse">
+                <span className="text-amber-700 font-bold text-small leading-4">
                   🎯 {buttonDetermination.winnerName} gets the button!
                 </span>
               </div>
@@ -195,30 +231,34 @@ export default function TableFelt({
         ) : (
           <>
             {!deck && cards.map((card, i) => (
-              <Card key={`${card}-${i}`} value={card} className="w-11 h-16" rise={live} />
+              <Card key={`${card}-${i}`} value={card} className={cardClassOf(size, look)} rise={rises(`${card}-${i}`)} />
             ))}
-            <AnimatePresence>{deck && <Deck key="deck" phase={deck} />}</AnimatePresence>
+            {compact ? <AnimatePresence initial={false}>{deck && <div key="deck" className="relative" style={{ top: DECK.top + 2, width: DECK.w, height: DECK.h }}><Deck phase={deck} /></div>}</AnimatePresence>
+              : <AnimatePresence initial={false}>{deck && <Deck key="deck" phase={deck} />}</AnimatePresence>}
           </>
         )}
       </div>
 
-      {/* Next hand countdown. Its slot is always there, so the felt (and the seat rows) never
-          change height when it appears: 44+74+12+70+12+32+12 = 256px, two 128px rows. The top
-          padding keeps the POT box 16px clear of the top seats' bets; the countdown shares the
-          bottom edge with the bottom seats' bets, which are gone by the time it shows. */}
+      {compact ? (
+        <div className="h-[36px] mt-1 flex flex-col items-center text-small leading-[18px] whitespace-nowrap" style={{ color: 'rgb(55, 53, 47)' }}>
+          {winners[0]?.handDesc && <span className="max-w-[240px] truncate text-green-700">{winners[0].handDesc}</span>}
+          {nextDealAt !== null && <span ref={countBox}>Next hand in <span ref={countText} className="font-bold tabular-nums" /></span>}
+        </div>
+      ) : (
       <div className="h-[32px] flex items-center">
-      {nextHandCountdown !== null && nextHandCountdown !== undefined && nextHandCountdown > 0 && (
-        <div 
+      {nextDealAt !== null && (
+        <div ref={el => { countBox.current = el; }} data-lod-text
           className="flex items-center gap-2 bg-white px-4 py-1.5 rounded"
           style={{ boxShadow: 'rgba(15, 15, 15, 0.1) 0px 0px 0px 1px, rgba(15, 15, 15, 0.1) 0px 2px 4px' }}
         >
           <CircleNotch size={14} className="animate-spin" style={{ color: BLUE }} />
-          <span className="text-[12px]" style={{ color: 'rgb(55, 53, 47)' }}>
-            Next hand in <span className="font-bold tabular-nums">{nextHandCountdown}s</span>
+          <span className="text-small" style={{ color: 'rgb(55, 53, 47)' }}>
+            Next hand in <span ref={countText} className="font-bold tabular-nums" />
           </span>
         </div>
       )}
       </div>
+      )}
     </div>
   );
 }

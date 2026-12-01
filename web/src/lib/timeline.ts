@@ -3,45 +3,47 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { API_URL } from '@/lib/api';
 import type { ModelStats } from '@/lib/stats';
+import { PLAY_MS, REPLAY_IDLE, type ReplayClock, replayClock, replayFrame, replayHand } from '@/lib/replay';
 
-// The History replay's clock, one per page load: History draws from it and Profiles and Matchups
-// follow it. It runs a minute from the first hand to the last, from when History first scrolls into
-// view; Skip ends it, Replay restarts it. `progress` is 0..1 of the way (1: not started or done, the
-// cards show now). Its own frame loop, so every card reads the same value in the same frame.
-export const PLAY_MS = 60_000;
-// Test-only: a check sets window.__replaySpeed before it starts a replay to watch the same replay that many times
-// faster; the chart's real-time effects (camera spring, splash timing, pill slide) scale with replaySpeed(). Visitors: 1.
-let speed = 1;
-export const replaySpeed = () => speed;
-let start: number | null = null;
+export { PLAY_MS };
+let clock: ReplayClock = REPLAY_IDLE;
+export const replaySpeed = () => clock.speed;
 let progress = 1;
 let frame = 0;
 const subs = new Set<() => void>();
+let step = 0;
+const testSpeed = () => (window as { __replaySpeed?: number }).__replaySpeed;
 function tick(t: number) {
-  progress = start === null ? 1 : Math.min(1, Math.max(0, ((t - start) * speed) / PLAY_MS));
+  ({ progress, step } = replayFrame(clock, t, progress));
   subs.forEach(f => f());
   cancelAnimationFrame(frame);
-  if (progress < 1) frame = requestAnimationFrame(tick);
+  if (progress < 1 && clock.held === null) frame = requestAnimationFrame(tick);
 }
-export const playReplay = () => { speed = (window as { __replaySpeed?: number }).__replaySpeed || 1; start = performance.now(); tick(start); };
-export const skipReplay = () => { start = -Infinity; tick(0); };
-export const replayStarted = () => start !== null;
+export const playReplay = () => { clock = replayClock(clock, { type: 'play', at: performance.now(), speed: testSpeed() }); tick(clock.start!); };
+export const skipReplay = () => { clock = replayClock(clock, { type: 'skip' }); tick(0); };
+export const replayStarted = () => clock.start !== null;
+export const pauseReplay = () => { if (progress < 1) { clock = replayClock(clock, { type: 'pause', progress }); tick(performance.now()); } };
+export const resumeReplay = () => {
+  if (clock.held === null) return;
+  clock = replayClock(clock, { type: 'resume', at: performance.now(), speed: testSpeed() }); tick(performance.now());
+};
+export const seekReplay = (p: number) => { clock = replayClock(clock, { type: 'seek', to: p, at: performance.now(), progress }); tick(performance.now()); };
+export const replayHeld = () => clock.held !== null;
+export const replayStep = () => step;
 const subscribe = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
-// `select` should return a primitive, so a component re-renders only when what it shows changes.
 export const useReplay = <T,>(select: (p: number) => T): T => useSyncExternalStore(subscribe, () => select(progress), () => select(1));
+export const useReplayHeld = () => useSyncExternalStore(subscribe, replayHeld, () => false);
 
-// GET /api/stats/timeline (docs/stats.md, Timeline), indexed for lookups at any hand.
 type Profile = Pick<ModelStats, 'hands' | 'bb100' | 'vpip' | 'pfr' | 'af'>;
 export interface Timeline {
   hands: number;
-  step: number; // profile_step: hands between profiles snapshots
-  snaps: number[]; // the hands with a profiles snapshot, ascending
-  profiles: Map<string, Profile>[]; // per snapshot: each model seated by then, with its figures then
-  pairs: { a: string; b: string; at: number[]; sum: number[] }[]; // per pair: what a had taken from b by each change point
-  lineups: { from: number; to: number; seated: Set<string> }[]; // who was dealt in over each run of hands (to: inclusive)
+  step: number;
+  snaps: number[];
+  profiles: Map<string, Profile>[];
+  pairs: { a: string; b: string; at: number[]; sum: number[] }[];
+  lineups: { from: number; to: number; seated: Set<string> }[];
 }
 
-// Index of the last of the ascending `xs` at or before x (-1: none).
 export function lastAtOrBefore(xs: number[], x: number) {
   let lo = 0, hi = xs.length;
   while (lo < hi) {
@@ -74,13 +76,11 @@ export function parse(j: { hands?: unknown; profile_step?: unknown; models?: unk
     pair.at.push(r[m.hand]!);
     pair.sum.push((pair.sum.at(-1) ?? 0) + r[m.chips]!);
   }
-  // Lineups (absent from an older engine: no hands together, so no pair bb/100 while replaying).
   const runs = [...(j.lineups ?? [])].sort((x, y) => x[0] - y[0]);
   const lineups = runs.map(([from, ...ms], i) => ({ from, to: i + 1 < runs.length ? runs[i + 1][0] - 1 : Infinity, seated: new Set(ms.map(m => names[m])) }));
   return { hands: j.hands, step: Number(j.profile_step) || 0, snaps, profiles, pairs: [...pairs.values()], lineups };
 }
 
-// Hands up to `hand` that a and b were both dealt in.
 export function handsTogetherAt(tl: Timeline, a: string, b: string, hand: number) {
   let n = 0;
   for (const r of tl.lineups) {
@@ -90,35 +90,27 @@ export function handsTogetherAt(tl: Timeline, a: string, b: string, hand: number
   return n;
 }
 
-// The all-time timeline, refetched when `refreshKey` changes. null until it loads, and if it fails: the cards then
-// show now, unsynced.
 export function useTimeline(refreshKey?: number): Timeline | null {
   const [tl, setTl] = useState<Timeline | null>(null);
   useEffect(() => {
-    if (refreshKey === undefined) return; // the stats have not arrived: the first fetch would be wasted
+    if (refreshKey === undefined) return;
     let cancelled = false;
     fetch(`${API_URL}/api/stats/timeline`)
       .then(res => { if (!res.ok) throw new Error(`timeline ${res.status}`); return res.json(); })
       .then(j => { if (!cancelled) setTl(parse(j)); })
-      .catch(() => {}); // keeps the last good timeline, if any
+      .catch(() => {});
     return () => { cancelled = true; };
   }, [refreshKey]);
   return tl;
 }
 
-// The hand the replay has reached, or null while it is not replaying `tl` (the cards show now).
-export const useReplayHand = (tl: Timeline | null) => useReplay(p => (tl && p < 1 ? Math.floor(p * tl.hands) : null));
+export const useReplayHand = (tl: Timeline | null) => useReplay(p => (tl ? replayHand(p, tl.hands) : null));
 
-// The profiles snapshot the replay shows (the latest at or before its hand): an index into
-// tl.snaps (-1 before the first), or null while not replaying. Changes every profile_step hands only.
 export const useReplaySnap = (tl: Timeline | null) => useReplay(p => (tl && p < 1 ? lastAtOrBefore(tl.snaps, Math.floor(p * tl.hands)) : null));
 
-// The hand a synced card shows, as data attributes for checks (the scope's last hand when not
-// replaying); none until the timeline loads. `step` adds profile_step (Profiles).
 export const syncAttrs = (tl: Timeline | null, hand: number | null, step = false) =>
   tl ? { 'data-sync-hand': hand ?? tl.hands, ...(step ? { 'data-sync-step': tl.step } : {}) } : {};
 
-// Hands `name` had played by hand `hand` (fractional): exact on a snapshot, linear between two.
 export function playedAt(tl: Timeline, name: string, hand: number) {
   const i = lastAtOrBefore(tl.snaps, hand);
   const [s0, h0] = i < 0 ? [0, 0] : [tl.snaps[i], tl.profiles[i].get(name)?.hands ?? 0];
@@ -127,8 +119,6 @@ export function playedAt(tl: Timeline, name: string, hand: number) {
   return h0 + ((h1 - h0) * (hand - s0)) / (s1 - s0);
 }
 
-// Profiles at snapshot i: each model seated by then with that snapshot's figures. The figures the timeline does not carry are null (a dash), never today's,
-// so a row shows one time only. `pending`: no hands yet.
 const NOT_IN_TIMELINE = { bb100_ci: null, aiev_bb100: null, three_bet: null, cbet: null, fold_to_cbet: null, wtsd: null, wsd: null, fold_when_check_free: null, miss_rate: null };
 export function profilesAt(tl: Timeline, models: ModelStats[], i: number) {
   const snap = tl.profiles[i];
@@ -139,9 +129,6 @@ export function profilesAt(tl: Timeline, models: ModelStats[], i: number) {
   return { shown, pending: models.filter(m => !snap?.has(m.name)).map(m => m.name) };
 }
 
-// Matchups at hand `hand`: each model's head-to-head then, for every pair dealt in together by then (the
-// running pair net and their hands together; pots are not in the timeline: 0), and its hands played then.
-// net_chips and bb100 stay live, so the grid keeps its order.
 export function matchupsAt(tl: Timeline, models: ModelStats[], hand: number): ModelStats[] {
   const vs = new Map<string, Record<string, { pots: number; net_chips: number; hands: number }>>(models.map(m => [m.name, {}]));
   for (const [i, a] of models.entries()) for (const b of models.slice(i + 1)) {

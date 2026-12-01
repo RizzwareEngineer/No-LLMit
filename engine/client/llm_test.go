@@ -34,7 +34,7 @@ func TestGetSeated(t *testing.T) {
 		t.Errorf("turn_budget_s 45: TurnBudget %v, %v", TurnBudget, err)
 	}
 
-	srv.Close() // the service is down
+	srv.Close()
 	if _, err := GetSeated(0); err == nil {
 		t.Fatal("expected an error when the service is down")
 	}
@@ -73,5 +73,65 @@ func TestGetLLMDecisionPostsTheStateAndReadsTheMove(t *testing.T) {
 	if d.Action != "RAISE" || d.Amount != 30 || d.Status != "ok" || d.Prompt != "Blinds 5/10" || d.UpstreamProvider != "Host" ||
 		d.Model != "m" || *d.TokensIn != 100 || d.ReasoningTokens != nil || d.PromptVersion != "abc1234" {
 		t.Errorf("decoded: %+v", d)
+	}
+}
+
+func TestLLMServiceTokenIsSent(t *testing.T) {
+	var auths []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		auths = append(auths, r.Header.Get("Authorization"))
+		if r.URL.Path == "/decide" {
+			w.Write([]byte(`{"action":"FOLD","status":"ok"}`))
+			return
+		}
+		w.Write([]byte(`{}`))
+	}))
+	defer srv.Close()
+	oldURL, oldToken := llmServiceURL, llmServiceToken
+	defer func() { llmServiceURL, llmServiceToken = oldURL, oldToken }()
+	llmServiceURL = srv.URL
+
+	llmServiceToken = "s3cret"
+	if _, err := GetLLMDecision(DecisionRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := GetLLMUsage(); err != nil {
+		t.Fatal(err)
+	}
+	llmServiceToken = ""
+	if _, err := GetLLMUsage(); err != nil {
+		t.Fatal(err)
+	}
+	if len(auths) != 3 || auths[0] != "Bearer s3cret" || auths[1] != "Bearer s3cret" || auths[2] != "" {
+		t.Errorf("Authorization headers sent: %q", auths)
+	}
+}
+
+func TestRenderPromptPostsTheStateAndReadsThePrompt(t *testing.T) {
+	var got DecisionRequest
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/prompt" || r.Method != http.MethodPost {
+			t.Errorf("unexpected request %s %s", r.Method, r.URL)
+		}
+		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+			t.Error(err)
+		}
+		w.Write([]byte(`{"prompt_version":"v","prompt":"Blinds 5/10."}`))
+	}))
+	defer srv.Close()
+	old := llmServiceURL
+	defer func() { llmServiceURL = old }()
+	llmServiceURL = srv.URL
+
+	prompt, err := RenderPrompt(DecisionRequest{PlayerName: "Phi-4", Seat: 2, BigBlind: 10})
+	if err != nil || prompt != "Blinds 5/10." {
+		t.Fatalf("RenderPrompt = %q, %v", prompt, err)
+	}
+	if got.Seat != 2 || got.BigBlind != 10 || got.PlayerName != "Phi-4" {
+		t.Errorf("the service got %+v", got)
+	}
+	srv.Close()
+	if _, err := RenderPrompt(DecisionRequest{}); err == nil {
+		t.Error("expected an error when the service is down")
 	}
 }

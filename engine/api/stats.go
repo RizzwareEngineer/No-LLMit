@@ -1,10 +1,3 @@
-// Serves GET /api/stats and GET /api/stats/timeline, all time. Hands are loaded from Supabase, or from HAND_LOG_DIR/hands.jsonl when Supabase is not
-// configured, once on start; each hand this engine saves is added as it lands, and every 5
-// minutes only hands saved since the last load are fetched from Supabase (another writer's:
-// an overlapping deploy), never the whole table again. The JSON and its gzip are
-// precomputed, so a request only copies bytes.
-// The all-time stats also go out on the stream (stream.go): the full body to each joiner,
-// and the rows that changed after each recompute that added a hand.
 package api
 
 import (
@@ -14,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"math"
 	"net/http"
 	"net/url"
 	"os"
@@ -28,34 +22,36 @@ import (
 )
 
 const (
-	statsPollEvery  = 5 * time.Minute  // also what keeps a free Supabase project from pausing for inactivity
-	statsRetryEvery = 15 * time.Second // after a failed load, until one succeeds
-	aievPerPass     = 8                // all-ins worked out per recompute at least (more with a long history), so serving never waits long
+	statsPollEvery  = 5 * time.Minute
+	statsRetryEvery = 15 * time.Second
+	aievPerPass     = 8
 )
 
 type statsCache struct {
 	load      func() ([]history.HandRecord, error)
-	loadSince func(since time.Time) ([]history.HandRecord, error) // hands saved since then; nil: nothing to poll (the hand file has one writer)
-	pollEvery time.Duration                                       // 0: statsPollEvery
-	loadedAt  time.Time                                           // when the last good load or poll began; only run touches it
+	loadSince func(since time.Time) ([]history.HandRecord, error)
+	pollEvery time.Duration
+	loadedAt  time.Time
 	dirty     chan struct{}
 	retryWait time.Duration
 
 	mu       sync.Mutex
-	hands    []history.HandRecord // in the order played
+	hands    []history.HandRecord
 	seen     map[string]bool
-	added    bool    // a hand was added since the last recompute
-	all      payload // /api/stats
-	timeline payload // /api/stats/timeline
+	added    bool
+	all      payload
+	timeline payload
+	byTable  map[string][2]payload
 
-	warming bool              // all-ins were left after the last recompute; only run touches it
-	rows    map[string][]byte // each model's row as last published; only run touches it
-	hub     *hub              // nil: publish nothing (tests)
+	warming bool
+	rows    map[string][]byte
+	pnl     map[string][]byte
+	hub     *hub
 
-	seated []string // the table's lineup; set before run starts, never changed after
+	seated []string
+	tables []*Table
 }
 
-// payload is a response body (the stream's stats frame), and its gzip (what the endpoints send).
 type payload struct{ json, gz []byte }
 
 func newPayload(v any) payload {
@@ -80,13 +76,9 @@ func newStatsCache() *statsCache {
 		path := filepath.Join(handDir(), "hands.jsonl")
 		c.load = func() ([]history.HandRecord, error) { return loadHandFile(path) }
 	}
-	return c // the caller sets seated, then starts run
+	return c
 }
 
-// run loads every hand once, then adds the hands this engine saves and, every pollEvery,
-// the hands saved since the last load, recomputing whenever one was added. Nothing is
-// served until the first load succeeds; it is retried every retryWait. While all-ins are
-// still being worked out it keeps going, a batch at a time, serving partial stats in between.
 func (c *statsCache) run() {
 	every := c.pollEvery
 	if every <= 0 {
@@ -94,7 +86,7 @@ func (c *statsCache) run() {
 	}
 	tick := time.NewTicker(every)
 	defer tick.Stop()
-	loaded, try, poll := false, true, false // try: the first load, or its retry once retryWait passes
+	loaded, try, poll := false, true, false
 	for {
 		if !loaded && try {
 			at := time.Now()
@@ -105,8 +97,6 @@ func (c *statsCache) run() {
 				loaded, c.loadedAt = true, at
 			}
 		} else if loaded && poll && c.loadSince != nil {
-			// By save time, not start time: another writer's hand can start before ours and land after.
-			// The minute covers clock skew with the database; add skips the hands it already has.
 			at := time.Now()
 			if hands, err := c.loadSince(c.loadedAt.Add(-time.Minute)); err != nil {
 				log.Printf("!!! Stats: loading new hands failed: %v", err)
@@ -134,7 +124,6 @@ func (c *statsCache) run() {
 	}
 }
 
-// Add records a hand that was just saved and schedules a recompute.
 func (c *statsCache) Add(h history.HandRecord) {
 	c.add(h)
 	select {
@@ -143,7 +132,6 @@ func (c *statsCache) Add(h history.HandRecord) {
 	}
 }
 
-// add inserts a hand in play order; another writer's hands can arrive late.
 func (c *statsCache) add(h history.HandRecord) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -158,7 +146,6 @@ func (c *statsCache) add(h history.HandRecord) {
 	c.hands[i] = trimHand(h)
 }
 
-// replace swaps in a fresh load, keeping any hand added since the load started.
 func (c *statsCache) replace(loaded []history.HandRecord) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -175,11 +162,9 @@ func (c *statsCache) replace(loaded []history.HandRecord) {
 	sort.SliceStable(c.hands, func(i, j int) bool { return c.hands[i].StartedAt.Before(c.hands[j].StartedAt) })
 }
 
-// trimHand drops what stats never read (the deck, each decision's reply and labels, and every
-// legal action but CHECK, which stats only asks about) to keep memory down.
 func trimHand(h history.HandRecord) history.HandRecord {
 	h.Deck = nil
-	h.Actions = append([]history.ActionRecord(nil), h.Actions...) // the caller may still hold the original
+	h.Actions = append([]history.ActionRecord(nil), h.Actions...)
 	for i, a := range h.Actions {
 		a.Parsed, a.PromptID, a.Player, a.Model, a.UpstreamProvider, a.PromptVersion = history.ParsedAction{}, "", "", "", "", ""
 		legal := a.LegalActions
@@ -194,28 +179,36 @@ func trimHand(h history.HandRecord) history.HandRecord {
 	return h
 }
 
-var checkLegal = []game.LLMValidAction{{Type: "CHECK"}} // shared by every trimmed hand; never changed
+var checkLegal = []game.LLMValidAction{{Type: "CHECK"}}
 
-// recompute works out the next batch of all-ins, then re-encodes the all-time stats and
-// timeline. It returns true while all-ins are left to work out.
 func (c *statsCache) recompute() (more bool) {
 	c.mu.Lock()
-	hands := append([]history.HandRecord(nil), c.hands...) // add may shift c.hands while we work
+	hands := append([]history.HandRecord(nil), c.hands...)
 	added := c.added
 	c.added = false
 	c.mu.Unlock()
 
-	// One all-in per 1,000 hands held, so a warm-up after a restart takes about 100 passes.
 	_, remaining := stats.WarmAIEV(hands, max(aievPerPass, len(hands)/1000))
 
 	now := time.Now().UTC()
 	allStats, tl := stats.ComputeWithTimeline(hands)
 	allStats.GeneratedAt, tl.GeneratedAt = now, now
 	allStats.Seated = c.seated
+	allStats.Scope.TableID = ""
 	all := [2]payload{newPayload(allStats), newPayload(tl)}
 
+	byTable := make(map[string][2]payload, len(c.tables))
+	pnl := make(map[string][]byte, len(c.tables))
+	for t, hands := range c.tableHands(hands) {
+		s, tl := stats.ComputeWithTimeline(hands)
+		s.GeneratedAt, tl.GeneratedAt = now, now
+		s.Seated, s.Scope.TableID = t.seated, t.cfg.key()
+		byTable[t.cfg.key()] = [2]payload{newPayload(s), newPayload(tl)}
+		pnl[t.cfg.key()] = tablePnL(s)
+	}
+
 	c.mu.Lock()
-	c.all, c.timeline = all[0], all[1]
+	c.all, c.timeline, c.byTable = all[0], all[1], byTable
 	c.mu.Unlock()
 
 	warmedUp := c.warming && remaining == 0
@@ -224,23 +217,72 @@ func (c *statsCache) recompute() (more bool) {
 		first := c.rows == nil
 		var ev any = c.changedRows(allStats)
 		if first {
-			ev = json.RawMessage(all[0].json) // a stream that opened before any stats holds no rows to change
+			ev = json.RawMessage(all[0].json)
 		}
 		c.hub.publish("", nil, all[0].json, ServerMessage{Type: MsgStats, Payload: ev})
+	}
+	if c.hub != nil {
+		for _, t := range c.tables {
+			if key := t.cfg.key(); pnl[key] != nil && !bytes.Equal(pnl[key], c.pnl[key]) {
+				c.hub.publish(key, nil, pnl[key], ServerMessage{Type: MsgTableStats, Payload: json.RawMessage(pnl[key])})
+			}
+		}
+		c.pnl = pnl
 	}
 	return remaining > 0
 }
 
-// statsChange is the stream's stats event: the all-time envelope, every model name in order,
-// and the rows that differ from the ones last published.
+func (c *statsCache) tableHands(hands []history.HandRecord) map[*Table][]history.HandRecord {
+	byKey := map[string]*Table{}
+	byBlinds := map[[2]int]*Table{}
+	out := make(map[*Table][]history.HandRecord, len(c.tables))
+	for _, t := range c.tables {
+		byKey[t.cfg.key()] = t
+		if blinds := [2]int{t.cfg.SmallBlind, t.cfg.BigBlind}; byBlinds[blinds] == nil {
+			byBlinds[blinds] = t
+		}
+		out[t] = nil
+	}
+	for _, h := range hands {
+		t := byKey[h.TableKey]
+		if h.TableKey == "" {
+			t = byBlinds[[2]int{h.Config.SmallBlind, h.Config.BigBlind}]
+		}
+		if t != nil {
+			out[t] = append(out[t], h)
+		}
+	}
+	return out
+}
+
+type pnlRow struct {
+	Name     string  `json:"name"`
+	Hands    int     `json:"hands"`
+	NetChips int     `json:"net_chips"`
+	BB100    float64 `json:"bb100"`
+}
+
+func tablePnL(s stats.Stats) []byte {
+	rows := make([]pnlRow, len(s.Models))
+	for i, m := range s.Models {
+		rows[i] = pnlRow{m.Name, m.Hands, m.NetChips, math.Round(m.BB100*100) / 100}
+	}
+	b, _ := json.Marshal(tablePnLPayload{s.Scope.Hands, rows})
+	return b
+}
+
+type tablePnLPayload struct {
+	Hands  int      `json:"hands"`
+	Models []pnlRow `json:"models"`
+}
+
 type statsChange struct {
 	stats.Stats
-	Models     []stats.Model     `json:"models,omitempty"` // shadows the envelope's models; left nil, omitempty drops it
+	Models     []stats.Model     `json:"models,omitempty"`
 	ModelNames []string          `json:"model_names"`
 	Changed    []json.RawMessage `json:"changed"`
 }
 
-// changedRows builds the stats event for s and remembers its rows as published. Only run calls it.
 func (c *statsCache) changedRows(s stats.Stats) statsChange {
 	ev := statsChange{Stats: s, ModelNames: []string{}, Changed: []json.RawMessage{}}
 	rows := make(map[string][]byte, len(s.Models))
@@ -270,22 +312,32 @@ func (c *statsCache) serve(w http.ResponseWriter, r *http.Request, timeline bool
 	if timeline {
 		body = c.timeline
 	}
+	byTable := c.byTable
 	c.mu.Unlock()
+	if key := r.URL.Query().Get("table"); key != "" {
+		known := false
+		for _, t := range c.tables {
+			known = known || t.cfg.key() == key
+		}
+		if !known {
+			http.Error(w, "no such table", http.StatusNotFound)
+			return
+		}
+		pair := byTable[key]
+		body = pair[0]
+		if timeline {
+			body = pair[1]
+		}
+	}
 	if body.json == nil {
 		http.Error(w, "stats are still loading", http.StatusServiceUnavailable)
 		return
 	}
-	// Always gzip, about a fifth of the bytes: every browser takes it, and a client that skips
-	// Accept-Encoding to get the raw body would cost five times the egress.
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Content-Encoding", "gzip")
 	w.Write(body.gz)
 }
 
-// loadSupabaseHands reads the hands saved at or after since (every hand when
-// since is zero) in the order played, asking for 1000 rows at a time with a Range header.
-// It moves on by the rows actually returned and stops at an empty page, so a server row
-// cap below 1000 cannot cut the history short.
 func loadSupabaseHands(base, key string, since time.Time) ([]history.HandRecord, error) {
 	query := "/rest/v1/hands?select=doc&order=started_at,hand_id"
 	if !since.IsZero() {
@@ -311,7 +363,7 @@ func loadSupabaseHands(base, key string, since time.Time) ([]history.HandRecord,
 		}
 		if resp.StatusCode == http.StatusRequestedRangeNotSatisfiable {
 			resp.Body.Close()
-			return out, nil // past the last row
+			return out, nil
 		}
 		if resp.StatusCode >= 300 {
 			msg, _ := io.ReadAll(io.LimitReader(resp.Body, 500))
@@ -333,7 +385,6 @@ func loadSupabaseHands(base, key string, since time.Time) ([]history.HandRecord,
 	}
 }
 
-// loadHandFile reads hands.jsonl as written by fileSaver. A missing file is no hands.
 func loadHandFile(path string) ([]history.HandRecord, error) {
 	f, err := os.Open(path)
 	if os.IsNotExist(err) {

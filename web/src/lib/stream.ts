@@ -1,22 +1,20 @@
-// What the stream's messages do to the page's state (docs/stream.md). Pure, so the stream test runs it under plain Node.
-import type { ButtonCardPayload, ButtonWinnerPayload, GameState, ServerMessage, TableNoticePayload } from './api';
+import type { ButtonCardPayload, ButtonWinnerPayload, GameState, LLMActionPayload, LLMThinkingPayload, ServerMessage, TableNoticePayload } from './api';
+import type { SnapshotTable as StreamSnapshotTable, TablePnLPayload } from './contract';
 import type { ModelStats, StatsResponse } from './stats';
 
-// Display phases for each LLM turn
 type DisplayPhase = 'thinking' | 'reasoning' | 'revealed';
 
-// What's currently being displayed to the user
 export interface DisplayState {
   phase: DisplayPhase;
-  turn: number; // the engine's turn number within the hand
+  turn: number;
   playerIdx: number;
   playerName: string;
   reason: string | null;
   action: string | null;
   amount: number;
+  prompt?: string;
+  reply?: string;
 }
-
-// Button determination state
 
 export interface ButtonDetermination {
   cards: ButtonCardPayload[];
@@ -25,66 +23,63 @@ export interface ButtonDetermination {
   isComplete: boolean;
 }
 
-interface LLMDecision {
-  turn: number;
-  playerIdx: number;
-  playerName: string;
-  action: string;
-  amount: number;
-  reason: string;
-}
-
-// One table as the page knows it.
 export interface TableView {
   gameState: GameState | null;
-  notice: TableNoticePayload | null; // table closed, capped, in an outage or saving
+  notice: TableNoticePayload | null;
   display: DisplayState | null;
-  clock: Clock | null; // the shot clock: llm_thinking starts it, the turn's llm_action stops it; null when the engine sent no budget
+  clock: Clock | null;
   buttonDetermination: ButtonDetermination | null;
+  dealAt: number | null;
+  startingStack?: number;
+  pnl?: TablePnL;
 }
 
-// The turn's time as the engine sent it (docs/stream.md): budgetMs for the turn, elapsedMs already run when it was sent
-// (a snapshot's), and when this page received it.
+type TablePnL = TablePnLPayload;
+
 export interface Clock {
+  id: number;
   budgetMs: number;
   elapsedMs: number;
   received: number;
   running: boolean;
+  stoppedAt?: number;
 }
 
-// Whole seconds left on the shot clock at `now`, never below 0.
-export const clockLeft = (c: Clock, now: number) => Math.max(0, Math.ceil((c.budgetMs - c.elapsedMs - (now - c.received)) / 1000));
+export const clockMs = (c: Clock, now: number) => c.budgetMs - c.elapsedMs - ((c.running ? now : c.stoppedAt ?? now) - c.received);
+
+export const clockLeft = (c: Clock, now: number) => Math.max(0, Math.ceil(clockMs(c, now) / 1000));
+
+export const clockShare = (left: number, budgetMs: number) => Math.min(1, (left * 1000) / budgetMs);
 
 export type Tables = Record<string, TableView>;
 
-export const EMPTY_TABLE: TableView = { gameState: null, notice: null, display: null, clock: null, buttonDetermination: null };
+export const EMPTY_TABLE: TableView = { gameState: null, notice: null, display: null, clock: null, buttonDetermination: null, dealAt: null };
+
+export function tableFor<T extends TableView>(tables: readonly (T & { key: string })[], focus: string | null, fallback: string): (T & { key: string }) | null {
+  if (focus !== null) return tables.find(t => t.key === focus) ?? null;
+  return tables.find(t => t.key === fallback) ?? tables[0] ?? null;
+}
 
 type Turn = { type: 'llm_thinking' | 'llm_action'; payload: unknown };
 
-interface SnapshotTable {
-  state: GameState;
-  turn: Turn | null;
-  turnApplied: boolean; // turn is an llm_action the state already shows
-  notice: TableNoticePayload | null;
-  buttonCards: ButtonCardPayload[];
-  buttonWinner: ButtonWinnerPayload | null;
-}
+type SnapshotTable = Omit<StreamSnapshotTable, 'turn' | 'key' | 'index' | 'startingStack'> & { startingStack?: number; turn: Turn | null };
 
-// The server owns the clock: it sends llm_thinking, then llm_action, then the
-// game_state with the action applied, each at the moment it should appear.
+let clockIds = 0;
+
 function applyTurn(v: TableView, turn: Turn, now: number): TableView {
   if (turn.type === 'llm_thinking') {
-    const p = turn.payload as { turn: number; playerIdx: number; playerName: string; budgetMs?: number; elapsedMs?: number };
+    const p = turn.payload as LLMThinkingPayload;
     return {
       ...v,
-      display: { phase: 'thinking', turn: p.turn, playerIdx: p.playerIdx, playerName: p.playerName, reason: null, action: null, amount: 0 },
-      clock: p.budgetMs ? { budgetMs: p.budgetMs, elapsedMs: p.elapsedMs ?? 0, received: now, running: true } : null,
+      display: { phase: 'thinking', turn: p.turn, playerIdx: p.playerIdx, playerName: p.playerName, reason: null, action: null, amount: 0, ...(p.prompt ? { prompt: p.prompt } : {}) },
+      clock: p.budgetMs ? { id: ++clockIds, budgetMs: p.budgetMs, elapsedMs: p.elapsedMs ?? 0, received: now, running: true } : null,
     };
   }
-  const p = turn.payload as LLMDecision;
+  const p = turn.payload as LLMActionPayload;
+  const prompt = p.prompt || (v.display?.turn === p.turn ? v.display.prompt : undefined);
   return {
     ...v,
-    clock: stopped(v.clock), // the move has arrived: the clock holds (owner, A24)
+    clock: stopped(v.clock, now),
     display: {
       phase: 'reasoning',
       turn: p.turn,
@@ -93,25 +88,30 @@ function applyTurn(v: TableView, turn: Turn, now: number): TableView {
       reason: p.reason,
       action: p.action,
       amount: p.amount,
+      ...(prompt ? { prompt } : {}),
+      ...(p.reply ? { reply: p.reply } : {}),
     },
   };
 }
 
-const stopped = (c: Clock | null) => (c?.running ? { ...c, running: false } : c);
+const dealAt = (g: GameState, now: number) => (g.nextHandInMs ? now + g.nextHandInMs : null);
 
-// The action has been applied to the table: its reasoning is revealed and the shot clock stops, if it still runs.
-function reveal(v: TableView): TableView {
+const stopped = (c: Clock | null, now: number) => (c?.running ? { ...c, running: false, stoppedAt: now } : c);
+
+function reveal(v: TableView, now: number): TableView {
   return {
     ...v,
     display: v.display?.phase === 'reasoning' ? { ...v.display, phase: 'revealed' } : v.display,
-    clock: stopped(v.clock),
+    clock: stopped(v.clock, now),
   };
 }
 
 function applyTableMessage(v: TableView, m: ServerMessage, now: number): TableView {
   switch (m.type) {
     case 'game_state':
-      return reveal({ ...v, gameState: m.payload as GameState });
+      return reveal({ ...v, gameState: m.payload as GameState, dealAt: dealAt(m.payload as GameState, now) }, now);
+    case 'table_stats':
+      return { ...v, pnl: m.payload as TablePnL };
     case 'table_notice': {
       const notice = m.payload as TableNoticePayload;
       return { ...v, notice: notice.kind ? notice : null };
@@ -140,14 +140,13 @@ function applyTableMessage(v: TableView, m: ServerMessage, now: number): TableVi
   return v;
 }
 
-// A snapshot replaces the table, except that the turn already on screen keeps its display object and shot clock,
-// so a reconnect neither retypes the reasoning nor resets the clock; an action on screen as reasoning is revealed once
-// the snapshot says it was applied. A thinking seat whose action came while the stream was down keeps its clock, as on
-// a live llm_action.
 function fromSnapshot(prev: TableView | undefined, s: SnapshotTable, now: number): TableView {
   const sameHand = prev?.gameState?.handNumber === s.state.handNumber;
   const base: TableView = {
     gameState: s.state,
+    dealAt: dealAt(s.state, now),
+    ...(s.startingStack ? { startingStack: s.startingStack } : {}),
+    ...(s.stats ? { pnl: s.stats } : {}),
     notice: s.notice,
     display: null,
     clock: null,
@@ -161,14 +160,13 @@ function fromSnapshot(prev: TableView | undefined, s: SnapshotTable, now: number
       : null,
   };
   if (!s.turn) return base;
-  const p = s.turn.payload as LLMDecision, d = sameHand && prev!.display?.turn === p.turn ? prev!.display : null;
-  const kept = { ...base, display: d, clock: d && prev!.clock }; // this turn as it is on screen
+  const p = s.turn.payload as LLMActionPayload, d = sameHand && prev!.display?.turn === p.turn ? prev!.display : null;
+  const kept = { ...base, display: d, clock: d && prev!.clock };
   const onScreen = s.turn.type === 'llm_thinking' ? d?.phase === 'thinking' : d?.phase === 'reasoning' || d?.phase === 'revealed';
   const v = onScreen ? kept : applyTurn(d?.phase === 'thinking' ? kept : base, s.turn, now);
-  return s.turnApplied ? reveal(v) : v;
+  return s.turnApplied ? reveal(v, now) : v;
 }
 
-// Applies one table message, or a snapshot, which replaces every table (tables absent from it are dropped).
 export function applyMessage(tables: Tables, m: ServerMessage, now: number): Tables {
   if (m.type === 'snapshot') {
     const snap = (m.payload as { tables: Record<string, SnapshotTable> }).tables;
@@ -180,8 +178,6 @@ export function applyMessage(tables: Tables, m: ServerMessage, now: number): Tab
 
 type ChangedStats = Omit<StatsResponse, 'models'> & { model_names: string[]; changed: ModelStats[] };
 
-// A stats message: the full all-time body replaces the held one; the changed form replaces rows by model name.
-// A changed form with nothing held is ignored: every stream starts with the full body.
 export function applyStats(held: StatsResponse | null, payload: StatsResponse | ChangedStats): StatsResponse | null {
   if (!('changed' in payload)) return payload;
   if (!held) return held;
@@ -189,4 +185,30 @@ export function applyStats(held: StatsResponse | null, payload: StatsResponse | 
   const byName = new Map(held.models.map(m => [m.name, m]));
   for (const row of changed) byName.set(row.name, row);
   return { ...envelope, models: model_names.flatMap(name => byName.get(name) ?? []) };
+}
+
+export const typingMs = (chars: number, pace?: number) => (pace && pace > 0 ? pace : 1) * Math.min(25, 15000 / Math.max(chars, 1));
+
+export const typedSoFar = (text: string, key: string, began: { key: string; at: number } | null, now: number, pace?: number) => {
+  if (!key || !began || began.key !== key) return 0;
+  return Math.min(text.length + 1, Math.floor((now - began.at) / typingMs(text.length, pace)));
+};
+
+const arrivedClocks: Clock[] = [];
+const dealChains = new Map<string, number[]>();
+const recent = <T>(xs: T[], x: T, n: number) => { if (xs.at(-1) !== x) { xs.push(x); if (xs.length > n) xs.shift(); } };
+export function arrive(t: Tables) {
+  for (const [key, v] of Object.entries(t)) {
+    if (v.clock) recent(arrivedClocks, v.clock, 32);
+    if (v.dealAt !== null) { const c = dealChains.get(key) ?? []; recent(c, v.dealAt, 8); dealChains.set(key, c); }
+  }
+}
+const sameTurn = (a: Clock, b: Clock) => a.id === b.id;
+export function arrivedClock(c: Clock): Clock {
+  for (let i = arrivedClocks.length - 1; i >= 0; i--) if (sameTurn(arrivedClocks[i], c)) return arrivedClocks[i];
+  return c;
+}
+export function arrivedDealAt(d: number) {
+  const ends = new Set([...dealChains.values()].filter(c => c.includes(d)).map(c => c.at(-1)!));
+  return ends.size === 1 ? [...ends][0] : d;
 }

@@ -1,0 +1,78 @@
+import { expect, test, type Page } from '@playwright/test';
+import { routeToStatsEngine } from './fixture/table';
+import { batchIntersectionsUntilScrollEnd, mountStatsRoom } from './fixture/busy';
+
+const PROFILES_BY_HAND = [
+  ['GPT-OSS 20B', '8', '+981', '−218', '63%', '38%', '0%', '1.7', '100%', '0%', '100%', '60%', '0%', '4.2%'],
+  ['Llama 3.1 8B', '3', '+283', '+283', '33%', '33%', '0%', '—', '—', '—', '0%', '—', '33%', '0.0%'],
+  ['Claude Haiku 5.5', '8', '−588', '+612', '71%', '29%', '50%', '1.0', '50%', '0%', '67%', '75%', '0%', '0.0%'],
+  ['Gemma 3 12B', '5', '−800', '−800', '100%', '50%', '67%', '1.0', '100%', '100%', '33%', '0%', '0%', '7.7%'],
+];
+
+const MATCHUPS_BY_HAND: Record<string, Record<string, string>> = {
+  'GPT-OSS 20B': { 'Llama 3.1 8B': '0.0', 'Claude Haiku 5.5': '+525.0', 'Gemma 3 12B': '+730.0' },
+  'Llama 3.1 8B': { 'GPT-OSS 20B': '0.0', 'Claude Haiku 5.5': '+300.0', 'Gemma 3 12B': 'never sat together' },
+  'Claude Haiku 5.5': { 'GPT-OSS 20B': '−525.0', 'Llama 3.1 8B': '−300.0', 'Gemma 3 12B': '+70.0' },
+  'Gemma 3 12B': { 'GPT-OSS 20B': '−730.0', 'Llama 3.1 8B': 'never sat together', 'Claude Haiku 5.5': '−70.0' },
+};
+
+const cellText = (raw: string) => raw.replace(/[▲▼]/g, '').replace(/95% range.*$/, '').trim();
+
+async function statsAtAllTime(page: Page) {
+  await routeToStatsEngine(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Stats', exact: true }).click();
+  await expect(page.locator('#race-panel [data-race-clock]')).toBeVisible({ timeout: 20_000 });
+  await page.locator('#race-panel').click();
+  await expect(page.locator('.stats-room[data-glide]')).toHaveCount(0);
+  await expect(page.locator('#race-panel')).toBeFocused();
+  await page.getByRole('button', { name: 'Skip', exact: true }).click();
+  await expect(page.locator('[data-scope]').first()).toHaveAttribute('data-scope', 'all time');
+}
+
+const tableRows = (page: Page, id: string) => page.locator(`#${id} table tbody tr`).evaluateAll(rows =>
+  rows.map(r => [...r.children].map(c => (c.textContent ?? '').trim())));
+
+const headers = (page: Page, id: string) => page.locator(`#${id} table thead th`).evaluateAll(ths => ths.map(th => (th.textContent ?? '').trim()));
+const PROFILE_COLUMNS = ['Model', 'Hands', 'bb/100', 'All-in adj.', 'VPIP', 'PFR', '3-bet', 'AF', 'C-bet', 'Fold to c-bet', 'WTSD', 'W$SD', 'Fold when check free', 'Misses'];
+
+test('Profiles shows the hand-computed figures of the fixture hands, best bb/100 first, under its columns and no model cost', async ({ page }) => {
+  await statsAtAllTime(page);
+  await expect.poll(() => headers(page, 'stats-panel')).toEqual(['Model', 'Hands', 'VPIP', 'PFR', 'AF']);
+  await expect.poll(async () => (await headers(page, 'stats-card')).filter(h => !['Results', 'Preflop', 'Postflop', 'Mistakes'].includes(h))
+    .map((h, i) => (h === PROFILE_COLUMNS[i] || h.startsWith(`${PROFILE_COLUMNS[i]} `) ? PROFILE_COLUMNS[i] : h))).toEqual(PROFILE_COLUMNS);
+  await expect.poll(async () => (await tableRows(page, 'stats-card')).filter(r => r[1] !== '—').map(r => r.map(cellText))).toEqual(PROFILES_BY_HAND);
+});
+
+test('Matchups shows each pair\'s hand-computed bb/100 and the pair that never sat together', async ({ page }) => {
+  await statsAtAllTime(page);
+  await expect.poll(async () => {
+    const columns = (await page.locator('#pairwise-card table thead th').allTextContents()).slice(1).map(h => h.trim());
+    const rows = await tableRows(page, 'pairwise-card');
+    return Object.fromEntries(rows.map(([name, ...cells]) => [name, Object.fromEntries(cells.flatMap((c, i) => columns[i] === name ? [] : [[columns[i], c.includes('never sat together') ? 'never sat together' : c.split(' ')[0].replace(/^([−+]?[\d,.]+)\1$/, '$1')]]))]));
+  }).toEqual(MATCHUPS_BY_HAND);
+});
+
+for (const [tile, card] of [['race-panel', '[data-stage] > :first-child'], ['stats-panel', '#stats-card'], ['pairwise-panel', '#pairwise-card']] as const) {
+  test(`the About cue stays under the opened ${tile.replace('-panel', '')} card and goes on to About`, async ({ page }) => {
+    await routeToStatsEngine(page);
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Stats', exact: true }).click();
+    await expect(page.locator('#race-panel [data-race-clock]')).toBeVisible({ timeout: 20_000 });
+    await page.locator(`#${tile}`).click({ position: { x: 30, y: 20 } });
+    await expect(page.locator('.stats-room[data-glide]')).toHaveCount(0);
+    const cue = page.locator(`${card} [data-about-next]`).first();
+    await expect(cue).toBeInViewport();
+    await cue.click({ timeout: 2_000 });
+    await expect(page.getByRole('region', { name: 'About' }).first()).toBeInViewport();
+  });
+}
+
+test('the Trends race plays after Stats also when a busy browser hands the chart its visibility changes in one batch', async ({ page }) => {
+  await batchIntersectionsUntilScrollEnd(page, '#race-panel *');
+  await routeToStatsEngine(page);
+  await page.goto('/');
+  await mountStatsRoom(page);
+  await page.getByRole('button', { name: 'Stats', exact: true }).click();
+  await expect(page.locator('#race-panel [data-race-clock]')).toBeVisible();
+});

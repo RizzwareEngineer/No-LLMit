@@ -6,14 +6,13 @@ import LLMLogo from '@/components/LLMLogo';
 import CumulativeChart from '@/components/CumulativeChart';
 import { missPct } from '@/components/StatsTable';
 import { SmallSampleNote, StatsMessage } from '@/components/StatsPanel';
-import { DASH, MIN_HANDS, MUTED, ModelStats, TEXT, ciHalf, modelHref, modelSlug, netColor, pct, signed, chips } from '@/lib/stats';
+import { DASH, MIN_HANDS, MUTED, ModelStats, TEXT, ciHalf, modelHref, modelSlug, netColor, pct, signed, chips, grouped } from '@/lib/stats';
 
-const POSITION_ORDER = ['UTG', 'UTG+1', 'MP', 'MP+1', 'HJ', 'CO', 'BTN', 'SB', 'BB']; // the engine's names, in seat order
+const POSITION_ORDER = ['UTG', 'UTG+1', 'MP', 'MP+1', 'HJ', 'CO', 'BTN', 'SB', 'BB'];
 
-// Accepts the display-name slug in any case, the URL-encoded name, or the model id.
-export function findModel(models: ModelStats[], param: string) {
+function findModel(models: ModelStats[], param: string) {
   let raw = param;
-  try { raw = decodeURIComponent(param); } catch { /* malformed escape: use as is */ }
+  try { raw = decodeURIComponent(param); } catch { }
   const want = modelSlug(raw);
   return models.find(x => modelSlug(x.name) === want || modelSlug(x.model) === want || x.model.toLowerCase() === raw.toLowerCase());
 }
@@ -21,8 +20,8 @@ export function findModel(models: ModelStats[], param: string) {
 function Fact({ label, value, color }: { label: string; value: React.ReactNode; color?: string }) {
   return (
     <div>
-      <dt className="text-[11px] uppercase tracking-wider" style={{ color: MUTED }}>{label}</dt>
-      <dd className="text-[15px] font-bold tabular-nums" style={{ color: color ?? TEXT }}>{value}</dd>
+      <dt className="text-fine uppercase tracking-wider" style={{ color: MUTED }}>{label}</dt>
+      <dd className="text-body font-bold tabular-nums" style={{ color: color ?? TEXT }}>{value}</dd>
     </div>
   );
 }
@@ -30,18 +29,17 @@ function Fact({ label, value, color }: { label: string; value: React.ReactNode; 
 function Block({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="mt-6">
-      <h3 className="text-xs font-bold uppercase tracking-wider mb-2" style={{ color: TEXT }}>{title}</h3>
+      <h3 className="text-small leading-4 font-bold uppercase tracking-wider mb-2" style={{ color: TEXT }}>{title}</h3>
       {children}
     </section>
   );
 }
 
-// One model's opponents, by net chips.
 function Opponents({ m }: { m: ModelStats }) {
   const rows = Object.entries(m.vs ?? {}).sort((a, b) => b[1].net_chips - a[1].net_chips);
-  if (rows.length === 0) return <p className="text-[13px]" style={{ color: MUTED }}>No shared pots yet.</p>;
+  if (rows.length === 0) return <p className="text-body" style={{ color: MUTED }}>No shared pots yet.</p>;
   return (
-    <table className="w-full text-[12px] tabular-nums">
+    <table className="w-full text-small tabular-nums">
       <caption className="sr-only">{m.name} against each opponent</caption>
       <thead>
         <tr className="border-b border-notion" style={{ color: MUTED }}>
@@ -59,7 +57,7 @@ function Opponents({ m }: { m: ModelStats }) {
                 {name}
               </a>
             </th>
-            <td className="text-right p-2">{v.pots}</td>
+            <td className="text-right p-2">{grouped(v.pots)}</td>
             <td className="text-right p-2 font-bold" style={{ color: netColor(v.net_chips) }}>{chips(v.net_chips)}</td>
           </tr>
         ))}
@@ -68,8 +66,6 @@ function Opponents({ m }: { m: ModelStats }) {
   );
 }
 
-// One model's detail in a modal <dialog>: a side drawer on desktop, a bottom sheet on phones
-// (styles in globals.css). The dialog gives focus trapping, Escape and an inert page for free.
 export default function ModelDrawer({
   models,
   error,
@@ -92,7 +88,6 @@ export default function ModelDrawer({
     if (!open && d.open) d.close();
   }, [open]);
 
-  // A model opened from inside the drawer starts at its top.
   useEffect(() => { ref.current?.querySelector('[data-scroll]')?.scrollTo({ top: 0 }); }, [slug]);
 
   const rank = (p: string) => (POSITION_ORDER.indexOf(p) + 1 || 99);
@@ -104,13 +99,11 @@ export default function ModelDrawer({
       className="drawer"
       aria-labelledby="drawer-title"
       onClose={onClose}
-      onClick={e => e.target === e.currentTarget && onClose()} // the backdrop
+      onClick={e => e.target === e.currentTarget && onClose()}
     >
       <div
         data-scroll
         className="h-full overflow-y-auto overscroll-contain p-5"
-        // Switching models inside the drawer replaces its history entry, so Back and close
-        // leave the drawer instead of stepping through every model viewed.
         onClick={e => {
           const a = (e.target as HTMLElement).closest('a[href^="#model="]');
           if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
@@ -118,13 +111,14 @@ export default function ModelDrawer({
           window.location.replace(a.getAttribute('href')!);
         }}
       >
+        <div className="-mt-2"><div aria-hidden data-grab className="md:hidden mx-auto mb-2 h-1 w-10 rounded-full" style={{ background: 'rgba(55, 53, 47, 0.2)' }} /></div>
         <div className="flex items-start gap-3">
           {m && <LLMLogo model={m.name} size={36} />}
           <div className="flex-1 min-w-0">
-            <h2 id="drawer-title" className="text-[20px] font-bold leading-tight" style={{ color: TEXT }}>
+            <h2 id="drawer-title" className="text-title font-bold leading-tight" style={{ color: TEXT }}>
               {m?.name ?? 'Model'}
             </h2>
-            {m && <p className="text-[12px] font-mono truncate" style={{ color: MUTED }}>{m.model}</p>}
+            {m && <p className="text-small truncate" style={{ color: MUTED }}>{m.model}</p>}
           </div>
           <button onClick={onClose} aria-label="Close" className="p-1.5 -m-1 rounded hover:bg-[rgba(55,53,47,0.06)]">
             <X size={18} aria-hidden />
@@ -133,17 +127,17 @@ export default function ModelDrawer({
 
         {!m ? (
           <div className="mt-6">
-            {models.length ? <p className="text-[14px]" style={{ color: MUTED }}>No stats for this model yet.</p> : <StatsMessage error={error} />}
+            {models.length ? <p className="text-body" style={{ color: MUTED }}>No stats for this model yet.</p> : <StatsMessage error={error} />}
           </div>
         ) : (
           <>
             <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-3">
               <Fact
                 label="bb/100"
-                value={<>{signed(m.bb100)} <span className="font-normal text-[13px]" style={{ color: MUTED }}>± {ciHalf(m)?.toFixed(1) ?? DASH}</span></>}
+                value={<>{signed(m.bb100)} <span className="font-normal text-body" style={{ color: MUTED }}>±{ciHalf(m) === null ? DASH : grouped(ciHalf(m)!, 1)}</span></>}
                 color={netColor(m.bb100)}
               />
-              <Fact label="Hands" value={m.hands.toLocaleString()} />
+              <Fact label="Hands" value={m.hands.toLocaleString('en-US')} />
               <Fact label="Net" value={chips(m.net_chips)} color={netColor(m.net_chips)} />
               <Fact label="All-in EV bb/100" value={m.aiev_bb100 === null ? DASH : signed(m.aiev_bb100)} />
             </dl>
@@ -159,9 +153,9 @@ export default function ModelDrawer({
 
             <Block title="By position">
               {positions.length === 0 ? (
-                <p className="text-[13px]" style={{ color: MUTED }}>No position data yet.</p>
+                <p className="text-body" style={{ color: MUTED }}>No position data yet.</p>
               ) : (
-                <table className="w-full text-[12px] tabular-nums">
+                <table className="w-full text-small tabular-nums">
                   <caption className="sr-only">{m.name} results by table position</caption>
                   <thead>
                     <tr className="border-b border-notion" style={{ color: MUTED }}>
@@ -176,7 +170,7 @@ export default function ModelDrawer({
                     {positions.map(([pos, p]) => (
                       <tr key={pos} className="lift">
                         <th scope="row" className="text-left font-medium p-2">{pos}</th>
-                        <td className="text-right p-2">{p.hands}</td>
+                        <td className="text-right p-2">{grouped(p.hands)}</td>
                         <td className="text-right p-2">{pct(p.vpip)}</td>
                         <td className="text-right p-2">{pct(p.pfr)}</td>
                         <td className="text-right p-2 font-bold" style={{ color: netColor(p.bb100) }}>{signed(p.bb100)}</td>
@@ -193,12 +187,11 @@ export default function ModelDrawer({
 
             <Block title="Biggest pots">
               <dl className="flex gap-8">
-                <Fact label="Won" value={`${m.biggest_pot_won.toLocaleString()}`} color={netColor(1)} />
-                <Fact label="Lost" value={`${m.biggest_pot_lost.toLocaleString()}`} color={netColor(-1)} />
+                <Fact label="Won" value={`${m.biggest_pot_won.toLocaleString('en-US')}`} color={netColor(1)} />
+                <Fact label="Lost" value={`${m.biggest_pot_lost.toLocaleString('en-US')}`} color={netColor(-1)} />
               </dl>
             </Block>
 
-            {/* Profiles' Mistakes group; API errors, latency and cost come from the provider, not the model. */}
             <Block title="Mistakes">
               <dl className="grid grid-cols-2 gap-4">
                 <Fact label="Fold when check free" value={pct(m.fold_when_check_free)} />

@@ -1,7 +1,3 @@
-"""Replies through the whole turn. The contract: a reply is read as the move it states or
-as a miss that gets the one retry, never as a different move, and the service never
-answers 500 for one. The format is held strictly (three reviews on 2026-11-09 each found
-looser parsers playing moves the model did not make); only dress is forgiven."""
 import random
 import time
 
@@ -16,9 +12,9 @@ from providers import mock
 
 CALL = "ACTION: call\nAMOUNT: 0\nREASON: Odds."
 CHECK = "ACTION: check\nAMOUNT: 0\nREASON: Free card."
-FACING = turn_request()  # fold, call 100, raise to 200–1,130, raise all-in 1,130
-OPEN = turn_check_request()  # fold, check, bet 10–1,930, bet all-in 1,930
-COVERED = short_stack_request()  # fold, call all-in 60
+FACING = turn_request()
+OPEN = turn_check_request()
+COVERED = short_stack_request()
 
 
 def said(*replies, finish_reason="stop"):
@@ -33,21 +29,17 @@ def said(*replies, finish_reason="stop"):
 
 
 def play(request, reply, **kw):
-    """(action, amount) when the reply was played as given; fails if it needed the retry."""
     out = decide.decide(request, said(reply, **kw))
     assert (out["status"], out["retried"]) == ("ok", False), f"{reply!r}: {out['status']}, {out['retry_prompt']}"
     return out["action"], out["amount"]
 
 
 def missed(request, reply, why, **kw):
-    """The reply is a miss with `why` in the retry message, and the retry's reply is then played."""
     out = decide.decide(request, said(reply, CHECK if request is OPEN else CALL, **kw))
     assert out["retried"], f"{reply!r} was played as {out['action']} {out['amount']}"
     assert why in out["retry_prompt"], out["retry_prompt"]
     assert (out["action"], out["status"]) == ("CHECK" if request is OPEN else "CALL", "ok")
 
-
-# --- The format, in any dress
 
 @pytest.mark.parametrize("reply", [
     "ACTION: raise\nAMOUNT: 300\nREASON: Value.",
@@ -81,10 +73,8 @@ def test_the_reason_is_kept_whole():
     out = decide.decide(FACING, said("ACTION: call\nAMOUNT: 0\nREASON: His likely reaction: fold to more pressure,\nso I keep the pot small.\n\nThanks."))
     assert out["reason"] == "His likely reaction: fold to more pressure,\nso I keep the pot small."
     assert decide.decide(FACING, said("ACTION: fold | AMOUNT: 0 | REASON: Not calling a raise with K4."))["reason"] == "Not calling a raise with K4."
-    assert decide.decide(FACING, said("ACTION: call"))["reason"] == ""  # never words in the model's mouth
+    assert decide.decide(FACING, said("ACTION: call"))["reason"] == ""
 
-
-# --- The ACTION line is only the move
 
 @pytest.mark.parametrize("line,want", [
     ("call", ("CALL", 0)), ("Call.", ("CALL", 0)), ("CALL!", ("CALL", 0)), ("call 100", ("CALL", 0)), ("call the all-in", ("CALL", 0)),
@@ -101,20 +91,15 @@ def test_a_move_and_its_wordings(line, want):
 
 
 @pytest.mark.parametrize("line", [
-    # another word for it
     "calling", "Calling 100", "calls", "shove", "jam", "re-raise to 300", "I call", "check/fold",
-    # the move, then words
     "call in position", "call instantly", "call the raise", "fold to his bet", "Fold, calling is too loose here",
     "call (not all-in)", "fold (not calling an all-in with this)", "all-in for value", "all-in, he is capped",
-    # the move, then a different one
     "call would be too loose here, so I fold.", "all in all, calling is fine", "all-in call", "Fold? No. Call.",
     "fold, check, call, bet, raise or all-in", "check or bet small", "raise to 300 is tempting, but I will just call.",
     "call - actually all-in", "call, or rather shove", "call, no wait, folding", "call? no.", "call (no)",
     "Call it a bluff catch; I'm folding", "fold... actually calling", "Fold equity makes this a shove",
-    # a size that is not one number of chips right after the word
     "raise 200 more", "raise +200", "raise -300", "raise 300k", "bet 50 percent of the pot", "bet 12 times the big blind",
     "raise to 200–1,130", "raise (min 200) to 300",
-    # far too long to be a move
     "call because " + "the pot odds are 3.5 to 1 and his range is polar, " * 7 + "so in the end I fold.",
 ])
 def test_anything_else_on_the_action_line_is_a_miss(line):
@@ -122,14 +107,11 @@ def test_anything_else_on_the_action_line_is_a_miss(line):
 
 
 def test_call_all_in_is_the_all_in_only_when_the_bet_covers_the_stack():
-    # When the bet covers the stack the engine lists CALL as well, and plays it as the all-in.
     assert play(COVERED, "ACTION: call all-in\nAMOUNT: 60") in (("CALL", 0), ("ALL_IN", 0))
-    assert play(FACING, "ACTION: call the all-in\nAMOUNT: 100") == ("CALL", 0)  # calling someone else's all-in
+    assert play(FACING, "ACTION: call the all-in\nAMOUNT: 100") == ("CALL", 0)
     no_raise = with_(FACING, legal_actions=[{"type": "FOLD"}, {"type": "CALL", "amount": 100}])
     assert play(no_raise, "ACTION: call all-in")[0] == "CALL"
 
-
-# --- One answer, and labels only at the start of a line
 
 @pytest.mark.parametrize("request_,reply,want", [
     (FACING, "ACTION: fold\nAMOUNT: 0\nREASON: Facing this action: raise to 300 from a tight player, my hand is too weak.", ("FOLD", 0)),
@@ -148,20 +130,18 @@ def test_a_label_counts_only_at_the_start_of_a_line(request_, reply, want):
 
 
 @pytest.mark.parametrize("request_,reply", [
-    (FACING, "ACTION: raise\nAMOUNT: 600\nREASON: Big.\n\nOn reflection that is too much.\nACTION: raise to 250"),  # a draft
-    (FACING, "ACTION: fold\nAMOUNT: 0\nREASON: Considered alternatives.\n- Action: call (too loose)"),  # a note
-    (FACING, "ACTION: fold\nAMOUNT: 0\nREASON: Weak.\n> ACTION: call\n> (what a looser player would do)"),  # a quote
-    (OPEN, "ACTION: check\nAMOUNT: 0\nREASON: Pot control.\n\nIf he bets 100:\nACTION: call\nAMOUNT: 0"),  # a plan
+    (FACING, "ACTION: raise\nAMOUNT: 600\nREASON: Big.\n\nOn reflection that is too much.\nACTION: raise to 250"),
+    (FACING, "ACTION: fold\nAMOUNT: 0\nREASON: Considered alternatives.\n- Action: call (too loose)"),
+    (FACING, "ACTION: fold\nAMOUNT: 0\nREASON: Weak.\n> ACTION: call\n> (what a looser player would do)"),
+    (OPEN, "ACTION: check\nAMOUNT: 0\nREASON: Pot control.\n\nIf he bets 100:\nACTION: call\nAMOUNT: 0"),
     (FACING, "ACTION: raise\nAMOUNT: 300\nREASON: Value.\n\nIf he shoves:\nACTION: fold"),
-    (FACING, "ACTION: call\nAMOUNT: 0\nREASON: Odds.\n\nPlayer 1 (SB) checks the river.\nACTION: bet\nAMOUNT: 200"),  # the hand, continued
+    (FACING, "ACTION: call\nAMOUNT: 0\nREASON: Odds.\n\nPlayer 1 (SB) checks the river.\nACTION: bet\nAMOUNT: 200"),
     (FACING, "ACTION: call\nAMOUNT: 0\nREASON: Odds.\n\nExample of a bad reply:\nACTION: raise to 300"),
     (FACING, "ACTION: call\nAMOUNT: 0\n\nPrevious streets:\n- ACTION: raise 30 (me, preflop)\n- ACTION: call 40 (me, flop)"),
 ])
 def test_two_action_lines_that_differ_are_a_miss(request_, reply):
     missed(request_, reply, "the reply must hold one ACTION line")
 
-
-# --- Sizes
 
 @pytest.mark.parametrize("amount,chips", [
     ("300", 300), ("$1,130", 1130), ("raise to 300", 300), ("300 chips", 300), ("300 total", 300), ("300.", 300),
@@ -200,8 +180,6 @@ def test_a_call_has_no_size_to_get_wrong(amount):
 
 
 def test_a_move_without_a_size_carries_no_amount():
-    # Viewers are shown the reply's move and amount: a number the model wrote next to a fold
-    # or call is not chips that move.
     assert play(FACING, "ACTION: fold\nAMOUNT: 500") == ("FOLD", 0)
     assert play(FACING, "ACTION: call\nAMOUNT: 5000") == ("CALL", 0)
     assert play(FACING, "ACTION: call\nAMOUNT: 99999999999999999999999") == ("CALL", 0)
@@ -210,8 +188,6 @@ def test_a_move_without_a_size_carries_no_amount():
 def test_an_absurd_number_fits_the_engine():
     missed(FACING, "ACTION: raise\nAMOUNT: 99999999999999999999999", "above the maximum")
 
-
-# --- Without labels
 
 def test_a_bare_move_is_an_answer_only_alone():
     assert play(FACING, "Call") == ("CALL", 0)
@@ -225,8 +201,6 @@ def test_a_bare_move_is_an_answer_only_alone():
         missed(FACING, reply, "no ACTION line was found")
 
 
-# --- Cut off, too long, broken
-
 def test_a_cut_off_reply_must_end_with_its_reason():
     for reply in ["Let me think it through. ACTION: fold would be too weak with top pair, so the better line is to raise to",
                   "ACTION: bet\nAMOUNT: 12", "REASON: Value bet.\nACTION: bet\nAMOUNT: 12", "ACTION: bet\nREASON: Value against worse.\nAMOUNT: 12",
@@ -234,7 +208,7 @@ def test_a_cut_off_reply_must_end_with_its_reason():
         missed(OPEN, reply, "the reply was cut off before it finished", finish_reason="length")
     whole = "ACTION: bet\nAMOUNT: 120\nREASON: Value, and the rest of this sentence was cu"
     assert play(OPEN, whole, finish_reason="length") == ("RAISE", 120)
-    assert play(OPEN, "REASON: Value bet.\nACTION: bet\nAMOUNT: 12") == ("RAISE", 12)  # not cut off: a lone answer may follow its reason
+    assert play(OPEN, "REASON: Value bet.\nACTION: bet\nAMOUNT: 12") == ("RAISE", 12)
 
 
 def test_a_reply_too_long_to_be_three_lines_is_a_miss():
@@ -246,7 +220,6 @@ def test_the_service_never_answers_500_for_a_reply(monkeypatch):
     monkeypatch.setattr(app, "complete", said("Call, the price is right.", CALL))
     res = TestClient(app.app, raise_server_exceptions=False).post("/decide", json=FACING.model_dump())
     assert (res.status_code, res.json()["status"], res.json()["retried"]) == (200, "ok", True)
-    # A bug in the parser is ours: no 500, no retry, not the model's miss.
     monkeypatch.setattr(app, "complete", said(CALL))
     monkeypatch.setattr(decide, "parse_response", lambda text: 1 / 0)
     res = TestClient(app.app, raise_server_exceptions=False).post("/decide", json=FACING.model_dump())
@@ -264,10 +237,8 @@ def test_no_reply_makes_the_parser_slow():
         assert time.perf_counter() - start < 0.1, reply[:30]
 
 
-# --- The retry message is true, and the mock is legal
-
 def test_retry_messages_say_what_was_wrong():
-    missed(COVERED, "ACTION: check", "there is 60 to call, so check is not legal")  # not the 195 it cannot call
+    missed(COVERED, "ACTION: check", "there is 60 to call, so check is not legal")
     missed(OPEN, "ACTION: call", "there is nothing to call")
     missed(short_raise_request(), "ACTION: raise\nAMOUNT: 200", "the only bet or raise here is all-in 150")
     missed(FACING, "ACTION: raise\nAMOUNT: 150", "raise to 150 is below the minimum 200")

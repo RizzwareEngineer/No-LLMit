@@ -1,9 +1,3 @@
-// Who makes each model, whether its weights are public, its logo and its line colour: the Race filters, the logos and
-// the charts. Derived from the roster in llm/registry.py (display name -> OpenRouter slug, whose prefix is the maker);
-// the stats payload's `model` field is "mock" in mock mode, so the display name is the key.
-// Every line colour is at least 3:1 on white and at least ~28 CIELAB ΔE from every other, so Gemini takes its red and
-// Gemma a teal rather than three near-identical blues. Logos are in public/logos (glm is Z.ai's mark, kimi Moonshot's).
-// shortcut: keyed by a name substring, first row that matches wins; a new roster family needs a row here.
 const MODELS: [match: string, family: string, open: boolean, logo: string, color: string][] = [
   ['gpt-oss', 'OpenAI', true, 'gpt', '#10A37F'],
   ['gpt', 'Other', false, 'gpt', '#10A37F'],
@@ -15,9 +9,9 @@ const MODELS: [match: string, family: string, open: boolean, logo: string, color
   ['deepseek', 'DeepSeek', true, 'deepseek', '#4D6BFE'],
   ['grok', 'Other', false, 'grok', '#1F1F1F'],
   ['phi', 'Microsoft', true, 'phi', '#5E8C00'],
-  ['qwen 3.7 flash', 'Qwen', false, 'qwen', '#9333EA'], // API-only Flash tier
+  ['qwen 3.7 flash', 'Qwen', false, 'qwen', '#9333EA'],
   ['qwen', 'Qwen', true, 'qwen', '#9333EA'],
-  ['cohere', 'Cohere', true, 'cohere', '#39594D'], // Command R7B: weights on Hugging Face (CC-BY-NC)
+  ['cohere', 'Cohere', true, 'cohere', '#39594D'],
   ['glm', 'Zhipu', true, 'glm', '#C2185B'],
   ['kimi', 'Moonshot', true, 'kimi', '#6D4C41'],
   ['nemotron', 'NVIDIA', true, 'nemotron', '#3A6B35'],

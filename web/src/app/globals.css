@@ -1,23 +1,46 @@
 @import "tailwindcss";
 
-/* The site's two families, defined once: Tailwind's `font-sans` is the page default and `font-mono` is for code and
-   model ids only. No web font is loaded. */
-@theme {
+@custom-variant md (@media (((hover: hover) and (pointer: fine)) or ((min-width: 992px) and (min-height: 501px))));
+@custom-variant max-md (@media not all and (((hover: hover) and (pointer: fine)) or ((min-width: 992px) and (min-height: 501px))));
+@custom-variant sm (@media ((hover: hover) and (pointer: fine)) or (min-width: 40rem));
+@custom-variant lg (@media ((hover: hover) and (pointer: fine)) or (min-width: 64rem));
+@custom-variant xl (@media ((hover: hover) and (pointer: fine)) or (min-width: 80rem));
+@custom-variant max-xl (@media not all and (((hover: hover) and (pointer: fine)) or (min-width: 80rem)));
+@custom-variant tall (@media ((((hover: hover) and (pointer: fine))) and (max-aspect-ratio: 3/2)) or ((not ((hover: hover) and (pointer: fine))) and (min-height: 960px)));
+
+@theme static {
   --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, 'Apple Color Emoji', Arial, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-mono: var(--font-sans);
+  --text-fine: 11px;
+  --text-small: 12px;
+  --text-body: 14px;
+  --text-lead: 16px;
+  --text-title: 20px;
+  --text-display: 28px;
+  --table-text-rank: 18px;
+  --spacing-s1: 4px;
+  --spacing-s2: 8px;
+  --spacing-s3: 12px;
+  --spacing-s4: 16px;
+  --spacing-s6: 24px;
+  --spacing-s8: 32px;
+  --spacing-s12: 48px;
 }
+
+html { font-variant-numeric: tabular-nums; }
+pre, code, kbd, samp { font-family: inherit; }
 
 :root {
   color-scheme: light;
-  /* The page: one off-white behind every screen of the home page and /about, so the table's panels and the stats and
-     About cards (all white, ringed) read as cards on it. */
   --page: #FAFAF9;
 }
 
 html {
-  scrollbar-gutter: stable; /* the open drawer locks scrolling without the page jumping sideways */
+  scrollbar-gutter: stable;
 }
-/* The canvas too (side margins, a classic scrollbar's gutter, overscroll): over the root layout's inline white. */
+@media (((hover: hover) and (pointer: fine)) or ((min-width: 992px) and (min-height: 501px))) {
+  html { overflow-y: scroll; }
+}
 html:has([data-page]) {
   background: var(--page) !important;
 }
@@ -31,8 +54,6 @@ html:has([data-page]) {
 html:has(dialog[open]) {
   overflow: hidden;
 }
-/* About's prompt dialog holds the page behind it still (data-hold, about/content.tsx): no overscroll bounce, and every
-   CSS animation outside the dialog paused where it is, to go on from there when it closes. */
 html[data-hold] {
   overscroll-behavior: none;
 }
@@ -40,36 +61,37 @@ html[data-hold] body :not(dialog[open], dialog[open] *) {
   animation-play-state: paused !important;
 }
 
-/* Quiet hover lift for table rows, grid cells and leaderboard rows. */
 .lift {
   transition: transform 150ms ease-out, background-color 150ms ease-out, box-shadow 150ms ease-out;
 }
-/* Not under a pointer that has not moved since a stats tile opened or closed (data-still): the row it rests on mid-glide
-   would paint its background over the rows gliding past it. */
-.lift:not([data-still] *):hover {
-  transform: translateY(-1px);
-  background-color: #f9f9f8;
-  box-shadow: 0 2px 6px rgba(15, 15, 15, 0.08);
+@media (((hover: hover) and (pointer: fine)) or ((min-width: 992px) and (min-height: 501px))) {
+  .lift:not([data-still] *):hover { transform: translateY(-1px); background-color: #f9f9f8; box-shadow: 0 2px 6px rgba(15, 15, 15, 0.08); }
+  tr.lift:not([data-still] *):hover > th { background-color: #f9f9f8; }
 }
-/* Opaque, so the sticky first cell (bg-white) matches the rest of the row. */
-tr.lift:not([data-still] *):hover > th {
-  background-color: #f9f9f8;
+@media not all and (((hover: hover) and (pointer: fine)) or ((min-width: 992px) and (min-height: 501px))) {
+  @media not all and (pointer: coarse) {
+    .lift:not([data-still] *):hover { transform: translateY(-1px); background-color: #f9f9f8; box-shadow: 0 2px 6px rgba(15, 15, 15, 0.08); }
+    tr.lift:not([data-still] *):hover > th { background-color: #f9f9f8; }
+  }
 }
-/* Keep the focus ring when a focused row is also hovered. */
 .lift:focus-visible {
   outline: none;
   box-shadow: rgb(35, 131, 226) 0 0 0 2px;
 }
 
-/* Model detail: a drawer from the right on desktop, a bottom sheet on phones. */
+.page-x { @apply px-[calc(12px*var(--k,1))] lg:px-[calc(16px*var(--k,1))]; }
+.page-x-out { @apply -mx-[calc(12px*var(--k,1))] lg:-mx-[calc(16px*var(--k,1))]; }
+
+.drawer { --bar-k: 1; }
 dialog.drawer {
+  zoom: var(--k, 1);
   margin: 0 0 0 auto;
   padding: 0;
   border: 0;
-  width: min(460px, 100vw);
-  max-width: 100vw;
-  height: 100dvh;
-  max-height: 100dvh;
+  width: min(460px, 100vw / var(--k, 1));
+  max-width: calc(100vw / var(--k, 1));
+  height: calc(100dvh / var(--k, 1));
+  max-height: calc(100dvh / var(--k, 1));
   background: #fff;
   color: rgb(55, 53, 47);
   box-shadow: rgba(15, 15, 15, 0.1) 0 0 0 1px, rgba(15, 15, 15, 0.2) 0 8px 24px;
@@ -79,7 +101,7 @@ dialog.drawer::backdrop {
   background: rgba(15, 15, 15, 0.3);
   animation: fade-in 200ms ease-out;
 }
-@media (max-width: 767px) {
+@media not all and (((hover: hover) and (pointer: fine)) or ((min-width: 992px) and (min-height: 501px))) {
   dialog.drawer {
     margin: auto 0 0 0;
     width: 100vw;
@@ -100,17 +122,14 @@ dialog.drawer::backdrop {
   from { opacity: 0; }
 }
 
-/* Notion divider border */
 .border-notion {
   border-color: rgba(55, 53, 47, 0.09);
 }
 
-/* Active player - More prominent blue highlight using outline (no layout shift) */
 .border-animation {
   outline: 3px solid rgb(35, 131, 226);
   outline-offset: -3px;
   background-color: rgba(35, 131, 226, 0.06);
-  /* Slow radiating glow so the seat to act is obvious; one cycle every 6s, never a blink. */
   animation: seat-glow 6s ease-in-out infinite;
   position: relative;
   z-index: 10;
@@ -122,7 +141,6 @@ dialog.drawer::backdrop {
 }
 
 
-/* Respect reduced motion: no pulsing seat, pulse dots, or spinners */
 @media (prefers-reduced-motion: reduce) {
   .border-animation,
   .animate-pulse,
@@ -138,10 +156,13 @@ dialog.drawer::backdrop {
   }
 }
 
-/* Notion-style scrollbar */
+:root { --bar-k: min(1, var(--k, 1)); }
 ::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: calc(10px * var(--bar-k));
+  height: calc(10px * var(--bar-k));
+}
+@supports not selector(::-webkit-scrollbar) {
+  html { scrollbar-width: thin; }
 }
 
 ::-webkit-scrollbar-track {
@@ -151,17 +172,16 @@ dialog.drawer::backdrop {
 ::-webkit-scrollbar-thumb {
   background: rgba(55, 53, 47, 0.16);
   border-radius: 9999px;
-  border: 2px solid transparent;
+  border: calc(2px * var(--bar-k)) solid transparent;
   background-clip: padding-box;
 }
 
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(55, 53, 47, 0.3);
-  border: 2px solid transparent;
+  border: calc(2px * var(--bar-k)) solid transparent;
   background-clip: padding-box;
 }
 
-/* Notion-style focus */
 button:focus-visible {
   outline: none;
   box-shadow: rgb(35, 131, 226) 0px 0px 0px 2px;
@@ -172,13 +192,12 @@ input:focus-visible {
   box-shadow: rgb(35, 131, 226) 0px 0px 0px 1px inset, rgb(35, 131, 226) 0px 0px 0px 2px;
 }
 
-/* Notion-style outline button (default) */
 .btn-brutal {
   background: transparent;
   color: rgb(55, 53, 47);
   border: 1px solid rgba(55, 53, 47, 0.16);
   font-weight: 500;
-  font-size: 14px;
+  font-size: var(--text-body);
   line-height: 1;
   border-radius: 4px;
   transition: background 20ms ease-in;
@@ -193,7 +212,6 @@ input:focus-visible {
   background: rgba(55, 53, 47, 0.08);
 }
 
-/* Disabled button */
 .btn-brutal-disabled {
   background: transparent;
   color: rgba(55, 53, 47, 0.35);
@@ -205,37 +223,22 @@ input:focus-visible {
   background: transparent;
 }
 
-/* The home page pages between whole screens: each [data-screen] is a snap point. Phones
-   swipe with mandatory snapping; wider screens page by wheel and keys (page.tsx), so
-   proximity only tidies a scrollbar drag that stops near a screen edge. */
 html:has([data-screen]) {
   scroll-snap-type: y mandatory;
 }
-@media (min-width: 768px) {
+@media (((hover: hover) and (pointer: fine)) or ((min-width: 992px) and (min-height: 501px))) {
   html:has([data-screen]) { scroll-snap-type: y proximity; }
 }
 
-/* The stats block's page above it (--top) and the "About ↓" band below it (--below), StatsSections. A short window
-   gets a 16px top and the compact pill in a 42px band, so Matchups' tile cells keep 32px at 1440x900; from 960px
-   tall the pill is full size, identical to "Stats ↓", with at least 8px clear above and below. */
-.stats-room { --top: 16px; --below: 42px; }
-@media (min-height: 960px) {
-  .stats-room { --top: max(24px, 10svh - 66px); --below: max(57px, var(--top) + 34px); }
-}
+.stats-room { --top: calc(var(--spacing-s6) * var(--k, 1)); --below: calc((var(--spacing-s6) + 40px + var(--spacing-s4)) * var(--k, 1)); --below-edge: calc(var(--spacing-s4) * var(--k, 1)); }
 
-/* Stats panels scroll inside themselves with a scrollbar that stays visible. */
-.panel-scroll::-webkit-scrollbar { width: 8px; height: 8px; }
-.panel-scroll::-webkit-scrollbar-thumb { background: rgba(55, 53, 47, 0.2); border-radius: 4px; }
+.panel-scroll::-webkit-scrollbar { width: calc(8px * var(--bar-k)); height: calc(8px * var(--bar-k)); }
+.panel-scroll::-webkit-scrollbar-thumb { background: rgba(55, 53, 47, 0.2); border-radius: calc(4px * var(--bar-k)); }
 .panel-scroll::-webkit-scrollbar-track { background: transparent; }
 @supports not selector(::-webkit-scrollbar) {
   .panel-scroll { scrollbar-width: thin; }
 }
 
-/* Stacked cards (StatsSections): each card after Race slides up over the one before it, which
-   shrinks a little and dims, pinned. Driven by the incoming screen's view timeline (named on its
-   snap point, scoped on the stats wrapper), so it tracks the scroll exactly both ways.
-   The receding layer has no box of its own: --dim inherits down to each card's chrome, whose
-   ::after darkens just the card. Browsers without scroll-driven animations use motion's useScroll. */
 @property --dim {
   syntax: '<number>';
   inherits: true;
@@ -250,29 +253,29 @@ html:has([data-screen]) {
   background: rgb(15, 15, 15);
   opacity: var(--dim, 0);
 }
-/* The card underneath shrinks and dims, then fades out before the next one lands: cards differ in size,
-   so one left showing would peek out around the new card. Only the opened card is ever visible.
-   The fade spans the whole range, evenly, so scrolling back up brings the card back exactly as scrolling
-   down took it away (a fade in the range's last 40% ran in the paged scroll's slow tail going down but in
-   its fast start going up, where the card popped back in about three times faster). */
 @keyframes recede { to { transform: scale(0.94); --dim: 0.14; opacity: 0; } }
 @keyframes recede-hide { to { opacity: 0; } }
-/* What a card adds to its overview tile's content (Profiles' extra columns and controls) fades in once, on mount. */
-/* Their times are Section's IN and OUT. */
-@keyframes add-in { from { opacity: 0; } }
+@property --add {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 1;
+}
+@property --fade {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 1;
+}
+@keyframes add-in { from { --add: 0; } }
 @keyframes add-out { to { opacity: 0; } }
 @media (prefers-reduced-motion: no-preference) {
-  .add-in { animation: add-in 0.3s 0.08s ease-out both; }
-  /* Closing a card (StatsSections' back): what it adds fades out, in the card and in the tile standing in under it,
-     before the tile glides back. An animation: a transition never starts on a property an animation holds. */
+  .add-in { animation: add-in 0.3s 0.08s ease-out both; opacity: var(--add); }
+  .adds { animation: add-in 0.3s 0.08s ease-out both; }
+  .adds .add-moves { animation: none; }
   .stats-room[data-leaving] :is(.add-in, .added) { animation: add-out 0.12s ease-out both; }
-  /* The tile standing in under the card (unseen until the swap) has them gone at once: it may mount a frame late. */
   .stats-room[data-leaving] :is(#stats-panel, #pairwise-panel) :is(.add-in, .added) { animation: none; opacity: 0 !important; }
 }
-/* Until the pointer moves after a tile opens or closes, no hover readout or underline (content moved under a still pointer). */
 .stats-room[data-still] [role=tooltip] { display: none !important; }
 .stats-room[data-still] .hover\:underline { text-decoration-line: none; }
-/* Only where scroll timelines exist: elsewhere a time-based run would fill straight to the end state. */
 @media (prefers-reduced-motion: no-preference) {
   @supports (animation-timeline: view()) and (timeline-scope: --a) {
   .recede {
@@ -282,7 +285,6 @@ html:has([data-screen]) {
   }
   }
 }
-/* Under reduced motion the card underneath does not shrink, but still hides behind the new one. */
 @media (prefers-reduced-motion: reduce) {
   @supports (animation-timeline: view()) and (timeline-scope: --a) {
   .recede {
@@ -293,15 +295,26 @@ html:has([data-screen]) {
   }
 }
 
-/* Phones (StatsSections' PHONE): the opened Matchups card's matrix keeps 14px figures readable (about 46px cells
-   for nine models), its card scrolling sideways under the sticky names; the desktop size (--card-m, set inline on
-   the stats block) follows the window. */
-@media (max-width: 767px) {
+@media not all and (((hover: hover) and (pointer: fine)) or ((min-width: 992px) and (min-height: 501px))) {
   .stats-room { --card-m-phone: 420px; }
 }
 
-/* Card backs: Card's face-down side, the deck and the dealt cards' flights (TableMotion). The element is positioned by
-   its user (absolute or relative). Plain ink black with a hairline inset (owner 2026-11-10: "the black one", no N). */
+@property --tab-h { syntax: '<length>'; inherits: true; initial-value: 0px; }
+@property --bar-h { syntax: '<length>'; inherits: true; initial-value: 0px; }
+@media not all and (((hover: hover) and (pointer: fine)) or ((min-width: 992px) and (min-height: 501px))) {
+  [data-page] {
+    --top-h: calc(44px + env(safe-area-inset-top));
+    --tab-h: calc(52px + env(safe-area-inset-bottom));
+    --oval-h: max(460px, 100svh - var(--tab-h) - 150px - env(safe-area-inset-top));
+    --phone-slack: max(0px, 100svh - var(--oval-h) - var(--tab-h) - 138px - env(safe-area-inset-top));
+  }
+}
+@keyframes bubble {
+  0% { opacity: 0; transform: translateY(4px); }
+  10%, 80% { opacity: 1; transform: none; }
+  100% { opacity: 0; }
+}
+
 @layer components {
   .card-back { background: #37352f; }
   .card-back::before {
@@ -312,24 +325,58 @@ html:has([data-screen]) {
     border-radius: 2px;
   }
 }
-
-/* ?type=2 (tableSwitches.ts): the type scale's edits that change a box, for the owner to look at. Each overrides the
-   utility classes of the place it names, so the markup is the same with the switch off. Seats (200x128), the table
-   (1000px) and the boxes around it keep their sizes. */
-html[data-type="2"] {
-  /* Card, tile and drawer titles: 20px on 26px (1.3), the header's 32px minimum height keeps its row. */
-  & .text-\[20px\].leading-8, & #drawer-title { line-height: 26px; text-wrap: balance; }
-  /* The seat's position badge: 10px, not 8px (it grows past 32px only for UTG+1 and MP+1). */
-  & [data-position] { font-size: 10px; width: auto; min-width: 2rem; padding-inline: 2px; }
-  /* The reasoning quote: one size whatever its length (it was 14, 12 or 11px). */
-  & .line-clamp-3.italic { font-size: 13px; }
-  /* The drawer: labels and section headers 13px medium, stats 20px, its two tables 14px like Profiles'. */
-  & dialog dt { font-size: 13px; font-weight: 500; }
-  & dialog dd.text-\[15px\] { font-size: 20px; }
-  & dialog h3.uppercase { font-size: 13px; font-weight: 500; }
-  & dialog table.text-\[12px\] { font-size: 14px; }
-  /* The big "next" pill is a 14px control like the others. */
-  & .rounded-full.text-\[15px\] { font-size: 14px; font-weight: 500; }
-  /* The error banner's retry button. */
-  & button.text-xs.bg-white\/40 { font-size: 14px; font-weight: 500; }
+@keyframes pop {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: none; }
 }
+
+@media not all and (((hover: hover) and (pointer: fine)) or ((min-width: 992px) and (min-height: 501px))) {
+@media (max-height: 649px) {
+  [data-page] {
+    --top-h: 0px;
+    --tab-h: calc(min(40px, 15svh - 4px) + env(safe-area-inset-bottom));
+    --win-min: 560px;
+  }
+  [data-phone-bar] { position: absolute; }
+  [data-tab-bar] button { height: min(40px, 15svh - 4px); flex-direction: row; gap: 6px; font-size: var(--text-small); }
+  [data-tab-bar] svg { width: 18px; height: 18px; }
+}
+@media (max-height: 226px) {
+  [data-tab-bar] svg { display: none; }
+}
+}
+
+html.phone-a #phone-stats { display: none; }
+html[data-overview] .stage-zoom { visibility: hidden; }
+@property --lod-t { syntax: '<number>'; inherits: true; initial-value: 1; }
+@property --lod-o { syntax: '<number>'; inherits: true; initial-value: 1; }
+[data-lod="far"] { --lod-t: 0; --lod-o: 0; }
+[data-lod] [data-lod-text], [data-lod][data-lod-pot="hide"] [data-lod-pot] { opacity: var(--lod-o); }
+[data-lod] [data-lod-pot-label] { max-width: calc(var(--lod-o) * 3em); margin-right: calc((var(--lod-o) - 1) * 8px); overflow: hidden; }
+[data-lod] [data-lod-btn] { color: rgb(255 255 255 / var(--lod-o)); }
+[data-lod] [data-lod-logo] { transform-origin: 0 0; transform: scale(calc(1 + (var(--lod-g) - 1) * (1 - var(--lod-t)))); }
+[data-lod] [data-desk-seat] [data-hole] { transform-origin: 100% 100%; transform: scale(calc(1 + (var(--lod-f) - 1) * (1 - var(--lod-t)))); }
+[data-lod] [data-felt-cards] { transform: translateY(calc(var(--lod-bd) * (1 - var(--lod-t)))) scale(calc(1 + (var(--lod-b) - 1) * (1 - var(--lod-t)))); }
+[data-lod-farther] [data-desk-seat][data-out] [data-hole] { visibility: hidden; }
+[data-lod] [data-lod-potcol] { transform: translateY(calc(var(--lod-pu) * (var(--lod-t) - 1))); }
+html[data-overview] [data-status-hand] { display: none; }
+html.phone-a [data-a-table] [data-hole] [role=img], html.phone-a [data-a-table] [data-felt-cards] [role=img] { width: var(--hole-card-w); height: var(--hole-card-h); }
+html.phone-a [data-a-table] [role=img] span { font-size: var(--text-body); }
+html.phone-a [data-a-table] [role=img] svg { width: 12px; height: 12px; }
+html.phone-a [data-a-table] [data-bet] { display: flex !important; }
+html.phone-a section[aria-label="Live table"][data-screen] { padding-bottom: 0; }
+html.phone-a [data-page] { --phone-slack: 0px; }
+[data-mac-overview] [data-tile-replay] { display: none; }
+html.phone-a[data-fill=none] section[aria-label="Live table"][data-screen] { justify-content: center; padding-top: env(safe-area-inset-top); padding-bottom: var(--bar-h, 0px); }
+html.phone-a[data-fill=none] [data-phone-bar] { transform: translateY(-100%); }
+html.phone-a .stage-zoom:has([data-tall-room]) { height: calc(100svh - 48px - env(safe-area-inset-top) - var(--bar-h, 0px)); }
+html.phone-a [data-tall-room] { flex: 1; min-height: 0; }
+
+.replay-scrubber { appearance: none; height: 28px; background: transparent; cursor: pointer; }
+.replay-scrubber::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, rgb(31, 111, 196) var(--at, 0%), rgba(55, 53, 47, 0.16) var(--at, 0%)); }
+.replay-scrubber::-moz-range-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, rgb(31, 111, 196) var(--at, 0%), rgba(55, 53, 47, 0.16) var(--at, 0%)); }
+.replay-scrubber::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 50%; background: white; box-shadow: 0 0 0 2px rgb(31, 111, 196), 0 1px 3px rgba(15, 15, 15, 0.2); }
+.replay-scrubber::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: white; box-shadow: 0 0 0 2px rgb(31, 111, 196), 0 1px 3px rgba(15, 15, 15, 0.2); }
+.replay-scrubber:focus-visible { outline: none; }
+.replay-scrubber:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px rgb(31, 111, 196), 0 0 0 5px rgba(31, 111, 196, 0.25); }
+

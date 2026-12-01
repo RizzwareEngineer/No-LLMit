@@ -1,4 +1,4 @@
-"""Export No-LLMit hand history to an open dataset.
+HELP = """Export No-LLMit hand history to an open dataset.
 
   python export.py --out out --day 2026-11-03            # from Supabase (SUPABASE_URL, SUPABASE_SERVICE_KEY)
   python export.py --out out --from-jsonl hands.jsonl prompts.jsonl
@@ -29,12 +29,13 @@ import pyarrow.parquet as pq
 
 import hh
 
-PAGE = 500  # rows per Supabase request
-EXPORTED = ".exported-days"  # the days the last export wrote
+ROWS_PER_REQUEST = 500
+IDS_PER_URL = 50
+EXPORTED = ".exported-days"
 
 TS = pa.timestamp("us", tz="UTC")
 HANDS = pa.schema([
-    ("hand_id", pa.string()), ("session", pa.string()), ("hand_number", pa.int32()),
+    ("hand_id", pa.string()), ("session", pa.string()), ("table_key", pa.string()), ("hand_number", pa.int32()),
     ("day", pa.string()), ("started_at", TS), ("ended_at", TS), ("schema", pa.int16()),
     ("small_blind", pa.int32()), ("big_blind", pa.int32()), ("provider", pa.string()),
     ("prompt_version", pa.string()), ("memory", pa.string()), ("button_seat", pa.int8()),
@@ -42,14 +43,14 @@ HANDS = pa.schema([
     ("n_decisions", pa.int16()), ("pot", pa.int64()), ("showdown", pa.bool_()),
 ])
 SEATS = pa.schema([
-    ("hand_id", pa.string()), ("session", pa.string()), ("day", pa.string()),
+    ("hand_id", pa.string()), ("session", pa.string()), ("table_key", pa.string()), ("day", pa.string()),
     ("seat", pa.int8()), ("name", pa.string()), ("model", pa.string()), ("position", pa.string()),
     ("stack_start", pa.int64()), ("hole_cards", pa.list_(pa.string())), ("rebought", pa.bool_()),
     ("showdown", pa.bool_()), ("net", pa.int64()),
 ])
 LEGAL = pa.struct([("type", pa.string()), ("amount", pa.int64()), ("min", pa.int64()), ("max", pa.int64())])
 DECISIONS = pa.schema([
-    ("hand_id", pa.string()), ("session", pa.string()), ("day", pa.string()), ("n", pa.int16()),
+    ("hand_id", pa.string()), ("session", pa.string()), ("table_key", pa.string()), ("day", pa.string()), ("n", pa.int16()),
     ("street", pa.string()), ("seat", pa.int8()), ("player", pa.string()), ("model", pa.string()),
     ("position", pa.string()), ("prompt_version", pa.string()), ("pot_before", pa.int64()),
     ("to_call", pa.int64()), ("stack_before", pa.int64()), ("legal_actions", pa.list_(LEGAL)),
@@ -61,15 +62,12 @@ DECISIONS = pa.schema([
 ])
 
 
-# ---- sources ----
-
 def _read_jsonl(path):
     with open(path) as f:
         return [json.loads(line) for line in f if line.strip()]
 
 
 def load_jsonl(hands_path, prompts_path):
-    """The engine's local files (data/hands.jsonl, data/prompts.jsonl). They hold no system prompts."""
     return _read_jsonl(hands_path), _read_jsonl(prompts_path), []
 
 
@@ -83,16 +81,14 @@ def _get(base, key, path, params):
 def _paged(base, key, path, params, order):
     rows, offset = [], 0
     while True:
-        page = _get(base, key, path, {**params, "order": order, "limit": PAGE, "offset": offset})
-        if not page:  # a server cap below PAGE makes short pages that are not the last
+        page = _get(base, key, path, {**params, "order": order, "limit": ROWS_PER_REQUEST, "offset": offset})
+        if not page:
             return rows
         rows += page
         offset += len(page)
 
 
 def load_supabase(base, key, day=None, back=0):
-    """Hands (optionally only those that started on ET day `day` or the `back` days before it),
-    their prompts, and all system prompts."""
     params = {"select": "doc"}
     if day:
         start, end = (datetime.combine(d, time(), hh.ET).astimezone(timezone.utc)
@@ -101,36 +97,30 @@ def load_supabase(base, key, day=None, back=0):
     hands = [r["doc"] for r in _paged(base, key, "hands", params, "hand_id")]
     prompts = []
     ids = [h["hand_id"] for h in hands]
-    for i in range(0, len(ids), 50):  # keep the URL short
-        chunk = ",".join(f'"{x}"' for x in ids[i:i + 50])
+    for i in range(0, len(ids), IDS_PER_URL):
+        chunk = ",".join(f'"{x}"' for x in ids[i:i + IDS_PER_URL])
         prompts += _paged(base, key, "decision_prompts",
                           {"select": "prompt_id,n,prompt,raw_reply,retry_prompt", "hand_id": f"in.({chunk})"}, "prompt_id")
     systems = _paged(base, key, "system_prompts", {"select": "prompt_version,system_prompt,created_at"}, "prompt_version")
     return hands, prompts, systems
 
 
-# ---- flattening ----
-
 def hand_day(hand) -> str:
     return datetime.fromisoformat(hand["started_at"]).astimezone(hh.ET).date().isoformat()
 
 
 def _kind(action):
-    """One spelling for all-in: the engine offers ALL-IN but applies ALL_IN."""
     return "ALL_IN" if action in ("ALL-IN", "all-in", "allin") else action
 
 
 def _pot(hand):
-    """Every chip put in, less uncalled bets returned. result.pots can miss a side pot the
-    engine treated as an uncalled bet although it held dead money."""
     try:
         return hh.render(hand)[1]
-    except Exception:  # noqa: BLE001 - a hand hh cannot replay keeps a null pot
+    except Exception:  # noqa: BLE001
         return None
 
 
 def flatten(hands, prompts):
-    """Rows for the three tables. Raises if a decision's prompt is missing."""
     by_id = {p["prompt_id"]: p for p in prompts}
     hand_rows, seat_rows, decision_rows = [], [], []
     for h in hands:
@@ -138,7 +128,7 @@ def flatten(hands, prompts):
         net = {int(k): v for k, v in res["net"].items()}
         shown = {s["seat"] for s in res["showdown"]}
         seats = {s["seat"]: s for s in h["seats"]}
-        common = {"hand_id": h["hand_id"], "session": h["table_id"], "day": day}
+        common = {"hand_id": h["hand_id"], "session": h["table_id"], "table_key": h.get("table_key"), "day": day}
         hand_rows.append({
             **common, "hand_number": h["hand_number"], "started_at": datetime.fromisoformat(h["started_at"]),
             "ended_at": datetime.fromisoformat(h["ended_at"]), "schema": h["schema"], "small_blind": cfg["small_blind"],
@@ -165,7 +155,6 @@ def flatten(hands, prompts):
                 "legal_actions": [{**{k: la.get(k) for k in ("amount", "min", "max")}, "type": _kind(la["type"])}
                                   for la in a["legal_actions"]],
                 "parsed_action": _kind(parsed.get("action")),
-                # The engine stores 0 when a reply had no amount; only a raise or bet carries one.
                 "parsed_amount": parsed.get("amount") if _kind(parsed.get("action")) in ("RAISE", "BET") else None,
                 "parsed_reason": parsed.get("reason"), "status": a["status"], "retried": a.get("retried", False),
                 "applied_action": applied["type"], "applied_amount": applied.get("amount"),
@@ -176,10 +165,7 @@ def flatten(hands, prompts):
     return hand_rows, seat_rows, decision_rows
 
 
-# ---- writing ----
-
 def export(hands, prompts, systems, out):
-    """Writes one partition per day present in hands, replacing it if it exists, then the card."""
     os.makedirs(out, exist_ok=True)
     days, prompts_by_day = defaultdict(list), defaultdict(list)
     for h in hands:
@@ -190,7 +176,7 @@ def export(hands, prompts, systems, out):
     for day, day_hands in sorted(days.items()):
         day_hands.sort(key=hh.start_order)
         day_prompts = prompts_by_day[day]
-        rows = flatten(day_hands, day_prompts)  # raises before anything of the day is written
+        rows = flatten(day_hands, day_prompts)
         d = os.path.join(out, f"day={day}")
         os.makedirs(d, exist_ok=True)
         with open(os.path.join(d, "hands.jsonl"), "w") as f:
@@ -222,8 +208,9 @@ def _schema_md(schema, notes):
 
 
 HAND_NOTES = {
-    "session": "table id; a new one starts each time the engine restarts, with stacks reset to 2000",
-    "day": "America/New_York date the hand started; the live table stops for the rest of the UTC day when its daily call cap is reached",
+    "session": "one table's run: each table starts a new one each time the engine restarts, with every stack reset to the table's starting stack",
+    "table_key": "the table, as `SB-BB-DEPTHbb` (blinds, and the starting stack in big blinds), e.g. `5-10-200bb`; null on hands saved before several tables ran at once",
+    "day": "America/New_York date the hand started; the live tables stop for the rest of the UTC day when the daily call cap they share is reached",
     "prompt_version": "hash of the prompts, the reply parser and the legality and sampling settings; system prompt text in `system_prompts.jsonl`",
     "memory": "what models are told about earlier hands; `none` = nothing",
     "button_seat": "0-based seat index",
@@ -235,7 +222,7 @@ SEAT_NOTES = {
     "model": "the model the provider reported serving the seat's last decision in the hand; null when the seat made no decision",
     "stack_start": "chips at the start of the hand, blinds included",
     "hole_cards": "every seat's cards, folded hands too",
-    "rebought": "topped back up to 2000 after going broke",
+    "rebought": "topped back up to the table's starting stack after going broke",
     "net": "chips won or lost on the hand; sums to zero per hand",
 }
 DECISION_NOTES = {
@@ -264,7 +251,7 @@ def write_card(out):
     first_last = {}
     for s in seats:
         if not s["model"]:
-            continue  # the seat made no decision in that hand
+            continue
         k = (s["name"], s["model"])
         lo, hi = first_last.get(k, (s["day"], s["day"]))
         first_last[k] = (min(lo, s["day"]), max(hi, s["day"]))
@@ -294,7 +281,8 @@ configs:
 
 # No-LLMit: LLMs playing No Limit Hold'em
 
-Every hand from the shared 9-handed cash game at https://nollmit.vercel.app/, where LLMs play each other.
+Every hand from the shared 9-handed cash games at https://nollmit.vercel.app/, where LLMs play each other
+at several tables at once, each at its own stakes and depth (`table_key`; `small_blind` and `big_blind` on every hand).
 Code: https://github.com/RizzwareEngineer/No-LLMit
 {len(hands)} hands over {len(days)} days ({span}).
 Each decision row holds the exact prompt the model saw, its raw reply and, when it was asked twice, the follow-up message.
@@ -380,7 +368,7 @@ CC BY 4.0. Model replies are the output of the listed models, used under their p
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(description=HELP, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", required=True)
     ap.add_argument("--from-jsonl", nargs=2, metavar=("HANDS", "PROMPTS"))
     ap.add_argument("--day", help="YYYY-MM-DD or 'yesterday' (ET); Supabase only, default all hands, one day at a time")
@@ -400,7 +388,7 @@ def main(argv=None):
         if args.day:
             day = today - timedelta(days=1) if args.day == "yesterday" else date.fromisoformat(args.day)
             loads = [(day, args.back)]
-        else:  # every hand, today's included, one ET day at a time so memory stays at a day's worth
+        else:
             first = _get(base, key, "hands", {"select": "started_at", "order": "started_at", "limit": 1})
             start = datetime.fromisoformat(first[0]["started_at"]).astimezone(hh.ET).date() if first else today
             loads = [(start + timedelta(days=i), 0) for i in range((today - start).days + 1)]
@@ -412,7 +400,7 @@ def main(argv=None):
             days += export(hands, prompts, systems, args.out)
     days = sorted(set(days))
     write_card(args.out)
-    with open(os.path.join(args.out, EXPORTED), "w") as f:  # read by upload.py for its commit message
+    with open(os.path.join(args.out, EXPORTED), "w") as f:
         f.write("\n".join(days) + "\n")
     print(f"{n_hands} hands, {n_prompts} prompts -> {args.out} ({', '.join(days) or 'no days'})")
 

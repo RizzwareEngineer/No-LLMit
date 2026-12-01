@@ -14,9 +14,6 @@ import (
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
 )
 
-// syntheticHands is n nine-handed hands with blinds 5/10. Each hand 1 to 4 players
-// put chips in preflop and the rest fold; when two or more do, they see a flop with a
-// bet and a call, and one of them (two, now and then, splitting) takes the losers' chips.
 func syntheticHands(n int) []history.HandRecord {
 	rng := rand.New(rand.NewSource(1))
 	names := []string{"Claude", "GPT", "Gemma", "Llama", "Mistral", "DeepSeek", "Phi", "Qwen", "Cohere"}
@@ -35,7 +32,7 @@ func syntheticHands(n int) []history.HandRecord {
 		for s, name := range names {
 			h.Seats = append(h.Seats, history.SeatRecord{Seat: s, Name: name, Position: positions[(s+i)%9]})
 		}
-		sb, bb := (1+9-i%9)%9, (2+9-i%9)%9 // the seats in the blinds this hand
+		sb, bb := (1+9-i%9)%9, (2+9-i%9)%9
 		h.Blinds = []history.BlindRecord{{Seat: sb, Amount: 5}, {Seat: bb, Amount: 10}}
 		in := rng.Perm(9)[:[]int{1, 2, 2, 2, 3, 3, 4}[rng.Intn(7)]]
 		inPot := map[int]bool{}
@@ -53,7 +50,7 @@ func syntheticHands(n int) []history.HandRecord {
 				h.Result.Net[strconv.Itoa(s)] = -map[int]int{sb: 5, bb: 10}[s]
 			}
 		}
-		if len(in) == 1 { // folded round to the opener
+		if len(in) == 1 {
 			h.Result.Net[strconv.Itoa(in[0])] = 15
 			hands[i] = h
 			continue
@@ -79,7 +76,6 @@ func syntheticHands(n int) []history.HandRecord {
 		for _, s := range in {
 			h.Result.Showdown = append(h.Result.Showdown, history.ShowdownRecord{Seat: s})
 		}
-		// Winners split the losers' chips (and the folded blinds); the odd chip goes to the first.
 		share := pot / len(winners)
 		for k, s := range winners {
 			h.Result.Net[strconv.Itoa(s)] = share
@@ -114,7 +110,6 @@ func TestTimelineEndsAtTheTotals(t *testing.T) {
 			t.Fatalf("n=%d: hands %d models %v", n, tl.Hands, tl.Models)
 		}
 
-		// The last snapshot is the current totals.
 		last := profileRows(tl, n)
 		val := func(x any) *float64 {
 			if x == nil {
@@ -136,7 +131,6 @@ func TestTimelineEndsAtTheTotals(t *testing.T) {
 			}
 		}
 
-		// Summing the matchups changes gives vs for every pair, in both directions.
 		sum := map[[2]string]int{}
 		for _, r := range tl.Matchups.Rows {
 			a, b := tl.Models[r[1]], tl.Models[r[2]]
@@ -154,7 +148,6 @@ func TestTimelineEndsAtTheTotals(t *testing.T) {
 			}
 		}
 
-		// The lineups give every pair's hands together: at the end, vs.hands.
 		for _, m := range s.Models {
 			for other, v := range m.Vs {
 				if got := handsTogether(tl, m.Name, other, n); got != v.Hands {
@@ -163,7 +156,6 @@ func TestTimelineEndsAtTheTotals(t *testing.T) {
 			}
 		}
 
-		// The caps, and the step below them.
 		snaps, points := map[any]bool{}, map[int]bool{}
 		for _, r := range tl.Profiles.Rows {
 			snaps[r[0]] = true
@@ -182,9 +174,6 @@ func TestTimelineEndsAtTheTotals(t *testing.T) {
 			p, _ := json.Marshal(tl.Profiles)
 			m, _ := json.Marshal(tl.Matchups)
 			t.Logf("10k hands: profiles %d bytes, matchups %d bytes (%d rows)", len(p), len(m), len(tl.Matchups.Rows))
-			// The 120 KB matchups budget does not fit 1,200 change points: with nine models
-			// about ten pairs change per point, ~15 bytes each, so this lands near 190 KB
-			// (docs/stats.md, "Timeline"). The ceiling guards against the encoding growing.
 			if len(p) > 80_000 || len(m) > 200_000 {
 				t.Errorf("10k hands: profiles %d bytes (max 80 KB), matchups %d bytes (max 200 KB)", len(p), len(m))
 			}
@@ -192,8 +181,6 @@ func TestTimelineEndsAtTheTotals(t *testing.T) {
 	}
 }
 
-// handsTogether counts the hands up to `hand` that a and b were both dealt in, from the lineups
-// (what the web does to replay a pair's bb/100).
 func handsTogether(tl Timeline, a, b string, hand int) int {
 	idx := map[string]int{}
 	for i, name := range tl.Models {
@@ -212,9 +199,6 @@ func handsTogether(tl Timeline, a, b string, hand int) int {
 	return n
 }
 
-// A roster that rotates: every fourth hand one seat sits out, so pairs' hands together differ and the
-// lineups change often. The replay's last frame (the lineups up to the last hand) equals vs.hands, and a
-// mid-replay frame equals a direct count.
 func TestTimelineLineupsFollowTheRotation(t *testing.T) {
 	hands := syntheticHands(400)
 	for i := range hands {
@@ -251,7 +235,6 @@ func TestTimelineLineupsFollowTheRotation(t *testing.T) {
 	}
 }
 
-// fastestOf3 times ComputeWithTimeline and keeps the best of three runs.
 func fastestOf3(hands []history.HandRecord) time.Duration {
 	best := time.Hour
 	for range 3 {
@@ -262,17 +245,14 @@ func fastestOf3(hands []history.HandRecord) time.Duration {
 	return best
 }
 
-// Guards against super-linear work by comparing 2k and 10k hands on the same machine, back to back.
-// A fixed 50ms limit failed whenever the machine was busy (52-105ms under load); a ratio holds under
-// load, because both sizes run in the same conditions.
 func TestTimelineComputesFast(t *testing.T) {
 	small, large := fastestOf3(syntheticHands(2000)), fastestOf3(syntheticHands(10000))
 	ratio := float64(large) / float64(small)
 	t.Logf("2k hands in %v, 10k hands in %v (%.1fx)", small, large, ratio)
-	if ratio > 12 { // linear work grows 5x from 2k to 10k hands; quadratic would grow 25x
+	if ratio > 12 {
 		t.Errorf("10k hands took %.1fx as long as 2k (%v vs %v), want under 12x", ratio, large, small)
 	}
-	if large > 500*time.Millisecond { // a loose ceiling for a slowdown that is linear but large
+	if large > 500*time.Millisecond {
 		t.Errorf("10k hands took %v, want under 500ms", large)
 	}
 }

@@ -57,7 +57,6 @@ func TestWaitlistRejectsBadInput(t *testing.T) {
 			t.Errorf("%q: %d %v", email, code, out)
 		}
 	}
-	// 254 characters exactly is still accepted.
 	if code, _ := waitlistCall(t, h, "POST", `{"email": "`+strings.Repeat("a", 242)+`@example.com"}`); code != 201 {
 		t.Errorf("254-character address: %d", code)
 	}
@@ -76,15 +75,13 @@ func TestWaitlistRejectsBadInput(t *testing.T) {
 	}
 }
 
-// fakePostgREST is the dataset_waitlist table as PostgREST serves it: 201 on an insert, 409
-// on a duplicate, and the total in Content-Range on a count request.
 type fakePostgREST struct {
 	mu        sync.Mutex
 	emails    map[string]bool
-	gets      int         // count requests received, served or not
-	last      http.Header // headers of the last insert
-	down      bool        // every request fails
-	countDown bool        // only the count fails
+	gets      int
+	last      http.Header
+	down      bool
+	countDown bool
 }
 
 func (f *fakePostgREST) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -147,12 +144,10 @@ func TestWaitlistSupabase(t *testing.T) {
 	if code, out := waitlistCall(t, h, "POST", `{"email": "ada@example.com"}`); code != 201 || out["count"] != 1.0 || len(out) != 1 {
 		t.Errorf("POST duplicate (409): %d %v", code, out)
 	}
-	// One count for the GET, one after the insert; the duplicate is answered from the cache.
 	if gets, _ := fake.state(); gets != 2 {
 		t.Errorf("the table was counted %d times, want 2", gets)
 	}
 
-	// Once the cache expires the count is fetched again and "0-0/1" parsed.
 	store.cachedAt = time.Time{}
 	if code, out := waitlistCall(t, h, "GET", ""); code != 200 || out["count"] != 1.0 {
 		t.Errorf("GET after expiry: %d %v", code, out)
@@ -161,13 +156,11 @@ func TestWaitlistSupabase(t *testing.T) {
 		t.Errorf("expired cache: counted %d times, want 3", gets)
 	}
 
-	// With the store down the last total is served, and the store is not asked again for the TTL.
 	fake.mu.Lock()
 	fake.down = true
 	fake.mu.Unlock()
 	store.cachedAt = time.Time{}
 	defer func() {
-		// Nor do sign-ups in that time make it be asked: each is stored or refused without another count.
 		if gets, _ := fake.state(); gets != 4 {
 			t.Errorf("counted %d times by the end, want 4", gets)
 		}
@@ -185,7 +178,6 @@ func TestWaitlistSupabase(t *testing.T) {
 	}
 }
 
-// A store that has never answered has no total to serve: 503, asked once per TTL.
 func TestWaitlistSupabaseDownFromTheStart(t *testing.T) {
 	fake := &fakePostgREST{emails: map[string]bool{}, down: true}
 	srv := httptest.NewServer(fake)
@@ -201,7 +193,6 @@ func TestWaitlistSupabaseDownFromTheStart(t *testing.T) {
 	}
 }
 
-// A sign-up that was stored is never reported as failed because the count after it failed.
 func TestWaitlistStoredSignUpWithoutCount(t *testing.T) {
 	fake := &fakePostgREST{emails: map[string]bool{}, countDown: true}
 	srv := httptest.NewServer(fake)
@@ -218,7 +209,6 @@ func TestWaitlistStoredSignUpWithoutCount(t *testing.T) {
 	}
 }
 
-// Many requests on a stale cache make one count, not one each.
 func TestWaitlistCountsOnceUnderABurst(t *testing.T) {
 	fake := &fakePostgREST{emails: map[string]bool{"ada@example.com": true}}
 	srv := httptest.NewServer(fake)
@@ -261,7 +251,6 @@ func TestWaitlistLimitsEachSender(t *testing.T) {
 			t.Errorf("attempt %d: %d", i+1, code)
 		}
 	}
-	// The next one is refused whatever it holds (a new address, a listed one, junk), and nothing is stored.
 	for _, email := range []string{"one-more@example.com", "a0@example.com", "junk"} {
 		if code := waitlistFrom(h, "203.0.113.7", email); code != 429 {
 			t.Errorf("%q past the limit: %d, want 429", email, code)
@@ -270,7 +259,6 @@ func TestWaitlistLimitsEachSender(t *testing.T) {
 	if code := waitlistFrom(h, "203.0.113.8", "other@example.com"); code != 201 {
 		t.Errorf("another sender: %d", code)
 	}
-	// One IPv6 subscriber (a /64) is one sender; the next /64 is another.
 	for i := range waitlistPerAddress {
 		waitlistFrom(h, fmt.Sprintf("2001:db8:1:2::%x", i+1), fmt.Sprintf("v6-%d@example.com", i))
 	}
@@ -280,7 +268,6 @@ func TestWaitlistLimitsEachSender(t *testing.T) {
 	if code := waitlistFrom(h, "2001:db8:1:3::1", "v6-next@example.com"); code != 201 {
 		t.Errorf("the next /64: %d", code)
 	}
-	// Without the edge's header (local runs) the sender is unknown and only the daily limit applies.
 	for i := range waitlistPerAddress + 3 {
 		if code := waitlistFrom(h, "", fmt.Sprintf("local%d@example.com", i)); code != 201 {
 			t.Errorf("local attempt %d: %d", i+1, code)
@@ -297,13 +284,12 @@ func TestWaitlistLimitsEachSender(t *testing.T) {
 func TestWaitlistDailyLimit(t *testing.T) {
 	t.Setenv("WAITLIST_DAILY_MAX", "2")
 	h := waitlistHandler(&memoryWaitlist{emails: map[string]bool{}})
-	for i, want := range []int{201, 201, 201, 429, 429} { // a repeat adds no row; the third new row is over
+	for i, want := range []int{201, 201, 201, 429, 429} {
 		email := []string{"a@example.com", "a@example.com", "b@example.com", "c@example.com", "a@example.com"}[i]
 		if code := waitlistFrom(h, fmt.Sprintf("203.0.113.%d", i), email); code != want {
 			t.Errorf("request %d (%s): %d, want %d", i+1, email, code, want)
 		}
 	}
-	// The next UTC day starts a new allowance; a row that was reserved and not added is given back.
 	l := newWaitlistLimiter()
 	now := time.Date(2026, 11, 9, 23, 59, 0, 0, time.UTC)
 	if !l.allow("", now) || !l.allow("", now) || l.allow("", now) {
@@ -315,7 +301,6 @@ func TestWaitlistDailyLimit(t *testing.T) {
 	}
 }
 
-// slowList is a store whose insert takes a while, so many sign-ups are in flight together.
 type slowList struct{ *memoryWaitlist }
 
 func (s slowList) add(email string) (bool, error) {
@@ -341,9 +326,6 @@ func TestWaitlistDailyLimitHoldsUnderABurst(t *testing.T) {
 	}
 }
 
-// A sender that sends its body slowly holds no row of the day's while it does, and is cut off.
-// Another site's page cannot sign its visitors up: a simple form or text/plain post (no
-// preflight) is refused, and so is JSON from a foreign Origin, before any row is reserved.
 func TestWaitlistRefusesOtherSites(t *testing.T) {
 	t.Setenv("WAITLIST_DAILY_MAX", "1")
 	t.Setenv("SITE_URL", "https://site.example/")
@@ -420,7 +402,7 @@ func TestWaitlistSlowBodyHoldsNoRow(t *testing.T) {
 }
 
 func TestWaitlistLimiterStaysBounded(t *testing.T) {
-	t.Setenv("WAITLIST_DAILY_MAX", "1000000") // this test is about senders, not the day's rows
+	t.Setenv("WAITLIST_DAILY_MAX", "1000000")
 	l := newWaitlistLimiter()
 	now := time.Now()
 	for i := range 25000 {
@@ -429,7 +411,6 @@ func TestWaitlistLimiterStaysBounded(t *testing.T) {
 	if len(l.tries) > 10000 {
 		t.Errorf("%d senders remembered, want at most 10000", len(l.tries))
 	}
-	// An hour later the same sender has a fresh allowance.
 	for range waitlistPerAddress {
 		l.allow("203.0.113.7", now)
 	}
@@ -451,11 +432,8 @@ func TestCleanEmail(t *testing.T) {
 		"<script>alert(1)</script>@x.y", `=hyperlink("http://evil.example","x")&"@x.y`, "Ada <ada@example.com>", `"ada"@example.com`,
 		"ada@example.com\x00", "ada\x08@example.com", "ada@exam\u2028ple.com", "ada\u00a0b@example.com", "ada\u200b@example.com",
 		"ad a@example.com", "ada@example.com\nbcc: x@example.com",
-		// not a host that takes mail
 		"a@1.2", "a@127.0.0.1", "a@" + strings.Repeat("x", 64) + ".com", "ada@example.com.",
-		// a formula once the list is opened in a spreadsheet
 		"=a1+@evil.example", "=1+1@x.yy", "+1@x.yy", "-1@x.yy",
-		// look-alike copies of an address: invisible or non-ASCII characters
 		"ada\u034f@example.com", "ada\ufe0f@example.com", "ada@ex\u3164ample.com", "ada\u2800@example.com", "ünï@exämple.de", "ａda@example.com",
 	}
 	for _, s := range bad {

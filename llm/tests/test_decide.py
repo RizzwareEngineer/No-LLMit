@@ -6,8 +6,6 @@ from providers.openrouter import ProviderError
 
 
 def scripted(*replies):
-    """A provider that returns each reply in turn (a string) or raises it (an exception),
-    recording the messages it was sent."""
     calls = []
 
     def complete(request, messages, timeout):
@@ -50,7 +48,7 @@ def test_two_illegal_replies_fall_back_to_fold():
     complete = scripted("ACTION: RAISE\nAMOUNT: 15\nREASON: Min.", "ACTION: RAISE\nAMOUNT: 9999\nREASON: Max.")
     out = decide.decide(preflop_request(), complete)
     assert (out["action"], out["amount"], out["status"], out["retried"]) == ("RAISE", 9999, "illegal", True)
-    assert out["reason"] == "Max."  # the model's words stay its own; the engine plays the fallback
+    assert out["reason"] == "Max."
     assert "below the minimum 20" in complete.calls[1]["messages"][3]["content"]
 
 
@@ -70,16 +68,13 @@ def test_problems_use_the_prompts_words():
 
 
 def test_covered_call_is_played_as_the_engine_lists_it():
-    # The engine lists CALL beside the ALL-IN: the call stays a call (the engine plays it all-in).
     out = decide.decide(short_stack_request(), scripted("ACTION: call\nAMOUNT: 0\nREASON: Queens."))
     assert (out["action"], out["status"]) == ("CALL", "ok")
 
 
 def test_raise_to_the_all_in_total_is_legal():
-    # No raise is legal, but a raise to the all-in total is the all-in.
     out = decide.decide(short_raise_request(), scripted("ACTION: raise\nAMOUNT: 150\nREASON: Jam."))
     assert (out["action"], out["amount"], out["status"]) == ("ALL_IN", 150, "ok")
-    # A raise is legal and its maximum is the all-in total: it stays a raise, which the engine plays all-in.
     out = decide.decide(preflop_request(), scripted("ACTION: raise\nAMOUNT: 2,057\nREASON: Jam."))
     assert (out["action"], out["amount"], out["status"]) == ("RAISE", 2057, "ok")
     out = decide.decide(preflop_request(), scripted("ACTION: raise all-in\nAMOUNT: 2057\nREASON: Jam."))
@@ -107,7 +102,6 @@ def test_timeout_has_its_own_status(monkeypatch):
 
 
 def test_a_read_timeout_is_not_retried(monkeypatch):
-    # The model got the request and is billed in full; a second call would be billed too.
     monkeypatch.setattr(decide.time, "sleep", lambda s: None)
     complete = scripted(requests.ReadTimeout("slow"), "ACTION: CALL\nAMOUNT: 0\nREASON: Ok.")
     out = decide.decide(preflop_request(), complete)

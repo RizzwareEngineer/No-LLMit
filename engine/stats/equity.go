@@ -1,6 +1,3 @@
-// All-in EV: when every player still in the hand is all-in before the river, each one's
-// result is replaced by what they would win on average over every possible runout,
-// given everyone's actual hole cards. Exact on the flop and turn, Monte Carlo preflop.
 package stats
 
 import (
@@ -16,14 +13,10 @@ import (
 
 const preflopSamples = 10000
 
-// aievCache keeps each hand's all-in EV nets, since a preflop all-in takes up to seconds
-// with the shared evaluator and stats are recomputed after every hand.
-var aievCache sync.Map // hand_id -> map[int]float64
+var aievCache sync.Map
 
 var boardAt = map[string]int{"preflop": 0, "flop": 3, "turn": 4}
 
-// needsEV reports whether the hand was all-in before the river: it reached showdown and
-// the last decision came before the river, so the rest of the board was run out.
 func needsEV(h history.HandRecord) bool {
 	if len(h.Actions) == 0 || len(h.Result.Showdown) < 2 || len(h.Board) != 5 {
 		return false
@@ -40,10 +33,6 @@ func actualNets(h history.HandRecord) map[int]float64 {
 	return out
 }
 
-// aievNet returns each seat's all-in-EV-adjusted net for the hand: its actual net,
-// except in an all-in before the river, where it is expected winnings minus chips put in.
-// ok is false when that all-in has not been computed yet (see WarmAIEV); the actual nets
-// stand in for it.
 func aievNet(h history.HandRecord) (nets map[int]float64, ok bool) {
 	if !needsEV(h) {
 		return actualNets(h), true
@@ -54,9 +43,6 @@ func aievNet(h history.HandRecord) (nets map[int]float64, ok bool) {
 	return actualNets(h), false
 }
 
-// WarmAIEV computes the all-in EV of up to limit hands that need it and are not cached yet
-// (all of them when limit < 0), on half the cores so the table keeps running. It returns
-// the indexes of the hands it computed and how many are still left.
 func WarmAIEV(hands []history.HandRecord, limit int) (warmed []int, remaining int) {
 	for i, h := range hands {
 		if !needsEV(h) {
@@ -85,7 +71,6 @@ func WarmAIEV(hands []history.HandRecord, limit int) (warmed []int, remaining in
 	return warmed, remaining
 }
 
-// computeAIEV works out a hand's all-in EV nets and caches them.
 func computeAIEV(h history.HandRecord) map[int]float64 {
 	out := actualNets(h)
 	defer aievCache.Store(h.HandID, out)
@@ -101,7 +86,7 @@ func computeAIEV(h history.HandRecord) map[int]float64 {
 	}
 	for seat, c := range contrib {
 		if !inShowdown[seat] && netOf(&h, seat) != -c {
-			return out // the actions do not add up to the result; keep the actual nets
+			return out
 		}
 	}
 
@@ -123,7 +108,7 @@ func computeAIEV(h history.HandRecord) map[int]float64 {
 	pots := game.SplitPots(contrib, seats)
 	for _, p := range pots {
 		for k, seat := range p.EligiblePlayers {
-			p.EligiblePlayers[k] = slices.Index(seats, seat) // expectedWinnings wants indexes into holes
+			p.EligiblePlayers[k] = slices.Index(seats, seat)
 		}
 	}
 	won := expectedWinnings(holes, board, pots)
@@ -133,9 +118,6 @@ func computeAIEV(h history.HandRecord) map[int]float64 {
 	return out
 }
 
-// contributions is the chips each seat put in over the hand, from the blinds and the
-// applied actions (a call adds its amount; a bet, raise or all-in sets the street total).
-// result.pots cannot be used: a pot only one player is eligible for is not recorded.
 func contributions(h history.HandRecord) map[int]int {
 	total, street := make(map[int]int, len(h.Seats)), make(map[int]int, len(h.Seats))
 	for _, b := range h.Blinds {
@@ -163,8 +145,6 @@ func contributions(h history.HandRecord) map[int]int {
 	return total
 }
 
-// expectedWinnings averages what each player wins from the pots over the runouts: every
-// runout when one or two cards are to come, preflopSamples seeded random ones preflop.
 func expectedWinnings(holes [][]game.Card, board []game.Card, pots []game.Pot) []float64 {
 	used := map[game.Card]bool{}
 	for _, c := range board {
@@ -226,7 +206,7 @@ func expectedWinnings(holes [][]game.Card, board []game.Card, pots []game.Pot) [
 	default:
 		rng := rand.New(rand.NewSource(1))
 		for n := 0; n < preflopSamples; n++ {
-			for k := 0; k < need; k++ { // partial Fisher-Yates: deck[:need] is the sample
+			for k := 0; k < need; k++ {
 				j := k + rng.Intn(len(deck)-k)
 				deck[k], deck[j] = deck[j], deck[k]
 			}
@@ -251,6 +231,6 @@ func parseCards(ss []string) ([]game.Card, error) {
 	return out, nil
 }
 
-func netOf(h *history.HandRecord, seat int) int { // a pointer: stats calls it per pair of seats
+func netOf(h *history.HandRecord, seat int) int {
 	return h.Result.Net[strconv.Itoa(seat)]
 }

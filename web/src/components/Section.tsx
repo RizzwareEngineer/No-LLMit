@@ -1,43 +1,41 @@
 'use client';
 
 import { useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { AnimatePresence, PresenceContext, motion, usePresence } from 'motion/react';
-import { BLUE, MUTED, TEXT } from '@/lib/stats';
+import { flushSync } from 'react-dom';
+import { AnimatePresence, MotionConfig, PresenceContext, cubicBezier, motion, usePresence } from 'motion/react';
+import { BLUE, TEXT } from '@/lib/stats';
 import { useRememberedBox } from '@/lib/boxes';
+import { isPhone } from '@/lib/layout';
+import { snapTop } from '@/lib/snap';
+import { fromCard } from '@/lib/statsScreens';
+import { CARD, CARD_SHADOW, HEADER, SHADOW, Segmented, TITLE } from '@/components/ui';
 
-// Document y of every snap screen, top to bottom. Screens carry no transforms, so the
-// bounding box is their layout position.
+export { CARD, CARD_SHADOW, HEADER, SHADOW, Segmented, TITLE };
+
 const screens = () => [...document.querySelectorAll<HTMLElement>('[data-screen]')];
 const topOf = (el: HTMLElement) => el.getBoundingClientRect().top + window.scrollY;
 
-// Where a running paged scroll is headed, so a second press steps on from there.
 let pendingY: number | null = null;
-let pendingId: string | null = null; // the screen that scroll is headed for
+let pendingId: string | null = null;
 let clearTimer: ReturnType<typeof setTimeout> | undefined;
 const settle = () => {
   pendingY = null;
   pendingId = null;
   clearTimeout(clearTimer);
 };
-// An instant jump elsewhere (a tile opening, Back to overview) replaces a running paged scroll: its end must not
-// land the page back on the paged scroll's screen.
 export const stopPaging = settle;
 
-// Scroll one screen down (1) or up (-1); a screen taller than the window (the phone table)
-// moves one window at a time inside it. Smooth through scroll-behavior in globals.css, which
-// prefers-reduced-motion turns off. Announces the target screen so the zoom can start at once.
-// A screen marked data-back="up" or "down" goes back to the overview that way instead, as Back to overview
-// does (the stats cards' loop: up on History, down on Matchups); data-end ends the page going down (About).
-// Returns false at either end of the page, where there is nowhere to go.
 export function pageBy(dir: 1 | -1) {
-  if (performance.now() < heldUntil) return true; // swallowed, not refused: the wheel lock still arms
+  if (performance.now() < heldUntil) { queued = dir; return true; }
   const y = pendingY ?? window.scrollY;
   const h = window.innerHeight;
   const list = screens();
   const tops = list.map(topOf);
   const here = list[tops.findIndex(t => Math.abs(t - y) < 2)];
-  if (here?.dataset.back === (dir > 0 ? 'down' : 'up')) {
+  const card = fromCard(here?.dataset.back, dir);
+  if (card.overview) {
     backToOverview();
+    if (card.then !== null && performance.now() < heldUntil) queued = card.then;
     return true;
   }
   if (dir > 0 && here?.hasAttribute('data-end')) return false;
@@ -45,23 +43,29 @@ export function pageBy(dir: 1 | -1) {
   if (top === undefined) return false;
   top = dir > 0 ? Math.min(top, y + h) : Math.max(top, y - h);
   const at = top;
-  // A fractional screen top (a table screen 709.14px tall) must still name its screen.
   scrollToTop(Math.min(top, document.documentElement.scrollHeight - h), list[tops.findIndex(t => Math.abs(t - at) < 2)]?.id ?? '');
   return true;
 }
 
-// A smooth scroll to the screen `id` (the header's About link).
-export function pageTo(id: string) {
+export const OPEN_STATS = 'open-stats';
+const QUEUED_MS = 80;
+
+export function pageTo(id: string, instant = false) {
   const el = document.getElementById(id);
-  if (el) scrollToTop(topOf(el), id);
+  if (el) scrollToTop(topOf(el), id, instant);
 }
 
-// While a tile glides to or from its card (StatsSections), paging waits: the page jumps to the
-// glide's screen when it lands.
-let heldUntil = 0;
-export const hold = (ms: number) => { heldUntil = performance.now() + ms; };
+let heldUntil = 0, queued: 1 | -1 | null = null, release: ReturnType<typeof setTimeout> | undefined;
+export const hold = (ms: number) => {
+  heldUntil = performance.now() + ms;
+  clearTimeout(release);
+  release = setTimeout(() => {
+    const dir = queued;
+    queued = null;
+    if (dir !== null && performance.now() >= heldUntil) pageBy(dir);
+  }, Math.max(0, ms) + QUEUED_MS);
+};
 
-// The screen the page is on ('' is the table), for the sticky bar's Back to overview.
 let onScreen = '';
 const listeners = new Set<() => void>();
 export const currentScreen = () => onScreen;
@@ -75,16 +79,21 @@ const subscribe = (l: () => void) => {
   return () => { listeners.delete(l); };
 };
 export const useScreen = () => useSyncExternalStore(subscribe, currentScreen, () => '');
-// Glides the detail screen's card back to its overview tile (StatsSections listens).
 export const backToOverview = () => window.dispatchEvent(new Event('overview'));
+let asked: string | null = null;
+export const takePart = () => { const p = asked; asked = null; return p; };
+export function openPart(part: string) {
+  flushSync(() => window.dispatchEvent(new CustomEvent('tileopen', { detail: part })));
+  if (!document.getElementById(part)) asked = part;
+  const el = document.getElementById(part) ?? document.getElementById('stats');
+  if (el && Math.abs(el.getBoundingClientRect().top) > 1) pageTo(el.id);
+}
+export const pageToStats = (instant = false) => pageTo(document.querySelector('.stats-room > section[data-screen]:not(#about)')?.id ?? 'stats', instant);
 
-// A paged scroll is underway (it ends on a screen edge by itself).
 export const isPaging = () => pendingId !== null;
+let restY: number | null = null;
 
-// Puts the page back on a screen edge after a focus scroll or a resize left it between two:
-// the screen a running paged scroll was headed for, else the nearest one (never above `min`).
-// A screen taller than the window (the phone table) is fine anywhere inside it.
-export function resnap(min = 0) {
+export function resnap(min = 0, travel = false) {
   const target = pendingId !== null ? document.getElementById(pendingId) : null;
   const list = screens();
   const y = window.scrollY;
@@ -93,28 +102,26 @@ export function resnap(min = 0) {
   let el = target;
   if (!el) {
     const inside = list.find(s => { const t = topOf(s); return t <= y + 1 && y + h <= t + s.offsetHeight + 1; });
-    if (inside && topOf(inside) >= min) return;
-    el = list.filter(s => topOf(s) >= min - 1).sort((a, b) => Math.abs(topOf(a) - y) - Math.abs(topOf(b) - y))[0];
+    if (inside && topOf(inside) >= min) { restY = y; return; }
+    const shown = list.filter(s => topOf(s) >= min - 1), top = snapTop(shown.map(topOf), y, travel ? restY : null, h);
+    el = shown.find(s => topOf(s) === top) ?? null;
   }
+  if (el) restY = topOf(el);
   if (!el || Math.abs(topOf(el) - y) < 1) return;
   window.dispatchEvent(new CustomEvent('screenchange', { detail: el.id }));
   window.scrollTo({ top: topOf(el), behavior: 'instant' });
 }
 
-function scrollToTop(top: number, id: string) {
+function scrollToTop(top: number, id: string, instant = false) {
   pendingY = top;
   pendingId = id || null;
   clearTimeout(clearTimer);
-  clearTimer = setTimeout(settle, 1000); // browsers without scrollend
-  // Lands exactly on the screen: a screen above can change height mid-scroll (the live table), and a
-  // stalled or interrupted smooth scroll can stop short; either way the page would rest between two.
+  clearTimer = setTimeout(settle, 1000);
   window.addEventListener('scrollend', () => resnap(), { once: true });
   window.dispatchEvent(new CustomEvent('screenchange', { detail: id }));
-  window.scrollTo({ top });
+  window.scrollTo(instant ? { top, behavior: 'instant' } : { top });
 }
 
-// True when `el` or an ancestor would scroll itself for a wheel or key in direction `dir`.
-// Overflow of a pixel or two (subpixel rounding) does not count: it would eat a whole gesture.
 export function scrollsInside(el: Element | null, dir: number) {
   for (; el && el !== document.documentElement && el !== document.body; el = el.parentElement) {
     const { overflowY } = getComputedStyle(el);
@@ -124,27 +131,18 @@ export function scrollsInside(el: Element | null, dir: number) {
   return false;
 }
 
-// The glide between a tile and its screen's card: ease-out, half a second.
-export const GLIDE_MS = 500;
-export const GLIDE = { duration: GLIDE_MS / 1000, ease: [0.22, 1, 0.36, 1] } as const;
-export const NONE = { duration: 0 } as const;
-// What a card adds to its tile (and the header extras) fades in just after the glide starts, and out quickly.
-// OUT and IN are globals.css' add-out and add-in, which must keep their times.
-export const OUT = { duration: 0.12, ease: 'easeOut' } as const;
-const IN = { duration: 0.3, delay: 0.08, ease: 'easeOut' } as const;
+const statsZoom = () => (typeof window === 'undefined' || isPhone() ? 1 : parseFloat(document.documentElement.style.getPropertyValue('--sz')) || 1);
+const toLayout = (p: { x: number; y: number }) => { const z = statsZoom(); return z === 1 ? p : { x: p.x / z, y: p.y / z }; };
+export function StatsZoom({ children }: { children: React.ReactNode }) {
+  return <MotionConfig transformPagePoint={toLayout}>{children}</MotionConfig>;
+}
 
-// A tile of the overview: a title, a teaser and an "Open ↓" affordance. A click (or Enter or
-// Space with the tile focused: it is a tab stop) calls onOpen, except on links and controls inside it.
-// `focused`: the tile stands in its screen card's place; motion's layout animation turns that jump
-// into a glide (transforms only, nothing under reduced motion). `fit` sets that place: a height in px
-// or 'content', centred in the stage at the stage's width, or 'hug' (its content's width and height,
-// centred); without it the tile fills the stage. `blank`: its data is still loading: the tile stands in blank at its
-// place and size (a phone's, as tall as it last was with its data).
-// `covered`: another tile is focused, and this one slides off the screen by `away` (back in when it
-// is not). `lifted`: the tile focused last, on top while it glides back. `snap`: change without
-// animating (the stage is hidden under a card). The body never cross-fades: the caller keeps the
-// tile's content mounted so it grows into the card, and wraps what the card adds in <Added>.
-// `extra` (the card's header extras) fades in the same way. The body scrolls inside itself when it overflows.
+export const GLIDE_MS = 500;
+const glideEase = cubicBezier(0.22, 1, 0.36, 1);
+export const GLIDE = { duration: GLIDE_MS / 1000, ease: (t: number) => { const v = glideEase(t); return v > 1 - 3e-4 ? 1 : v; } } as const;
+export const NONE = { duration: 0 } as const;
+export const OUT = { duration: 0.12, ease: 'easeOut' } as const;
+
 export default function Panel({
   id,
   title,
@@ -164,13 +162,13 @@ export default function Panel({
   id: string;
   title: React.ReactNode;
   aside?: React.ReactNode;
-  extra?: React.ReactNode; // header extras of the card this tile stands in for, while focused
+  extra?: React.ReactNode;
   focused?: boolean;
   covered?: boolean;
-  away?: { x?: number; y?: number }; // which way it slides off, in viewport lengths (one clears the screen at any size)
+  away?: { x?: number; y?: number };
   lifted?: boolean;
   snap?: boolean;
-  fit?: number | 'content' | 'hug';
+  fit?: number | 'content';
   blank?: boolean;
   onOpen: () => void;
   className?: string;
@@ -182,43 +180,29 @@ export default function Panel({
     onOpen();
   };
   const move = snap ? NONE : GLIDE;
-  // Measured only when the tile's place changes (opens, closes, slides off, its card's height): a phone's tiles
-  // also move as the ones above them fill in, and a glide started then would leave the content inside, which
-  // measures only when it changes, in its place from before.
   const place = `${focused}|${covered}|${fit}`;
   const [cell, size, attrs] = useRememberedBox<HTMLDivElement>(id, !blank);
-  // A tile that hands over to a card of its own (Profiles, Matchups: it takes the card's header extras). Its "Open ↓"
-  // fades, and it scrolls only once its glide has landed (no scrollbars mid-glide); Trends' tile stays as it was.
   const hands = extra !== undefined;
   const [landed, setLanded] = useState(place);
-  // Back on the overview, a tile shows its top (the tile standing in for a card was scrolled as the card was).
   const scroller = useRef<HTMLDivElement>(null);
-  // Its cell keeps its overview height while the tile is out (a phone's cell has no height but its tile's): a cell that
-  // shrank would be layout-animated, and a transformed cell becomes the opened tile's containing block (squeezed to it).
   const [held, setHeld] = useState<number>();
   useLayoutEffect(() => {
     const el = cell.current;
     if (!hands || !overview || !el) return;
-    const ro = new ResizeObserver(() => setHeld(parseFloat(getComputedStyle(el).height))); // exact: a rounded height still moves it
+    const ro = new ResizeObserver(() => setHeld(parseFloat(getComputedStyle(el).height)));
     ro.observe(el);
     return () => ro.disconnect();
   }, [hands, overview, cell]);
   useLayoutEffect(() => { if (!focused && scroller.current) scroller.current.scrollTop = 0; }, [focused]);
-  // The slide lives on a wrapper (the grid cell), the glide on the section: motion drops an x/y
-  // that changes in the same render as a layout snap. Untransformed, the wrapper is no containing
-  // block, so a focused section still fills the whole grid.
   return (
     <motion.div
       ref={cell}
       {...attrs}
       style={hands && !overview ? { ...size, minHeight: held } : size}
-      // A projection node, so the layout children inside (table rows, the matrix) measure through the
-      // slide instead of chasing it when they re-render mid-slide.
       layout
       layoutDependency={place}
       initial={false}
-      // In px (motion's projection can only factor numbers out of its measurements); only read when covered.
-      animate={covered ? { x: (away.x ?? 0) * innerWidth, y: (away.y ?? 0) * innerHeight } : { x: 0, y: 0 }}
+      animate={covered ? { x: (away.x ?? 0) * innerWidth / statsZoom(), y: (away.y ?? 0) * innerHeight / statsZoom() } : { x: 0, y: 0 }}
       transition={move}
       className={`flex flex-col min-h-0 min-w-0 ${className}`}
     >
@@ -227,7 +211,6 @@ export default function Panel({
       layoutDependency={place}
       initial={false}
       transition={move}
-      // The glide to the card's place has landed: StatsSections hands over to the card now.
       onLayoutAnimationComplete={focused ? () => { setLanded(place); window.dispatchEvent(new CustomEvent('glideend', { detail: id })); } : undefined}
       id={id}
       aria-labelledby={`${id}-title`}
@@ -237,12 +220,11 @@ export default function Panel({
         if (!(e.target as Element).closest('a, button, select, input, label')) open(e);
       } : undefined}
       onKeyDown={overview ? e => (e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget && open(e) : undefined}
-      className={`${CARD} overflow-hidden ${!focused ? 'relative flex-1' : fit === undefined ? 'absolute inset-0' : fit === 'hug' ? `absolute ${HUG}` : `absolute inset-x-0 inset-y-0 my-auto max-h-full ${fit === 'content' ? 'h-fit' : ''}`} ${lifted ? 'z-20' : 'z-0'} ${overview ? 'cursor-pointer' : ''} ${blank ? '[&>*]:invisible' : ''}`}
+      className={`${CARD} overflow-hidden ${!focused ? 'relative flex-1' : fit === undefined ? 'absolute inset-0' : `absolute inset-x-0 inset-y-0 mb-auto max-h-full ${fit === 'content' ? 'h-fit' : ''}`} ${lifted ? 'z-20' : 'z-0'} ${overview ? 'cursor-pointer' : ''} ${blank ? '[&>*]:invisible' : ''}`}
       style={{ boxShadow: CARD_SHADOW, height: focused && typeof fit === 'number' ? fit : undefined }}
     >
       <motion.div layout="position" layoutDependency={place} transition={move} className={HEADER}>
         <h2 id={`${id}-title`} className={TITLE} style={{ color: TEXT }}>
-          {/* No link (the URL never names a stats screen): the tile itself is the one tab stop that opens it. */}
           <span className="hover:underline">{title}</span>
         </h2>
         <div className="relative flex items-center gap-4 min-w-0">
@@ -254,8 +236,7 @@ export default function Panel({
           {!hands && overview && OPEN}
         </div>
       </motion.div>
-      {/* A tile never scrolls (it opens its card instead); only the focused card may. */}
-      <motion.div ref={scroller} layout layoutDependency={place} layoutScroll transition={move} className={`panel-scroll flex-1 min-h-0 min-w-0 flex flex-col [&>*]:shrink-0 ${focused && (!hands || snap || landed === place) ? 'overflow-auto' : 'overflow-hidden'}`}>
+      <motion.div ref={scroller} layout layoutDependency={place} layoutScroll transition={move} className={`panel-scroll flex-1 min-h-0 min-w-0 flex flex-col [&>*]:shrink-0 ${focused && (!hands || snap || landed === place) ? `overflow-auto ${hands ? '' : 'md:overflow-clip'}` : 'overflow-hidden'}`}>
         {children}
       </motion.div>
     </motion.section>
@@ -263,79 +244,68 @@ export default function Panel({
   );
 }
 
-const OPEN = <span aria-hidden className="text-[14px] font-medium whitespace-nowrap" style={{ color: BLUE }}>Open ↓</span>;
-// A header extra or "Open ↓" coming or going: fades in place; one leaving steps out of the header's flow at its right
-// end, so the header never wraps or shifts while the two cross-fade. `stay`: it leaves where it was in the tile ("Open ↓"
-// as the tile opens: the header takes the card's width at once, and its right end lies outside the tile's box).
-// Each fade starts once the frame that draws its cause (the glide's first step, the overview back) has been painted, two
-// frames on: started in that frame, one a busy machine held past the fade drew it whole, and it came or went at once.
-// One there from the first render, or snapped in, shows at once.
+export const OPEN = <span aria-hidden className="text-body font-medium whitespace-nowrap" style={{ color: BLUE }}>Open ↓</span>;
+const IN_FADE = [300, 80] as const, OUT_FADE = [120, 0] as const, MAX_STEP = 0.34;
+function stepFade(el: HTMLElement, to: number, [ms, delay]: readonly [number, number], done?: () => void) {
+  const was = parseFloat(el.style.getPropertyValue('--fade'));
+  let v = Number.isNaN(was) ? 1 - to : was;
+  const from = v;
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || from === to) { el.style.setProperty('--fade', String(to)); done?.(); return () => {}; }
+  let t0 = 0, id = 0;
+  const tick = (now: number) => {
+    t0 ||= now;
+    const t = Math.min(1, Math.max(0, (now - t0 - delay) / ms)), want = t >= 1 ? to : from + (to - from) * (1 - (1 - t) ** 2);
+    v = to > from ? Math.min(want, v + MAX_STEP) : Math.max(want, v - MAX_STEP);
+    el.style.setProperty('--fade', String(v));
+    if (v === to) { done?.(); return; }
+    id = requestAnimationFrame(tick);
+  };
+  id = requestAnimationFrame(tick);
+  return () => cancelAnimationFrame(id);
+}
+
 function Swap({ snap, stay = false, children }: { snap: boolean; stay?: boolean; children: React.ReactNode }) {
   const [present, safeToRemove] = usePresence();
   const first = useContext(PresenceContext)?.initial === false;
-  const [shown, setShown] = useState<boolean | null>(snap || first || null); // null: not yet shown
+  const [shown, setShown] = useState<boolean | null>(snap || first || null);
+  const [start] = useState(shown ? 1 : 0);
+  const live = useRef(present);
+  useLayoutEffect(() => { live.current = present; });
   useEffect(() => {
-    if (!present && shown === null) return safeToRemove?.(); // gone before it came in: nothing to fade
+    if (!present && shown === null) return safeToRemove?.();
     let id = requestAnimationFrame(() => (id = requestAnimationFrame(() => setShown(present))));
     return () => cancelAnimationFrame(id);
-  }, [present]); // eslint-disable-line react-hooks/exhaustive-deps -- once per arrival or departure
+  }, [present]); // eslint-disable-line react-hooks/exhaustive-deps
   const ref = useRef<HTMLDivElement>(null), at = useRef<number | null>(null);
   useLayoutEffect(() => {
     const el = ref.current, box = el?.offsetParent as HTMLElement | null;
     if (!stay || !el || !box) return;
-    // Layout offsets (no transforms), from the box's offset parent (the section), which the header does not move.
     if (present) at.current = el.offsetLeft + box.offsetLeft;
     else if (at.current !== null) el.style.left = `${at.current - box.offsetLeft}px`;
   });
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || shown === null) return;
+    if (shown && snap) { el.style.setProperty('--fade', '1'); return; }
+    return stepFade(el, shown ? 1 : 0, shown ? IN_FADE : OUT_FADE, () => { if (!live.current) safeToRemove?.(); });
+  }, [shown]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <motion.div ref={ref} initial={false} animate={shown ? { opacity: 1, transition: snap ? NONE : IN } : { opacity: 0, transition: OUT }} onAnimationComplete={() => !present && safeToRemove?.()} className={present ? '' : `absolute ${stay ? '' : 'right-0'} inset-y-0 flex items-center`}>
+    <div ref={ref} className={present ? '' : `absolute ${stay ? '' : 'right-0'} inset-y-0 flex items-center`} style={{ '--fade': start, opacity: 'var(--fade)' } as React.CSSProperties}>
       {children}
-    </motion.div>
-  );
-}
-
-// Something the card adds around its tile's content: fades in as the tile glides open (nothing when `still`).
-export function Added({ still = false, className, style, children }: { still?: boolean; className?: string; style?: React.CSSProperties; children: React.ReactNode }) {
-  return <motion.div initial={still ? false : { opacity: 0 }} animate={{ opacity: 1, transition: IN }} className={`added ${className ?? ''}`} style={style}>{children}</motion.div>;
-}
-
-export const SHADOW = 'rgba(15, 15, 15, 0.1) 0px 0px 0px 1px, rgba(15, 15, 15, 0.1) 0px 2px 4px';
-
-// The pill that pages on to the next main screen: "Stats ↓" under the table, "About ↓" under the overview.
-export const NEXT_BUTTON = 'flex items-center gap-2 rounded-full border px-5 py-2 text-[15px] font-semibold bg-white hover:bg-[rgba(55,53,47,0.04)] shadow-sm';
-export const NEXT_STYLE = { color: 'rgb(55, 53, 47)', borderColor: 'rgba(55, 53, 47, 0.2)' };
-
-// One chrome for every stats card (overview tiles, the zoomed Race panel and the Stats and
-// Pairwise cards): same radius, ring, shadow and padding, so paging changes only the content.
-// card-chrome (globals.css) dims the card as the next one slides over it.
-export const CARD = 'card-chrome flex flex-col min-h-0 min-w-0 bg-white p-4 rounded-lg';
-export const CARD_SHADOW = 'rgba(15, 15, 15, 0.08) 0px 0px 0px 1px, rgba(15, 15, 15, 0.06) 0px 4px 16px';
-export const HEADER = 'mb-2 min-h-8 flex flex-wrap items-center justify-between gap-x-4 gap-y-1';
-export const TITLE = 'text-[20px] leading-8 font-bold';
-// A card as big as its content, centred in the overview's box (the opened Matchups card).
-export const HUG = 'inset-0 m-auto w-fit h-fit max-w-full max-h-full';
-
-// A row of mutually exclusive buttons (the Race range, the Pairwise view).
-export function Segmented<T extends string | number>({ label, options, value, onChange }: {
-  label: string;
-  options: { label: string; value: T; disabled?: boolean }[];
-  value: T;
-  onChange: (v: T) => void;
-}) {
-  return (
-    <div role="group" aria-label={label} className="flex shrink-0 rounded p-0.5 text-[14px]" style={{ background: 'rgba(55, 53, 47, 0.06)' }}>
-      {options.map(o => (
-        <button
-          key={o.label}
-          onClick={() => onChange(o.value)}
-          disabled={o.disabled}
-          aria-pressed={value === o.value}
-          className="rounded px-3 py-0.5 font-medium disabled:opacity-40"
-          style={value === o.value ? { background: 'white', color: TEXT, boxShadow: SHADOW } : { color: MUTED }}
-        >
-          {o.label}
-        </button>
-      ))}
     </div>
   );
 }
+
+export function Added({ still = false, children }: { still?: boolean; children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [start] = useState(still ? 1 : 0);
+  useLayoutEffect(() => (still || !ref.current ? undefined : stepFade(ref.current, 1, IN_FADE)), []); // eslint-disable-line react-hooks/exhaustive-deps
+  return <div ref={ref} className="added" style={{ '--fade': start, opacity: 'var(--fade)' } as React.CSSProperties}>{children}</div>;
+}
+
+
+export const NEXT_BUTTON = 'flex items-center justify-center gap-2 rounded-full border h-10 px-5 text-body leading-5 font-semibold bg-white hover:bg-[rgba(55,53,47,0.04)] shadow-sm';
+export const PILL_MIN = 'min-w-28';
+export const NEXT_STYLE = { color: 'rgb(55, 53, 47)', borderColor: 'rgba(55, 53, 47, 0.2)' };
+
+

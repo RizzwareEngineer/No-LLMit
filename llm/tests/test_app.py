@@ -24,6 +24,19 @@ def test_prompt_endpoint(client):
     assert body["system_prompt"].startswith("You are an expert No-Limit Texas Hold'em player")
 
 
+def test_prompt_render_is_the_prompt_decide_sends(client):
+    request = preflop_request().model_dump()
+    rendered = client.post("/prompt", json=request).json()
+    decided = client.post("/decide", json=request).json()
+    assert rendered["prompt_version"] == prompt_version
+    assert rendered["prompt"] == decided["prompt"]
+    assert rendered["prompt"].startswith("Blinds 5/10")
+
+
+def test_prompt_render_rejects_a_bad_request(client):
+    assert client.post("/prompt", json={"player_name": "Phi-4"}).status_code == 422
+
+
 def test_decide_with_mock(client):
     body = client.post("/decide", json=preflop_request().model_dump()).json()
     assert body["action"] in ("FOLD", "CALL", "RAISE", "ALL_IN")
@@ -116,7 +129,7 @@ def test_openrouter_body_read_stall_is_a_read_timeout(monkeypatch):
     stall = urllib3.exceptions.ReadTimeoutError(None, None, "Read timed out.")
 
     def post(url, headers, json, timeout):
-        raise requests.ConnectionError(stall)  # what requests raises when the body stops arriving
+        raise requests.ConnectionError(stall)
 
     monkeypatch.setattr(openrouter.requests, "post", post)
     with pytest.raises(requests.ReadTimeout):
@@ -128,3 +141,17 @@ def test_openrouter_spend(monkeypatch):
     monkeypatch.setattr(openrouter, "_spend_cache", {"at": 0.0, "value": None})
     monkeypatch.setattr(openrouter.requests, "get", lambda url, headers, timeout: FakeResponse({"data": {"limit": 10, "limit_remaining": 7.5}}))
     assert openrouter.get_spend() == {"used_usd": 2.5, "limit_usd": 10}
+
+
+def test_token_guards_every_route_but_health(monkeypatch, client):
+    monkeypatch.setattr(app, "SERVICE_TOKEN", "s3cret")
+    assert client.get("/health").status_code == 200
+    assert client.post("/decide", json=preflop_request().model_dump()).status_code == 401
+    assert client.get("/usage", headers={"Authorization": "Bearer wrong"}).status_code == 401
+    ok = client.post("/decide", json=preflop_request().model_dump(), headers={"Authorization": "Bearer s3cret"})
+    assert ok.status_code == 200
+
+
+def test_no_api_docs(client):
+    for path in ("/docs", "/redoc", "/openapi.json"):
+        assert client.get(path).status_code == 404

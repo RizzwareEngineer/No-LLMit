@@ -1,11 +1,9 @@
-// Amounts on the table screen, in chips or in big blinds: the Chips/BB switch in the header's status row (UnitToggle),
-// kept in localStorage like the sound setting. One format for both: chips whole, big blinds with one decimal under
-// 100 BB and whole from 100 up, with " BB" (a column of them, Profits & Losses, carries the unit in its header).
-import { useSyncExternalStore } from "react";
+import { createContext, useContext, useSyncExternalStore } from "react";
+import { unitText, unitTexts } from "@/lib/format";
 
 const STORAGE_KEY = 'nollmit:amounts';
-let inBB: boolean | null = null; // null until read from storage
-let bigBlind = 10; // the table's, from its stakes (the status row hands it over)
+let inBB: boolean | null = null;
+let bigBlind = 10;
 const listeners = new Set<() => void>();
 
 export function subscribeAmounts(listener: () => void) {
@@ -13,7 +11,6 @@ export function subscribeAmounts(listener: () => void) {
   return () => { listeners.delete(listener); };
 }
 
-// The stored choice. Pure, so it can be a useSyncExternalStore snapshot.
 export function isBB(): boolean {
   if (inBB === null) {
     try {
@@ -40,18 +37,23 @@ export function setBigBlind(chips: number) {
   }
 }
 
-// The big blind amounts are shown in, or null while they are in chips. The server renders chips.
+export const TableBigBlind = createContext<number | null>(null);
 export function useBigBlind(): number | null {
-  return useSyncExternalStore(subscribeAmounts, () => (isBB() ? bigBlind : null), () => null);
+  const own = useContext(TableBigBlind);
+  return useSyncExternalStore(subscribeAmounts, () => (isBB() ? own ?? bigBlind : null), () => null);
 }
 
-// An amount in the unit shown, as NumberFlow takes it (the pot rolls in either unit).
 export function amountParts(chips: number, bb: number | null) {
   const value = bb ? chips / bb : chips;
   return { value, format: { maximumFractionDigits: bb && Math.abs(value) < 100 ? 1 : 0 }, suffix: bb ? ' BB' : '' };
 }
 
 export function formatAmount(chips: number, bb: number | null, unit = true): string {
-  const { value, format, suffix } = amountParts(chips, bb);
-  return value.toLocaleString(undefined, format) + (unit ? suffix : '');
+  return unitText(chips, bb, unit);
 }
+
+export const useAmountTexts = (chips: number, unit = true): readonly string[] => {
+  const own = useContext(TableBigBlind);
+  const big = useSyncExternalStore(subscribeAmounts, () => own ?? bigBlind, () => own ?? bigBlind);
+  return unitTexts(chips, big, unit);
+};

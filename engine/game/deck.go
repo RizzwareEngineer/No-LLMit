@@ -1,17 +1,15 @@
-// This file manages a standard 52-card deck. NewDeck creates and shuffles it, Deal pulls
-// cards off the top, burn discards one (per poker rules before community cards), and
-// Shuffle reshuffles all 52 for the next hand. Called by game.go during StartHand and
-// street transitions.
 package game
 
 import (
 	"math/rand"
+	"os"
+	"strconv"
 	"time"
 )
 
 type Deck struct {
 	cards []Card
-	index int // Current position in deck
+	index int
 	rng   *rand.Rand
 }
 
@@ -19,11 +17,18 @@ func NewDeck() *Deck {
 	d := &Deck{
 		cards: make([]Card, 52),
 		index: 0,
-		rng:   rand.New(rand.NewSource(time.Now().UnixNano())),
+		rng:   rand.New(rand.NewSource(deckSeed())),
 	}
 	d.initCards()
 	d.Shuffle()
 	return d
+}
+
+func deckSeed() int64 {
+	if v, err := strconv.ParseInt(os.Getenv("FIXTURE_SEED"), 10, 64); err == nil {
+		return v
+	}
+	return time.Now().UnixNano()
 }
 
 func (d *Deck) initCards() {

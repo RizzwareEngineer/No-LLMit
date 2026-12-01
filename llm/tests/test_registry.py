@@ -26,7 +26,6 @@ def test_every_roster_slug_is_on_openrouter():
 
 
 def test_web_roster_matches():
-    # web/src/lib/constants.ts lists the roster for the stats table's "Not seated yet" group.
     ts = (Path(__file__).parents[2] / "web/src/lib/constants.ts").read_text()
     block = ts.split("ALL_LLMS = [", 1)[1].split("]", 1)[0]
     assert re.findall(r'"([^"]+)"', block) == list(registry.MODELS)

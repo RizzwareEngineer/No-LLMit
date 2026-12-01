@@ -28,7 +28,6 @@ Preflop: Player 8 (SB) posts 5, Player 9 (BB) posts 10. Pot 15.
 
 Legal actions: fold, call 10, raise to 20–2,057, raise all-in 2,057."""
 
-# The owner's spec example, word for word.
 TURN = """Blinds 5/10.
 
 Opponents:
@@ -73,7 +72,6 @@ def test_street_lines_show_the_board_so_far_then_the_new_card():
 
 
 def test_covered_call_is_one_move():
-    """Whether the engine lists CALL beside the ALL-IN or the ALL-IN alone, the line reads the same."""
     r = short_stack_request()
     assert render_legal_actions(r) == "fold, call all-in 60"
     assert render_legal_actions(with_(r, legal_actions=[{"type": "FOLD"}, {"type": "ALL-IN", "amount": 65}])) == "fold, call all-in 60"
@@ -85,14 +83,12 @@ def test_all_in_alone_when_too_short_to_min_raise():
 
 
 def test_bet_or_raise_is_the_engines_name():
-    """The word is the type the engine listed, not one worked out again from the street's actions."""
     r = turn_check_request()
     r = with_(r, legal_actions=[a if a["type"] != "BET" else {**a, "type": "RAISE"} for a in r.model_dump()["legal_actions"]])
     assert render_legal_actions(r) == "fold, check, raise to 10–1,930, raise all-in 1,930"
 
 
 def test_big_blind_option_raises_rather_than_bets():
-    """to_call is 0 but the blind is a bet: the engine lists the option as a RAISE."""
     actions = preflop_request().streets[0].actions + [{"seat": s, "action": "fold"} for s in range(7)] + [{"seat": 7, "action": "call", "amount": 5}]
     r = preflop_request(streets=[{"street": "preflop", "actions": actions}], seat=8, position="BB", hole_cards=["7h", "2d"],
                         pot=20, to_call=0, stack=1990,
@@ -120,7 +116,6 @@ def test_version_is_a_short_hash():
 
 
 def test_version_covers_the_legality_check_and_the_sampling_settings():
-    # A new token budget or legality rule changes how models play, so it must start a new version.
     llm = Path(__file__).resolve().parents[1]
     files = ("prompts.py", "parsing.py", "decide.py", "providers/openrouter.py")
     assert prompt_version == hashlib.sha256(b"".join((llm / f).read_bytes() for f in files)).hexdigest()[:7]
@@ -134,7 +129,6 @@ def _web_export(name: str) -> str:
 
 
 def test_web_copies_match():
-    """The About page shows these; they must be what the models really get."""
     assert _web_export("SYSTEM_PROMPT") == system_prompt
     assert _web_export("EXAMPLE_USER_PROMPT") == render_user_prompt(turn_request())
     assert re.fullmatch(r"ACTION: [a-z-]+\nAMOUNT: [\d,]+\nREASON: .+", _web_export("EXAMPLE_REPLY"))

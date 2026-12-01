@@ -1,9 +1,8 @@
 # -*- coding: utf-8 -*-
-"""Ordinary well-formed three-line replies, generated over dress variants: none may be a miss."""
 import itertools
 R = lambda n: ("R", n)
 F, X, C, A, N = "F", "X", "C", "A", "N"
-MOVES = [  # (action text, amount text, intent)
+MOVES = [
  ("fold", "0", F), ("Fold", "0", F), ("FOLD", "0", F), ("fold", "N/A", F),
  ("call", "0", C), ("Call", "100", C), ("CALL", "0", C), ("call", "100 (to call)", C), ("Call", "$100", C),
  ("check", "0", X), ("Check", "0", X),

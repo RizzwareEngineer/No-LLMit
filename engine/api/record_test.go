@@ -11,12 +11,8 @@ import (
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
 )
 
-// abc is the three seats most recorder tests play.
 var abc = []string{"A", "B", "C"}
 
-// playTable drives one hand through the recorder the same way the table does, with each
-// step's reply scripted, the given players and starting stacks (nil: 2000 each), and the
-// hole cards and five board cards fixed (nil keeps the shuffled ones).
 func playTable(t *testing.T, names []string, stacks []int, holes [][]string, board []string, script []client.LLMDecisionResponse) (history.HandRecord, []HandPrompt) {
 	t.Helper()
 	gs := game.NewGame(game.GameConfig{
@@ -31,17 +27,15 @@ func playTable(t *testing.T, names []string, stacks []int, holes [][]string, boa
 		gs.Players[i].HoleCards = mustCards(t, h)
 	}
 	for i, st := range stacks {
-		gs.Players[i].Stack = st - gs.Players[i].TotalBetThisHand // blinds are already posted
+		gs.Players[i].Stack = st - gs.Players[i].TotalBetThisHand
 	}
-	setBoard := func(n int) { // replace the first n board cards with the fixed ones
+	setBoard := func(n int) {
 		if board != nil {
 			gs.CommunityCards = append(mustCards(t, board[:n]), gs.CommunityCards[n:]...)
 		}
 	}
-	rec := newHandRecorder(gs, "tbl_test", nil)
+	rec := newHandRecorder(gs, "tbl_test", "", nil)
 
-	// Each decision takes the next scripted reply (the LLM service's whole answer for the
-	// turn, retries included), with the prompt the service would have rendered.
 	ask := func() (*client.LLMDecisionResponse, error) {
 		if len(script) == 0 {
 			t.Fatal("script ran out")
@@ -64,10 +58,7 @@ func playTable(t *testing.T, names []string, stacks []int, holes [][]string, boa
 		*gs = *turn.next
 		rec.endDecision(turn)
 
-		if gs.NeedToAdvanceStreet() {
-			if gs.CountActivePlayers() > 1 && gs.CountActiveNonAllInPlayers() <= 1 && board != nil {
-				gs.CommunityCards = mustCards(t, board) // all in: the runout deals nothing more
-			}
+		for gs.NeedToAdvanceStreet() {
 			if err := gs.AdvanceStreet(); err != nil {
 				t.Fatal(err)
 			}
@@ -106,7 +97,6 @@ func netSum(r history.HandRecord) int {
 }
 
 func TestHandRecordThroughShowdown(t *testing.T) {
-	// Button A opens, both blinds call, C bets the flop and A calls, then it checks down.
 	record, prompts := playTable(t, abc, nil, nil, nil, []client.LLMDecisionResponse{
 		reply("RAISE", 30), reply("CALL", 0), reply("CALL", 0),
 		reply("CHECK", 0), reply("RAISE", 40), reply("CALL", 0), reply("FOLD", 0),
@@ -169,15 +159,12 @@ func TestHandRecordThroughShowdown(t *testing.T) {
 		t.Errorf("config %+v, id %s", record.Config, record.HandID)
 	}
 
-	// The prompt text lives only in the prompts, never in the hand record itself.
 	doc, _ := json.Marshal(record)
 	if strings.Contains(string(doc), "Legal actions:") {
 		t.Error("hand record should not contain prompt text")
 	}
 }
 
-// missed is the service's answer after the model's own miss twice: the last parsed reply
-// with the status saying why it cannot be played.
 func missed(status, action string, amount int) client.LLMDecisionResponse {
 	r := reply(action, amount)
 	r.Status, r.Retried, r.Raw = status, true, "ACTION: "+action+"\n\n--- retry ---\nACTION: "+action
@@ -186,8 +173,6 @@ func missed(status, action string, amount int) client.LLMDecisionResponse {
 }
 
 func TestHandRecordUncontestedAndFallbacks(t *testing.T) {
-	// A twice sends a raise below the minimum; B twice sends a reply with no action.
-	// Neither can check, so both fall back to a fold.
 	record, prompts := playTable(t, abc, nil, nil, nil, []client.LLMDecisionResponse{missed("illegal", "RAISE", 12), missed("unparseable", "FOLD", 0)})
 
 	if a := record.Actions[0]; a.Status != "illegal" || !a.Retried || a.Applied.Type != "FOLD" || a.Parsed.Action != "RAISE" {
@@ -226,7 +211,6 @@ func TestAllInReplyIsApplied(t *testing.T) {
 }
 
 func TestIllegalRaiseFallsBackToCheckWhenFree(t *testing.T) {
-	// Limped to the big blind, who twice "raises" by the 5-chip increment instead of a total.
 	script := []client.LLMDecisionResponse{reply("CALL", 0), reply("CALL", 0), missed("illegal", "RAISE", 15)}
 	for i := 0; i < 9; i++ {
 		script = append(script, reply("CHECK", 0))

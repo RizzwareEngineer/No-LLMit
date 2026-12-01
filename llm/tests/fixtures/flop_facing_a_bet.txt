@@ -1,0 +1,18 @@
+Blinds 25/50.
+
+Opponents:
+Player 2 (SB): 4,975 (99.5 BB)
+Player 3 (BB): 4,875 (97.5 BB)
+Player 4 (UTG): 5,000 (100 BB)
+Player 5 (UTG+1): 4,675 (93.5 BB)
+Player 6 (MP): 5,000 (100 BB)
+Player 7 (MP+1): 5,000 (100 BB)
+Player 8 (HJ): 1,500 (30 BB)
+Player 9 (CO): 5,000 (100 BB)
+
+You are Player 1 (BTN), 4,875 (97.5 BB), holding Ts 9h.
+
+Preflop: Player 2 (SB) posts 25, Player 3 (BB) posts 50, Player 4 (UTG) folds, Player 5 (UTG+1) raises to 125, Player 6 (MP) folds, Player 7 (MP+1) folds, Player 8 (HJ) folds, Player 9 (CO) folds, Player 1 (BTN) calls 125, Player 2 (SB) folds, Player 3 (BB) calls 75. Pot 400.
+Flop [9s 8s 3d]: Player 3 (BB) checks, Player 5 (UTG+1) bets 200. Pot 600.
+
+Legal actions: fold, call 200, raise to 400–4,875, raise all-in 4,875.

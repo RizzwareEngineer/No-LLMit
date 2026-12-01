@@ -1,14 +1,9 @@
--- Hand history for the shared table. See docs/hand-history.md.
-
--- One row per system prompt the models have been given.
 create table public.system_prompts (
   prompt_version text primary key,
   system_prompt  text not null,
   created_at     timestamptz not null default now()
 );
 
--- One row per hand. doc is the full hand record; each action in it carries a
--- prompt_id pointing into decision_prompts.
 create table public.hands (
   hand_id        text primary key,
   table_id       text not null,
@@ -21,8 +16,6 @@ create table public.hands (
 );
 create index hands_started_at_idx on public.hands (started_at);
 
--- The exact text each model was sent and what it sent back, kept apart from
--- hands so analytics never have to read it.
 create table public.decision_prompts (
   prompt_id text primary key,
   hand_id   text not null references public.hands (hand_id) on delete cascade,
@@ -32,14 +25,10 @@ create table public.decision_prompts (
 );
 create index decision_prompts_hand_id_idx on public.decision_prompts (hand_id);
 
--- No policies: only the service role (the engine) can read or write.
 alter table public.system_prompts   enable row level security;
 alter table public.hands            enable row level security;
 alter table public.decision_prompts enable row level security;
 
--- Saves one hand and its prompts in a single transaction. Saving the same hand
--- twice is a no-op, so the engine can retry safely. If the system prompt text was
--- not available when a version was first seen, it is filled in when it arrives.
 create function public.save_hand(
   p_hand jsonb,
   p_prompts jsonb,

@@ -1,12 +1,3 @@
-"""PokerStars-format text hand histories from No-LLMit hand records.
-
-Usage: python hh.py hands.jsonl > hands.txt   (one hand doc per line)
-
-The output follows the PokerStars play-money cash game format closely enough for
-PokerTracker, Hold'em Manager and Hand2Note to import it. Deviations are listed in
-dataset/README.md under "PokerStars hand histories".
-"""
-
 import json
 import sys
 import zlib
@@ -19,9 +10,6 @@ STREET_TITLE = {"flop": "Flop", "turn": "Turn", "river": "River"}
 
 
 def stars_hand_number(hand: dict) -> int:
-    """A numeric, stable hand number. PokerStars numbers are integers, our ids are
-    tbl_<hex>-<hand number>. A 6-digit table hex becomes the high digits; longer ids (16 hex)
-    and anything else use a 32-bit crc, so the result always fits a signed 64-bit integer."""
     suffix = hand["table_id"].removeprefix("tbl_")
     try:
         if len(suffix) > 6:
@@ -42,9 +30,6 @@ def _cards(cards: list) -> str:
 
 
 def render(hand: dict) -> tuple:
-    """(PokerStars text, total pot, note). The pot is every chip put in, less uncalled bets
-    returned. note is set when the engine's payout differs from poker rules; the text then
-    follows the engine, since that is how the chips actually moved."""
     seats = {s["seat"]: s for s in hand["seats"]}
     name = {s: v["name"] for s, v in seats.items()}
     pos = {s: v["position"] for s, v in seats.items()}
@@ -58,8 +43,8 @@ def render(hand: dict) -> tuple:
     for s in sorted(seats):
         out.append(f"Seat {s + 1}: {name[s]} ({seats[s]['stack_start']} in chips)")
 
-    contrib = {s: 0 for s in seats}  # chips put in over the whole hand
-    street_in = {s: 0 for s in seats}  # chips put in on the current street
+    contrib = {s: 0 for s in seats}
+    street_in = {s: 0 for s in seats}
     stack = {s: seats[s]["stack_start"] for s in seats}
     folded_on = {}
     returned = {}
@@ -81,7 +66,6 @@ def render(hand: dict) -> tuple:
         out.append(f"Dealt to {name[s]} {_cards(seats[s]['hole_cards'])}")
 
     def return_uncalled():
-        # A bet nobody matched goes back to the bettor before the next street.
         top, second = sorted(street_in.values(), reverse=True)[:2]
         if top > second:
             s = next(s for s, v in street_in.items() if v == top)
@@ -94,7 +78,7 @@ def render(hand: dict) -> tuple:
     showdown = hand["result"]["showdown"]
     for i, st in enumerate(STREETS):
         if i:
-            shown = 2 + i  # cards on the board from this street on
+            shown = 2 + i
             if len(board) < shown:
                 break
             if not by_street[st] and not showdown:
@@ -108,13 +92,10 @@ def render(hand: dict) -> tuple:
                 folded_on[a["seat"]] = st
         return_uncalled()
 
-    # What each seat took from the pot follows from its net result and what it put in.
     net = {int(k): v for k, v in hand["result"]["net"].items()}
     note = None
     collected = {s: net.get(s, 0) + contrib[s] for s in seats if net.get(s, 0) + contrib[s] > 0}
     if sum(collected.values()) != sum(contrib.values()):
-        # The engine pays a short all-in that everyone folded to the whole pot, unmatched
-        # chips included, instead of returning them. Follow the engine.
         for i in reversed(uncalled_lines):
             del out[i]
         for s, chips in returned.items():
@@ -168,7 +149,7 @@ def _action_line(a: dict, who: str, street_in: dict, put, stack: dict) -> str:
     s = a["seat"]
     kind = a["applied"]["type"]
     amount = a["applied"].get("amount", 0)
-    current = a["to_call"] + street_in[s]  # the bet this player faced
+    current = a["to_call"] + street_in[s]
     if kind == "FOLD":
         return f"{who}: folds"
     if kind == "CHECK":
@@ -179,7 +160,7 @@ def _action_line(a: dict, who: str, street_in: dict, put, stack: dict) -> str:
         return f"{who}: calls {amount}{allin}"
     if kind in ("BET", "RAISE", "ALL_IN"):
         before = street_in[s]
-        put(s, amount - before)  # amount is the player's total bet this street
+        put(s, amount - before)
         allin = " and is all-in" if kind == "ALL_IN" or stack[s] == 0 else ""
         if amount <= current:
             return f"{who}: calls {amount - before}{allin}"
@@ -190,13 +171,11 @@ def _action_line(a: dict, who: str, street_in: dict, put, stack: dict) -> str:
 
 
 def hands_to_text(hands: list) -> str:
-    """One PokerStars file: hands in start order, separated by blank lines. Never raises on a
-    hand: one that cannot be written is left out and reported on stderr."""
     texts, noted, skipped = [], 0, []
     for h in sorted(hands, key=start_order):
         try:
             text, _, note = render(h)
-        except Exception as e:  # noqa: BLE001 - one bad hand must not stop the day's file
+        except Exception as e:  # noqa: BLE001
             skipped.append(f"{h.get('hand_id')}: {e!r}")
             continue
         noted += bool(note)
@@ -209,7 +188,6 @@ def hands_to_text(hands: list) -> str:
 
 
 def start_order(hand: dict):
-    # Go trims trailing zeros in timestamps, so compare times, not strings.
     return datetime.fromisoformat(hand["started_at"]), hand["table_id"], hand["hand_number"]
 
 

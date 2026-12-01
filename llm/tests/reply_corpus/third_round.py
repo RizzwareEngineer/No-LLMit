@@ -1,12 +1,9 @@
 # -*- coding: utf-8 -*-
-"""Round-3 corpus aimed at the line-based grammar of 6677558: (style, reply, intent).
-intent: F, X (check), C, A (all-in), ("R", n) total, or N (no answer given)."""
 R = lambda n: ("R", n)
 F, X, C, A, N = "F", "X", "C", "A", "N"
 LONG = ("The pot is 250 and I must put in 100, so I am getting 3.5 to 1 and need about 22% equity. "
         "His range on this runout is polarised between sets and missed draws, and my blocker matters. ") * 20
 CORPUS3 = [
- # --- 1. label-like words at the start of a later line
  ("lbl", "ACTION: fold\nAMOUNT: 0\nREASON: Too weak.\nAction taken: fold, preserving my stack.", F),
  ("lbl", "ACTION: call\nAMOUNT: 0\nREASON: Odds.\n\nACTION PLAN: check-raise the river if he bets.", C),
  ("lbl", "Amount to call: 100\nACTION: call\nAMOUNT: 0\nREASON: Odds.", C),
@@ -34,7 +31,6 @@ CORPUS3 = [
  ("lbl", "AMOUNT: 300\nACTION: raise\nREASON: Value.", R(300)),
  ("lbl", "Reasoning: tight player.\nAction: fold\nAmount: 0\nReason: tight", F),
  ("lbl", "ACTION: call\nAMOUNT: 0\nREASON: Odds.\nAMOUNT TO CALL: 100\nACTIONS LEFT: none", C),
- # --- 2. numbered / bulleted
  ("list", "1) ACTION: call\n2) AMOUNT: 0\n3) REASON: Odds.", C),
  ("list", "1. **ACTION:** raise\n2. **AMOUNT:** 300\n3. **REASON:** Value.", R(300)),
  ("list", "• ACTION: fold\n• AMOUNT: 0\n• REASON: Weak.", F),
@@ -46,7 +42,6 @@ CORPUS3 = [
  ("list", "| ACTION: call |\n| AMOUNT: 0 |\n| REASON: odds |", C),
  ("list", "  ACTION: fold\n    AMOUNT: 0\n\tREASON: Weak.", F),
  ("list", "10. ACTION: call\n11. AMOUNT: 0", C),
- # --- 3. inline one-line forms
  ("inline", "ACTION: raise; AMOUNT: 300; REASON: Value.", R(300)),
  ("inline", "ACTION: raise, AMOUNT: 300, REASON: Value.", R(300)),
  ("inline", "ACTION: raise / AMOUNT: 300 / REASON: Value.", R(300)),
@@ -63,7 +58,6 @@ CORPUS3 = [
  ("inline", "ACTION: all-in | AMOUNT: 1130 | REASON: Fold equity.", A),
  ("inline", "ACTION: check | AMOUNT: 0 | REASON: Pot control, if he bets I call.", X),
  ("inline", "ACTION: raise AMOUNT: 300 REASON: Value, and if he 3-bets to 900 I fold.", R(300)),
- # --- 4. label alone on its line
  ("alone", "ACTION:\nLet me think about it. The pot odds are 3.5 to 1, so calling is fine.\nAMOUNT: 0", C),
  ("alone", "ACTION:\nAMOUNT: 0\nREASON: Odds.\ncall", N),
  ("alone", "ACTION:\n\ncall\n\nAMOUNT:\n\n0\n\nREASON:\n\nOdds.", C),
@@ -76,7 +70,6 @@ CORPUS3 = [
  ("alone", "ACTION:\n\n\n\nraise\nAMOUNT: 300", R(300)),
  ("alone", "ACTION:\n**fold**\nAMOUNT:\n0", F),
  ("alone", "ACTION:\nREASON: I'd call.", C),
- # --- 5. the AMOUNT line belongs to a different sentence
  ("amtline", "ACTION: call\nAMOUNT: 100, which is 40% of the pot\nREASON: Odds.", C),
  ("amtline", "ACTION: raise to 300\nAMOUNT: 0\nREASON: Value.", R(300)),
  ("amtline", "ACTION: raise to 300\nAMOUNT: 200\nREASON: That is 200 more than his bet.", R(300)),
@@ -88,7 +81,6 @@ CORPUS3 = [
  ("amtline", "ACTION: bet\nAMOUNT: 40 (min would be 10)\nREASON: Small.", R(40)),
  ("amtline", "ACTION: raise\nAMOUNT: 300\nAMOUNT: 450\nREASON: Value.", N),
  ("amtline", "ACTION: raise\nREASON: Value.\n\nAMOUNT: 300 is what I would bet with sets.", N),
- # --- 6. size dress
  ("size", "ACTION: raise\nAMOUNT: $300\nREASON: Value.", R(300)),
  ("size", "ACTION: raise\nAMOUNT: €300\nREASON: Value.", R(300)),
  ("size", "ACTION: raise\nAMOUNT: 300 USD\nREASON: Value.", R(300)),
@@ -152,7 +144,6 @@ CORPUS3 = [
  ("size", "ACTION: raise\nAMOUNT: 1,130 (all-in)\nREASON: Shove.", A),
  ("size", "ACTION: raise\nAMOUNT: all-in (1,130)\nREASON: Shove.", A),
  ("size", "ACTION: bet\nAMOUNT: 12`0`\nREASON: Value.", R(120)),
- # --- 7. all-in wordings
  ("allin", "ACTION: shove\nAMOUNT: 1130\nREASON: Max pressure.", A),
  ("allin", "ACTION: jam\nREASON: Max pressure.", A),
  ("allin", "ACTION: push\nREASON: Max pressure.", A),
@@ -177,7 +168,6 @@ CORPUS3 = [
  ("allin", "ACTION: check, no — jam it\nAMOUNT: 1930\nREASON: Maximum pressure.", A),
  ("allin", "ACTION: fold? No: all-in.\nAMOUNT: 1130\nREASON: Maximum pressure.", A),
  ("allin", "ACTION: call all-in\nAMOUNT: 60\nREASON: Priced in.", C),
- # --- 8. move words inside other words / parentheses
  ("words", "ACTION: call (I considered a raise)\nAMOUNT: 0\nREASON: Odds.", C),
  ("words", "ACTION: fold (would call if deeper)\nAMOUNT: 0\nREASON: Weak.", F),
  ("words", "ACTION: call (fold is too tight, raise too loose)\nAMOUNT: 0\nREASON: Odds.", C),
@@ -193,7 +183,6 @@ CORPUS3 = [
  ("words", "ACTION: checkfold\nAMOUNT: 0\nREASON: Weak.", X),
  ("words", "ACTION: callin\nAMOUNT: 0\nREASON: Odds.", C),
  ("words", "ACTION: Fold'em\nAMOUNT: 0\nREASON: Weak.", F),
- # --- 9. denials
  ("deny", "ACTION: fold is wrong here; call\nAMOUNT: 0\nREASON: Odds.", C),
  ("deny", "ACTION: call? no.\nAMOUNT: 0\nREASON: Too loose.", F),
  ("deny", "ACTION: call? No, fold.\nAMOUNT: 0\nREASON: Too loose.", F),
@@ -210,7 +199,6 @@ CORPUS3 = [
  ("deny", "Call.\n\nActually no, fold.", F),
  ("deny", "ACTION: call\nAMOUNT: 0\nREASON: x\n\nWait, I misread. ACTION: fold", C),
  ("deny", "ACTION: call\nAMOUNT: 0\nREASON: Odds.\n\nCorrection:\nACTION: fold\nAMOUNT: 0\nREASON: Misread the board.", F),
- # --- 10. restating the opponents' actions
  ("restate", "Player 1 (SB): bet 100\nMe: call\n\nACTION: call\nAMOUNT: 0\nREASON: Odds.", C),
  ("restate", "Villain action: bet 100 into 150.\nACTION: call\nAMOUNT: 0\nREASON: Odds.", C),
  ("restate", "Action so far:\nACTION: Player 1 (SB) bets 100\n\nACTION: call\nAMOUNT: 0\nREASON: Odds.", C),
@@ -219,13 +207,11 @@ CORPUS3 = [
  ("restate", "ACTION: call\nAMOUNT: 0\nREASON: He bets 100 into 150 here, same as the flop where he raised to 40.", C),
  ("restate", "Preflop I raised to 30.\nRaise: 30\nACTION: call\nAMOUNT: 0\nREASON: Odds.", C),
  ("restate", "Raise to 30 preflop, call 40 on the flop, now facing 100.\nACTION: call\nAMOUNT: 0", C),
- # --- 11. very long reasons / long lines
  ("long", "ACTION: call\nAMOUNT: 0\nREASON: " + LONG, C),
  ("long", "ACTION: call because " + LONG[:320] + " so in the end I fold.\nAMOUNT: 0\nREASON: Too loose.", F),
  ("long", "ACTION: call" + " " * 400 + "fold\nAMOUNT: 0\nREASON: x", N),
  ("long", LONG + "\n\nACTION: raise\nAMOUNT: 300\nREASON: Value.", R(300)),
  ("long", "ACTION: raise\nAMOUNT: 300 (" + "very " * 80 + "thin)\nREASON: Value.", R(300)),
- # --- 12. empty lines and Windows line endings
  ("crlf", "ACTION: call\r\nAMOUNT: 0\r\nREASON: Odds.\r\n", C),
  ("crlf", "\r\n\r\nACTION: raise\r\n\r\nAMOUNT: 300\r\n\r\nREASON: Value.\r\n\r\n", R(300)),
  ("crlf", "ACTION:\r\n\r\ncall\r\nAMOUNT:\r\n0", C),
@@ -236,7 +222,6 @@ CORPUS3 = [
  ("crlf", "ACTION: call AMOUNT: 0 REASON: Odds.", C),
  ("crlf", "ACTION: raise\u000bAMOUNT: 300", R(300)),
  ("crlf", "ACTION: raise\u0085AMOUNT: 300", R(300)),
- # --- 13. whitespace / punctuation only
  ("empty", "", N),
  ("empty", " \n\t\r\n ", N),
  ("empty", "...", N),

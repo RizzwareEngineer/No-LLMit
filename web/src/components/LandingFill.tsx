@@ -1,0 +1,73 @@
+'use client'
+
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import LLMLogo, { modelColor } from '@/components/LLMLogo';
+import FitName from '@/components/FitName';
+import { LandingChart, Tile } from '@/components/PhoneTiles';
+import { MUTED, seatedModels, type StatsResponse } from '@/lib/stats';
+import { H, W } from '@/lib/series';
+import { replayStarted, skipReplay } from '@/lib/timeline';
+import { formatAmount, useBigBlind } from '@/lib/amounts';
+import type { PlayerState } from '@/lib/api';
+import { rankByWinnings } from '@/lib/sorting';
+
+type Fill = 'trends' | 'pnl' | 'none';
+const noSub = () => () => {};
+const fillOf = (): Fill => { const f = new URLSearchParams(location.search).get('fill'); return f === 'pnl' || f === 'none' ? f : 'trends'; };
+export const useFill = () => useSyncExternalStore(noSub, fillOf, (): Fill => 'trends');
+const LEAST = { trends: (w: number) => 52 + ((w - 24) * H) / W, pnl: () => 24 + 28 + 18 * 9 };
+
+export default function LandingFill({ stats, players }: { stats: StatsResponse | null; players: PlayerState[] }) {
+  const fill = useFill();
+  const bb = useBigBlind();
+  const box = useRef<HTMLDivElement>(null);
+  const [top, setTop] = useState<number | null>(null);
+  const [[w, h], setSize] = useState([0, 0]);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const at = () => {
+      setTop(Math.round(el.getBoundingClientRect().top + window.scrollY));
+      setSize(s => (s[0] === el.clientWidth && s[1] === el.clientHeight ? s : [el.clientWidth, el.clientHeight]));
+    };
+    at();
+    const ro = new ResizeObserver(at);
+    ro.observe(document.body);
+    ro.observe(el);
+    if (el.parentElement) ro.observe(el.parentElement);
+    return () => ro.disconnect();
+  }, []);
+  useEffect(() => { if (fillOf() !== 'none' && !replayStarted()) skipReplay(); }, []);
+  const field = useMemo(() => seatedModels(stats?.models ?? [], stats?.seated), [stats]);
+  if (fill === 'none') return null;
+  return (
+    <div ref={box} data-landing-fill={fill} className="relative w-full flex flex-col"
+      style={top === null ? { visibility: 'hidden' } : { height: `max(0px, calc(100svh - ${top}px - var(--bar-h, 0px) - 12px))` }}>
+      {h >= LEAST[fill](w) && (fill === 'pnl'
+        ? <Tile part="race" title="Profits & Losses" note={`this session${bb ? ' · BB' : ''}`} label="Open Trends" className="flex-1"><Pnl players={players} /></Tile>
+        : <Tile part="race" title="Trends" note="bb/100" label="Open Trends"><div className="relative w-full" style={{ aspectRatio: `${W} / ${H}` }}><LandingChart models={field} /></div></Tile>)}
+    </div>
+  );
+}
+
+function Pnl({ players }: { players: PlayerState[] }) {
+  const bb = useBigBlind();
+  const ranked = rankByWinnings(players);
+  return (
+    <ol className="absolute inset-0 grid" style={{ gridTemplateRows: `repeat(${ranked.length || 1}, minmax(0, 1fr))` }}>
+      {ranked.map(p => {
+        const w = p.winnings || 0;
+        return (
+          <li key={p.id} className="flex items-center gap-2 min-w-0">
+            <span aria-hidden className="w-[3px] h-4 rounded-full shrink-0" style={{ background: modelColor(p.name) }} />
+            <LLMLogo model={p.name} size={16} />
+            <div className="flex-1 min-w-0"><FitName name={p.name} className="text-body font-medium" style={{ color: 'rgb(55, 53, 47)' }} /></div>
+            <span data-chips={Math.abs(w)} className="text-body font-bold tabular-nums shrink-0" style={{ color: w > 0 ? 'rgb(15, 123, 108)' : w < 0 ? 'rgb(200, 50, 50)' : MUTED }}>
+              {w > 0 ? '+' : w < 0 ? '−' : ''}{formatAmount(Math.abs(w), bb, false)}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}

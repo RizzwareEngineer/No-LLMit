@@ -1,37 +1,82 @@
-import { useEffect, useSyncExternalStore } from "react";
+import { createContext, useContext, useSyncExternalStore } from "react";
+import { DESK, isDraftA, isPhone, onLayoutChange } from "@/lib/layout";
+import { CARD_CLASS, CARD_SIZES } from "@/lib/sizes";
 
-// The owner's preview switches, read from the page's query on the client after hydration (no control on the page):
-// ?cards=1|2|3 picks a hole card size, ?peel=1|2 a peel motion, ?type=2 the second type scale (the html[data-type="2"]
-// block in globals.css). Without them the table is as it was.
+export { CARD_CLASS, CARD_SIZES };
 
-// Hole card sizes in px, the card's 0.7 ratio; 0 is today's w-7 h-10 (the deck then stays the board's w-11 h-16).
-export const CARD_SIZES = [{ w: 28, h: 40 }, { w: 32, h: 45 }, { w: 36, h: 50 }, { w: 40, h: 56 }] as const;
-// Literal classes, so Tailwind sees each one.
-export const CARD_CLASS = ['w-7 h-10', 'w-8 h-[45px]', 'w-9 h-[50px]', 'w-10 h-14'] as const;
-const PEELS = [1, 2] as const;
-export type Peel = (typeof PEELS)[number];
+export type CardLook = 'a' | 'b' | 'c';
+const cardLookOf = (search: string): CardLook | null => { const v = new URLSearchParams(search).get('cards'); return v === 'bold' ? 'c' : v === 'a' || v === 'b' || v === 'c' ? v : null; };
+export const useCardLookParam = () => useSyncExternalStore(noSub, () => cardLookOf(location.search), () => null);
+export const CardLookContext = createContext<CardLook | null>(null);
+export const useCardLook = () => useContext(CardLookContext);
+export const CARD_SIZES_C = [{ w: 31, h: 44 }, { w: 45, h: 64 }] as const;
+export const CARD_CLASS_C = ['w-[31px] h-[44px]', 'w-[45px] h-[64px]'] as const;
+export const HOLE_OVERLAP_C = [6, 12] as const;
+export const cardClassOf = (size: number, look: CardLook | null) => (look === 'c' ? CARD_CLASS_C : CARD_CLASS)[size];
+let pageLook: CardLook | null = null;
+export const setPageCardLook = (l: CardLook | null) => { pageLook = l; };
 
-const param = (k: string) => (typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get(k));
-// Phones keep today's size: their seats are about 116px wide and a bigger card crowds the name and the action text.
-const WIDE = '(min-width: 768px)';
-export function cardSizeNow(): number {
-  const n = Number(param('cards'));
-  return n >= 1 && n < CARD_SIZES.length && Number.isInteger(n) && window.matchMedia(WIDE).matches ? n : 0;
-}
-export function peelNow(): Peel {
-  const n = Number(param('peel'));
-  return (PEELS as readonly number[]).includes(n) ? (n as Peel) : 1;
-}
-// The deck's size in px: the board's for the default, the hole cards' for a picked size.
-export function deckSize(size = cardSizeNow()) {
-  return size ? CARD_SIZES[size] : { w: 44, h: 64 };
-}
+export const cardSizeNow = (): number => (isPhone() ? 0 : 1);
+export const deckSize = (size = cardSizeNow(), look: CardLook | null = pageLook) => { const s = look === 'c' ? CARD_SIZES_C : CARD_SIZES; return isDraftA() ? s[1] : s[size]; };
 
-const noSubscribe = () => () => {};
-const onWidth = (fn: () => void) => { const m = window.matchMedia(WIDE); m.addEventListener('change', fn); return () => m.removeEventListener('change', fn); };
-export const useCardSize = () => useSyncExternalStore(onWidth, cardSizeNow, () => 0);
-export const usePeel = () => useSyncExternalStore(noSubscribe, peelNow, () => 1 as Peel);
-// ?type=2 sets data-type="2" on <html>, which switches on the type scale's layout edits (globals.css).
-export function useTypeSwitch() {
-  useEffect(() => { if (param('type') === '2') document.documentElement.dataset.type = '2'; }, []);
-}
+export const useCardSize = () => useSyncExternalStore(onLayoutChange, cardSizeNow, () => 0);
+
+const query = (k: string) => new URLSearchParams(window.location.search).get(k);
+const noSub = () => () => {};
+const onUrl = (cb: () => void) => { addEventListener('popstate', cb); addEventListener('focuschange', cb); return () => { removeEventListener('popstate', cb); removeEventListener('focuschange', cb); }; };
+export const useTallTable = () => useSyncExternalStore(noSub, () => query('table') === 'tall', () => false);
+export const DEFAULT_TABLE = '5-10-200bb';
+export const defaultTableOf = (keys: readonly string[]) => (keys.includes(DEFAULT_TABLE) ? DEFAULT_TABLE : keys[0] ?? null);
+function tablesOverview(search: string) { return new URLSearchParams(search).get('tables') === '1'; }
+export const urlIsLanding = () => !query('t') && !tablesOverview(location.search);
+export const useTablesOverview = () => useSyncExternalStore(onUrl, () => tablesOverview(location.search), () => false);
+export type ShellsDraft = { n: number; layout: 'a' | 'c' | null } | null;
+const shellsKey = () => { if (!tablesOverview(location.search)) return ''; const n = Number(query('shells')), l = query('layout'); return Number.isInteger(n) && n >= 5 && n <= 16 ? `${n}:${l === 'a' || l === 'c' ? l : ''}` : ''; };
+export const parseShells = (k: string): ShellsDraft => { if (!k) return null; const [n, l] = k.split(':'); return { n: Number(n), layout: l === 'a' || l === 'c' ? l : null }; };
+export const useShellsKey = () => useSyncExternalStore(noSub, shellsKey, () => '');
+export const OVERVIEW_FIRST = `(${tablesOverview})(location.search)&&!new URLSearchParams(location.search).get('t')&&matchMedia(${JSON.stringify(DESK)}).matches&&document.documentElement.setAttribute('data-overview','')`;
+export const useFocusParam = () => useSyncExternalStore(onUrl, () => query('t'), () => null);
+const depth = () => (history.state as { tablesDepth?: number } | null)?.tablesDepth ?? 0;
+const setFocus = (key: string | null, push: boolean) => {
+  const u = new URL(location.href);
+  if (key) u.searchParams.set('t', key); else u.searchParams.delete('t');
+  if (push) history.pushState({ tablesDepth: depth() + 1 }, '', u); else history.replaceState(history.state, '', u);
+  dispatchEvent(new Event('focuschange'));
+};
+let traversing: { key: string | null; timer: ReturnType<typeof setTimeout> } | null = null;
+const landed = () => {
+  if (!traversing) return;
+  const { key, timer } = traversing;
+  clearTimeout(timer);
+  traversing = null;
+  removeEventListener('popstate', landed);
+  if (key) setFocus(key, true);
+  else if (query('t')) setView(true, false, history.state);
+};
+export const pushFocus = (key: string) => { if (traversing) traversing.key = key; else if (query('t') !== key) setFocus(key, true); };
+export const clearFocus = () => setFocus(null, false);
+const setView = (overview: boolean, push: boolean, state: object) => {
+  const u = new URL(location.href);
+  u.searchParams.delete('t');
+  if (overview) u.searchParams.set('tables', '1'); else u.searchParams.delete('tables');
+  if (push) history.pushState(state, '', u); else history.replaceState(state, '', u);
+  dispatchEvent(new Event('focuschange'));
+};
+export const openAllTables = () => { if (!traversing && urlIsLanding()) setView(true, true, { tablesDepth: 0, fromLanding: true }); };
+export const stepTo = (key: string) => {
+  if (traversing || !urlIsLanding()) { pushFocus(key); return; }
+  const u = new URL(location.href);
+  u.searchParams.set('tables', '1');
+  history.pushState({ tablesDepth: 0, fromLanding: true }, '', u);
+  setFocus(key, true);
+};
+export const backToTables = () => {
+  const d = depth();
+  if (d <= 0) { if (traversing) traversing.key = null; else setView(true, false, history.state); return; }
+  if (traversing) { traversing.key = null; return; }
+  traversing = { key: null, timer: setTimeout(landed, 1000) };
+  addEventListener('popstate', landed);
+  history.go(-d);
+};
+
+export const useLayout = () => useSyncExternalStore(onLayoutChange, () => (isPhone() ? 'phone' : 'desk'), () => null);

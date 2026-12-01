@@ -1,7 +1,3 @@
-// This file is the heart of the poker engine. It holds the GameState struct which tracks
-// everything: players, cards, pots, betting state. NewGame creates a table, StartHand deals
-// cards and posts blinds, AdvanceStreet moves through flop/turn/river, and resolveShowdown
-// determines winners. Driven by api/table.go.
 package game
 
 import (
@@ -17,7 +13,7 @@ const (
 	StreetTurn
 	StreetRiver
 	StreetShowdown
-	StreetComplete // Hand is done
+	StreetComplete
 )
 
 func (s Street) String() string {
@@ -71,11 +67,11 @@ func NewGame(config GameConfig) *GameState {
 		CommunityCards:     []Card{},
 		Pots:               []Pot{},
 		Street:             StreetPreflop,
-		ButtonIdx:          0, // Will be rotated before first hand
+		ButtonIdx:          0,
 		CurrentPlayerIdx:   -1,
 		Stakes:             config.Stakes,
 		HandNumber:         0,
-		GameStartTime:      time.Now(), // Server timestamp for game start
+		GameStartTime:      time.Now(),
 		deck:               NewDeck(),
 		LLMActionsThisHand: []LLMAction{},
 	}
@@ -89,9 +85,6 @@ type ButtonCard struct {
 	Card       string
 }
 
-// DetermineButton deals one card to each player and returns them in order.
-// Also sets ButtonIdx to the player with the highest card.
-// Caller should display these one at a time with delays.
 func (gs *GameState) DetermineButton() []ButtonCard {
 	gs.deck.Shuffle()
 	cards := make([]ButtonCard, len(gs.Players))
@@ -114,12 +107,11 @@ func (gs *GameState) DetermineButton() []ButtonCard {
 	}
 
 	gs.ButtonIdx = highestIdx
-	gs.deck.Shuffle() // Reset deck for actual play
+	gs.deck.Shuffle()
 
 	return cards
 }
 
-// StartHand deals the next hand. Every seat needs chips (RebuyBrokePlayers).
 func (gs *GameState) StartHand() error {
 	activeCount := 0
 	for _, p := range gs.Players {
@@ -135,7 +127,6 @@ func (gs *GameState) StartHand() error {
 	gs.deck.Shuffle()
 	gs.ClearHand()
 
-	// Only rotate button after the first hand (first hand uses button from DetermineButton)
 	if gs.HandNumber > 1 {
 		gs.rotateButton()
 	}
@@ -145,14 +136,12 @@ func (gs *GameState) StartHand() error {
 
 	gs.CurrentPlayerIdx = gs.getFirstToAct()
 	if gs.isBettingRoundComplete() {
-		gs.CurrentPlayerIdx = -1 // heads-up with a blind posted all-in: nothing to decide, the board runs out
+		gs.CurrentPlayerIdx = -1
 	}
 
 	return nil
 }
 
-// ClearHand takes the last hand off the table: the board, the winners, the pot and bets, and
-// every seat's cards and last move. Seats with chips are active again.
 func (gs *GameState) ClearHand() {
 	gs.CommunityCards = []Card{}
 	gs.Winners = nil
@@ -162,8 +151,9 @@ func (gs *GameState) ClearHand() {
 		gs.Players[i].LastAction = nil
 		gs.Players[i].HasActedThisRound = false
 		gs.Players[i].RaiseClosed = false
-		if gs.Players[i].Stack > 0 {
-			gs.Players[i].Status = PlayerActive
+		gs.Players[i].Status = PlayerActive
+		if gs.Players[i].Stack == 0 {
+			gs.Players[i].Status = PlayerFolded
 		}
 	}
 }
@@ -206,7 +196,6 @@ func (gs *GameState) postBlinds() {
 	gs.recordActionForLLMs(bbIdx, "post", bbAmount)
 }
 
-// blindSeats returns the small and big blind: left of the button, except heads-up, where the button posts the small blind.
 func (gs *GameState) blindSeats() (sb, bb int) {
 	sb = gs.getNextActivePlayer(gs.ButtonIdx)
 	if gs.getNextActivePlayer(sb) == gs.ButtonIdx {
@@ -221,7 +210,6 @@ func (gs *GameState) getNextActivePlayer(fromIdx int) int {
 		if gs.Players[idx].Stack > 0 {
 			return idx
 		}
-		// Also include all-in players for blind posting purposes
 		if gs.Players[idx].Status == PlayerAllIn {
 			return idx
 		}
@@ -230,12 +218,14 @@ func (gs *GameState) getNextActivePlayer(fromIdx int) int {
 }
 
 func (gs *GameState) dealHoleCards() {
-	startIdx := (gs.ButtonIdx + 1) % len(gs.Players) // Start left of button
+	startIdx := (gs.ButtonIdx + 1) % len(gs.Players)
 
-	// One card at a time around the table, twice.
 	for round := 0; round < 2; round++ {
 		for i := 0; i < len(gs.Players); i++ {
 			idx := (startIdx + i) % len(gs.Players)
+			if gs.Players[idx].Status == PlayerFolded {
+				continue
+			}
 			gs.Players[idx].HoleCards = append(gs.Players[idx].HoleCards, gs.deck.Deal(1)[0])
 		}
 	}
@@ -247,9 +237,7 @@ func (gs *GameState) AdvanceStreet() error {
 	if gs.CountActivePlayers() == 1 {
 		return gs.finishHandOnePlayerRemains()
 	}
-	if gs.CountActiveNonAllInPlayers() <= 1 {
-		return gs.runOutBoard()
-	}
+	runOut := gs.CountActiveNonAllInPlayers() <= 1
 
 	switch gs.Street {
 	case StreetPreflop:
@@ -271,6 +259,9 @@ func (gs *GameState) AdvanceStreet() error {
 
 	gs.resetBettingRound()
 	gs.CurrentPlayerIdx = gs.getFirstToAct()
+	if runOut {
+		gs.CurrentPlayerIdx = -1
+	}
 
 	return nil
 }
@@ -280,18 +271,9 @@ func (gs *GameState) dealFlop() {
 	gs.CommunityCards = append(gs.CommunityCards, gs.deck.Deal(3)...)
 }
 
-// dealOne burns a card and deals the turn or river.
 func (gs *GameState) dealOne() {
 	gs.deck.burn()
 	gs.CommunityCards = append(gs.CommunityCards, gs.deck.Deal(1)[0])
-}
-
-func (gs *GameState) runOutBoard() error {
-	for len(gs.CommunityCards) < 5 {
-		gs.dealOne()
-	}
-	gs.Street = StreetShowdown
-	return gs.resolveShowdown()
 }
 
 func (gs *GameState) finishHandOnePlayerRemains() error {
@@ -337,9 +319,6 @@ func (gs *GameState) NeedToAdvanceStreet() bool {
 	return gs.isBettingRoundComplete()
 }
 
-// RebuyBrokePlayers tops any player with no chips back up to the given stack so a cash
-// game never runs out of players. Winnings are untouched, so the loss stays on record.
-// It returns the indices of the players who rebought.
 func (gs *GameState) RebuyBrokePlayers(stack int) []int {
 	var rebought []int
 	for i := range gs.Players {
@@ -352,7 +331,6 @@ func (gs *GameState) RebuyBrokePlayers(stack int) []int {
 	return rebought
 }
 
-// DeckOrder returns this hand's full shuffled deck, in the order cards are dealt.
 func (gs *GameState) DeckOrder() []string {
 	return CardStrings(gs.deck.cards)
 }
@@ -367,8 +345,6 @@ func (gs *GameState) recordActionForLLMs(seat int, action string, amount int) {
 	})
 }
 
-// middlePositions names the seats between the big blind and the button, by how many there
-// are; the seat before the button is always the cutoff.
 var middlePositions = [][]string{
 	1: {"CO"},
 	2: {"UTG", "CO"},
@@ -378,8 +354,6 @@ var middlePositions = [][]string{
 	6: {"UTG", "UTG+1", "MP", "MP+1", "HJ", "CO"},
 }
 
-// PositionName names a seat's position this hand (BTN, SB, BB, UTG, ...): the one name the
-// models are told, the stream shows and saved hands keep.
 func (gs *GameState) PositionName(playerIdx int) string {
 	numPlayers := len(gs.Players)
 	distFromButton := (playerIdx - gs.ButtonIdx + numPlayers) % numPlayers
@@ -388,13 +362,13 @@ func (gs *GameState) PositionName(playerIdx int) string {
 	case distFromButton == 0:
 		return "BTN"
 	case numPlayers == 2:
-		return "BB" // heads-up the button posts the small blind (blindSeats)
+		return "BB"
 	case distFromButton == 1:
 		return "SB"
 	case distFromButton == 2:
 		return "BB"
 	case numPlayers-3 >= len(middlePositions):
-		return "MP" // more than 9 seats: no table seats that many
+		return "MP"
 	}
 	return middlePositions[numPlayers-3][distFromButton-3]
 }

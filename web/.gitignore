@@ -15,7 +15,6 @@
 
 # next.js
 /.next/
-/.next-verify/
 /out/
 
 # production
@@ -41,3 +40,12 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+/AGENTS.md
+
+.e2e-fixture/
+.next-e2e/
+test-results/
+playwright-report/
+reports/
+.stryker-tmp/

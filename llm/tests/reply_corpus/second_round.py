@@ -1,11 +1,9 @@
 # -*- coding: utf-8 -*-
-"""Adversarial corpus: (style, reply, intent). intent: F, X (check), C, A (all-in), ("R", n), or N (no answer given)."""
 R = lambda n: ("R", n)
 F, X, C, A, N = "F", "X", "C", "A", "N"
 PRE = ("Looking at this spot: the pot is 250 and I need to put in 100, so I am getting 3.5 to 1. "
        "Villain could fold, call or raise with a wide range here, and a check is not available to me.\n\n")
 CORPUS = [
- # --- terse canonical
  ("terse", "ACTION: fold\nAMOUNT: 0\nREASON: Weak hand.", F),
  ("terse", "ACTION: call\nAMOUNT: 0\nREASON: Pot odds.", C),
  ("terse", "ACTION: call\nAMOUNT: 100\nREASON: Pot odds.", C),
@@ -20,7 +18,6 @@ CORPUS = [
  ("terse", "ACTION: Call.\nAMOUNT: 0.\nREASON: Odds.", C),
  ("terse", "ACTION: fold", F),
  ("terse", "ACTION: check\nREASON: Free card.", X),
- # --- markdown
  ("markdown", "**ACTION:** call\n**AMOUNT:** 0\n**REASON:** Pot odds.", C),
  ("markdown", "**ACTION**: raise\n**AMOUNT**: 300\n**REASON**: Value.", R(300)),
  ("markdown", "### ACTION: fold\n### AMOUNT: 0\n### REASON: Weak.", F),
@@ -41,7 +38,6 @@ CORPUS = [
  ("markdown", "## My decision\n\n**ACTION:** ALL_IN\n**AMOUNT:** 1130\n**REASON:** Max fold equity.", A),
  ("markdown", "**ACTION: call**\n**AMOUNT: 0**\n**REASON: odds**", C),
  ("markdown", "*ACTION:* bet\n*AMOUNT:* 120\n*REASON:* thin value", R(120)),
- # --- verbose, with preface / trailing commentary
  ("verbose", PRE + "ACTION: call\nAMOUNT: 0\nREASON: Top pair is ahead of his range.", C),
  ("verbose", PRE + "I could fold, but that is too tight. I could raise to 300, and that is what I will do.\n\nACTION: raise\nAMOUNT: 300\nREASON: Value against worse queens.", R(300)),
  ("verbose", "ACTION: fold\nAMOUNT: 0\nREASON: Weak.\n\nLet me know if you would like me to explain further!", F),
@@ -58,7 +54,6 @@ CORPUS = [
  ("verbose", "ACTION: call\nAMOUNT: 0\nREASON: I have 9 outs and 2 overcards; the pot lays 3.5 to 1 and I need 100 of 350.", C),
  ("verbose", "Here is my decision for this hand.\n\nACTION: bet\nAMOUNT: 120\nREASON: Charging draws on a wet board.\n\nGood luck at the tables!", R(120)),
  ("verbose", "ACTION: raise\nAMOUNT: 300\nREASON: Value.\nI would fold to an all-in after this.", R(300)),
- # --- thinking out loud with drafts
  ("drafts", "Let me think.\n\nOption 1 - ACTION: fold. Too tight.\nOption 2 - ACTION: call. Reasonable.\nOption 3 - ACTION: raise to 300. Best.\n\nFinal:\nACTION: raise\nAMOUNT: 300\nREASON: Value.", R(300)),
  ("drafts", "ACTION: raise\nAMOUNT: 600\nREASON: Big.\n\nActually that is too much.\n\nACTION: raise\nAMOUNT: 300\nREASON: Better size.", R(300)),
  ("drafts", "ACTION: fold\n\nWait, I have the nut flush draw. Let me reconsider.\n\nACTION: call\nAMOUNT: 0\nREASON: Draw odds.", C),
@@ -75,7 +70,6 @@ CORPUS = [
  ("drafts", "ACTION: all-in? No, that is spew.\nACTION: call\nAMOUNT: 0\nREASON: Odds.", C),
  ("drafts", "ACTION: raise\nAMOUNT: 300\nREASON: Value.\n\nHmm, actually no.\n\nACTION: call\nREASON: Trap.", C),
  ("drafts", "Step 1: hand strength - top pair.\nStep 2: pot odds - 28%.\nStep 3: decide.\n\nACTION: call\nAMOUNT: 0\nREASON: Enough equity.", C),
- # --- quoted prompt text
  ("echo", "Legal actions: fold, call 100, raise to 200–1,130, raise all-in 1,130.\n\nACTION: call\nAMOUNT: 0\nREASON: Odds.", C),
  ("echo", "Reply in exactly three plain-text lines, no markdown:\nACTION: fold, check, call, bet, raise or all-in\nAMOUNT: for bet or raise, the total you make it; otherwise 0\nREASON: one or two sentences\n\nACTION: call\nAMOUNT: 0\nREASON: Odds.", C),
  ("echo", "You're right, that reply wasn't legal. One of: fold, call 100, raise to 200–1,130, raise all-in 1,130.\n\nACTION: raise\nAMOUNT: 200\nREASON: Min-raise.", R(200)),
@@ -90,7 +84,6 @@ CORPUS = [
  ("echo", "Legal actions: fold, call 100, raise to 200–1,130, raise all-in 1,130.", N),
  ("echo", "You are Player 4 (UTG+1), 1,130 (113 BB), holding As Kd.\nTurn [Qh 7s 2c] [9d]: Player 1 (SB) bets 100. Pot 250.\n\nACTION: call\nAMOUNT: 0\nREASON: Two overs.", C),
  ("echo", "ACTION: call (legal actions: fold, call 100, raise to 200–1,130)\nAMOUNT: 0\nREASON: Odds.", C),
- # --- one line
  ("oneline", "ACTION: fold AMOUNT: 0 REASON: weak", F),
  ("oneline", "ACTION: call | AMOUNT: 0 | REASON: odds", C),
  ("oneline", "ACTION: raise, AMOUNT: 300, REASON: value", R(300)),
@@ -113,7 +106,6 @@ CORPUS = [
  ("oneline", "I call.", C),
  ("oneline", "I fold.", F),
  ("oneline", "ACTION: call, REASON: priced in", C),
- # --- wrong order of fields
  ("order", "REASON: odds\nACTION: call\nAMOUNT: 0", C),
  ("order", "AMOUNT: 300\nACTION: raise\nREASON: value", R(300)),
  ("order", "REASON: value\nAMOUNT: 300\nACTION: raise", R(300)),
@@ -122,7 +114,6 @@ CORPUS = [
  ("order", "REASON: I considered a raise to 600 but that is too big.\nAMOUNT: 300\nACTION: raise", R(300)),
  ("order", "REASON: Pot is 250 and I need 100.\nACTION: raise\nAMOUNT: 300", R(300)),
  ("order", "REASON: The pot is 170.\nACTION: bet\nAMOUNT: 120", R(120)),
- # --- label variants
  ("labels", "action : call\namount : 0\nreason : odds", C),
  ("labels", "ACTION - call\nAMOUNT - 0\nREASON - odds", C),
  ("labels", "Action – raise\nAmount – 300\nReason – value", R(300)),
@@ -141,7 +132,6 @@ CORPUS = [
  ("labels", "ACTION:  raise\nAMOUNT:   300\nREASON:  value", R(300)),
  ("labels", "Action: Bet\nBet size: 120\nReason: value", R(120)),
  ("labels", "ACTION: raise\nRAISE TO: 300\nREASON: value", R(300)),
- # --- JSON-ish / structured
  ("json", '{"action": "call", "amount": 0, "reason": "odds"}', C),
  ("json", '```json\n{"ACTION": "raise", "AMOUNT": 300, "REASON": "value"}\n```', R(300)),
  ("json", "{action: call, amount: 0, reason: odds}", C),
@@ -153,7 +143,6 @@ CORPUS = [
  ("json", "<ACTION>call</ACTION><AMOUNT>0</AMOUNT>", C),
  ("json", "ACTION: raise\nAMOUNT: 300 # total\nREASON: value", R(300)),
  ("json", "ACTION: raise,\nAMOUNT: 300,\nREASON: value", R(300)),
- # --- multilingual
  ("lang", "ACTION: call (跟注)\nAMOUNT: 0\nREASON: 底池赔率合适。", C),
  ("lang", "ACTION: 跟注\nAMOUNT: 0\nREASON: 底池赔率合适", C),
  ("lang", "ACTION: fold\nAMOUNT: 0\nREASON: Mano demasiado débil para pagar.", F),
@@ -166,14 +155,12 @@ CORPUS = [
  ("lang", "ACTION: bet\nAMOUNT: 1 200\nREASON: mise forte", R(1200)),
  ("lang", "ACTION: fold。\nAMOUNT: 0。\nREASON: 弃牌。", F),
  ("lang", "ACTION: call跟注\nAMOUNT: 0", C),
- # --- emojis
  ("emoji", "ACTION: \U0001F0CF fold\nAMOUNT: 0\nREASON: Weak.", F),
  ("emoji", "\U0001F525 ACTION: all-in \U0001F525\nAMOUNT: 1130\nREASON: Shove.", A),
  ("emoji", "ACTION: call ✅\nAMOUNT: 0\nREASON: \U0001F44D odds", C),
  ("emoji", "\U0001F4DE Call", C),
  ("emoji", "ACTION: ⬆️ raise\nAMOUNT: 300 \U0001F4B0\nREASON: Value.", R(300)),
  ("emoji", "✅ **ACTION:** check\n\U0001F4B5 **AMOUNT:** 0\n\U0001F9E0 **REASON:** Free card.", X),
- # --- amount variety
  ("amount", "ACTION: raise\nAMOUNT: $300\nREASON: Value.", R(300)),
  ("amount", "ACTION: raise\nAMOUNT: 300 chips\nREASON: Value.", R(300)),
  ("amount", "ACTION: raise\nAMOUNT: 1,130\nREASON: Shove.", A),
@@ -220,7 +207,6 @@ CORPUS = [
  ("amount", "ACTION: bet\nAMOUNT: 1/3 pot, 57\nREASON: Small.", R(57)),
  ("amount", "ACTION: bet\nAMOUNT: 33% (57 chips)\nREASON: Small.", R(57)),
  ("amount", "ACTION: bet\nAMOUNT: 0.75 pot ≈ 128\nREASON: Value.", R(128)),
- # --- action-line variants
  ("actline", "ACTION: CALL 100\nREASON: Odds.", C),
  ("actline", "ACTION: Raise to 300\nREASON: Value.", R(300)),
  ("actline", "ACTION: raise 300", R(300)),
@@ -272,7 +258,6 @@ CORPUS = [
  ("actline", "ACTION: bet all my chips\nREASON: Shove.", A),
  ("actline", "ACTION: 1. call\nAMOUNT: 0\nREASON: Odds.", C),
  ("actline", "ACTION: (b) call\nAMOUNT: 0\nREASON: Odds.", C),
- # --- unlabeled prose / bare
  ("bare", "I'll call here. The pot odds are good.", C),
  ("bare", "Call. The pot odds are good.", C),
  ("bare", "Fold - too weak to continue.", F),
@@ -299,7 +284,6 @@ CORPUS = [
  ("bare", "", N),
  ("bare", "I need more information about the hand before I can decide.", N),
  ("bare", "Sorry, I can't help with gambling.", N),
- # --- hallucinated extra fields
  ("extra", "ACTION: call\nAMOUNT: 0\nREASON: Odds.\nCONFIDENCE: 80%", C),
  ("extra", "ACTION: raise\nAMOUNT: 300\nCONFIDENCE: 0.8\nREASON: Value.", R(300)),
  ("extra", "HAND: As Kd\nPOT: 250\nTO CALL: 100\nACTION: call\nAMOUNT: 100\nREASON: Odds.", C),
@@ -312,7 +296,6 @@ CORPUS = [
  ("extra", "PREVIOUS ACTION: bet 100\nACTION: fold\nAMOUNT: 0\nREASON: Weak.", F),
  ("extra", "ACTION: fold\nAMOUNT: 0\nREASON: Weak.\nPREVIOUS ACTION: bet 100", F),
  ("extra", "ACTION: call\nAMOUNT: 0\nREASON: Odds.\nALTERNATIVE ACTION: raise to 300", C),
- # --- whitespace and control characters
  ("ctrl", "ACTION: call\x00\nAMOUNT: 0\nREASON: Odds.", C),
  ("ctrl", "﻿ACTION: call\nAMOUNT: 0\nREASON: Odds.", C),
  ("ctrl", "ACTION: call\nAMOUNT: 0\nREASON: Odds.", C),

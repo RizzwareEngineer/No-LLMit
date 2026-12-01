@@ -1,76 +1,55 @@
 "use client";
 
-import { memo, useEffect, useEffectEvent, useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import { memo, useEffect, useEffectEvent, useRef, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { animate, motion, useReducedMotion } from "motion/react";
 import { PlayerState } from "@/lib/api";
 import { RIFFLE, playSound } from "@/lib/sound";
-import { CARD_SIZES, cardSizeNow, deckSize, useCardSize } from "@/lib/tableSwitches";
+import { deckSize, useCardLook, useCardSize } from "@/lib/tableSwitches";
+import { CARD_CLASS } from "@/lib/sizes";
+import { checkVisible } from "@/lib/visible";
+import { type Arrival, CARD_FLIGHT, type MotionFrame, type ShuffleMemo, type Surface, animationsFor, arrivalOf, dealStart, motionFrame, shuffleOf, shuffleWait, winnersKey } from "@/lib/tableMotion";
 
-// Seconds. A dealer pitching cards (owner 2026-11-09: the old 0.04 s deal "sounds like smacks"): a card leaves the deck
-// every DEAL_STAGGER and slides for CARD_FLIGHT, so two rounds to nine seats land in about 2.7 s. Chips fly for FLIGHT.
-const DEAL_STAGGER = 0.14;
-export const CARD_FLIGHT = 0.28;
+export { CARD_FLIGHT };
 const FLIGHT = 0.4;
 
-// Deal order: the seat left of the button gets the first card.
-function dealOrder(players: PlayerState[], idx: number) {
-  const button = Math.max(0, players.findIndex(p => p.isButton));
-  return (idx - button - 1 + players.length) % players.length;
-}
+export { dealStart };
 
-// When a seat's card `round` (0 or 1) leaves the deck: one card to each seat, then the second.
-export function dealStart(players: PlayerState[], idx: number, round: number) {
-  return (round * players.length + dealOrder(players, idx)) * DEAL_STAGGER;
-}
-
-// The deck on the felt between hands (TableFelt draws it): riffling, then squared and waiting for the deal.
 export type DeckPhase = 'riffle' | 'ready';
 
 type Box = Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>;
 const noSubscribe = () => () => {};
 
-interface Snapshot {
-  hand: number;
-  stacks: Record<string, number>;
-  bets: Record<string, number>;
-  betAt: Record<string, { x: number; y: number }>; // each bet's centre from the felt's corner, for its flight once it is gone
-  board: number;
-  winners: string;
-}
+type Snapshot = MotionFrame & {
+  betAt: Record<string, { x: number; y: number }>;
+};
 
-// The phone and desktop layouts are both in the DOM; use the one that is showing (an empty board row has no width).
-function visibleRect(selector: string): DOMRect | null {
-  for (const el of document.querySelectorAll(selector)) {
+type Root = Pick<ParentNode, 'querySelectorAll'>;
+
+function visibleRect(root: Root, selector: string): DOMRect | null {
+  for (const el of root.querySelectorAll(selector)) {
     const r = el.getBoundingClientRect();
-    if (r.width > 0 || r.height > 0) return r;
+    if ((r.width > 0 || r.height > 0) && checkVisible(el, { visibilityProperty: true })) return r;
   }
   return null;
 }
 
-// Nothing moves or sounds for a table nobody is looking at: a background tab would queue it all up, and the stats
-// screens have sounds of their own.
-function onScreen() {
-  const r = visibleRect('[data-felt]');
+function onScreen(root: Root) {
+  const r = visibleRect(root, '[data-felt]');
   return !document.hidden && !!r && r.bottom > 0 && r.top < window.innerHeight;
 }
 
-// Card backs as on Card's face-down side (.card-back, globals.css): the deck, and the cards dealt from it.
 const BACK = 'rounded card-back shadow-[0_0_0_1px_rgba(255,255,255,0.85),0_1px_2px_rgba(15,15,15,0.25)]';
 const FLIGHT_CLASS = {
-  // A hole card (w-7 h-10) that leaves the deck at the board's size (w-11 h-16) and shrinks on the way.
-  card: `absolute left-0 top-0 -ml-3.5 -mt-5 w-7 h-10 opacity-0 will-change-transform ${BACK}`,
-  // One of ChipStack's chips: white top, dark edge.
+  card: `absolute left-0 top-0 -ml-3.5 -mt-5 ${CARD_CLASS[0]} opacity-0 will-change-transform ${BACK}`,
   chip: 'absolute left-0 top-0 -ml-[7px] -mt-[4px] w-3.5 h-[7px] rounded-[50%] bg-white opacity-0 will-change-transform shadow-[0_0_0_0.6px_#37352f,0_2px_0_#37352f]',
 };
 
-// The stage's fit-to-screen zoom (page.tsx), read off the felt: the flights layer is outside it, in <body>.
-function stageZoom() {
-  const felt = [...document.querySelectorAll<HTMLElement>('[data-felt]')].find(e => e.offsetWidth > 0);
+function stageZoom(root: Root) {
+  const felt = [...root.querySelectorAll<HTMLElement>('[data-felt]')].find(e => e.offsetWidth > 0);
   return felt ? felt.getBoundingClientRect().width / felt.offsetWidth : 1;
 }
 
-// One flight on the layer, in viewport px, drawn at the stage's zoom `z`.
 function fly(layer: HTMLElement, kind: 'chip' | 'card', from: Box | null, to: Box | null, delay: number, z: number) {
   if (!from || !to) return;
   const el = document.createElement('div');
@@ -80,14 +59,11 @@ function fly(layer: HTMLElement, kind: 'chip' | 'card', from: Box | null, to: Bo
   const [x0, y0] = [from.left + from.width / 2, from.top + from.height / 2];
   const [x1, y1] = [to.left + to.width / 2, to.top + to.height / 2];
   if (kind === 'card') {
-    // Slides flat across the felt; the seat's own card shows as it lands (Player's dealDelays).
-    // At the hole cards' size (?cards=), from the deck's size: the board's for the default, the hole cards' for a picked size.
-    const card = CARD_SIZES[cardSizeNow()];
+    const card = deckSize();
     Object.assign(el.style, { width: `${card.w}px`, height: `${card.h}px`, marginLeft: `${-card.w / 2}px`, marginTop: `${-card.h / 2}px` });
-    animate(el, { x: [x0, x1], y: [y0, y1], scale: [(deckSize().w / card.w) * z, z], opacity: [1, 1] }, { duration: CARD_FLIGHT, delay, ease: 'easeOut' }).then(() => el.remove());
+    animate(el, { x: [x0, x1], y: [y0, y1], scale: [z, z], opacity: [1, 1] }, { duration: CARD_FLIGHT, delay, ease: 'easeOut' }).then(() => el.remove());
     return;
   }
-  // Chips are tossed in a low arc and fade in the last fifth, once they have reached the pot or seat.
   const lift = Math.min(60 * z, 20 * z + Math.hypot(x1 - x0, y1 - y0) * 0.15);
   animate(el, { x: [x0, x1], y: [y0, (y0 + y1) / 2 - lift, y1], scale: [z, z], opacity: [1, 1, 0] }, {
     x: { duration: FLIGHT, delay, ease: 'easeOut' },
@@ -97,23 +73,13 @@ function fly(layer: HTMLElement, kind: 'chip' | 'card', from: Box | null, to: Bo
   }).then(() => el.remove());
 }
 
-// The deck between hands, in the board's place: split in two, riffled together card by card and squared (2D, card
-// backs only, on RIFFLE's beat, which its sound shares), then squared until the deal flies from it. data-deck: its phase.
 export function Deck({ phase }: { phase: DeckPhase }) {
-  const size = useCardSize(), box = deckSize(size);
-  // The sound starts on the frame the cards start to move (motion starts them on the next frame after this commit), so
-  // each flick is heard as its card lands. Only the deck that shows: the phone layout's felt is in the page too.
-  const ref = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const f = requestAnimationFrame(() => ref.current?.offsetWidth && playSound('shuffle'));
-    return () => cancelAnimationFrame(f);
-  }, []);
+  const size = useCardSize(), box = deckSize(size, useCardLook());
   return (
     <motion.div
-      ref={ref}
       data-deck={phase}
-      className={size ? 'relative' : 'relative w-11 h-16'}
-      style={size ? { width: box.w, height: box.h } : undefined}
+      className="relative"
+      style={{ width: box.w, height: box.h }}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
@@ -124,13 +90,11 @@ export function Deck({ phase }: { phase: DeckPhase }) {
   );
 }
 
-// The deck's k-th card to fall: even ones from the left half, odd ones from the right, each landing on the pile.
-// Memoized: it animates once, on mount, whatever the deck's phase.
 const RiffleCard = memo(function RiffleCard({ k, spread }: { k: number; spread: number }) {
   const side = k % 2 ? 1 : -1;
   const at = (s: number) => s / RIFFLE.length;
   const fall = RIFFLE.start + k * RIFFLE.gap;
-  const lean = (((k * 7) % 5) - 2) * 1.5; // the pile is a little untidy until it is squared
+  const lean = (((k * 7) % 5) - 2) * 1.5;
   return (
     <motion.div
       className={`absolute inset-0 ${BACK}`}
@@ -141,149 +105,172 @@ const RiffleCard = memo(function RiffleCard({ k, spread }: { k: number; spread: 
   );
 });
 
+type Due = { at: string; timer: ReturnType<typeof setTimeout> } | null;
+const clearDue = (due: { current: Due }) => { if (due.current) clearTimeout(due.current.timer); due.current = null; };
+
 interface TableMotionProps {
   players: PlayerState[];
   handNumber: number;
   boardCount: number;
   winnerIdxs: number[];
-  nextHandCountdown: number | null; // seconds to the next deal while the hand is over (page.tsx counts it down)
-  onDeck: (phase: DeckPhase | null) => void; // shows or hides the deck on the felt
+  nextDealAt: number | null;
+  onDeck: (phase: DeckPhase | null) => void;
+  notice?: boolean;
+  view?: string | null;
+  ended?: boolean;
+  surface?: Surface;
+  epoch?: number;
 }
 
-// Chips and cards flying across the table, the shuffle between hands, and the table sounds. Driven only by the
-// difference between consecutive game states and the next-hand countdown; it never holds up the server's timing.
-export default function TableMotion({ players, handNumber, boardCount, winnerIdxs, nextHandCountdown, onDeck }: TableMotionProps) {
+export default function TableMotion({ players, handNumber, boardCount, winnerIdxs, nextDealAt, onDeck, notice = false, view, ended = false, surface = 'table', epoch = 0 }: TableMotionProps) {
   const layerRef = useRef<HTMLDivElement>(null);
+  const anchor = useRef<HTMLSpanElement>(null);
+  const flightEpoch = useRef<number | null>(null);
   const prev = useRef<Snapshot | null>(null);
-  const timers = useRef<ReturnType<typeof setTimeout>[]>([]); // deal sounds and the deck's steps
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const deck = useRef<DeckPhase | null>(null);
   const reduce = useReducedMotion();
-  const winners = winnerIdxs.length ? `${handNumber}:${winnerIdxs.join(',')}` : '';
+  const winners = winnersKey(handNumber, winnerIdxs);
   const showDeck = useEffectEvent((phase: DeckPhase | null) => {
     deck.current = phase;
     onDeck(phase);
   });
 
   useEffect(() => {
+    const root: Root = anchor.current?.parentElement ?? document;
     const before = prev.current;
-    const felt = visibleRect('[data-felt]');
-    const bet = (idx: number) => visibleRect(`[data-bet="${idx}"]`);
-    const now: Snapshot = {
-      hand: handNumber,
-      stacks: Object.fromEntries(players.map(p => [p.id, p.stack])),
-      bets: Object.fromEntries(players.map(p => [p.id, p.currentBet])),
-      betAt: {},
-      board: boardCount,
-      winners,
-    };
+    const felt = visibleRect(root, '[data-felt]');
+    const bet = (idx: number) => visibleRect(root, `[data-bet="${idx}"]`);
+    const now: Snapshot = { ...motionFrame(view, handNumber, players, boardCount, winners), betAt: {} };
     players.forEach((p, idx) => {
       const r = felt && bet(idx);
       if (felt && r) now.betAt[p.id] = { x: r.left + r.width / 2 - felt.left, y: r.top + r.height / 2 - felt.top };
     });
     prev.current = now;
-    if (!before || players.length === 0) return;
+    const arrival: Arrival = flightEpoch.current === null ? 'load' : flightEpoch.current !== epoch ? 'reconnect' : 'live';
+    flightEpoch.current = epoch;
+    const plan = animationsFor(before, now, arrival);
+    if (!before || plan.kind === 'none') return;
+    if (plan.kind === 'adopt') {
+      timers.current.forEach(clearTimeout);
+      timers.current = [];
+      layerRef.current?.replaceChildren();
+      if (deck.current) showDeck(null);
+      return;
+    }
 
-    const newHand = now.hand !== before.hand;
+    const { newHand } = plan;
     if (newHand) {
       timers.current.forEach(clearTimeout);
       timers.current = [];
-      if (deck.current === 'riffle') showDeck('ready'); // dealt before the riffle ended
+      if (deck.current === 'riffle') showDeck('ready');
     }
-    if (!onScreen()) {
+    if (!onScreen(root)) {
       if (newHand && deck.current) showDeck(null);
       return;
     }
     const layer = reduce ? null : layerRef.current;
-    const z = stageZoom();
-    const seat = (idx: number) => visibleRect(`[data-seat="${idx}"]`);
+    const z = stageZoom(root);
+    const seat = (idx: number) => visibleRect(root, `[data-seat="${idx}"]`);
 
     if (newHand) {
-      layer?.replaceChildren(); // drop any flight stuck while frames were paused
-      // The deal, from the deck (or the middle of the felt). Not the session's first hand: its cards show at once (PokerTable).
-      if (before.hand > 0) {
-        const from = visibleRect('[data-deck]') ?? visibleRect('[data-felt-cards]');
+      layer?.replaceChildren();
+      if (plan.deal) {
+        const from = visibleRect(root, '[data-deck]') ?? visibleRect(root, '[data-felt-cards]');
         let done = 0;
         players.forEach((p, idx) => {
           p.holeCards?.forEach((_, round) => {
             const delay = dealStart(players, idx, round);
             done = Math.max(done, delay + CARD_FLIGHT);
-            if (layer) fly(layer, 'card', from, visibleRect(`[data-seat="${idx}"] [data-hole] > :nth-child(${round + 1})`), delay, z);
-            // The sound is the card landing on the felt, not leaving the deck.
+            if (layer) fly(layer, 'card', from, visibleRect(root, `[data-seat="${idx}"] [data-hole] > :nth-child(${round + 1})`), delay, z);
             timers.current.push(setTimeout(() => playSound('deal'), (delay + CARD_FLIGHT) * 1000));
           });
         });
         if (deck.current) timers.current.push(setTimeout(() => showDeck(null), done * 1000));
       }
-    } else if (now.board > before.board) {
+    } else if (plan.boardCard) {
       playSound('deal');
     }
 
-    // Chips out: the stack went down (or, on a new hand, the blinds were posted). They land on the seat's bet in
-    // front of it. The engine zeroes every currentBet before it broadcasts the action that closes a street, so the
-    // closing call flies straight to the pot, and the bets that were in front of the seats fly in from where they were.
-    const pot = visibleRect('[data-pot]');
+    const pot = visibleRect(root, '[data-pot]');
     const betWas = (id: string): Box | null => {
       const at = before.betAt[id];
       return at && felt ? { left: felt.left + at.x, top: felt.top + at.y, width: 0, height: 0 } : null;
     };
-    const streetClosed = !newHand && players.every(p => p.currentBet === 0) && Object.values(before.bets).some(b => b > 0);
-    let chips = false;
     players.forEach((p, idx) => {
-      const put = newHand ? p.currentBet > 0 : p.stack < (before.stacks[p.id] ?? p.stack);
-      if (put) {
-        chips = true;
-        if (layer) fly(layer, 'chip', seat(idx), (p.currentBet > 0 && bet(idx)) || pot, 0, z);
-      }
-      if (streetClosed && (before.bets[p.id] ?? 0) > 0) {
-        chips = true;
-        if (layer) fly(layer, 'chip', betWas(p.id), pot, 0, z);
-      }
+      if (layer && plan.chipsOut.includes(p.id)) fly(layer, 'chip', seat(idx), (p.currentBet > 0 && bet(idx)) || pot, 0, z);
+      if (layer && plan.betsToPot.includes(p.id)) fly(layer, 'chip', betWas(p.id), pot, 0, z);
     });
+    const chips = plan.chipsOut.length > 0 || plan.betsToPot.length > 0;
     if (chips) playSound('chip');
 
-    if (winners && winners !== before.winners) {
-      // If the last call came in with this state, let it reach the pot first.
+    if (plan.showdown) {
       const after = chips ? FLIGHT : 0;
       winnerIdxs.forEach((idx, i) => {
-        if (layer) fly(layer, 'chip', visibleRect('[data-pot]'), seat(idx), after + i * 0.06, z);
+        if (layer) fly(layer, 'chip', visibleRect(root, '[data-pot]'), seat(idx), after + i * 0.06, z);
       });
       playSound('showdown');
     }
-    // winnerIdxs is summarised by `winners`
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [players, handNumber, boardCount, winners, reduce]);
+  }, [players, handNumber, boardCount, winners, reduce, epoch]);
 
-  // Between hands, the shuffle. The countdown's first value n puts the next deal more than n - 1 s away: the riffle
-  // ends 0.1 s before that, so it never meets the deal, and the deck waits squared. Too little time left: none.
-  const pauseOf = nextHandCountdown ? handNumber : 0;
-  const shuffle = useEffectEvent(() => {
-    const wait = ((nextHandCountdown ?? 0) - 1 - RIFFLE.length) * 1000 - 100;
-    if (wait < 0) return;
-    const t = setTimeout(() => {
-      if (!onScreen()) return;
-      // With reduced motion there is no deck, and the sound plays now; otherwise the deck starts it (Deck).
-      if (reduce) {
-        playSound('shuffle');
-        return;
-      }
-      showDeck('riffle');
-      timers.current.push(
-        setTimeout(() => showDeck('ready'), RIFFLE.length * 1000),
-        setTimeout(() => showDeck(null), (RIFFLE.length + 3) * 1000), // no deal came (the table paused): put it away
-      );
-    }, wait);
-    return () => clearTimeout(t);
+  const memo = useRef<ShuffleMemo | null>(null);
+  const shuffleEpoch = useRef<number | null>(null);
+  const away = useRef(false);
+  const due = useRef<Due>(null);
+  const played = useRef('');
+  const riffle = useEffectEvent((at: string, deckToo: boolean) => {
+    due.current = null;
+    played.current = at;
+    if (away.current || !onScreen(anchor.current?.parentElement ?? document)) return;
+    if (!deckToo) {
+      playSound('shuffle');
+      return;
+    }
+    showDeck('riffle');
+    requestAnimationFrame(() => playSound('shuffle'));
+    timers.current.push(
+      setTimeout(() => showDeck('ready'), RIFFLE.length * 1000),
+      setTimeout(() => showDeck(null), (RIFFLE.length + 3) * 1000),
+    );
   });
   useEffect(() => {
-    if (pauseOf) return shuffle();
-  }, [pauseOf]);
+    const root: Root = anchor.current?.parentElement ?? document;
+    const shown = onScreen(root);
+    const arrival = arrivalOf(memo.current !== null, shuffleEpoch.current !== epoch, away.current);
+    shuffleEpoch.current = epoch;
+    away.current = !shown;
+    const { memo: next, deck: deckToo, at } = shuffleOf(memo.current, { view, hand: handNumber, ended, dealAt: nextDealAt, notice, onScreen: shown, reduce: !!reduce }, surface, arrival);
+    memo.current = next;
+    if (due.current?.at === at) return;
+    clearDue(due);
+    const wait = at && at !== played.current ? shuffleWait(nextDealAt, Date.now(), RIFFLE.length) : -1;
+    if (wait >= 0) due.current = { at, timer: setTimeout(() => riffle(at, deckToo), wait) };
+  }, [players, handNumber, ended, nextDealAt, notice, view, epoch, surface, reduce]);
+  useEffect(() => {
+    const root = anchor.current?.parentElement;
+    const leave = () => { away.current = true; clearDue(due); };
+    const onVisibility = () => { if (document.hidden) leave(); };
+    document.addEventListener('visibilitychange', onVisibility);
+    const seen = new Map<Element, boolean>();
+    const io = new IntersectionObserver(es => {
+      for (const e of es) seen.set(e.target, e.isIntersecting);
+      if (![...seen.values()].some(Boolean)) leave();
+    });
+    root?.querySelectorAll('[data-felt]').forEach(f => io.observe(f));
+    return () => { document.removeEventListener('visibilitychange', onVisibility); io.disconnect(); clearDue(due); };
+  }, []);
 
   useEffect(() => {
     const pending = timers;
     return () => pending.current.forEach(clearTimeout);
   }, []);
 
-  // The flights' layer covers the window from <body>, outside the zoomed stage and the table screen's layout.
   const body = useSyncExternalStore(noSubscribe, () => document.body, () => null);
-  return body && createPortal(<div ref={layerRef} aria-hidden className="pointer-events-none fixed inset-0 z-40 overflow-hidden" />, body);
+  return (
+    <>
+      <span ref={anchor} hidden />
+      {body && createPortal(<div ref={layerRef} aria-hidden className="pointer-events-none fixed inset-0 z-40 overflow-hidden" />, body)}
+    </>
+  );
 }

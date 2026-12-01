@@ -1,6 +1,3 @@
-# Every 15 minutes, ask the live engine whether it answers. A failed run makes GitHub email
-# the owner. Set the repository variable ENGINE_URL to the engine's Railway address
-# (https://..., no trailing slash). No secrets, no checkout, no actions: curl only.
 name: Health
 
 on:
