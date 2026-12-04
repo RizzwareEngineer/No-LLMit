@@ -278,8 +278,7 @@ func (gs *GameState) finishHandOnePlayerRemains() error {
 	if winner != nil {
 		gs.Winners = []Winner{*winner}
 	}
-	gs.Street = StreetComplete
-	gs.LLMActionsThisHand = []LLMAction{}
+	gs.completeHand()
 	return nil
 }
 
@@ -296,9 +295,13 @@ func (gs *GameState) resolveShowdown() error {
 		gs.Winners[i].HandDesc = getHandDescription(result)
 	}
 
+	gs.completeHand()
+	return nil
+}
+
+func (gs *GameState) completeHand() {
 	gs.Street = StreetComplete
 	gs.LLMActionsThisHand = []LLMAction{}
-	return nil
 }
 
 func (gs *GameState) IsHandComplete() bool {

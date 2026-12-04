@@ -610,7 +610,7 @@ func (t *Table) saveHand(ctx context.Context) (voided bool) {
 }
 
 func (t *Table) settleStreet() bool {
-	if t.gs.IsHandComplete() || t.gs.IsWaitingForAction() || !t.gs.NeedToAdvanceStreet() {
+	if !streetDue(t.gs) {
 		return false
 	}
 	t.advanceStreet()
@@ -634,8 +634,12 @@ func (t *Table) showWinChances() {
 	}
 }
 
-func cardsToCome(gs *game.GameState) bool {
-	return RunningOut(gs) && gs.Street != game.StreetRiver
+func streetDue(gs *game.GameState) bool {
+	return !gs.IsHandComplete() && !gs.IsWaitingForAction() && gs.NeedToAdvanceStreet()
+}
+
+func streetDueAfterAction(gs *game.GameState) bool {
+	return gs.NeedToAdvanceStreet() && !(RunningOut(gs) && gs.Street != game.StreetRiver)
 }
 
 func (t *Table) advanceStreet() {
@@ -720,7 +724,7 @@ func (t *Table) playTurn(day string) {
 	t.mu.Lock()
 	*t.gs = *turn.next
 	t.recorder.endDecision(turn)
-	if t.gs.NeedToAdvanceStreet() && !cardsToCome(t.gs) {
+	if streetDueAfterAction(t.gs) {
 		t.advanceStreet()
 	}
 	t.turnApplied = true

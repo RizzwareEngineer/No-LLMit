@@ -12,8 +12,6 @@ import (
 	"github.com/rizzwareengineer/no-LLMit/engine/stats"
 )
 
-const handRecordSchema = history.SchemaV2
-
 type HandPrompt struct {
 	PromptID    string          `json:"prompt_id"`
 	N           int             `json:"n"`
@@ -38,7 +36,7 @@ type handRecorder struct {
 
 func newHandRecorder(gs *game.GameState, tableID, tableKey string, rebought []int) *handRecorder {
 	r := &handRecorder{record: history.HandRecord{
-		Schema:     handRecordSchema,
+		Schema:     history.SchemaV2,
 		HandID:     fmt.Sprintf("%s-%06d", tableID, gs.HandNumber),
 		TableID:    tableID,
 		TableKey:   tableKey,
