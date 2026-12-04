@@ -9,7 +9,6 @@ import { FELT_ROOM, topChip } from "@/lib/chips";
 import { SPACE } from "@/lib/spacing";
 const FAR_TEXT = { maxWidth: 'calc(var(--lod-o) * 8em)', marginLeft: 'calc(var(--lod-o) * var(--spacing-s2))', overflow: 'hidden' } as const;
 const NEAR_TEXT = { marginLeft: SPACE.s2 } as const;
-import { pageTo } from "@/components/Section";
 import { type CSSProperties, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { motion } from "motion/react";
 import { BOARD_DROP, BOARD_MS, type BoardFrame, type SlotPhase } from "@/lib/boardDeal";
@@ -24,7 +23,7 @@ import { formatDuration, formatLocalTime } from "@/lib/time";
 import { useFillIn } from "@/lib/boxes";
 import { DECK } from "@/lib/phoneTable";
 import { CARD_CLASS, useCardSize } from "@/lib/tableSwitches";
-import { isDraftA, isPhone } from "@/lib/layout";
+import { isDraftA } from "@/lib/layout";
 const noSub = () => () => {};
 import { arrivedDealAt } from "@/lib/stream";
 
@@ -116,9 +115,6 @@ function TableNoticeCard({ notice, className = '' }: { notice: TableNoticePayloa
             : notice.message}
         </div>
       )}
-      <button type="button" onClick={() => pageTo('about', isPhone())} className="text-small text-left cursor-pointer hover:underline" style={{ color: BLUE }}>
-        What is this? About No-LLMit
-      </button>
     </div>
   );
 }
