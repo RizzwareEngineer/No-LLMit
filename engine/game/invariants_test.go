@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"reflect"
+	"slices"
 	"testing"
 )
 
@@ -22,20 +23,16 @@ const (
 	ruleWinningsZeroSum     = "the winnings of all seats add up to zero after every hand"
 	ruleCardsUnique         = "no card is dealt twice"
 	ruleBoardMatchesStreet  = "the board holds no cards preflop, three on the flop, four on the turn and five on the river"
-	ruleCoverage            = "the seeded hands reach showdowns, side pots, split pots, short all-ins, run-outs and busted seats"
+	ruleButtonMoves         = "the button moves to the nearest seat clockwise with chips"
+	ruleBlindsPosted        = "the blinds are posted by the next seats with chips after the button, heads-up by the button and the other seat"
+	ruleFoldWinCovered      = "a hand won by folds takes from no seat more than the winner started the hand with"
+	ruleCoverage            = "the seeded hands reach showdowns, side pots, split pots, short all-ins, run-outs, busted seats and wins by folds"
 	maxActionsPerHand       = 200
 	invariantGames          = 70
 	invariantHandsPerGame   = 25
 	invariantMaxStartStack  = 400
 	invariantMinCoverageHit = 20
 )
-
-var invariantRules = []string{
-	ruleChipsConserved, ruleNoNegativeStack, rulePotIsContributions, ruleBetWithinHandTotal,
-	ruleListedAccepted, ruleUnlistedRefused, ruleRaiseBounds, ruleOnlyTheSeatToAct,
-	ruleAskedSeatCanAct, ruleRefusalLeavesTable, ruleHandEnds, ruleWinningsZeroSum,
-	ruleCardsUnique, ruleBoardMatchesStreet, ruleCoverage,
-}
 
 type invariantRun struct {
 	failures map[string]string
@@ -50,7 +47,6 @@ func (r *invariantRun) fail(rule, format string, args ...any) {
 }
 
 func TestInvariantsOverSeededRandomHands(t *testing.T) {
-	seedDeck(t)
 	run := &invariantRun{failures: map[string]string{}, seen: map[string]int{}}
 	rng := rand.New(rand.NewPCG(2026, 1129))
 	for g := range invariantGames {
@@ -73,32 +69,73 @@ func TestInvariantsOverSeededRandomHands(t *testing.T) {
 					chips += gs.Players[i].Stack
 				}
 			}
+			before := make([]int, len(gs.Players))
+			for i, p := range gs.Players {
+				before[i] = p.Stack
+			}
+			oldButton := gs.ButtonIdx
 			if err := gs.StartHand(); err != nil {
 				t.Fatal(err)
+			}
+			if gs.HandNumber > 1 {
+				checkButtonAndBlinds(gs, before, oldButton, run)
 			}
 			for _, p := range gs.Players {
 				if p.Stack == 0 && p.TotalBetThisHand == 0 {
 					run.seen["busted seat"]++
 				}
 			}
-			playCheckedHand(rng, gs, chips, run)
+			playCheckedHand(rng, gs, chips, before, run)
 		}
 	}
-	for _, need := range []string{"showdown", "side pots", "split pot", "short all-in", "run-out", "busted seat", "heads-up"} {
+	for _, need := range []string{"showdown", "side pots", "split pot", "short all-in", "run-out", "busted seat", "heads-up", "win by folds"} {
 		if run.seen[need] < invariantMinCoverageHit {
 			run.fail(ruleCoverage, "only %d hands with a %s, want at least %d (seen %v)", run.seen[need], need, invariantMinCoverageHit, run.seen)
 		}
 	}
-	for _, rule := range invariantRules {
-		t.Run(rule, func(t *testing.T) {
-			if f, ok := run.failures[rule]; ok {
-				t.Error(f)
-			}
-		})
+	rules := make([]string, 0, len(run.failures))
+	for rule := range run.failures {
+		rules = append(rules, rule)
+	}
+	slices.Sort(rules)
+	for _, rule := range rules {
+		t.Errorf("%s\n%s", rule, run.failures[rule])
 	}
 }
 
-func playCheckedHand(rng *rand.Rand, gs *GameState, chips int, run *invariantRun) {
+func checkButtonAndBlinds(gs *GameState, before []int, oldButton int, run *invariantRun) {
+	n := len(gs.Players)
+	next := func(from int) int {
+		for i := 1; i <= n; i++ {
+			if s := (from + i) % n; before[s] > 0 {
+				return s
+			}
+		}
+		return -1
+	}
+	if want := next(oldButton); gs.ButtonIdx != want {
+		run.fail(ruleButtonMoves, "button went from %d to %d, want %d (stacks %v)", oldButton, gs.ButtonIdx, want, before)
+	}
+	sb := next(gs.ButtonIdx)
+	if next(sb) == gs.ButtonIdx {
+		sb = gs.ButtonIdx
+	}
+	bb := next(sb)
+	for s, p := range gs.Players {
+		want := 0
+		switch s {
+		case sb:
+			want = min(gs.Stakes.SmallBlind, before[s])
+		case bb:
+			want = min(gs.Stakes.BigBlind, before[s])
+		}
+		if p.TotalBetThisHand != want {
+			run.fail(ruleBlindsPosted, "seat %d posted %d, want %d (button %d, stacks %v)", s, p.TotalBetThisHand, want, gs.ButtonIdx, before)
+		}
+	}
+}
+
+func playCheckedHand(rng *rand.Rand, gs *GameState, chips int, before []int, run *invariantRun) {
 	checkTable(gs, chips, run)
 	withChips := 0
 	for _, p := range gs.Players {
@@ -167,6 +204,15 @@ func playCheckedHand(rng *rand.Rand, gs *GameState, chips int, run *invariantRun
 	}
 	if winnings != 0 {
 		run.fail(ruleWinningsZeroSum, "winnings add up to %d", winnings)
+	}
+	if len(gs.Winners) == 1 && gs.Winners[0].HandDesc == "others folded" {
+		run.seen["win by folds"]++
+		won := gs.Winners[0].PlayerIdx
+		for i, p := range gs.Players {
+			if lost := before[i] - p.Stack; i != won && lost > before[won] {
+				run.fail(ruleFoldWinCovered, "seat %d lost %d to seat %d, which started with %d", i, lost, won, before[won])
+			}
+		}
 	}
 }
 

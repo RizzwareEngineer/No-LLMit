@@ -9,9 +9,8 @@ import (
 
 func dealtWithStacks(t *testing.T, stacks ...int) *game.GameState {
 	t.Helper()
-	t.Setenv("FIXTURE_SEED", "20261129")
 	names := []string{"A", "B", "C", "D", "E", "F"}[:len(stacks)]
-	gs := game.NewGame(game.GameConfig{PlayerNames: names, StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}})
+	gs := game.NewGame(game.GameConfig{PlayerNames: names, StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}, Seed: 20261129})
 	for i, s := range stacks {
 		gs.Players[i].Stack = s
 	}

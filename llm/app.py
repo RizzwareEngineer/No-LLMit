@@ -2,7 +2,6 @@ import hmac
 import os
 import time
 import logging
-from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 
@@ -10,8 +9,6 @@ from schemas import DecisionRequest, DecisionResponse
 from prompts import render_user_prompt, system_prompt, prompt_version
 import decide
 import registry
-
-load_dotenv()
 
 PROVIDER = os.getenv("LLM_PROVIDER", "auto")
 if PROVIDER == "auto":
@@ -57,7 +54,7 @@ def get_usage():
 
 @app.get("/prompt")
 def get_prompt():
-    return {"prompt_version": prompt_version, "system_prompt": system_prompt}
+    return {"prompt_version": prompt_version, "system_prompt": system_prompt, "provider": PROVIDER, "settings": decide.settings()}
 
 
 @app.post("/prompt")
@@ -69,6 +66,12 @@ def render_prompt(request: DecisionRequest):
 def get_models(session: int = 0):
     seated = registry.rotated_lineup(session) if PROVIDER == "mock" else registry.LINEUP
     return {"provider": PROVIDER, "seated": seated, "turn_budget_s": decide.TURN_BUDGET}
+
+
+def requested_model(player_name: str) -> str | None:
+    if PROVIDER == "mock":
+        return "mock"
+    return registry.MODELS.get(player_name)
 
 
 @app.post("/decide", response_model=DecisionResponse)
@@ -90,10 +93,11 @@ def decide_turn(request: DecisionRequest):
         cost_usd=usage.get("cost"),
         reasoning_tokens=usage.get("reasoning_tokens"),
         prompt_version=prompt_version,
+        model_requested=requested_model(request.player_name),
     )
 
     if response.status != "ok":
-        logger.warning(f"⚠️ {response.status}: {response.error or 'fell back to ' + response.action}")
+        logger.warning(f"⚠️ {response.status}: {response.error or f'no playable move after {len(response.attempts)} attempts'}")
     emoji = {"FOLD": "🃏", "CHECK": "✋", "CALL": "📞", "RAISE": "⬆️", "ALL_IN": "🔥"}.get(response.action, "❓")
     logger.info(f"{emoji} {response.action}" + (f" ¤{response.amount}" if response.amount else ""))
     logger.info(f"   {response.reason}")

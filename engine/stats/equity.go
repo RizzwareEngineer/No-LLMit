@@ -13,8 +13,6 @@ import (
 
 const preflopSamples = 10000
 
-var aievCache sync.Map
-
 var boardAt = map[string]int{"preflop": 0, "flop": 3, "turn": 4}
 
 func needsEV(h history.HandRecord) bool {
@@ -33,14 +31,29 @@ func actualNets(h history.HandRecord) map[int]float64 {
 	return out
 }
 
-func aievNet(h history.HandRecord) (nets map[int]float64, ok bool) {
+func AIEV(h history.HandRecord) map[string]float64 {
 	if !needsEV(h) {
-		return actualNets(h), true
+		return nil
 	}
-	if v, ok := aievCache.Load(h.HandID); ok {
-		return v.(map[int]float64), true
+	return seatKeys(workAIEV(h))
+}
+
+func seatKeys(nets map[int]float64) map[string]float64 {
+	out := make(map[string]float64, len(nets))
+	for seat, v := range nets {
+		out[strconv.Itoa(seat)] = v
 	}
-	return actualNets(h), false
+	return out
+}
+
+func seatNets(stored map[string]float64) map[int]float64 {
+	out := make(map[int]float64, len(stored))
+	for k, v := range stored {
+		if seat, err := strconv.Atoi(k); err == nil {
+			out[seat] = v
+		}
+	}
+	return out
 }
 
 func WarmAIEV(hands []history.HandRecord, limit int) (warmed []int, remaining int) {
@@ -48,7 +61,7 @@ func WarmAIEV(hands []history.HandRecord, limit int) (warmed []int, remaining in
 		if !needsEV(h) {
 			continue
 		}
-		if _, ok := aievCache.Load(h.HandID); ok {
+		if h.AIEV != nil {
 			continue
 		}
 		if limit >= 0 && len(warmed) >= limit {
@@ -62,18 +75,17 @@ func WarmAIEV(hands []history.HandRecord, limit int) (warmed []int, remaining in
 	for _, i := range warmed {
 		wg.Add(1)
 		sem <- struct{}{}
-		go func(h history.HandRecord) {
+		go func(h *history.HandRecord) {
 			defer func() { <-sem; wg.Done() }()
-			computeAIEV(h)
-		}(hands[i])
+			h.AIEV = seatKeys(workAIEV(*h))
+		}(&hands[i])
 	}
 	wg.Wait()
 	return warmed, remaining
 }
 
-func computeAIEV(h history.HandRecord) map[int]float64 {
+func workAIEV(h history.HandRecord) map[int]float64 {
 	out := actualNets(h)
-	defer aievCache.Store(h.HandID, out)
 	if !needsEV(h) {
 		return out
 	}
@@ -165,21 +177,27 @@ func expectedWinnings(holes [][]game.Card, board []game.Card, pots []game.Pot) [
 	}
 
 	won := make([]float64, len(holes))
+	ranks := make([]int, len(holes))
+	best := make([]int, 0, len(holes))
+	cards := make([][7]game.Card, len(holes))
+	for i, h := range holes {
+		copy(cards[i][:], h)
+		copy(cards[i][2:], board)
+	}
+	known := 2 + len(board)
 	runs := 0
-	score := func(full []game.Card) {
+	score := func(extra ...game.Card) {
 		runs++
-		results := make([]game.HandResult, len(holes))
-		for i, h := range holes {
-			results[i] = game.EvaluateHand(append(append([]game.Card{}, h...), full...))
+		for i := range holes {
+			copy(cards[i][known:], extra)
+			ranks[i] = game.HandRank(cards[i][:])
 		}
 		for _, p := range pots {
-			var best []int
+			best = best[:0]
 			for _, i := range p.EligiblePlayers {
-				if len(best) == 0 {
-					best = []int{i}
-				} else if c := game.CompareHands(results[i], results[best[0]]); c > 0 {
-					best = []int{i}
-				} else if c == 0 {
+				if len(best) == 0 || ranks[i] > ranks[best[0]] {
+					best = append(best[:0], i)
+				} else if ranks[i] == ranks[best[0]] {
 					best = append(best, i)
 				}
 			}
@@ -190,17 +208,20 @@ func expectedWinnings(holes [][]game.Card, board []game.Card, pots []game.Pot) [
 	}
 
 	need := 5 - len(board)
+	var two [2]game.Card
 	switch need {
 	case 0:
-		score(board)
+		score()
 	case 1:
 		for _, c := range deck {
-			score(append(append([]game.Card{}, board...), c))
+			two[0] = c
+			score(two[:1]...)
 		}
 	case 2:
 		for i := range deck {
 			for j := i + 1; j < len(deck); j++ {
-				score(append(append([]game.Card{}, board...), deck[i], deck[j]))
+				two[0], two[1] = deck[i], deck[j]
+				score(two[:]...)
 			}
 		}
 	default:
@@ -210,7 +231,7 @@ func expectedWinnings(holes [][]game.Card, board []game.Card, pots []game.Pot) [
 				j := k + rng.Intn(len(deck)-k)
 				deck[k], deck[j] = deck[j], deck[k]
 			}
-			score(append(append([]game.Card{}, board...), deck[:need]...))
+			score(deck[:need]...)
 		}
 	}
 	for i := range won {

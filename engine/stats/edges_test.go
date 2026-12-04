@@ -8,64 +8,12 @@ import (
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
 )
 
-func ones(n int) []float64 {
-	out := make([]float64, n)
-	for i := range out {
-		out[i] = 1
-	}
-	return out
-}
-
-func TestCurveThinsToEveryStepthHandPastTheCap(t *testing.T) {
-	t.Run("199 hands keep every hand, 200 points with the origin", func(t *testing.T) {
-		c := curve(ones(199))
-		if len(c) != 200 || c[1] != [2]float64{1, 1} || c[199] != [2]float64{199, 199} {
-			t.Errorf("%d points, second %v, last %v", len(c), c[1], c[len(c)-1])
-		}
-	})
-	t.Run("391 hands keep every second hand and the last, 197 points", func(t *testing.T) {
-		c := curve(ones(391))
-		if len(c) != 197 || c[1] != [2]float64{2, 2} || c[195] != [2]float64{390, 390} || c[196] != [2]float64{391, 391} {
-			t.Errorf("%d points, second %v, last two %v %v", len(c), c[1], c[len(c)-2], c[len(c)-1])
-		}
-	})
-	t.Run("400 hands keep every third hand and the last, 135 points", func(t *testing.T) {
-		c := curve(ones(400))
-		if len(c) != 135 || c[1] != [2]float64{3, 3} || c[133] != [2]float64{399, 399} || c[134] != [2]float64{400, 400} {
-			t.Errorf("%d points, second %v, last two %v %v", len(c), c[1], c[len(c)-2], c[len(c)-1])
-		}
-	})
-}
-
-func cycled(hands []history.HandRecord, n int) []history.HandRecord {
-	out := make([]history.HandRecord, n)
-	for i := range out {
-		out[i] = hands[i%len(hands)]
-	}
-	return out
-}
-
-func TestMatchupBucketIsOneHandUpTo1200Hands(t *testing.T) {
-	hands := fixtureHands(t)
-	t.Run("1200 hands sum one hand per matchups change point", func(t *testing.T) {
-		if _, tl := ComputeWithTimeline(cycled(hands, 1200)); tl.MatchupBucket != 1 || tl.ProfileStep != 25 {
-			t.Errorf("bucket %d step %d, want 1 and 25", tl.MatchupBucket, tl.ProfileStep)
-		}
-	})
-	t.Run("1201 hands sum two hands per change point", func(t *testing.T) {
-		if _, tl := ComputeWithTimeline(cycled(hands, 1201)); tl.MatchupBucket != 2 || tl.ProfileStep != 25 {
-			t.Errorf("bucket %d step %d, want 2 and 25", tl.MatchupBucket, tl.ProfileStep)
-		}
-	})
-}
-
 func allInCopy(t *testing.T, id string) history.HandRecord {
 	t.Helper()
 	h := fixtureHands(t)[4]
 	h.HandID = id
 	h.Result.Showdown = slices.Clone(h.Result.Showdown)
-	aievCache.Delete(id)
-	t.Cleanup(func() { aievCache.Delete(id) })
+	h.AIEV = nil
 	return h
 }
 
@@ -85,10 +33,18 @@ func TestWarmAIEVWorksOutEveryAllInNotYetCached(t *testing.T) {
 			t.Errorf("warmed %v left %d, want none and 2", warmed, left)
 		}
 	})
+	t.Run("the stats are partial until every all-in is worked out", func(t *testing.T) {
+		hands := []history.HandRecord{allInCopy(t, "fixture-allin-partial")}
+		before := Compute(hands)
+		WarmAIEV(hands, -1)
+		if after := Compute(hands); !before.Partial || after.Partial {
+			t.Errorf("partial %v before warming and %v after, want true then false", before.Partial, after.Partial)
+		}
+	})
 	t.Run("an all-in whose showdown lacks a player's hole cards keeps the actual result", func(t *testing.T) {
 		h := allInCopy(t, "fixture-allin-no-cards")
 		h.Result.Showdown[1].HoleCards = nil
-		got := computeAIEV(h)
+		got := workAIEV(h)
 		if !reflect.DeepEqual(got, map[int]float64{0: -1000, 1: 1010, 2: -10}) {
 			t.Errorf("aiev %v, want the actual nets", got)
 		}

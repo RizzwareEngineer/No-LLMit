@@ -1,11 +1,12 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
-	"os"
 	"strconv"
 	"sync"
 	"time"
@@ -21,41 +22,66 @@ type Server struct {
 	usageLLM json.RawMessage
 }
 
-func (s *Server) Start(port int) error {
-	cfgs := tablesFromEnv()
-	h := newHubFor(len(cfgs))
+const httpShutdownTimeout = 5 * time.Second
+
+func (s *Server) Start(ctx context.Context, c Config) error {
+	h := newHubFor(len(c.Tables))
 	stats := newStatsCache()
 	stats.hub = h
-	f, saver := newFloor(), newSaver()
-	for i, cfg := range cfgs {
+	f, saver := newFloor(c), newSaver()
+	for i, cfg := range c.Tables {
 		s.tables = append(s.tables, NewTable(h, f, cfg, i, saver, stats.Add))
 		log.Printf("Table %s: blinds %d/%d, starting stack %d", cfg.key(), cfg.SmallBlind, cfg.BigBlind, cfg.startingStack())
 	}
 	stats.tables = s.tables
 	go func() {
-		seated := lineup(saver)
+		seated, budget := lineup(saver)
+		f.turnBudget = budget
 		for i, t := range s.tables {
 			t.seated = rotated(seated, i)
 		}
 		stats.seated = seated
 		go stats.run()
 		for _, t := range s.tables {
-			go t.Run()
+			go t.Run(ctx)
 		}
 	}()
 
-	http.HandleFunc("/stream", s.handleCORS(h.handleStream))
-	http.HandleFunc("/health", s.handleHealth)
-	http.HandleFunc("/api/usage", s.handleCORS(s.handleUsage))
-	http.HandleFunc("/api/stats", s.handleCORS(stats.handle))
-	http.HandleFunc("/api/stats/timeline", s.handleCORS(stats.handleTimeline))
-	http.HandleFunc("/api/waitlist", s.handleCORS(waitlistHandler(newWaitlist())))
-	s.devRoutes(http.DefaultServeMux)
+	mux := http.NewServeMux()
+	mux.HandleFunc("/stream", s.handleCORS(h.handleStream))
+	mux.HandleFunc("/health", s.handleHealth)
+	mux.HandleFunc("/api/usage", s.handleCORS(s.handleUsage))
+	mux.HandleFunc("/api/stats", s.handleCORS(stats.handle))
+	mux.HandleFunc("/api/stats/timeline", s.handleCORS(stats.handleTimeline))
+	mux.HandleFunc("/api/waitlist", s.handleCORS(waitlistHandler(newWaitlist(), c.WaitlistDailyMax)))
+	s.devRoutes(mux, c.DevControls)
 
-	addr := fmt.Sprintf(":%d", port)
+	addr := fmt.Sprintf(":%d", c.Port)
 	log.Printf("Starting server on %s", addr)
-	srv := &http.Server{Addr: addr, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 120 * time.Second}
-	return srv.ListenAndServe()
+	srv := &http.Server{
+		Addr:              addr,
+		Handler:           mux,
+		BaseContext:       func(net.Listener) context.Context { return ctx },
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
+	served := make(chan error, 1)
+	go func() { served <- srv.ListenAndServe() }()
+	select {
+	case err := <-served:
+		return err
+	case <-ctx.Done():
+	}
+
+	log.Printf("Stopping: no new hands are dealt; waiting for hand saves in progress")
+	stopCtx, cancel := context.WithTimeout(context.Background(), httpShutdownTimeout)
+	defer cancel()
+	if err := srv.Shutdown(stopCtx); err != nil {
+		log.Printf("HTTP shutdown: %v", err)
+	}
+	f.waitForSaves()
+	log.Printf("Stopped")
+	return nil
 }
 
 func (s *Server) handleCORS(next http.HandlerFunc) http.HandlerFunc {
@@ -79,7 +105,11 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleUsage(w http.ResponseWriter, r *http.Request) {
-	out := map[string]interface{}{"table": s.tables[0].Usage()}
+	calls := make(map[string]TableCalls, len(s.tables))
+	for _, t := range s.tables {
+		calls[t.cfg.key()] = t.Calls()
+	}
+	out := map[string]interface{}{"table": s.tables[0].Usage(), "tables": calls}
 	if llm := s.llmUsage(); llm != nil {
 		out["llm"] = llm
 	}
@@ -110,8 +140,8 @@ func (s *Server) llmUsage() json.RawMessage {
 	return llm
 }
 
-func (s *Server) devRoutes(mux *http.ServeMux) {
-	if os.Getenv("DEV_CONTROLS") != "1" {
+func (s *Server) devRoutes(mux *http.ServeMux, on bool) {
+	if !on {
 		return
 	}
 	log.Printf("DEV_CONTROLS=1: /dev/pace is open")

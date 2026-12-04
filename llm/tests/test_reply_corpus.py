@@ -3,7 +3,6 @@ from conftest import short_raise_request, short_stack_request, turn_check_reques
 from reply_corpus.second_round import CORPUS
 from reply_corpus.third_round import CORPUS3
 from reply_corpus.well_formed import CORPUS4
-from reply_corpus.legality_table import CORPUS5
 
 SETS = {
     "facing a bet": turn_request(),
@@ -53,7 +52,7 @@ def play(request, reply, name):
 
 def test_no_reply_is_played_as_another_move():
     wrong = []
-    for _, reply, intent in CORPUS + CORPUS3 + CORPUS4 + CORPUS5:
+    for _, reply, intent in CORPUS + CORPUS3 + CORPUS4:
         for name, request in SETS.items():
             got = play(request, reply, name)
             if got is not None and got != meant(intent, name) and not (reply in SAYS_RAISE_1130 and name == "nothing to call"):

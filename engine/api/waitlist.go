@@ -40,8 +40,8 @@ func newWaitlist() waitlistStore {
 	return &memoryWaitlist{emails: map[string]bool{}}
 }
 
-func waitlistHandler(store waitlistStore) http.HandlerFunc {
-	limit := newWaitlistLimiter()
+func waitlistHandler(store waitlistStore, dailyMax int) http.HandlerFunc {
+	limit := newWaitlistLimiter(dailyMax)
 	site := strings.TrimSuffix(cmp.Or(os.Getenv("SITE_URL"), "https://nollmit.vercel.app"), "/")
 	return func(w http.ResponseWriter, r *http.Request) {
 		status, out := http.StatusOK, map[string]any{}
@@ -123,8 +123,8 @@ type waitlistTries struct {
 	n     int
 }
 
-func newWaitlistLimiter() *waitlistLimiter {
-	return &waitlistLimiter{tries: map[string]*waitlistTries{}, dailyMax: envInt("WAITLIST_DAILY_MAX", 5000)}
+func newWaitlistLimiter(dailyMax int) *waitlistLimiter {
+	return &waitlistLimiter{tries: map[string]*waitlistTries{}, dailyMax: dailyMax}
 }
 
 func (l *waitlistLimiter) allow(addr string, now time.Time) bool {

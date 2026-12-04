@@ -43,9 +43,38 @@ class DecisionRequest(BaseModel):
     legal_actions: list[LegalAction]
 
 
-class DecisionResponse(BaseModel):
+class ParsedMove(BaseModel):
     action: str
-    amount: int
+    amount: int | None = None
+    reason: str = ""
+
+
+class Attempt(BaseModel):
+    attempt: int
+    raw: str | None = None
+    reasoning: str | None = None
+    parsed: ParsedMove | None = None
+    stated_action: str | None = None
+    problem_code: str | None = None
+    problem: str | None = None
+    finish_reason: str | None = None
+    model: str | None = None
+    upstream_provider: str | None = None
+    generation_id: str | None = None
+    tokens_in: int | None = None
+    tokens_out: int | None = None
+    reasoning_tokens: int | None = None
+    cached_tokens: int | None = None
+    cost_usd: float | None = None
+    latency_ms: int | None = None
+    provider_retries: int = 0
+    timed_out: bool = False
+    error: str | None = None
+
+
+class DecisionResponse(BaseModel):
+    action: str | None = None
+    amount: int | None = None
     reason: str
     raw: str
     latency_ms: int
@@ -56,9 +85,11 @@ class DecisionResponse(BaseModel):
     retry_prompt: str | None = None
     provider: str = ""
     model: str | None = None
+    model_requested: str | None = None
     tokens_in: int | None = None
     tokens_out: int | None = None
     cost_usd: float | None = None
     prompt_version: str = ""
     reasoning_tokens: int | None = None
     upstream_provider: str | None = None
+    attempts: list[Attempt] = []

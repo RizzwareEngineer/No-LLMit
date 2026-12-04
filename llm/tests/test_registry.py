@@ -31,25 +31,20 @@ def test_web_roster_matches():
     assert re.findall(r'"([^"]+)"', block) == list(registry.MODELS)
 
 
-def test_parse_lineup_default():
-    assert registry.parse_lineup(None) == registry.DEFAULT_LINEUP
-    assert registry.parse_lineup("  ") == registry.DEFAULT_LINEUP
-    assert len(registry.DEFAULT_LINEUP) == registry.SEATS
-
-
-def test_parse_lineup_custom():
-    names = list(registry.MODELS)[-registry.SEATS:]
-    assert registry.parse_lineup(" , ".join(names)) == names
-
-
-@pytest.mark.parametrize("value, message", [
+@pytest.mark.parametrize("value, want", [
+    (None, registry.DEFAULT_LINEUP),
+    ("  ", registry.DEFAULT_LINEUP),
+    (" , ".join(list(registry.MODELS)[-registry.SEATS:]), list(registry.MODELS)[-registry.SEATS:]),
     ("Not A Model," + ",".join(list(registry.MODELS)[:8]), "entry 1 'Not A Model' is not in the roster"),
     (",".join(list(registry.MODELS)[:8]), "has 8 names"),
     (",".join(list(registry.MODELS)[:8] + ["Phi-4"]), "entry 9 'Phi-4' is listed twice"),
 ])
-def test_parse_lineup_rejects_naming_the_entry(value, message):
-    with pytest.raises(ValueError, match=re.escape(message)):
-        registry.parse_lineup(value)
+def test_parse_lineup_reads_a_full_lineup_and_rejects_naming_the_entry(value, want):
+    if isinstance(want, str):
+        with pytest.raises(ValueError, match=re.escape(want)):
+            registry.parse_lineup(value)
+    else:
+        assert registry.parse_lineup(value) == want
 
 
 def test_rotation_seats_nine_distinct_and_covers_roster():
@@ -67,6 +62,8 @@ def test_rotation_seats_nine_distinct_and_covers_roster():
     assert registry.rotated_lineup(0) != registry.rotated_lineup(1)
 
 
-def test_models_endpoint_rotates_in_mock():
-    body = TestClient(app.app).get("/models?session=1").json()
+def test_the_engines_usage_and_models_routes_in_mock():
+    client = TestClient(app.app)
+    assert client.get("/usage").json() == {"provider": "mock", "spend": None}
+    body = client.get("/models?session=1").json()
     assert body == {"provider": "mock", "seated": registry.rotated_lineup(1), "turn_budget_s": decide.TURN_BUDGET}

@@ -22,18 +22,21 @@ const (
 	streamRuleWinnings      = "each seat's winnings are the engine's"
 	streamRuleWinners       = "the winners are the engine's: seat, amount, hand, eligible seats and pot"
 	streamRuleStakes        = "the stakes are the engine's"
+	streamRuleBlindsNotActs = "no seat is shown as having acted when the hand is dealt, the blinds included"
+	streamRuleHandNet       = "each seat's hand net is shown only once the hand ends and is its stack less what it started the hand with, adding up to zero"
 )
 
 var streamRules = []string{
 	streamRuleHandAndStreet, streamRulePot, streamRuleBoard, streamRuleSeats, streamRuleHoleCards,
 	streamRuleTurnAndButton, streamRulePositions, streamRuleLastAction, streamRuleActed,
-	streamRuleWinnings, streamRuleWinners, streamRuleStakes,
+	streamRuleWinnings, streamRuleWinners, streamRuleStakes, streamRuleBlindsNotActs, streamRuleHandNet,
 }
 
 type streamCheck struct {
 	failures map[string]string
 	where    string
 	compared int
+	start    []int
 }
 
 func (c *streamCheck) fail(rule, format string, args ...any) {
@@ -43,12 +46,11 @@ func (c *streamCheck) fail(rule, format string, args ...any) {
 }
 
 func TestStreamedStateIsTheEngineAfterEveryAction(t *testing.T) {
-	t.Setenv("FIXTURE_SEED", "7")
 	check := &streamCheck{failures: map[string]string{}}
 	rng := rand.New(rand.NewPCG(7, 29))
 	for g := range 30 {
 		names := []string{"A", "B", "C", "D", "E", "F"}[:2+g%5]
-		gs := game.NewGame(game.GameConfig{PlayerNames: names, StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}})
+		gs := game.NewGame(game.GameConfig{PlayerNames: names, StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}, Seed: 7})
 		for i := range gs.Players {
 			gs.Players[i].Stack = 1 + rng.IntN(300)
 		}
@@ -57,6 +59,15 @@ func TestStreamedStateIsTheEngineAfterEveryAction(t *testing.T) {
 			gs.RebuyBrokePlayers(1 + rng.IntN(300))
 			if err := gs.StartHand(); err != nil {
 				t.Fatal(err)
+			}
+			check.start = make([]int, len(gs.Players))
+			for i, p := range gs.Players {
+				check.start[i] = p.Stack + p.TotalBetThisHand
+			}
+			for i, p := range ConvertGameState(gs).Players {
+				if p.Acted {
+					check.fail(streamRuleBlindsNotActs, "seat %d is shown as having acted before anyone acted", i)
+				}
 			}
 			compareStream(gs, check)
 			for steps := 0; !gs.IsHandComplete(); steps++ {
@@ -120,6 +131,7 @@ func compareStream(gs *game.GameState, c *streamCheck) {
 		c.fail(streamRuleSeats, "%d seats streamed, %d at the table", len(s.Players), len(gs.Players))
 		return
 	}
+	nets := 0
 	for i, p := range gs.Players {
 		got := s.Players[i]
 		if got.ID != p.ID || got.Name != p.Name || got.Stack != p.Stack || got.CurrentBet != p.CurrentBet || got.Status != p.Status.String() {
@@ -150,6 +162,17 @@ func compareStream(gs *game.GameState, c *streamCheck) {
 		if got.Winnings != p.Winnings {
 			c.fail(streamRuleWinnings, "seat %d streamed winnings %d, engine %d", i, got.Winnings, p.Winnings)
 		}
+		if gs.IsHandComplete() != (got.HandNet != nil) {
+			c.fail(streamRuleHandNet, "seat %d streamed hand net %v with the hand complete %v", i, got.HandNet, gs.IsHandComplete())
+		} else if got.HandNet != nil {
+			nets += *got.HandNet
+			if want := p.Stack - c.start[i]; *got.HandNet != want {
+				c.fail(streamRuleHandNet, "seat %d streamed hand net %d, its stack moved by %d", i, *got.HandNet, want)
+			}
+		}
+	}
+	if nets != 0 {
+		c.fail(streamRuleHandNet, "hand nets add up to %d", nets)
 	}
 	if len(s.Winners) != len(gs.Winners) {
 		c.fail(streamRuleWinners, "%d winners streamed, engine %d", len(s.Winners), len(gs.Winners))

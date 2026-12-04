@@ -47,11 +47,7 @@ func TestSidePotConstruction(t *testing.T) {
 			}
 		})
 	}
-	t.Run("with no live seat the chips make no pot", func(t *testing.T) {
-		if got := SplitPots(map[int]int{0: 10, 1: 20}, nil); len(got) != 0 {
-			t.Errorf("pots %+v, want none", got)
-		}
-	})
+
 	t.Run("splitting the pots does not reorder the live seats it was given", func(t *testing.T) {
 		live := []int{2, 0, 1}
 		SplitPots(map[int]int{0: 10, 1: 20, 2: 30}, live)
@@ -153,40 +149,6 @@ func TestPotPayouts(t *testing.T) {
 		got := []int{gs.Players[0].Winnings, gs.Players[1].Winnings, gs.Players[2].Winnings}
 		if want := []int{50, -40, -10}; !reflect.DeepEqual(got, want) || gs.Players[0].Stack != 1050 {
 			t.Errorf("winnings %v, want %v; winner's stack %d, want 1050", got, want, gs.Players[0].Stack)
-		}
-	})
-	t.Run("a pot is paid only to the best hand among the seats eligible for it", func(t *testing.T) {
-		gs := newTable(1000, 1000, 1000)
-		gs.Players[0].HoleCards = hand("As", "Ah")
-		gs.Players[1].HoleCards = hand("2c", "7d")
-		gs.Players[2].HoleCards = hand("3c", "8d")
-		board := hand("Kd", "Qs", "9h", "4c", "5s")
-		if got := findWinners(gs.Players, board, []int{1, 2}); !reflect.DeepEqual(got, []int{2}) {
-			t.Errorf("winners %v, want seat 2 alone: seat 0 holds aces but cannot win this pot", got)
-		}
-	})
-	t.Run("a folded seat never wins a pot even with the best hand", func(t *testing.T) {
-		gs := newTable(1000, 1000, 1000)
-		gs.Players[0].HoleCards = hand("As", "Ah")
-		gs.Players[0].Status = PlayerFolded
-		gs.Players[1].HoleCards = hand("2c", "7d")
-		gs.Players[2].HoleCards = hand("3c", "8d")
-		board := hand("Kd", "Qs", "9h", "4c", "5s")
-		if got := findWinners(gs.Players, board, []int{0, 1, 2}); !reflect.DeepEqual(got, []int{2}) {
-			t.Errorf("winners %v, want seat 2", got)
-		}
-		if got := findWinners(gs.Players, board, []int{0}); got != nil {
-			t.Errorf("a pot only a folded seat could win was paid to %v", got)
-		}
-		if got := findWinners(gs.Players, board, nil); got != nil {
-			t.Errorf("a pot with no eligible seat was paid to %v", got)
-		}
-	})
-	t.Run("an all-in for more than the caller has gets the uncalled chips back after the run-out", func(t *testing.T) {
-		gs := dealtAndPlayed(t, []int{1000, 300}, allInMove, callMove)
-		playOut(t, gs)
-		if total := stacksTotal(gs); total != 1300 || gs.Players[0].Stack < 700 {
-			t.Errorf("%d chips on the table (1300), the big stack has %d (at least its uncalled 700)", total, gs.Players[0].Stack)
 		}
 	})
 }

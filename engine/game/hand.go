@@ -1,6 +1,9 @@
 package game
 
-import "sort"
+import (
+	"math/bits"
+	"sort"
+)
 
 type HandType int
 
@@ -39,7 +42,6 @@ type HandResult struct {
 }
 
 const (
-	baseHighCard      = 0
 	baseOnePair       = 100000000
 	baseTwoPair       = 200000000
 	baseThreeOfAKind  = 300000000
@@ -51,112 +53,130 @@ const (
 	baseRoyalFlush    = 900000000
 )
 
+func straightHigh(mask uint16) int {
+	for hi := 14; hi >= 6; hi-- {
+		if run := uint16(0x1f) << (hi - 4); mask&run == run {
+			return hi
+		}
+	}
+	if wheel := uint16(1<<14 | 1<<2 | 1<<3 | 1<<4 | 1<<5); mask&wheel == wheel {
+		return 5
+	}
+	return 0
+}
+
+func topRanks(mask uint16, n int, out *[5]int) {
+	for k := 0; k < n; k++ {
+		hi := 15 - bits.LeadingZeros16(mask)
+		out[k] = hi
+		mask &^= 1 << hi
+	}
+}
+
+func highest(mask uint16) int {
+	if mask == 0 {
+		return 0
+	}
+	return 15 - bits.LeadingZeros16(mask)
+}
+
+func HandRank(cards []Card) int {
+	var counts [15]int
+	var suits [4]uint16
+	var all uint16
+	for _, c := range cards {
+		counts[c.Rank]++
+		suits[c.Suit] |= 1 << c.Rank
+		all |= 1 << c.Rank
+	}
+	flush := uint16(0)
+	for _, m := range suits {
+		if bits.OnesCount16(m) >= 5 {
+			flush = m
+		}
+	}
+	if flush != 0 {
+		if hi := straightHigh(flush); hi == 14 {
+			return baseRoyalFlush + hi
+		} else if hi != 0 {
+			return baseStraightFlush + hi
+		}
+	}
+	var quads, trips, pairs uint16
+	for r := 2; r <= 14; r++ {
+		switch counts[r] {
+		case 4:
+			quads |= 1 << r
+		case 3:
+			trips |= 1 << r
+		case 2:
+			pairs |= 1 << r
+		}
+	}
+	if quads != 0 {
+		q := highest(quads)
+		return baseFourOfAKind + q*100 + highest(all&^(1<<q))
+	}
+	if trips != 0 {
+		t := highest(trips)
+		if p := highest((trips | pairs) &^ (1 << t)); p != 0 {
+			return baseFullHouse + t*100 + p
+		}
+	}
+	var top [5]int
+	if flush != 0 {
+		topRanks(flush, 5, &top)
+		return baseFlush + top[0]*50625 + top[1]*3375 + top[2]*225 + top[3]*15 + top[4]
+	}
+	if hi := straightHigh(all); hi != 0 {
+		return baseStraight + hi
+	}
+	if trips != 0 {
+		t := highest(trips)
+		topRanks(all&^(1<<t), 2, &top)
+		return baseThreeOfAKind + t*10000 + top[0]*15 + top[1]
+	}
+	if bits.OnesCount16(pairs) >= 2 {
+		hp := highest(pairs)
+		lp := highest(pairs &^ (1 << hp))
+		return baseTwoPair + hp*10000 + lp*100 + highest(all&^(1<<hp|1<<lp))
+	}
+	if pairs != 0 {
+		p := highest(pairs)
+		topRanks(all&^(1<<p), 3, &top)
+		return baseOnePair + p*1000000 + top[0]*225 + top[1]*15 + top[2]
+	}
+	topRanks(all, 5, &top)
+	return top[0]*50625 + top[1]*3375 + top[2]*225 + top[3]*15 + top[4]
+}
+
+func decodeRank(rank int) HandResult {
+	r := HandResult{HandType: HandType(rank / baseOnePair), HandRank: rank}
+	v := rank % baseOnePair
+	switch r.HandType {
+	case RoyalFlush, StraightFlush, Straight:
+		r.Kickers = []Rank{Rank(v)}
+	case FourOfAKind, FullHouse:
+		r.Kickers = []Rank{Rank(v / 100), Rank(v % 100)}
+	case ThreeOfAKind:
+		k := v % 10000
+		r.Kickers = []Rank{Rank(v / 10000), Rank(k / 15), Rank(k % 15)}
+	case TwoPair:
+		r.Kickers = []Rank{Rank(v / 10000), Rank(v / 100 % 100), Rank(v % 100)}
+	case OnePair:
+		k := v % 1000000
+		r.Kickers = []Rank{Rank(v / 1000000), Rank(k / 225), Rank(k / 15 % 15), Rank(k % 15)}
+	default:
+		r.Kickers = []Rank{Rank(v / 50625), Rank(v / 3375 % 15), Rank(v / 225 % 15), Rank(v / 15 % 15), Rank(v % 15)}
+	}
+	return r
+}
+
 func EvaluateHand(cards []Card) HandResult {
 	if len(cards) < 5 {
 		return HandResult{}
 	}
-
-	var bestResult HandResult
-	bestResult.HandRank = -1
-
-	combinations := generateCombinations(cards, 5)
-	for _, combo := range combinations {
-		result := evaluate5Cards(combo)
-		if result.HandRank > bestResult.HandRank {
-			bestResult = result
-		}
-	}
-
-	return bestResult
-}
-
-func evaluate5Cards(cards []Card) HandResult {
-	sorted := make([]Card, len(cards))
-	copy(sorted, cards)
-	sort.Slice(sorted, func(i, j int) bool {
-		return sorted[i].Rank > sorted[j].Rank
-	})
-
-	isFlush := checkFlush(sorted)
-	isStraight, straightHigh := checkStraight(sorted)
-	rankCounts := countRanks(sorted)
-
-	var result HandResult
-
-	if isFlush && isStraight {
-		if straightHigh == Ace {
-			result.HandType = RoyalFlush
-			result.HandRank = baseRoyalFlush + int(straightHigh)
-		} else {
-			result.HandType = StraightFlush
-			result.HandRank = baseStraightFlush + int(straightHigh)
-		}
-		result.Kickers = []Rank{straightHigh}
-		return result
-	}
-
-	if quad := findNOfAKind(rankCounts, 4); quad != 0 {
-		kicker := findHighestExcluding(sorted, quad)
-		result.HandType = FourOfAKind
-		result.HandRank = baseFourOfAKind + int(quad)*100 + int(kicker)
-		result.Kickers = []Rank{quad, kicker}
-		return result
-	}
-
-	trips := findNOfAKind(rankCounts, 3)
-	pair := findNOfAKind(rankCounts, 2)
-	if trips != 0 && pair != 0 {
-		result.HandType = FullHouse
-		result.HandRank = baseFullHouse + int(trips)*100 + int(pair)
-		result.Kickers = []Rank{trips, pair}
-		return result
-	}
-
-	if isFlush {
-		result.HandType = Flush
-		result.HandRank = baseFlush + rankScore(sorted)
-		result.Kickers = getRanks(sorted)
-		return result
-	}
-
-	if isStraight {
-		result.HandType = Straight
-		result.HandRank = baseStraight + int(straightHigh)
-		result.Kickers = []Rank{straightHigh}
-		return result
-	}
-
-	if trips != 0 {
-		kickers := findKickersExcluding(sorted, trips, 2)
-		result.HandType = ThreeOfAKind
-		result.HandRank = baseThreeOfAKind + int(trips)*10000 + kickerScore(kickers)
-		result.Kickers = append([]Rank{trips}, kickers...)
-		return result
-	}
-
-	pairs := findAllPairs(rankCounts)
-	if len(pairs) >= 2 {
-		highPair := pairs[0]
-		lowPair := pairs[1]
-		kicker := findHighestExcludingMultiple(sorted, []Rank{highPair, lowPair})
-		result.HandType = TwoPair
-		result.HandRank = baseTwoPair + int(highPair)*10000 + int(lowPair)*100 + int(kicker)
-		result.Kickers = []Rank{highPair, lowPair, kicker}
-		return result
-	}
-
-	if pair != 0 {
-		kickers := findKickersExcluding(sorted, pair, 3)
-		result.HandType = OnePair
-		result.HandRank = baseOnePair + int(pair)*1000000 + kickerScore(kickers)
-		result.Kickers = append([]Rank{pair}, kickers...)
-		return result
-	}
-
-	result.HandType = HighCard
-	result.HandRank = baseHighCard + rankScore(sorted)
-	result.Kickers = getRanks(sorted)
-	return result
+	return decodeRank(HandRank(cards))
 }
 
 func CompareHands(a, b HandResult) int {
@@ -254,183 +274,4 @@ func rankName(r Rank) string {
 	default:
 		return r.String()
 	}
-}
-
-func rankScore(cards []Card) int {
-	score := 0
-	for i, c := range cards {
-		score += int(c.Rank) * pow(15, 4-i)
-	}
-	return score
-}
-
-func kickerScore(kickers []Rank) int {
-	score := 0
-	for i, k := range kickers {
-		score += int(k) * pow(15, len(kickers)-1-i)
-	}
-	return score
-}
-
-func checkFlush(cards []Card) bool {
-	suit := cards[0].Suit
-	for _, c := range cards[1:] {
-		if c.Suit != suit {
-			return false
-		}
-	}
-	return true
-}
-
-func checkStraight(cards []Card) (bool, Rank) {
-	ranks := getRanks(cards)
-	sort.Slice(ranks, func(i, j int) bool {
-		return ranks[i] > ranks[j]
-	})
-
-	unique := []Rank{ranks[0]}
-	for i := 1; i < len(ranks); i++ {
-		if ranks[i] != ranks[i-1] {
-			unique = append(unique, ranks[i])
-		}
-	}
-
-	if len(unique) < 5 {
-		return false, 0
-	}
-
-	for i := 0; i <= len(unique)-5; i++ {
-		if unique[i]-unique[i+4] == 4 {
-			return true, unique[i]
-		}
-	}
-
-	if unique[0] == Ace && unique[len(unique)-1] == Two {
-		has2, has3, has4, has5 := false, false, false, false
-		for _, r := range unique {
-			switch r {
-			case Two:
-				has2 = true
-			case Three:
-				has3 = true
-			case Four:
-				has4 = true
-			case Five:
-				has5 = true
-			}
-		}
-		if has2 && has3 && has4 && has5 {
-			return true, Five
-		}
-	}
-
-	return false, 0
-}
-
-func countRanks(cards []Card) map[Rank]int {
-	counts := make(map[Rank]int)
-	for _, c := range cards {
-		counts[c.Rank]++
-	}
-	return counts
-}
-
-func findNOfAKind(counts map[Rank]int, n int) Rank {
-	var best Rank
-	for rank, count := range counts {
-		if count == n && rank > best {
-			best = rank
-		}
-	}
-	return best
-}
-
-func findAllPairs(counts map[Rank]int) []Rank {
-	var pairs []Rank
-	for rank, count := range counts {
-		if count == 2 {
-			pairs = append(pairs, rank)
-		}
-	}
-	sort.Slice(pairs, func(i, j int) bool {
-		return pairs[i] > pairs[j]
-	})
-	return pairs
-}
-
-func findHighestExcluding(cards []Card, exclude Rank) Rank {
-	for _, c := range cards {
-		if c.Rank != exclude {
-			return c.Rank
-		}
-	}
-	return 0
-}
-
-func findHighestExcludingMultiple(cards []Card, exclude []Rank) Rank {
-	excludeMap := make(map[Rank]bool)
-	for _, r := range exclude {
-		excludeMap[r] = true
-	}
-	for _, c := range cards {
-		if !excludeMap[c.Rank] {
-			return c.Rank
-		}
-	}
-	return 0
-}
-
-func findKickersExcluding(cards []Card, exclude Rank, n int) []Rank {
-	var kickers []Rank
-	for _, c := range cards {
-		if c.Rank != exclude && len(kickers) < n {
-			found := false
-			for _, k := range kickers {
-				if k == c.Rank {
-					found = true
-					break
-				}
-			}
-			if !found {
-				kickers = append(kickers, c.Rank)
-			}
-		}
-	}
-	return kickers
-}
-
-func getRanks(cards []Card) []Rank {
-	ranks := make([]Rank, len(cards))
-	for i, c := range cards {
-		ranks[i] = c.Rank
-	}
-	return ranks
-}
-
-func pow(base, exp int) int {
-	result := 1
-	for i := 0; i < exp; i++ {
-		result *= base
-	}
-	return result
-}
-
-func generateCombinations(cards []Card, n int) [][]Card {
-	var result [][]Card
-	var helper func(start int, combo []Card)
-
-	helper = func(start int, combo []Card) {
-		if len(combo) == n {
-			cpy := make([]Card, n)
-			copy(cpy, combo)
-			result = append(result, cpy)
-			return
-		}
-		for i := start; i < len(cards); i++ {
-			helper(i+1, append(combo, cards[i]))
-		}
-	}
-
-	helper(0, []Card{})
-	return result
 }

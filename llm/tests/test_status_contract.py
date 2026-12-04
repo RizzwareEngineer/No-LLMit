@@ -1,7 +1,6 @@
 import re
 from pathlib import Path
 
-import pytest
 import requests
 
 import decide
@@ -40,16 +39,6 @@ SCENARIOS = {
     "timeout": lambda: ScriptedProvider(*[requests.ConnectTimeout("t")] * 3),
     "api_error": lambda: ScriptedProvider(*[ProviderError("502")] * 3),
 }
-
-
-@pytest.mark.parametrize("status", list(SCENARIOS))
-def test_each_turn_outcome_reports_its_documented_status(monkeypatch, status):
-    assert status_after(SCENARIOS[status](), monkeypatch) == status
-
-
-def test_a_parser_bug_reports_the_service_error_status(monkeypatch):
-    monkeypatch.setattr(decide, "parse_response", lambda text: 1 / 0)
-    assert status_after(ScriptedProvider(GOOD), monkeypatch) == "service_error"
 
 
 def test_every_status_the_service_returns_is_one_the_engine_handles_and_the_engine_expects_no_other(monkeypatch):

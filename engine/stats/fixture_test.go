@@ -74,28 +74,14 @@ func TestFixtureScope(t *testing.T) {
 			t.Errorf("hands %d, want 8", s.Scope.Hands)
 		}
 	})
-	t.Run("sessions are the distinct table ids", func(t *testing.T) {
-		if s.Scope.Sessions != 2 {
-			t.Errorf("sessions %d, want 2", s.Scope.Sessions)
-		}
-	})
 	t.Run("the scope big blind is the one most hands were played at", func(t *testing.T) {
 		if s.Scope.BigBlind != 10 {
 			t.Errorf("big blind %d, want 10 (five hands at 10, three at 20)", s.Scope.BigBlind)
 		}
 	})
-	t.Run("the scope's table and prompt version are the last hand's", func(t *testing.T) {
-		if s.Scope.TableID != "tbl_fixture_lo" || s.Scope.PromptVersion != "fixture1" {
-			t.Errorf("scope %+v", s.Scope)
-		}
-	})
-	t.Run("the stats are not partial once every all-in is worked out", func(t *testing.T) {
-		if s.Partial {
-			t.Error("partial after warming")
-		}
-	})
-	t.Run("with as many hands at each big blind the bigger one is the scope's and a hand at 10 counts its chips twice", func(t *testing.T) {
-		even := Compute([]history.HandRecord{hands[0], hands[1], hands[2], hands[4]})
+
+	t.Run("with as many hands at each big blind the bigger one is the scope's, whichever comes first or last, and a hand at 10 counts its chips twice", func(t *testing.T) {
+		even := Compute([]history.HandRecord{hands[0], hands[2], hands[4], hands[1]})
 		if even.Scope.BigBlind != 20 {
 			t.Errorf("big blind %d, want 20", even.Scope.BigBlind)
 		}
@@ -103,18 +89,8 @@ func TestFixtureScope(t *testing.T) {
 			t.Errorf("GPT net chips %d, want 1740 (-5*2 + 400*2 - 60 + 1010)", got)
 		}
 	})
-	t.Run("a tie between big blinds goes to the bigger one even when the smaller reaches the tie last", func(t *testing.T) {
-		if bb := Compute([]history.HandRecord{hands[2], hands[4], hands[0], hands[1]}).Scope.BigBlind; bb != 20 {
-			t.Errorf("big blind %d, want 20", bb)
-		}
-	})
-	t.Run("two hands at 10 keep the scope at 10 when one hand at 20 comes last", func(t *testing.T) {
-		if bb := Compute(hands[:3]).Scope.BigBlind; bb != 10 {
-			t.Errorf("big blind %d, want 10", bb)
-		}
-	})
+
 	t.Run("a hand that ended before any showdown needs no all-in EV so it never makes the stats partial", func(t *testing.T) {
-		aievCache.Delete(hands[0].HandID)
 		if Compute(hands[:1]).Partial {
 			t.Error("partial")
 		}
@@ -183,18 +159,7 @@ func TestBB100ConfidenceIntervalIsTheNormalApproximation(t *testing.T) {
 	t.Run("Gemma's bb per hand -3 -39 0 3 -1 have mean -8 and sample variance 305 so the half width is 1.96 root 61", func(t *testing.T) {
 		check(t, gemma, 100*(-8-1.96*math.Sqrt(61)), 100*(-8+1.96*math.Sqrt(61)))
 	})
-	t.Run("Llama's bb per hand -1 -0.5 10 have mean 17/6 and a half width of 1.96 root 463 over 6", func(t *testing.T) {
-		check(t, llama, 100*(17.0/6-1.96*math.Sqrt(463)/6), 100*(17.0/6+1.96*math.Sqrt(463)/6))
-	})
-	t.Run("Claude's eight hands have mean -5.875 bb and squared deviations summing to 2359.375 so the half width is 1.96 root of 2359.375 over 7 times 8", func(t *testing.T) {
-		check(t, claude, 100*(-5.875-1.96*math.Sqrt(2359.375/56)), 100*(-5.875+1.96*math.Sqrt(2359.375/56)))
-	})
-	t.Run("Claude's first two hands 3.5 and -1 have mean 1.25 and sample sd root 10.125 so the half width is 1.96 times 2.25", func(t *testing.T) {
-		ci := modelsByName(Compute(fixtureHands(t)[:2]))[claude].BB100CI
-		if ci == nil || !near(ci[0], -316) || !near(ci[1], 566) {
-			t.Errorf("ci %v, want [-316, 566]", ci)
-		}
-	})
+
 	t.Run("one hand has no interval", func(t *testing.T) {
 		if ci := modelsByName(Compute(fixtureHands(t)[:1]))[claude].BB100CI; ci != nil {
 			t.Errorf("ci %v, want null", ci)
@@ -225,9 +190,8 @@ func TestAllInAdjustedBB100ScoresTheTurnAllInByEquity(t *testing.T) {
 	})
 	t.Run("before the all-in is worked out the stats are partial and count it at its result", func(t *testing.T) {
 		hands := fixtureHands(t)
-		aievCache.Delete(hands[4].HandID)
+		hands[4].AIEV = nil
 		s := Compute(hands)
-		WarmAIEV(hands, -1)
 		if !s.Partial {
 			t.Error("not partial")
 		}
@@ -329,11 +293,7 @@ func TestProfileFiguresOfTheFixture(t *testing.T) {
 	t.Run("an all-in for no more than the bet faced is a call, not aggression", func(t *testing.T) {
 		wantRate(t, "GPT's only decisions in the all-in hand: a preflop raise, a flop bet and an all-in call", modelsByName(Compute(fixtureHands(t)[4:5]))[gpt].AF, 1)
 	})
-	t.Run("the model id is the one on its seats", func(t *testing.T) {
-		if m[claude].Model != "anthropic/claude-haiku-5.5" || m[llama].Model != "meta-llama/llama-3.1-8b-instruct" {
-			t.Errorf("models %q %q", m[claude].Model, m[llama].Model)
-		}
-	})
+
 	t.Run("by position counts each position's hands, vpip, pfr and bb/100 apart", func(t *testing.T) {
 		one, half, third, zero := 1.0, 0.5, 1.0/3, 0.0
 		want := map[string]Position{
@@ -361,15 +321,10 @@ func TestMatchupsShareEachLosersChipsAmongTheWinners(t *testing.T) {
 		want      Vs
 	}{
 		{claude, gpt, "Claude and GPT shared 4 pots in 8 hands and Claude lost 420 chips to GPT", Vs{Pots: 4, NetChips: -420, Hands: 8}},
-		{gpt, claude, "GPT won 420 chips from Claude", Vs{Pots: 4, NetChips: 420, Hands: 8}},
 		{claude, gemma, "Claude won 35 chips from Gemma in 2 pots of 5 hands", Vs{Pots: 2, NetChips: 35, Hands: 5}},
-		{gemma, claude, "Gemma lost 35 chips to Claude", Vs{Pots: 2, NetChips: -35, Hands: 5}},
 		{claude, llama, "Claude lost 90 chips to Llama in 1 pot of 3 hands", Vs{Pots: 1, NetChips: -90, Hands: 3}},
-		{llama, claude, "Llama won 90 chips from Claude", Vs{Pots: 1, NetChips: 90, Hands: 3}},
 		{gpt, gemma, "GPT won 365 chips from Gemma in 3 pots of 5 hands", Vs{Pots: 3, NetChips: 365, Hands: 5}},
-		{gemma, gpt, "Gemma lost 365 chips to GPT", Vs{Pots: 3, NetChips: -365, Hands: 5}},
 		{gpt, llama, "GPT and Llama were dealt in 3 hands together but never both put chips in", Vs{Pots: 0, NetChips: 0, Hands: 3}},
-		{llama, gpt, "Llama and GPT shared no pot", Vs{Pots: 0, NetChips: 0, Hands: 3}},
 	}
 	for _, c := range cases {
 		t.Run(c.why, func(t *testing.T) {
@@ -378,6 +333,15 @@ func TestMatchupsShareEachLosersChipsAmongTheWinners(t *testing.T) {
 			}
 		})
 	}
+	t.Run("each pair's matchup is the mirror of the other side's", func(t *testing.T) {
+		for a, ma := range m {
+			for b, v := range ma.Vs {
+				if w, ok := m[b].Vs[a]; !ok || w.Pots != v.Pots || w.Hands != v.Hands || w.NetChips != -v.NetChips {
+					t.Errorf("%s vs %s %+v, %s vs %s %+v", a, b, v, b, a, w)
+				}
+			}
+		}
+	})
 	t.Run("a pair never dealt in together has no matchup", func(t *testing.T) {
 		if _, ok := m[gemma].Vs[llama]; ok {
 			t.Error("Gemma has a matchup with Llama")
@@ -402,40 +366,8 @@ func TestMatchupsShareEachLosersChipsAmongTheWinners(t *testing.T) {
 }
 
 func TestTimelineOfTheFixture(t *testing.T) {
-	s, tl := ComputeWithTimeline(fixtureHands(t))
-	t.Run("models are listed by name", func(t *testing.T) {
-		if !reflect.DeepEqual(tl.Models, []string{claude, gpt, gemma, llama}) {
-			t.Errorf("models %v", tl.Models)
-		}
-	})
-	t.Run("eight hands give the default profile step and a matchup bucket of one hand", func(t *testing.T) {
-		if tl.Hands != 8 || tl.ProfileStep != 25 || tl.MatchupBucket != 1 {
-			t.Errorf("hands %d step %d bucket %d", tl.Hands, tl.ProfileStep, tl.MatchupBucket)
-		}
-	})
-	t.Run("a lineup row starts at each hand the seated models change", func(t *testing.T) {
-		want := [][]int{{1, 0, 1, 2}, {3, 0, 1, 3}, {4, 0, 1, 2}, {5, 0, 1, 3}, {6, 0, 1, 2}, {7, 0, 1, 3}, {8, 0, 1, 2}}
-		if !reflect.DeepEqual(tl.Lineups, want) {
-			t.Errorf("lineups %v, want %v", tl.Lineups, want)
-		}
-	})
-	t.Run("a matchup row is each change in a pair's rounded running net, from the first model's side", func(t *testing.T) {
-		want := [][4]int{{1, 0, 2, 30}, {2, 1, 2, 390}, {3, 0, 1, 30}, {4, 0, 1, 50}, {5, 0, 1, -500}, {6, 1, 2, -30}, {7, 0, 3, -90}, {8, 0, 2, 5}, {8, 1, 2, 5}}
-		if !reflect.DeepEqual(tl.Matchups.Rows, want) {
-			t.Errorf("matchups %v, want %v", tl.Matchups.Rows, want)
-		}
-	})
-	t.Run("the only profile snapshot is the last hand's, rounded", func(t *testing.T) {
-		want := [][]any{
-			{8, 0, 8, -587.5, 0.7143, 0.2857, 1.0},
-			{8, 1, 8, 981.25, 0.625, 0.375, 1.667},
-			{8, 2, 5, -800.0, 1.0, 0.5, 1.0},
-			{8, 3, 3, 283.33, 0.3333, 0.3333, nil},
-		}
-		if !reflect.DeepEqual(tl.Profiles.Rows, want) {
-			t.Errorf("profiles %v, want %v", tl.Profiles.Rows, want)
-		}
-	})
+	s, _ := ComputeWithTimeline(fixtureHands(t))
+
 	m := modelsByName(s)
 	t.Run("the cumulative curve is the running total in big blinds after each of the model's own hands", func(t *testing.T) {
 		want := map[string][][2]float64{

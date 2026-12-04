@@ -1,7 +1,6 @@
 package api
 
 import (
-	"errors"
 	"fmt"
 	"math/rand/v2"
 	"reflect"
@@ -92,39 +91,6 @@ func TestDecisionRequestRetellsTheHandAsData(t *testing.T) {
 	}
 }
 
-func TestCoveredStackIsOfferedAnAllInCall(t *testing.T) {
-	gs := threeHanded(t)
-	sb := (gs.ButtonIdx + 1) % 3
-	gs.Players[sb].Stack = 60
-	act(t, game.ActionRaise, 200)(gs)
-	if gs.CurrentPlayerIdx != sb {
-		t.Fatalf("SB to act, got %d", gs.CurrentPlayerIdx)
-	}
-	var types []string
-	for _, a := range buildLLMValidActions(gs) {
-		types = append(types, a.Type)
-		if a.Type == "CALL" && a.Amount != 60 {
-			t.Errorf("all-in call should add the last 60 chips, got %d", a.Amount)
-		}
-	}
-	if !reflect.DeepEqual(types, []string{"FOLD", "CALL", "ALL-IN"}) {
-		t.Errorf("legal types: %v", types)
-	}
-	if _, err := gs.TryAction(game.Action{Type: game.ActionCall, PlayerIdx: sb}); err != nil {
-		t.Errorf("CALL should be legal: %v", err)
-	}
-}
-
-func TestDecideLLMTurnAppliesTheModelsMove(t *testing.T) {
-	gs := threeHanded(t)
-	turn := decideLLMTurn(gs, func() (*client.LLMDecisionResponse, error) {
-		return &client.LLMDecisionResponse{Action: "RAISE", Amount: 30, Status: "ok"}, nil
-	})
-	if turn.fallback || turn.serviceErr || turn.applied != (history.AppliedAction{Type: "RAISE", Amount: 30}) {
-		t.Errorf("%+v", turn)
-	}
-}
-
 func TestDecideLLMTurnFallsBackOnEveryBadStatus(t *testing.T) {
 	for _, status := range []string{"illegal", "unparseable", "timeout", "api_error"} {
 		gs := threeHanded(t)
@@ -144,26 +110,19 @@ func TestDecideLLMTurnFallsBackOnEveryBadStatus(t *testing.T) {
 	}
 }
 
-func TestDecideLLMTurnRefusesAnUnplayableOkMove(t *testing.T) {
-	gs := threeHanded(t)
-	turn := decideLLMTurn(gs, func() (*client.LLMDecisionResponse, error) {
-		return &client.LLMDecisionResponse{Action: "RAISE", Amount: 12, Status: "ok"}, nil
-	})
-	if !turn.fallback || turn.applied.Type != "FOLD" || turn.decision.Status != "ok" {
-		t.Errorf("engine must refuse a raise below the minimum: %+v", turn)
-	}
-}
-
-func TestDecideLLMTurnServiceDown(t *testing.T) {
-	gs := threeHanded(t)
-	turn := decideLLMTurn(gs, func() (*client.LLMDecisionResponse, error) { return nil, errors.New("connection refused") })
-	if !turn.serviceErr || !turn.fallback || turn.applied.Type != "FOLD" || turn.decision.Status != "service_error" {
-		t.Errorf("%+v", turn)
-	}
-}
-
 func TestEveryToldMoveIsPlayedAndTheRetoldHandAddsUp(t *testing.T) {
-	playRandomHands(t, 3, 40)
+	allIns, checked := 0, 0
+	for _, h := range playRandomHands(t, 3, 40) {
+		for _, a := range h.Actions {
+			checked++
+			if a.Parsed != nil && a.Parsed.Action == "ALL_IN" {
+				allIns++
+			}
+		}
+	}
+	if allIns < 50 || checked < 1000 {
+		t.Errorf("only %d all-ins and %d decisions checked", allIns, checked)
+	}
 }
 
 func playRandomHands(t *testing.T, seed uint64, games int) []history.HandRecord {
@@ -173,7 +132,7 @@ func playRandomHands(t *testing.T, seed uint64, games int) []history.HandRecord 
 	var records []history.HandRecord
 	for g := range games {
 		names := []string{"A", "B", "C", "D", "E", "F"}[:2+g%5]
-		gs := game.NewGame(game.GameConfig{PlayerNames: names, StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}})
+		gs := game.NewGame(game.GameConfig{PlayerNames: names, StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}, Seed: int64(seed)*1000 + int64(g) + 1})
 		for i := range gs.Players {
 			gs.Players[i].Stack = 1 + rng.IntN(400)
 		}
@@ -197,14 +156,24 @@ func playRandomHands(t *testing.T, seed uint64, games int) []history.HandRecord 
 
 				l := legal[rng.IntN(len(legal))]
 				amount := l.Amount
-				if l.Max > 0 {
+				switch {
+				case l.Type == "ALL-IN":
+					amount = []int{0, 1, -1, l.Amount, l.Amount * 3, 1_000_000_000}[rng.IntN(6)]
+				case l.Max > 0 && rng.IntN(4) == 0:
+					amount = l.Max
+				case l.Max > 0:
 					amount = l.Min + rng.IntN(l.Max-l.Min+1)
+				case l.Type == "CALL":
+					amount = rng.IntN(3000)
 				}
 				turn := decideLLMTurn(gs, func() (*client.LLMDecisionResponse, error) {
 					return &client.LLMDecisionResponse{Action: reply[l.Type], Amount: amount, Status: "ok"}, nil
 				})
 				if turn.fallback {
-					t.Fatalf("told %+v, replied %s %d: the engine fell back", l, reply[l.Type], amount)
+					t.Fatalf("told %+v, replied %s %d: the engine fell back (%s)", l, reply[l.Type], amount, turn.fallbackReason)
+				}
+				if l.Type == "ALL-IN" && (turn.applied.Type != "ALL_IN" || turn.applied.Amount != l.Amount) {
+					t.Fatalf("ALL_IN %d with ALL-IN %d legal was played as %+v", amount, l.Amount, turn.applied)
 				}
 				*gs = *turn.next
 				rec.endDecision(turn)
@@ -221,6 +190,11 @@ func playRandomHands(t *testing.T, seed uint64, games int) []history.HandRecord 
 				}
 			}
 			h, _ := rec.finish(gs)
+			for _, a := range h.Actions {
+				if a.Status != "ok" || !agrees(a.Parsed, a.Applied) {
+					t.Fatalf("%s #%d: status %s, parsed %+v and applied %+v", h.HandID, a.N, a.Status, a.Parsed, a.Applied)
+				}
+			}
 			sum := 0
 			for _, s := range h.Seats {
 				if net := h.Result.Net[fmt.Sprint(s.Seat)]; net != gs.Players[s.Seat].Stack-before[s.Seat] {

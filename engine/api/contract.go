@@ -15,7 +15,7 @@ import (
 	"github.com/rizzwareengineer/no-LLMit/engine/stats"
 )
 
-//go:generate go run ../cmd/contract -pkg . -out ../../web/src/lib/contract.ts
+//go:generate go run ../cmd/contract
 
 type streamFrame struct {
 	Seq     uint64      `json:"seq"`
@@ -51,7 +51,10 @@ var contractRoots = []contractType{
 	{"TablePnLRow", reflect.TypeOf(pnlRow{})},
 	{"StatsPayload", reflect.TypeOf(stats.Stats{})},
 	{"StatsChangePayload", reflect.TypeOf(statsChange{})},
+	{"StatsRowChange", reflect.TypeOf(rowChange{})},
 	{"StatsScope", reflect.TypeOf(stats.Scope{})},
+	{"TableStatsPayload", reflect.TypeOf(stats.Table{})},
+	{"TableModelStatsPayload", reflect.TypeOf(stats.TableModel{})},
 	{"ModelStatsPayload", reflect.TypeOf(stats.Model{})},
 	{"PositionStatsPayload", reflect.TypeOf(stats.Position{})},
 	{"VsStatsPayload", reflect.TypeOf(stats.Vs{})},
@@ -60,7 +63,7 @@ var contractRoots = []contractType{
 var contractFieldTypes = map[string]string{
 	"SnapshotTable.stats":        "TablePnLPayload",
 	"SnapshotTable.turn":         "TurnMessage | null",
-	"StatsChangePayload.changed": "ModelStatsPayload[]",
+	"StatsChangePayload.changed": "StatsRowChange[]",
 }
 
 var contractStringUnions = map[reflect.Type]string{

@@ -19,7 +19,7 @@ MODELS = {
     "Mistral Large 3": "mistralai/mistral-large-2512",
     "Gemma 3 27B": "google/gemma-3-27b-it",
     "GLM-4.6": "z-ai/glm-4.6",
-    "Kimi K2": "moonshotai/kimi-k2-0905",
+    "Kimi K2.5": "moonshotai/kimi-k2.5",
     "GPT-OSS 120B": "openai/gpt-oss-120b",
     "Nemotron 3.5 Super": "nvidia/nemotron-3.5-super-vl",
 }

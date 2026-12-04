@@ -3,6 +3,7 @@ package history
 import (
 	"bufio"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log"
 	"strings"
@@ -12,39 +13,48 @@ import (
 )
 
 type HandRecord struct {
-	Schema     int            `json:"schema"`
-	HandID     string         `json:"hand_id"`
-	TableID    string         `json:"table_id"`
-	TableKey   string         `json:"table_key,omitempty"`
-	HandNumber int            `json:"hand_number"`
-	StartedAt  time.Time      `json:"started_at"`
-	EndedAt    time.Time      `json:"ended_at"`
-	Config     HandConfig     `json:"config"`
-	ButtonSeat int            `json:"button_seat"`
-	Seats      []SeatRecord   `json:"seats"`
-	Blinds     []BlindRecord  `json:"blinds"`
-	Deck       []string       `json:"deck"`
-	Board      []string       `json:"board"`
-	Actions    []ActionRecord `json:"actions"`
-	Result     HandResult     `json:"result"`
+	Schema     int                `json:"schema"`
+	HandID     string             `json:"hand_id"`
+	TableID    string             `json:"table_id"`
+	TableKey   string             `json:"table_key,omitempty"`
+	HandNumber int                `json:"hand_number"`
+	StartedAt  time.Time          `json:"started_at"`
+	EndedAt    time.Time          `json:"ended_at"`
+	Config     HandConfig         `json:"config"`
+	ButtonSeat int                `json:"button_seat"`
+	Seats      []SeatRecord       `json:"seats"`
+	Blinds     []BlindRecord      `json:"blinds"`
+	Deck       []string           `json:"deck"`
+	Board      []string           `json:"board"`
+	Actions    []ActionRecord     `json:"actions"`
+	Result     HandResult         `json:"result"`
+	AIEV       map[string]float64 `json:"aiev,omitempty"`
 }
+
+const (
+	SchemaV1 = 1
+	SchemaV2 = 2
+)
 
 type HandConfig struct {
 	SmallBlind    int    `json:"small_blind"`
 	BigBlind      int    `json:"big_blind"`
+	StartingStack int    `json:"starting_stack,omitempty"`
 	Provider      string `json:"provider"`
 	PromptVersion string `json:"prompt_version"`
 	Memory        string `json:"memory"`
+	EngineCommit  string `json:"engine_commit"`
 }
 
 type SeatRecord struct {
-	Seat       int      `json:"seat"`
-	Name       string   `json:"name"`
-	Model      string   `json:"model,omitempty"`
-	Position   string   `json:"position"`
-	StackStart int      `json:"stack_start"`
-	HoleCards  []string `json:"hole_cards"`
-	Rebought   bool     `json:"rebought,omitempty"`
+	Seat           int      `json:"seat"`
+	Name           string   `json:"name"`
+	Model          string   `json:"model,omitempty"`
+	ModelRequested *string  `json:"model_requested"`
+	Position       string   `json:"position"`
+	StackStart     int      `json:"stack_start"`
+	HoleCards      []string `json:"hole_cards"`
+	Rebought       bool     `json:"rebought,omitempty"`
 }
 
 type BlindRecord struct {
@@ -62,11 +72,11 @@ type ActionRecord struct {
 	StackBefore      int                   `json:"stack_before"`
 	LegalActions     []game.LLMValidAction `json:"legal_actions"`
 	PromptID         string                `json:"prompt_id"`
-	Parsed           ParsedAction          `json:"parsed"`
+	Parsed           *ParsedAction         `json:"parsed"`
 	Status           string                `json:"status"`
 	Retried          bool                  `json:"retried"`
 	Applied          AppliedAction         `json:"applied"`
-	LatencyMs        int                   `json:"latency_ms"`
+	LatencyMs        *int                  `json:"latency_ms"`
 	TokensIn         *int                  `json:"tokens_in"`
 	TokensOut        *int                  `json:"tokens_out"`
 	CostUSD          *float64              `json:"cost_usd"`
@@ -74,12 +84,44 @@ type ActionRecord struct {
 	Model            string                `json:"model,omitempty"`
 	UpstreamProvider string                `json:"upstream_provider,omitempty"`
 	ReasoningTokens  *int                  `json:"reasoning_tokens,omitempty"`
+	DecidedAt        *time.Time            `json:"decided_at"`
+	ModelRequested   *string               `json:"model_requested"`
+	Error            *string               `json:"error"`
+	FallbackReason   *string               `json:"fallback_reason"`
+	Attempts         []AttemptRecord       `json:"attempts"`
 }
 
 type ParsedAction struct {
 	Action string `json:"action"`
 	Amount int    `json:"amount"`
 	Reason string `json:"reason"`
+}
+
+type AttemptMove struct {
+	Action string `json:"action"`
+	Amount *int   `json:"amount"`
+	Reason string `json:"reason"`
+}
+
+type AttemptRecord struct {
+	Attempt          int          `json:"attempt"`
+	Parsed           *AttemptMove `json:"parsed"`
+	StatedAction     *string      `json:"stated_action"`
+	ProblemCode      *string      `json:"problem_code"`
+	Problem          *string      `json:"problem"`
+	FinishReason     *string      `json:"finish_reason"`
+	Model            *string      `json:"model"`
+	UpstreamProvider *string      `json:"upstream_provider"`
+	GenerationID     *string      `json:"generation_id"`
+	TokensIn         *int         `json:"tokens_in"`
+	TokensOut        *int         `json:"tokens_out"`
+	ReasoningTokens  *int         `json:"reasoning_tokens"`
+	CachedTokens     *int         `json:"cached_tokens"`
+	CostUSD          *float64     `json:"cost_usd"`
+	LatencyMs        *int         `json:"latency_ms"`
+	ProviderRetries  int          `json:"provider_retries"`
+	TimedOut         bool         `json:"timed_out"`
+	Error            *string      `json:"error"`
 }
 
 type AppliedAction struct {
@@ -113,12 +155,23 @@ func ReadHands(r io.Reader) ([]HandRecord, error) {
 		if len(strings.TrimSpace(scanner.Text())) == 0 {
 			continue
 		}
-		var h HandRecord
-		if err := json.Unmarshal(scanner.Bytes(), &h); err != nil {
+		h, err := ReadHand(scanner.Bytes())
+		if err != nil {
 			log.Printf("!!! Skipping unreadable hand on line %d: %v", line, err)
 			continue
 		}
 		out = append(out, h)
 	}
 	return out, scanner.Err()
+}
+
+func ReadHand(b []byte) (HandRecord, error) {
+	var h HandRecord
+	if err := json.Unmarshal(b, &h); err != nil {
+		return HandRecord{}, err
+	}
+	if h.Schema > SchemaV2 {
+		return HandRecord{}, fmt.Errorf("hand %s has schema %d; this engine reads up to %d", h.HandID, h.Schema, SchemaV2)
+	}
+	return h, nil
 }

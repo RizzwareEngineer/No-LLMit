@@ -1,7 +1,6 @@
 package main
 
 import (
-	"flag"
 	"log"
 	"os"
 
@@ -9,14 +8,11 @@ import (
 )
 
 func main() {
-	pkg := flag.String("pkg", ".", "the engine/api directory")
-	out := flag.String("out", "../../web/src/lib/contract.ts", "the TypeScript file to write")
-	flag.Parse()
-	ts, err := api.WebContract(*pkg)
+	ts, err := api.WebContract(".")
 	if err != nil {
 		log.Fatal(err)
 	}
-	if err := os.WriteFile(*out, []byte(ts), 0o644); err != nil {
+	if err := os.WriteFile("../../web/src/lib/contract.ts", []byte(ts), 0o644); err != nil {
 		log.Fatal(err)
 	}
 }

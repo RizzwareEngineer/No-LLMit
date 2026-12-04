@@ -11,6 +11,7 @@ The Go server that runs the poker tables, asks the LLM service for every move an
 - Every step goes to the `hub` (`stream.go`). `GET /stream` sends each viewer a snapshot of all tables, then the later events (Server-Sent Events). A stream closes after 10 to 14 minutes, and the page reopens it.
 - A finished hand is saved before the next one starts (`store.go`). With Supabase set, the `save_hand` database function writes the hand and its prompts. Without it, they are appended to `hands.jsonl` and `prompts.jsonl` in `HAND_LOG_DIR`. Hands from the mock provider are not sent to Supabase.
 - A hand where every model call failed is voided: it is not saved, and stacks and button are restored.
+- On SIGTERM or SIGINT the engine closes the streams, deals no new hand and waits for a hand save already in progress, then exits. A hand that ends after the signal is not saved. `drainingSeconds` in `railway.json` gives it the time.
 - Stats (`stats.go`, package `stats/`) are computed from the saved hands: all tables combined, and each table. They are sent on the stream and served at `/api/stats` and `/api/stats/timeline` (`?table=KEY` for one table).
 
 ## HTTP routes
@@ -24,25 +25,24 @@ The Go server that runs the poker tables, asks the LLM service for every move an
 
 ## Environment
 
-See `.env.example`. The engine reads the process environment, not that file.
+See `.env.example`. The engine reads the process environment, not that file, once at start (`api/config.go`). An unset or empty variable takes its default. A set but invalid value stops the engine at start with an error that names the variable.
 
-- `PORT`: listen port. Default 8080.
-- `TABLES`: tables as `SB/BB:DEPTH`, depth in big blinds, comma-separated, for example `1/2:100,5/10:200`. Spaces are ignored. The small blind must be below the big blind, the depth at least 1, and no table may be listed twice. Unset means the four defaults; an invalid value is logged and also means the four defaults.
+- `PORT`: listen port, 1 to 65535. Default 8080.
+- `TABLES`: tables as `SB/BB:DEPTH`, depth in big blinds, comma-separated, for example `1/2:100,5/10:200`. Spaces are ignored. The small blind must be below the big blind, the depth at least 1, and no table may be listed twice. Unset means the four defaults.
 - `LLM_SERVICE_URL`, `LLM_SERVICE_TOKEN`: address of the LLM service and the bearer token sent to it.
-- `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`: store hands, stats and the waitlist in Supabase.
+- `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`: store hands, stats and the waitlist in Supabase. Set both or neither.
 - `HAND_LOG_DIR`: where hands go without Supabase. Default `data`.
-- `DAILY_CALL_CAP`: model calls per UTC day for all tables together, never exceeded. Default 5000. Below 2 no turn can start.
-- `TABLE_PACE`: multiplier on every pause. Default 0.6.
-- `TABLE_OPEN_HOUR`, `TABLE_CLOSE_HOUR`, `TABLE_TIMEZONE`: daily opening hours. Without a timezone the tables are always open.
-- `WAITLIST_DAILY_MAX`: new waitlist rows per UTC day.
+- `DAILY_CALL_CAP`: model calls per UTC day for all tables together, never exceeded. A whole number, 0 or more. Default 5000. Below 2 no turn can start.
+- `TABLE_PACE`: multiplier on every pause, a number above 0. Default 0.6.
+- `TABLE_OPEN_HOUR`, `TABLE_CLOSE_HOUR`, `TABLE_TIMEZONE`: daily opening hours. The open hour is 0 to 23 (default 0), the close hour 1 to 24 (default 24), and the open hour must be before the close hour. The timezone is a name such as `America/Los_Angeles`. Without a timezone the tables are always open.
+- `WAITLIST_DAILY_MAX`: new waitlist rows per UTC day, 0 or more. Default 5000.
 - `SITE_URL`: the site origin the waitlist accepts requests from. Default `https://nollmit.vercel.app`.
-- `DEV_CONTROLS`: `1` opens `/dev/pace` (local use only).
+- `DEV_CONTROLS`: `1` opens `/dev/pace` (local use only); `0` or unset keeps it closed.
 
 ## Run and test
 
 ```sh
 go run .                        # needs the LLM service on LLM_SERVICE_URL
-go run ./cmd/stats -in data/hands.jsonl   # print the stats table for a hands file
 go vet ./... && go test ./...
 go test -race ./api/...
 ```

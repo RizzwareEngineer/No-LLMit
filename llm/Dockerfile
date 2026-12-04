@@ -8,5 +8,5 @@ USER nobody
 
 ENV PORT=5001
 EXPOSE $PORT
-CMD uvicorn app:app --host "" --port $PORT
+CMD exec uvicorn app:app --host "" --port $PORT
 

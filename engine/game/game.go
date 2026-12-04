@@ -12,12 +12,11 @@ const (
 	StreetFlop
 	StreetTurn
 	StreetRiver
-	StreetShowdown
 	StreetComplete
 )
 
 func (s Street) String() string {
-	return []string{"preflop", "flop", "turn", "river", "showdown", "complete"}[s]
+	return []string{"preflop", "flop", "turn", "river", "complete"}[s]
 }
 
 type Stakes struct {
@@ -29,6 +28,7 @@ type GameConfig struct {
 	PlayerNames   []string
 	StartingStack int
 	Stakes        Stakes
+	Seed          int64
 }
 
 type GameState struct {
@@ -72,7 +72,7 @@ func NewGame(config GameConfig) *GameState {
 		Stakes:             config.Stakes,
 		HandNumber:         0,
 		GameStartTime:      time.Now(),
-		deck:               NewDeck(),
+		deck:               NewDeck(config.Seed),
 		LLMActionsThisHand: []LLMAction{},
 	}
 
@@ -151,6 +151,7 @@ func (gs *GameState) ClearHand() {
 		gs.Players[i].LastAction = nil
 		gs.Players[i].HasActedThisRound = false
 		gs.Players[i].RaiseClosed = false
+		gs.Players[i].HandStartStack = gs.Players[i].Stack
 		gs.Players[i].Status = PlayerActive
 		if gs.Players[i].Stack == 0 {
 			gs.Players[i].Status = PlayerFolded
@@ -250,11 +251,7 @@ func (gs *GameState) AdvanceStreet() error {
 		gs.Street = StreetRiver
 		gs.dealOne()
 	case StreetRiver:
-		gs.Street = StreetShowdown
 		return gs.resolveShowdown()
-	case StreetShowdown:
-		gs.Street = StreetComplete
-		return nil
 	}
 
 	gs.resetBettingRound()

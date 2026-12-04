@@ -53,4 +53,5 @@ type Player struct {
 	RaiseClosed       bool
 	LastAction        *Action
 	Winnings          int
+	HandStartStack    int
 }

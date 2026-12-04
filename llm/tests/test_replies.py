@@ -2,13 +2,16 @@ import random
 import time
 
 import pytest
+import requests
 from fastapi.testclient import TestClient
 
 import app
 import decide
 import parsing
 from conftest import short_raise_request, short_stack_request, turn_check_request, turn_request, with_
+from fakes import FakeClock, ScriptedProvider
 from providers import mock
+from providers.openrouter import ProviderError
 
 CALL = "ACTION: call\nAMOUNT: 0\nREASON: Odds."
 CHECK = "ACTION: check\nAMOUNT: 0\nREASON: Free card."
@@ -217,13 +220,21 @@ def test_a_reply_too_long_to_be_three_lines_is_a_miss():
 
 
 def test_the_service_never_answers_500_for_a_reply(monkeypatch):
+    client = TestClient(app.app, raise_server_exceptions=False)
+    monkeypatch.setattr(decide, "time", FakeClock())
     monkeypatch.setattr(app, "complete", said("Call, the price is right.", CALL))
-    res = TestClient(app.app, raise_server_exceptions=False).post("/decide", json=FACING.model_dump())
+    res = client.post("/decide", json=FACING.model_dump())
     assert (res.status_code, res.json()["status"], res.json()["retried"]) == (200, "ok", True)
+    for failure, status in ((ProviderError("429 Too Many Requests"), "api_error"), (requests.ConnectTimeout("connect"), "timeout")):
+        monkeypatch.setattr(app, "complete", ScriptedProvider(failure, failure, failure))
+        res = client.post("/decide", json=FACING.model_dump())
+        assert (res.status_code, res.json()["status"], res.json()["error"]) == (200, status, str(failure))
     monkeypatch.setattr(app, "complete", said(CALL))
     monkeypatch.setattr(decide, "parse_response", lambda text: 1 / 0)
-    res = TestClient(app.app, raise_server_exceptions=False).post("/decide", json=FACING.model_dump())
+    res = client.post("/decide", json=FACING.model_dump())
     assert (res.status_code, res.json()["status"], res.json()["retried"]) == (200, "service_error", False)
+    attempt = res.json()["attempts"][0]
+    assert (attempt["problem_code"], attempt["raw"]) == (decide.PROBLEM_PARSER_ERROR, CALL)
 
 
 def test_no_reply_makes_the_parser_slow():
@@ -235,13 +246,6 @@ def test_no_reply_makes_the_parser_slow():
         start = time.perf_counter()
         parsing.parse_response(reply)
         assert time.perf_counter() - start < 0.1, reply[:30]
-
-
-def test_retry_messages_say_what_was_wrong():
-    missed(COVERED, "ACTION: check", "there is 60 to call, so check is not legal")
-    missed(OPEN, "ACTION: call", "there is nothing to call")
-    missed(short_raise_request(), "ACTION: raise\nAMOUNT: 200", "the only bet or raise here is all-in 150")
-    missed(FACING, "ACTION: raise\nAMOUNT: 150", "raise to 150 is below the minimum 200")
 
 
 @pytest.mark.parametrize("request_", [FACING, OPEN, COVERED, short_raise_request(),

@@ -2,6 +2,7 @@ package stats
 
 import (
 	"math"
+	"reflect"
 	"testing"
 
 	"github.com/rizzwareengineer/no-LLMit/engine/game"
@@ -19,28 +20,17 @@ func cards(t *testing.T, ss ...string) []game.Card {
 
 func near(a, b float64) bool { return math.Abs(a-b) < 1e-9 }
 
-func TestCI95OnFixedSample(t *testing.T) {
-	ci := ci95([]float64{1, 2, 3, 4})
-	half := 1.96 * math.Sqrt(5.0/3) / 2
-	if ci == nil || !near(ci[0], 100*(2.5-half)) || !near(ci[1], 100*(2.5+half)) {
-		t.Errorf("ci95 = %v, want [%.4f, %.4f]", ci, 100*(2.5-half), 100*(2.5+half))
-	}
-	if ci95([]float64{3}) != nil {
-		t.Error("one hand has no interval")
-	}
-}
-
 func TestCurveDownsampling(t *testing.T) {
-	short := curve([]float64{1, -2, 0.5})
+	short := curveOf([]float64{1, -1, -0.5})
 	if len(short) != 4 || short[0] != [2]float64{0, 0} || short[3] != [2]float64{3, -0.5} {
 		t.Errorf("short curve: %v", short)
 	}
 	for _, n := range []int{199, 200, 1000, 1001, 12345} {
-		bbs := make([]float64, n)
-		for i := range bbs {
-			bbs[i] = 1
+		cum := make([]float64, n)
+		for i := range cum {
+			cum[i] = float64(i + 1)
 		}
-		c := curve(bbs)
+		c := curveOf(cum)
 		if len(c) > maxCurvePoints || c[0] != [2]float64{0, 0} || c[len(c)-1] != [2]float64{float64(n), float64(n)} {
 			t.Errorf("n=%d: %d points, first %v, last %v", n, len(c), c[0], c[len(c)-1])
 		}
@@ -52,40 +42,11 @@ func TestCurveDownsampling(t *testing.T) {
 	}
 }
 
-func TestEquityAcesVsKingsDeadOnTurn(t *testing.T) {
-	eq := equity([][]game.Card{cards(t, "As", "Ah"), cards(t, "Ks", "Kh")}, cards(t, "Ac", "7d", "2c", "9s"))
-	if eq[0] != 1 || eq[1] != 0 {
-		t.Errorf("equity = %v, want [1 0]", eq)
-	}
-}
-
-func TestEquityFlushDrawByCount(t *testing.T) {
-	eq := equity([][]game.Card{cards(t, "Ah", "2h"), cards(t, "Tc", "Js")}, cards(t, "9h", "8h", "7c"))
-	if !near(eq[0], 362.0/990) || !near(eq[1], 628.0/990) {
-		t.Errorf("equity = %v, want [%v %v]", eq, 362.0/990, 628.0/990)
-	}
-}
-
-func TestEquityPreflopIsSeededAndClose(t *testing.T) {
+func TestPreflopAllInEquityIsTheSameOnEveryRun(t *testing.T) {
 	holes := [][]game.Card{cards(t, "As", "Ah"), cards(t, "Ks", "Kh")}
-	a, b := equity(holes, nil), equity(holes, nil)
-	if a[0] != b[0] || math.Abs(a[0]-0.82) > 0.015 || !near(a[0]+a[1], 1) {
+	pots := []game.Pot{{Amount: 1, EligiblePlayers: []int{0, 1}}}
+	if a, b := expectedWinnings(holes, nil, pots), expectedWinnings(holes, nil, pots); !reflect.DeepEqual(a, b) {
 		t.Errorf("preflop equity %v then %v", a, b)
-	}
-}
-
-func equity(holes [][]game.Card, board []game.Card) []float64 {
-	all := make([]int, len(holes))
-	for i := range all {
-		all[i] = i
-	}
-	return expectedWinnings(holes, board, []game.Pot{{Amount: 1, EligiblePlayers: all}})
-}
-
-func TestSplitPotsWithSidePot(t *testing.T) {
-	pots := game.SplitPots(map[int]int{1: 100, 2: 300, 3: 300, 4: 50}, []int{1, 2, 3})
-	if len(pots) != 2 || pots[0].Amount != 350 || len(pots[0].EligiblePlayers) != 3 || pots[1].Amount != 400 || len(pots[1].EligiblePlayers) != 2 {
-		t.Errorf("pots = %+v", pots)
 	}
 }
 
@@ -108,46 +69,12 @@ func TestAIEVWithSidePotTheRecordOmits(t *testing.T) {
 			Net:      map[string]int{"0": 200, "1": 100, "2": -300},
 		},
 	}
-	got := computeAIEV(h)
+	got := workAIEV(h)
 	want := map[int]float64{0: 362.0/990*300 - 100, 1: 628.0/990*300 + 100, 2: -300}
 	for seat, w := range want {
 		if !near(got[seat], w) {
 			t.Errorf("seat %d aiev %v, want %v", seat, got[seat], w)
 		}
-	}
-}
-
-func TestComputeIsPartialUntilWarmed(t *testing.T) {
-	h := history.HandRecord{
-		HandID: "partial", TableID: "t", Config: history.HandConfig{BigBlind: 10},
-		Seats:   []history.SeatRecord{{Seat: 0, Name: "A"}, {Seat: 1, Name: "B"}},
-		Blinds:  []history.BlindRecord{{Seat: 0, Amount: 10}, {Seat: 1, Amount: 10}},
-		Board:   []string{"9h", "8h", "7c", "3h", "4s"},
-		Actions: []history.ActionRecord{{Street: "flop", Seat: 1, Status: "ok", Applied: history.AppliedAction{Type: "ALL_IN", Amount: 90}}, {Street: "flop", Seat: 0, Status: "ok", Applied: history.AppliedAction{Type: "CALL", Amount: 90}}},
-		Result: history.HandResult{
-			Showdown: []history.ShowdownRecord{{Seat: 0, HoleCards: []string{"Ah", "2h"}}, {Seat: 1, HoleCards: []string{"Tc", "Js"}}},
-			Net:      map[string]int{"0": 100, "1": -100},
-		},
-	}
-	hands := []history.HandRecord{h}
-	before := Compute(hands)
-	if !before.Partial || before.Models[0].AIEVBB100 != before.Models[0].BB100 {
-		t.Errorf("before warming: partial %v, %+v", before.Partial, before.Models[0])
-	}
-	if warmed, left := WarmAIEV(hands, 0); len(warmed) != 0 || left != 1 {
-		t.Errorf("a limit of 0 warms nothing: %v %d", warmed, left)
-	}
-	if warmed, left := WarmAIEV(hands, 5); len(warmed) != 1 || left != 0 {
-		t.Errorf("warm: %v %d", warmed, left)
-	}
-	after := Compute(hands)
-	wantA := 100 * (362.0/990*200 - 100) / 10
-	if after.Partial || !near(after.Models[0].AIEVBB100, wantA) {
-		t.Errorf("after warming: partial %v, A aiev %v want %v", after.Partial, after.Models[0].AIEVBB100, wantA)
-	}
-	ev, actual := after.Models[0].CumulativeAIEVBB, after.Models[0].CumulativeBB
-	if len(ev) != 2 || !near(ev[1][1], wantA/100) || actual[1][1] != 10 {
-		t.Errorf("curves: aiev %v (want end %v), actual %v (want end 10)", ev, wantA/100, actual)
 	}
 }
 

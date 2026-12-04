@@ -15,8 +15,9 @@ A FastAPI service. The engine calls it for every move. It builds the prompt, ask
 ## Routes
 
 - `POST /decide`: one move.
-- `GET /models`: the seated names and the turn budget. The engine reads it at boot.
-- `GET /prompt`: the system prompt and its version.
+- `POST /prompt`: the user prompt for one game state, and its version.
+- `GET /models?session=N`: the seated names and the turn budget. The engine reads it at boot. The mock provider rotates the lineup by session.
+- `GET /prompt`: the system prompt, its version, the provider and the decision settings.
 - `GET /usage`: the provider and what it has spent.
 - `GET /health`: liveness; 503 when the provider is `openrouter` and no key is set.
 
@@ -24,7 +25,7 @@ With `LLM_SERVICE_TOKEN` set, every route except `/health` needs `Authorization:
 
 ## Environment
 
-See `.env.example`.
+See `.env.example`. The service reads the process environment, not that file.
 
 - `LLM_PROVIDER`: `mock` or `openrouter`. Unset picks `openrouter` when a key is set, else `mock`.
 - `OPENROUTER_API_KEY`: needed for `openrouter`.
@@ -37,5 +38,5 @@ See `.env.example`.
 ```sh
 uv venv -p 3.11 && uv pip install -r requirements-dev.txt
 LLM_PROVIDER=mock .venv/bin/python -m uvicorn app:app --port 5001
-PYTHONPATH=. .venv/bin/python -m pytest -q
+.venv/bin/python -m pytest -q
 ```
