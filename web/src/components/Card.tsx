@@ -1,16 +1,13 @@
 'use client'
 
 import { Club, Diamond, Heart, Spade } from '@phosphor-icons/react';
-import { TYPE } from '@/lib/type';
 import { motion } from "motion/react"
-import { useCardLook } from '@/lib/tableSwitches';
 
 
 interface CardProps {
   value: string;
   className?: string;
   rise?: boolean;
-  covered?: number;
 }
 
 const RANK_NAMES: Record<string, string> = {
@@ -23,17 +20,11 @@ const SUITS: Record<string, [typeof Heart, string, string]> = {
   s: [Spade, 'text-neutral-700', 'spades'],
 };
 
-const EDGE = 'rgba(55, 53, 47, 0.55) 0px 0px 0px 1px, rgba(15, 15, 15, 0.16) 0px 1px 3px';
-const DEEP: Record<string, string> = { 'text-red-500': 'text-red-600', 'text-blue-500': 'text-blue-600', 'text-green-500': 'text-green-600', 'text-neutral-700': 'text-neutral-800' };
-
-const Card = ({ value, className = "", rise = false, covered = 0 }: CardProps) => {
-  const look = useCardLook();
+const Card = ({ value, className = "", rise = false }: CardProps) => {
   const rank = value.slice(0, -1);
   const [Suit, suitColor, suitName] = SUITS[value.slice(-1)] ?? [null, 'text-neutral-200', undefined];
   const rankName = RANK_NAMES[rank] ?? rank;
   const label = !suitName ? 'hidden card' : `${rankName} of ${suitName}`;
-  const big = look === 'b' || look === 'c', small = /h-10\b|h-\[44px\]/.test(className);
-  const [rankPx, suitPx] = small ? [TYPE.body, 11] : look === 'c' ? [TYPE.title, 16] : ['var(--table-text-rank)', 14];
 
   return (
     <motion.div 
@@ -42,21 +33,13 @@ const Card = ({ value, className = "", rise = false, covered = 0 }: CardProps) =
       transition={{ duration: 0.2 }}
       role="img"
       aria-label={label}
-      data-card-look={look ?? undefined}
       className={`relative bg-white flex items-center justify-center rounded ${className}`}
-      style={{ boxShadow: look ? EDGE : 'rgba(15, 15, 15, 0.1) 0px 0px 0px 1px' }}
+      style={{ boxShadow: 'rgba(15, 15, 15, 0.1) 0px 0px 0px 1px' }}
     >
-      {big ? (
-        <div aria-hidden className="flex flex-col items-center justify-center w-full h-full" style={{ color: 'rgb(37, 36, 32)', gap: small ? 1 : 2, paddingRight: covered }}>
-          <span className="font-extrabold leading-none" style={{ fontSize: rankPx }}>{rank}</span>
-          {Suit && <Suit className={`shrink-0 ${DEEP[suitColor] ?? suitColor}`} weight="fill" style={{ width: suitPx, height: suitPx }} />}
-        </div>
-      ) : (
-        <div aria-hidden className="flex flex-row gap-1 items-center justify-center w-full h-full" style={{ color: 'rgb(55, 53, 47)' }}>
-          <span className="font-bold text-small leading-4 sm:text-body">{rank}</span>
-          {Suit && <Suit className={`w-3 h-3 shrink-0 ${suitColor}`} weight="fill" />}
-        </div>
-      )}
+      <div aria-hidden className="flex flex-row gap-s1 items-center justify-center w-full h-full" style={{ color: 'rgb(55, 53, 47)' }}>
+        <span className="font-bold text-small leading-4 sm:text-body">{rank}</span>
+        {Suit && <Suit className={`w-3 h-3 shrink-0 ${suitColor}`} weight="fill" />}
+      </div>
     </motion.div>
   );
 };

@@ -4,10 +4,12 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExtern
 import { flushSync } from 'react-dom';
 import { AnimatePresence, MotionConfig, PresenceContext, cubicBezier, motion, usePresence } from 'motion/react';
 import { BLUE, TEXT } from '@/lib/stats';
+import { PILL } from '@/lib/controls';
 import { useRememberedBox } from '@/lib/boxes';
 import { isPhone } from '@/lib/layout';
 import { snapTop } from '@/lib/snap';
 import { fromCard } from '@/lib/statsScreens';
+import { approach } from '@/lib/screenGate';
 import { CARD, CARD_SHADOW, HEADER, SHADOW, Segmented, TITLE } from '@/components/ui';
 
 export { CARD, CARD_SHADOW, HEADER, SHADOW, Segmented, TITLE };
@@ -47,7 +49,6 @@ export function pageBy(dir: 1 | -1) {
   return true;
 }
 
-export const OPEN_STATS = 'open-stats';
 const QUEUED_MS = 80;
 
 export function pageTo(id: string, instant = false) {
@@ -118,6 +119,7 @@ function scrollToTop(top: number, id: string, instant = false) {
   clearTimeout(clearTimer);
   clearTimer = setTimeout(settle, 1000);
   window.addEventListener('scrollend', () => resnap(), { once: true });
+  approach(top);
   window.dispatchEvent(new CustomEvent('screenchange', { detail: id }));
   window.scrollTo(instant ? { top, behavior: 'instant' } : { top });
 }
@@ -227,7 +229,7 @@ export default function Panel({
         <h2 id={`${id}-title`} className={TITLE} style={{ color: TEXT }}>
           <span className="hover:underline">{title}</span>
         </h2>
-        <div className="relative flex items-center gap-4 min-w-0">
+        <div className="relative flex items-center gap-s4 min-w-0">
           {aside}
           <AnimatePresence initial={false}>
             {extra && <Swap key="extra" snap={snap}>{extra}</Swap>}
@@ -244,7 +246,7 @@ export default function Panel({
   );
 }
 
-export const OPEN = <span aria-hidden className="text-body font-medium whitespace-nowrap" style={{ color: BLUE }}>Open ↓</span>;
+export const OPEN = <span aria-hidden className="text-body font-semibold whitespace-nowrap" style={{ color: BLUE }}>Open ↓</span>;
 const IN_FADE = [300, 80] as const, OUT_FADE = [120, 0] as const, MAX_STEP = 0.34;
 function stepFade(el: HTMLElement, to: number, [ms, delay]: readonly [number, number], done?: () => void) {
   const was = parseFloat(el.style.getPropertyValue('--fade'));
@@ -296,15 +298,12 @@ function Swap({ snap, stay = false, children }: { snap: boolean; stay?: boolean;
   );
 }
 
-export function Added({ still = false, children }: { still?: boolean; children: React.ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [start] = useState(still ? 1 : 0);
-  useLayoutEffect(() => (still || !ref.current ? undefined : stepFade(ref.current, 1, IN_FADE)), []); // eslint-disable-line react-hooks/exhaustive-deps
-  return <div ref={ref} className="added" style={{ '--fade': start, opacity: 'var(--fade)' } as React.CSSProperties}>{children}</div>;
+export function Added({ children }: { children: React.ReactNode }) {
+  return <div className="added">{children}</div>;
 }
 
 
-export const NEXT_BUTTON = 'flex items-center justify-center gap-2 rounded-full border h-10 px-5 text-body leading-5 font-semibold bg-white hover:bg-[rgba(55,53,47,0.04)] shadow-sm';
+export const NEXT_BUTTON = `${PILL.lg} bg-white hover:bg-[rgba(55,53,47,0.04)]`;
 export const PILL_MIN = 'min-w-28';
 export const NEXT_STYLE = { color: 'rgb(55, 53, 47)', borderColor: 'rgba(55, 53, 47, 0.2)' };
 

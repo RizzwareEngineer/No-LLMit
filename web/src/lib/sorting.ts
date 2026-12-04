@@ -21,7 +21,6 @@ export const PROFILE_VALUES = {
 } as const satisfies Record<string, Value>;
 
 export type ProfileKey = keyof typeof PROFILE_VALUES;
-export const PROFILE_KEYS = Object.keys(PROFILE_VALUES) as ProfileKey[];
 export const LOWER_IS_BETTER: readonly ProfileKey[] = ['fold_when_check_free', 'miss_rate'];
 export const DEFAULT_PROFILE_SORT: ProfileSort = { key: 'bb100', desc: true };
 
@@ -42,6 +41,10 @@ export const nextProfileSort = (sort: ProfileSort, key: string): ProfileSort =>
 export const ariaSortOf = (sort: ProfileSort, key: string, sortable: boolean) =>
   sort.key === key ? (sort.desc ? 'descending' : 'ascending') : sortable ? 'none' : undefined;
 
-export const matchupOrder = (models: readonly ModelStats[]) => [...models].sort((a, b) => b.bb100 - a.bb100);
+export function matchupOrder(models: readonly ModelStats[], seats: readonly string[] = []) {
+  const seat = (m: ModelStats) => { const i = seats.indexOf(m.name); return i < 0 ? seats.length : i; };
+  const played = models.filter(m => m.hands > 0).sort((a, b) => b.bb100 - a.bb100);
+  return [...played, ...models.filter(m => !(m.hands > 0)).sort((a, b) => seat(a) - seat(b))];
+}
 
 export const rankByWinnings = <P extends Pick<PlayerState, 'winnings'>>(players: readonly P[]) => [...players].sort((a, b) => (b.winnings || 0) - (a.winnings || 0));

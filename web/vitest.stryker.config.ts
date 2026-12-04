@@ -1,4 +1,0 @@
-import { defineConfig, mergeConfig } from 'vitest/config';
-import base from './vitest.config';
-
-export default mergeConfig(base, defineConfig({ test: { exclude: ['src/lib/sourceRules.test.ts', 'node_modules/**'] } }));

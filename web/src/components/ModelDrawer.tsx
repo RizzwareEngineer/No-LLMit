@@ -6,7 +6,9 @@ import LLMLogo from '@/components/LLMLogo';
 import CumulativeChart from '@/components/CumulativeChart';
 import { missPct } from '@/components/StatsTable';
 import { SmallSampleNote, StatsMessage } from '@/components/StatsPanel';
-import { DASH, MIN_HANDS, MUTED, ModelStats, TEXT, ciHalf, modelHref, modelSlug, netColor, pct, signed, chips, grouped } from '@/lib/stats';
+import { modelButton } from '@/lib/modelView';
+import { Caps } from '@/components/ui';
+import { DASH, MIN_HANDS, MUTED, ModelStats, TEXT, ciHalf, modelSlug, netColor, pct, signed, chips, grouped } from '@/lib/stats';
 
 const POSITION_ORDER = ['UTG', 'UTG+1', 'MP', 'MP+1', 'HJ', 'CO', 'BTN', 'SB', 'BB'];
 
@@ -17,19 +19,19 @@ function findModel(models: ModelStats[], param: string) {
   return models.find(x => modelSlug(x.name) === want || modelSlug(x.model) === want || x.model.toLowerCase() === raw.toLowerCase());
 }
 
-function Fact({ label, value, color }: { label: string; value: React.ReactNode; color?: string }) {
+function Fact({ label, value, color, kpi = false }: { label: string; value: React.ReactNode; color?: string; kpi?: boolean }) {
   return (
     <div>
-      <dt className="text-fine uppercase tracking-wider" style={{ color: MUTED }}>{label}</dt>
-      <dd className="text-body font-bold tabular-nums" style={{ color: color ?? TEXT }}>{value}</dd>
+      <dt className="caps"><Caps text={label} /></dt>
+      <dd className={`${kpi ? 'text-title font-semibold' : 'text-body font-bold'} tabular-nums`} style={{ color: color ?? TEXT }}>{value}</dd>
     </div>
   );
 }
 
 function Block({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="mt-6">
-      <h3 className="text-small leading-4 font-bold uppercase tracking-wider mb-2" style={{ color: TEXT }}>{title}</h3>
+    <section className="mt-s6">
+      <h3 className="caps leading-4 mb-s2">{title}</h3>
       {children}
     </section>
   );
@@ -39,26 +41,26 @@ function Opponents({ m }: { m: ModelStats }) {
   const rows = Object.entries(m.vs ?? {}).sort((a, b) => b[1].net_chips - a[1].net_chips);
   if (rows.length === 0) return <p className="text-body" style={{ color: MUTED }}>No shared pots yet.</p>;
   return (
-    <table className="w-full text-small tabular-nums">
+    <table className="w-full text-body tabular-nums">
       <caption className="sr-only">{m.name} against each opponent</caption>
       <thead>
         <tr className="border-b border-notion" style={{ color: MUTED }}>
-          <th scope="col" className="text-left font-medium p-2">Opponent</th>
-          <th scope="col" className="text-right font-medium p-2">Pots</th>
-          <th scope="col" className="text-right font-medium p-2">Net</th>
+          <th scope="col" className="text-left font-semibold p-s2">Opponent</th>
+          <th scope="col" className="text-right font-semibold p-s2">Pots</th>
+          <th scope="col" className="text-right font-semibold p-s2">Net</th>
         </tr>
       </thead>
       <tbody className="divide-y divide-black/10">
         {rows.map(([name, v]) => (
           <tr key={name} className="lift">
-            <th scope="row" className="text-left font-medium p-2">
-              <a href={modelHref(name)} className="flex items-center gap-2 hover:underline" style={{ color: TEXT }}>
+            <th scope="row" className="text-left font-semibold p-s2">
+              <button {...modelButton(name)} className="flex w-full items-center gap-s2 text-left cursor-pointer hover:underline" style={{ color: TEXT }}>
                 <LLMLogo model={name} size={18} />
                 {name}
-              </a>
+              </button>
             </th>
-            <td className="text-right p-2">{grouped(v.pots)}</td>
-            <td className="text-right p-2 font-bold" style={{ color: netColor(v.net_chips) }}>{chips(v.net_chips)}</td>
+            <td className="text-right p-s2">{grouped(v.pots)}</td>
+            <td className="text-right p-s2 font-bold" style={{ color: netColor(v.net_chips) }}>{chips(v.net_chips)}</td>
           </tr>
         ))}
       </tbody>
@@ -103,46 +105,41 @@ export default function ModelDrawer({
     >
       <div
         data-scroll
-        className="h-full overflow-y-auto overscroll-contain p-5"
-        onClick={e => {
-          const a = (e.target as HTMLElement).closest('a[href^="#model="]');
-          if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
-          e.preventDefault();
-          window.location.replace(a.getAttribute('href')!);
-        }}
+        className="h-full overflow-y-auto overscroll-contain p-s4"
       >
-        <div className="-mt-2"><div aria-hidden data-grab className="md:hidden mx-auto mb-2 h-1 w-10 rounded-full" style={{ background: 'rgba(55, 53, 47, 0.2)' }} /></div>
-        <div className="flex items-start gap-3">
+        <div className="-mt-s2"><div aria-hidden data-grab className="md:hidden mx-auto mb-s2 h-1 w-10 rounded-full" style={{ background: 'rgba(55, 53, 47, 0.2)' }} /></div>
+        <div className="flex items-start gap-s3">
           {m && <LLMLogo model={m.name} size={36} />}
           <div className="flex-1 min-w-0">
             <h2 id="drawer-title" className="text-title font-bold leading-tight" style={{ color: TEXT }}>
               {m?.name ?? 'Model'}
             </h2>
-            {m && <p className="text-small truncate" style={{ color: MUTED }}>{m.model}</p>}
+            {m && <p className="text-body truncate" style={{ color: MUTED }}>{m.model}</p>}
           </div>
-          <button onClick={onClose} aria-label="Close" className="p-1.5 -m-1 rounded hover:bg-[rgba(55,53,47,0.06)]">
+          <button onClick={onClose} aria-label="Close" className="grid place-items-center size-ctl -m-s1 rounded-full hover:bg-[rgba(55,53,47,0.06)]">
             <X size={18} aria-hidden />
           </button>
         </div>
 
         {!m ? (
-          <div className="mt-6">
+          <div className="mt-s6">
             {models.length ? <p className="text-body" style={{ color: MUTED }}>No stats for this model yet.</p> : <StatsMessage error={error} />}
           </div>
         ) : (
           <>
-            <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-3">
+            <dl className="mt-s6 grid grid-cols-2 gap-x-s6 gap-y-s3">
               <Fact
+                kpi
                 label="bb/100"
                 value={<>{signed(m.bb100)} <span className="font-normal text-body" style={{ color: MUTED }}>±{ciHalf(m) === null ? DASH : grouped(ciHalf(m)!, 1)}</span></>}
                 color={netColor(m.bb100)}
               />
-              <Fact label="Hands" value={m.hands.toLocaleString('en-US')} />
-              <Fact label="Net" value={chips(m.net_chips)} color={netColor(m.net_chips)} />
-              <Fact label="All-in EV bb/100" value={m.aiev_bb100 === null ? DASH : signed(m.aiev_bb100)} />
+              <Fact kpi label="Hands" value={m.hands.toLocaleString('en-US')} />
+              <Fact kpi label="Net" value={chips(m.net_chips)} color={netColor(m.net_chips)} />
+              <Fact kpi label="All-in EV bb/100" value={m.aiev_bb100 === null ? DASH : signed(m.aiev_bb100)} />
             </dl>
             {m.hands < MIN_HANDS && (
-              <div className="mt-4">
+              <div className="mt-s4">
                 <SmallSampleNote>Fewer than {MIN_HANDS} hands, so this win rate is mostly luck so far.</SmallSampleNote>
               </div>
             )}
@@ -155,25 +152,25 @@ export default function ModelDrawer({
               {positions.length === 0 ? (
                 <p className="text-body" style={{ color: MUTED }}>No position data yet.</p>
               ) : (
-                <table className="w-full text-small tabular-nums">
+                <table className="w-full text-body tabular-nums">
                   <caption className="sr-only">{m.name} results by table position</caption>
                   <thead>
                     <tr className="border-b border-notion" style={{ color: MUTED }}>
-                      <th scope="col" className="text-left font-medium p-2">Position</th>
-                      <th scope="col" className="text-right font-medium p-2">Hands</th>
-                      <th scope="col" className="text-right font-medium p-2">VPIP</th>
-                      <th scope="col" className="text-right font-medium p-2">PFR</th>
-                      <th scope="col" className="text-right font-medium p-2">bb/100</th>
+                      <th scope="col" className="text-left font-semibold p-s2">Position</th>
+                      <th scope="col" className="text-right font-semibold p-s2">Hands</th>
+                      <th scope="col" className="text-right font-semibold p-s2">VPIP</th>
+                      <th scope="col" className="text-right font-semibold p-s2">PFR</th>
+                      <th scope="col" className="text-right font-semibold p-s2">bb/100</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-black/10">
                     {positions.map(([pos, p]) => (
                       <tr key={pos} className="lift">
-                        <th scope="row" className="text-left font-medium p-2">{pos}</th>
-                        <td className="text-right p-2">{grouped(p.hands)}</td>
-                        <td className="text-right p-2">{pct(p.vpip)}</td>
-                        <td className="text-right p-2">{pct(p.pfr)}</td>
-                        <td className="text-right p-2 font-bold" style={{ color: netColor(p.bb100) }}>{signed(p.bb100)}</td>
+                        <th scope="row" className="text-left font-semibold p-s2">{pos}</th>
+                        <td className="text-right p-s2">{grouped(p.hands)}</td>
+                        <td className="text-right p-s2">{pct(p.vpip)}</td>
+                        <td className="text-right p-s2">{pct(p.pfr)}</td>
+                        <td className="text-right p-s2 font-bold" style={{ color: netColor(p.bb100) }}>{signed(p.bb100)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -186,14 +183,14 @@ export default function ModelDrawer({
             </Block>
 
             <Block title="Biggest pots">
-              <dl className="flex gap-8">
+              <dl className="flex gap-s8">
                 <Fact label="Won" value={`${m.biggest_pot_won.toLocaleString('en-US')}`} color={netColor(1)} />
                 <Fact label="Lost" value={`${m.biggest_pot_lost.toLocaleString('en-US')}`} color={netColor(-1)} />
               </dl>
             </Block>
 
             <Block title="Mistakes">
-              <dl className="grid grid-cols-2 gap-4">
+              <dl className="grid grid-cols-2 gap-s4">
                 <Fact label="Fold when check free" value={pct(m.fold_when_check_free)} />
                 <Fact label="Misses" value={missPct(m)} />
               </dl>

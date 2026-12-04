@@ -37,6 +37,8 @@ export function useRememberedBox<T extends HTMLElement>(name: string, loaded: bo
     setSize(s && (dims === 'h' ? { minHeight: s[1] } : { minWidth: s[0], minHeight: s[1] }));
     const el = ref.current;
     if (!loaded || !el) return;
+    el.style.removeProperty('min-height');
+    el.style.removeProperty('min-width');
     const ro = new ResizeObserver(() => remember(name, el.offsetWidth, el.offsetHeight));
     ro.observe(el);
     return () => ro.disconnect();

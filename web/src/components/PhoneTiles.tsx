@@ -12,13 +12,13 @@ const RING = { boxShadow: 'rgba(15, 15, 15, 0.1) 0px 0px 0px 1px, rgba(15, 15, 1
 
 export function Tile({ part, title, note, label, className = '', children }: { part: string; title: string; note?: string; label: string; className?: string; children?: ReactNode }) {
   return (
-    <div className={`relative flex flex-col min-h-0 min-w-0 bg-white rounded p-3 ${className}`} style={RING}>
-      <div className="h-5 flex items-center gap-1.5 min-w-0 whitespace-nowrap">
+    <div className={`relative flex flex-col min-h-0 min-w-0 bg-white rounded p-s3 ${className}`} style={RING}>
+      <div className="h-5 flex items-center gap-s2 min-w-0 whitespace-nowrap">
         <span className="text-body leading-5 font-bold" style={{ color: TEXT }}>{title}</span>
         {note && <span className="min-w-0 truncate text-body leading-5" style={{ color: MUTED }}>{note}</span>}
         <CaretRight size={14} weight="bold" className="ml-auto shrink-0" style={{ color: MUTED }} aria-hidden />
       </div>
-      <div className="relative flex-1 min-h-0 mt-2">{children}</div>
+      <div className="relative flex-1 min-h-0 mt-s2">{children}</div>
       <button type="button" onClick={() => openPart(part)} aria-label={label} className="absolute inset-0 rounded [-webkit-tap-highlight-color:transparent] active:bg-black/[0.03]" />
     </div>
   );
@@ -72,7 +72,7 @@ export function LandingChart({ models }: { models: ModelStats[] }) {
         {ends.map(e => <line key={e.name} x1={x(e.e[0])} y1={dot(e)} x2={size.w - label - 4} y2={e.ty} stroke={e.color} strokeOpacity={0.35} />)}
       </svg>
       {ends.map(e => (
-        <div key={e.name} className="absolute flex items-center gap-1 font-bold tabular-nums whitespace-nowrap" style={{ left: size.w - label, top: e.ty - row / 2, height: row, fontSize: font, lineHeight: `${row}px`, color: e.color }}>
+        <div key={e.name} className="absolute flex items-center gap-s1 font-bold tabular-nums whitespace-nowrap" style={{ left: size.w - label, top: e.ty - row / 2, height: row, fontSize: font, lineHeight: `${row}px`, color: e.color }}>
           <LLMLogo model={e.name} size={logo} />
           {e.fig}
         </div>

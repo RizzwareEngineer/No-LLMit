@@ -3,9 +3,12 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { SpeakerHigh, SpeakerSlash } from "@phosphor-icons/react";
 import { isSoundOn, setSoundOn, subscribeSound, unlockOnFirstGesture } from "@/lib/sound";
-import { isBB, setBB, setBigBlind, subscribeAmounts } from "@/lib/amounts";
+import { isBB, setBB, subscribeAmounts } from "@/lib/amounts";
 import { MUTED, TEXT } from "@/lib/stats";
 import { SHADOW } from "@/components/Section";
+import { ICON, PILL } from "@/lib/controls";
+
+const SOUND_BORDER = "rgba(55, 53, 47, 0.16)";
 
 export default function SoundToggle() {
   const on = useSyncExternalStore(subscribeSound, isSoundOn, () => false);
@@ -25,20 +28,19 @@ export default function SoundToggle() {
       aria-pressed={on}
       data-sound
       title={on ? 'Sound on. Browsers start it after your first click or key press on the page.' : 'Sound off'}
-      className="flex items-center gap-1 rounded px-1.5 py-0.5 text-body hover:bg-black/5"
-      style={{ color: on ? 'rgb(55, 53, 47)' : MUTED }}
+      className={`${PILL.sm} shrink-0 hover:bg-black/5`}
+      style={{ color: on ? 'rgb(55, 53, 47)' : MUTED, borderColor: SOUND_BORDER }}
     >
-      <Icon size={14} weight="bold" aria-hidden />
+      <Icon size={ICON.sm} weight="bold" aria-hidden />
       Sound
     </button>
   );
 }
 
-export function UnitToggle({ bigBlind }: { bigBlind: number }) {
+export function UnitToggle() {
   const bb = useSyncExternalStore(subscribeAmounts, isBB, () => false);
-  useEffect(() => setBigBlind(bigBlind), [bigBlind]);
   return (
-    <div role="group" aria-label="Amounts in" className="flex items-center rounded text-body" style={{ background: 'rgba(55, 53, 47, 0.06)' }}>
+    <div role="group" aria-label="Amounts in" className="flex items-center h-ctl-sm rounded-ctl text-body" style={{ background: 'rgba(55, 53, 47, 0.06)' }}>
       {([['Chips', false], ['BB', true]] as const).map(([label, on]) => (
         <button
           key={label}
@@ -46,7 +48,7 @@ export function UnitToggle({ bigBlind }: { bigBlind: number }) {
           onClick={() => setBB(on)}
           aria-pressed={bb === on}
           title={on ? 'Amounts in big blinds' : 'Amounts in chips'}
-          className="rounded px-1.5 py-0.5 font-medium"
+          className="h-ctl-sm rounded-ctl px-s2 font-semibold"
           style={bb === on ? { background: 'white', color: TEXT, boxShadow: SHADOW } : { color: MUTED }}
         >
           {label}

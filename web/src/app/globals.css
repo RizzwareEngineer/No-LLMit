@@ -11,13 +11,11 @@
 @theme static {
   --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, 'Apple Color Emoji', Arial, sans-serif;
   --font-mono: var(--font-sans);
-  --text-fine: 11px;
   --text-small: 12px;
   --text-body: 14px;
   --text-lead: 16px;
   --text-title: 20px;
   --text-display: 28px;
-  --table-text-rank: 18px;
   --spacing-s1: 4px;
   --spacing-s2: 8px;
   --spacing-s3: 12px;
@@ -25,6 +23,12 @@
   --spacing-s6: 24px;
   --spacing-s8: 32px;
   --spacing-s12: 48px;
+  --spacing-bar: 44px;
+  --spacing-ctl-sm: 24px;
+  --spacing-ctl: 32px;
+  --spacing-ctl-lg: 40px;
+  --spacing-dpad: 28px;
+  --radius-ctl: 4px;
 }
 
 html { font-variant-numeric: tabular-nums; }
@@ -33,6 +37,27 @@ pre, code, kbd, samp { font-family: inherit; }
 :root {
   color-scheme: light;
   --page: #FAFAF9;
+  --ink: rgb(55, 53, 47);
+  --muted: rgba(55, 53, 47, 0.72);
+  --win: rgb(15, 123, 108);
+  --loss: rgb(200, 50, 50);
+  --win-tint: color-mix(in srgb, var(--win) 8%, white);
+}
+
+[data-usage-mock] { font-size: 11px; }
+
+@utility caps {
+  font-size: var(--text-small);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: var(--muted);
+}
+
+@utility card-title {
+  font-size: var(--text-title);
+  line-height: 32px;
+  font-weight: 700;
 }
 
 html {
@@ -54,12 +79,6 @@ html:has([data-page]) {
 html:has(dialog[open]) {
   overflow: hidden;
 }
-html[data-hold] {
-  overscroll-behavior: none;
-}
-html[data-hold] body :not(dialog[open], dialog[open] *) {
-  animation-play-state: paused !important;
-}
 
 .lift {
   transition: transform 150ms ease-out, background-color 150ms ease-out, box-shadow 150ms ease-out;
@@ -79,8 +98,9 @@ html[data-hold] body :not(dialog[open], dialog[open] *) {
   box-shadow: rgb(35, 131, 226) 0 0 0 2px;
 }
 
-.page-x { @apply px-[calc(12px*var(--k,1))] lg:px-[calc(16px*var(--k,1))]; }
-.page-x-out { @apply -mx-[calc(12px*var(--k,1))] lg:-mx-[calc(16px*var(--k,1))]; }
+.page-x { @apply px-[calc(var(--spacing-s3)*var(--k,1))] lg:px-[calc(var(--spacing-s4)*var(--k,1))]; }
+.page-x-out { @apply -mx-[calc(var(--spacing-s3)*var(--k,1))] lg:-mx-[calc(var(--spacing-s4)*var(--k,1))]; }
+.page-gutter { @apply px-s3 lg:px-s4; }
 
 .drawer { --bar-k: 1; }
 dialog.drawer {
@@ -130,19 +150,33 @@ dialog.drawer::backdrop {
   outline: 3px solid rgb(35, 131, 226);
   outline-offset: -3px;
   background-color: rgba(35, 131, 226, 0.06);
-  animation: seat-glow 6s ease-in-out infinite;
   position: relative;
   z-index: 10;
 }
+:has(> .border-animation) {
+  position: relative;
+  z-index: 10;
+}
+:has(> .border-animation)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 4px;
+  box-shadow: 0 0 22px 6px rgba(35, 131, 226, 0.35);
+  opacity: 0;
+  pointer-events: none;
+  animation: seat-glow 6s ease-in-out infinite;
+}
 
 @keyframes seat-glow {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(35, 131, 226, 0.0); }
-  50% { box-shadow: 0 0 22px 6px rgba(35, 131, 226, 0.35); }
+  0%, 100% { opacity: 0; }
+  50% { opacity: 1; }
 }
 
 
 @media (prefers-reduced-motion: reduce) {
-  .border-animation,
+  :has(> .border-animation)::after,
   .animate-pulse,
   .animate-spin,
   dialog.drawer,
@@ -192,37 +226,6 @@ input:focus-visible {
   box-shadow: rgb(35, 131, 226) 0px 0px 0px 1px inset, rgb(35, 131, 226) 0px 0px 0px 2px;
 }
 
-.btn-brutal {
-  background: transparent;
-  color: rgb(55, 53, 47);
-  border: 1px solid rgba(55, 53, 47, 0.16);
-  font-weight: 500;
-  font-size: var(--text-body);
-  line-height: 1;
-  border-radius: 4px;
-  transition: background 20ms ease-in;
-  cursor: pointer;
-}
-
-.btn-brutal:hover {
-  background: rgba(55, 53, 47, 0.04);
-}
-
-.btn-brutal:active {
-  background: rgba(55, 53, 47, 0.08);
-}
-
-.btn-brutal-disabled {
-  background: transparent;
-  color: rgba(55, 53, 47, 0.35);
-  border: 1px solid rgba(55, 53, 47, 0.09);
-  cursor: not-allowed;
-}
-
-.btn-brutal-disabled:hover {
-  background: transparent;
-}
-
 html:has([data-screen]) {
   scroll-snap-type: y mandatory;
 }
@@ -230,7 +233,7 @@ html:has([data-screen]) {
   html:has([data-screen]) { scroll-snap-type: y proximity; }
 }
 
-.stats-room { --top: calc(var(--spacing-s6) * var(--k, 1)); --below: calc((var(--spacing-s6) + 40px + var(--spacing-s4)) * var(--k, 1)); --below-edge: calc(var(--spacing-s4) * var(--k, 1)); }
+.stats-room { --top: calc(var(--spacing-s4) * var(--k, 1)); --cue-gap: var(--spacing-s3); --below: calc((var(--cue-gap) + var(--spacing-ctl-lg) + var(--spacing-s3)) * var(--k, 1)); --below-edge: calc(var(--spacing-s3) * var(--k, 1)); }
 
 .panel-scroll::-webkit-scrollbar { width: calc(8px * var(--bar-k)); height: calc(8px * var(--bar-k)); }
 .panel-scroll::-webkit-scrollbar-thumb { background: rgba(55, 53, 47, 0.2); border-radius: calc(4px * var(--bar-k)); }
@@ -266,14 +269,14 @@ html:has([data-screen]) {
   initial-value: 1;
 }
 @keyframes add-in { from { --add: 0; } }
-@keyframes add-out { to { opacity: 0; } }
 @media (prefers-reduced-motion: no-preference) {
   .add-in { animation: add-in 0.3s 0.08s ease-out both; opacity: var(--add); }
   .adds { animation: add-in 0.3s 0.08s ease-out both; }
   .adds .add-moves { animation: none; }
-  .stats-room[data-leaving] :is(.add-in, .added) { animation: add-out 0.12s ease-out both; }
-  .stats-room[data-leaving] :is(#stats-panel, #pairwise-panel) :is(.add-in, .added) { animation: none; opacity: 0 !important; }
+  .stats-room :is(.add-in, .added) { transition: opacity 0.3s ease-out; }
+  .stats-room[data-bare] :is(.add-in, .added) { transition-duration: 0.12s; }
 }
+.stats-room[data-bare] :is(.add-in, .added) { opacity: 0 !important; }
 .stats-room[data-still] [role=tooltip] { display: none !important; }
 .stats-room[data-still] .hover\:underline { text-decoration-line: none; }
 @media (prefers-reduced-motion: no-preference) {
@@ -357,7 +360,6 @@ html[data-overview] .stage-zoom { visibility: hidden; }
 [data-lod] [data-lod-logo] { transform-origin: 0 0; transform: scale(calc(1 + (var(--lod-g) - 1) * (1 - var(--lod-t)))); }
 [data-lod] [data-desk-seat] [data-hole] { transform-origin: 100% 100%; transform: scale(calc(1 + (var(--lod-f) - 1) * (1 - var(--lod-t)))); }
 [data-lod] [data-felt-cards] { transform: translateY(calc(var(--lod-bd) * (1 - var(--lod-t)))) scale(calc(1 + (var(--lod-b) - 1) * (1 - var(--lod-t)))); }
-[data-lod-farther] [data-desk-seat][data-out] [data-hole] { visibility: hidden; }
 [data-lod] [data-lod-potcol] { transform: translateY(calc(var(--lod-pu) * (var(--lod-t) - 1))); }
 html[data-overview] [data-status-hand] { display: none; }
 html.phone-a [data-a-table] [data-hole] [role=img], html.phone-a [data-a-table] [data-felt-cards] [role=img] { width: var(--hole-card-w); height: var(--hole-card-h); }
@@ -366,7 +368,6 @@ html.phone-a [data-a-table] [role=img] svg { width: 12px; height: 12px; }
 html.phone-a [data-a-table] [data-bet] { display: flex !important; }
 html.phone-a section[aria-label="Live table"][data-screen] { padding-bottom: 0; }
 html.phone-a [data-page] { --phone-slack: 0px; }
-[data-mac-overview] [data-tile-replay] { display: none; }
 html.phone-a[data-fill=none] section[aria-label="Live table"][data-screen] { justify-content: center; padding-top: env(safe-area-inset-top); padding-bottom: var(--bar-h, 0px); }
 html.phone-a[data-fill=none] [data-phone-bar] { transform: translateY(-100%); }
 html.phone-a .stage-zoom:has([data-tall-room]) { height: calc(100svh - 48px - env(safe-area-inset-top) - var(--bar-h, 0px)); }
@@ -379,4 +380,7 @@ html.phone-a [data-tall-room] { flex: 1; min-height: 0; }
 .replay-scrubber::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: white; box-shadow: 0 0 0 2px rgb(31, 111, 196), 0 1px 3px rgba(15, 15, 15, 0.2); }
 .replay-scrubber:focus-visible { outline: none; }
 .replay-scrubber:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px rgb(31, 111, 196), 0 0 0 5px rgba(31, 111, 196, 0.25); }
+
+.stats-room [data-seg] > button[aria-pressed=false]:not(:disabled) { color: rgb(55, 53, 47) !important; }
+.stats-room [data-seg] > button[aria-pressed=false]:not(:disabled):hover { background: rgba(55, 53, 47, 0.08) !important; }
 

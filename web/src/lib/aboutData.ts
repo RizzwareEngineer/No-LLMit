@@ -1,24 +1,57 @@
 import type { GameState } from './api';
 import type { DisplayState } from './stream';
 import type { ModelStats } from './stats';
-import { isAboutScreen } from './statsScreens';
+import { END_SCREEN } from './statsScreens';
 
-export type DataRow = { key: string; table: string; hand: number; turn: number; street: string; model: string; position: string; input: string; action: string; amount: number; reason: string };
-export type LogTable = { key: string; gameState: GameState | null; display: DisplayState | null };
+export type Saw = { hole: string[]; position: string; street: string; board: string[]; pot: number; toCall: number; stack: number; sized: 'bet' | 'raise' };
+export type DataRow = {
+  key: string; table: string; hand: number; turn: number; seat: number; street: string; model: string; position: string; input: string;
+  action: string; amount: number; reason: string; sb: number; bb: number; depth: number | null; reply: string; status: string; retried: boolean;
+  saw: Saw; net: number | null;
+};
+export type LogTable = { key: string; gameState: GameState | null; display: DisplayState | null; startingStack?: number };
 export type DataLog = { rows: DataRow[]; seen: string[] };
 export const EMPTY_LOG: DataLog = { rows: [], seen: [] };
-export const LOG_MAX = 9;
+export const LOG_MAX = 16;
+
+export type TableShape = { sb: number; bb: number; depth: number | null };
+export function tableShape(key: string | null, gs?: Pick<GameState, 'stakes'> | null, startingStack?: number): TableShape {
+  const m = key?.match(/^(\d+)-(\d+)-(\d+)bb$/);
+  if (m) return { sb: +m[1], bb: +m[2], depth: +m[3] };
+  const sb = gs?.stakes.smallBlind ?? 0, bb = gs?.stakes.bigBlind ?? 0;
+  return { sb, bb, depth: startingStack && bb ? Math.round(startingStack / bb) : null };
+}
 
 export function rowOf(t: LogTable, first: boolean): DataRow | null {
   const gs = t.gameState, d = t.display;
   if (!gs || !d || !d.action || d.phase === 'thinking') return null;
   if (d.phase === 'revealed' && (!first || gs.street === 'complete')) return null;
+  const me = gs.players[d.playerIdx];
+  const top = Math.max(0, ...gs.players.map(p => p.currentBet));
+  const held: Saw = {
+    hole: me?.holeCards ?? [], position: me?.position ?? '', street: gs.street, board: gs.communityCards, pot: gs.pot,
+    toCall: Math.max(0, top - (me?.currentBet ?? 0)), stack: me?.stack ?? 0, sized: gs.street === 'preflop' || top > 0 ? 'raise' : 'bet',
+  };
   return {
-    key: `${t.key}|${gs.handNumber}:${d.turn}`, table: t.key, hand: gs.handNumber, turn: d.turn, street: gs.street,
-    model: d.playerName, position: gs.players[d.playerIdx]?.position ?? '', input: d.prompt ?? '',
-    action: d.action, amount: d.amount, reason: d.reason ?? '',
+    key: `${t.key}|${gs.handNumber}:${d.turn}`, table: t.key, hand: gs.handNumber, turn: d.turn, seat: d.playerIdx, street: gs.street,
+    model: d.playerName, position: me?.position ?? '', input: d.prompt ?? '',
+    action: d.action, amount: d.amount, reason: d.reason ?? '', ...tableShape(t.key, gs, t.startingStack),
+    reply: d.reply ?? '', status: d.status ?? 'ok', retried: !!d.retried, saw: sawOf(d.prompt ?? '', held), net: null,
   };
 }
+
+const settled = (rows: DataRow[], tables: readonly LogTable[]): DataRow[] => {
+  let changed = false;
+  const out = rows.map(r => {
+    if (r.net !== null) return r;
+    const gs = tables.find(t => t.key === r.table)?.gameState;
+    const net = gs && gs.handNumber === r.hand && gs.street === 'complete' ? gs.players[r.seat]?.handNet : null;
+    if (net === null || net === undefined) return r;
+    changed = true;
+    return { ...r, net };
+  });
+  return changed ? out : rows;
+};
 
 export function logDecisions(log: DataLog, tables: readonly LogTable[], max = LOG_MAX): DataLog {
   const fresh: DataRow[] = [];
@@ -30,103 +63,148 @@ export function logDecisions(log: DataLog, tables: readonly LogTable[], max = LO
     const r = rowOf(t, !log.seen.includes(t.key));
     if (r && !log.rows.some(x => x.key === r.key) && !fresh.some(x => x.key === r.key)) fresh.push(r);
   }
-  if (!fresh.length && !grew) return log;
-  return { rows: [...fresh, ...log.rows].slice(0, max), seen: [...seen] };
+  const rows = settled(log.rows, tables);
+  if (!fresh.length && !grew && rows === log.rows) return log;
+  return { rows: settled([...fresh, ...rows], tables).slice(0, max), seen: [...seen] };
 }
 
 export const newestOn = (log: DataLog, table: string | null): string | null => log.rows.find(r => r.table === table)?.key ?? null;
 
 export const ACTION_WORD: Record<string, string> = { FOLD: 'fold', CHECK: 'check', CALL: 'call', BET: 'bet', RAISE: 'raise', ALL_IN: 'all-in' };
 export const actionWord = (a: string) => ACTION_WORD[a] ?? a.toLowerCase().replace('_', '-');
-export const amountText = (r: Pick<DataRow, 'action' | 'amount'>) => (r.action === 'FOLD' || r.action === 'CHECK' || r.amount <= 0 ? '' : r.amount.toLocaleString('en-US'));
 
-export type ColKey = 'model' | 'table' | 'hand' | 'input' | 'action' | 'amount' | 'reason';
-export const DATA_COLS: { k: ColKey; label: string; field: string }[] = [
-  { k: 'model', label: 'Model', field: 'player' },
-  { k: 'table', label: 'Table', field: 'table_key' },
-  { k: 'hand', label: 'Hand', field: 'hand_number' },
-  { k: 'input', label: 'Input', field: 'prompt' },
-  { k: 'action', label: 'Action', field: 'applied.type' },
-  { k: 'amount', label: 'Amount', field: 'applied.amount' },
-  { k: 'reason', label: 'Reason', field: 'parsed.reason' },
+export type ColKey = 'model' | 'saw' | 'did' | 'why' | 'result';
+export const DATA_COLS: { k: ColKey; label: string }[] = [
+  { k: 'model', label: 'Model' },
+  { k: 'saw', label: 'What it saw' },
+  { k: 'did', label: 'What it did' },
+  { k: 'why', label: 'Why, in its words' },
+  { k: 'result', label: 'Hand result' },
 ];
+export const moreColumns = (fullRow: number) => Math.max(0, fullRow - DATA_COLS.length);
+export const moreLabel = (fullRow: number) => `${moreColumns(fullRow)} more columns`;
+export const MORE_HINT = 'Each row also keeps the exact prompt, the raw reply and reasoning, the legal moves, tokens, cost and time.';
 
-export function inputPreview(prompt: string): string {
-  const hole = prompt.match(/holding ((?:[2-9TJQKA][shdc] ?)+)/)?.[1].trim();
-  const pots = [...prompt.matchAll(/\bPot (\d[\d,]*)\./g)];
-  const pot = pots.at(-1)?.[1];
-  const legal = prompt.match(/^Legal actions:(.*)$/m)?.[1] ?? '';
-  const call = legal.match(/\bcall (?:all-in )?(\d(?:[\d,]*\d)?)/)?.[1] ?? (/\bcheck\b/.test(legal) ? '0' : undefined);
-  const out = [hole, pot && `pot ${pot}`, call && `call ${call}`].filter(Boolean);
-  if (out.length) return out.join(' · ');
-  return prompt.split('\n').find(l => l.trim())?.trim() ?? '';
+export type ReplyParsed = { action: string; amount: number; reason: string };
+export function parseReply(reply: string): ReplyParsed | null {
+  const last = reply.split(RETRY).at(-1) ?? reply;
+  const line = (k: string) => last.match(new RegExp(`^${k}:\\s*(.*)$`, 'mi'))?.[1].trim();
+  const action = line('ACTION');
+  if (!action) return null;
+  const amount = parseInt((line('AMOUNT') ?? '0').replace(/[^\d]/g, ''), 10) || 0;
+  return { action: action.toUpperCase().replace(/[- ]/g, '_'), amount, reason: line('REASON') ?? '' };
+}
+export const RETRY = '\n\n--- retry ---\n';
+
+const SUIT: Record<string, string> = { s: '♠', h: '♥', d: '♦', c: '♣' };
+export const RED_SUITS = '♥♦';
+export const cardText = (c: string) => `${c[0] === 'T' ? '10' : c[0]}${SUIT[c[1]] ?? c[1] ?? ''}`;
+export const cardsText = (cs: readonly string[]) => cs.map(cardText).join(' ');
+export const CARD_RE = /(?:10|[2-9JQKA])[♠♥♦♣]/g;
+
+export const POSITION_WORDS: Record<string, string> = {
+  BTN: 'button', SB: 'small blind', BB: 'big blind', UTG: 'under the gun', 'UTG+1': 'under the gun +1', 'UTG+2': 'under the gun +2',
+  MP: 'middle position', 'MP+1': 'middle position +1', 'MP+2': 'middle position +2', LJ: 'lojack', HJ: 'hijack', CO: 'cutoff',
+};
+export const positionWords = (p: string) => POSITION_WORDS[p.toUpperCase()] ?? p.toLowerCase();
+
+const MINUS = '\u2212';
+const oneDecimal = (n: number) => (Math.round(Math.abs(n) * 10) / 10).toLocaleString('en-US', { maximumFractionDigits: 1 });
+export const bbText = (chips: number, bb: number) => `${bb > 0 ? oneDecimal(chips / bb) : Math.abs(chips).toLocaleString('en-US')} BB`;
+
+const chipsOf = (s: string) => Number(s.replace(/,/g, ''));
+
+export function sawOf(prompt: string, held: Saw): Saw {
+  const you = prompt.match(/^You are Player \d+ \(([^)]+)\), ([\d,]+) \([^)]*\), holding ((?:[2-9TJQKA][shdc] ?)+)\./m);
+  const streets = [...prompt.matchAll(/^(Preflop|Flop|Turn|River)((?: \[[^\]]*\])*):.*?Pot ([\d,]+)\.$/gm)];
+  const last = streets.at(-1);
+  const legal = prompt.match(/^Legal actions: (.*)\.$/m)?.[1];
+  if (!you) return held;
+  const call = legal?.match(/\bcall (?:all-in )?([\d,]+)/)?.[1];
+  return {
+    hole: you[3].trim().split(' '),
+    position: you[1],
+    street: last ? last[1].toLowerCase() : held.street,
+    board: last ? [...last[2].matchAll(/\[([^\]]*)\]/g)].flatMap(m => m[1].split(' ').filter(Boolean)) : held.board,
+    pot: last ? chipsOf(last[3]) : held.pot,
+    toCall: legal === undefined ? held.toCall : call ? chipsOf(call) : 0,
+    stack: chipsOf(you[2]),
+    sized: legal && /\bbet\b/.test(legal) ? 'bet' : legal && /\braise\b/.test(legal) ? 'raise' : held.sized,
+  };
+}
+
+export function sawText(s: Saw, bb: number): string {
+  const street = s.street === 'preflop' || !s.board.length ? s.street : `${s.street} ${cardsText(s.board)}`;
+  return [
+    cardsText(s.hole), s.position && positionWords(s.position), street,
+    `pot ${bbText(s.pot, bb)}`, s.toCall > 0 && `to call ${bbText(s.toCall, bb)}`, `stack ${bbText(s.stack, bb)}`,
+  ].filter(Boolean).join(' · ');
+}
+
+const MOVE: Record<string, string> = { FOLD: 'Fold', CHECK: 'Check', CALL: 'Call', ALL_IN: 'All-in' };
+export function moveText(action: string, amount: number, bb: number, sized: Saw['sized']): string {
+  if (action === 'BET' || action === 'RAISE') {
+    const word = action === 'BET' || sized === 'bet' ? 'Bet' : 'Raise to';
+    return amount > 0 ? `${word} ${bbText(amount, bb)}` : word.replace(' to', '');
+  }
+  return MOVE[action] ?? actionWord(action);
+}
+
+const MISSED: Record<string, string> = { illegal: 'illegal reply', unparseable: 'unreadable reply', timeout: 'no reply', api_error: 'no reply', service_error: 'no reply' };
+const APPLIED: Record<string, string> = { FOLD: 'folded', CHECK: 'checked', CALL: 'called', BET: 'bet', RAISE: 'raised', ALL_IN: 'went all-in' };
+const same = (a: string) => (a === 'BET' ? 'RAISE' : a);
+
+export function askedOther(r: Pick<DataRow, 'reply' | 'status' | 'action' | 'amount' | 'saw'>): ReplyParsed | null {
+  if (r.status !== 'ok' || !r.reply) return null;
+  const said = parseReply(r.reply);
+  if (!said) return null;
+  const sized = (a: string) => a === 'BET' || a === 'RAISE';
+  if (same(said.action) === same(r.action)) return sized(said.action) && said.amount > 0 && said.amount !== r.amount ? said : null;
+  if (r.action === 'ALL_IN' && sized(said.action) && said.amount === r.amount) return null;
+  if (r.action === 'ALL_IN' && said.action === 'CALL' && r.saw.toCall >= r.saw.stack) return null;
+  return said;
+}
+
+export type Did = { move: string; note: string };
+export function didOf(r: Pick<DataRow, 'reply' | 'status' | 'action' | 'amount' | 'retried' | 'bb' | 'saw'>): Did {
+  const notes: string[] = [];
+  if (r.status !== 'ok') notes.push(`${MISSED[r.status] ?? 'unplayable reply'}, ${APPLIED[r.action] ?? actionWord(r.action)}`);
+  else if (r.retried) notes.push('second try');
+  const other = askedOther(r);
+  if (other) notes.push(`asked: ${moveText(other.action, other.amount, r.bb, r.saw.sized).replace(/^\w/, c => c.toLowerCase())}`);
+  return { move: moveText(r.action, r.amount, r.bb, r.saw.sized), note: notes.join(' · ') };
+}
+
+export const reasonOf = (r: Pick<DataRow, 'reply' | 'reason'>) => (r.reply ? parseReply(r.reply)?.reason : '') || r.reason;
+export const NO_REASON = 'no readable reason';
+export const quoted = (s: string) => `“${s}”`;
+
+export const DASH = '—';
+export function netText(net: number | null, bb: number): string {
+  if (net === null) return DASH;
+  const sign = net > 0 ? '+' : net < 0 ? MINUS : '';
+  return `${sign}${bbText(net, bb)}`;
 }
 
 export function cellText(r: DataRow, k: ColKey): string {
   switch (k) {
-    case 'hand': return String(r.hand);
-    case 'table': return r.table;
     case 'model': return r.model;
-    case 'input': return inputPreview(r.input);
-    case 'action': return actionWord(r.action);
-    case 'amount': return amountText(r);
-    case 'reason': return r.reason;
+    case 'saw': return sawText(r.saw, r.bb);
+    case 'did': { const d = didOf(r); return [d.move, d.note].filter(Boolean).join(' · '); }
+    case 'why': { const w = reasonOf(r); return w ? quoted(w) : NO_REASON; }
+    case 'result': return netText(r.net, r.bb);
   }
-}
-
-export function datasetColumns(rows: readonly DataRow[]): ColKey[] {
-  const all = DATA_COLS.map(c => c.k);
-  if (!rows.length) return all;
-  return all.filter(k => rows.some(r => cellText(r, k).trim() !== ''));
 }
 
 export const rowLabel = (hand: number | null, turn: number | null): string => (hand === null || turn === null ? '' : `Hand ${hand} · decision ${turn}`);
 
-export function rowPreview(hand: number | null, turn: number | null, action: string | null, amount: number): string {
-  const act = action ? [actionWord(action), amountText({ action, amount })].filter(Boolean).join(' ') : '';
-  return [rowLabel(hand, turn) || 'An example', act].filter(Boolean).join(' · ');
-}
-
-export type BandPoint = { n: number; mid: number; lo: number; hi: number };
-type Curve = Pick<ModelStats, 'hands' | 'bb100_ci' | 'cumulative_bb'>;
-
-export const halfWidth = (m: Pick<ModelStats, 'bb100_ci'>) => (m.bb100_ci ? (m.bb100_ci[1] - m.bb100_ci[0]) / 2 : null);
-
-export function rateBand(m: Curve, share = 0.1, least = 20): BandPoint[] {
-  const half = halfWidth(m);
-  if (half === null || m.hands < 2) return [];
-  const from = Math.max(least, Math.ceil(m.hands * share));
-  const pts = m.cumulative_bb.filter(([n]) => n >= from || n === m.hands);
-  return pts.filter(([n]) => n > 0).map(([n, v]) => {
-    const mid = (v / n) * 100, h = half * Math.sqrt(m.hands / n);
-    return { n, mid, lo: mid - h, hi: mid + h };
-  });
-}
-
-export function bandRange(bands: BandPoint[][]): [number, number] {
-  const all = bands.flat();
-  if (!all.length) return [-1, 1];
-  let lo = Math.min(0, ...all.map(p => p.lo)), hi = Math.max(0, ...all.map(p => p.hi));
-  if (hi - lo < 1e-9) { lo -= 1; hi += 1; }
-  const air = (hi - lo) * 0.06;
+export function rankScale(rows: readonly Pick<ModelStats, 'bb100' | 'bb100_ci'>[]): [number, number] {
+  const cap = Math.max(100, 4 * Math.max(0, ...rows.map(m => Math.abs(m.bb100))));
+  let lo = Math.max(-cap, Math.min(0, ...rows.flatMap(m => [m.bb100, m.bb100_ci?.[0] ?? 0])));
+  let hi = Math.min(cap, Math.max(0, ...rows.flatMap(m => [m.bb100, m.bb100_ci?.[1] ?? 0])));
+  if (hi - lo < 1e-9) { lo = -1; hi = 1; }
+  const air = (hi - lo) / 20;
   return [lo - air, hi + air];
-}
-
-export function ticks(lo: number, hi: number, count = 5): number[] {
-  const raw = (hi - lo) / count || 1;
-  const mag = 10 ** Math.floor(Math.log10(raw));
-  const step = [1, 2, 2.5, 5, 10].map(f => f * mag).find(s => s >= raw) ?? raw;
-  const out: number[] = [];
-  for (let t = Math.ceil(lo / step) * step; t <= hi + 1e-9; t += step) out.push(+t.toFixed(6));
-  return out;
-}
-
-export function chartModels<T extends Pick<ModelStats, 'name' | 'hands' | 'bb100' | 'bb100_ci'>>(models: readonly T[], acting: string | null, least = 500): T[] {
-  const ranked = models.filter(m => m.bb100_ci && m.hands >= 2).sort((a, b) => b.bb100 - a.bb100);
-  const leader = ranked.find(m => m.hands >= least) ?? ranked[0];
-  if (!leader) return [];
-  const other = acting && acting !== leader.name ? ranked.find(m => m.name === acting) : undefined;
-  return other ? [leader, other] : [leader];
 }
 
 export type PromptSection = 'blinds' | 'stacks' | 'you' | 'action' | 'legal' | 'other';
@@ -160,7 +238,7 @@ export function barStatus(label: string, tables: number, watching: number | unde
 
 export type BarPlace = 'table' | 'stats' | 'about';
 export function barPlace(screen: string): BarPlace {
-  if (isAboutScreen(screen)) return 'about';
+  if (screen === END_SCREEN) return 'about';
   if (screen === 'stats' || screen === 'race' || screen === 'stats-table' || screen === 'pairwise') return 'stats';
   return 'table';
 }

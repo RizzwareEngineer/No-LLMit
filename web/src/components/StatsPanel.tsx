@@ -3,7 +3,7 @@ import { MUTED, TEXT } from '@/lib/stats';
 
 export function SmallSampleNote({ children }: { children: React.ReactNode }) {
   return (
-    <p className="mb-4 flex items-start gap-2 rounded p-2 text-body" style={{ background: 'rgba(203, 145, 47, 0.12)', color: TEXT }}>
+    <p className="mb-s4 flex items-start gap-s2 rounded p-s2 text-body" style={{ background: 'rgba(203, 145, 47, 0.12)', color: TEXT }}>
       <Warning size={16} weight="bold" className="shrink-0 mt-0.5" style={{ color: 'rgb(140, 95, 20)' }} aria-hidden />
       {children}
     </p>

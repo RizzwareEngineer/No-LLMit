@@ -1,21 +1,20 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { typedSoFar, typingMs } from "@/lib/stream";
 
 interface TypewriterTextProps {
   text: string;
   turn: string;
   whole?: boolean;
+  pace?: number;
 }
 
-let pace = 1;
-export const setTypingPace = (p?: number) => { pace = p || 1; };
 let began: { key: string; at: number } | null = null;
 
-export default function TypewriterText({ text, turn, whole = false }: TypewriterTextProps) {
+export default function TypewriterText({ text, turn, whole = false, pace }: TypewriterTextProps) {
   const full = text.trim();
-  const [n, setN] = useState(() => {
+  const [start] = useState(() => {
     if (typeof window === "undefined") return 0;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return full.length + 1;
     if (whole) { began = { key: turn, at: -1e9 }; return full.length + 1; }
@@ -23,19 +22,55 @@ export default function TypewriterText({ text, turn, whole = false }: Typewriter
     if (at === 0) began = { key: turn, at: now };
     return at;
   });
+  const n = useRef(start);
+  const [done, setDone] = useState(start > full.length);
+  const box = useRef<HTMLSpanElement>(null), words = useRef<Text | null>(null);
+  const draw = useRef(() => {});
+  useLayoutEffect(() => {
+    draw.current = () => {
+      const el = box.current;
+      if (!el) return;
+      if (!words.current || words.current.parentNode !== el) {
+        words.current = document.createTextNode('');
+        el.insertBefore(words.current, el.firstChild);
+      }
+      const shown = full.slice(0, n.current);
+      if (words.current.data !== shown) words.current.data = shown;
+    };
+    draw.current();
+  });
 
   useEffect(() => {
-    if (n > full.length) return;
-    const id = setTimeout(() => setN(n + 1), typingMs(full.length, pace));
-    return () => clearTimeout(id);
-  }, [n, full.length]);
+    if (done) return;
+    const el = box.current;
+    let timer: ReturnType<typeof setTimeout> | undefined, seen = true;
+    const step = () => {
+      timer = undefined;
+      n.current += 1;
+      draw.current();
+      if (n.current > full.length) { setDone(true); return; }
+      if (seen) timer = setTimeout(step, typingMs(full.length, pace));
+    };
+    const io = el ? new IntersectionObserver(es => {
+      const was = seen;
+      seen = es[es.length - 1].isIntersecting;
+      if (seen === was) return;
+      if (!seen) { clearTimeout(timer); timer = undefined; return; }
+      n.current = Math.max(n.current, typedSoFar(full, turn, began, performance.now(), pace));
+      draw.current();
+      if (n.current > full.length) { setDone(true); return; }
+      timer = setTimeout(step, typingMs(full.length, pace));
+    }) : null;
+    if (el) io?.observe(el);
+    timer = setTimeout(step, typingMs(full.length, pace));
+    return () => { clearTimeout(timer); io?.disconnect(); };
+  }, [done, full, turn, pace]);
 
   if (!full) return <span>…</span>;
 
   return (
-    <span>
-      {full.slice(0, n)}
-      {n <= full.length && <span>▌</span>}
+    <span ref={box}>
+      {!done && <span>▌</span>}
     </span>
   );
 }

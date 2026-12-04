@@ -1,4 +1,4 @@
-type SoundKind = 'deal' | 'chip' | 'showdown' | 'shuffle' | 'overtake' | 'lead';
+type SoundKind = 'deal' | 'flip' | 'chip' | 'push' | 'showdown' | 'shuffle' | 'overtake' | 'lead';
 
 export const RIFFLE = { start: 0.22, gap: 0.04, land: 0.08, cards: 12, square: 0.8, length: 0.9 };
 
@@ -11,9 +11,23 @@ let raceUntil = 0;
 let dealUntil = 0;
 const listeners = new Set<() => void>();
 
+const IDLE_MS = 10000;
+let parked = false;
+let nap: ReturnType<typeof setTimeout> | undefined;
+const rest = () => {
+  clearTimeout(nap);
+  nap = setTimeout(() => {
+    if (ctx?.state !== 'running') return;
+    parked = true;
+    void ctx.suspend();
+  }, IDLE_MS);
+};
+
 function unlock() {
   ctx ??= new AudioContext();
+  parked = false;
   if (ctx.state === 'suspended') void ctx.resume();
+  rest();
 }
 
 export function isSoundOn(): boolean {
@@ -92,7 +106,13 @@ function tone(c: AudioContext, freq: number, start: number, length: number, type
 }
 
 export function playSound(kind: SoundKind) {
+  if (enabled && ctx && parked && ctx.state === 'suspended') {
+    parked = false;
+    void ctx.resume().then(() => playSound(kind), () => {});
+    return;
+  }
   if (!enabled || !ctx || ctx.state !== 'running') return;
+  rest();
   const c = ctx;
   const now = c.currentTime;
   if (kind === 'overtake' || kind === 'lead') {
@@ -148,6 +168,16 @@ export function playSound(kind: SoundKind) {
       flick(c, Math.max(now, at + land + Math.random() * 0.004), 0.01, 2800 + Math.random() * 2400, 0.06 + Math.random() * 0.08);
     }
     flick(c, Math.max(now, at + RIFFLE.length), 0.05, 900, 0.2);
+  } else if (kind === 'flip') {
+    flick(c, now, 0.05, 1300, 0.12);
+    flick(c, now + 0.03, 0.04, 2200, 0.06);
+  } else if (kind === 'push') {
+    for (let i = 0; i < 7; i++) {
+      const at = now + i * 0.035 + Math.random() * 0.01;
+      tone(c, 900 + Math.random() * 300, at, 0.06, 'triangle', 0.06);
+    }
+    tone(c, 140, now, 0.22, 'sine', 0.14);
+    flick(c, now + 0.24, 0.08, 500, 0.18);
   } else if (kind === 'chip') {
     tone(c, 2400, now, 0.05, 'triangle', 0.12);
     tone(c, 3100, now + 0.045, 0.05, 'triangle', 0.09);

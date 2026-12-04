@@ -15,7 +15,7 @@ export { TABLE_W, TABLE_H };
 export const LABEL_H = 24, GX = 20, GY = 20;
 
 export type Grid = {
-  cols: number; rowsN: number; s: number; tw: number; th: number; cellW: number; cellH: number;
+  cols: number; tw: number; th: number; gx: number;
   rows: string[][];
   byStake: boolean;
 };
@@ -47,7 +47,8 @@ export function gridOf(keys: readonly string[], w: number, h: number): Grid {
     if (tw >= best.tw) { best = { cols: gCols, rowsN: groups.length, tw }; rows = groups; byStake = true; }
   }
   const tw = Math.max(0, best.tw), th = Math.floor(TABLE_H * tw / TABLE_W);
-  return { cols: best.cols, rowsN: best.rowsN, s: tw / TABLE_W, tw, th, cellW: tw, cellH: LABEL_H + th, rows, byStake };
+  const gx = best.cols > 1 && tw > 0 ? Math.max(GX, (w - best.cols * tw) / (best.cols - 1)) : GX;
+  return { cols: best.cols, tw, th, gx, rows, byStake };
 }
 
 export function placeOf(rows: readonly (readonly string[])[], key: string): [number, number] | null {

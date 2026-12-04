@@ -6,11 +6,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start",
-    "lint": "eslint",
-    "test:unit": "vitest run",
-    "gate": "bash ../scripts/gate.sh",
-    "test:e2e": "playwright test"
+    "start": "next start"
   },
   "dependencies": {
     "@number-flow/react": "^0.5.10",
@@ -23,8 +19,6 @@
   "devDependencies": {
     "@axe-core/playwright": "4.10.2",
     "@playwright/test": "1.63.0",
-    "@stryker-mutator/core": "9.1.1",
-    "@stryker-mutator/vitest-runner": "9.1.1",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",

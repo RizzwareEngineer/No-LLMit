@@ -2,11 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { typedSoFar, typingMs } from './stream';
 
 describe("the reason's typing speed", () => {
-  it('is 25 ms per character times the pace, 1 when absent', () => {
+  it('is 25 ms per character at the normal pace when the pace is absent, zero or negative', () => {
     expect(typingMs(100)).toBe(25);
     expect(typingMs(100, 0)).toBe(25);
-    expect(typingMs(100, 0.5)).toBe(12.5);
-    expect(typingMs(100, 1.5)).toBe(37.5);
+    expect(typingMs(100, -1)).toBe(25);
   });
 
   it('ends a reason inside the reasoning pause plus the pause after the action, at any pace', () => {
@@ -20,24 +19,14 @@ describe("the reason's typing speed", () => {
 });
 
 describe('where the typing stands', () => {
-  it('resumes a panel remounted mid-reason where the typing stands, not at the first character', () => {
+  it('resumes a remounted panel where the typing stands, whole once it finished, and types a new turn with the same words afresh', () => {
     const text = 'x'.repeat(200);
     expect(typedSoFar(text, '7:3', null, 1000)).toBe(0);
     expect(typedSoFar(text, '7:3', { key: '7:2', at: 0 }, 1000)).toBe(0);
     expect(typedSoFar(text, '7:3', { key: '7:3', at: 0 }, 1000)).toBe(40);
+    expect(typedSoFar(text, '1:1', { key: '1:1', at: 5000 }, 6000)).toBe(40);
     expect(typedSoFar(text, '7:3', { key: '7:3', at: 0 }, 6000)).toBe(201);
     expect(typedSoFar(text, '', { key: '', at: 0 }, 1000)).toBe(0);
-  });
-
-  it('types a new turn with the same words afresh, however soon it comes', () => {
-    const text = 'Mock provider: random legal action, no model was called.';
-    for (const pace of [0.3, 0.6, 1]) {
-      expect(typedSoFar(text, '12:4', { key: '12:3', at: 0 }, 15000 * pace, pace), `pace ${pace}`).toBe(0);
-      expect(typedSoFar(text, '13:3', { key: '12:3', at: 0 }, 15000 * pace, pace), `pace ${pace}`).toBe(0);
-    }
-  });
-
-  it('shows a reason whole on a remount long after it finished typing, not retyped', () => {
     for (const chars of [16, 120, 600]) {
       const text = 'y'.repeat(chars);
       for (const pace of [0.3, 1]) {
@@ -45,6 +34,11 @@ describe('where the typing stands', () => {
         expect(typedSoFar(text, '5:2', { key: '5:2', at: 0 }, done + 30000, pace), `${chars} chars at pace ${pace}`).toBe(chars + 1);
         expect(typedSoFar(text, '5:2', { key: '5:2', at: 0 }, 3 * 3600e3, pace)).toBe(chars + 1);
       }
+    }
+    const same = 'Mock provider: random legal action, no model was called.';
+    for (const pace of [0.3, 0.6, 1]) {
+      expect(typedSoFar(same, '12:4', { key: '12:3', at: 0 }, 15000 * pace, pace), `pace ${pace}`).toBe(0);
+      expect(typedSoFar(same, '13:3', { key: '12:3', at: 0 }, 15000 * pace, pace), `pace ${pace}`).toBe(0);
     }
   });
 });

@@ -4,10 +4,6 @@ import { dashRows } from './profileRows';
 const SEATED = ['a', 'b', 'c'];
 
 describe("Profiles' dash rows", () => {
-  it("leave out a model not seated with no hands yet at the replay's hand by default", () => {
-    expect(dashRows([], ['b', 'x', 'y'], SEATED, false)).toEqual(['b']);
-  });
-
   it('stay the seats through a replay: as many at every hand as at rest', () => {
     const joined: Record<string, number> = { a: 0, b: 1, c: 2, x: 1, y: 3 };
     const rowsAt = (h: number) => {
@@ -18,11 +14,12 @@ describe("Profiles' dash rows", () => {
     for (const h of [0, 1, 2, 3]) expect(rowsAt(h), `hand ${h}`).toBe(SEATED.length);
   });
 
-  it('keep everyone waiting for a hand with "All models", once each', () => {
-    expect(dashRows(['c'], ['c', 'x'], SEATED, true)).toEqual(['c', 'x']);
-  });
-
-  it('make every model waiting a row without a lineup', () => {
-    expect(dashRows([], ['x', 'y'], undefined, false)).toEqual(['x', 'y']);
+  it('leave out a model not seated by default, keep everyone waiting once each with All models, and make every model waiting a row without a lineup', () => {
+    const cases: [string[], string[], string[] | undefined, boolean, string[]][] = [
+      [[], ['b', 'x', 'y'], SEATED, false, ['b']],
+      [['c'], ['c', 'x'], SEATED, true, ['c', 'x']],
+      [[], ['x', 'y'], undefined, false, ['x', 'y']],
+    ];
+    for (const [noHands, pending, seated, all, rows] of cases) expect(dashRows(noHands, pending, seated, all)).toEqual(rows);
   });
 });

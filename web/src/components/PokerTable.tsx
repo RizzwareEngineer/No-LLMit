@@ -1,12 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import type { CSSProperties } from "react";
 import { useReducedMotion } from "motion/react";
 import Player, { LOGO_RIM } from "@/components/Player";
 import TableFelt, { BetStack, FeltBet, GRID } from "@/components/TableFelt";
 import { FarContext } from "@/components/StackGlyph";
-import TableMotion, { CARD_FLIGHT, DeckPhase, dealStart } from "@/components/TableMotion";
+import TableMotion, { onScreen } from "@/components/TableMotion";
+import { BOARD_MS, CARD_LOD_VARS, type BoardFrame, type DealStep, boardAt, dealSteps, nextChange, stepTo, stepsEnd } from "@/lib/boardDeal";
+import { playSound } from "@/lib/sound";
 import { PlayerState, TableNoticePayload } from "@/lib/api";
 import { ModelStats } from "@/lib/stats";
 import { formatAmount, useBigBlind } from "@/lib/amounts";
@@ -14,8 +16,8 @@ import { FELT, LOGO, MIDDLE, POT_TOP, type Spot, css, seatPlace, seatSpots } fro
 import { useLayout, useTallTable } from "@/lib/tableSwitches";
 import SeatStats from "@/components/SeatStats";
 import { isDraftA } from "@/lib/layout";
-import { SEAT, SEAT_CELL_CLASS, SEAT_ROW_CLASS } from "@/lib/sizes";
-import { type Surface, firstHandOf, holeCardsDealt, shownAtOf } from "@/lib/tableMotion";
+import { FAR_LOGO, SEAT, SEAT_CELL_CLASS, SEAT_LOGO, SEAT_ROW_CLASS } from "@/lib/sizes";
+import { CARD_FLIGHT, NO_DECK, type Surface, dealStart, deckAfter, deckNext, deckOf, firstHandOf, holeCardsDealt, shownAtOf } from "@/lib/tableMotion";
 import Fit from "@/components/Fit";
 const noSub = () => () => {};
 import type { ButtonDetermination, Clock, DisplayState } from "@/lib/stream";
@@ -47,18 +49,75 @@ interface PokerTableProps {
   stats?: Record<string, ModelStats>;
   display?: DisplayState | null;
   clock?: Clock | null;
-  lod?: { k: number; morph?: boolean; farther?: boolean } | null;
+  lod?: { k: number; morph?: boolean } | null;
   still?: boolean;
   view?: string | null;
   surface?: Surface;
   epoch?: number;
+  runOut?: boolean;
 }
 
-export const LOD = { logo: 2.8, hole: 1.3, board: 1.4, pot: 20, minText: 11, boardDown: 8, potUp: 6, fartherLogo: 3.2 } as const;
+type BoardRun = { key: string; cards: string[]; settled: number; steps: DealStep[]; queued: [number, number] | null; now: number; chime: number };
+
+const sameStart = (a: readonly string[], b: readonly string[]) => a.length <= b.length && a.every((c, i) => b[i] === c);
+const hostOf = (root: React.RefObject<HTMLElement | null>) => root.current?.parentElement ?? null;
+const seen = (root: React.RefObject<HTMLElement | null>) => { const h = hostOf(root); return !!h && onScreen(h); };
+
+function useBoardDeal(cards: string[], key: string, animate: boolean, ended: boolean, root: React.RefObject<HTMLElement | null>): BoardFrame & { dealing: boolean } {
+  const [run, setRun] = useState<BoardRun>({ key, cards, settled: cards.length, steps: [], queued: null, now: 0, chime: 0 });
+  let r = run;
+  if (ended && (run.steps.length || run.queued || cards !== run.cards || key !== run.key)) {
+    r = { key, cards, settled: cards.length, steps: [], queued: null, now: 0, chime: run.chime };
+    setRun(r);
+  } else if (cards !== run.cards || key !== run.key) {
+    const same = key === run.key && sameStart(run.cards, cards);
+    const target = Math.max(run.settled, run.queued?.[1] ?? 0, ...run.steps.flatMap(s => s.slots.map(i => i + 1)));
+    if (!same || !animate) r = { key, cards, settled: cards.length, steps: [], queued: null, now: 0, chime: run.chime + (same && cards.length > run.cards.length ? 1 : 0) };
+    else if (cards.length > target) r = { ...run, cards, queued: [run.queued?.[0] ?? target, cards.length] };
+    else r = { ...run, cards };
+    setRun(r);
+  }
+  useEffect(() => {
+    if (run.chime && seen(root)) playSound('deal');
+  }, [run.chime, root]);
+  useLayoutEffect(() => {
+    if (!run.queued) return;
+    const t = performance.now();
+    const [from, to] = run.queued;
+    const tail = stepsEnd(run.steps);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setRun(v => ({ ...v, queued: null, now: t, steps: [...v.steps, ...dealSteps(from, to, tail > t ? tail + BOARD_MS.street : t)] }));
+  }, [run.queued, run.steps]);
+  useEffect(() => {
+    if (!run.steps.length) return;
+    const at = nextChange(run.steps, run.now);
+    if (at === Infinity) {
+      const settled = run.cards.length;
+      const timer = setTimeout(() => setRun(v => (v.steps === run.steps ? { ...v, steps: [], settled } : v)), 0);
+      return () => clearTimeout(timer);
+    }
+    const timer = setTimeout(() => {
+      const now = stepTo(run.now, performance.now(), at, document.hidden);
+      if (seen(root)) for (const s of run.steps) {
+        if (s.kind === 'card' && s.land > run.now && s.land <= now) playSound('deal');
+        if (s.kind === 'flip' && s.at > run.now && s.at <= now) playSound('flip');
+      }
+      setRun(v => (v.steps === run.steps ? { ...v, now } : v));
+    }, Math.max(0, at - performance.now()));
+    return () => clearTimeout(timer);
+  }, [run.steps, run.now, run.cards.length, root]);
+  const frame = boardAt(cards.length, r.settled, r.steps, r.now);
+  if (r.queued) for (let i = r.queued[0]; i < r.queued[1]; i++) frame.slots[i] = 'hidden';
+  return { ...frame, dealing: frame.slots.slice(0, cards.length).some(s => s !== 'up') || frame.flipping };
+}
+
+const LOD = { logo: FAR_LOGO.near / SEAT_LOGO, pot: 20, minText: 11, boardDown: 8, potUp: 6 } as const;
 
 const SAY: Record<string, string> = { FOLD: 'Fold', CHECK: 'Check', CALL: 'Call', RAISE: 'Raise', BET: 'Bet', ALL_IN: 'All-in' };
 
-export default function PokerTable({
+export default memo(PokerTable);
+
+function PokerTable({
   players,
   currentPlayerIdx,
   communityCards,
@@ -78,6 +137,7 @@ export default function PokerTable({
   view,
   surface = 'table',
   epoch = 0,
+  runOut: runOutFlag = false,
 }: PokerTableProps) {
   const layout = getPlayerLayout(players.length || 9);
   const hidePositions = !!buttonDetermination;
@@ -92,7 +152,19 @@ export default function PokerTable({
   const nextShownAt = shownAtOf(shownAt, mounted, view, epoch, handNumber);
   if (nextShownAt !== shownAt) setShownAt(nextShownAt);
   const { switched, dealt } = holeCardsDealt({ reduce, still, firstHand, hand: handNumber, shownAtHand: shownAt.hand });
-  const [deck, setDeck] = useState<DeckPhase | null>(null);
+  const [deckRun, toDeck] = useReducer(deckAfter, NO_DECK);
+  const deck = deckOf(deckRun, { view, epoch, hand: handNumber, ended: street === 'complete', reduce: !!reduce });
+  useEffect(() => {
+    const at = deckNext(deckRun);
+    if (at === Infinity) return;
+    const t = setTimeout(() => toDeck({ kind: 'tick', at: Math.max(at, Date.now()) }), Math.max(0, at - Date.now()));
+    return () => clearTimeout(t);
+  }, [deckRun]);
+  const anchor = useRef<HTMLSpanElement>(null);
+  const blank = players.length === 0;
+  const dealer = !blank && !still;
+  const board = useBoardDeal(communityCards, `${view ?? ''}#${epoch}#${handNumber}`, dealer && !reduce, street === 'complete', anchor);
+  const runOut = (runOutFlag || players.some(p => p.winChance != null)) && street !== 'complete';
 
   const bb = useBigBlind();
   const turnKey = display ? `${handNumber}:${display.turn}` : '';
@@ -122,8 +194,8 @@ export default function PokerTable({
   };
   const closeStats = useCallback(() => setOpen(null), []);
 
+  const delays = useMemo(() => (dealt ? players.map((_, idx) => [0, 1].map(round => dealStart(players, idx, round) + CARD_FLIGHT)) : undefined), [dealt, players]);
   const cardStyle = { boxShadow: 'rgba(15, 15, 15, 0.1) 0px 0px 0px 1px, rgba(15, 15, 15, 0.1) 0px 2px 4px' };
-  const blank = players.length === 0;
   const seat = (idx: number, spot?: Spot) => blank ? <div data-seat={idx} className="h-full w-full rounded bg-white" style={cardStyle} /> : players[idx] && (
     <Player
       player={players[idx]}
@@ -136,12 +208,14 @@ export default function PokerTable({
       seatIdx={idx}
       handNumber={handNumber}
       fillIn={!switched}
-      dealDelays={dealt ? [0, 1].map(round => dealStart(players, idx, round) + CARD_FLIGHT) : undefined}
+      dealDelays={delays?.[idx]}
       compact={!!spot}
       spot={spot}
       ring={spot && idx === currentPlayerIdx ? clock : undefined}
       onOpen={spot ? () => openStats(idx) : undefined}
       bubble={spot && turn.bubble?.seat === idx ? turn.bubble.text : undefined}
+      allIn={players[idx].status === 'all-in' && street !== 'complete'}
+      chance={runOut && (players[idx].status === 'active' || players[idx].status === 'all-in') ? (board.dealing ? null : players[idx].winChance ?? null) : undefined}
     />
   );
 
@@ -170,13 +244,15 @@ export default function PokerTable({
         amount: info.amount,
         handDesc: info.handDesc,
       }))}
-      nextDealAt={nextDealAt}
+      nextDealAt={notice ? null : nextDealAt}
       buttonDetermination={buttonDetermination}
       notice={notice}
       deck={deck}
       blank={blank}
       fillIn={!switched}
       view={view}
+      board={dealer ? board : undefined}
+      runOut={runOut}
     />
   );
 
@@ -190,9 +266,8 @@ export default function PokerTable({
         data-desk-table
         data-lod={lod ? (lod.morph ? 'morph' : 'far') : undefined}
         data-lod-pot={lod ? 'hide' : undefined}
-        data-lod-farther={lod?.farther || undefined}
         className={`${cls} relative bg-white shrink-0 self-stretch rounded`}
-        style={{ width: tableWidth, ...cardStyle, ...(lod ? { '--lod-g': lod.farther ? LOD.fartherLogo : LOD.logo, '--lod-f': LOD.hole, '--lod-b': LOD.board, '--lod-bd': `${LOD.boardDown}px`, '--lod-pu': `${LOD.potUp}px` } as CSSProperties : null) }}
+        style={{ width: tableWidth, ...cardStyle, ...(lod ? { '--lod-g': LOD.logo, ...CARD_LOD_VARS, '--lod-bd': `${LOD.boardDown}px`, '--lod-pu': `${LOD.potUp}px` } as CSSProperties : null) }}
       >
         <table role="presentation" className="table-fixed w-full h-full" style={{ borderCollapse: 'collapse', borderSpacing: 0 }}>
           <tbody>
@@ -269,13 +344,14 @@ export default function PokerTable({
 
   return (
     <>
+      <span ref={anchor} hidden />
       {!blank && !still && <TableMotion
         players={players}
         handNumber={handNumber}
         boardCount={communityCards.length}
         winnerIdxs={Object.keys(winnersByIdx).map(Number)}
         nextDealAt={street === 'complete' ? nextDealAt : null}
-        onDeck={setDeck}
+        onDeck={toDeck}
         notice={!!notice}
         view={view}
         ended={street === 'complete'}

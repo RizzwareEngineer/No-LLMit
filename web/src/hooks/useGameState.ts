@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useCallback, useMemo, useState, useEffect, useRef } from 'react';
+import { flushSync } from 'react-dom';
 import { GameStream, GameState, TableNoticePayload } from '@/lib/api';
 import { StatsResponse } from '@/lib/stats';
 import { DEFAULT_TABLE } from '@/lib/tableSwitches';
@@ -34,7 +35,7 @@ export function useGameState(focus: string | null = null): UseGameStateReturn {
   const [epoch, setEpoch] = useState(0);
   const streamRef = useRef<GameStream | null>(null);
 
-  const all = keyedTables(tables);
+  const all = useMemo(() => keyedTables(tables), [tables]);
   const table = tableFor(all, focus, DEFAULT_TABLE) ?? EMPTY_TABLE;
 
   const { clock } = table;
@@ -45,14 +46,33 @@ export function useGameState(focus: string | null = null): UseGameStateReturn {
     let offlineTimer: ReturnType<typeof setTimeout> | null = setTimeout(() => setConnection('down'), OFFLINE_AFTER_MS);
     let latest: Tables = {};
     arrive(latest);
+    let frame = 0, moved = false, away = false, snaps = 0;
+    const statsQueue: StatsResponse[] = [];
+    const flush = () => {
+      frame = 0;
+      const bump = snaps + (away && moved ? 1 : 0);
+      away = false;
+      if (moved) setTables(latest);
+      moved = false;
+      if (bump) setEpoch(e => e + bump);
+      snaps = 0;
+      if (statsQueue.length) { const q = statsQueue.splice(0); setStats(s => q.reduce<StatsResponse | null>(applyStats, s)); }
+    };
+    const later = () => {
+      if (document.hidden) { away = true; return; }
+      if (!frame) frame = requestAnimationFrame(flush);
+    };
+    const back = () => { if (!document.hidden && away) { cancelAnimationFrame(frame); flushSync(flush); } };
+    document.addEventListener('visibilitychange', back);
     stream.onMessage = (m, at) => {
-      if (m.type === 'stats') setStats(s => applyStats(s, m.payload as StatsResponse));
+      if (m.type === 'stats') statsQueue.push(m.payload as StatsResponse);
       else {
         latest = applyMessage(latest, m, at);
         arrive(latest);
-        setTables(latest);
-        if (m.type === 'snapshot') setEpoch(e => e + 1);
+        moved = true;
+        if (m.type === 'snapshot') snaps++;
       }
+      later();
     };
     stream.onStatus = (status) => {
       setGaveUp(status === 'gave_up');
@@ -66,13 +86,16 @@ export function useGameState(focus: string | null = null): UseGameStateReturn {
     };
     stream.connect().catch(() => {});
     return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener('visibilitychange', back);
       stream.disconnect();
       streamRef.current = null;
       if (offlineTimer) clearTimeout(offlineTimer);
     };
   }, []);
 
-  return {
+  const retry = useCallback(() => streamRef.current?.retry(), []);
+  return useMemo(() => ({
     gameState: table.gameState,
     dealAt: table.dealAt,
     connection,
@@ -84,6 +107,6 @@ export function useGameState(focus: string | null = null): UseGameStateReturn {
     stats,
     tables: all,
     epoch,
-    retry: () => streamRef.current?.retry(),
-  };
+    retry,
+  }), [table, clock, connection, gaveUp, stats, all, epoch, retry]);
 }

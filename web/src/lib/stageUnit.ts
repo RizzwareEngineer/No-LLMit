@@ -1,21 +1,6 @@
-export type UnitPart =
-  | 'table' | 'profits' | 'usage' | 'caption'
-  | 'hand' | 'stakes' | 'clock'
-  | 'dpad' | 'title' | 'play' | 'about'
-  | 'live' | 'units' | 'sound' | 'stats';
-
-export const SLIDING_UNIT = {
-  stage: ['table', 'profits', 'usage', 'caption'],
-  status: ['hand', 'stakes', 'clock'],
-} as const satisfies Record<string, readonly UnitPart[]>;
-
-export const FIXED_PARTS = ['dpad', 'title', 'play', 'about', 'live', 'units', 'sound', 'stats'] as const satisfies readonly UnitPart[];
-
-export type UnitBox = keyof typeof SLIDING_UNIT;
-export const UNIT_BOXES = Object.keys(SLIDING_UNIT) as UnitBox[];
+export const UNIT_BOXES = ['stage', 'status'] as const;
+export type UnitBox = (typeof UNIT_BOXES)[number];
 export const unitBoxAttr = (box: UnitBox) => `data-unit-${box}`;
-export const unitBoxOf = (part: UnitPart): UnitBox | null => UNIT_BOXES.find(b => (SLIDING_UNIT[b] as readonly UnitPart[]).includes(part)) ?? null;
-export const slides = (part: UnitPart) => unitBoxOf(part) !== null;
 export const CLIP_BLEED: Record<UnitBox, number> = { stage: 8, status: 4 };
 export const clipOf = (box: UnitBox) => `inset(-${CLIP_BLEED[box]}px 0px)`;
 
@@ -29,5 +14,3 @@ export function pushOf(v: readonly [number, number], box: { w: number; h: number
   const at = (a: number, b: number) => (a === 0 && b === 0 ? 'none' : `translate(${a}px, ${b}px)`);
   return { out: ['none', at(-x, -y)], in: [at(x, y), 'none'] };
 }
-
-export const slideKind = (reduced: boolean): 'push' | 'swap' => (reduced ? 'swap' : 'push');

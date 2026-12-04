@@ -37,13 +37,16 @@ export class GameStream {
   private maxReconnectAttempts = 10;
   private reconnectDelay = 2000;
   private reconnectTimeout: ReturnType<typeof setTimeout> | null = null;
+  private base: number | null = null;
+  private top: number | null = null;
   onStatus?: (status: ConnectionStatus) => void;
   onMessage?: (message: ServerMessage, receivedAt: number) => void;
 
   connect(): Promise<void> {
     this.es?.close();
     const early = adoptEarly();
-    const es = (this.es = early?.es ?? new EventSource(STREAM_URL));
+    const es = (this.es = early?.es ?? new EventSource(this.resumeUrl()));
+    let seen = '', prev: number | null = null;
     return new Promise((resolve, reject) => {
       es.onopen = () => {
         this.onStatus?.('open');
@@ -59,8 +62,20 @@ export class GameStream {
       };
       const onMessage = (event: MessageEvent, at = Date.now()) => {
         this.reconnectAttempts = 0;
+        const id = event.lastEventId ?? '';
+        if (id !== seen) {
+          seen = id;
+          const base = /^\d+$/.test(id) && prev !== null ? Number(id) - prev : NaN;
+          this.base = Number.isSafeInteger(base) && base >= 0 ? base : null;
+        }
+        prev = null;
         try {
-          this.onMessage?.(JSON.parse(event.data) as ServerMessage, at);
+          const m = JSON.parse(event.data) as ServerMessage;
+          const seq = Number.isSafeInteger(m.seq) ? m.seq : null;
+          if (m.type === 'snapshot') { this.base = null; this.top = seq; }
+          else if (seq !== null && this.top !== null) this.top = Math.max(this.top, seq);
+          prev = seq;
+          this.onMessage?.(m, at);
         } catch (e) {
           console.error('Failed to parse message:', e);
         }
@@ -70,6 +85,11 @@ export class GameStream {
         early.q.splice(0).forEach(([e, at]) => onMessage(e, at));
       } else es.onmessage = e => onMessage(e);
     });
+  }
+
+  private resumeUrl() {
+    const id = this.base === null || this.top === null ? NaN : this.base + this.top;
+    return Number.isSafeInteger(id) ? `${STREAM_URL}?lastEventId=${id}` : STREAM_URL;
   }
 
   private handleReconnect() {

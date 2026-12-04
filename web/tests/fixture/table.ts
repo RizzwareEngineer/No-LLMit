@@ -1,6 +1,6 @@
-import { type Page, test } from '@playwright/test';
+import { type Page, expect, test } from '@playwright/test';
 import type { SnapshotPayload, SnapshotTable, StreamFrame } from '../../src/lib/contract';
-import { CLOSED_ENGINE_URL, ENGINE_URL, FROZEN_URL, STATS_ENGINE_URL } from './ports';
+import { CROWD_ENGINE_URL, ENGINE_URL, FROZEN_URL, STATS_ENGINE_URL } from './ports';
 
 const RANKS: Record<string, string> = { A: 'Ace', K: 'King', Q: 'Queen', J: 'Jack', T: '10' };
 const SUITS: Record<string, string> = { h: 'hearts', d: 'diamonds', c: 'clubs', s: 'spades' };
@@ -21,7 +21,6 @@ export async function routeEngineTo(page: Page, target: string) {
 }
 
 export type FrozenClient = {
-  drop(): Promise<number>;
   offline(on: boolean): Promise<void>;
   only(keys: string[]): Promise<void>;
   push(...frames: unknown[]): Promise<number>;
@@ -32,7 +31,6 @@ export async function routeToFrozenEngine(page: Page): Promise<FrozenClient> {
   const control = `${FROZEN_URL}/__frozen/c/${id}`;
   await routeEngineTo(page, `${FROZEN_URL}/c/${id}`);
   return {
-    drop: async () => ((await (await fetch(`${control}/drop`)).json()) as { dropped: number }).dropped,
     offline: async on => { await fetch(`${control}/offline?on=${on ? 1 : 0}`); },
     only: async keys => { await fetch(`${control}/only?tables=${keys.join(',')}`); },
     push: async (...frames) => ((await (await fetch(`${control}/push`, { method: 'POST', body: frames.map(f => JSON.stringify(f)).join('\n') })).json()) as { streams: number }).streams,
@@ -43,7 +41,7 @@ export async function frozenAction(): Promise<StreamFrame> {
   return JSON.parse((await (await fetch(`${FROZEN_URL}/__frozen/action`)).text()).replace(/^data: /, '')) as StreamFrame;
 }
 export const routeToStatsEngine = (page: Page) => routeEngineTo(page, STATS_ENGINE_URL);
-export const routeToClosedEngine = (page: Page) => routeEngineTo(page, CLOSED_ENGINE_URL);
+export const routeToCrowdEngine = (page: Page) => routeEngineTo(page, CROWD_ENGINE_URL);
 
 export async function frozenSnapshot(): Promise<SnapshotPayload> {
   const frames = await (await fetch(`${FROZEN_URL}/__frozen/snapshot`)).text();
@@ -101,21 +99,6 @@ export function expectedTable(table: SnapshotTable): DrawnTable {
 
 export const handNumber = (page: Page) => page.locator('[data-box="hand-no"]').first().textContent().then(t => Number((t ?? '').replace(/\D/g, '')));
 
-export async function recordMotion(page: Page) {
-  await page.addInitScript(() => {
-    const motion = { flights: 0 };
-    Object.assign(window, { __motion: motion });
-    new MutationObserver(records => {
-      for (const r of records) for (const n of r.addedNodes) {
-        if (n instanceof Element && (n.matches('[data-flight], [data-deck]') || n.querySelector('[data-flight], [data-deck]'))) motion.flights++;
-      }
-    }).observe(document, { childList: true, subtree: true });
-  });
-}
-
-export const motionCount = (page: Page) => page.evaluate(() => (window as unknown as { __motion: { flights: number } }).__motion.flights);
-export const resetMotion = (page: Page) => page.evaluate(() => { (window as unknown as { __motion: { flights: number } }).__motion.flights = 0; });
-
 export function readPnl(page: Page): Promise<{ names: string[]; amounts: string[] }> {
   return page.evaluate(() => {
     const shown = (e: Element) => e.getBoundingClientRect().width > 0 && getComputedStyle(e).visibility !== 'hidden';
@@ -135,4 +118,34 @@ export function sortedKeys(keys: string[]) {
   return [...keys].sort((a, b) => { const [sa, ba, da] = spec(a), [sb, bb, db] = spec(b); return ba - bb || sa - sb || da - db; });
 }
 
-export const tableName = (key: string) => { const [sb, bb, depth] = key.split('-'); return `${sb}/${bb}, ${parseInt(depth, 10)} bb`; };
+export const tableName = (key: string) => { const [sb, bb, depth] = key.split('-'); return `${sb}/${bb}, ${parseInt(depth, 10)} BB`; };
+
+export async function openAbout(page: Page) {
+  await page.goto('/');
+  await expect(async () => {
+    await page.locator('[data-about-pill], [data-about-link]').or(page.locator('[data-tab-bar]').getByRole('button', { name: 'About' })).filter({ visible: true }).first().click({ timeout: 2000 });
+    await expect(page.locator('article[data-about]').filter({ visible: true }).first()).toBeInViewport({ timeout: 3000 });
+  }).toPass({ timeout: 30_000 });
+  await expect.poll(() => page.evaluate(() => new Promise<boolean>(done => { const y = scrollY; setTimeout(() => done(scrollY === y && Math.abs(document.getElementById('about')!.getBoundingClientRect().top) < 2), 300); }))).toBe(true);
+}
+
+export async function openAboutTab(page: Page, name: 'How' | 'Why' | 'Next') {
+  await openAbout(page);
+  await page.locator('article[data-about]').filter({ visible: true }).getByRole('tab', { name, exact: true }).click();
+}
+
+export async function addressTrail(page: Page) {
+  await page.addInitScript(() => {
+    const seen = new Set<string>();
+    const here = () => seen.add(location.pathname + location.search + location.hash);
+    (window as unknown as { __seen: Set<string> }).__seen = seen;
+    for (const k of ['pushState', 'replaceState'] as const) {
+      const f = history[k].bind(history);
+      history[k] = (data, unused, url) => { f(data, unused, url); here(); };
+    }
+    addEventListener('popstate', here);
+    addEventListener('hashchange', here);
+    setInterval(here, 20);
+  });
+  return () => page.evaluate(() => [...(window as unknown as { __seen: Set<string> }).__seen]);
+}

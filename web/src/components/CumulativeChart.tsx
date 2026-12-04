@@ -8,14 +8,13 @@ import { GLIDE_MS, SHADOW, Segmented } from '@/components/Section';
 import LLMLogo, { modelColor } from '@/components/LLMLogo';
 import { family, openWeights } from '@/lib/families';
 import { MUTED, ModelStats, TEXT, chips, ciHalf, netColor, signed } from '@/lib/stats';
-import { replayDraft, useReplayDraft } from '@/lib/replayDraft';
-import { PLAY_MS, Timeline, playReplay, playedAt, replaySpeed, replayStarted, replayStep, skipReplay, syncAttrs, useReplay } from '@/lib/timeline';
+import { PLAY_MS, Timeline, playedAt, replaySpeed, sampleAt, replayStep, skipReplay, syncAttrs, useReplay } from '@/lib/timeline';
 import { playSound } from '@/lib/sound';
 import { H, RATE_FROM, W, fitFrom, robustRange, series, type Metric } from '@/lib/series';
 import { SCALE_FROM, settledValues } from '@/lib/chartScale';
 import { isPhone } from '@/lib/layout';
-import { digitsAs, labelRoom, labelWidth, widestValue } from '@/lib/endLabels';
 import { intersectingNow } from '@/lib/visible';
+import { digitsAs, labelRoom, labelWidth, widestValue } from '@/lib/endLabels';
 
 
 const GRID = 'rgba(55, 53, 47, 0.12)';
@@ -23,9 +22,8 @@ const AXIS = 'rgba(55, 53, 47, 0.75)';
 const SAMPLES = 160;
 const EASE = [0.22, 1, 0.36, 1] as const;
 const GLIDE = { duration: GLIDE_MS / 1000, ease: EASE } as const;
-const TWEEN_S = 0.5;
-export { W, H };
-const CLOCK_BTN = 'rounded border px-2 py-px font-medium hover:bg-[rgba(55,53,47,0.06)]';
+const TWEEN_S = 1;
+const CLOCK_BTN = 'rounded border px-s2 py-px font-semibold hover:bg-[rgba(55,53,47,0.06)]';
 const CLOCK_BTN_STYLE = { borderColor: 'rgba(55, 53, 47, 0.16)', color: TEXT, background: 'white' };
 export const LEGEND_H = 68;
 
@@ -47,16 +45,6 @@ function niceTicks(min: number, max: number, count: number, integer = false) {
     if (t >= max) break;
   }
   return ticks;
-}
-
-export function sampleAt(pts: Pts, ns: number[]) {
-  let j = 0;
-  return ns.map(n => {
-    if (pts.length < 2) return pts[0]?.[1] ?? 0;
-    while (j < pts.length - 2 && pts[j + 1][0] < n) j++;
-    const [n0, v0] = pts[j], [n1, v1] = pts[j + 1];
-    return n1 === n0 ? v1 : v0 + Math.min(1, Math.max(0, (n - n0) / (n1 - n0))) * (v1 - v0);
-  });
 }
 
 function trace(pts: Pts, x0: number, x1: number, end = Infinity, to?: Pts, k = 1): Pts {
@@ -123,11 +111,25 @@ function crossing(a: Pts, b: Pts, ns: number[]): [number, number] | null {
   return null;
 }
 
-const CAM_W = 7;
-const CAM_MAX = 1.6;
-const LOOK_S = 0.6;
-const LOOK_MAX_S = 4;
-function useCamera(lo: number, hi: number, snap: boolean): [number, number] {
+const TIMELINE_SNAP_MS = 600;
+const CAM_W = 3.5;
+const CAM_MAX = 0.8;
+const LOOK_S = 1.2;
+const LOOK_LAG_S = 4;
+const LOOK_MAX_S = 8;
+function useSeen(el: React.RefObject<HTMLElement | null>) {
+  const seen = useRef(false);
+  useEffect(() => {
+    const e = el.current;
+    if (!e) return;
+    const io = new IntersectionObserver(es => { seen.current = intersectingNow(es); });
+    io.observe(e);
+    return () => io.disconnect();
+  }, [el]);
+  return seen;
+}
+
+function useCamera(lo: number, hi: number, snap: boolean, seen: React.RefObject<boolean>, fresh: React.RefObject<number>): [number, number] {
   const [cur, setCur] = useState<[number, number]>([lo, hi]);
   const cam = useRef({ x: [lo, hi], v: [0, 0], tgt: [lo, hi], t: 0, raf: 0 });
   useEffect(() => () => { cancelAnimationFrame(cam.current.raf); cam.current.raf = 0; }, []);
@@ -135,11 +137,18 @@ function useCamera(lo: number, hi: number, snap: boolean): [number, number] {
     const c = cam.current;
     c.tgt = [lo, hi];
     if (snap) { c.x = [lo, hi]; c.v = [0, 0]; return; }
+    if (performance.now() < fresh.current) {
+      [c.x, c.v] = [[lo, hi], [0, 0]];
+      cancelAnimationFrame(c.raf);
+      c.raf = requestAnimationFrame(() => { c.raf = 0; setCur([lo, hi]); });
+      return;
+    }
     if (c.raf) return;
     c.t = performance.now();
     const step = (t: number) => {
       const dt = Math.min(0.25, Math.max(0, (t - c.t) / 1000)) * replaySpeed(), span = Math.abs(c.tgt[1] - c.tgt[0]) || 1;
       c.t = t;
+      if (!seen.current) { [c.x, c.v, c.raf] = [[...c.tgt], [0, 0], 0]; setCur([c.x[0], c.x[1]]); return; }
       if (!dt) { c.raf = requestAnimationFrame(step); return; }
       let still = true;
       const lim = CAM_MAX * Math.abs(c.x[1] - c.x[0]) * dt;
@@ -155,7 +164,7 @@ function useCamera(lo: number, hi: number, snap: boolean): [number, number] {
       setCur([c.x[0], c.x[1]]);
     };
     c.raf = requestAnimationFrame(step);
-  }, [lo, hi, snap]);
+  }, [lo, hi, snap, seen, fresh]);
   return snap ? [lo, hi] : cur;
 }
 
@@ -223,17 +232,18 @@ if (process.env.NODE_ENV === 'development') {
 }
 
 type Overtake = { a: string; b: string; n: number; v: number; t: number };
-const EMPH_S = 0.6, MARK_S = 2, NEXT_S = 1.5;
-const PAIR_S = 6;
-const SHAKE = { ms: 300, em: 0.23 }, LEAD_SHAKE = { ms: 380, em: 0.46 }, POP_MS = 320;
+const EMPH_S = 1.2, EMPH_IN_S = 0.2, EMPH_OUT_S = 0.4, MARK_S = 4, NEXT_S = 3;
+const PAIR_S = 12;
+const SHAKE = { ms: 600, em: 0.23 }, LEAD_SHAKE = { ms: 760, em: 0.46 }, POP_MS = 640;
+const BURST_MS = 900, LEAD_BURST_MS = 1600, PILL_SWAP_MS = 600, TICK_FADE_MS = 600;
 const SWINGS = [0, -1, 0.8, -0.55, 0.3, -0.1, 0];
 const POP_ORIGIN = { transformBox: 'fill-box', transformOrigin: 'center' } as const;
-const BURST_GAP_MS = 150, BURST_MAX = 3, FRESH_MS = 200, STALE_MS = 1000;
+const BURST_GAP_MS = 300, BURST_MAX = 3, FRESH_MS = 400, STALE_MS = 2000;
 
-function burst(layer: HTMLElement, x: number, y: number, name: string, color: string, lead: boolean, n: number, done: () => void) {
-  const [count, size, reach, ms] = lead ? [14, 7, 20, 800] : [8, 5, 12, 450];
+function burst(layer: HTMLElement, x: number, y: number, name: string, color: string, lead: boolean, done: () => void) {
+  const [count, size, reach, ms] = lead ? [14, 7, 20, LEAD_BURST_MS] : [8, 5, 12, BURST_MS];
   const g = document.createElement('span');
-  Object.assign(g.dataset, { burst: name, n: String(n), x: x.toFixed(1), y: y.toFixed(1) }, lead ? { lead: '' } : {});
+  g.dataset.burst = name;
   g.style.cssText = `position:absolute;left:${x}px;top:${y}px`;
   layer.appendChild(g);
   for (let i = 0; i < count; i++) {
@@ -252,7 +262,7 @@ function burst(layer: HTMLElement, x: number, y: number, name: string, color: st
   }
 }
 
-type Fx = { queue: { a: string; lead: boolean; at: number }[]; timer: number; last: number; n: number; tips: Map<string, { tx: number; ty: number }>; splashed: Map<string, number> };
+type Fx = { queue: { a: string; lead: boolean; at: number }[]; timer: number; last: number; tips: Map<string, { tx: number; ty: number }>; splashed: Map<string, number> };
 function enqueue(f: Fx, a: string, lead: boolean) {
   const now = performance.now(), q = f.queue.find(e => e.a === a);
   if (q) {
@@ -271,7 +281,7 @@ function pump(f: Fx, layer: HTMLElement | null) {
   if (wait > 0) { f.timer = window.setTimeout(() => pump(f, layer), wait); return; }
   const { a, lead } = f.queue.shift()!, e = f.tips.get(a);
   if (e) {
-    burst(layer, e.tx, e.ty, a, modelColor(a), lead, ++f.n, () => pump(f, layer));
+    burst(layer, e.tx, e.ty, a, modelColor(a), lead, () => pump(f, layer));
     f.last = now;
     f.splashed.set(a, now);
   }
@@ -298,10 +308,18 @@ export default function CumulativeChart({
   compact?: boolean;
 }) {
   const area = useRef<HTMLDivElement>(null);
+  const seen = useSeen(area);
+  const fresh = useRef(0);
+  const hadTimeline = useRef(!!timeline);
+  useEffect(() => {
+    if (!timeline || hadTimeline.current) return;
+    hadTimeline.current = true;
+    fresh.current = performance.now() + TIMELINE_SNAP_MS;
+  }, [timeline]);
   const plot = useRef<HTMLDivElement>(null);
   const tipRef = useRef<HTMLDivElement>(null);
   const fxLayer = useRef<HTMLDivElement>(null);
-  const fx = useRef<Fx>({ queue: [], timer: 0, last: -Infinity, n: 0, tips: new Map(), splashed: new Map() });
+  const fx = useRef<Fx>({ queue: [], timer: 0, last: -Infinity, tips: new Map(), splashed: new Map() });
   const pillEls = useRef(new Map<string, HTMLElement>());
   const drag = useRef<{ x: number; z: [number, number]; moved: boolean } | null>(null);
   const fingers = useRef(new Map<number, [number, number]>());
@@ -329,20 +347,8 @@ export default function CumulativeChart({
   }, [measure]);
 
   const clock = useReplay(p => p);
-  const draft = useReplayDraft();
-  const progress = race && (!reduce || draft) ? clock : 1;
+  const progress = race ? clock : 1;
   const playing = progress < 1;
-  useEffect(() => {
-    const el = area.current;
-    if (!el || !race || reduce || replayStarted() || replayDraft()) return;
-    const io = new IntersectionObserver(es => {
-      if (!intersectingNow(es)) return;
-      io.disconnect();
-      if (!replayStarted()) playReplay();
-    }, { threshold: 0.4 });
-    io.observe(el);
-    return () => io.disconnect();
-  }, [race, reduce]);
 
   useEffect(() => {
     const el = plot.current;
@@ -387,15 +393,8 @@ export default function CumulativeChart({
   const [hidden, setHidden] = useState<string[]>([]);
   const [zoomTo, setZoom] = useState<[number, number] | null>(null);
   const sheet = useRef<HTMLDialogElement>(null);
-  const legendRef = useRef<HTMLDivElement>(null);
   const [legendH, setLegendH] = useState(LEGEND_H);
-  useLayoutEffect(() => {
-    const el = legendRef.current;
-    if (!compact || !el) return;
-    const ro = new ResizeObserver(() => setLegendH(h => (Math.abs(h - el.offsetHeight - 4) < 1 ? h : el.offsetHeight + 4)));
-    ro.observe(el);
-    return () => ro.disconnect();
-  });
+  const legendRef = useRef<HTMLDivElement>(null);
 
   const metric: Metric = race ? metricPick : 'bb';
   const rate = metric === 'bb100';
@@ -422,6 +421,14 @@ export default function CumulativeChart({
     .filter(m => pts(m).length)
     .sort((a, b) => finalOf(b) - finalOf(a))
     .slice(0, race && top ? top : undefined);
+  const hasLegend = interactive && listed.length > 0;
+  useLayoutEffect(() => {
+    const el = legendRef.current;
+    if (!compact || !el) return;
+    const ro = new ResizeObserver(() => setLegendH(h => (Math.abs(h - el.offsetHeight - 4) < 1 ? h : el.offsetHeight + 4)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [compact, hasLegend]);
   const lastHand = Math.max(1, ...listed.flatMap(m => pts(m).map(p => p[0])));
   const win = race ? range : 0;
   const whole = !(win && win < lastHand);
@@ -472,9 +479,9 @@ export default function CumulativeChart({
   } else if (tr.to.x0 !== scene.x0 || tr.to.x1 !== scene.x1) setTr({ ...tr, to: scene });
   useEffect(() => {
     if (reduce) return;
-    const c = animate(0, 1, { duration: tr.s, ease: EASE, onUpdate: setMix });
+    const c = animate(0, 1, { duration: seen.current && performance.now() >= fresh.current ? tr.s : 0, ease: EASE, onUpdate: setMix });
     return () => c.stop();
-  }, [tr.from, tr.s, reduce]);
+  }, [tr.from, tr.s, reduce, seen]);
   const k = reduce ? 1 : mix;
   const old = tr.from;
   const [wa, wb] = [windowOf(old), windowOf(scene)];
@@ -500,7 +507,7 @@ export default function CumulativeChart({
     const all = recent;
     const tips = [...lines.keys()].flatMap(n => fitted(n, drawn.get(n)?.slice(-1) ?? []).map(q => q[1]));
     const perS = handNow === null ? 0 : (1000 / PLAY_MS) * timeline!.hands;
-    const look = LOOK_S + 2 * Math.min(1, (replayStep() * PLAY_MS) / 1000);
+    const look = LOOK_S + LOOK_LAG_S * Math.min(1, (replayStep() * PLAY_MS) / 1000);
     const ahead = handNow === null ? [] : [...lines].flatMap(([n, p]) => fitted(n, trace(p, nowX, nowX + look * perS, Infinity)).map(q => q[1]));
     const [d0, d1] = [wb[0], Math.min(wb[1], nowX)];
     const dest = k < 1 ? [...lines].flatMap(([n, p]) => fitted(n, trace(p, lerp(d0, d1, 0.75), d1)).map(q => q[1])) : [];
@@ -528,11 +535,11 @@ export default function CumulativeChart({
     if (hi - lo < 1e-9) [lo, hi] = [lo - 1, hi + 1];
     want = [lo - (hi - lo) * 0.06, hi + (hi - lo) * 0.06];
   }
-  const [Y0, Y1] = useCamera(want[0], want[1], !!reduce);
+  const [Y0, Y1] = useCamera(want[0], want[1], !!reduce, seen, fresh);
 
   const s = compact ? 1 : race ? Math.min(box.w / W, (box.h - (interactive ? LEGEND_H : 0)) / H) : 1;
   const [lw, lh] = compact ? [Math.max(box.w, 200), Math.max(Math.min(200, (box.w * H) / W), box.h - (interactive ? legendH : 0))] : race ? [s > 0 ? Math.max(W, box.w / s) : W, H] : [Math.max(box.w, 200), box.h];
-  const u = race && !compact && s > 0 ? Math.max(Math.min(1.5, 1 / s), TYPE.fine / (TYPE.body * s)) : 1;
+  const u = race && !compact && s > 0 ? Math.max(Math.min(1.5, 1 / s), TYPE.small / (TYPE.body * s)) : 1;
   const fs = TYPE.body * u;
   const ts = TYPE.body * u;
   const pillFont = `500 ${ts}px ${face.split('|')[0]}`;
@@ -632,7 +639,7 @@ export default function CumulativeChart({
   const ends = [...ends0].sort((a, b) => rank.get(a.m.name)! - rank.get(b.m.name)!);
   const pillYs = stack(ends.map(e => ({ x: e.tx + PILL_GAP, w: e.w, y: e.ty })), pillH + 3, padTop + pillH / 2, padTop + plotH - pillH / 2);
   const age = ev ? tNow - ev.t : Infinity;
-  const emph = age < EMPH_S ? Math.min(1, age / 0.1, (EMPH_S - age) / 0.2) : 0;
+  const emph = age < EMPH_S ? Math.min(1, age / EMPH_IN_S, (EMPH_S - age) / EMPH_OUT_S) : 0;
   const emphOn = emph > 0 ? ev!.a : null;
   useEffect(() => {
     if (!rk.swaps.length) return;
@@ -670,22 +677,18 @@ export default function CumulativeChart({
       const was = sl.ys.get(e.m.name), el = pillEls.current.get(e.m.name);
       if (el && was != null && sl.order.indexOf(e.m.name) !== i && sl.order.includes(e.m.name) && Math.abs(was - pillYs[i]) > pillH / 2 && !reduce) {
         const at = { transform: `translateY(${was - pillYs[i]}px)` };
-        el.animate(was < pillYs[i] ? [at, { opacity: 0.2, offset: 0.5 }, { transform: 'none' }] : [at, { transform: 'none' }], { duration: 300 / replaySpeed(), easing: 'cubic-bezier(0.22, 1, 0.36, 1)', id: 'pill-swap' });
+        el.animate(was < pillYs[i] ? [at, { opacity: 0.2, offset: 0.5 }, { transform: 'none' }] : [at, { transform: 'none' }], { duration: PILL_SWAP_MS / replaySpeed(), easing: 'cubic-bezier(0.22, 1, 0.36, 1)', id: 'pill-swap' });
       }
     });
     sl.order = ends.map(e => e.m.name);
     sl.ys = new Map(ends.map((e, i) => [e.m.name, pillYs[i]]));
   });
   useLayoutEffect(() => {
-    const p = plot.current;
-    if (!p) return;
-    const r = p.getBoundingClientRect();
-    p.querySelectorAll<HTMLElement>('[data-pill]').forEach(e => { e.dataset.tipX = (r.left + +e.dataset.tx! * (r.width / lw)).toFixed(1); });
+    if (!plot.current) return;
     fx.current.tips = byN;
     fxLayer.current?.querySelectorAll<HTMLElement>('[data-burst]').forEach(g => {
       const e = byN.get(g.dataset.burst!);
       if (!e) return;
-      Object.assign(g.dataset, { x: e.tx.toFixed(1), y: e.ty.toFixed(1) });
       Object.assign(g.style, { left: `${e.tx}px`, top: `${e.ty}px` });
     });
   });
@@ -789,18 +792,18 @@ export default function CumulativeChart({
     !whole && RANGES.find(r => r.n === win)?.label,
   ].filter(Boolean).join(' · ');
   const filterCount = [metricPick !== 'bb100', lineup === 'all', license !== 'all', fams.length > 0, top > 0, !whole, luck].filter(Boolean).length;
-  const appear = { layout: 'position', transition: GLIDE, initial: { opacity: 0 }, animate: { opacity: 1, transition: { duration: 0.3, delay: 0.08 } } } as const;
+  const appear = { layout: 'position', transition: GLIDE } as const;
 
   return (
     <div className="flex-1 min-h-0 flex flex-col" {...syncAttrs(race ? timeline ?? null : null, handNow === null ? null : Math.floor(handNow))}>
       {interactive && compact && (
-        <div className="mb-2 flex items-center gap-3 text-body" style={{ color: MUTED }}>
-          <span className="min-w-0 flex-1 truncate" data-filters-summary>{[rate ? 'bb/100' : 'Chips', filters || 'Seated now, every hand', luck && 'All-in EV'].filter(Boolean).join(' · ')}</span>
+        <div className="mb-s2 flex items-center gap-s3 text-body" style={{ color: MUTED }}>
+          <span className="min-w-0 flex-1 truncate">{[rate ? 'bb/100' : 'Chips', filters || 'Seated now, every hand', luck && 'All-in EV'].filter(Boolean).join(' · ')}</span>
           <button
             type="button"
             onClick={() => { sheet.current?.showModal(); sheet.current?.focus(); }}
             aria-haspopup="dialog"
-            className="shrink-0 h-11 min-w-11 rounded-full border px-4 font-semibold bg-white"
+            className="shrink-0 h-11 min-w-11 rounded-full border px-s4 font-semibold bg-white"
             style={{ color: TEXT, borderColor: 'rgba(55, 53, 47, 0.2)' }}
           >
             Filters{filterCount ? ` · ${filterCount}` : ''}
@@ -813,18 +816,18 @@ export default function CumulativeChart({
               const b = e.currentTarget.getBoundingClientRect();
               if (e.target === e.currentTarget && (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom)) sheet.current?.close();
             }}
-            className="phone-sheet outline-none fixed inset-x-0 bottom-0 top-auto m-0 w-full max-w-none max-h-[85svh] overflow-auto rounded-t-xl bg-white px-4 pt-3 pb-[calc(16px+env(safe-area-inset-bottom))] text-body backdrop:bg-[rgba(15,15,15,0.35)]"
+            className="phone-sheet outline-none fixed inset-x-0 bottom-0 top-auto m-0 w-full max-w-none max-h-[85svh] overflow-auto rounded-t-xl bg-white px-s4 pt-s3 pb-[calc(var(--spacing-s4)+env(safe-area-inset-bottom))] text-body backdrop:bg-[rgba(15,15,15,0.35)]"
             style={{ color: MUTED }}
           >
-            <div aria-hidden className="mx-auto mb-2 h-1 w-10 rounded-full" style={{ background: 'rgba(55, 53, 47, 0.2)' }} />
-            <div className="mb-2 flex items-center justify-between">
+            <div aria-hidden className="mx-auto mb-s2 h-1 w-10 rounded-full" style={{ background: 'rgba(55, 53, 47, 0.2)' }} />
+            <div className="mb-s2 flex items-center justify-between">
               <h3 className="text-lead font-bold" style={{ color: TEXT }}>Filters</h3>
-              <div className="flex items-center gap-1">
-                <button type="button" onClick={() => { setMetric('bb100'); setRange(0); setZoom(null); setLuck(false); setLineup('seated'); setLicense('all'); setTop(0); setFams([]); }} className="h-11 px-3 font-medium" style={{ color: MUTED }}>Reset</button>
-                <button type="button" onClick={() => sheet.current?.close()} className="h-11 px-3 font-semibold" style={{ color: 'rgb(35, 131, 226)' }}>Done</button>
+              <div className="flex items-center gap-s1">
+                <button type="button" onClick={() => { setMetric('bb100'); setRange(0); setZoom(null); setLuck(false); setLineup('seated'); setLicense('all'); setTop(0); setFams([]); }} className="h-11 px-s3 font-semibold" style={{ color: MUTED }}>Reset</button>
+                <button type="button" onClick={() => sheet.current?.close()} className="h-11 px-s3 font-semibold" style={{ color: 'rgb(35, 131, 226)' }}>Done</button>
               </div>
             </div>
-            <div className="flex flex-col gap-3 [&_[role=group]_button]:min-h-10 [&_[role=group]_button]:px-3 [&_[role=group]]:flex-wrap">
+            <div className="flex flex-col gap-s3 [&_[role=group]_button]:min-h-10 [&_[role=group]_button]:px-s3 [&_[role=group]]:flex-wrap">
               <SheetRow label="Metric"><Segmented label="Metric" options={[{ label: 'bb/100', value: 'bb100' as const }, { label: 'Chips', value: 'chips' as const }]} value={metricPick} onChange={setMetric} /></SheetRow>
               <SheetRow label="Hands">
                 <Segmented label="Hands shown" options={RANGES.map(r => ({ label: r.label, value: r.n, disabled: r.n > 0 && r.n >= lastHand }))} value={range && range < lastHand ? range : 0} onChange={n => { setRange(n); setZoom(null); }} />
@@ -837,7 +840,7 @@ export default function CumulativeChart({
               </SheetRow>
               <SheetRow label="Family">
                 <Toggles label="Family" items={families.map(f => ({ label: f, on: fams.includes(f), disabled: !inPool.has(f) && !fams.includes(f), toggle: () => setFams(toggle(fams, f)) }))}>
-                  {fams.length > 0 && <button onClick={() => setFams([])} className="min-h-10 px-2 text-body underline">Clear</button>}
+                  {fams.length > 0 && <button onClick={() => setFams([])} className="min-h-10 px-s2 text-body underline">Clear</button>}
                 </Toggles>
               </SheetRow>
             </div>
@@ -845,7 +848,7 @@ export default function CumulativeChart({
         </div>
       )}
       {interactive && !compact && (
-        <motion.div {...appear} className="mb-2 flex flex-wrap items-start gap-x-4 gap-y-1.5 md:gap-x-6 md:gap-y-2.5 text-body" style={{ color: MUTED }}>
+        <motion.div {...appear} className="added mb-s2 flex flex-wrap items-start gap-x-s4 gap-y-s2 md:gap-x-s6 md:gap-y-s3 text-body" style={{ color: MUTED }}>
           <Field label="Metric">
             <Segmented label="Metric" options={[{ label: 'bb/100', value: 'bb100' as const }, { label: 'Chips', value: 'chips' as const }]} value={metricPick} onChange={setMetric} />
           </Field>
@@ -873,20 +876,16 @@ export default function CumulativeChart({
           </Field>
           <Field label="Family" full>
             <Toggles label="Family" items={families.map(f => ({ label: f, on: fams.includes(f), disabled: !inPool.has(f) && !fams.includes(f), toggle: () => setFams(toggle(fams, f)) }))}>
-              {fams.length > 0 && <button onClick={() => setFams([])} className="py-1 text-body underline">Clear</button>}
+              {fams.length > 0 && <button onClick={() => setFams([])} className="py-s1 text-body underline">Clear</button>}
             </Toggles>
           </Field>
         </motion.div>
       )}
-      {race && mini && filters && <div className="-mt-1 mb-1 text-small truncate" style={{ color: MUTED }}>{filters}</div>}
+      {race && mini && filters && <div className="-mt-s1 mb-s1 text-small truncate" style={{ color: MUTED }}>{filters}</div>}
       <div ref={area} className={`relative w-full flex-1 flex flex-col ${mini ? 'min-h-[100px]' : 'min-h-[160px]'}`}>
         <div className="relative shrink-0" style={{ height: lh * s }}>
         <motion.div
           ref={plot}
-          data-plot={`${padTop.toFixed(1)},${plotH.toFixed(1)}`}
-          data-y-range={`${Y0},${Y1}`}
-          data-y-fit={`${want[0]},${want[1]}`}
-          data-live={live ? '' : undefined}
           layout={race}
           layoutDependency={`${mini}:${s}:${box.w}:${box.h}`}
           transition={GLIDE}
@@ -905,15 +904,15 @@ export default function CumulativeChart({
           aria-label={interactive && onSelect ? `${label} Left and right arrows step through the hands.` : label}
         >
           <div className="absolute left-0 top-0 origin-top-left" style={{ width: lw, height: lh, transform: s === 1 ? undefined : `scale(${s})` }}>
-            <svg data-type-unit={u} className="absolute inset-0" width={lw} height={lh} viewBox={`0 0 ${lw} ${lh}`} aria-hidden>
+            <svg className="absolute inset-0" width={lw} height={lh} viewBox={`0 0 ${lw} ${lh}`} aria-hidden>
               <defs><clipPath id={clipId}><rect x={left} y={padTop - 2} width={leadW} height={plotH + 4} /></clipPath></defs>
-              <text x={0} y={ts} fontSize={ts} fontWeight={500} fill={MUTED} className="tabular-nums" data-axis-title="y">{yTitle}</text>
-              <text x={left + leadW / 2} y={lh - 4} textAnchor="middle" fontSize={ts} fontWeight={500} fill={MUTED} className="tabular-nums" data-axis-title="x">Hands played</text>
+              <text x={0} y={ts} fontSize={ts} fontWeight={600} fill={MUTED} className="tabular-nums">{yTitle}</text>
+              <text x={left + leadW / 2} y={lh - 4} textAnchor="middle" fontSize={ts} fontWeight={600} fill={MUTED} className="tabular-nums">Hands played</text>
               {[...yTicks, ...yGone].map(t => (
                 <g key={t} opacity={edge(t)}>
-                  <g className={`transition-opacity duration-300 starting:opacity-0 ${yTicks.includes(t) ? '' : 'opacity-0'}`}>
+                  <g className={`transition-opacity starting:opacity-0 ${yTicks.includes(t) ? '' : 'opacity-0'}`} style={{ transitionDuration: `${TICK_FADE_MS}ms` }}>
                     <line x1={left} x2={plotR} y1={y(t)} y2={y(t)} stroke={t === 0 ? 'rgba(55, 53, 47, 0.5)' : GRID} />
-                    <text x={left - 6} y={y(t)} dy="0.32em" textAnchor="end" fontSize={ts} fontWeight={400} fill={MUTED} className="tabular-nums" data-y-tick={yTicks.includes(t) ? '' : undefined}>{tick(t)}</text>
+                    <text x={left - 6} y={y(t)} dy="0.32em" textAnchor="end" fontSize={ts} fontWeight={400} fill={MUTED} className="tabular-nums">{tick(t)}</text>
                   </g>
                 </g>
               ))}
@@ -921,7 +920,7 @@ export default function CumulativeChart({
               {xTicks.map(({ t, o }) => ({ t, o: o * Math.min(1, Math.max(0, (plotR - x(t) - t.toLocaleString('en-US').length * ts * 0.31) / 12)) })).filter(d => d.o > 0.01).map(({ t, o }) => (
                 <g key={t} opacity={o}>
                   <line x1={x(t)} x2={x(t)} y1={padTop + plotH} y2={padTop + plotH + 4} stroke={AXIS} />
-                  <text x={x(t)} y={padTop + plotH + ts + 6} textAnchor="middle" fontSize={ts} fontWeight={400} fill={MUTED} className="tabular-nums" data-x-tick>{t.toLocaleString('en-US')}</text>
+                  <text x={x(t)} y={padTop + plotH + ts + 6} textAnchor="middle" fontSize={ts} fontWeight={400} fill={MUTED} className="tabular-nums">{t.toLocaleString('en-US')}</text>
                 </g>
               ))}
               <g clipPath={`url(#${clipId})`}>
@@ -937,19 +936,18 @@ export default function CumulativeChart({
                     stroke={modelColor(m.name)}
                     strokeWidth={m === hot || m === sel ? 3 : m.name === emphOn ? 2 + 1.5 * emph : 2}
                     strokeLinejoin="round"
-                    data-emph={m.name === emphOn ? '' : undefined}
                     opacity={(hot ? (m === hot || m === sel ? 1 : 0.25) : emphOn && m.name !== emphOn ? 1 - 0.3 * emph : 1) * fade(old.lines, lines, m.name)}
                   />
                 ))}
                 {ev && (
-                  <circle data-overtake-marker={`${ev.a}|${ev.b}`} cx={x(ev.n)} cy={y(ev.v)} r={6} fill="white" stroke={modelColor(ev.a)} strokeWidth={2.5} opacity={Math.max(0, 1 - age / MARK_S)} />
+                  <circle cx={x(ev.n)} cy={y(ev.v)} r={6} fill="white" stroke={modelColor(ev.a)} strokeWidth={2.5} opacity={Math.max(0, 1 - age / MARK_S)} />
                 )}
               </g>
               {race && ends.map((e, i) => (
                 <g key={e.m.name} opacity={(hot && hot !== e.m ? 0.3 : 1) * e.o}>
-                  {Math.abs(pillYs[i] - e.ty) > pillH / 2 && <path data-leader d={`M${e.tx},${e.ty}L${e.tx + PILL_GAP},${pillYs[i]}`} stroke={modelColor(e.m.name)} strokeWidth={1} strokeDasharray="2 2" fill="none" opacity={0.7} />}
+                  {Math.abs(pillYs[i] - e.ty) > pillH / 2 && <path d={`M${e.tx},${e.ty}L${e.tx + PILL_GAP},${pillYs[i]}`} stroke={modelColor(e.m.name)} strokeWidth={1} strokeDasharray="2 2" fill="none" opacity={0.7} />}
                   {e.off
-                    ? <path data-tip={e.m.name} data-off-axis={e.off < 0 ? 'up' : 'down'} d={`M${e.tx},${e.ty + e.off * 6}l-5,${-e.off * 9}h10z`} fill={modelColor(e.m.name)} stroke="white" strokeWidth={1.5} strokeLinejoin="round" style={POP_ORIGIN} />
+                    ? <path data-tip={e.m.name} d={`M${e.tx},${e.ty + e.off * 6}l-5,${-e.off * 9}h10z`} fill={modelColor(e.m.name)} stroke="white" strokeWidth={1.5} strokeLinejoin="round" style={POP_ORIGIN} />
                     : <circle data-tip={e.m.name} cx={e.tx} cy={e.ty} r={3.5} fill={modelColor(e.m.name)} stroke="white" strokeWidth={1.5} style={POP_ORIGIN} />}
                 </g>
               ))}
@@ -971,7 +969,6 @@ export default function CumulativeChart({
               <button
                 key={e.m.name}
                 data-pill
-                data-tx={e.tx.toFixed(1)}
                 onClick={() => onSelect?.(selected === e.m.name ? '' : e.m.name)}
                 onPointerMove={ev => ev.stopPropagation()}
                 onPointerEnter={() => { setHover(null); onHighlight?.(e.m.name); }}
@@ -981,9 +978,6 @@ export default function CumulativeChart({
                 aria-pressed={selected === e.m.name}
                 tabIndex={interactive ? undefined : -1}
                 aria-hidden={interactive ? undefined : true}
-                data-ty={e.ty.toFixed(1)}
-                data-rank={i + 1} data-type-unit={u}
-                data-emph={e.m.name === emphOn ? '' : undefined}
                 ref={el => { if (el) pillEls.current.set(e.m.name, el); else pillEls.current.delete(e.m.name); }}
                 className={`absolute flex items-center leading-none text-left tabular-nums ${interactive ? '' : 'pointer-events-none'}`}
                 style={{
@@ -992,29 +986,19 @@ export default function CumulativeChart({
                   opacity: (hot ? (hot !== e.m ? 0.45 : 1) : emphOn && e.m.name !== emphOn ? 1 - 0.3 * emph : 1) * e.o,
                 }}
               >
-                <span className="flex min-w-0 items-center gap-1">
-                  <span data-pill-rank className="font-medium" style={{ color: MUTED }}>{i + 1}</span>
+                <span className="flex min-w-0 items-center gap-s1">
+                  <span className="font-semibold" style={{ color: MUTED }}>{i + 1}</span>
                   <LLMLogo model={e.m.name} size={Math.round(15 * u)} />
-                  <span data-pill-name className={`min-w-0 truncate py-0.5 font-medium ${selected === e.m.name ? 'underline underline-offset-2' : ''} ${pillRoom - 27 * u - (String(i + 1).length + e.val.length) * 0.62 * ts - 16 < 2.6 * ts ? 'sr-only' : ''}`}>{e.m.name}</span>
-                  <span data-pill-value className="ml-1 shrink-0 font-medium" style={{ color: netColor(e.v) }}>{e.val}</span>
+                  <span className={`min-w-0 truncate font-semibold ${selected === e.m.name ? 'underline underline-offset-2' : ''} ${pillRoom - 27 * u - (String(i + 1).length + e.val.length) * 0.62 * ts - 16 < 2.6 * ts ? 'sr-only' : ''}`}>{e.m.name}</span>
+                  <span className="ml-s1 shrink-0 font-semibold" style={{ color: netColor(e.v) }}>{e.val}</span>
                 </span>
               </button>
             ))}
-            {race && (playing || interactive) && (
-              <div data-type-unit={u} className="absolute flex items-center gap-2 tabular-nums" style={{ right, top: 0, height: padTop - 4, fontSize: ts, color: MUTED }}>
-                {playing && !draft && (
-                  <span data-race-clock>
-                    Hand <b style={{ color: TEXT }}>{(handNow === null ? Math.round(head) : Math.floor(handNow)).toLocaleString('en-US')}</b> of {(handNow === null ? lastHand : timeline!.hands).toLocaleString('en-US')}
-                  </span>
-                )}
+            {race && zoom && (
+              <div className="absolute flex items-center gap-s2 tabular-nums" style={{ right, top: 0, height: padTop - 4, fontSize: ts, color: MUTED }}>
                 {zoom && (
-                  <button data-zoom-reset onPointerMove={ev => ev.stopPropagation()} onPointerDown={ev => ev.stopPropagation()} onDoubleClick={ev => ev.stopPropagation()} onClick={() => setZoom(null)} className={CLOCK_BTN} style={CLOCK_BTN_STYLE}>
+                  <button onPointerMove={ev => ev.stopPropagation()} onPointerDown={ev => ev.stopPropagation()} onDoubleClick={ev => ev.stopPropagation()} onClick={() => setZoom(null)} className={CLOCK_BTN} style={CLOCK_BTN_STYLE}>
                     Reset zoom
-                  </button>
-                )}
-                {interactive && !draft && (
-                  <button onPointerMove={ev => ev.stopPropagation()} onPointerDown={ev => ev.stopPropagation()} onClick={playing ? skipReplay : playReplay} className={CLOCK_BTN} style={CLOCK_BTN_STYLE}>
-                    {playing ? 'Skip' : 'Replay'}
                   </button>
                 )}
               </div>
@@ -1025,7 +1009,6 @@ export default function CumulativeChart({
               <div
                 ref={tipRef}
                 aria-hidden
-                data-readout data-type-unit={u}
                 className="absolute z-10 pointer-events-none rounded bg-white tabular-nums"
                 style={{
                   fontSize: fs, padding: `${8 * u}px ${10 * u}px`,
@@ -1034,41 +1017,21 @@ export default function CumulativeChart({
                   boxShadow: 'rgba(15, 15, 15, 0.1) 0px 0px 0px 1px, rgba(15, 15, 15, 0.2) 0px 3px 8px',
                 }}
               >
-                <div className="font-bold mb-1" style={{ color: TEXT }}>Hand {hover.n.toLocaleString('en-US')}</div>
+                <div className="font-bold mb-s1" style={{ color: TEXT }}>Hand {hover.n.toLocaleString('en-US')}</div>
                 {readout.map(({ m, v }) => (
-                  <div key={m.name} className={`flex items-center gap-2 whitespace-nowrap ${m === hot ? 'font-bold' : ''}`} style={{ color: TEXT, lineHeight: `${20 * u}px` }}>
+                  <div key={m.name} className={`flex items-center gap-s2 whitespace-nowrap ${m === hot ? 'font-bold' : ''}`} style={{ color: TEXT, lineHeight: `${20 * u}px` }}>
                     <span aria-hidden className="inline-block w-2.5 h-2.5 rounded-full" style={{ background: modelColor(m.name) }} />
                     <span className="flex-1 min-w-0">{m.name}</span>
-                    <span data-readout-value className="pl-4" style={{ color: netColor(v) }}>{fmt(v)} {unit}</span>
+                    <span className="pl-s4" style={{ color: netColor(v) }}>{fmt(v)} {unit}</span>
                   </div>
                 ))}
               </div>
             )}
           </div>
         </motion.div>
-        {race && mini && !playing && replayStarted() && !draft && (
-          <div className="absolute pointer-events-none" style={{ left: (box.w - lw * s) / 2, top: 0, width: lw * s, height: lh * s }}>
-            <div className="absolute left-0 top-0 origin-top-left" style={{ width: lw, height: lh, transform: s === 1 ? undefined : `scale(${s})` }}>
-              <div data-type-unit={u} className="absolute flex items-center" style={{ right, top: 0, height: padTop - 4, fontSize: ts }}>
-                <motion.button
-                  data-tile-replay
-                  aria-label="Replay the Trends race"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1, transition: { delay: 0.6, duration: 0.3 } }}
-                  onClick={ev => { ev.stopPropagation(); playReplay(); }}
-                  onKeyDown={ev => ev.stopPropagation()}
-                  className={`pointer-events-auto ${CLOCK_BTN}`}
-                  style={CLOCK_BTN_STYLE}
-                >
-                  Replay
-                </motion.button>
-              </div>
-            </div>
-          </div>
-        )}
         </div>
         {interactive && listed.length > 0 && (
-          <motion.div {...appear} ref={legendRef} role="group" aria-label="Lines shown" className="mt-1 flex shrink-0 flex-wrap content-center items-center gap-x-3 gap-y-0.5 text-body" style={{ minHeight: LEGEND_H - 4 }}>
+          <motion.div {...appear} ref={legendRef} role="group" aria-label="Lines shown" className="added mt-s1 flex shrink-0 flex-wrap content-center items-center gap-x-s3 gap-y-s1 text-body" style={{ minHeight: LEGEND_H - 4 }}>
             {listed.map(m => {
               const shownNow = !hidden.includes(m.name);
               const inView = shown.includes(m);
@@ -1079,7 +1042,7 @@ export default function CumulativeChart({
                   onPointerEnter={() => shownNow && onHighlight?.(m.name)}
                   onPointerLeave={() => onHighlight?.(undefined)}
                   aria-pressed={shownNow}
-                  className="flex items-center gap-1.5 rounded px-1 max-md:min-h-6 transition-opacity duration-300 hover:bg-[rgba(55,53,47,0.06)]"
+                  className="flex items-center gap-s2 rounded px-s1 max-md:min-h-6 transition-opacity duration-300 hover:bg-[rgba(55,53,47,0.06)]"
                   style={{ color: shownNow ? TEXT : MUTED, textDecoration: shownNow ? undefined : 'line-through', opacity: shownNow && !inView ? 0.4 : 1 }}
                 >
                   <span aria-hidden className="inline-block w-3 h-[3px] rounded-full" style={{ background: shownNow ? modelColor(m.name) : 'rgba(55, 53, 47, 0.25)' }} />
@@ -1090,26 +1053,26 @@ export default function CumulativeChart({
           </motion.div>
         )}
       </div>
-      {!race && <p className="mt-2 text-body" style={{ color: MUTED }}>Shaded: 95% band</p>}
+      {!race && <p className="mt-s2 text-body" style={{ color: MUTED }}>Shaded: 95% band</p>}
 
       {sel && (
         <div className="sr-only"><table>
           <caption>{sel.name}: {yTitle} with 95% band</caption>
           <thead>
             <tr style={{ color: MUTED }}>
-              <th scope="col" className="text-right font-medium px-2">Hand</th>
-              <th scope="col" className="text-right font-medium px-2">{unit}</th>
-              <th scope="col" className="text-right font-medium px-2">Low</th>
-              <th scope="col" className="text-right font-medium px-2">High</th>
+              <th scope="col" className="text-right font-semibold px-s2">Hand</th>
+              <th scope="col" className="text-right font-semibold px-s2">{unit}</th>
+              <th scope="col" className="text-right font-semibold px-s2">Low</th>
+              <th scope="col" className="text-right font-semibold px-s2">High</th>
             </tr>
           </thead>
           <tbody>
             {pts(sel).map(([n, v]) => (
               <tr key={n} className="border-t border-notion">
-                <th scope="row" className="text-right font-normal px-2">{n}</th>
-                <td className="text-right px-2">{fmt(v)}</td>
-                <td className="text-right px-2">{fmt(v - bandAt(sel, n))}</td>
-                <td className="text-right px-2">{fmt(v + bandAt(sel, n))}</td>
+                <th scope="row" className="text-right font-normal px-s2">{n}</th>
+                <td className="text-right px-s2">{fmt(v)}</td>
+                <td className="text-right px-s2">{fmt(v - bandAt(sel, n))}</td>
+                <td className="text-right px-s2">{fmt(v + bandAt(sel, n))}</td>
               </tr>
             ))}
           </tbody>
@@ -1120,16 +1083,16 @@ export default function CumulativeChart({
 }
 
 function Field({ label, children, full }: { label: string; children: React.ReactNode; full?: boolean }) {
-  return <div className={`flex min-w-0 items-start gap-2 ${full ? 'basis-full' : ''}`}><span className="shrink-0 py-1">{label}</span>{children}</div>;
+  return <div className={`flex min-w-0 items-start gap-s2 ${full ? 'basis-full' : ''}`}><span className="shrink-0 py-s1">{label}</span>{children}</div>;
 }
 
 function SheetRow({ label, children }: { label: string; children: React.ReactNode }) {
-  return <div className="flex flex-col gap-1.5"><span className="text-body font-medium uppercase tracking-wider">{label}</span>{children}</div>;
+  return <div className="flex flex-col gap-s2"><span className="caps">{label}</span>{children}</div>;
 }
 
 function Toggles({ label, items, title, children }: { label: string; items: { label: string; on: boolean; disabled?: boolean; toggle: () => void }[]; title?: string; children?: React.ReactNode }) {
   return (
-    <div role="group" aria-label={label} className="flex min-w-0 flex-wrap items-start gap-1 text-body">
+    <div role="group" aria-label={label} className="flex min-w-0 flex-wrap items-start gap-s1 text-body">
       {items.map(o => (
         <button
           key={o.label}
@@ -1138,7 +1101,7 @@ function Toggles({ label, items, title, children }: { label: string; items: { la
           aria-pressed={o.on}
           title={title}
           data-chip
-          className="rounded px-2 py-1 font-medium disabled:opacity-40"
+          className="rounded px-s2 py-s1 font-semibold disabled:opacity-40"
           style={o.on ? { background: 'white', color: TEXT, boxShadow: SHADOW } : { background: 'rgba(55, 53, 47, 0.06)', color: MUTED }}
         >
           {o.label}

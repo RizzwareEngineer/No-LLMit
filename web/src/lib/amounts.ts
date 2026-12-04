@@ -3,7 +3,6 @@ import { unitText, unitTexts } from "@/lib/format";
 
 const STORAGE_KEY = 'nollmit:amounts';
 let inBB: boolean | null = null;
-let bigBlind = 10;
 const listeners = new Set<() => void>();
 
 export function subscribeAmounts(listener: () => void) {
@@ -30,17 +29,10 @@ export function setBB(on: boolean) {
   listeners.forEach(l => l());
 }
 
-export function setBigBlind(chips: number) {
-  if (chips > 0 && chips !== bigBlind) {
-    bigBlind = chips;
-    listeners.forEach(l => l());
-  }
-}
-
 export const TableBigBlind = createContext<number | null>(null);
 export function useBigBlind(): number | null {
   const own = useContext(TableBigBlind);
-  return useSyncExternalStore(subscribeAmounts, () => (isBB() ? own ?? bigBlind : null), () => null);
+  return useSyncExternalStore(subscribeAmounts, () => (isBB() ? own : null), () => null);
 }
 
 export function amountParts(chips: number, bb: number | null) {
@@ -54,6 +46,5 @@ export function formatAmount(chips: number, bb: number | null, unit = true): str
 
 export const useAmountTexts = (chips: number, unit = true): readonly string[] => {
   const own = useContext(TableBigBlind);
-  const big = useSyncExternalStore(subscribeAmounts, () => own ?? bigBlind, () => own ?? bigBlind);
-  return unitTexts(chips, big, unit);
+  return unitTexts(chips, own ?? 10, unit);
 };
