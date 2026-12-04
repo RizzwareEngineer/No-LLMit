@@ -187,16 +187,8 @@ def flatten(hands, prompts, ev=None):
         seats = {s["seat"]: s for s in h["seats"]}
         common = {"hand_id": hid, "session_id": h["table_id"], "table_key": h.get("table_key"), "day": day}
         buy_in = table_buy_in(h)
-        try:
-            _, rendered_pot, note = hh.render(h)
-        except Exception as e:  # noqa: BLE001
-            problems.append(f"{hid}: the PokerStars rendering failed: {e!r}")
-            rendered_pot, note = None, None
-        if bool(note) != r.anomaly or (note and not note.startswith("engine payout")):
-            problems.append(f"{hid}: payout note {note!r} does not match the replay")
+        note = hh.payout_note(r)
         pot = sum(r.contributed.values())
-        if rendered_pot is not None and rendered_pot != pot:
-            problems.append(f"{hid}: pot {pot} from the replay, {rendered_pot} in the PokerStars text")
 
         seat_rows, seat_problems = _seat_rows(hid, seats, ev, r, common, net, shown, bb)
         problems += seat_problems

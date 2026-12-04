@@ -435,6 +435,34 @@ def test_engine_payout_hands_carry_a_note(exported, capsys):
     assert "1 hand(s) carry a #note" in capsys.readouterr().err
 
 
+def test_fold_out_returns_what_the_winner_did_not_cover(tmp_path):
+    h = json.loads(json.dumps(next(x for x in jsonl(REPRO) if x["hand_id"] == "tbl_a00000-000004")))
+    h["hand_id"], h["hand_number"], h["board"] = "tbl_a00000-000099", 99, ["Qc", "5s", "Th"]
+    h["result"] = {"pots": [{"amount": 28, "winner_seat": 0}], "showdown": [], "net": {"0": 20, "1": -10, "2": -10}}
+    first = h["actions"][0]
+
+    def act(n, street, seat, applied, to_call, stack, pot):
+        return {**first, "n": n, "street": street, "seat": seat, "player": f"P{seat}", "to_call": to_call,
+                "stack_before": stack, "pot_before": pot, "prompt_id": f"tbl_a00000-000099-{n:02d}",
+                "legal_actions": [applied], "parsed": {"action": applied["type"], "amount": applied.get("amount", 0), "reason": "r"},
+                "applied": applied}
+
+    h["actions"] = [{**first, "prompt_id": "tbl_a00000-000099-01"},
+                    act(2, "preflop", 1, {"type": "CALL", "amount": 5}, 5, 103, 23),
+                    act(3, "preflop", 2, {"type": "CHECK"}, 0, 223, 28),
+                    act(4, "flop", 1, {"type": "FOLD"}, 0, 98, 28),
+                    act(5, "flop", 2, {"type": "FOLD"}, 0, 223, 28)]
+    prompts = [{"prompt_id": a["prompt_id"], "n": a["n"], "prompt": "P", "raw_reply": "R"} for a in h["actions"]]
+    out = tmp_path / "out"
+    export.export([h], prompts, export.known_systems(str(out), systems()), str(out))
+    hand = read(out, "hands")[0]
+    assert hand["payout_anomaly"] == "engine payout: uncalled chips (4) were not returned; collected amounts follow the engine"
+    assert hand["pot"] == 28
+    assert {s["seat"]: s["contributed"] for s in read(out, "seats")} == {0: 8, 1: 10, 2: 10}
+    text = (out / f"day={hand_day(h)}" / "pokerstars.txt").read_text()
+    assert "#note tbl_a00000-000099: engine payout: uncalled chips (4)" in text and "P0 collected 28 from pot" in text
+
+
 def _at_table(hand, prompts, table_id, key, sb, bb):
     h = json.loads(json.dumps(hand))
     old = h["hand_id"]
@@ -472,3 +500,114 @@ def test_the_export_runs_twice_into_one_folder_and_gives_the_same_tables(tmp_pat
     run_export(tmp_path, hs, ps, sy, out=out)
     assert {n: read(out, n) for n in DAY_TABLES} == first
     assert Path(out / "prompt_versions.jsonl").read_text().count("\n") == 4
+
+
+HEADS_UP = {
+    'schema': 2,
+    'hand_id': 'tbl_b00000-000002',
+    'table_id': 'tbl_b00000',
+    'hand_number': 2,
+    'started_at': '2026-12-04T17:48:57.850309111Z',
+    'ended_at': '2026-12-04T17:48:57.850400211Z',
+    'config': {'small_blind': 5, 'big_blind': 10, 'provider': 'test', 'prompt_version': 'v1', 'memory': 'none', 'engine_commit': ''},
+    'button_seat': 1,
+    'seats': [{'seat': 0, 'name': 'Ada', 'model': 'model-Ada', 'model_requested': None, 'position': 'BB', 'stack_start': 2000, 'hole_cards': ['6h', '7d']},
+              {'seat': 1, 'name': 'Bo', 'model': 'model-Bo', 'model_requested': None, 'position': 'BTN', 'stack_start': 2000, 'hole_cards': ['Qh', '9d']}],
+    'blinds': [{'seat': 0, 'amount': 10}, {'seat': 1, 'amount': 5}],
+    'deck': ['6h', 'Qh', '7d', '9d', 'Kh', 'Td', 'As', 'Ac', '4d', '7c', '2d', '4c', '3s', '5s', '9c', '2s', '5d', 'Ks', '2h', '4h', 'Ts', 'Jc', '6s', '8d', '6d', '5c']
+        + ['5h', 'Ah', '9h', 'Kd', '8c', '8h', 'Js', '4s', '7h', 'Th', 'Tc', 'Jh', '8s', '9s', '3d', 'Ad', '3h', '2c', '7s', 'Jd', '6c', '3c', 'Kc', 'Qd', 'Qs', 'Qc'],
+    'board': ['Td', 'As', 'Ac', '7c', '4c'],
+    'actions': [
+        {'n': 1, 'street': 'preflop', 'seat': 1, 'player': 'Bo', 'pot_before': 15, 'to_call': 5, 'stack_before': 1995,
+         'legal_actions': [{'type': 'FOLD'}, {'type': 'CALL', 'amount': 5}, {'type': 'RAISE', 'min': 20, 'max': 2000}, {'type': 'ALL-IN', 'amount': 2000}],
+         'prompt_id': 'tbl_b00000-000002-01', 'parsed': {'action': 'RAISE', 'amount': 30, 'reason': 'because'}, 'status': 'ok', 'retried': False,
+         'applied': {'type': 'RAISE', 'amount': 30}, 'latency_ms': 0, 'tokens_in': None, 'tokens_out': None, 'cost_usd': None, 'prompt_version': 'v1',
+         'model': 'model-Bo', 'decided_at': '2026-12-04T17:48:57.850335211Z', 'model_requested': None, 'error': None, 'fallback_reason': None,
+         'attempts': []},
+        {'n': 2, 'street': 'preflop', 'seat': 0, 'player': 'Ada', 'pot_before': 40, 'to_call': 20, 'stack_before': 1990,
+         'legal_actions': [{'type': 'FOLD'}, {'type': 'CALL', 'amount': 20}, {'type': 'RAISE', 'min': 50, 'max': 2000}, {'type': 'ALL-IN', 'amount': 2000}],
+         'prompt_id': 'tbl_b00000-000002-02', 'parsed': {'action': 'CALL', 'amount': 0, 'reason': 'because'}, 'status': 'ok', 'retried': False,
+         'applied': {'type': 'CALL', 'amount': 20}, 'latency_ms': 0, 'tokens_in': None, 'tokens_out': None, 'cost_usd': None, 'prompt_version': 'v1',
+         'model': 'model-Ada', 'decided_at': '2026-12-04T17:48:57.850339802Z', 'model_requested': None, 'error': None, 'fallback_reason': None,
+         'attempts': []},
+        {'n': 3, 'street': 'flop', 'seat': 0, 'player': 'Ada', 'pot_before': 60, 'to_call': 0, 'stack_before': 1970,
+         'legal_actions': [{'type': 'FOLD'}, {'type': 'CHECK'}, {'type': 'BET', 'min': 10, 'max': 1970}, {'type': 'ALL-IN', 'amount': 1970}],
+         'prompt_id': 'tbl_b00000-000002-03', 'parsed': {'action': 'CHECK', 'amount': 0, 'reason': 'because'}, 'status': 'ok', 'retried': False,
+         'applied': {'type': 'CHECK'}, 'latency_ms': 0, 'tokens_in': None, 'tokens_out': None, 'cost_usd': None, 'prompt_version': 'v1',
+         'model': 'model-Ada', 'decided_at': '2026-12-04T17:48:57.850346111Z', 'model_requested': None, 'error': None, 'fallback_reason': None,
+         'attempts': []},
+        {'n': 4, 'street': 'flop', 'seat': 1, 'player': 'Bo', 'pot_before': 60, 'to_call': 0, 'stack_before': 1970,
+         'legal_actions': [{'type': 'FOLD'}, {'type': 'CHECK'}, {'type': 'BET', 'min': 10, 'max': 1970}, {'type': 'ALL-IN', 'amount': 1970}],
+         'prompt_id': 'tbl_b00000-000002-04', 'parsed': {'action': 'RAISE', 'amount': 40, 'reason': 'because'}, 'status': 'ok', 'retried': False,
+         'applied': {'type': 'BET', 'amount': 40}, 'latency_ms': 0, 'tokens_in': None, 'tokens_out': None, 'cost_usd': None, 'prompt_version': 'v1',
+         'model': 'model-Bo', 'decided_at': '2026-12-04T17:48:57.850375887Z', 'model_requested': None, 'error': None, 'fallback_reason': None,
+         'attempts': []},
+        {'n': 5, 'street': 'flop', 'seat': 0, 'player': 'Ada', 'pot_before': 100, 'to_call': 40, 'stack_before': 1970,
+         'legal_actions': [{'type': 'FOLD'}, {'type': 'CALL', 'amount': 40}, {'type': 'RAISE', 'min': 80, 'max': 1970}, {'type': 'ALL-IN', 'amount': 1970}],
+         'prompt_id': 'tbl_b00000-000002-05', 'parsed': {'action': 'CALL', 'amount': 0, 'reason': 'because'}, 'status': 'ok', 'retried': False,
+         'applied': {'type': 'CALL', 'amount': 40}, 'latency_ms': 0, 'tokens_in': None, 'tokens_out': None, 'cost_usd': None, 'prompt_version': 'v1',
+         'model': 'model-Ada', 'decided_at': '2026-12-04T17:48:57.850378222Z', 'model_requested': None, 'error': None, 'fallback_reason': None,
+         'attempts': []},
+        {'n': 6, 'street': 'turn', 'seat': 0, 'player': 'Ada', 'pot_before': 140, 'to_call': 0, 'stack_before': 1930,
+         'legal_actions': [{'type': 'FOLD'}, {'type': 'CHECK'}, {'type': 'BET', 'min': 10, 'max': 1930}, {'type': 'ALL-IN', 'amount': 1930}],
+         'prompt_id': 'tbl_b00000-000002-06', 'parsed': {'action': 'CHECK', 'amount': 0, 'reason': 'because'}, 'status': 'ok', 'retried': False,
+         'applied': {'type': 'CHECK'}, 'latency_ms': 0, 'tokens_in': None, 'tokens_out': None, 'cost_usd': None, 'prompt_version': 'v1',
+         'model': 'model-Ada', 'decided_at': '2026-12-04T17:48:57.850383896Z', 'model_requested': None, 'error': None, 'fallback_reason': None,
+         'attempts': []},
+        {'n': 7, 'street': 'turn', 'seat': 1, 'player': 'Bo', 'pot_before': 140, 'to_call': 0, 'stack_before': 1930,
+         'legal_actions': [{'type': 'FOLD'}, {'type': 'CHECK'}, {'type': 'BET', 'min': 10, 'max': 1930}, {'type': 'ALL-IN', 'amount': 1930}],
+         'prompt_id': 'tbl_b00000-000002-07', 'parsed': {'action': 'CHECK', 'amount': 0, 'reason': 'because'}, 'status': 'ok', 'retried': False,
+         'applied': {'type': 'CHECK'}, 'latency_ms': 0, 'tokens_in': None, 'tokens_out': None, 'cost_usd': None, 'prompt_version': 'v1',
+         'model': 'model-Bo', 'decided_at': '2026-12-04T17:48:57.850385484Z', 'model_requested': None, 'error': None, 'fallback_reason': None,
+         'attempts': []},
+        {'n': 8, 'street': 'river', 'seat': 0, 'player': 'Ada', 'pot_before': 140, 'to_call': 0, 'stack_before': 1930,
+         'legal_actions': [{'type': 'FOLD'}, {'type': 'CHECK'}, {'type': 'BET', 'min': 10, 'max': 1930}, {'type': 'ALL-IN', 'amount': 1930}],
+         'prompt_id': 'tbl_b00000-000002-08', 'parsed': {'action': 'CHECK', 'amount': 0, 'reason': 'because'}, 'status': 'ok', 'retried': False,
+         'applied': {'type': 'CHECK'}, 'latency_ms': 0, 'tokens_in': None, 'tokens_out': None, 'cost_usd': None, 'prompt_version': 'v1',
+         'model': 'model-Ada', 'decided_at': '2026-12-04T17:48:57.850386807Z', 'model_requested': None, 'error': None, 'fallback_reason': None,
+         'attempts': []},
+        {'n': 9, 'street': 'river', 'seat': 1, 'player': 'Bo', 'pot_before': 140, 'to_call': 0, 'stack_before': 1930,
+         'legal_actions': [{'type': 'FOLD'}, {'type': 'CHECK'}, {'type': 'BET', 'min': 10, 'max': 1930}, {'type': 'ALL-IN', 'amount': 1930}],
+         'prompt_id': 'tbl_b00000-000002-09', 'parsed': {'action': 'CHECK', 'amount': 0, 'reason': 'because'}, 'status': 'ok', 'retried': False,
+         'applied': {'type': 'CHECK'}, 'latency_ms': 0, 'tokens_in': None, 'tokens_out': None, 'cost_usd': None, 'prompt_version': 'v1',
+         'model': 'model-Bo', 'decided_at': '2026-12-04T17:48:57.850388051Z', 'model_requested': None, 'error': None, 'fallback_reason': None,
+         'attempts': []},
+    ],
+    'result': {'pots': [{'amount': 140, 'winner_seat': 0, 'eligible_seats': [0, 1], 'pot_number': 1}], 'showdown': [{'seat': 0, 'hole_cards': ['6h', '7d']},
+              {'seat': 1, 'hole_cards': ['Qh', '9d']}], 'net': {'0': 70, '1': -70}},
+}
+HEADS_UP_PROMPTS = [
+    {'prompt_id': 'tbl_b00000-000002-01', 'n': 1, 'prompt': 'You are Player 2 (BTN).\n\nLegal actions:\n- FOLD', 'raw_reply': 'ACTION: RAISE',
+     'attempts': []},
+    {'prompt_id': 'tbl_b00000-000002-02', 'n': 2, 'prompt': 'You are Player 1 (BB).\n\nLegal actions:\n- FOLD', 'raw_reply': 'ACTION: CALL',
+     'attempts': []},
+    {'prompt_id': 'tbl_b00000-000002-03', 'n': 3, 'prompt': 'You are Player 1 (BB).\n\nLegal actions:\n- FOLD', 'raw_reply': 'ACTION: CHECK',
+     'attempts': []},
+    {'prompt_id': 'tbl_b00000-000002-04', 'n': 4, 'prompt': 'You are Player 2 (BTN).\n\nLegal actions:\n- FOLD', 'raw_reply': 'ACTION: RAISE',
+     'attempts': []},
+    {'prompt_id': 'tbl_b00000-000002-05', 'n': 5, 'prompt': 'You are Player 1 (BB).\n\nLegal actions:\n- FOLD', 'raw_reply': 'ACTION: CALL',
+     'attempts': []},
+    {'prompt_id': 'tbl_b00000-000002-06', 'n': 6, 'prompt': 'You are Player 1 (BB).\n\nLegal actions:\n- FOLD', 'raw_reply': 'ACTION: CHECK',
+     'attempts': []},
+    {'prompt_id': 'tbl_b00000-000002-07', 'n': 7, 'prompt': 'You are Player 2 (BTN).\n\nLegal actions:\n- FOLD', 'raw_reply': 'ACTION: CHECK',
+     'attempts': []},
+    {'prompt_id': 'tbl_b00000-000002-08', 'n': 8, 'prompt': 'You are Player 1 (BB).\n\nLegal actions:\n- FOLD', 'raw_reply': 'ACTION: CHECK',
+     'attempts': []},
+    {'prompt_id': 'tbl_b00000-000002-09', 'n': 9, 'prompt': 'You are Player 2 (BTN).\n\nLegal actions:\n- FOLD', 'raw_reply': 'ACTION: CHECK',
+     'attempts': []},
+]
+
+
+def test_heads_up_button_posts_the_small_blind(tmp_path):
+    out = tmp_path / "out"
+    export.export([HEADS_UP], HEADS_UP_PROMPTS, export.known_systems(str(out), systems()), str(out))
+    text = (out / f"day={hand_day(HEADS_UP)}" / "pokerstars.txt").read_text()
+    lines = text.splitlines()
+    assert [line for line in lines if ": posts " in line] == ["Bo: posts small blind 5", "Ada: posts big blind 10"]
+    summary = lines[lines.index("*** SUMMARY ***"):]
+    assert "(button) (small blind)" in next(line for line in summary if line.startswith("Seat 2: Bo "))
+    assert "(big blind)" in next(line for line in summary if line.startswith("Seat 1: Ada "))
+    got = parse_stars(text)[hh.stars_hand_number(HEADS_UP)]
+    rows = sorted(read(out, "decisions"), key=lambda d: d["decision_number"])
+    assert got == [(d["street"], d["player"], VERB[d["played_action"]], d["chips_added"], d["street_total"], d["is_all_in"],
+                    d["status"]) for d in rows]

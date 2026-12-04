@@ -3,6 +3,8 @@ import zlib
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+from replay import Replay, replay
+
 ET = ZoneInfo("America/New_York")
 STREETS = ["preflop", "flop", "turn", "river"]
 STREET_TITLE = {"flop": "Flop", "turn": "Turn", "river": "River"}
@@ -28,7 +30,7 @@ def _cards(cards: list) -> str:
     return "[" + " ".join(cards) + "]"
 
 
-def render(hand: dict) -> tuple:
+def render(hand: dict, r: Replay) -> str:
     seats = {s["seat"]: s for s in hand["seats"]}
     name = {s: v["name"] for s, v in seats.items()}
     pos = {s: v["position"] for s, v in seats.items()}
@@ -42,38 +44,18 @@ def render(hand: dict) -> tuple:
     for s in sorted(seats):
         out.append(f"Seat {s + 1}: {name[s]} ({seats[s]['stack_start']} in chips)")
 
-    contrib = {s: 0 for s in seats}
-    street_in = {s: 0 for s in seats}
-    stack = {s: seats[s]["stack_start"] for s in seats}
-    folded_on = {}
-    returned = {}
-    uncalled_lines = []
-
-    def put(s, chips):
-        contrib[s] += chips
-        street_in[s] += chips
-        stack[s] -= chips
-
-    for b in sorted(hand["blinds"], key=lambda b: pos[b["seat"]] != "SB"):
-        kind = "small" if pos[b["seat"]] == "SB" else "big"
-        put(b["seat"], b["amount"])
-        allin = " and is all-in" if stack[b["seat"]] == 0 else ""
+    for b in sorted(hand["blinds"], key=lambda b: b["seat"] != r.small):
+        kind = "small" if b["seat"] == r.small else "big"
+        allin = " and is all-in" if b["amount"] == seats[b["seat"]]["stack_start"] else ""
         out.append(f"{name[b['seat']]}: posts {kind} blind {b['amount']}{allin}")
 
     out.append("*** HOLE CARDS ***")
     for s in sorted(seats):
         out.append(f"Dealt to {name[s]} {_cards(seats[s]['hole_cards'])}")
 
-    def return_uncalled():
-        top, second = sorted(street_in.values(), reverse=True)[:2]
-        if top > second:
-            s = next(s for s, v in street_in.items() if v == top)
-            put(s, second - top)
-            returned[s] = returned.get(s, 0) + top - second
-            uncalled_lines.append(len(out))
-            out.append(f"Uncalled bet ({top - second}) returned to {name[s]}")
-
-    by_street = {st: [a for a in hand["actions"] if a["street"] == st] for st in STREETS}
+    played = list(zip(hand["actions"], r.rows, strict=True))
+    by_street = {st: [(a, row) for a, row in played if a["street"] == st] for st in STREETS}
+    folded_on = {a["seat"]: a["street"] for a, row in played if row["played_action"] == "fold"}
     showdown = hand["result"]["showdown"]
     for i, st in enumerate(STREETS):
         if i:
@@ -82,32 +64,17 @@ def render(hand: dict) -> tuple:
                 break
             if not by_street[st] and not showdown:
                 break
-            street_in = {s: 0 for s in seats}
             prev = f"{_cards(board[:shown - 1])} " if i > 1 else ""
             out.append(f"*** {st.upper()} *** {prev}{_cards(board[shown - 1:shown] if i > 1 else board[:3])}")
-        for a in by_street[st]:
-            out.append(_action_line(a, name[a["seat"]], street_in, put, stack))
+        for a, row in by_street[st]:
+            out.append(f"{name[a['seat']]}: {_action_words(a, row)}")
             if a.get("status", "ok") != "ok":
                 out.append(f'{name[a["seat"]]} said, "engine fallback: {a["status"]}"')
-            if a["applied"]["type"] == "FOLD":
-                folded_on[a["seat"]] = st
-        return_uncalled()
+        if not r.anomaly:
+            out += [f"Uncalled bet ({chips}) returned to {name[s]}" for street, s, chips in r.returns if street == st]
 
     net = {int(k): v for k, v in hand["result"]["net"].items()}
-    note = None
-    collected = {s: net.get(s, 0) + contrib[s] for s in seats if net.get(s, 0) + contrib[s] > 0}
-    if sum(collected.values()) != sum(contrib.values()):
-        for i in reversed(uncalled_lines):
-            del out[i]
-        for s, chips in returned.items():
-            contrib[s] += chips
-        collected = {s: net.get(s, 0) + contrib[s] for s in seats if net.get(s, 0) + contrib[s] > 0}
-        note = (f"engine payout: uncalled chips ({sum(returned.values())}) were not returned; "
-                f"collected amounts follow the engine")
-        if sum(collected.values()) != sum(contrib.values()):
-            note = f"net results do not balance: collected {sum(collected.values())}, put in {sum(contrib.values())}"
-    total = sum(contrib.values())
-
+    collected = {s: net.get(s, 0) + r.contributed[s] for s in seats if net.get(s, 0) + r.contributed[s] > 0}
     if showdown:
         out.append("*** SHOW DOWN ***")
         for sd in showdown:
@@ -119,19 +86,21 @@ def render(hand: dict) -> tuple:
             out.append(f"{name[s]}: doesn't show hand")
 
     out.append("*** SUMMARY ***")
-    out.append(f"Total pot {total} | Rake 0")
+    out.append(f"Total pot {sum(r.contributed.values())} | Rake 0")
     if board:
         out.append(f"Board {_cards(board)}")
     shown = {sd["seat"] for sd in showdown}
     for s in sorted(seats):
-        tag = {"BTN": " (button)", "SB": " (small blind)", "BB": " (big blind)"}.get(pos[s], "")
-        if s == hand["button_seat"] and pos[s] != "BTN":
-            tag = " (button)" + tag
+        tag = " (button)" if s == hand["button_seat"] else ""
+        if s == r.small:
+            tag += " (small blind)"
+        elif pos[s] == "BB":
+            tag += " (big blind)"
         line = f"Seat {s + 1}: {name[s]}{tag} "
         if s in folded_on:
             st = folded_on[s]
             line += "folded before Flop" if st == "preflop" else f"folded on the {STREET_TITLE[st]}"
-            if contrib[s] == 0:
+            if r.contributed[s] == 0:
                 line += " (didn't bet)"
         elif s in shown:
             hole = _cards(seats[s]["hole_cards"])
@@ -141,42 +110,37 @@ def render(hand: dict) -> tuple:
         else:
             line += "mucked"
         out.append(line)
+    note = payout_note(r)
     if note:
         out.append(f"#note {hand['hand_id']}: {note}")
-    return "\n".join(out), total, note
+    return "\n".join(out)
 
 
-def _action_line(a: dict, who: str, street_in: dict, put, stack: dict) -> str:
-    s = a["seat"]
-    kind = a["applied"]["type"]
-    amount = a["applied"].get("amount", 0)
-    current = a["to_call"] + street_in[s]
-    if kind == "FOLD":
-        return f"{who}: folds"
-    if kind == "CHECK":
-        return f"{who}: checks"
-    if kind == "CALL":
-        put(s, amount)
-        allin = " and is all-in" if stack[s] == 0 else ""
-        return f"{who}: calls {amount}{allin}"
-    if kind in ("BET", "RAISE", "ALL_IN"):
-        before = street_in[s]
-        put(s, amount - before)
-        allin = " and is all-in" if kind == "ALL_IN" or stack[s] == 0 else ""
-        if amount <= current:
-            return f"{who}: calls {amount - before}{allin}"
-        if current == 0:
-            return f"{who}: bets {amount}{allin}"
-        return f"{who}: raises {amount - current} to {amount}{allin}"
-    raise ValueError(f"{a['prompt_id']}: unknown applied action {kind!r}")
+def _action_words(a: dict, row: dict) -> str:
+    allin = " and is all-in" if row["is_all_in"] else ""
+    action, total = row["played_action"], row["street_total"]
+    if action == "call":
+        return f"calls {row['chips_added']}{allin}"
+    if action == "bet":
+        return f"bets {total}{allin}"
+    if action == "raise":
+        return f"raises {total - (a['to_call'] + row['street_in_before'])} to {total}{allin}"
+    return {"fold": "folds", "check": "checks"}[action]
+
+
+def payout_note(r: Replay) -> str | None:
+    if not r.anomaly:
+        return None
+    return (f"engine payout: uncalled chips ({sum(chips for _, _, chips in r.returns)}) were not returned; "
+            f"collected amounts follow the engine")
 
 
 def hands_to_text(hands: list) -> str:
     texts, noted = [], 0
     for h in sorted(hands, key=start_order):
-        text, _, note = render(h)
-        noted += bool(note)
-        texts.append(text)
+        r = replay(h)
+        noted += r.anomaly
+        texts.append(render(h, r))
     if noted:
         print(f"pokerstars: {noted} hand(s) carry a #note (engine payout differs from poker rules)", file=sys.stderr)
     return "\n\n\n".join(texts) + "\n\n\n" if texts else ""
