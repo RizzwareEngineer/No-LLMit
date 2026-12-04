@@ -23,7 +23,8 @@ import { type AtTable, Timeline, matchupsAt, playedAt, sampleAt, profilesAt, syn
 import { timelineRefresh } from '@/lib/replay';
 import { StatsReplayBar } from '@/components/ReplayBar';
 import { useGate } from '@/lib/screenGate';
-import { PHONE, isDraftA, isPhone, noSub, onLayoutChange } from '@/lib/layout';
+import { PHONE, isPhone, noSub, onLayoutChange } from '@/lib/layout';
+import { useDraftA } from '@/lib/visible';
 
 type Screen = (typeof SCREENS)[number];
 type Tile = Exclude<Screen, 'stats' | typeof END_SCREEN>;
@@ -475,7 +476,7 @@ function PhoneStats({ stats: data, error, tables }: StatsProps) {
   const { key: muTable, models: muModels, at: muAt, choice, main: muMain, mainAt: muMainAt, lineups: muLineups } = useTableChoice(data, tables);
   const muTile = useMemo(() => matchupField(muLineups.get(muMain) ?? [], seated), [muLineups, muMain, seated]);
   const profView = useState<TableView>(TABLE_VIEW);
-  const draftA = useSyncExternalStore(noSub, isDraftA, () => false);
+  const draftA = useDraftA();
   const [open, setOpen] = useState<Part | null>(() => { const p = takePart(); return p && p in PARTS ? (p as Part) : null; });
   const was = useRef<Part | null>(null);
   useEffect(() => {

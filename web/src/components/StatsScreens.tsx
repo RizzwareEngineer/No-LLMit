@@ -3,14 +3,14 @@
 import { memo, startTransition, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
 import type { LiveTable, StatsResponse } from '@/lib/stats';
-import { PHONE, isDraftA } from '@/lib/layout';
+import { PHONE } from '@/lib/layout';
+import { useDraftA } from '@/lib/visible';
 import { isPaging } from '@/components/Section';
 import { ABOUT_WINDOW, END_SCREEN, SCREENS, WINDOW, backOf } from '@/lib/statsScreens';
 
 let StatsSections: typeof import('@/components/StatsSections').default | null = null;
 const loadStats = () => import('@/components/StatsSections').catch(() => import('@/components/StatsSections')).then(m => { StatsSections = m.default; });
 
-const noSub = () => () => {};
 const onPhoneChange = (cb: () => void) => { const m = matchMedia(PHONE); m.addEventListener('change', cb); return () => m.removeEventListener('change', cb); };
 const usePhone = () => useSyncExternalStore(onPhoneChange, () => matchMedia(PHONE).matches, () => false);
 
@@ -78,7 +78,7 @@ function useStatsMount(hold: React.RefObject<HTMLDivElement | null>): [boolean, 
 }
 
 function StatsHold({ phone, failed, ref }: { phone: boolean; failed: boolean; ref: React.Ref<HTMLDivElement> }) {
-  const draftA = useSyncExternalStore(noSub, isDraftA, () => false);
+  const draftA = useDraftA();
   const note = failed ? <p role="status" className="absolute inset-x-0 top-1/2 -translate-y-1/2 text-center text-body leading-5 whitespace-nowrap" style={{ color: 'rgb(55, 53, 47)' }}>Stats did not load. Reload the page.</p> : null;
   if (phone) return (
     <div ref={ref} className="stats-room relative w-full">

@@ -8,6 +8,7 @@ import ReasoningPanel, { Caption } from '@/components/ReasoningPanel';
 import { LiveCtx, LiveTable, liveValueOf } from '@/components/about/live';
 import { BLUNDER_RED, BlunderBadge, SeatMove } from '@/components/about/whyBadge';
 import { useSettle } from '@/lib/settle';
+import { useTabVisible } from '@/lib/visible';
 import { TableBigBlind, isBB, subscribeAmounts } from '@/lib/amounts';
 import { NO_HAND, WHY } from '@/lib/copy';
 import { CONTROL } from '@/lib/controls';
@@ -203,8 +204,6 @@ function ReplayTag({ hidden }: { hidden: boolean }) {
   );
 }
 
-const onVisibility = (cb: () => void) => { document.addEventListener('visibilitychange', cb); return () => document.removeEventListener('visibilitychange', cb); };
-const useTabVisible = () => useSyncExternalStore(onVisibility, () => document.visibilityState === 'visible', () => true);
 
 function tablesAt(hands: readonly WhyHand[], beats: readonly (readonly Beat[])[], play: WhyPlay, now: number): Tables {
   const h = hands[play.hand];

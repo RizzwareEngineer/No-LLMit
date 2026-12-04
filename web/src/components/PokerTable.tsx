@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { useReducedMotion } from "motion/react";
 import Player, { LOGO_RIM } from "@/components/Player";
@@ -15,11 +15,10 @@ import { formatAmount, useBigBlind } from "@/lib/amounts";
 import { FELT, LOGO, MIDDLE, POT_TOP, type Spot, css, seatPlace, seatSpots } from "@/lib/phoneTable";
 import { useLayout, useTallTable } from "@/lib/tableSwitches";
 import SeatStats from "@/components/SeatStats";
-import { isDraftA } from "@/lib/layout";
+import { useDraftA } from "@/lib/visible";
 import { FAR_LOGO, SEAT, SEAT_CELL_CLASS, SEAT_LOGO, SEAT_ROW_CLASS } from "@/lib/sizes";
 import { CARD_FLIGHT, NO_DECK, type Surface, dealStart, deckAfter, deckNext, deckOf, firstHandOf, holeCardsDealt, shownAtOf } from "@/lib/tableMotion";
 import Fit from "@/components/Fit";
-const noSub = () => () => {};
 import type { ButtonDetermination, Clock, DisplayState } from "@/lib/stream";
 
 interface PlayerLayout {
@@ -183,7 +182,7 @@ function PokerTable({
     return () => clearTimeout(t);
   }, [turn.bubble]);
 
-  const draftA = useSyncExternalStore(noSub, isDraftA, () => false);
+  const draftA = useDraftA();
   const tall = useTallTable() && draftA;
   const [open, setOpen] = useState<{ seat: number; at: { x: number; y: number } } | null>(null);
   if (mounted === 'desk' && open) setOpen(null);

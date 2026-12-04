@@ -51,7 +51,7 @@ export function unlockOnFirstGesture() {
   };
   window.addEventListener('pointerdown', once);
   window.addEventListener('keydown', once);
-  return once;
+  return () => { window.removeEventListener('pointerdown', once); window.removeEventListener('keydown', once); };
 }
 
 export function subscribeSound(listener: () => void) {

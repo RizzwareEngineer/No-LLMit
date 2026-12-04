@@ -6,7 +6,7 @@ import { AnimatePresence, MotionConfig, PresenceContext, cubicBezier, motion, us
 import { BLUE, TEXT } from '@/lib/stats';
 import { PILL } from '@/lib/controls';
 import { useRememberedBox } from '@/lib/boxes';
-import { isPhone } from '@/lib/layout';
+import { isPhone, prefersReducedMotion } from '@/lib/layout';
 import { snapTop } from '@/lib/snap';
 import { fromCard } from '@/lib/statsScreens';
 import { approach } from '@/lib/screenGate';
@@ -252,7 +252,7 @@ function stepFade(el: HTMLElement, to: number, [ms, delay]: readonly [number, nu
   const was = parseFloat(el.style.getPropertyValue('--fade'));
   let v = Number.isNaN(was) ? 1 - to : was;
   const from = v;
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches || from === to) { el.style.setProperty('--fade', String(to)); done?.(); return () => {}; }
+  if (prefersReducedMotion() || from === to) { el.style.setProperty('--fade', String(to)); done?.(); return () => {}; }
   let t0 = 0, id = 0;
   const tick = (now: number) => {
     t0 ||= now;

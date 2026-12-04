@@ -8,12 +8,12 @@ import { RIFFLE, playSound } from "@/lib/sound";
 import { deckSize, useCardSize } from "@/lib/tableSwitches";
 import { CARD_CLASS } from "@/lib/sizes";
 import { checkVisible } from "@/lib/visible";
+import { noSub } from "@/lib/layout";
 import { type Arrival, CARD_FLIGHT, type DeckChange, type DeckPhase, PUSH, type MotionFrame, type ShuffleMemo, type Surface, animationsFor, arrivalOf, dealStart, motionFrame, shuffleOf, shuffleWait, winnersKey } from "@/lib/tableMotion";
 
 const FLIGHT = 0.4;
 
 type Box = Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>;
-const noSubscribe = () => () => {};
 
 type Snapshot = MotionFrame & {
   betAt: Record<string, { x: number; y: number }>;
@@ -282,7 +282,7 @@ export default function TableMotion({ players, handNumber, boardCount, winnerIdx
     return () => pending.current.forEach(clearTimeout);
   }, []);
 
-  const body = useSyncExternalStore(noSubscribe, () => document.body, () => null);
+  const body = useSyncExternalStore(noSub, () => document.body, () => null);
   return (
     <>
       <span ref={anchor} hidden />
