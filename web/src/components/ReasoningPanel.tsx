@@ -16,7 +16,6 @@ interface ReasoningPanelProps {
   street?: string;
   turnKey: string;
   whole?: boolean;
-  bare?: boolean;
   mark?: React.ReactNode;
   pace?: number;
 }
@@ -30,7 +29,6 @@ export default function ReasoningPanel({
   street,
   turnKey,
   whole = false,
-  bare = false,
   mark,
   pace,
 }: ReasoningPanelProps) {
@@ -39,7 +37,7 @@ export default function ReasoningPanel({
   useFillIn(ref, !blank);
 
   const phase = displayState?.phase;
-  const playerName = displayState?.playerName || (bare ? '' : STAGE[street ?? ''] || 'Next action');
+  const playerName = displayState?.playerName || (street ? STAGE[street] || 'Next action' : '');
   const reason = displayState?.reason;
   const action = displayState?.action;
   const amount = displayState?.amount || 0;
@@ -124,12 +122,6 @@ export default function ReasoningPanel({
                 </p>
               )}
             </>
-          )}
-          
-          {isIdle && !bare && (
-            <div className="text-body italic" style={{ color: MUTED }}>
-              Waiting for next action…
-            </div>
           )}
         </div>
       </div>

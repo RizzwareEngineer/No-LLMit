@@ -194,6 +194,7 @@ export default function Home() {
   const bar = connection === 'down';
   const statusKnown = connection === 'down' || (!!gameState && (!!usage || usageError));
   const handKnown = statusKnown && (gameState?.handNumber ?? 0) > 0;
+  const noHand = statusKnown && !!tableNotice && !handKnown;
 
   const players = gameState?.players || NO_PLAYERS;
   const pot = gameState?.pot || 0;
@@ -573,7 +574,7 @@ export default function Home() {
     about: () => pageTo('about'),
   };
   const statusRow = (hide: string, line = false) => (
-    <StatusRow className={hide} line={line} statusKnown={statusKnown} handKnown={handKnown} perTable={perTable} fold={overviewOn} zooming={anim?.kind === 'in' ? TABLE_IN : anim?.kind === 'out' ? TABLE_OUT : 0} isLive={isLive} label={statusLabel}
+    <StatusRow className={hide} line={line} statusKnown={statusKnown} handKnown={handKnown} noHand={desk && noHand} perTable={perTable} fold={overviewOn} zooming={anim?.kind === 'in' ? TABLE_IN : anim?.kind === 'out' ? TABLE_OUT : 0} isLive={isLive} label={statusLabel}
       watching={watching} handNumber={handNumber} stakes={stakes} startedAt={gameState?.gameStartTime} reserve={reserve} />
   );
   const deskHead = (
@@ -669,7 +670,7 @@ export default function Home() {
               <ReasoningPanel
                 displayState={displayState}
                 clock={clock}
-                blank={players.length === 0}
+                blank={players.length === 0 || !!tableNotice}
                 street={players.length ? street : undefined}
                 turnKey={turnKey}
                 whole={reasonWhole}
@@ -753,8 +754,8 @@ function ElapsedClock({ startedAt }: { startedAt?: string }) {
   return <span className="text-body tabular-nums" style={{ color: MUTED }}>{elapsedTime}</span>;
 }
 
-function StatusRow({ className = '', line = false, statusKnown, handKnown, perTable = true, fold = false, zooming = 0, isLive, label, watching, handNumber, stakes, startedAt, reserve }: {
-  className?: string; line?: boolean; statusKnown: boolean; handKnown: boolean; perTable?: boolean; fold?: boolean; zooming?: number; isLive: boolean; label: string; watching: number | undefined;
+function StatusRow({ className = '', line = false, statusKnown, handKnown, noHand, perTable = true, fold = false, zooming = 0, isLive, label, watching, handNumber, stakes, startedAt, reserve }: {
+  className?: string; line?: boolean; statusKnown: boolean; handKnown: boolean; noHand: boolean; perTable?: boolean; fold?: boolean; zooming?: number; isLive: boolean; label: string; watching: number | undefined;
   handNumber: number; stakes: { smallBlind: number; bigBlind: number }; startedAt?: string;
   reserve?: { hands: string[]; stakes: string[] };
 }) {
@@ -775,27 +776,28 @@ function StatusRow({ className = '', line = false, statusKnown, handKnown, perTa
   useLayoutEffect(() => {
     const el = handRef.current;
     if (fold && el && Math.abs(widthOf(el) - (midW ?? -1)) > 0.01) setMidW(widthOf(el));
-  }, [fold, midW, handNumber, stakes.smallBlind, stakes.bigBlind, reserve, handKnown, statusKnown, perTable]);
+  }, [fold, midW, handNumber, stakes.smallBlind, stakes.bigBlind, reserve, handKnown, noHand, statusKnown, perTable]);
   const glide = (p: string) => `${p} ${zooming}ms ${EASE}`;
   const midStyle: CSSProperties | undefined = fold ? {
     width: perTable ? midW ?? undefined : 0, marginLeft: perTable ? 0 : -16, opacity: perTable ? 1 : 0,
     transition: reduced() || !zooming ? 'none' : ['width', 'margin-left', 'opacity'].map(glide).join(', '),
   } : undefined;
   useFillIn(labelRef, statusKnown);
-  useFillIn(handRef, handKnown);
+  useFillIn(handRef, handKnown || noHand);
   const [labelBox, labelSize, labelAttrs] = useRememberedBox<HTMLSpanElement>('status-label', statusKnown, 'wh');
   const [handBox, handSize, handAttrs] = useRememberedBox<HTMLSpanElement>(fold && reserve ? 'hand-no-tables' : 'hand-no', handKnown, 'wh');
-  const perTableItems = (
+  const stakesItem = <span className="text-body" style={{ color: MUTED }}>{reserve ? held(`${stakes.smallBlind}/${stakes.bigBlind}`, reserve.stakes) : <>{stakes.smallBlind}/{stakes.bigBlind}</>}</span>;
+  const perTableItems = noHand ? stakesItem : (
     <>
       <span ref={handBox} {...handAttrs} className="text-body tabular-nums" style={{ color: MUTED, ...handSize }}>{reserve ? held(`Hand ${handNumber || '0'}`, reserve.hands) : <>Hand {handNumber || '0'}</>}</span>
       <div className="h-4 w-px" style={{ background: 'rgba(55, 53, 47, 0.09)' }} />
-      <span className="text-body" style={{ color: MUTED }}>{reserve ? held(`${stakes.smallBlind}/${stakes.bigBlind}`, reserve.stakes) : <>{stakes.smallBlind}/{stakes.bigBlind}</>}</span>
+      {stakesItem}
       <div className="h-4 w-px" style={{ background: 'rgba(55, 53, 47, 0.09)' }} />
       <ElapsedClock startedAt={startedAt} />
     </>
   );
   const handItems = (
-    <div ref={handRef} data-status-hand className={`${fold ? 'flex items-center gap-x-s4 shrink-0' : 'contents'} ${handKnown ? '' : '[&>*]:invisible'}`}>
+    <div ref={handRef} data-status-hand className={`${fold ? 'flex items-center gap-x-s4 shrink-0' : 'contents'} ${handKnown || noHand ? '' : '[&>*]:invisible'}`}>
       <div className="h-4 w-px" style={{ background: 'rgba(55, 53, 47, 0.09)' }} />
       {fold ? <span {...{ [unitBoxAttr('status')]: '' }} className="inline-grid [&>*]:[grid-area:1/1]"><span data-status-slide className="flex items-center gap-x-s4">{perTableItems}</span></span> : perTableItems}
       <span className="flex items-center gap-x-s4 !visible">

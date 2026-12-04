@@ -338,7 +338,7 @@ export default function WhyReplay({ shown: viewShown, on, instant, late, slot, w
   const badge = (className: string) => (blunder ? <BlunderBadge data-why-reply-badge size={REPLY_BADGE} className={className} /> : null);
   const under = (
     <div data-why-panel data-actor-name={shown?.playerName ?? ''} data-turn={shown?.turn ?? ''}>
-      {layout !== 'phone' && <div className="max-md:hidden md:-mb-s6"><ReasoningPanel displayState={shown} clock={null} turnKey={turnKey} blank={blank} bare mark={badge('-mt-s3 -mb-s1')} /></div>}
+      {layout !== 'phone' && <div className="max-md:hidden md:-mb-s6"><ReasoningPanel displayState={shown} clock={null} turnKey={turnKey} blank={blank} mark={badge('-mt-s3 -mb-s1')} /></div>}
       {layout !== 'desk' && <div className="md:hidden"><Caption displayState={shown} turnKey={turnKey} blank={blank} mark={badge('-mt-s2 -mb-s1 ml-s1')} /></div>}
     </div>
   );

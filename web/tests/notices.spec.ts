@@ -5,8 +5,9 @@ import { STATS_ENGINE_URL } from './fixture/ports';
 
 const felt = (page: Page) => page.locator('section[data-screen] [data-felt] [role=status]').first();
 const countdown = (page: Page) => page.locator('section[data-screen]').getByText(/Next hand in/);
+const actor = (page: Page) => page.locator('.stage-zoom [data-reasoning] [data-actor]');
 
-test('the daily cap notice the engine sends and a closed notice show on the felt and go when the table runs again, and a move with no reason still shows and is announced', async ({ page }) => {
+test('the daily cap notice the engine sends and a closed notice show on the felt and go when the table runs again, the reasoning panel shows nothing while a notice is up, a closed table with no hand shows its stakes with no hand number or clock, and a move with no reason still shows and is announced', async ({ page }) => {
   await expect.poll(async () => Object.values((await engineSnapshot(STATS_ENGINE_URL)).tables).find(t => t.notice?.kind === 'cap')?.notice?.kind ?? '', { timeout: 20_000 }).toBe('cap');
   const notice = Object.values((await engineSnapshot(STATS_ENGINE_URL)).tables).find(t => t.notice?.kind === 'cap')!.notice!;
   const client = await routeToFrozenEngine(page);
@@ -16,10 +17,12 @@ test('the daily cap notice the engine sends and a closed notice show on the felt
   expect(await client.push({ seq: 100000, table: DEFAULT_TABLE, type: 'table_notice', payload: notice })).toBe(1);
   await expect(felt(page)).toContainText(notice.message);
   await expect(statusRow(page)).toContainText('Paused');
+  await expect(actor(page)).toBeHidden();
   const cleared: TableNoticePayload = { kind: '', message: '' };
   await client.push({ seq: 100001, table: DEFAULT_TABLE, type: 'table_notice', payload: cleared });
   await expect(felt(page)).toHaveCount(0);
   await expect(statusRow(page)).toContainText('Live');
+  await expect(actor(page)).toBeVisible();
   const st = (await frozenSnapshot()).tables[DEFAULT_TABLE].state;
   await client.push({ seq: 100002, table: DEFAULT_TABLE, type: 'game_state', payload: { ...st, street: 'complete', currentPlayerIdx: -1, nextHandInMs: 30_000, winners: [{ playerIdx: 0, amount: st.pot || 30, handDesc: 'High card', handType: 'High card' }], players: st.players.map(p => ({ ...p, currentBet: 0 })) } });
   await expect(countdown(page)).toBeVisible();
@@ -31,12 +34,17 @@ test('the daily cap notice the engine sends and a closed notice show on the felt
   await expect(felt(page)).toContainText(new RegExp(`Reopens at ${local.replace(/\s/g, '\\s')} your time \\(in \\d`));
   await expect(statusRow(page)).toContainText('Closed');
   await expect(countdown(page)).toHaveCount(0);
-  await client.push({ seq: 100004, table: DEFAULT_TABLE, type: 'table_notice', payload: cleared });
+  await expect(actor(page)).toBeHidden();
+  await client.push({ seq: 100004, table: DEFAULT_TABLE, type: 'game_state', payload: { ...st, handNumber: 0 } });
+  await expect(statusRow(page)).toContainText('5/10', { useInnerText: true });
+  await expect(statusRow(page)).not.toContainText('Hand');
+  await expect(statusRow(page)).not.toContainText(/\d\d:\d\d:\d\d/);
+  await client.push({ seq: 100005, table: DEFAULT_TABLE, type: 'table_notice', payload: cleared });
   await expect(felt(page)).toHaveCount(0);
   await expect(statusRow(page)).toContainText('Live');
   const action = await frozenAction();
   const move = action.payload as { playerName: string; action: string; amount: number };
   const said = `${move.playerName}: ${move.action.toLowerCase().replace('_', '-')}${move.amount > 0 ? ` ${move.amount.toLocaleString('en-US')}` : ''}.`;
-  await client.push({ ...action, seq: 100005, payload: { ...move, reason: '' } });
+  await client.push({ ...action, seq: 100006, payload: { ...move, reason: '' } });
   await expect(page.locator('section[data-screen] [aria-live="polite"]').filter({ hasText: said }).first()).toHaveText(said);
 });

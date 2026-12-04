@@ -3,16 +3,18 @@
 import { createContext, useContext, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { nameForms } from "@/lib/names";
 
+const widthOf = (el: Element) => parseFloat(getComputedStyle(el).width) || 0;
+
 function roomWidth(parent: HTMLElement) {
-  let w = parent.clientWidth, el: HTMLElement | null = parent;
+  let w = widthOf(parent), el: HTMLElement | null = parent;
   for (let i = 0; i < 3 && el; i++, el = el.parentElement) {
     const row = el.parentElement;
     if (!row) break;
     const cs = getComputedStyle(row);
     if (!cs.display.endsWith('flex') || cs.flexDirection !== 'row' || cs.justifyContent !== 'space-between') continue;
     const kids = [...row.children] as HTMLElement[];
-    const used = kids.reduce((s, k) => s + k.offsetWidth, 0) + (parseFloat(cs.columnGap) || 0) * Math.max(0, kids.length - 1);
-    w += Math.max(0, row.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - used);
+    const used = kids.reduce((s, k) => s + widthOf(k), 0) + (parseFloat(cs.columnGap) || 0) * Math.max(0, kids.length - 1);
+    w += Math.max(0, widthOf(row) - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - used);
     break;
   }
   return w;
@@ -47,7 +49,7 @@ export default function FitName({ name, className = '', style, linked = false }:
     const parent = box.current?.parentElement, measured = forms.current;
     if (!parent || !measured) return;
     const fit = () => {
-      const room = roomWidth(parent) + 0.5, widths = [...measured.children].map(e => (e as HTMLElement).scrollWidth);
+      const room = roomWidth(parent), widths = [...measured.children].map(widthOf);
       const i = widths.findIndex(w => w <= room);
       setPick(i < 0 ? widths.length - 1 : i);
     };
