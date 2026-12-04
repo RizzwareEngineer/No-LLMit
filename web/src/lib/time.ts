@@ -28,13 +28,6 @@ export function zonedHourToday(hour: number, timeZone: string, now = new Date())
   return new Date(guess - offset);
 }
 
-export function localHoursLabel(table?: { openHour?: number; closeHour?: number; timezone?: string }): string | null {
-  if (!table?.timezone || table.openHour === undefined || table.closeHour === undefined) return null;
-  const open = zonedHourToday(table.openHour, table.timezone);
-  const close = zonedHourToday(table.closeHour, table.timezone);
-  return `${formatLocalTime(open)}–${formatLocalTime(close)}`;
-}
-
 const twoDigits = (n: number) => n.toString().padStart(2, '0');
 
 export function elapsedClock(startMs: number, nowMs: number) {
