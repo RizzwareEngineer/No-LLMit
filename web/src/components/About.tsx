@@ -1,35 +1,31 @@
 'use client';
 
-import { ArrowRight, Eye, X } from '@phosphor-icons/react';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { ArrowRight } from '@phosphor-icons/react';
+import { AnimatePresence, useReducedMotion } from 'motion/react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import LLMLogo from '@/components/LLMLogo';
-import StatsButton from '@/components/StatsButton';
-import { PILL } from '@/lib/controls';
 import PlaySoonButton from '@/components/PlaySoonButton';
 import DonateButton from '@/components/DonateButton';
 import { pageTo } from '@/components/Section';
-import { Caps, Tabs } from '@/components/ui';
-import { ciTitle, netColor, signed, type ModelStats } from '@/lib/stats';
-import { familyColor } from '@/lib/families';
+import { Tabs } from '@/components/ui';
 import { DONATION } from '@/lib/copy';
 import { EXAMPLE_REPLY, EXAMPLE_USER_PROMPT, SYSTEM_PROMPT } from '@/lib/systemPrompt';
-import { CAVEATS, DATASET_DATE, Fact, HANDS_A_DAY, LABEL, OwnerLine, RULE, Waitlist } from '@/components/about/content';
+import { CAVEATS, DATASET_DATE, Fact, HANDS_A_DAY, LABEL, OwnerLine, RULE } from '@/components/about/content';
 import { LiveTable, useLive, type Mark } from '@/components/about/live';
 import WhyReplay, { type WhySlot } from '@/components/about/why';
+import { DatasetView, WAITLIST_INPUT, useDataLog } from '@/components/about/dataset';
+import { StatsView } from '@/components/about/statsView';
+import { promptMarks, promptPartAt, replyMarks, seat, type PromptHot } from '@/components/about/promptMarks';
+import { BOX, Block, CAVEATS_SHEET, DIM, DetailAction, LIT_TEXT, Part, Sheet, fieldText, hover, stepSheet } from '@/components/about/sheet';
 import { SLIDE_MS, TABLE_CHROME, WHY_GROW, slideFrames, slideOf, type Slide } from '@/lib/whyReplay';
-import { FULL_ROW_COLUMNS, NO_TURNS, aboutTurns, exampleDecision, exampleRow, promptShown, replySegs, replyShown, rowGroups, type AboutDecision, type ReplyPart } from '@/lib/aboutTurn';
-import {
-  CARD_RE, DASH, DATA_COLS, EMPTY_LOG, MORE_HINT, RED_SUITS, SECTION_LABEL, cellText, didOf, logDecisions, moreLabel, netText, newestOn, promptSections, rankScale, reasonOf, rowLabel,
-  type ColKey, type DataRow, type PromptSection,
-} from '@/lib/aboutData';
+import { NO_TURNS, aboutTurns, exampleDecision, exampleRow, promptShown, replySegs, replyShown, rowGroups, type AboutDecision, type ReplyPart } from '@/lib/aboutTurn';
+import { SECTION_LABEL, newestOn, promptSections, rowLabel, type DataRow } from '@/lib/aboutData';
 import { NO_SPOT, everySeat } from '@/lib/aboutSpot';
-import { LOOP_START, STEPS, STEP_MS, WAITLIST_STEP, detailAfter, loopAfter, loopRuns, loopShows, sheetSide, stepInfo, type Cover, type DetailEvent, type LoopEvent, type Side, type Step } from '@/lib/aboutSteps';
+import { LOOP_START, STEPS, STEP_MS, WAITLIST_STEP, detailAfter, loopAfter, loopRuns, loopShows, sheetSide, stepInfo, type DetailEvent, type LoopEvent, type Side, type Step } from '@/lib/aboutSteps';
 import { DEFAULT_VIEW, VIEWS, viewAfterKey, waitlistJump, type View } from '@/lib/aboutViews';
 import { CONTROL } from '@/lib/controls';
 import { SPACE } from '@/lib/spacing';
 import { BAR_H } from '@/lib/stageFit';
-import { BLUE, EASE_CURVE, MUTED, TEXT } from '@/lib/tokens';
+import { BLUE, MUTED, TEXT } from '@/lib/tokens';
 import { stakesText } from '@/lib/format';
 
 export const ABOUT_ROOM = BAR_H + SPACE.s4 + SPACE.s3;
@@ -37,85 +33,7 @@ const EXAMPLE = exampleDecision(EXAMPLE_USER_PROMPT, EXAMPLE_REPLY);
 const EXAMPLE_DATA_ROW = exampleRow(EXAMPLE_USER_PROMPT, EXAMPLE_REPLY);
 const HEAD = CONTROL.md.h, GAP = SPACE.s6, KEEP = 2 * SPACE.s4, TABLE = { w: 1000, h: 535 };
 const FRAME_CHROME = HEAD + GAP + TABLE_CHROME.above + TABLE_CHROME.below, STEPS_MIN = 400, WHY_EXTRA = CONTROL.md.h + SPACE.s3 + WHY_GROW;
-const LIT_TEXT = { background: 'rgba(35, 131, 226, 0.18)', color: TEXT } as const;
-const DIM = 'opacity-35';
-const STRONG_TEXT = { background: 'rgba(35, 131, 226, 0.28)', color: TEXT, boxShadow: `inset 0 -2px 0 ${BLUE}` } as const;
-const QUIET_TEXT = { background: 'rgba(35, 131, 226, 0.05)' } as const;
-const BOX = { background: 'rgba(55, 53, 47, 0.04)', color: TEXT } as const;
 const FADE_MS = 300;
-const WAITLIST_INPUT = 'about-dataset-waitlist';
-
-const tight = (sel: string, part?: string, strong = false): Mark => ({ n: '', sel, all: true, look: 'tight', part, strong });
-const NAMES = '[data-seat] [data-seat-top] [data-lod-text] > :first-child';
-const LOGOS = '[data-seat] [data-lod-logo]';
-const STACKS = '[data-seat] [data-seat-top] [data-lod-text] > :nth-child(2)';
-const BETS = '[data-bet]';
-const BOARD = '[data-felt-cards] [role=img]';
-const POT = '[data-lod-pot]';
-const seat = (i: number) => `[data-seat="${i}"]`;
-
-type PromptHot = 'system' | PromptSection;
-function promptMarks(k: PromptHot, a: number): Mark[] {
-  const me = a >= 0 ? seat(a) : null;
-  const m = (sel: string, part: string) => tight(sel, part, true);
-  switch (k) {
-    case 'system': return [m(NAMES, 'name'), m(LOGOS, 'logo')];
-    case 'blinds': return [m('[data-blinds]', 'blinds')];
-    case 'stacks': return [m(STACKS, 'stacks')];
-    case 'you': return me ? [m(`${me} [data-lod-logo]`, 'you'), m(`${me} [data-seat-top] [data-lod-text] > :first-child`, 'you'), m(`${me} [data-position]`, 'you'), m(`${me} [data-hole]`, 'you')] : [];
-    case 'action': return [m('[data-seat] [data-action]', 'action'), m(BOARD, 'action'), m(POT, 'action')];
-    case 'legal': return [m(BETS, 'legal'), ...(me ? [m(`${me} [data-seat-top] [data-lod-text] > :nth-child(2)`, 'legal')] : [])];
-    case 'other': return [];
-  }
-}
-function promptPartAt(t: Element, a: number): PromptHot | null {
-  if (t.closest('[data-blinds]')) return 'blinds';
-  if (t.closest('[data-lod-pot], [data-felt-cards]')) return 'action';
-  if (t.closest('[data-bet]')) return 'legal';
-  const s = t.closest('[data-seat]');
-  if (!s) return null;
-  const mine = s.getAttribute('data-seat') === String(a);
-  if (t.closest('[data-action]')) return 'action';
-  if (mine && t.closest('[data-position], [data-hole], [data-lod-logo], [data-seat-top] [data-lod-text] > :first-child')) return 'you';
-  if (t.closest('[data-seat-chips], [data-seat-top] [data-chips]')) return 'stacks';
-  if (t.closest('[data-lod-logo], [data-seat-top] [data-lod-text] > :first-child')) return 'system';
-  return null;
-}
-const CAPTION_BOX = '[data-caption] || [data-prompt-caption]';
-const boxMark: Mark = { n: '', sel: CAPTION_BOX, look: 'spot', part: 'box' };
-const replyMarks = (k: ReplyPart | null): Mark[] => (k === 'reason' ? [tight('[data-lcp="caption-reason"]', 'reason', true)] : [boxMark]);
-
-const hover = (k: string, onHot: (k: string | null, on: boolean) => void) => ({
-  onPointerEnter: () => onHot(k, true),
-  onPointerLeave: (e: React.PointerEvent) => { if (e.pointerType !== 'touch') onHot(k, false); },
-});
-
-function Part({ k, lit, attr, onHot, children }: { k: string; lit: boolean | 'strong'; attr: string; onHot: (k: string | null, on: boolean) => void; children: React.ReactNode }) {
-  return (
-    <span {...{ [attr]: k }} data-lit={lit || undefined} {...hover(k, onHot)} onClick={() => onHot(k, true)}
-      className="rounded-sm cursor-default motion-safe:transition-[background-color] [box-decoration-break:clone]" style={lit === 'strong' ? STRONG_TEXT : lit ? LIT_TEXT : QUIET_TEXT}>
-      {children}
-    </span>
-  );
-}
-
-function Block({ id, title, note, lit = false, dim = false, onHot, pre = true, children }: { id: string; title?: string; note?: string; lit?: boolean; dim?: boolean; onHot?: (on: boolean) => void; pre?: boolean; children: React.ReactNode }) {
-  return (
-    <section data-prompt={id} data-lit={lit || undefined} aria-labelledby={title ? `about-${id}` : undefined}
-      onPointerEnter={onHot && (() => onHot(true))}
-      onPointerLeave={onHot && (e => { if (e.pointerType !== 'touch') onHot(false); })}
-      className={`flex flex-col gap-s2 min-w-0 motion-safe:transition-opacity ${dim ? DIM : ''}`}>
-      {title && <h4 id={`about-${id}`} className="flex items-baseline gap-s2 caps whitespace-nowrap motion-safe:transition-colors" style={{ color: lit ? BLUE : MUTED }}>
-        <span>{title}</span>
-        {note && <span className="normal-case tracking-normal font-normal truncate">{note}</span>}
-      </h4>}
-      <div data-prompt-text className={`px-s3 py-s2 rounded-r text-body leading-normal break-words border-l-2 motion-safe:transition-colors ${pre ? 'whitespace-pre-wrap' : ''}`}
-        style={{ ...BOX, borderColor: lit ? BLUE : 'transparent' }}>
-        {children}
-      </div>
-    </section>
-  );
-}
 
 function StatusLine() {
   const { gameState: gs } = useLive();
@@ -138,14 +56,6 @@ function useTurns(): { asked: AboutDecision; answered: AboutDecision } {
   return { asked: promptShown(next, EXAMPLE), answered: replyShown(next, EXAMPLE) };
 }
 
-function useDataLog() {
-  const { tables, log: kept } = useLive();
-  const [log, setLog] = useState(EMPTY_LOG);
-  const next = kept ?? logDecisions(log, tables.map(t => ({ key: t.key, gameState: t.gameState, display: t.display, startingStack: t.startingStack })));
-  if (!kept && next !== log) setLog(next);
-  return next;
-}
-
 function useShown(el: React.RefObject<HTMLElement | null>) {
   const [onScreen, setOnScreen] = useState(false);
   const [visible, setVisible] = useState(true);
@@ -159,312 +69,6 @@ function useShown(el: React.RefObject<HTMLElement | null>) {
     return () => { document.removeEventListener('visibilitychange', look); io?.disconnect(); };
   }, [el]);
   return { onScreen, visible };
-}
-
-const COL_W: Record<ColKey | 'more', string> = {
-  model: 'w-px', saw: 'w-[42%]', did: 'w-px', why: 'w-[58%]', result: 'w-px', more: 'w-px',
-};
-const SHRINK: Partial<Record<ColKey, true>> = { saw: true, why: true };
-const ROW_H = 40;
-const PHONE_ROWS = 9;
-const MORE_FADE = 'linear-gradient(to right, black, transparent 92%)';
-const FLASH = 'rgba(35, 131, 226, 0.22)';
-const LINK = 'inline-flex items-center gap-s1 font-semibold whitespace-nowrap rounded-sm hover:underline outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[rgb(31,111,196)]';
-const MORE_TEXT = moreLabel(FULL_ROW_COLUMNS);
-const MORE_TITLE = `See all ${FULL_ROW_COLUMNS} columns of one row`;
-
-const fieldText = (v: unknown) => (typeof v === 'string' ? JSON.stringify(v) : JSON.stringify(v)?.replace(/,"/g, ', "').replace(/},{/g, '}, {').replace(/":/g, '": ') ?? 'null');
-
-function Cards({ text }: { text: string }) {
-  const parts: React.ReactNode[] = [];
-  let at = 0;
-  for (const m of text.matchAll(CARD_RE)) {
-    const i = m.index ?? 0;
-    if (i > at) parts.push(text.slice(at, i));
-    const red = RED_SUITS.includes(m[0].slice(-1));
-    parts.push(<span key={i} className={`font-semibold whitespace-nowrap ${red ? 'text-red-600' : ''}`}>{m[0]}</span>);
-    at = i + m[0].length;
-  }
-  if (at < text.length) parts.push(text.slice(at));
-  return <>{parts}</>;
-}
-
-function Result({ r }: { r: DataRow }) {
-  const reduce = useReducedMotion();
-  const [waited] = useState(r.net === null);
-  const flash = waited && r.net !== null && !reduce;
-  return (
-    <motion.span key={r.net === null ? 'wait' : 'net'} className="inline-block rounded-sm px-s1 -mx-s1 whitespace-nowrap font-semibold"
-      initial={flash ? { backgroundColor: FLASH } : false} animate={{ backgroundColor: 'rgba(35, 131, 226, 0)' }} transition={{ duration: 1.2, ease: EASE_CURVE }}
-      style={{ color: r.net === null ? MUTED : netColor(r.net) }}>
-      {netText(r.net, r.bb)}
-    </motion.span>
-  );
-}
-
-function Did({ r, block = false }: { r: DataRow; block?: boolean }) {
-  const d = didOf(r);
-  return (
-    <span title={cellText(r, 'did')} className={`${block ? 'flex flex-wrap' : 'flex whitespace-nowrap'} items-baseline gap-x-s2 min-w-0`}>
-      <span className={`font-semibold ${block ? 'truncate' : 'shrink-0'}`}>{d.move}</span>
-      {d.note && <span className="text-small truncate" style={{ color: MUTED }}>{d.note}</span>}
-    </span>
-  );
-}
-
-function Why({ r, clamp = true }: { r: DataRow; clamp?: boolean }) {
-  const t = cellText(r, 'why');
-  const none = !reasonOf(r);
-  return <span title={none ? undefined : t} className={`${clamp ? 'block truncate' : 'break-words'}`} style={none ? { color: MUTED } : undefined}>{t}</span>;
-}
-
-const MODEL_LOGO = 14;
-function ModelName({ name }: { name: string }) {
-  return <span className="flex items-center gap-s2 min-w-0 whitespace-nowrap"><LLMLogo model={name} size={MODEL_LOGO} /><span translate="no" title={name} className="font-semibold">{name}</span></span>;
-}
-
-function Cell({ r, k }: { r: DataRow; k: ColKey }) {
-  const t = cellText(r, k);
-  switch (k) {
-    case 'model': return <ModelName name={r.model} />;
-    case 'saw': return <span title={t} className="block truncate"><Cards text={t} /></span>;
-    case 'did': return <Did r={r} />;
-    case 'why': return <Why r={r} />;
-    case 'result': return <Result r={r} />;
-  }
-}
-
-function FrameHead({ children, clear = true }: { children: React.ReactNode; clear?: boolean }) {
-  return <div className={`mb-s1 flex items-center gap-s3 h-8 ${clear ? 'md:pr-[180px] max-md:pr-[150px]' : ''} shrink-0 min-w-0 whitespace-nowrap`}>{children}</div>;
-}
-
-function MoreLink({ onOpen, phone = false }: { onOpen: () => void; phone?: boolean }) {
-  return (
-    <button type="button" {...{ [phone ? 'data-more-link' : 'data-more']: '' }} title={MORE_TITLE} onClick={onOpen}
-      className={`${LINK} ${phone ? 'md:hidden self-start text-body' : 'h-8 w-full px-s2'}`} style={{ color: BLUE }}>
-      {MORE_TEXT}
-      <ArrowRight size={13} weight="bold" aria-hidden />
-    </button>
-  );
-}
-
-function DatasetView({ log, lit, hands, names, onRow }: { log: ReturnType<typeof useDataLog>; lit: string | null; hands: number | null; names: string[]; onRow: (r: DataRow | null) => void }) {
-  const litRow = log.rows.find(r => r.key === lit);
-  const [room, roomSize] = useSize<HTMLDivElement>();
-  const [foot, footSize] = useSize<HTMLDivElement>();
-  const fits = roomSize.h > 0 ? Math.max(1, Math.floor((roomSize.h - footSize.h - SPACE.s2 - CONTROL.md.h - 2) / ROW_H)) : log.rows.length;
-  const rows = log.rows.slice(0, fits);
-  const rowH = rows.length >= fits && roomSize.h > 0 ? Math.min(ROW_H + SPACE.s2, Math.floor((roomSize.h - footSize.h - SPACE.s2 - CONTROL.md.h - 2) / fits)) : ROW_H;
-  return (
-    <div className="relative h-full flex flex-col min-h-0">
-      <FrameHead clear={false}>
-        <h3 className="caps">The dataset</h3>
-        <span data-lit-label className="text-body font-semibold tabular-nums truncate" style={{ color: BLUE }}>{litRow ? rowLabel(litRow.hand, litRow.turn) : ''}</span>
-        <span className="ml-auto shrink-0 text-body tabular-nums" style={{ color: MUTED }}>{hands !== null ? `${hands.toLocaleString('en-US')} hands recorded` : ''}</span>
-      </FrameHead>
-      <div ref={room} className="min-h-0 flex-1 flex flex-col gap-s2">
-        <div className="min-h-0 max-md:hidden">
-          <div className="overflow-hidden rounded-lg" style={{ boxShadow: `inset 0 0 0 1px ${RULE}` }}>
-            <table aria-label="The dataset" className="w-full text-body leading-5 tabular-nums">
-              <colgroup>{[...DATA_COLS.map(c => c.k), 'more' as const].map(k => <col key={k} className={COL_W[k]} />)}</colgroup>
-              <thead>
-                <tr className="h-8 text-left" style={{ color: MUTED, boxShadow: `inset 0 -1px 0 ${RULE}` }}>
-                  {DATA_COLS.map(c => (
-                    <th key={c.k} scope="col" data-col={c.k} className={`px-s2 font-semibold whitespace-nowrap ${COL_W[c.k]}`}>
-                      {c.label}
-                      {c.k === 'model' && <span aria-hidden className="flex flex-col h-0 invisible">{names.map(n => <ModelName key={n} name={n} />)}</span>}
-                    </th>
-                  ))}
-                  <th scope="col" data-col="more" className="p-0 font-semibold w-px"><MoreLink onOpen={() => onRow(null)} /></th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map(r => {
-                  const on = r.key === lit;
-                  return (
-                    <motion.tr key={r.key} data-lit={on || undefined}
-                      initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.3, ease: EASE_CURVE }}
-                      style={{ height: rowH, boxShadow: `inset 0 -1px 0 ${RULE}${on ? `, inset 2px 0 0 ${BLUE}` : ''}`, ...(on ? { background: 'rgba(35, 131, 226, 0.08)' } : null) }}>
-                      {DATA_COLS.map(c => <td key={c.k} data-cell={c.k} className={`px-s2 align-middle whitespace-nowrap overflow-hidden ${SHRINK[c.k] ? 'max-w-0' : ''}`}><Cell r={r} k={c.k} /></td>)}
-                      <td data-cell="more" aria-hidden onClick={() => onRow(r)} className="px-s2 cursor-pointer" style={{ maskImage: MORE_FADE, WebkitMaskImage: MORE_FADE }}>
-                        <span className="block h-1.5 w-full rounded-full bg-[rgba(55,53,47,0.09)]" />
-                      </td>
-                    </motion.tr>
-                  );
-                })}
-              </tbody>
-            </table>
-            {!log.rows.length && <p className="px-s2 py-s3 text-body" style={{ color: MUTED }}>No decisions yet; each one arrives here as a model acts.</p>}
-          </div>
-        </div>
-        <ol aria-label="The dataset" data-dataset-cards className="md:hidden flex flex-col rounded-lg" style={{ boxShadow: `inset 0 0 0 1px ${RULE}` }}>
-          {log.rows.slice(0, PHONE_ROWS).map(r => (
-            <li key={r.key} data-lit={r.key === lit || undefined} className="flex flex-col gap-s1 px-s3 py-s2 text-small leading-snug min-w-0" style={{ boxShadow: `inset 0 -1px 0 ${RULE}` }}>
-              <span className="flex items-baseline justify-between gap-s3 min-w-0"><Cell r={r} k="model" /><Result r={r} /></span>
-              <span data-saw className="break-words" style={{ color: MUTED }}><Cards text={cellText(r, 'saw')} /></span>
-              <Did r={r} block />
-              <Why r={r} />
-            </li>
-          ))}
-          {!log.rows.length && <li className="px-s3 py-s3 text-body" style={{ color: MUTED }}>No decisions yet; each one arrives here as a model acts.</li>}
-        </ol>
-        <MoreLink phone onOpen={() => onRow(null)} />
-        <div ref={foot}>
-        <p className="text-body" style={{ color: MUTED }}>
-          <span>{MORE_HINT}</span>
-        </p>
-        </div>
-      </div>
-      <div className="mt-auto pt-s3 shrink-0"><Waitlist id={WAITLIST_INPUT} /></div>
-    </div>
-  );
-}
-
-function useSize<T extends HTMLElement>() {
-  const ref = useRef<T>(null);
-  const [size, setSize] = useState({ w: 0, h: 0 });
-  useLayoutEffect(() => {
-    const e = ref.current;
-    if (!e) return;
-    const read = () => setSize(s => (s.w === e.clientWidth && s.h === e.clientHeight ? s : { w: e.clientWidth, h: e.clientHeight }));
-    const ro = new ResizeObserver(read);
-    ro.observe(e);
-    read();
-    return () => ro.disconnect();
-  }, []);
-  return [ref, size] as const;
-}
-
-const ZERO = 'rgba(55, 53, 47, 0.4)';
-const EDGE_FADE = 24;
-const NAME_W = 'w-[30%]', VALUE_W = 'w-20', HANDS_W = 'w-24';
-const GLIDE = 'motion-safe:transition-[left,width] motion-safe:duration-300 motion-safe:ease-out';
-const at = ([lo, hi]: [number, number], v: number) => Math.min(100, Math.max(0, ((v - lo) / (hi - lo)) * 100));
-const edgeMask = (l: boolean, r: boolean) => (l || r ? `linear-gradient(to right, ${l ? `transparent, black ${EDGE_FADE}px` : 'black'}, ${r ? `black calc(100% - ${EDGE_FADE}px), transparent` : 'black'})` : undefined);
-
-function RankRow({ name, m, acting, scale, index }: { name: string; m: ModelStats | undefined; acting: boolean; scale: [number, number]; index: number }) {
-  const color = familyColor(name) ?? BLUE;
-  const ci = m?.bb100_ci;
-  const [l, r] = ci ? [at(scale, ci[0]), at(scale, ci[1])] : [0, 0];
-  return (
-    <motion.li layout layoutDependency={index} transition={{ duration: 0.3 }} className="flex items-center gap-s2 h-10 text-body tabular-nums">
-      <span className={`flex items-center gap-s2 ${NAME_W} shrink-0 min-w-0`}>
-        <LLMLogo model={name} size={16} />
-        <span translate="no" className="font-bold truncate">{name}</span>
-        {acting && <span className="shrink-0" style={{ color: MUTED }}>acting</span>}
-      </span>
-      <span className="relative flex-1 min-w-0 self-stretch">
-        <span aria-hidden className={`absolute inset-y-0 w-px ${GLIDE}`} style={{ left: `${at(scale, 0)}%`, background: ZERO }} />
-        {ci && <span aria-hidden className={`absolute top-1/2 -translate-y-1/2 h-1.5 rounded-full ${GLIDE}`}
-          style={{ left: `${l}%`, width: `${r - l}%`, background: color, opacity: 0.25, maskImage: edgeMask(ci[0] < scale[0], ci[1] > scale[1]), WebkitMaskImage: edgeMask(ci[0] < scale[0], ci[1] > scale[1]) }} />}
-        {m && <span aria-hidden className={`absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ${GLIDE}`} style={{ left: `${at(scale, m.bb100)}%`, background: color }} />}
-        {m && ci && <span className="sr-only">{ciTitle(m)}</span>}
-      </span>
-      <span className={`${VALUE_W} shrink-0 text-right font-bold whitespace-nowrap`} style={{ color: m ? netColor(m.bb100) : MUTED }}>{m ? signed(m.bb100, 1) : DASH}</span>
-      <span className={`${HANDS_W} shrink-0 text-right whitespace-nowrap max-md:hidden`} style={{ color: MUTED }}>{m ? `${m.hands.toLocaleString('en-US')} hands` : ''}</span>
-    </motion.li>
-  );
-}
-
-function RankAxis({ scale }: { scale: [number, number] }) {
-  const zero = at(scale, 0);
-  const far = (v: number) => Math.abs(at(scale, v) - zero) >= 12;
-  return (
-    <div aria-hidden className="flex gap-s2 h-5 text-small tabular-nums" style={{ color: MUTED }}>
-      <span className={`${NAME_W} shrink-0`} />
-      <span className="relative flex-1 min-w-0">
-        {far(scale[0]) && <span className="absolute left-0">{signed(scale[0], 0)}</span>}
-        <span className={`absolute -translate-x-1/2 ${GLIDE}`} style={{ left: `${zero}%` }}>0</span>
-        {far(scale[1]) && <span className="absolute right-0">{signed(scale[1], 0)}</span>}
-      </span>
-      <span className={`${VALUE_W} shrink-0`} />
-      <span className={`${HANDS_W} shrink-0 max-md:hidden`} />
-    </div>
-  );
-}
-
-function StatsView({ acting, seated, onStats }: { acting: string | null; seated: string[]; onStats: () => void }) {
-  const { stats, tables } = useLive();
-  const byName = new Map(stats?.models.filter(m => m.hands > 0).map(m => [m.name, m]));
-  const names = [...new Set(seated)];
-  const known = names.flatMap(n => byName.get(n) ?? []).sort((x, y) => y.bb100 - x.bb100);
-  const rows = [...known.map(m => m.name), ...names.filter(n => !byName.has(n))];
-  const scale = rankScale(known);
-  const figures: [string, string][] = [
-    ['Hands recorded', stats ? stats.scope.hands.toLocaleString('en-US') : '–'],
-    ['Models', stats ? String(stats.models.length) : '–'],
-    ['Tables', tables.length ? String(tables.length) : '–'],
-  ];
-  return (
-    <div className="h-full flex flex-col min-h-0">
-      <FrameHead>
-        <h3 className="caps"><Caps text="bb/100" /></h3>
-      </FrameHead>
-      <div className="flex-1 min-h-0 flex flex-col justify-center">
-        {stats ? rows.length > 0 && <>
-          <ol aria-label="bb/100 by seated model, best first" className="flex flex-col shrink-0">
-            {rows.map((n, i) => <RankRow key={n} name={n} m={byName.get(n)} acting={n === acting} scale={scale} index={i} />)}
-          </ol>
-          <RankAxis scale={scale} />
-        </> : <div className="flex-1 grid place-items-center text-body" style={{ color: MUTED }}>The stats arrive with the stream.</div>}
-      </div>
-      <div className="shrink-0 mt-s3 pt-s3 flex flex-wrap items-end justify-between gap-s4" style={{ boxShadow: `inset 0 1px 0 ${RULE}` }}>
-        <dl className="flex gap-s8 max-md:gap-s4">
-          {figures.map(([k, v]) => (
-            <div key={k} className="flex flex-col">
-              <dt className="text-body" style={{ color: MUTED }}>{k}</dt>
-              <dd className="text-title leading-8 font-bold tabular-nums">{v}</dd>
-            </div>
-          ))}
-        </dl>
-        <StatsButton up onClick={onStats} />
-      </div>
-    </div>
-  );
-}
-
-function DetailAction({ step, open, onToggle, ref }: { step: Step; open: boolean; onToggle: () => void; ref: React.Ref<HTMLButtonElement> }) {
-  const info = stepInfo(step);
-  return (
-    <button ref={ref} type="button" data-detail-action={step} aria-expanded={open} aria-controls={`about-detail-${step}`} onClick={onToggle}
-      className={`${PILL.md} gap-s2 bg-white hover:bg-[rgba(35,131,226,0.08)]`} style={{ color: BLUE, borderColor: BLUE }}>
-      <Eye size={15} weight="bold" aria-hidden />
-      {info.detail}
-    </button>
-  );
-}
-
-type SheetOf = { k: string; title: string; cover: Cover };
-const stepSheet = (n: Step): SheetOf => ({ k: String(n), title: stepInfo(n).sheet ?? '', cover: stepInfo(n).cover });
-const CAVEATS_SHEET: SheetOf = { k: 'caveats', title: 'Caveats', cover: 'whole' };
-
-function Sheet({ of: { k, title, cover }, side, note, onClose, children }: { of: SheetOf; side: Side; note?: string; onClose: () => void; children: React.ReactNode }) {
-  const reduce = useReducedMotion();
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => { ref.current?.focus({ preventScroll: true }); }, []);
-  const part = cover === 'side';
-  const from = part ? { opacity: 0, x: side === 'left' ? -16 : 16 } : { opacity: 0, y: -12 };
-  const place = part
-    ? `md:top-[52px] md:w-[45%] md:max-h-[calc(100%-68px)] ${side === 'left' ? 'md:left-s4' : 'md:right-s4'}`
-    : 'md:top-s4 md:inset-x-s4 md:max-h-[calc(100%-32px)]';
-  return (
-    <motion.div ref={ref} role="dialog" aria-labelledby={`about-detail-${k}-title`} id={`about-detail-${k}`} data-detail={k} tabIndex={-1}
-      initial={from} animate={{ opacity: 1, x: 0, y: 0 }} exit={from} transition={reduce ? { duration: 0 } : { duration: 0.24, ease: EASE_CURVE }}
-      className={`z-50 flex flex-col bg-white outline-none rounded-lg md:absolute md:h-fit ${place} max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:max-h-[80svh] max-md:rounded-b-none`}
-      style={{ boxShadow: 'rgba(15, 15, 15, 0.1) 0px 0px 0px 1px, rgba(15, 15, 15, 0.12) 0px 8px 28px' }}>
-      <div className="flex items-center justify-between gap-s3 h-8 shrink-0 mx-s4 mt-s3 mb-s2">
-        <h3 id={`about-detail-${k}-title`} className="flex items-baseline gap-s2 min-w-0 whitespace-nowrap">
-          <span className="text-lead font-bold">{title}</span>
-          {note && <span data-detail-note className="text-body truncate" style={{ color: MUTED }}>{note}</span>}
-        </h3>
-        <button type="button" onClick={onClose} aria-label={`Close ${title.toLowerCase()}`}
-          className="grid place-items-center size-8 -mr-s2 shrink-0 rounded-full hover:bg-[rgba(55,53,47,0.06)] outline-none focus-visible:[outline:2px_solid_rgb(35,131,226)]" style={{ color: TEXT }}>
-          <X size={16} weight="bold" aria-hidden />
-        </button>
-      </div>
-      <div className="panel-scroll min-h-0 overflow-auto px-s4 pb-s4 [--bar-k:1]">{children}</div>
-    </motion.div>
-  );
 }
 
 function Column({ id, title, action, children }: { id: string; title: React.ReactNode; action: React.ReactNode; children: React.ReactNode }) {

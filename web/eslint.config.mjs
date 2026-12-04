@@ -105,7 +105,7 @@ const eslintConfig = defineConfig([
   { files: ["src/**/*.ts"], ignores: ["src/**/*.test.*"], rules: { "no-restricted-syntax": restrict(TYPE_SCALE, NO_ITALIC, SPACING, SITE) } },
   { files: ["src/**/*.tsx"], ignores: ["src/**/*.test.*"], rules: { "no-restricted-syntax": restrict(TYPE_SCALE, NO_ITALIC, SPACING, INLINE_SPACING, SITE) } },
   { files: ["src/components/ReasoningPanel.tsx"], rules: { "no-restricted-syntax": restrict(TYPE_SCALE, SPACING, INLINE_SPACING, SITE) } },
-  { files: ["src/components/About.tsx", "src/components/TableMotion.tsx", "src/components/StatsPanel.tsx", "src/components/TableFelt.tsx", "src/components/about/content.tsx"], rules: { "no-restricted-syntax": restrict(TYPE_SCALE, NO_ITALIC, SITE) } },
+  { files: ["src/components/About.tsx", "src/components/TableMotion.tsx", "src/components/StatsPanel.tsx", "src/components/TableFelt.tsx", "src/components/about/content.tsx", "src/components/about/dataset.tsx"], rules: { "no-restricted-syntax": restrict(TYPE_SCALE, NO_ITALIC, SITE) } },
   { files: ["src/app/opengraph-image.tsx"], rules: { "no-restricted-syntax": restrict(SITE, OFFLINE) } },
   { files: ["src/lib/copy.ts"], rules: { "no-restricted-syntax": restrict(TYPE_SCALE, NO_ITALIC, SPACING, SOURCE, NO_WIDTH_TEST, TOKENS, PALETTE) } },
   { files: ["src/lib/layout.ts"], rules: { "no-restricted-syntax": restrict(TYPE_SCALE, NO_ITALIC, SPACING, SOURCE, TAGLINE_ONCE, TOKENS, PALETTE) } },
