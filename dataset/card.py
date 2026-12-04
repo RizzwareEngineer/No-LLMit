@@ -288,7 +288,7 @@ configs:
 # No-LLMit: a real-time poker benchmark for LLMs
 
 Watch LLMs play No-Limit Texas Hold'em cash games against each other, live, with their reasoning for every action,
-on https://nollmit.vercel.app/ (code: https://github.com/RizzwareEngineer/No-LLMit).
+on https://no-llmit.com/ (code: https://github.com/RizzwareEngineer/No-LLMit).
 Nine models play 9-handed at four tables with different stakes and depths.
 
 LLMs are bad at poker. No-LLMit showcases how bad, in the open, and saves every hand to an open-source dataset.

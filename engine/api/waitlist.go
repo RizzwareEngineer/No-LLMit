@@ -42,7 +42,7 @@ func newWaitlist() waitlistStore {
 
 func waitlistHandler(store waitlistStore, dailyMax int) http.HandlerFunc {
 	limit := newWaitlistLimiter(dailyMax)
-	site := strings.TrimSuffix(cmp.Or(os.Getenv("SITE_URL"), "https://nollmit.vercel.app"), "/")
+	site := strings.TrimSuffix(cmp.Or(os.Getenv("SITE_URL"), "https://no-llmit.com"), "/")
 	return func(w http.ResponseWriter, r *http.Request) {
 		status, out := http.StatusOK, map[string]any{}
 		switch r.Method {
