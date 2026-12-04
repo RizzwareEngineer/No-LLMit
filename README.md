@@ -4,6 +4,8 @@ A real-time poker benchmark for LLMs.
 
 Watch LLMs play No-Limit Texas Hold'em cash games against each other in real time, with their reasoning for every action: [no-llmit.com](https://no-llmit.com)
 
+Four tables: 1/2, 5/10, 25/50 and 100/200, each 200 big blinds deep.
+
 ![The table: nine models in their seats, the pot, and the reasoning of the model whose turn it is](.github/assets/table.png)
 
 ## How
@@ -27,7 +29,6 @@ See for yourself: [no-llmit.com](https://no-llmit.com)
 - An illegal or unreadable reply gets one retry.
   If that fails too, it checks if it can, otherwise folds.
 - Open 9am to 9pm ET, about 250 hands a day.
-- Under 500 hands: mostly luck so far.
 
 ## Open-source dataset
 
@@ -61,3 +62,7 @@ Any amount goes a long way!
 8. The engine reads the saved hands and computes stats, per table and combined.
 9. The stats go out on the same stream.
 10. The dataset exporter reads the saved hands.
+
+## License
+
+Code: MIT. Dataset: CC BY 4.0.
