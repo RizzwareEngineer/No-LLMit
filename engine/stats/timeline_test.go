@@ -3,6 +3,7 @@ package stats
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math"
 	"math/rand"
 	"reflect"
@@ -165,10 +166,25 @@ func TestTimelineEndsAtTheTotals(t *testing.T) {
 			points[r[0]] = true
 		}
 		if len(snaps) > maxProfileSnaps || len(points) > maxMatchupSteps || (n <= 3000 && tl.ProfileStep != 25) {
-			t.Errorf("n=%d: %d snapshots (step %d), %d change points (bucket %d)", n, len(snaps), tl.ProfileStep, len(points), tl.MatchupBucket)
+			t.Errorf("n=%d: %d snapshots (step %d), %d change points", n, len(snaps), tl.ProfileStep, len(points))
 		}
-		if n == 900 && (len(snaps) != 36 || !snaps[25] || tl.MatchupBucket != 1) {
-			t.Errorf("900 hands: %d snapshots, bucket %d", len(snaps), tl.MatchupBucket)
+		if n == 900 && (len(snaps) != 36 || !snaps[25]) {
+			t.Errorf("900 hands: %d snapshots", len(snaps))
+		}
+
+		if n == 900 {
+			body, err := json.Marshal(tl)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var fields map[string]json.RawMessage
+			if err := json.Unmarshal(body, &fields); err != nil {
+				t.Fatal(err)
+			}
+			want := []string{"generated_at", "hand_table_width", "hand_tables", "hands", "lineup_tables", "lineups", "matchups", "models", "profile_step", "profiles", "table_matchups", "table_nets", "tables"}
+			if got := slices.Sorted(maps.Keys(fields)); !slices.Equal(got, want) {
+				t.Errorf("timeline keys %v, want %v", got, want)
+			}
 		}
 
 		if n == 10000 {
@@ -197,7 +213,7 @@ func handsTogether(tl Timeline, a, b string, hand int) int {
 }
 
 func handTable(tl Timeline, hand int) int {
-	w := tl.HandTableSize
+	w := tl.HandTableWidth
 	code := tl.HandTables[(hand-1)*w : hand*w]
 	if code[0] == '-' {
 		return -1
@@ -232,8 +248,8 @@ func TestALineupRowIsWrittenOnlyWhenThatTablesSeatingChanges(t *testing.T) {
 		hands[i].TableKey = []string{"t-a", "t-b", "t-c"}[i%3]
 	}
 	_, tl := ComputeWithTimeline(hands)
-	if len(tl.Lineups) != 3 || len(tl.HandTables) != 300 || tl.HandTableSize != 1 || tl.HandTables[:6] != "012012" {
-		t.Errorf("%d lineups, hand tables %q (width %d)", len(tl.Lineups), tl.HandTables[:min(12, len(tl.HandTables))], tl.HandTableSize)
+	if len(tl.Lineups) != 3 || len(tl.HandTables) != 300 || tl.HandTableWidth != 1 || tl.HandTables[:6] != "012012" {
+		t.Errorf("%d lineups, hand tables %q (width %d)", len(tl.Lineups), tl.HandTables[:min(12, len(tl.HandTables))], tl.HandTableWidth)
 	}
 	for i := range tl.Lineups {
 		if got := rowHands(tl, i, 300); got != 100 {

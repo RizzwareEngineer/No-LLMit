@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { API_URL } from '@/lib/api';
+import type { FiveColumnRows, FourColumnRows, ProfileRows, TimelinePayload } from '@/lib/contract';
 import type { ModelStats } from '@/lib/stats';
 import { PLAY_MS, REPLAY_IDLE, type ReplayClock, replayClock, replayFrame, replayHand } from '@/lib/replay';
 
@@ -41,7 +42,7 @@ export interface Timeline {
   snaps: number[];
   profiles: Map<string, Profile>[];
   pairs: { a: string; b: string; at: number[]; sum: number[] }[];
-  lineups: { from: number; to: number; seated: Set<string>; table: number; hands?: number[] }[];
+  lineups: { from: number; to: number; seated: Set<string>; table: number; hands: number[] }[];
   tables: string[];
   tablePairs: { table: number; a: string; b: string; at: number[]; sum: number[] }[];
   tableNets: Map<string, { at: number[]; sum: number[] }>;
@@ -57,15 +58,10 @@ export function lastAtOrBefore(xs: number[], x: number) {
   return lo - 1;
 }
 
-type Table = { fields: string[]; rows: (number | null)[][] };
-type TimelineJson = {
-  hands?: unknown; profile_step?: unknown; models?: unknown; profiles?: Table; matchups?: Table; lineups?: number[][];
-  tables?: string[]; lineup_tables?: number[]; table_matchups?: Table; table_nets?: Table; hand_tables?: string; hand_table_width?: number;
-};
+type Rows = ProfileRows | FourColumnRows | FiveColumnRows;
 
 const TABLE_DIGITS = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
-function handsByTable(code: string | undefined, width = 1) {
-  if (typeof code !== 'string' || !(width >= 1)) return null;
+function handsByTable(code: string, width: number) {
   const out = new Map<number, number[]>();
   for (let h = 1, i = 0; i + width <= code.length; h++, i += width) {
     let t = -1;
@@ -79,21 +75,21 @@ function handsByTable(code: string | undefined, width = 1) {
   }
   return out;
 }
-export function parse(j: TimelineJson): Timeline {
-  if (typeof j?.hands !== 'number' || !Array.isArray(j.models) || !Array.isArray(j.profiles?.rows) || !Array.isArray(j.matchups?.rows)) {
+export function parse(j: TimelinePayload): Timeline {
+  if (typeof j?.hands !== 'number' || !Array.isArray(j.models) || !Array.isArray(j.profiles?.rows) || !Array.isArray(j.matchups?.rows) || typeof j.hand_tables !== 'string' || !(j.hand_table_width >= 1)) {
     throw new Error('timeline: unexpected shape');
   }
-  const names = j.models as string[];
-  const col = (t: Table) => Object.fromEntries(t.fields.map((f, i) => [f, i]));
-  const byHand = (t: Table, h: number) => [...t.rows].sort((x, y) => x[h]! - y[h]!);
-  const p = col(j.profiles!), m = col(j.matchups!);
+  const names = j.models;
+  const col = (t: Rows) => Object.fromEntries(t.fields.map((f, i) => [f, i]));
+  const byHand = (t: Rows, h: number) => [...t.rows].sort((x, y) => x[h]! - y[h]!);
+  const p = col(j.profiles), m = col(j.matchups);
   const snaps: number[] = [], profiles: Map<string, Profile>[] = [];
-  for (const r of byHand(j.profiles!, p.hand)) {
+  for (const r of byHand(j.profiles, p.hand)) {
     if (snaps.at(-1) !== r[p.hand]) { snaps.push(r[p.hand]!); profiles.push(new Map()); }
     profiles.at(-1)!.set(names[r[p.model]!], { hands: r[p.hands]!, bb100: r[p.bb100]!, vpip: r[p.vpip]!, pfr: r[p.pfr]!, af: r[p.af] });
   }
   const pairs = new Map<number, Timeline['pairs'][number]>();
-  for (const r of byHand(j.matchups!, m.hand)) {
+  for (const r of byHand(j.matchups, m.hand)) {
     const [a, b] = [r[m.a]!, r[m.b]!];
     let pair = pairs.get(a * names.length + b);
     if (!pair) pairs.set(a * names.length + b, (pair = { a: names[a], b: names[b], at: [], sum: [] }));
@@ -101,13 +97,13 @@ export function parse(j: TimelineJson): Timeline {
     pair.sum.push((pair.sum.at(-1) ?? 0) + r[m.chips]!);
   }
   const runs = (j.lineups ?? []).map((r, i) => ({ r, table: j.lineup_tables?.[i] ?? -1 })).sort((x, y) => x.r[0] - y.r[0]);
-  const byTable = handsByTable(j.hand_tables, j.hand_table_width ?? 1);
+  const byTable = handsByTable(j.hand_tables, j.hand_table_width);
   const nextAt = (i: number) => {
-    for (let k = i + 1; k < runs.length; k++) if (!byTable || runs[k].table === runs[i].table) return runs[k].r[0] - 1;
+    for (let k = i + 1; k < runs.length; k++) if (runs[k].table === runs[i].table) return runs[k].r[0] - 1;
     return Infinity;
   };
   const lineups = runs.map(({ r: [from, ...ms], table }, i) => ({
-    from, to: nextAt(i), seated: new Set(ms.map(m => names[m])), table, ...(byTable ? { hands: byTable.get(table) ?? [] } : {}),
+    from, to: nextAt(i), seated: new Set(ms.map(m => names[m])), table, hands: byTable.get(table) ?? [],
   }));
   const tablePairs = new Map<string, Timeline['tablePairs'][number]>();
   if (j.table_matchups?.rows) {
@@ -137,7 +133,7 @@ export function parse(j: TimelineJson): Timeline {
 const handsIn = (r: Timeline['lineups'][number], hand: number) => {
   const to = Math.min(r.to, hand);
   if (to < r.from) return 0;
-  return r.hands ? lastAtOrBefore(r.hands, to) - lastAtOrBefore(r.hands, r.from - 1) : to - r.from + 1;
+  return lastAtOrBefore(r.hands, to) - lastAtOrBefore(r.hands, r.from - 1);
 };
 
 export function handsTogetherAt(tl: Timeline, a: string, b: string, hand: number, table = -1) {

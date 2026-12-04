@@ -1,14 +1,14 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import type { UsageData } from '@/components/UsageIndicator';
+import type { TableUsage } from '@/lib/contract';
 import { formatLocalTime, zonedHourToday } from '@/lib/time';
 import { MUTED } from '@/lib/stats';
 import { useFillIn } from '@/lib/boxes';
 
 const DAY = 86_400_000;
 
-export default function SessionProgress({ table, line = false }: { table?: UsageData['table']; line?: boolean }) {
+export default function SessionProgress({ table, line = false }: { table?: TableUsage; line?: boolean }) {
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => {
     const tick = () => setNow(Date.now());

@@ -1,6 +1,6 @@
-import type { ButtonCardPayload, ButtonWinnerPayload, GameState, LLMActionPayload, LLMThinkingPayload, ServerMessage, TableNoticePayload } from './api';
-import type { SnapshotTable as StreamSnapshotTable, TablePnLPayload } from './contract';
-import type { ModelStats, StatsResponse } from './stats';
+import type { ButtonCardPayload, GameState, ServerMessage, TableNoticePayload } from './api';
+import type { SnapshotTable, StatsChangePayload, TablePnLPayload, TurnMessage } from './contract';
+import type { StatsResponse } from './stats';
 
 type DisplayPhase = 'thinking' | 'reasoning' | 'revealed';
 
@@ -62,22 +62,18 @@ export function tableFor<T extends TableView>(tables: readonly (T & { key: strin
   return tables.find(t => t.key === fallback) ?? tables[0] ?? null;
 }
 
-type Turn = { type: 'llm_thinking' | 'llm_action'; payload: unknown };
-
-type SnapshotTable = Omit<StreamSnapshotTable, 'turn' | 'startingStack'> & { startingStack?: number; turn: Turn | null };
-
 let clockIds = 0;
 
-function applyTurn(v: TableView, turn: Turn, now: number): TableView {
+function applyTurn(v: TableView, turn: TurnMessage, now: number): TableView {
   if (turn.type === 'llm_thinking') {
-    const p = turn.payload as LLMThinkingPayload;
+    const p = turn.payload;
     return {
       ...v,
       display: { phase: 'thinking', turn: p.turn, playerIdx: p.playerIdx, playerName: p.playerName, reason: null, action: null, amount: 0, ...(p.prompt ? { prompt: p.prompt } : {}) },
       clock: p.budgetMs ? { id: ++clockIds, budgetMs: p.budgetMs, elapsedMs: p.elapsedMs ?? 0, received: now, running: true } : null,
     };
   }
-  const p = turn.payload as LLMActionPayload;
+  const p = turn.payload;
   const prompt = p.prompt || (v.display?.turn === p.turn ? v.display.prompt : undefined);
   return {
     ...v,
@@ -113,30 +109,30 @@ function reveal(v: TableView, now: number): TableView {
 function applyTableMessage(v: TableView, m: ServerMessage, now: number): TableView {
   switch (m.type) {
     case 'game_state':
-      return reveal({ ...v, gameState: m.payload as GameState, dealAt: dealAt(m.payload as GameState, now) }, now);
+      return reveal({ ...v, gameState: m.payload, dealAt: dealAt(m.payload, now) }, now);
     case 'table_stats':
-      return { ...v, pnl: m.payload as TablePnL };
+      return { ...v, pnl: m.payload };
     case 'table_notice': {
-      const notice = m.payload as TableNoticePayload;
+      const notice = m.payload;
       return { ...v, notice: notice.kind ? notice : null };
     }
     case 'hand_start':
       return { ...v, notice: null, buttonDetermination: null, display: null, clock: null };
     case 'llm_thinking':
     case 'llm_action':
-      return applyTurn(v, m as Turn, now);
+      return applyTurn(v, m, now);
     case 'button_card':
       return {
         ...v,
         buttonDetermination: {
-          cards: [...(v.buttonDetermination?.cards || []), m.payload as ButtonCardPayload],
+          cards: [...(v.buttonDetermination?.cards || []), m.payload],
           winnerIdx: null,
           winnerName: null,
           isComplete: false,
         },
       };
     case 'button_winner': {
-      const bw = m.payload as ButtonWinnerPayload;
+      const bw = m.payload;
       const bd = v.buttonDetermination;
       return { ...v, buttonDetermination: bd ? { ...bd, winnerIdx: bw.playerIdx, winnerName: bw.playerName, isComplete: true } : null };
     }
@@ -164,7 +160,7 @@ function fromSnapshot(prev: TableView | undefined, s: SnapshotTable, now: number
       : null,
   };
   if (!s.turn) return base;
-  const p = s.turn.payload as LLMActionPayload, d = sameHand && prev!.display?.turn === p.turn ? prev!.display : null;
+  const p = s.turn.payload, d = sameHand && prev!.display?.turn === p.turn ? prev!.display : null;
   const kept = { ...base, display: d, clock: d && prev!.clock };
   const onScreen = s.turn.type === 'llm_thinking' ? d?.phase === 'thinking' : d?.phase === 'reasoning' || d?.phase === 'revealed';
   const v = onScreen ? kept : applyTurn(d?.phase === 'thinking' ? kept : base, s.turn, now);
@@ -173,21 +169,19 @@ function fromSnapshot(prev: TableView | undefined, s: SnapshotTable, now: number
 
 export function applyMessage(tables: Tables, m: ServerMessage, now: number): Tables {
   if (m.type === 'snapshot') {
-    const snap = (m.payload as { tables: Record<string, SnapshotTable> }).tables;
+    const snap = m.payload.tables;
     return Object.fromEntries(Object.entries(snap).map(([id, s]) => [id, fromSnapshot(tables[id], s, now)]));
   }
   if (!m.table) return tables;
   return { ...tables, [m.table]: applyTableMessage(tables[m.table] ?? EMPTY_TABLE, m, now) };
 }
 
-type RowChange = ModelStats & { cumulative_bb_from?: number | null; cumulative_aiev_bb_from?: number | null };
-type ChangedStats = Omit<StatsResponse, 'models'> & { model_names: string[]; changed: RowChange[] };
 type Curve = [number, number][];
 
 const withTail = (held: Curve | undefined, points: Curve, from: number | null | undefined) =>
   from === undefined || from === null ? points : [...(held ?? []).slice(0, from), ...points];
 
-export function applyStats(held: StatsResponse | null, payload: StatsResponse | ChangedStats): StatsResponse | null {
+export function applyStats(held: StatsResponse | null, payload: StatsResponse | StatsChangePayload): StatsResponse | null {
   if (!('changed' in payload)) return payload;
   if (!held) return held;
   const { model_names, changed, tables, ...envelope } = payload;
