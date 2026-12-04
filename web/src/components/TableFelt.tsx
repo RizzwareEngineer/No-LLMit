@@ -25,6 +25,7 @@ import { DECK } from "@/lib/phoneTable";
 import { CARD_CLASS, useCardSize } from "@/lib/tableSwitches";
 import { useDraftA } from "@/lib/visible";
 import { arrivedDealAt } from "@/lib/stream";
+import { SHADOW } from "@/lib/tokens";
 
 interface WinnerDisplay {
   name: string;
@@ -80,7 +81,7 @@ function BoardSlot({ i, card, phase, turning, cls }: { i: number; card?: string;
 function RunOutPill() {
   return (
     <div data-run-out data-lod-text role="status" className="flex items-center gap-s2 rounded-full bg-white px-s3 py-s1 text-small leading-4 font-bold uppercase tracking-wider whitespace-nowrap"
-      style={{ color: 'rgb(55, 53, 47)', boxShadow: 'rgba(15, 15, 15, 0.1) 0px 0px 0px 1px, rgba(15, 15, 15, 0.1) 0px 2px 4px' }}>
+      style={{ color: 'rgb(55, 53, 47)', boxShadow: SHADOW }}>
       <span aria-hidden className="size-2 rounded-full" style={{ background: 'rgb(235, 87, 87)' }} />
       All-in · no more betting
     </div>
@@ -101,7 +102,7 @@ function TableNoticeCard({ notice, className = '' }: { notice: TableNoticePayloa
       role="status"
       data-lod-text
       className={`flex flex-col items-center gap-s1 bg-white px-s4 py-s3 rounded text-center max-w-[360px] ${className}`}
-      style={{ boxShadow: 'rgba(15, 15, 15, 0.1) 0px 0px 0px 1px, rgba(15, 15, 15, 0.1) 0px 2px 4px', color: 'rgb(55, 53, 47)' }}
+      style={{ boxShadow: SHADOW, color: 'rgb(55, 53, 47)' }}
     >
       <div className="flex items-center gap-s2 text-body font-bold">
         <Moon size={14} weight="bold" aria-hidden />
@@ -288,7 +289,7 @@ export default function TableFelt({
       {nextDealAt !== null && (
         <div ref={el => { countBox.current = el; }} data-lod-text
           className="flex items-center gap-s2 bg-white px-s4 py-s2 rounded"
-          style={{ boxShadow: 'rgba(15, 15, 15, 0.1) 0px 0px 0px 1px, rgba(15, 15, 15, 0.1) 0px 2px 4px' }}
+          style={{ boxShadow: SHADOW }}
         >
           <CircleNotch size={14} className="animate-spin" style={{ color: BLUE }} />
           <span className="text-small" style={{ color: 'rgb(55, 53, 47)' }}>

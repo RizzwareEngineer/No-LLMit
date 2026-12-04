@@ -5,7 +5,7 @@ import { SpeakerHigh, SpeakerSlash } from "@phosphor-icons/react";
 import { isSoundOn, setSoundOn, subscribeSound, unlockOnFirstGesture } from "@/lib/sound";
 import { isBB, setBB, subscribeAmounts } from "@/lib/amounts";
 import { MUTED, TEXT } from "@/lib/stats";
-import { SHADOW } from "@/components/Section";
+import { SHADOW } from "@/lib/tokens";
 import { ICON, PILL } from "@/lib/controls";
 
 const SOUND_BORDER = "rgba(55, 53, 47, 0.16)";

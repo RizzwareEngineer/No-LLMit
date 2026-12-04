@@ -14,6 +14,7 @@ import { tileColumns } from '@/lib/tileColumns';
 import { modelButton } from '@/lib/modelView';
 import { DEFAULT_PROFILE_SORT, PROFILE_VALUES, ariaSortOf, nextProfileSort, sortProfiles } from '@/lib/sorting';
 import { BLUE, MIN_HANDS, MUTED, ModelStats, STAT_DEFINITIONS, DASH, TEXT, ciTitle, netColor, pct, signedBrief, rosterGroups, NOT_SEATED, NOT_SEATED_HINT } from '@/lib/stats';
+import { TIP_SHADOW } from '@/lib/tokens';
 
 interface Column {
   key: keyof typeof STAT_DEFINITIONS;
@@ -154,7 +155,7 @@ function Bb100({ m }: { m: ModelStats }) {
   return (
     <span className="group/ci relative inline-block" style={{ color: netColor(m.bb100) }}>
       {signedBrief(m.bb100)}
-      {ci && <span role="tooltip" className="pointer-events-none absolute right-0 top-full z-20 mt-s1 [tr:last-child_&]:top-auto [tr:last-child_&]:bottom-full [tr:last-child_&]:mt-0 [tr:last-child_&]:mb-s1 hidden whitespace-nowrap rounded bg-white px-s2 py-s1 text-body font-normal group-hover/ci:block" style={{ color: TEXT, boxShadow: 'rgba(15, 15, 15, 0.1) 0px 0px 0px 1px, rgba(15, 15, 15, 0.2) 0px 3px 8px' }}>{ci}</span>}
+      {ci && <span role="tooltip" className="pointer-events-none absolute right-0 top-full z-20 mt-s1 [tr:last-child_&]:top-auto [tr:last-child_&]:bottom-full [tr:last-child_&]:mt-0 [tr:last-child_&]:mb-s1 hidden whitespace-nowrap rounded bg-white px-s2 py-s1 text-body font-normal group-hover/ci:block" style={{ color: TEXT, boxShadow: TIP_SHADOW }}>{ci}</span>}
     </span>
   );
 }

@@ -13,6 +13,7 @@ import { matchupOrder } from '@/lib/sorting';
 import { modelButton } from '@/lib/modelView';
 import { DETAIL_W, MIN_CELL, SEATS, cardMatrix, figureStep, gaps, matrixWidth, scaled, squareStep, tileFigures, tileHeight } from '@/lib/matrixFit';
 import { SPACE } from '@/lib/spacing';
+import { EASE as GLIDE_EASE, TIP_SHADOW } from '@/lib/tokens';
 
 const Fit = memo(function Fit({ n, room, full, px, at, move, extra }: { n: number; room: number; full: number; px: number; at: boolean; move: typeof GLIDE | typeof NONE; extra: boolean }) {
   return <motion.span aria-hidden layout="position" layoutDependency={at} transition={move} className={`inline-block ${extra ? 'add-in' : ''}`}>{fitFigure(n, room, px, full)}</motion.span>;
@@ -25,7 +26,6 @@ const onTileBare = (f: () => void) => { bareSubs.add(f); return () => { bareSubs
 const CARD_HOST = '#pairwise-card .panel-scroll';
 const CARD_NAMES = '#pairwise-card [data-row-name] > [translate=no]';
 const STILL = '(prefers-reduced-motion: reduce)';
-const GLIDE_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
 const CLEAR = 'rgba(0, 0, 0, 0)';
 
 type Shot = { r: DOMRect; bg: string; text: string };
@@ -452,7 +452,7 @@ export default memo(function HeadToHead({
           ref={tipEl}
           role="tooltip"
           className="absolute z-10 pointer-events-none rounded bg-white px-s3 py-s2 text-body leading-snug tabular-nums w-max"
-          style={{ left: 0, top: 0, maxWidth: `min(${TIP_MAX}px, 100% - ${2 * TIP_M}px, 100vw - ${2 * TIP_M}px)`, color: TEXT, boxShadow: 'rgba(15, 15, 15, 0.1) 0px 0px 0px 1px, rgba(15, 15, 15, 0.2) 0px 3px 8px' }}
+          style={{ left: 0, top: 0, maxWidth: `min(${TIP_MAX}px, 100% - ${2 * TIP_M}px, 100vw - ${2 * TIP_M}px)`, color: TEXT, boxShadow: TIP_SHADOW }}
         >
           {tipCol >= 0 ? (
             <>

@@ -17,6 +17,7 @@ import { useFillIn } from "@/lib/boxes";
 import { SEAT_GAP, SEAT_LOGO } from "@/lib/sizes";
 import { arrivedClock, clockKey, clockMs, clockShare, type Clock } from "@/lib/stream";
 import { useSecondsDraw } from "@/hooks/useSecondsDraw";
+import { SHADOW } from "@/lib/tokens";
 
 const RING_R = 27, RING_C = 2 * Math.PI * RING_R;
 
@@ -141,7 +142,7 @@ function Player({ player, active, position, winAmount, winDesc, isThinking = fal
   );
   const dim = folded && !isWinner ? "opacity-40" : "";
   const seatBox = `overflow-hidden relative ${active ? "border-animation" : ""} h-full w-full flex flex-col ${dim} transition-colors rounded`;
-  const seatStyle = { boxShadow: 'rgba(15, 15, 15, 0.1) 0px 0px 0px 1px, rgba(15, 15, 15, 0.1) 0px 2px 4px', background: seatBg };
+  const seatStyle = { boxShadow: SHADOW, background: seatBg };
 
   if (compact && spot) {
     const place = seatPlace(spot), [ox, oy] = place.logo, logo = logoFile(player.name);

@@ -14,7 +14,6 @@ import { GY, LABEL_H, TABLE_W, gridOf } from '@/lib/tableGrid';
 type KeyedTable = TableView & { key: string };
 
 const DOWN = 'var(--loss)';
-export const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
 export const ZOOM_MS = 360;
 
 const stakesOf = (t: TableView) => t.gameState?.stakes ?? { smallBlind: 0, bigBlind: 0 };
