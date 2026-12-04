@@ -4,7 +4,6 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Info, Lightning, Warning } from "@phosphor-icons/react";
 import { API_URL } from "@/lib/api";
 import { MUTED } from "@/lib/stats";
-import { localHoursLabel } from "@/lib/time";
 import { useFillIn, useRememberedBox } from "@/lib/boxes";
 import { USAGE_HINT } from "@/lib/copy";
 import { TIP_SHADOW } from "@/components/ui";
@@ -115,7 +114,6 @@ export default function UsageIndicator({ usage, error, tableKey }: { usage: Usag
   const isLow = usedPct > 50;
   const isCritical = usedPct > 80;
   const barColor = error ? MUTED : isCritical ? 'rgb(235, 87, 87)' : isLow ? 'rgb(203, 145, 47)' : 'var(--win)';
-  const hours = localHoursLabel(table);
   const [box, size, attrs] = useRememberedBox<HTMLDivElement>('usage', !!usage);
   useFillIn(box, !!(usage || error));
   const { open: hintOpen, setOpen: setHintOpen, id: hintId, mark: hintMark, box: hintBox } = useHint();
@@ -173,11 +171,7 @@ export default function UsageIndicator({ usage, error, tableKey }: { usage: Usag
           </div>
         )}
 
-        {hours && (
-          <div className="text-small" style={{ color: table?.open ? MUTED : WARN_TEXT }}>
-            {table?.open ? 'Open' : 'Closed. Open'} daily {hours} your time
-          </div>
-        )}
+        {table && !table.open && <div data-usage-closed style={{ color: WARN_TEXT }}>Closed.</div>}
       </div>
     </div>
   );
