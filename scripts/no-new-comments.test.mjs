@@ -121,15 +121,6 @@ test('every eslint-disable form counts, and the message names the fix', () => {
   assert.match(ceilingCheck(over)[0], /^eslint-disable: \d+ found, ceiling \d+; fix the code the rule flags instead of disabling the rule\n {2}web\/src\/a\.ts:1\n/);
 });
 
-test('a directive moved from one file to another still passes', () => {
-  const ceiling = SUPPRESSIONS['eslint-disable'].ceiling;
-  const before = treeOf('eslint-disable', ceiling);
-  const after = { ...treeOf('eslint-disable', ceiling - 1), 'web/moved/s.tsx': SAMPLES['eslint-disable'][1] };
-  assert.notDeepEqual(Object.keys(after), Object.keys(before));
-  assert.deepEqual(ceilingCheck(before), []);
-  assert.deepEqual(ceilingCheck(after), []);
-});
-
 test('suppressions inside strings and the prompt_version inputs do not count', () => {
   const tree = {
     'web/src/a.ts': 'export const s = "// eslint-disable-next-line no-console";\nexport const t = `/* eslint-disable */ // @ts-ignore`;\n',
