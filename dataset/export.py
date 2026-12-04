@@ -34,6 +34,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections import Counter, defaultdict
+from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from time import sleep
@@ -249,6 +250,31 @@ def _sum(values):
     return round(sum(got), 12) if any(isinstance(v, float) for v in got) else sum(got)
 
 
+@dataclass(frozen=True)
+class Replay:
+    rows: list
+    contributed: dict
+    blind: dict
+    folded: set
+    anomaly: bool
+    problems: list
+
+
+def played(applied, amount, street_in, top):
+    if applied in ("FOLD", "CHECK"):
+        return 0, applied.lower()
+    if applied == "CALL":
+        return amount, "call"
+    if applied in ("BET", "RAISE", "ALL_IN"):
+        added = amount - street_in
+        if applied != "ALL_IN":
+            return added, applied.lower()
+        if amount <= top:
+            return added, "call"
+        return added, "bet" if top == 0 else "raise"
+    return 0, None
+
+
 def replay(h):
     seats = {s["seat"]: s for s in h["seats"]}
     order = sorted(seats)
@@ -324,21 +350,9 @@ def replay(h):
         }
         applied = kind(a["applied"]["type"])
         amount = a["applied"].get("amount") or 0
-        if applied in ("FOLD", "CHECK"):
-            added, played = 0, applied.lower()
-        elif applied == "CALL":
-            added, played = amount, "call"
-        elif applied in ("BET", "RAISE", "ALL_IN"):
-            added = amount - street_in[s]
-            if applied != "ALL_IN":
-                played = applied.lower()
-            elif amount <= top:
-                played = "call"
-            else:
-                played = "bet" if top == 0 else "raise"
-        else:
+        added, action = played(applied, amount, street_in[s], top)
+        if action is None:
             problems.append(f"{pid}: unknown applied action {a['applied']['type']!r}")
-            added, played = 0, None
         if added < 0 or added > stack[s]:
             problems.append(f"{pid}: {applied} {amount} adds {added} chips to a stack of {stack[s]}")
             added = 0
@@ -348,9 +362,9 @@ def replay(h):
         all_in = applied != "FOLD" and stack[s] == 0
         if applied == "ALL_IN" and not all_in:
             problems.append(f"{pid}: ALL_IN leaves {stack[s]} chips behind")
-        history.append({"street": street, "seat": s, "position": pos[s], "action": played,
+        history.append({"street": street, "seat": s, "position": pos[s], "action": action,
                         "street_total": street_in[s], "is_all_in": all_in})
-        rows.append({**state, "played_action": played, "chips_added": added, "street_total": street_in[s],
+        rows.append({**state, "played_action": action, "chips_added": added, "street_total": street_in[s],
                      "is_all_in": all_in})
     close_street()
 
@@ -362,8 +376,7 @@ def replay(h):
     anomaly = any(net.get(s, 0) + contributed[s] < 0 for s in order)
     if anomaly:
         contributed = {s: total_in[s] + returned[s] for s in order}
-    return {"rows": rows, "contributed": contributed, "blind": blind, "folded": folded,
-            "returned": {s: 0 for s in order} if anomaly else returned, "anomaly": anomaly, "problems": problems}
+    return Replay(rows=rows, contributed=contributed, blind=blind, folded=folded, anomaly=anomaly, problems=problems)
 
 
 def agrees(parsed, applied):
@@ -426,7 +439,7 @@ def check_seats(h, r, seat_rows):
             problems.append(f"{h['hand_id']}: seat {s} net {row['net']} differs from result.net {net.get(s, 0)}")
         if row["won"] < 0:
             problems.append(f"{h['hand_id']}: seat {s} lost {-row['net']}, more than the {row['contributed']} it put in")
-        if s in r["folded"] and row["won"] != 0:
+        if s in r.folded and row["won"] != 0:
             problems.append(f"{h['hand_id']}: seat {s} folded but result.net gives it {row['net']} for {row['contributed']} put in")
     return problems
 
@@ -521,6 +534,27 @@ def _stated_total(parsed_action, raise_to, row, a):
     return None
 
 
+def _seat_rows(hid, seats, ev, r, common, net, shown, bb):
+    seat_rows, problems = [], []
+    for s in sorted(seats):
+        seat = seats[s]
+        v = ev.get((hid, s))
+        if v is None:
+            problems.append(f"{hid}: engine/cmd/handev gave no value for seat {s}")
+            v = {"all_in_ev_net_bb": None, "showdown_hand": None}
+        contributed = r.contributed[s]
+        seat_rows.append({
+            **common, "seat": s, "player": seat["name"], "model_requested": _blank(seat.get("model_requested")),
+            "model_served": _blank(seat.get("model")), "position": seat["position"],
+            "stack_at_hand_start": seat["stack_start"], "blind_posted": r.blind[s],
+            "hole_cards": seat["hole_cards"], "contributed": contributed,
+            "won": net.get(s, 0) + contributed, "net": net.get(s, 0), "net_bb": net.get(s, 0) / bb,
+            "all_in_ev_net_bb": v["all_in_ev_net_bb"], "showdown": s in shown,
+            "showdown_hand": v["showdown_hand"], "rebought": bool(seat.get("rebought", False)),
+        })
+    return seat_rows, problems
+
+
 def flatten(hands, prompts, ev=None):
     by_id = {p["prompt_id"]: p for p in prompts}
     ev = ev if ev is not None else seat_values(hands)
@@ -531,7 +565,7 @@ def flatten(hands, prompts, ev=None):
         schema = h.get("schema", 1)
         bb = cfg["big_blind"]
         r = replay(h)
-        problems += r["problems"]
+        problems += r.problems
         net = {int(k): v for k, v in res["net"].items()}
         shown = {s["seat"] for s in res["showdown"]}
         seats = {s["seat"]: s for s in h["seats"]}
@@ -542,35 +576,20 @@ def flatten(hands, prompts, ev=None):
         except Exception as e:  # noqa: BLE001
             problems.append(f"{hid}: the PokerStars rendering failed: {e!r}")
             rendered_pot, note = None, None
-        if bool(note) != r["anomaly"] or (note and not note.startswith("engine payout")):
+        if bool(note) != r.anomaly or (note and not note.startswith("engine payout")):
             problems.append(f"{hid}: payout note {note!r} does not match the replay")
-        pot = sum(r["contributed"].values())
+        pot = sum(r.contributed.values())
         if rendered_pot is not None and rendered_pot != pot:
             problems.append(f"{hid}: pot {pot} from the replay, {rendered_pot} in the PokerStars text")
 
-        seat_rows = []
-        for s in sorted(seats):
-            seat = seats[s]
-            v = ev.get((hid, s))
-            if v is None:
-                problems.append(f"{hid}: engine/cmd/handev gave no value for seat {s}")
-                v = {"all_in_ev_net_bb": None, "showdown_hand": None}
-            contributed = r["contributed"][s]
-            seat_rows.append({
-                **common, "seat": s, "player": seat["name"], "model_requested": _blank(seat.get("model_requested")),
-                "model_served": _blank(seat.get("model")), "position": seat["position"],
-                "stack_at_hand_start": seat["stack_start"], "blind_posted": r["blind"][s],
-                "hole_cards": seat["hole_cards"], "contributed": contributed,
-                "won": net.get(s, 0) + contributed, "net": net.get(s, 0), "net_bb": net.get(s, 0) / bb,
-                "all_in_ev_net_bb": v["all_in_ev_net_bb"], "showdown": s in shown,
-                "showdown_hand": v["showdown_hand"], "rebought": bool(seat.get("rebought", False)),
-            })
+        seat_rows, seat_problems = _seat_rows(hid, seats, ev, r, common, net, shown, bb)
+        problems += seat_problems
         problems += check_seats(h, r, seat_rows)
         by_seat = {row["seat"]: row for row in seat_rows}
         out["seats"] += seat_rows
 
         versions = set()
-        for a, row in zip(h["actions"], r["rows"]):
+        for a, row in zip(h["actions"], r.rows):
             prompt = by_id.get(a["prompt_id"])
             if a["seat"] not in seats:
                 continue
@@ -579,7 +598,7 @@ def flatten(hands, prompts, ev=None):
                 continue
             seat = seats[a["seat"]]
             legal_kinds = {kind(la["type"]) for la in a["legal_actions"]}
-            atts = a.get("attempts") or [] if schema >= 2 else []
+            atts = (a.get("attempts") or []) if schema >= 2 else []
             final = atts[-1] if atts else None
             if schema >= 2:
                 parsed_action, raise_to, reason = _attempt_parse(final, legal_kinds)
@@ -589,7 +608,7 @@ def flatten(hands, prompts, ev=None):
             retried = a.get("retried") or False
             version = a.get("prompt_version") or cfg["prompt_version"]
             versions.add(version)
-            model_served = _blank(a.get("model")) if schema >= 2 else _blank(a.get("model")) or _blank(seat.get("model"))
+            model_served = _blank(a.get("model")) if schema >= 2 else (_blank(a.get("model")) or _blank(seat.get("model")))
             requested = _blank(a.get("model_requested")) or _blank(seat.get("model_requested"))
             adjusted = False
             if a["status"] == "ok":
@@ -651,8 +670,8 @@ def flatten(hands, prompts, ev=None):
                     "latency_ms": at.get("latency_ms"), "provider_retries": at.get("provider_retries") or 0,
                     "timed_out": bool(at.get("timed_out")), "error": at.get("error"),
                 })
-        if len(r["rows"]) != len(h["actions"]):
-            problems.append(f"{hid}: the replay covers {len(r['rows'])} of {len(h['actions'])} decisions")
+        if len(r.rows) != len(h["actions"]):
+            problems.append(f"{hid}: the replay covers {len(r.rows)} of {len(h['actions'])} decisions")
 
         out["hands"].append({
             **common, "hand_number": h["hand_number"], "started_at": when(h["started_at"]),
