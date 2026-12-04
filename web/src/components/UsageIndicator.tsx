@@ -151,7 +151,7 @@ export default function UsageIndicator({ usage, error, tableKey }: { usage: Usag
 
         {isMock && (
           <div data-usage-mock className="whitespace-nowrap" style={{ color: WARN_TEXT }}>
-            Test mode: random moves, no LLM calls
+            Mock data: no model credits yet
           </div>
         )}
       </div>
