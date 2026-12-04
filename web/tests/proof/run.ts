@@ -1,6 +1,6 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { devices, expect, test, type BrowserContextOptions, type Page } from '@playwright/test';
 import type { SnapshotPayload } from '../../src/lib/contract';
 import { stopOf, whyBeats, type WhyHand, type WhyIndexEntry } from '../../src/lib/whyReplay';
 import { ENGINE_URL, STATS_ENGINE_URL } from '../fixture/ports';
@@ -23,12 +23,13 @@ const PAGE_PARTS = {
   'API usage': '#phone-stats [data-usage]',
   'reasoning panel': `${LIVE} [data-reasoning-panel]`,
 };
+const PHONE_PARTS = { 'tab bar': '[data-tab-bar]', caption: `${LIVE} [data-caption]` };
 const ABOUT_PARTS = { 'step list': `${ABOUT} [data-region="steps"]`, 'picture frame': `${ABOUT} [data-region="frame"], ${ABOUT} [data-why-frame]` };
 const cardParts = (card: string, row: string) => ({ card, 'first row': `first:${card} ${row}`, 'last row': `last:${card} ${row}` });
 
 type Box = { x: number; y: number; width: number; height: number };
 type Measured = Record<string, { box: Box | null; visible: boolean }>;
-const screens: { name: string; picture: string; parts: Measured }[] = [];
+const screens: { name: string; picture: string; viewport: ReturnType<Page['viewportSize']>; parts: Measured }[] = [];
 
 function steadyFrames({ fixed, keep }: { fixed: Record<string, unknown>; keep: string }) {
   const own = Object.getOwnPropertyDescriptor(MessageEvent.prototype, 'data')!;
@@ -93,7 +94,7 @@ async function capture(page: Page, name: string, parts: Record<string, string>) 
     if (shot.equals(next) && measured === JSON.stringify(now)) {
       const picture = `${String(screens.length + 1).padStart(2, '0')}-${name}.png`;
       writeFileSync(path.join(OUT, picture), next);
-      screens.push({ name, picture, parts: now });
+      screens.push({ name, picture, viewport: page.viewportSize(), parts: now });
       return;
     }
     shot = next;
@@ -135,7 +136,7 @@ test.beforeAll(() => {
 });
 
 test.afterAll(() => {
-  writeFileSync(path.join(OUT, 'measurements.json'), JSON.stringify({ viewport: { width: 1440, height: 790 }, screens }, null, 2) + '\n');
+  writeFileSync(path.join(OUT, 'measurements.json'), JSON.stringify({ screens }, null, 2) + '\n');
 });
 
 test('landing table', async ({ page }) => {
@@ -205,4 +206,44 @@ test('next', async ({ page }) => {
   await openAboutTab(page, 'Next');
   await expect(about(page).getByRole('tab', { name: 'Next', exact: true })).toHaveAttribute('aria-selected', 'true');
   await capture(page, 'next', { ...PAGE_PARTS, ...ABOUT_PARTS });
+});
+
+test.describe('phone', () => {
+  const { viewport, screen, userAgent, isMobile, hasTouch }: BrowserContextOptions = devices['iPhone 13'];
+  test.use({ viewport, contextOptions: { screen }, userAgent, isMobile, hasTouch, deviceScaleFactor: 1 });
+  const tabBar = (page: Page) => page.locator('nav[data-tab-bar]');
+
+  for (const [name, url] of [['landing', '/'], ['a', '/a']] as const) {
+    test(`phone ${name}`, async ({ page }) => {
+      const snapshot = await steadySnapshot();
+      await steady(page);
+      await routeFrozen(page);
+      await page.goto(url);
+      await expect(tabBar(page)).toBeVisible();
+      await expect(page.locator(`${LIVE} [data-caption]`)).toBeVisible();
+      await expect.poll(() => readTable(page)).toEqual(expectedTable(snapshot.tables[DEFAULT_TABLE]));
+      await capture(page, `phone-${name}`, PHONE_PARTS);
+    });
+  }
+
+  test('phone a stats', async ({ page }) => {
+    await steady(page);
+    await routeToStatsEngine(page);
+    await page.goto('/a');
+    await expect(tabBar(page)).toBeVisible();
+    await tabBar(page).getByRole('button', { name: 'Stats', exact: true }).click();
+    await expect(page.locator('[data-mac-overview]')).toBeVisible();
+    await expect(page.locator('[data-mac-overview]')).toBeInViewport();
+    await settled(page);
+    await capture(page, 'phone-a-stats', { ...PHONE_PARTS, overview: '[data-mac-overview]' });
+  });
+
+  test('phone about', async ({ page }) => {
+    await steady(page);
+    await routeFrozen(page);
+    await page.goto('/');
+    await expect(tabBar(page)).toBeVisible();
+    await openAbout(page);
+    await capture(page, 'phone-about', { ...PHONE_PARTS, about: ABOUT });
+  });
 });
