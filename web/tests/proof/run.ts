@@ -231,6 +231,7 @@ test.describe('phone', () => {
     await routeToStatsEngine(page);
     await page.goto('/a');
     await expect(tabBar(page)).toBeVisible();
+    await expect(page.locator('[data-mac-overview]')).toBeAttached();
     await tabBar(page).getByRole('button', { name: 'Stats', exact: true }).click();
     await expect(page.locator('[data-mac-overview]')).toBeVisible();
     await expect(page.locator('[data-mac-overview]')).toBeInViewport();
