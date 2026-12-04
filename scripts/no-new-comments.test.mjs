@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { PROMPT_VERSION_INPUTS, findComments } from './no-new-comments.mjs';
+import { MARKDOWN_FILES, PROMPT_VERSION_INPUTS, SUPPRESSIONS, ceilingProblems, findComments, findSuppressions, markdownProblems } from './no-new-comments.mjs';
 
 const check = (path, text) => findComments([path], () => text).map(f => `${f.line}: ${f.text}`);
 
@@ -71,4 +71,71 @@ test('shell, yaml, Makefile, Dockerfile and .env.example: # comments fail, $# an
 test('files outside the source kinds and under node_modules are not read', () => {
   const read = () => { throw new Error('read'); };
   assert.deepEqual(findComments(['README.md', 'web/node_modules/x/a.js', 'llm/requirements.txt'], read), []);
+});
+
+test('the tracked Markdown files are exactly the fixed list', () => {
+  assert.deepEqual(markdownProblems([...MARKDOWN_FILES, 'web/src/a.ts']), []);
+  assert.deepEqual(markdownProblems([...MARKDOWN_FILES, 'docs/x.md', 'NOTES.MD']), [
+    'docs/x.md: new Markdown file; put the text in code, a test or an existing README',
+    'NOTES.MD: new Markdown file; put the text in code, a test or an existing README',
+  ]);
+  assert.deepEqual(markdownProblems(MARKDOWN_FILES.filter(p => p !== 'web/README.md')), [
+    'web/README.md is no longer tracked; remove it from the Markdown list in scripts/no-new-comments.mjs',
+  ]);
+});
+
+const SAMPLES = {
+  'eslint-disable': ['web/src/s.tsx', 'export const A = () => <img />; // eslint-disable-line @next/next/no-img-element\n'],
+  '@ts-ignore': ['web/src/s.ts', '// @ts-ignore\nexport const a: number = "x";\n'],
+  '@ts-expect-error': ['web/src/s.ts', '// @ts-expect-error\nexport const a: number = "x";\n'],
+  noqa: ['llm/s.py', 'import os  # noqa: F401\n'],
+  'type: ignore': ['llm/s.py', 'x: int = "a"  # type: ignore\n'],
+};
+
+const treeOf = (kind, count, folder = 'a') => {
+  const [path, text] = SAMPLES[kind];
+  return Object.fromEntries(Array.from({ length: count }, (_, i) => [path.replace('/s.', `/${folder}${i}/s.`), text]));
+};
+const ceilingCheck = tree => ceilingProblems(findSuppressions(Object.keys(tree), p => tree[p]));
+
+test('each suppression kind fails above its ceiling and passes at it', () => {
+  assert.deepEqual(Object.keys(SUPPRESSIONS), Object.keys(SAMPLES));
+  for (const [kind, { ceiling }] of Object.entries(SUPPRESSIONS)) {
+    assert.deepEqual(ceilingCheck(treeOf(kind, ceiling)), [], kind);
+    const tree = treeOf(kind, ceiling + 1);
+    const over = ceilingCheck(tree);
+    assert.equal(over.length, 1, kind);
+    assert.match(over[0], new RegExp(`^${kind}: ${ceiling + 1} found, ceiling ${ceiling}; fix `));
+    for (const path of Object.keys(tree)) assert.ok(over[0].includes(`\n  ${path}:1`), path);
+  }
+});
+
+test('every eslint-disable form counts, and the message names the fix', () => {
+  const tree = {
+    'web/src/a.ts': '/* eslint-disable no-console */\nconsole.log(1);\n/* eslint-enable no-console */\n',
+    'web/src/b.ts': '// eslint-disable-next-line no-console\nconsole.log(1);\nconsole.log(2); // eslint-disable-line no-console\n',
+    'web/src/c.tsx': 'export const A = () => <div>{/* eslint-disable-next-line @next/next/no-img-element */}<img /></div>;\n',
+  };
+  assert.deepEqual(findSuppressions(Object.keys(tree), p => tree[p])['eslint-disable'], ['web/src/a.ts:1', 'web/src/b.ts:1', 'web/src/b.ts:3', 'web/src/c.tsx:1']);
+  const over = { ...tree, ...treeOf('eslint-disable', SUPPRESSIONS['eslint-disable'].ceiling, 'z') };
+  assert.match(ceilingCheck(over)[0], /^eslint-disable: \d+ found, ceiling \d+; fix the code the rule flags instead of disabling the rule\n {2}web\/src\/a\.ts:1\n/);
+});
+
+test('a directive moved from one file to another still passes', () => {
+  const ceiling = SUPPRESSIONS['eslint-disable'].ceiling;
+  const before = treeOf('eslint-disable', ceiling);
+  const after = { ...treeOf('eslint-disable', ceiling - 1), 'web/moved/s.tsx': SAMPLES['eslint-disable'][1] };
+  assert.notDeepEqual(Object.keys(after), Object.keys(before));
+  assert.deepEqual(ceilingCheck(before), []);
+  assert.deepEqual(ceilingCheck(after), []);
+});
+
+test('suppressions inside strings and the prompt_version inputs do not count', () => {
+  const tree = {
+    'web/src/a.ts': 'export const s = "// eslint-disable-next-line no-console";\nexport const t = `/* eslint-disable */ // @ts-ignore`;\n',
+    'llm/a.py': 'S = "# noqa: E501"\nT = """\n# type: ignore\n"""\n',
+    [PROMPT_VERSION_INPUTS[0]]: 'import os  # noqa: F401\n',
+  };
+  const found = findSuppressions(Object.keys(tree), p => tree[p]);
+  assert.deepEqual(Object.values(found).flat(), []);
 });
