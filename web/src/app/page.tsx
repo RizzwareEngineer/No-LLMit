@@ -666,7 +666,7 @@ export default function Home() {
               </SeatNameScope.Provider>
             </div>
 
-            {desk && <div data-reasoning className="mt-s3 w-full max-md:hidden" suppressHydrationWarning>
+            {desk && <div data-reasoning className={`mt-s3 w-full max-md:hidden ${tableNotice ? 'invisible' : ''}`} suppressHydrationWarning>
               <ReasoningPanel
                 displayState={displayState}
                 clock={clock}
