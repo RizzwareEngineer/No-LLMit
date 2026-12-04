@@ -4,6 +4,7 @@ from collections import defaultdict
 from datetime import date
 
 import export
+from schema import TABLES, fingerprint
 
 REPO_PLACEHOLDER = "OWNER/NAME"
 FINGERPRINT_RE = re.compile(r"Schema fingerprint: `([0-9a-f]{16})`")
@@ -203,14 +204,14 @@ FILES = [
 
 
 def schema_md(name):
-    schema, notes = export.TABLES[name], NOTES[name]
+    schema, notes = TABLES[name], NOTES[name]
     rows = ["| column | type | meaning |", "|---|---|---|"]
     rows += [f"| `{f.name}` | `{f.type}` | {notes.get(f.name, '')} |" for f in schema]
     return "\n".join(rows)
 
 
 def undocumented():
-    return [f"{name}.{f.name}" for name, schema in export.TABLES.items() for f in schema if not NOTES[name].get(f.name)]
+    return [f"{name}.{f.name}" for name, schema in TABLES.items() for f in schema if not NOTES[name].get(f.name)]
 
 
 def published_fingerprint(text):
@@ -261,7 +262,7 @@ def write_card(out, repo):
     status_rows = "\n".join(f"| `{k}` | {v} |" for k, v in STATUS_NOTES.items())
     problem_rows = "\n".join(f"| `{k}` | {v} |" for k, v in PROBLEM_NOTES.items())
     file_rows = "\n".join(f"| `{f}` | {d} |" for f, d in FILES)
-    tables = "\n\n".join(f"### {name}\n\n{schema_md(name)}" for name in export.TABLES)
+    tables = "\n\n".join(f"### {name}\n\n{schema_md(name)}" for name in TABLES)
     jsonl_note = "The same columns as `prompt_versions.parquet`."
 
     card = f"""---
@@ -428,7 +429,7 @@ Every column of every table. `prompt_versions.jsonl`: {jsonl_note}
 
 ## Schema fingerprint
 
-Schema fingerprint: `{export.fingerprint()}`. It hashes every Parquet schema; when it changes, every day is
+Schema fingerprint: `{fingerprint()}`. It hashes every Parquet schema; when it changes, every day is
 exported again in the new shape.
 
 ## Licence

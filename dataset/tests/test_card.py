@@ -5,6 +5,7 @@ import pyarrow as pa
 
 import card
 import export
+from schema import DECISIONS, HANDS, SEATS, TABLES, fingerprint
 
 DECIDE = Path(__file__).resolve().parents[2] / "llm" / "decide.py"
 
@@ -18,22 +19,22 @@ def test_every_column_of_every_table_is_documented():
 
 
 def test_a_new_column_without_a_note_fails(monkeypatch):
-    monkeypatch.setitem(export.TABLES, "seats", export.SEATS.append(pa.field("new_column", pa.int8())))
+    monkeypatch.setitem(TABLES, "seats", SEATS.append(pa.field("new_column", pa.int8())))
     assert card.undocumented() == ["seats.new_column"]
 
 
 def test_the_fingerprint_changes_when_a_column_is_added_or_retyped():
-    base = export.fingerprint()
-    assert base == export.fingerprint() and re.fullmatch(r"[0-9a-f]{16}", base)
-    added = {**export.TABLES, "decisions": export.DECISIONS.append(pa.field("extra", pa.string()))}
-    retyped = {**export.TABLES, "hands": export.HANDS.set(3, pa.field("hand_number", pa.int64()))}
-    renamed = {**export.TABLES, "seats": export.SEATS.set(5, pa.field("name", pa.string()))}
-    assert len({base, export.fingerprint(added), export.fingerprint(retyped), export.fingerprint(renamed)}) == 4
+    base = fingerprint()
+    assert base == fingerprint() and re.fullmatch(r"[0-9a-f]{16}", base)
+    added = {**TABLES, "decisions": DECISIONS.append(pa.field("extra", pa.string()))}
+    retyped = {**TABLES, "hands": HANDS.set(3, pa.field("hand_number", pa.int64()))}
+    renamed = {**TABLES, "seats": SEATS.set(5, pa.field("name", pa.string()))}
+    assert len({base, fingerprint(added), fingerprint(retyped), fingerprint(renamed)}) == 4
 
 
 def test_the_card_carries_the_fingerprint_and_it_can_be_read_back(exported):
     t = text(exported)
-    assert card.published_fingerprint(t) == export.fingerprint()
+    assert card.published_fingerprint(t) == fingerprint()
     assert card.published_fingerprint("no card") == ""
 
 
