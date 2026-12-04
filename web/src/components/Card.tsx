@@ -16,7 +16,7 @@ const RANK_NAMES: Record<string, string> = {
 const SUITS: Record<string, [typeof Heart, string, string]> = {
   h: [Heart, 'text-red-500', 'hearts'],
   d: [Diamond, 'text-blue-500', 'diamonds'],
-  c: [Club, 'text-green-500', 'clubs'],
+  c: [Club, 'text-(--club)', 'clubs'],
   s: [Spade, 'text-neutral-700', 'spades'],
 };
 

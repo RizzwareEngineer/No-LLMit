@@ -121,11 +121,9 @@ type Ghost = { box: UnitBox; clip: HTMLElement; real: HTMLElement; ghost: HTMLEl
 function ghostOf(el: HTMLElement) {
   const g = el.cloneNode(true) as HTMLElement;
   g.classList.remove('stage-zoom');
-  g.removeAttribute('data-stage-key');
   g.querySelectorAll('[id]').forEach(e => e.removeAttribute('id'));
   g.querySelectorAll('[data-desk-table]').forEach(e => e.removeAttribute('data-desk-table'));
   g.querySelectorAll('[data-flight], [data-deck]').forEach(e => e.remove());
-  g.setAttribute('data-slide-ghost', '');
   g.setAttribute('aria-hidden', 'true');
   g.inert = true;
   Object.assign(g.style, { gridArea: '1 / 1', pointerEvents: 'none' });
@@ -592,7 +590,7 @@ export default function Home() {
         </div>
         <div className="flex justify-end items-center gap-s2"><AboutPill /></div>
       </div>
-      <div data-head-status className="shrink-0 w-full max-w-(--col-in) grid grid-cols-[1fr_auto_1fr] items-center gap-x-s4 max-md:hidden" style={{ marginTop: HEAD.gap, height: HEAD.status }}>
+      <div className="shrink-0 w-full max-w-(--col-in) grid grid-cols-[1fr_auto_1fr] items-center gap-x-s4 max-md:hidden" style={{ marginTop: HEAD.gap, height: HEAD.status }}>
         <div aria-hidden />
         {statusRow('', true)}
         <div className="flex justify-start min-w-0"><SessionProgress line table={usageError ? undefined : usage?.table} /></div>
@@ -630,7 +628,7 @@ export default function Home() {
         </div></Fit>}
 
         <div ref={mainRef} {...{ [unitBoxAttr('stage')]: '' }} className="mt-s3 max-md:mt-0 flex md:grid md:place-items-center-safe items-center-safe justify-center-safe w-full md:w-auto md:[&>*]:[grid-area:1/1]" suppressHydrationWarning>
-          <div ref={stageRef} data-stage-key={overviewOn ? stageKey ?? '' : undefined} className="stage-zoom flex flex-col w-full md:w-auto" style={hidden ? { visibility: 'hidden' } : undefined} suppressHydrationWarning>
+          <div ref={stageRef} className="stage-zoom flex flex-col w-full md:w-auto" style={hidden ? { visibility: 'hidden' } : undefined} suppressHydrationWarning>
             <div id="table" ref={tableRef} className="flex flex-col md:flex-row gap-s3 items-stretch relative max-md:contents">
               <SeatNameScope.Provider value="live">
               <PokerTable
@@ -666,7 +664,7 @@ export default function Home() {
               </SeatNameScope.Provider>
             </div>
 
-            {desk && <div data-reasoning className="mt-s3 w-full max-md:hidden" suppressHydrationWarning>
+            {desk && <div data-reasoning className={`mt-s3 w-full max-md:hidden ${tableNotice ? 'invisible' : ''}`} suppressHydrationWarning>
               <ReasoningPanel
                 displayState={displayState}
                 clock={clock}
@@ -799,7 +797,7 @@ function StatusRow({ className = '', line = false, statusKnown, handKnown, noHan
   const handItems = (
     <div ref={handRef} data-status-hand className={`${fold ? 'flex items-center gap-x-s4 shrink-0' : 'contents'} ${handKnown || noHand ? '' : '[&>*]:invisible'}`}>
       <div className="h-4 w-px" style={{ background: 'rgba(55, 53, 47, 0.09)' }} />
-      {fold ? <span {...{ [unitBoxAttr('status')]: '' }} className="inline-grid [&>*]:[grid-area:1/1]"><span data-status-slide className="flex items-center gap-x-s4">{perTableItems}</span></span> : perTableItems}
+      {fold ? <span {...{ [unitBoxAttr('status')]: '' }} className="inline-grid [&>*]:[grid-area:1/1]"><span className="flex items-center gap-x-s4">{perTableItems}</span></span> : perTableItems}
       <span className="flex items-center gap-x-s4 !visible">
         <span className="h-4 w-px" style={{ background: 'rgba(55, 53, 47, 0.09)' }} />
         <UnitToggle />
@@ -821,7 +819,7 @@ function StatusRow({ className = '', line = false, statusKnown, handKnown, noHan
         <span className="!visible ml-s1"><SoundToggle /></span>
       </div>
 
-      {fold ? <div data-status-table aria-hidden={!perTable || undefined} inert={!perTable || undefined} className="flex items-center overflow-hidden shrink-0" style={midStyle}>{handItems}</div> : handItems}
+      {fold ? <div aria-hidden={!perTable || undefined} inert={!perTable || undefined} className="flex items-center overflow-hidden shrink-0" style={midStyle}>{handItems}</div> : handItems}
     </div>
   );
 }

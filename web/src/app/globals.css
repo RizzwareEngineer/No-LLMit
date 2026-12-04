@@ -40,11 +40,12 @@ pre, code, kbd, samp { font-family: inherit; }
   --ink: rgb(55, 53, 47);
   --muted: rgba(55, 53, 47, 0.72);
   --win: rgb(15, 123, 108);
+  --club: var(--color-green-500);
   --loss: rgb(200, 50, 50);
   --win-tint: color-mix(in srgb, var(--win) 8%, white);
 }
 
-[data-usage-mock], [data-usage-closed] { font-size: 11px; }
+[data-usage-mock] { font-size: 11px; }
 
 @utility caps {
   font-size: var(--text-small);

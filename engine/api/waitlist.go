@@ -1,7 +1,6 @@
 package api
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -42,7 +41,7 @@ func newWaitlist() waitlistStore {
 
 func waitlistHandler(store waitlistStore, dailyMax int) http.HandlerFunc {
 	limit := newWaitlistLimiter(dailyMax)
-	site := strings.TrimSuffix(cmp.Or(os.Getenv("SITE_URL"), "https://nollmit.vercel.app"), "/")
+	site := strings.TrimSuffix(cmp.Or(os.Getenv("SITE_URL"), "https://no-llmit.com"), "/")
 	return func(w http.ResponseWriter, r *http.Request) {
 		status, out := http.StatusOK, map[string]any{}
 		switch r.Method {
@@ -249,20 +248,9 @@ type supabaseWaitlist struct {
 	failedAt  time.Time
 }
 
-func (s *supabaseWaitlist) do(ctx context.Context, method, query string, body []byte, prefer string) (*http.Response, error) {
-	req, err := http.NewRequestWithContext(ctx, method, s.url+"/rest/v1/dataset_waitlist"+query, bytes.NewReader(body))
-	if err != nil {
-		return nil, err
-	}
-	setSupabaseAuth(req, s.key)
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Prefer", prefer)
-	return s.http.Do(req)
-}
-
 func (s *supabaseWaitlist) add(email string) (bool, error) {
 	body, _ := json.Marshal(map[string]string{"email": email})
-	resp, err := s.do(context.Background(), "POST", "", body, "return=minimal")
+	resp, err := supabaseDo(context.Background(), s.http, s.key, "POST", s.url+"/rest/v1/dataset_waitlist", body, "return=minimal")
 	if err != nil {
 		return false, err
 	}
@@ -303,7 +291,7 @@ func (s *supabaseWaitlist) count() (int, error) {
 func (s *supabaseWaitlist) fetchCount() (int, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), waitlistCountTimeout)
 	defer cancel()
-	resp, err := s.do(ctx, "GET", "?select=id&limit=1", nil, "count=exact")
+	resp, err := supabaseDo(ctx, s.http, s.key, "GET", s.url+"/rest/v1/dataset_waitlist?select=id&limit=1", nil, "count=exact")
 	if err != nil {
 		return 0, err
 	}

@@ -135,7 +135,7 @@ export default function UsageIndicator({ usage, error, tableKey }: { usage: Usag
             <Info size={12} aria-hidden />
           </button>
           {hintOpen && (
-            <div ref={hintBox} id={hintId} role="dialog" aria-label="Who pays for API usage" data-usage-hint
+            <div ref={hintBox} id={hintId} role="dialog" aria-label="Who pays for API usage"
               className="absolute z-50 right-0 bottom-full mb-s1 flex flex-col items-start gap-s2 rounded bg-white p-s2 text-left text-small leading-4 font-normal normal-case tracking-normal whitespace-nowrap" style={{ color: TEXT, boxShadow: TIP_SHADOW }}>
               <span className="block"><OwnerLine line={USAGE_HINT[0]} /></span>
               <span className="block">{USAGE_HINT[1]}</span>
@@ -147,13 +147,13 @@ export default function UsageIndicator({ usage, error, tableKey }: { usage: Usag
 
         <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-s2 gap-y-s1 text-small">
           {bars.map(b => (
-            <div key={b.key} data-usage-bar={b.key} className="contents">
-              <span data-usage-label className="whitespace-nowrap" style={{ color: MUTED }}>{b.label}</span>
+            <div key={b.key} className="contents">
+              <span className="whitespace-nowrap" style={{ color: MUTED }}>{b.label}</span>
               <div role="meter" aria-label={`${b.label} calls today`} aria-valuemin={0} aria-valuemax={table?.dailyCallCap ?? 0} aria-valuenow={b.calls ?? 0}
                 className="h-2 bg-gray-200 rounded-full overflow-hidden">
-                <div data-usage-fill className="h-full rounded-full transition-all" style={{ width: `${b.share * 100}%`, background: barColor }} />
+                <div className="h-full rounded-full transition-all" style={{ width: `${b.share * 100}%`, background: barColor }} />
               </div>
-              <span data-usage-value className="font-bold tabular-nums whitespace-nowrap text-right" style={{ color: INK }}>{b.text}</span>
+              <span className="font-bold tabular-nums whitespace-nowrap text-right" style={{ color: INK }}>{b.text}</span>
             </div>
           ))}
         </div>
@@ -170,8 +170,6 @@ export default function UsageIndicator({ usage, error, tableKey }: { usage: Usag
             Test mode: random moves, no LLM calls
           </div>
         )}
-
-        {table && !table.open && <div data-usage-closed style={{ color: WARN_TEXT }}>Closed.</div>}
       </div>
     </div>
   );

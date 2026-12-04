@@ -56,7 +56,6 @@ function Cell({ t, tw, th, far, onOpen }: { t: KeyedTable; tw: number; th: numbe
     <Link
       href="/"
       prefetch={false}
-      data-overview-item
       data-overview-cell={t.key}
       aria-label={`Table ${label.replace(' · ', ', ')}`}
       onClick={e => { if (e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) { e.preventDefault(); onOpen(t.key); } }}
@@ -67,7 +66,7 @@ function Cell({ t, tw, th, far, onOpen }: { t: KeyedTable; tw: number; th: numbe
         <span className="text-body leading-5 font-bold tabular-nums" style={{ color: TEXT }}>{label}</span>
         {t.notice && <span className="text-body leading-5 font-semibold" style={{ color: DOWN }}>{t.notice.kind === 'closed' ? 'Closed' : 'Paused'}</span>}
       </div>
-      <div data-cell-table className="relative rounded transition-[transform,box-shadow] duration-150 ease-out group-hover:-translate-y-0.5 group-hover:shadow-[0_0_0_2px_rgba(31,111,196,0.6),0_8px_20px_rgba(15,15,15,0.14)] group-focus-visible:-translate-y-0.5 group-focus-visible:shadow-[0_0_0_2px_rgba(31,111,196,0.6),0_8px_20px_rgba(15,15,15,0.14)]" style={{ width: tw, height: th }}>
+      <div className="relative rounded transition-[transform,box-shadow] duration-150 ease-out group-hover:-translate-y-0.5 group-hover:shadow-[0_0_0_2px_rgba(31,111,196,0.6),0_8px_20px_rgba(15,15,15,0.14)] group-focus-visible:-translate-y-0.5 group-focus-visible:shadow-[0_0_0_2px_rgba(31,111,196,0.6),0_8px_20px_rgba(15,15,15,0.14)]" style={{ width: tw, height: th }}>
         <SmallTable t={t} width={tw} far={far} named />
       </div>
     </Link>
@@ -76,14 +75,14 @@ function Cell({ t, tw, th, far, onOpen }: { t: KeyedTable; tw: number; th: numbe
 
 export default function TablesOverview({ tables, w, h, nearW, onOpen }: { tables: KeyedTable[]; w: number; h: number; nearW: number; onOpen: (key: string) => void }) {
   const byKey = new Map(tables.map(t => [t.key, t]));
-  const { cols, tw, th, gx, rows, byStake } = gridOf(tables.map(t => t.key), w, h);
+  const { cols, tw, th, gx, rows } = gridOf(tables.map(t => t.key), w, h);
   const far = tw < nearW;
   return (
-    <div data-overview data-overview-rows={byStake ? 'stakes' : 'grid'} className="absolute inset-0 flex items-center justify-center">
+    <div data-overview className="absolute inset-0 flex items-center justify-center">
       {tw > 0 && (
-        <div data-overview-grid className="flex flex-col items-center" style={{ width: cols * tw + (cols - 1) * gx, rowGap: GY }}>
+        <div className="flex flex-col items-center" style={{ width: cols * tw + (cols - 1) * gx, rowGap: GY }}>
           {rows.map((row, r) => (
-            <div key={r} data-overview-row={r} className="flex justify-center" style={{ columnGap: gx }}>
+            <div key={r} className="flex justify-center" style={{ columnGap: gx }}>
               {row.map(k => {
                 const t = byKey.get(k)!;
                 return <Cell key={t.key} t={t} tw={tw} th={th} far={far} onOpen={onOpen} />;

@@ -17,19 +17,15 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import card
-from export import EXPORTED, TAGS, WINDOW
+from export import EXPORTED, TAGS, WINDOW, _lines
 
 PULLED = ["day=*/hands.parquet", "day=*/seats.parquet", "prompt_versions.jsonl", "voided_per_day.jsonl"]
-LOCAL_ONLY = [".cache/**", ".huggingface/**", EXPORTED, WINDOW, TAGS]
+LOCAL = (".cache", ".huggingface", EXPORTED, WINDOW, TAGS)
 
 
 def files_to_upload(out):
     paths = (p.relative_to(out) for p in Path(out).rglob("*") if p.is_file())
-    return sorted(str(p) for p in paths if p.parts[0] not in (".cache", ".huggingface", EXPORTED, WINDOW, TAGS))
-
-
-def _lines(path):
-    return path.read_text().split() if path.exists() else []
+    return sorted(str(p) for p in paths if p.parts[0] not in LOCAL)
 
 
 def days_to_delete(remote_files, window, exported):
@@ -76,7 +72,7 @@ def upload(api, repo, out):
     if gone:
         message += f"; remove {', '.join(gone)} (no hands left)"
     api.upload_folder(repo_id=repo, repo_type="dataset", folder_path=str(out), commit_message=message,
-                      ignore_patterns=LOCAL_ONLY, delete_patterns=patterns or None)
+                      ignore_patterns=[p for n in LOCAL for p in (n, f"{n}/**")], delete_patterns=patterns or None)
     return gone
 
 

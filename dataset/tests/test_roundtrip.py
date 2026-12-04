@@ -1,3 +1,4 @@
+import io
 import json
 import re
 from collections import Counter, defaultdict
@@ -343,6 +344,35 @@ def test_paged_survives_a_server_row_cap(monkeypatch):
     rows = list(range(25))
     monkeypatch.setattr(export, "_get", lambda b, k, path, p: rows[p["offset"]:p["offset"] + min(p["limit"], 4)])
     assert export._paged("b", "k", "t", {}, "id") == rows
+
+
+def test_get_retries_a_dropped_connection_and_a_server_error_but_not_a_client_error(monkeypatch):
+    calls = []
+
+    def answer(*errors):
+        def urlopen(req, timeout):
+            calls.append(req.full_url)
+            if len(calls) <= len(errors):
+                raise errors[len(calls) - 1]
+            return io.BytesIO(b'[{"hand_id": "h"}]')
+        calls.clear()
+        monkeypatch.setattr(export.urllib.request, "urlopen", urlopen)
+
+    def http(code):
+        return export.urllib.error.HTTPError("u", code, "x", {}, None)
+
+    monkeypatch.setattr(export, "sleep", lambda seconds: None)
+    answer(export.urllib.error.URLError("reset"))
+    assert export._get("https://x.supabase.co", "k", "hands", {"limit": 1}) == [{"hand_id": "h"}]
+    assert len(calls) == 2
+    answer(http(404))
+    with pytest.raises(export.urllib.error.HTTPError):
+        export._get("https://x.supabase.co", "k", "hands", {"limit": 1})
+    assert len(calls) == 1
+    answer(http(503), TimeoutError(), http(502))
+    with pytest.raises(export.urllib.error.HTTPError):
+        export._get("https://x.supabase.co", "k", "hands", {"limit": 1})
+    assert len(calls) == 3
 
 
 def test_export_without_day_goes_one_day_at_a_time(monkeypatch, tmp_path, capsys):

@@ -193,7 +193,7 @@ function Result({ r }: { r: DataRow }) {
   const [waited] = useState(r.net === null);
   const flash = waited && r.net !== null && !reduce;
   return (
-    <motion.span key={r.net === null ? 'wait' : 'net'} data-result={r.net === null ? 'pending' : 'done'} className="inline-block rounded-sm px-s1 -mx-s1 whitespace-nowrap font-semibold"
+    <motion.span key={r.net === null ? 'wait' : 'net'} className="inline-block rounded-sm px-s1 -mx-s1 whitespace-nowrap font-semibold"
       initial={flash ? { backgroundColor: FLASH } : false} animate={{ backgroundColor: 'rgba(35, 131, 226, 0)' }} transition={{ duration: 1.2, ease: EASE }}
       style={{ color: r.net === null ? MUTED : netColor(r.net) }}>
       {netText(r.net, r.bb)}
@@ -205,8 +205,8 @@ function Did({ r, block = false }: { r: DataRow; block?: boolean }) {
   const d = didOf(r);
   return (
     <span title={cellText(r, 'did')} className={`${block ? 'flex flex-wrap' : 'flex whitespace-nowrap'} items-baseline gap-x-s2 min-w-0`}>
-      <span data-move className={`font-semibold ${block ? 'truncate' : 'shrink-0'}`}>{d.move}</span>
-      {d.note && <span data-did-note className="text-small truncate" style={{ color: MUTED }}>{d.note}</span>}
+      <span className={`font-semibold ${block ? 'truncate' : 'shrink-0'}`}>{d.move}</span>
+      {d.note && <span className="text-small truncate" style={{ color: MUTED }}>{d.note}</span>}
     </span>
   );
 }
@@ -214,7 +214,7 @@ function Did({ r, block = false }: { r: DataRow; block?: boolean }) {
 function Why({ r, clamp = true }: { r: DataRow; clamp?: boolean }) {
   const t = cellText(r, 'why');
   const none = !reasonOf(r);
-  return <span data-why-text title={none ? undefined : t} className={`${clamp ? 'block truncate' : 'break-words'}`} style={none ? { color: MUTED } : undefined}>{t}</span>;
+  return <span title={none ? undefined : t} className={`${clamp ? 'block truncate' : 'break-words'}`} style={none ? { color: MUTED } : undefined}>{t}</span>;
 }
 
 const MODEL_LOGO = 14;
@@ -226,7 +226,7 @@ function Cell({ r, k }: { r: DataRow; k: ColKey }) {
   const t = cellText(r, k);
   switch (k) {
     case 'model': return <ModelName name={r.model} />;
-    case 'saw': return <span data-saw title={t} className="block truncate"><Cards text={t} /></span>;
+    case 'saw': return <span title={t} className="block truncate"><Cards text={t} /></span>;
     case 'did': return <Did r={r} />;
     case 'why': return <Why r={r} />;
     case 'result': return <Result r={r} />;
@@ -263,7 +263,7 @@ function DatasetView({ log, lit, hands, names, onRow }: { log: ReturnType<typeof
       </FrameHead>
       <div ref={room} className="min-h-0 flex-1 flex flex-col gap-s2">
         <div className="min-h-0 max-md:hidden">
-          <div data-dataset-scroll className="overflow-hidden rounded-lg" style={{ boxShadow: `inset 0 0 0 1px ${RULE}` }}>
+          <div className="overflow-hidden rounded-lg" style={{ boxShadow: `inset 0 0 0 1px ${RULE}` }}>
             <table aria-label="The dataset" className="w-full text-body leading-5 tabular-nums">
               <colgroup>{[...DATA_COLS.map(c => c.k), 'more' as const].map(k => <col key={k} className={COL_W[k]} />)}</colgroup>
               <thead>
@@ -271,7 +271,7 @@ function DatasetView({ log, lit, hands, names, onRow }: { log: ReturnType<typeof
                   {DATA_COLS.map(c => (
                     <th key={c.k} scope="col" data-col={c.k} className={`px-s2 font-semibold whitespace-nowrap ${COL_W[c.k]}`}>
                       {c.label}
-                      {c.k === 'model' && <span aria-hidden data-name-sizer className="flex flex-col h-0 invisible">{names.map(n => <ModelName key={n} name={n} />)}</span>}
+                      {c.k === 'model' && <span aria-hidden className="flex flex-col h-0 invisible">{names.map(n => <ModelName key={n} name={n} />)}</span>}
                     </th>
                   ))}
                   <th scope="col" data-col="more" className="p-0 font-semibold w-px"><MoreLink onOpen={() => onRow(null)} /></th>
@@ -281,7 +281,7 @@ function DatasetView({ log, lit, hands, names, onRow }: { log: ReturnType<typeof
                 {rows.map(r => {
                   const on = r.key === lit;
                   return (
-                    <motion.tr key={r.key} data-dataset-row={r.key} data-lit={on || undefined}
+                    <motion.tr key={r.key} data-lit={on || undefined}
                       initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.3, ease: EASE }}
                       style={{ height: rowH, boxShadow: `inset 0 -1px 0 ${RULE}${on ? `, inset 2px 0 0 ${BLUE}` : ''}`, ...(on ? { background: 'rgba(35, 131, 226, 0.08)' } : null) }}>
                       {DATA_COLS.map(c => <td key={c.k} data-cell={c.k} className={`px-s2 align-middle whitespace-nowrap overflow-hidden ${SHRINK[c.k] ? 'max-w-0' : ''}`}><Cell r={r} k={c.k} /></td>)}
@@ -310,7 +310,7 @@ function DatasetView({ log, lit, hands, names, onRow }: { log: ReturnType<typeof
         <MoreLink phone onOpen={() => onRow(null)} />
         <div ref={foot}>
         <p className="text-body" style={{ color: MUTED }}>
-          <span data-dataset-more>{MORE_HINT}</span>
+          <span>{MORE_HINT}</span>
         </p>
         </div>
       </div>
@@ -346,17 +346,17 @@ function RankRow({ name, m, acting, scale, index }: { name: string; m: ModelStat
   const ci = m?.bb100_ci;
   const [l, r] = ci ? [at(scale, ci[0]), at(scale, ci[1])] : [0, 0];
   return (
-    <motion.li layout layoutDependency={index} transition={{ duration: 0.3 }} data-rank-row={name} className="flex items-center gap-s2 h-10 text-body tabular-nums">
+    <motion.li layout layoutDependency={index} transition={{ duration: 0.3 }} className="flex items-center gap-s2 h-10 text-body tabular-nums">
       <span className={`flex items-center gap-s2 ${NAME_W} shrink-0 min-w-0`}>
         <LLMLogo model={name} size={16} />
         <span translate="no" className="font-bold truncate">{name}</span>
         {acting && <span className="shrink-0" style={{ color: MUTED }}>acting</span>}
       </span>
-      <span data-rank-track className="relative flex-1 min-w-0 self-stretch">
+      <span className="relative flex-1 min-w-0 self-stretch">
         <span aria-hidden className={`absolute inset-y-0 w-px ${GLIDE}`} style={{ left: `${at(scale, 0)}%`, background: ZERO }} />
-        {ci && <span aria-hidden data-rank-range className={`absolute top-1/2 -translate-y-1/2 h-1.5 rounded-full ${GLIDE}`}
+        {ci && <span aria-hidden className={`absolute top-1/2 -translate-y-1/2 h-1.5 rounded-full ${GLIDE}`}
           style={{ left: `${l}%`, width: `${r - l}%`, background: color, opacity: 0.25, maskImage: edgeMask(ci[0] < scale[0], ci[1] > scale[1]), WebkitMaskImage: edgeMask(ci[0] < scale[0], ci[1] > scale[1]) }} />}
-        {m && <span aria-hidden data-rank-dot className={`absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ${GLIDE}`} style={{ left: `${at(scale, m.bb100)}%`, background: color }} />}
+        {m && <span aria-hidden className={`absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ${GLIDE}`} style={{ left: `${at(scale, m.bb100)}%`, background: color }} />}
         {m && ci && <span className="sr-only">{ciTitle(m)}</span>}
       </span>
       <span className={`${VALUE_W} shrink-0 text-right font-bold whitespace-nowrap`} style={{ color: m ? netColor(m.bb100) : MUTED }}>{m ? signed(m.bb100, 1) : DASH}</span>
@@ -395,7 +395,7 @@ function StatsView({ acting, seated, onStats }: { acting: string | null; seated:
     ['Tables', tables.length ? String(tables.length) : '–'],
   ];
   return (
-    <div data-stats-view className="h-full flex flex-col min-h-0">
+    <div className="h-full flex flex-col min-h-0">
       <FrameHead>
         <h3 className="caps"><Caps text="bb/100" /></h3>
       </FrameHead>
@@ -410,13 +410,13 @@ function StatsView({ acting, seated, onStats }: { acting: string | null; seated:
       <div className="shrink-0 mt-s3 pt-s3 flex flex-wrap items-end justify-between gap-s4" style={{ boxShadow: `inset 0 1px 0 ${RULE}` }}>
         <dl className="flex gap-s8 max-md:gap-s4">
           {figures.map(([k, v]) => (
-            <div key={k} data-figure className="flex flex-col">
+            <div key={k} className="flex flex-col">
               <dt className="text-body" style={{ color: MUTED }}>{k}</dt>
               <dd className="text-title leading-8 font-bold tabular-nums">{v}</dd>
             </div>
           ))}
         </dl>
-        <StatsButton up onClick={onStats} data-about-stats />
+        <StatsButton up onClick={onStats} />
       </div>
     </div>
   );
@@ -447,7 +447,7 @@ function Sheet({ of: { k, title, cover }, side, note, onClose, children }: { of:
     ? `md:top-[52px] md:w-[45%] md:max-h-[calc(100%-68px)] ${side === 'left' ? 'md:left-s4' : 'md:right-s4'}`
     : 'md:top-s4 md:inset-x-s4 md:max-h-[calc(100%-32px)]';
   return (
-    <motion.div ref={ref} role="dialog" aria-labelledby={`about-detail-${k}-title`} id={`about-detail-${k}`} data-detail={k} data-cover={cover} tabIndex={-1}
+    <motion.div ref={ref} role="dialog" aria-labelledby={`about-detail-${k}-title`} id={`about-detail-${k}`} data-detail={k} tabIndex={-1}
       initial={from} animate={{ opacity: 1, x: 0, y: 0 }} exit={from} transition={reduce ? { duration: 0 } : { duration: 0.24, ease: EASE }}
       className={`z-50 flex flex-col bg-white outline-none rounded-lg md:absolute md:h-fit ${place} max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:max-h-[80svh] max-md:rounded-b-none`}
       style={{ boxShadow: 'rgba(15, 15, 15, 0.1) 0px 0px 0px 1px, rgba(15, 15, 15, 0.12) 0px 8px 28px' }}>
@@ -456,22 +456,22 @@ function Sheet({ of: { k, title, cover }, side, note, onClose, children }: { of:
           <span className="text-lead font-bold">{title}</span>
           {note && <span data-detail-note className="text-body truncate" style={{ color: MUTED }}>{note}</span>}
         </h3>
-        <button type="button" data-detail-close onClick={onClose} aria-label={`Close ${title.toLowerCase()}`}
+        <button type="button" onClick={onClose} aria-label={`Close ${title.toLowerCase()}`}
           className="grid place-items-center size-8 -mr-s2 shrink-0 rounded-full hover:bg-[rgba(55,53,47,0.06)] outline-none focus-visible:[outline:2px_solid_rgb(35,131,226)]" style={{ color: TEXT }}>
           <X size={16} weight="bold" aria-hidden />
         </button>
       </div>
-      <div data-detail-body className="panel-scroll min-h-0 overflow-auto px-s4 pb-s4 [--bar-k:1]">{children}</div>
+      <div className="panel-scroll min-h-0 overflow-auto px-s4 pb-s4 [--bar-k:1]">{children}</div>
     </motion.div>
   );
 }
 
 function Column({ id, title, action, children }: { id: string; title: React.ReactNode; action: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section aria-labelledby={`next-${id}`} data-next={id} className="flex flex-col items-start gap-s3 min-w-0 py-s6 text-body leading-normal md:text-small md:py-0 md:px-s8 md:first:pl-0 md:last:pr-0">
-      <h3 id={`next-${id}`} data-next-title className={LABEL} style={{ color: MUTED }}>{title}</h3>
-      <div data-next-lines className="flex flex-col min-w-0">{children}</div>
-      <div data-next-action className="flex items-center md:mt-auto md:h-ctl">{action}</div>
+    <section aria-labelledby={`next-${id}`} className="flex flex-col items-start gap-s3 min-w-0 py-s6 text-body leading-normal md:text-small md:py-0 md:px-s8 md:first:pl-0 md:last:pr-0">
+      <h3 id={`next-${id}`} className={LABEL} style={{ color: MUTED }}>{title}</h3>
+      <div className="flex flex-col min-w-0">{children}</div>
+      <div className="flex items-center md:mt-auto md:h-ctl">{action}</div>
     </section>
   );
 }
@@ -519,11 +519,11 @@ const LOOP = 'rgba(55, 53, 47, 0.45)';
 function LoopRail() {
   return (
     <>
-      <span aria-hidden data-loop-back className="absolute left-s1 w-[calc(var(--spacing-s3)+13px)] -top-0.5 -bottom-0.5 md:top-[calc(12.5%-34px)] md:bottom-[calc(12.5%-34px)] rounded-[10px] border-2" style={{ borderColor: LOOP }} />
-      <svg aria-hidden data-loop-arrow viewBox="0 0 14 10" width={14} height={10} className="absolute left-[calc(var(--spacing-s3)+9px)] top-s2 md:top-[calc(12.5%-24px)]">
+      <span aria-hidden className="absolute left-s1 w-[calc(var(--spacing-s3)+13px)] -top-0.5 -bottom-0.5 md:top-[calc(12.5%-34px)] md:bottom-[calc(12.5%-34px)] rounded-[10px] border-2" style={{ borderColor: LOOP }} />
+      <svg aria-hidden viewBox="0 0 14 10" width={14} height={10} className="absolute left-[calc(var(--spacing-s3)+9px)] top-s2 md:top-[calc(12.5%-24px)]">
         <path d="M0 0H14L7 10Z" fill={LOOP} />
       </svg>
-      <svg aria-hidden data-loop-up viewBox="0 0 14 10" width={14} height={10} className="absolute left-[-1px] top-[calc(50%-5px)]">
+      <svg aria-hidden viewBox="0 0 14 10" width={14} height={10} className="absolute left-[-1px] top-[calc(50%-5px)]">
         <path d="M0 10H14L7 0Z" fill={LOOP} />
       </svg>
     </>
@@ -719,17 +719,17 @@ export default function About({ heading = 'h2', room = ABOUT_ROOM }: { heading?:
     ),
     3: (
       <Sheet of={stepSheet(3)} side={side} note={sheetReal ? rowLabel(sheetRow.hand, sheetRow.turn) : 'an example'} onClose={close(3)}>
-        <div data-full-row className="flex flex-col gap-s4 text-body leading-normal">
-          <p data-full-row-lead>The row above is a summary. This is the full row.</p>
+        <div className="flex flex-col gap-s4 text-body leading-normal">
+          <p>The row above is a summary. This is the full row.</p>
           <div className="md:columns-2 md:gap-x-s6">
             {rowGroups(sheetRow, sheetReal).map(g => (
-              <section key={g.k} data-row-group={g.k} aria-labelledby={`about-row-${g.k}`} className="break-inside-avoid pb-s4 flex flex-col gap-s1 min-w-0">
+              <section key={g.k} aria-labelledby={`about-row-${g.k}`} className="break-inside-avoid pb-s4 flex flex-col gap-s1 min-w-0">
                 <h4 id={`about-row-${g.k}`} className="caps">{g.title}</h4>
-                <dl data-row-fields className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-s3 gap-y-s1 rounded px-s3 py-s2 text-small leading-snug" style={BOX}>
+                <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-s3 gap-y-s1 rounded px-s3 py-s2 text-small leading-snug" style={BOX}>
                   {g.fields.map(([k, v, real]) => (
                     <div key={k} className="contents">
                       <dt style={{ color: MUTED }}>{k}</dt>
-                      <dd data-row-field={k} data-example={real ? undefined : ''} className="break-words min-w-0" style={real ? undefined : { color: MUTED }}>{fieldText(v)}</dd>
+                      <dd data-row-field={k} className="break-words min-w-0" style={real ? undefined : { color: MUTED }}>{fieldText(v)}</dd>
                     </div>
                   ))}
                 </dl>
@@ -751,7 +751,7 @@ export default function About({ heading = 'h2', room = ABOUT_ROOM }: { heading?:
           style={on ? { background: BLUE, color: 'white' } : { background: 'var(--page)', boxShadow: `inset 0 0 0 1.5px ${RULE}`, color: MUTED }}>
           {st.n}
         </span>
-        <span data-copy className={`text-title leading-7 font-bold md:tracking-tight md:whitespace-nowrap motion-safe:transition-opacity ${on ? '' : 'opacity-55'}`}>{st.title}</span>
+        <span className={`text-title leading-7 font-bold md:tracking-tight md:whitespace-nowrap motion-safe:transition-opacity ${on ? '' : 'opacity-55'}`}>{st.title}</span>
       </button>
     );
   };
@@ -770,10 +770,10 @@ export default function About({ heading = 'h2', room = ABOUT_ROOM }: { heading?:
     inert: tab !== v || undefined,
   });
   return (
-    <article ref={article} data-about data-about-view={tab} data-step-focus={view}
+    <article ref={article} data-about data-step-focus={view}
       className={`flex flex-col text-lead leading-normal w-full max-w-[calc(var(--col-w,1328px)/var(--k,1))] mx-auto ${tab === 'how' ? 'md:h-(--about-h)' : tab === 'why' ? 'md:h-(--about-why-h)' : 'md:h-(--about-room)'}`}
       style={{ color: TEXT, '--fade-ms': `${FADE_MS}ms`, '--about-room': `calc(100svh / var(--k, 1) - ${room}px)`, '--about-fw': `calc((var(--about-room) - ${FRAME_CHROME + KEEP}px) * ${TABLE.w / TABLE.h})`, '--about-frame-w': `min(var(--about-fw), min(100cqw, var(--col-w, 1328px) / var(--k, 1)) - ${STEPS_MIN + SPACE.s8 + KEEP}px)`, '--about-h': `min(var(--about-room) - ${KEEP}px, ${FRAME_CHROME}px + var(--about-frame-w) * ${TABLE.h / TABLE.w})`, '--about-why-h': `min(var(--about-room), var(--about-h) + ${WHY_EXTRA}px)`, '--about-panel-h': `calc(var(--about-h) - ${HEAD + GAP}px)` } as React.CSSProperties}>
-      <header data-intro onPointerOver={warmWhy} onFocus={warmWhy} className="flex flex-col items-start gap-s3 shrink-0 md:flex-row md:items-center md:justify-between md:gap-x-s6 md:h-ctl">
+      <header onPointerOver={warmWhy} onFocus={warmWhy} className="flex flex-col items-start gap-s3 shrink-0 md:flex-row md:items-center md:justify-between md:gap-x-s6 md:h-ctl">
         <H className="sr-only">About No-LLMit</H>
         <Tabs label="About" id="about" options={VIEWS} value={tab} onChange={choose} after={viewAfterKey} className="max-md:w-full" />
       </header>
@@ -786,7 +786,7 @@ export default function About({ heading = 'h2', room = ABOUT_ROOM }: { heading?:
                 {STEPS.map(st => <li key={st.n} className="md:flex-1 md:min-h-0 max-md:h-16">{stepButton(st)}</li>)}
               </ol>
               <p id="about-loop" className="sr-only">The four steps repeat for every decision.</p>
-              <p data-hours className="flex flex-wrap items-center gap-x-s2 mt-s3 min-h-8 shrink-0 px-s3 text-body md:flex-nowrap md:whitespace-nowrap" style={{ color: MUTED }}>
+              <p className="flex flex-wrap items-center gap-x-s2 mt-s3 min-h-8 shrink-0 px-s3 text-body md:flex-nowrap md:whitespace-nowrap" style={{ color: MUTED }}>
                 <span>Open 9am to 9pm ET, about {HANDS_A_DAY} hands a day.</span>
                 <button ref={caveatsButton} type="button" data-caveats aria-expanded={caveats} aria-controls="about-detail-caveats" onClick={toggleCaveats}
                   className="font-semibold rounded-sm hover:underline outline-none focus-visible:[outline:2px_solid_rgb(35,131,226)]" style={{ color: BLUE }}>
@@ -828,14 +828,14 @@ export default function About({ heading = 'h2', room = ABOUT_ROOM }: { heading?:
           <WhyReplay shown={tab === 'why'} on={tab === 'why' && slide === null} instant={slide !== null} late={slide?.to === 'why'} slot={slot} warm={whyWarm || shown.onScreen} />
         </section>
         <section {...panel('next')} className={`[grid-area:1/1] flex flex-col md:justify-center md:items-center min-h-0 min-w-0 ${fade(tab === 'next')}`}>
-          <div data-next-rows className={`w-full flex flex-col divide-y divide-[rgba(55,53,47,0.16)] md:w-fit md:max-w-full md:grid md:grid-cols-[repeat(3,max-content)] md:divide-y-0 md:divide-x ${tab === 'next' ? 'motion-safe:animate-[fade-in_var(--fade-ms)_ease-out]' : ''}`}>
+          <div className={`w-full flex flex-col divide-y divide-[rgba(55,53,47,0.16)] md:w-fit md:max-w-full md:grid md:grid-cols-[repeat(3,max-content)] md:divide-y-0 md:divide-x ${tab === 'next' ? 'motion-safe:animate-[fade-in_var(--fade-ms)_ease-out]' : ''}`}>
             <Column id="donations" title="Donations" action={<DonateButton />}>
               <p className="md:whitespace-nowrap"><OwnerLine line={DONATION[0]} /></p>
               <p className="md:whitespace-nowrap">{DONATION[1]}</p>
               {DONATION.slice(2).map(line => <p key={line} className="md:whitespace-nowrap" style={{ color: MUTED }}>{line}</p>)}
             </Column>
             <Column id="dataset" title="Open-source dataset" action={
-              <a href={`#${WAITLIST_INPUT}`} data-to-waitlist onClick={e => { e.preventDefault(); toWaitlist(); }}
+              <a href={`#${WAITLIST_INPUT}`} onClick={e => { e.preventDefault(); toWaitlist(); }}
                 className="inline-flex items-center gap-s1 text-body font-semibold whitespace-nowrap rounded-sm hover:underline outline-none focus-visible:[outline:2px_solid_rgb(35,131,226)]" style={{ color: BLUE }}>
                 Join the dataset waitlist
                 <ArrowRight size={13} weight="bold" aria-hidden />
