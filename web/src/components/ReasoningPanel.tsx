@@ -89,7 +89,7 @@ export default function ReasoningPanel({
           
           {(
             <div className={`flex items-center gap-s1 mt-s1 ${showShotClock ? '' : 'invisible'}`}>
-              <span ref={clockRef} data-clock className="h-7 text-title leading-7 font-bold tabular-nums" />
+              <span ref={clockRef} className="h-7 text-title leading-7 font-bold tabular-nums" />
             </div>
           )}
         </div>

@@ -38,12 +38,12 @@ export function DPad({ arrows, still, onGo, onCentre, centreRef, warm }: {
     onFocus: (e: React.FocusEvent<HTMLElement>) => { if (e.currentTarget.matches(':focus-visible')) setHot(h); }, onBlur: () => setHot(v => (v === h ? null : v)),
   });
   return (
-    <div ref={ref} data-table-nav data-dpad className="flex items-start gap-s2" style={{ ...DPAD_VARS, pointerEvents: still ? 'none' : undefined } as React.CSSProperties}>
+    <div ref={ref} data-table-nav className="flex items-start gap-s2" style={{ ...DPAD_VARS, pointerEvents: still ? 'none' : undefined } as React.CSSProperties}>
       <div role="group" aria-label="Neighbour tables" className="grid shrink-0 border bg-white shadow-sm" style={{ ...NEXT_STYLE, borderRadius: DPAD_RADIUS, width: 'var(--dpad-box)', height: 'var(--dpad-box)', gridTemplateColumns: 'repeat(3, var(--dpad-cell))', gridTemplateRows: 'repeat(3, var(--dpad-cell))' }}>
         {arrows.map(({ dir, label }) => {
           const Icon = ICON[dir], off = !label;
           return (
-            <button key={dir} type="button" data-dpad-arrow={dir} aria-disabled={off || undefined} aria-label={label ?? noTableName(dir)} title={label ?? undefined}
+            <button key={dir} type="button" aria-disabled={off || undefined} aria-label={label ?? noTableName(dir)} title={label ?? undefined}
               onClick={off ? undefined : () => onGo(dir)} {...hover(dir)}
               className={`${CELL[dir]} group flex items-center justify-center outline-none ${off ? 'cursor-default' : 'cursor-pointer'}`}>
               <span className={`${FACE} ${off ? '' : HOT}`}>
@@ -60,7 +60,7 @@ export function DPad({ arrows, still, onGo, onCentre, centreRef, warm }: {
           </span>
         </button>
       </div>
-      <span data-dpad-label aria-hidden className="inline-grid text-small font-semibold whitespace-nowrap tabular-nums" style={{ color: QUIET, marginTop: `calc(${(HEAD.title - SUBTITLE_LINE) / 2}px - ${dpadTopCss(HEAD.title + HEAD.gap + HEAD.status)})` }}>
+      <span aria-hidden className="inline-grid text-small font-semibold whitespace-nowrap tabular-nums" style={{ color: QUIET, marginTop: `calc(${(HEAD.title - SUBTITLE_LINE) / 2}px - ${dpadTopCss(HEAD.title + HEAD.gap + HEAD.status)})` }}>
         {dpadLabels(arrows).map(n => <span key={n} style={{ gridArea: '1 / 1', visibility: n === shown ? 'visible' : 'hidden' }}>{n}</span>)}
       </span>
     </div>

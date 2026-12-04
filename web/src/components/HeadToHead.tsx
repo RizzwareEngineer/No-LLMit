@@ -90,7 +90,7 @@ export function MatrixFade({ value, glides, snap = false, render }: { value: str
     return () => cancelAnimationFrame(raf);
   }, [old]);
   return (
-    <div data-mu-fade={old ? '' : undefined} className="grid flex-1 min-h-0 min-w-0">
+    <div className="grid flex-1 min-h-0 min-w-0">
       {old && <div key={old.key} ref={under} aria-hidden inert className={LAYER}>{render(old.value)}</div>}
       <div key={now.key} ref={top} className={`${LAYER} ${old ? 'bg-white' : ''}`} style={old ? { opacity: 0 } : undefined}>{render(now.value)}</div>
     </div>
@@ -319,7 +319,7 @@ export default memo(function HeadToHead({
   return (
     <Glide dep={table} off={!single} root={outer}>
     <div ref={outer} className={`relative flex flex-col ${mini ? 'flex-1 min-h-0' : phone ? 'w-max flex-1' : sized ? 'mx-auto my-auto' : 'w-max mx-auto my-auto'} ${extras ? 'adds' : ''}`} style={sized ? { width: single ? box!.w : box!.w - sized.spareW, height: box!.h - sized.spareH } : undefined}>
-      <div data-figures={mini ? String(!blank) : undefined} className={`flex ${sized ? 'justify-start' : 'justify-center-safe'} tabular-nums ${mini ? 'flex-1 min-h-0' : 'text-body md:text-body'}`} style={{ containerType: mini ? 'size' : undefined, fontSize: px }} onMouseLeave={() => setTip(null)}>
+      <div className={`flex ${sized ? 'justify-start' : 'justify-center-safe'} tabular-nums ${mini ? 'flex-1 min-h-0' : 'text-body md:text-body'}`} style={{ containerType: mini ? 'size' : undefined, fontSize: px }} onMouseLeave={() => setTip(null)}>
         <div ref={namesCol} className={`shrink-0 flex flex-col ${mini ? '' : `${pin} left-0 z-[2]`}`} style={{ width: namesW, fontSize: px }}>
           <span className={`flex shrink-0 items-end justify-end pr-s1 pb-s1 ${pin && `${pin} top-0 z-[1]`}`} style={{ height: strip }}>
             {wide && <span className={`add-in ${label}`} style={{ color: MUTED }} title="Rows and columns run in the same order: best bb/100 first">{RANKED}</span>}
@@ -378,7 +378,6 @@ export default memo(function HeadToHead({
                           <td
                             data-cell={`${row.name}|${col.name}`}
                             data-glide={glideBy(`${row.name}|${col.name}`)}
-                            data-hands={hands}
                             {...(single ? keys(row.name, col.name) : {})}
                             className={`relative p-0 text-center rounded-sm whitespace-nowrap overflow-hidden ${add}`}
                             style={{ color: faint ? MUTED : TEXT, background: tint(bb, faint), outline: tip?.row === row.name && tip.col === col.name ? `2px solid ${TEXT}` : undefined }}
@@ -403,7 +402,7 @@ export default memo(function HeadToHead({
             const t = totalOf(row);
             return (
               <Fragment key={row.name}>
-                <div data-cell={`${row.name}|`} data-glide={glideBy(`t:${row.name}`)} data-hands={t.hands} style={{ ...slot, color: t.none ? MUTED : netColor(t.bb), opacity: !t.none && row.hands < MIN_HANDS ? FAINT : undefined }} className={`flex items-center pl-s2 whitespace-nowrap ${adds(row.name)}`}>
+                <div data-cell={`${row.name}|`} data-glide={glideBy(`t:${row.name}`)} style={{ ...slot, color: t.none ? MUTED : netColor(t.bb), opacity: !t.none && row.hands < MIN_HANDS ? FAINT : undefined }} className={`flex items-center pl-s2 whitespace-nowrap ${adds(row.name)}`}>
                   {t.none ? DASH : <>
                     <span aria-hidden>{totalFig(t.bb)}</span>
                     <span className="sr-only">{row.name} {signed(t.bb)} bb/100 against the models shown, over {plural(row.hands, 'hand')} played</span>
@@ -414,7 +413,7 @@ export default memo(function HeadToHead({
           })}
         </motion.div>}
         {single && (
-          <div data-mu-detail aria-live="polite" className="add-in flex-1 min-w-0 flex flex-col pl-s8 text-body tabular-nums" style={{ height: `calc(${Mh} + ${strip}px)`, fontSize: TYPE.body }}>
+          <div aria-live="polite" className="add-in flex-1 min-w-0 flex flex-col pl-s8 text-body tabular-nums" style={{ height: `calc(${Mh} + ${strip}px)`, fontSize: TYPE.body }}>
             <span aria-hidden className="shrink-0" style={{ height: strip }} />
             <div className="flex-1 min-h-0 flex flex-col justify-center gap-s4 overflow-hidden">
               {pairOf && there && back && <>

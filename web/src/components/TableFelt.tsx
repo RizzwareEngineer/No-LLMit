@@ -65,7 +65,7 @@ const HALF = BOARD_MS.flip / 2000;
 function BoardSlot({ i, card, phase, turning, cls }: { i: number; card?: string; phase: SlotPhase; turning: boolean; cls: string }) {
   const face = phase === 'up' ? 'up' : phase === 'hidden' || !card ? undefined : 'down';
   return (
-    <div data-board-slot={i} data-face={face} data-phase={phase} className={`relative shrink-0 ${cls}`} style={{ perspective: 600 }}>
+    <div data-board-slot={i} data-face={face} className={`relative shrink-0 ${cls}`} style={{ perspective: 600 }}>
       {phase === 'flying' && <motion.div className={`absolute inset-0 ${BACK}`} initial={{ y: -BOARD_DROP, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ duration: BOARD_MS.flight / 1000, ease: [0.2, 0.7, 0.3, 1] }} />}
       {phase === 'down' && <div className={`absolute inset-0 ${BACK}`} />}
       {phase === 'up' && card && (turning ? <>
@@ -210,7 +210,7 @@ export default function TableFelt({
             {winners.length > 1 && <span className="text-(--win)">+{winners.length - 1}</span>}
           </div>
         ) : winners.length > 0 ? (
-          <div data-pot data-lod-text data-win className="relative z-10 flex flex-col items-center bg-(--win-tint) border border-(--win) overflow-hidden p-s2 px-s3 max-w-full">
+          <div data-pot data-lod-text className="relative z-10 flex flex-col items-center bg-(--win-tint) border border-(--win) overflow-hidden p-s2 px-s3 max-w-full">
             {winners.slice(0, 1).map((w, i) => (
               <div key={i} className="text-center">
                 <span className="text-(--win) font-bold text-small leading-4">{w.name}</span>
@@ -265,7 +265,7 @@ export default function TableFelt({
         ) : (
           <>
             {!deck && board && (
-              <div data-board className={`relative flex items-center ${compact ? 'gap-s1' : 'gap-s2'}`}>
+              <div className={`relative flex items-center ${compact ? 'gap-s1' : 'gap-s2'}`}>
                 {board.slots.map((phase, i) => <BoardSlot key={`${i}-${cards[i] ?? ''}`} i={i} card={cards[i]} phase={phase} turning={board.turning.includes(i)} cls={cls} />)}
               </div>
             )}
