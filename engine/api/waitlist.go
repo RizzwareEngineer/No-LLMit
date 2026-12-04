@@ -47,41 +47,8 @@ func waitlistHandler(store waitlistStore, dailyMax int) http.HandlerFunc {
 		switch r.Method {
 		case http.MethodGet:
 		case http.MethodPost:
-			if ct, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); ct != "application/json" {
-				writeJSON(w, http.StatusUnsupportedMediaType, map[string]any{"error": "send application/json"})
+			if post(w, r, store, limit, site) {
 				return
-			}
-			if o := r.Header.Get("Origin"); o != "" && o != site && !isLocalOrigin(o) {
-				writeJSON(w, http.StatusForbidden, map[string]any{"error": "forbidden"})
-				return
-			}
-			var in struct {
-				Email string `json:"email"`
-			}
-			http.NewResponseController(w).SetReadDeadline(time.Now().Add(waitlistBodyWait))
-			decoded := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&in) == nil
-			if !limit.allow(clientAddr(r), time.Now()) {
-				writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": "too many requests"})
-				return
-			}
-			email, ok := "", false
-			if decoded {
-				email, ok = cleanEmail(in.Email)
-			}
-			if !ok {
-				limit.release()
-				writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid email"})
-				return
-			}
-			added, err := store.add(email)
-			if err != nil {
-				limit.release()
-				log.Printf("Waitlist: %v", err)
-				writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "unavailable"})
-				return
-			}
-			if !added {
-				limit.release()
 			}
 			status = http.StatusCreated
 		default:
@@ -102,6 +69,46 @@ func waitlistHandler(store waitlistStore, dailyMax int) http.HandlerFunc {
 		}
 		writeJSON(w, status, out)
 	}
+}
+
+func post(w http.ResponseWriter, r *http.Request, store waitlistStore, limit *waitlistLimiter, site string) bool {
+	if ct, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); ct != "application/json" {
+		writeJSON(w, http.StatusUnsupportedMediaType, map[string]any{"error": "send application/json"})
+		return true
+	}
+	if o := r.Header.Get("Origin"); o != "" && o != site && !isLocalOrigin(o) {
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": "forbidden"})
+		return true
+	}
+	var in struct {
+		Email string `json:"email"`
+	}
+	http.NewResponseController(w).SetReadDeadline(time.Now().Add(waitlistBodyWait))
+	decoded := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&in) == nil
+	if !limit.allow(clientAddr(r), time.Now()) {
+		writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": "too many requests"})
+		return true
+	}
+	email, ok := "", false
+	if decoded {
+		email, ok = cleanEmail(in.Email)
+	}
+	if !ok {
+		limit.release()
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid email"})
+		return true
+	}
+	added, err := store.add(email)
+	if err != nil {
+		limit.release()
+		log.Printf("Waitlist: %v", err)
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "unavailable"})
+		return true
+	}
+	if !added {
+		limit.release()
+	}
+	return false
 }
 
 func isLocalOrigin(o string) bool {
