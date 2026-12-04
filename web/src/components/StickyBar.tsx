@@ -10,6 +10,7 @@ import DonateButton from '@/components/DonateButton';
 import { PILL } from '@/lib/controls';
 import { useFillIn } from '@/lib/boxes';
 import { isSoundOn, setSoundOn, subscribeSound } from '@/lib/sound';
+import { noSub, prefersReducedMotion } from '@/lib/layout';
 import { BAR_ITEMS, barStatus, type BarPlace } from '@/lib/aboutData';
 
 const NAV_LABEL: Record<BarPlace, string> = { table: 'Tables', stats: 'Stats', about: 'About' };
@@ -39,7 +40,7 @@ export default function TopBar({ show, slide = true, blank = false, label, table
   useLayoutEffect(() => {
     const el = brand.current, home = document.querySelector('[data-wordmark]');
     if (!show || !el || !home) return;
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (prefersReducedMotion()) {
       const fade = animate(el, { opacity: [0, 1] }, { duration: 0.22 });
       return () => fade.stop();
     }
@@ -88,7 +89,6 @@ export default function TopBar({ show, slide = true, blank = false, label, table
 
 const TAP = "[&_button]:relative [&_button]:after:absolute [&_button]:after:-inset-x-1 [&_button]:after:-inset-y-[11px] [&_button]:after:content-['']";
 
-const noSub = () => () => {};
 export function PhoneBar({ show = true, blank = false, live, watching, handNumber }: { show?: boolean; blank?: boolean; live: boolean; watching?: number; handNumber: number; pot?: number }) {
   const hydrated = useSyncExternalStore(noSub, () => true, () => false);
   const screen = useScreen();

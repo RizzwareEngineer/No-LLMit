@@ -23,7 +23,8 @@ import { type AtTable, Timeline, matchupsAt, playedAt, sampleAt, profilesAt, syn
 import { timelineRefresh } from '@/lib/replay';
 import { StatsReplayBar } from '@/components/ReplayBar';
 import { useGate } from '@/lib/screenGate';
-import { PHONE, isDraftA, isPhone, noSub, onLayoutChange } from '@/lib/layout';
+import { PHONE, isPhone, noSub, onLayoutChange } from '@/lib/layout';
+import { useDraftA } from '@/lib/visible';
 
 type Screen = (typeof SCREENS)[number];
 type Tile = Exclude<Screen, 'stats' | typeof END_SCREEN>;
@@ -475,7 +476,7 @@ function PhoneStats({ stats: data, error, tables }: StatsProps) {
   const { key: muTable, models: muModels, at: muAt, choice, main: muMain, mainAt: muMainAt, lineups: muLineups } = useTableChoice(data, tables);
   const muTile = useMemo(() => matchupField(muLineups.get(muMain) ?? [], seated), [muLineups, muMain, seated]);
   const profView = useState<TableView>(TABLE_VIEW);
-  const draftA = useSyncExternalStore(noSub, isDraftA, () => false);
+  const draftA = useDraftA();
   const [open, setOpen] = useState<Part | null>(() => { const p = takePart(); return p && p in PARTS ? (p as Part) : null; });
   const was = useRef<Part | null>(null);
   useEffect(() => {
@@ -664,8 +665,7 @@ function leaderAt(tl: Timeline | null, models: ModelStats[], hand: number | null
 
 function Leader({ tl, models, at }: { tl: Timeline | null; models: ModelStats[]; at?: AtTable }) {
   const hand = useReplayHand(tl);
-  const scope = hand === null ? 'all time' : `at hand ${hand.toLocaleString('en-US')}`;
-  const shown = hand !== null ? '' : ` ${scope}`;
+  const shown = hand === null ? ' all time' : '';
   const top = leaderAt(tl, models, hand, at);
   if (!top) return null;
   return (
@@ -824,7 +824,7 @@ function Card({
 
 function AboutCue() {
   return (
-    <div data-about-band className="shrink-0 flex justify-center mt-[calc(var(--cue-gap)*var(--k,1)/var(--sz,1))] max-md:mt-s3">
+    <div className="shrink-0 flex justify-center mt-[calc(var(--cue-gap)*var(--k,1)/var(--sz,1))] max-md:mt-s3">
       <button onClick={() => pageBy(1)} data-pill data-about-next className={`${NEXT_BUTTON} ${PILL_MIN} md:[zoom:calc(var(--k,1)/var(--sz,1))]`} style={NEXT_STYLE}>
         About <ArrowDown size={CONTROL.lg.icon} weight="bold" aria-hidden />
       </button>

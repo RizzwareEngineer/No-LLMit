@@ -48,12 +48,12 @@ func (s *Server) Start(ctx context.Context, c Config) error {
 	}()
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("/stream", s.handleCORS(h.handleStream))
-	mux.HandleFunc("/health", s.handleHealth)
-	mux.HandleFunc("/api/usage", s.handleCORS(s.handleUsage))
-	mux.HandleFunc("/api/stats", s.handleCORS(stats.handle))
-	mux.HandleFunc("/api/stats/timeline", s.handleCORS(stats.handleTimeline))
-	mux.HandleFunc("/api/waitlist", s.handleCORS(waitlistHandler(newWaitlist(), c.WaitlistDailyMax)))
+	mux.HandleFunc("/stream", handleCORS(h.handleStream))
+	mux.HandleFunc("/health", handleHealth)
+	mux.HandleFunc("/api/usage", handleCORS(s.handleUsage))
+	mux.HandleFunc("/api/stats", handleCORS(stats.handle))
+	mux.HandleFunc("/api/stats/timeline", handleCORS(stats.handleTimeline))
+	mux.HandleFunc("/api/waitlist", handleCORS(waitlistHandler(newWaitlist(), c.WaitlistDailyMax)))
 	s.devRoutes(mux, c.DevControls)
 
 	addr := fmt.Sprintf(":%d", c.Port)
@@ -84,7 +84,7 @@ func (s *Server) Start(ctx context.Context, c Config) error {
 	return nil
 }
 
-func (s *Server) handleCORS(next http.HandlerFunc) http.HandlerFunc {
+func handleCORS(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
@@ -99,9 +99,14 @@ func (s *Server) handleCORS(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
+func handleHealth(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+type usagePayload struct {
+	LLM    json.RawMessage       `json:"llm,omitempty"`
+	Table  TableUsage            `json:"table"`
+	Tables map[string]TableCalls `json:"tables"`
 }
 
 func (s *Server) handleUsage(w http.ResponseWriter, r *http.Request) {
@@ -109,13 +114,7 @@ func (s *Server) handleUsage(w http.ResponseWriter, r *http.Request) {
 	for _, t := range s.tables {
 		calls[t.cfg.key()] = t.Calls()
 	}
-	out := map[string]interface{}{"table": s.tables[0].Usage(), "tables": calls}
-	if llm := s.llmUsage(); llm != nil {
-		out["llm"] = llm
-	}
-
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(out)
+	writeJSON(w, http.StatusOK, usagePayload{Table: s.tables[0].Usage(), Tables: calls, LLM: s.llmUsage()})
 }
 
 var getLLMUsage = client.GetLLMUsage
@@ -145,7 +144,7 @@ func (s *Server) devRoutes(mux *http.ServeMux, on bool) {
 		return
 	}
 	log.Printf("DEV_CONTROLS=1: /dev/pace is open")
-	mux.HandleFunc("/dev/pace", s.handleCORS(s.handlePace))
+	mux.HandleFunc("/dev/pace", handleCORS(s.handlePace))
 }
 
 func (s *Server) handlePace(w http.ResponseWriter, r *http.Request) {
@@ -167,6 +166,5 @@ func (s *Server) handlePace(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "GET or POST", http.StatusMethodNotAllowed)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]float64{"pace": s.tables[0].Pace()})
+	writeJSON(w, http.StatusOK, map[string]float64{"pace": s.tables[0].Pace()})
 }

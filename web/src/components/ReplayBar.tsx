@@ -53,7 +53,6 @@ function Scrubber({ hand, total }: { hand: number; total: number }) {
   return (
     <input
       type="range"
-      data-replay-scrubber
       aria-label="Replay hand"
       aria-valuetext={`Hand ${fmt(hand)} of ${fmt(total)}`}
       min={0}

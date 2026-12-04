@@ -247,17 +247,54 @@ export function allowedComment(path, comment) {
   return rules.some(r => r.test(first));
 }
 
-export function findComments(files, read) {
-  const found = [];
+function* commentsOf(files, read) {
   for (const path of files) {
     if (!languageOf(path) || PROMPT_VERSION_INPUTS.includes(path)) continue;
     const text = read(path);
     if (text === null) continue;
-    for (const comment of commentsIn(path, text)) {
-      if (!allowedComment(path, comment)) found.push({ path, line: comment.line, text: comment.text.split('\n')[0] });
-    }
+    for (const comment of commentsIn(path, text)) yield { path, comment, allowed: allowedComment(path, comment) };
+  }
+}
+
+export function findComments(files, read) {
+  const found = [];
+  for (const { path, comment, allowed } of commentsOf(files, read)) {
+    if (!allowed) found.push({ path, line: comment.line, text: comment.text.split('\n')[0] });
   }
   return found;
+}
+
+export const MARKDOWN_FILES = ['.github/pull_request_template.md', 'README.md', 'dataset/README.md', 'engine/README.md', 'llm/README.md', 'web/README.md'];
+
+export function markdownProblems(files) {
+  const tracked = files.filter(path => /\.md$/i.test(path));
+  return [
+    ...tracked.filter(path => !MARKDOWN_FILES.includes(path)).map(path => `${path}: new Markdown file; put the text in code, a test or an existing README`),
+    ...MARKDOWN_FILES.filter(path => !tracked.includes(path)).map(path => `${path} is no longer tracked; remove it from the Markdown list in scripts/no-new-comments.mjs`),
+  ];
+}
+
+export const SUPPRESSIONS = {
+  'eslint-disable': { ceiling: 14, pattern: /^(\/\/|\/\*) eslint-disable\b/, fix: 'fix the code the rule flags instead of disabling the rule' },
+  '@ts-ignore': { ceiling: 0, pattern: /^\/\/ @ts-ignore$/, fix: 'fix the type error instead of ignoring it' },
+  '@ts-expect-error': { ceiling: 0, pattern: /^\/\/ @ts-expect-error$/, fix: 'fix the type error instead of expecting it' },
+  noqa: { ceiling: 1, pattern: /^# noqa\b/, fix: 'fix the code the linter flags instead of silencing it with noqa' },
+  'type: ignore': { ceiling: 0, pattern: /^# type: ignore\b/, fix: 'fix the type error instead of ignoring it' },
+};
+
+export function findSuppressions(files, read) {
+  const found = Object.fromEntries(Object.keys(SUPPRESSIONS).map(kind => [kind, []]));
+  for (const { path, comment, allowed } of commentsOf(files, read)) {
+    const kind = allowed && Object.keys(SUPPRESSIONS).find(k => SUPPRESSIONS[k].pattern.test(comment.text.trim()));
+    if (kind) found[kind].push(`${path}:${comment.line}`);
+  }
+  return found;
+}
+
+export function ceilingProblems(found) {
+  return Object.entries(found)
+    .filter(([kind, at]) => at.length > SUPPRESSIONS[kind].ceiling)
+    .map(([kind, at]) => `${kind}: ${at.length} found, ceiling ${SUPPRESSIONS[kind].ceiling}; ${SUPPRESSIONS[kind].fix}\n  ${at.join('\n  ')}`);
 }
 
 function trackedFiles() {
@@ -271,10 +308,15 @@ function readTracked(path) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const files = trackedFiles();
   const found = findComments(files, readTracked);
-  for (const f of found) console.log(`${f.path}:${f.line}: ${f.text}`);
-  if (found.length) {
-    console.log(`${found.length} comment(s) in tracked source: intent belongs in names, types and tests`);
-    process.exit(1);
-  }
-  console.log(`no comments in ${files.filter(languageOf).length} tracked source files`);
+  const suppressions = findSuppressions(files, readTracked);
+  const problems = [
+    ...found.map(f => `${f.path}:${f.line}: ${f.text}`),
+    ...(found.length ? [`${found.length} comment(s) in tracked source: intent belongs in names, types and tests`] : []),
+    ...markdownProblems(files),
+    ...ceilingProblems(suppressions),
+  ];
+  for (const problem of problems) console.log(problem);
+  if (problems.length) process.exit(1);
+  console.log(`no comments in ${files.filter(languageOf).length} tracked source files; ${MARKDOWN_FILES.length} Markdown files as listed`);
+  for (const [kind, at] of Object.entries(suppressions)) console.log(`${kind}: ${at.length} of ceiling ${SUPPRESSIONS[kind].ceiling}`);
 }

@@ -1,6 +1,7 @@
 'use client';
 
 import { useLayoutEffect, useRef, useState } from 'react';
+import { prefersReducedMotion } from './layout';
 
 const KEY = 'nollmit:boxes:2';
 
@@ -49,7 +50,7 @@ export function useRememberedBox<T extends HTMLElement>(name: string, loaded: bo
 
 export function useFillIn(ref: React.RefObject<HTMLElement | null>, filled: boolean) {
   useLayoutEffect(() => {
-    if (!filled || !ref.current || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!filled || !ref.current || prefersReducedMotion()) return;
     for (const e of ref.current.children) e.animate({ opacity: [0, 1] }, { duration: 300, easing: 'ease-out' });
   }, [filled, ref]);
 }

@@ -179,7 +179,7 @@ function Player({ player, active, position, winAmount, winDesc, isThinking = fal
         </div>
         <div className="absolute pointer-events-auto" style={{ left: ox + c[0] - 30, top: oy + c[1] - 20 }}>{hole}</div>
         {bubble && (
-          <div data-bubble className={`absolute z-10 rounded-full bg-white px-s2 text-small leading-5 font-bold whitespace-nowrap ${say.align === 'center' ? '-translate-x-1/2' : ''} motion-safe:animate-[bubble_2s_ease-out_both]`}
+          <div className={`absolute z-10 rounded-full bg-white px-s2 text-small leading-5 font-bold whitespace-nowrap ${say.align === 'center' ? '-translate-x-1/2' : ''} motion-safe:animate-[bubble_2s_ease-out_both]`}
             style={{ left: ox + say.x, top: oy + say.top, color: 'rgb(55, 53, 47)', boxShadow: 'rgba(15, 15, 15, 0.12) 0px 0px 0px 1px, rgba(15, 15, 15, 0.12) 0px 2px 6px' }}>
             {bubble}
           </div>
@@ -193,7 +193,6 @@ function Player({ player, active, position, winAmount, winDesc, isThinking = fal
       ref={ref}
       data-seat={seatIdx}
       data-desk-seat
-      data-out={player.status === 'folded' || player.status === 'eliminated' || undefined}
       className={seatBox}
       style={seatStyle}
     >
@@ -224,7 +223,7 @@ function Player({ player, active, position, winAmount, winDesc, isThinking = fal
               <span data-chance={chance ?? ''} title="Chance to win" className="text-body leading-5 font-bold tabular-nums" style={{ color: chance === null ? MUTED : INK }}>{chanceText(chance)}</span>
             )}
             {isWinner ? (
-              <div data-win className="flex flex-col max-w-full min-w-0 text-small leading-[14px] break-words" style={{ color: 'var(--win)' }}>
+              <div className="flex flex-col max-w-full min-w-0 text-small leading-[14px] break-words" style={{ color: 'var(--win)' }}>
                 <span data-chips={winAmount} className="font-bold tabular-nums whitespace-nowrap">+{formatAmount(winAmount, bb)}</span>
                 {winDesc && <span>({winDesc})</span>}
               </div>

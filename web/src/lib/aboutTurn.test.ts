@@ -163,7 +163,7 @@ test("the legal actions are read from the engine's own line in the prompt", () =
 });
 
 test('every field in the full row is a column of the exporter\'s decisions table', () => {
-  const py = readFileSync(join(__dirname, '../../../dataset/export.py'), 'utf8');
+  const py = readFileSync(join(__dirname, '../../../dataset/schema.py'), 'utf8');
   const block = py.slice(py.indexOf('DECISIONS = pa.schema(['), py.indexOf('HANDS = pa.schema(['));
   const cols = [...block.matchAll(/\("([a-z_]+)", /g)].map(m => m[1]);
   assert.ok(cols.length > 50);

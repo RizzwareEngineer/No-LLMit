@@ -4,6 +4,7 @@ from collections import defaultdict
 from datetime import date
 
 import export
+from schema import TABLES, fingerprint
 
 REPO_PLACEHOLDER = "OWNER/NAME"
 FINGERPRINT_RE = re.compile(r"Schema fingerprint: `([0-9a-f]{16})`")
@@ -203,14 +204,14 @@ FILES = [
 
 
 def schema_md(name):
-    schema, notes = export.TABLES[name], NOTES[name]
+    schema, notes = TABLES[name], NOTES[name]
     rows = ["| column | type | meaning |", "|---|---|---|"]
     rows += [f"| `{f.name}` | `{f.type}` | {notes.get(f.name, '')} |" for f in schema]
     return "\n".join(rows)
 
 
 def undocumented():
-    return [f"{name}.{f.name}" for name, schema in export.TABLES.items() for f in schema if not NOTES[name].get(f.name)]
+    return [f"{name}.{f.name}" for name, schema in TABLES.items() for f in schema if not NOTES[name].get(f.name)]
 
 
 def published_fingerprint(text):
@@ -218,12 +219,8 @@ def published_fingerprint(text):
     return m.group(1) if m else ""
 
 
-def _lines(path):
-    return open(path).read().split() if os.path.exists(path) else []
-
-
-def write_card(out, repo=None):
-    repo = repo or os.environ.get("HF_REPO") or REPO_PLACEHOLDER
+def write_card(out, repo):
+    repo = repo or REPO_PLACEHOLDER
     hands = export._read_all(out, "hands", ["hand_id", "day", "record_schema"])
     seats = export._read_all(out, "seats", ["day", "player", "model_served"])
     days = sorted({h["day"] for h in hands})
@@ -241,30 +238,31 @@ def write_card(out, repo=None):
         first_last[k] = (min(lo, s["day"]), max(hi, s["day"]))
     lineup = "\n".join(f"| {n} | `{m}` | {lo} | {hi} |" for (n, m), (lo, hi) in sorted(first_last.items()))
 
-    versions_path = os.path.join(out, "prompt_versions.jsonl")
-    versions = export._read_jsonl(versions_path) if os.path.exists(versions_path) else []
+    versions = export._read_jsonl_if_exists(os.path.join(out, "prompt_versions.jsonl"))
     version_rows = "\n".join(
         f"| `{v['prompt_version']}` | {v['first_day'] or '-'} | {v['last_day'] or '-'} | {v['hands']} | "
         f"{'-' if v['temperature'] is None else v['temperature']} | {'-' if v['max_tokens'] is None else v['max_tokens']} | "
         f"{'-' if v['retry_limit'] is None else v['retry_limit']} |" for v in versions)
 
-    voided_path = os.path.join(out, "voided_per_day.jsonl")
-    voided = export._read_jsonl(voided_path) if os.path.exists(voided_path) else []
+    voided = export._read_jsonl_if_exists(os.path.join(out, "voided_per_day.jsonl"))
     voided_rows = "\n".join(f"| {v['day']} | {v['voided_hands']} |" for v in voided if v["voided_hands"])
     counted = len(voided)
-    voided_text = (f"Voided hands were counted on {counted} day(s); the days with any are listed below.\n\n"
-                   f"| day | voided hands |\n|---|---|\n{voided_rows}" if voided_rows else
-                   f"Voided hands were counted on {counted} day(s); none of them had any." if counted else
-                   "No day's voided hands could be counted yet.")
+    if voided_rows:
+        voided_text = (f"Voided hands were counted on {counted} day(s); the days with any are listed below.\n\n"
+                       f"| day | voided hands |\n|---|---|\n{voided_rows}")
+    elif counted:
+        voided_text = f"Voided hands were counted on {counted} day(s); none of them had any."
+    else:
+        voided_text = "No day's voided hands could be counted yet."
 
-    tags = _lines(os.path.join(out, export.TAGS))
+    tags = export._lines(os.path.join(out, export.TAGS))
     tag_text = ("\n".join(f"- `{t}`: https://huggingface.co/datasets/{repo}/tree/{t}" for t in sorted(tags))
                 if tags else "- No tag yet; the first one is made at the start of the next month.")
 
     status_rows = "\n".join(f"| `{k}` | {v} |" for k, v in STATUS_NOTES.items())
     problem_rows = "\n".join(f"| `{k}` | {v} |" for k, v in PROBLEM_NOTES.items())
     file_rows = "\n".join(f"| `{f}` | {d} |" for f, d in FILES)
-    tables = "\n\n".join(f"### {name}\n\n{schema_md(name)}" for name in export.TABLES)
+    tables = "\n\n".join(f"### {name}\n\n{schema_md(name)}" for name in TABLES)
     jsonl_note = "The same columns as `prompt_versions.parquet`."
 
     card = f"""---
@@ -431,7 +429,7 @@ Every column of every table. `prompt_versions.jsonl`: {jsonl_note}
 
 ## Schema fingerprint
 
-Schema fingerprint: `{export.fingerprint()}`. It hashes every Parquet schema; when it changes, every day is
+Schema fingerprint: `{fingerprint()}`. It hashes every Parquet schema; when it changes, every day is
 exported again in the new shape.
 
 ## Licence

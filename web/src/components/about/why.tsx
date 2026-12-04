@@ -8,6 +8,7 @@ import ReasoningPanel, { Caption } from '@/components/ReasoningPanel';
 import { LiveCtx, LiveTable, liveValueOf } from '@/components/about/live';
 import { BLUNDER_RED, BlunderBadge, SeatMove } from '@/components/about/whyBadge';
 import { useSettle } from '@/lib/settle';
+import { useTabVisible } from '@/lib/visible';
 import { TableBigBlind, isBB, subscribeAmounts } from '@/lib/amounts';
 import { NO_HAND, WHY } from '@/lib/copy';
 import { CONTROL } from '@/lib/controls';
@@ -92,7 +93,7 @@ function Raised({ box, seat }: { box: React.RefObject<HTMLDivElement | null>; se
   if (!at || !me) return null;
   return (
     <div aria-hidden className="pointer-events-none absolute inset-0 z-20">
-      <div data-why-raised={seat} className="absolute rounded" style={{ left: me.x, top: me.y, width: me.w, height: me.h, boxShadow: RAISED }} />
+      <div className="absolute rounded" style={{ left: me.x, top: me.y, width: me.w, height: me.h, boxShadow: RAISED }} />
     </div>
   );
 }
@@ -132,7 +133,7 @@ function Zoom({ box, seat, onDone }: { box: React.RefObject<HTMLDivElement | nul
 
 function Picks({ picks, at, onPick }: { picks: readonly WhyPick[]; at: number; onPick: (hand: number) => void }) {
   return (
-    <div role="group" aria-label="Models" data-why-picks className="flex flex-wrap gap-s2 md:w-fit md:flex-col md:flex-nowrap md:items-stretch">
+    <div role="group" aria-label="Models" className="flex flex-wrap gap-s2 md:w-fit md:flex-col md:flex-nowrap md:items-stretch">
       {picks.map(p => p.hand === null ? (
         <button key={p.player} type="button" disabled data-why-pick={p.player} aria-label={`${p.player}, ${NO_HAND}`}
           className={`${CHIP} cursor-not-allowed opacity-40 grayscale`} style={BUTTON_STYLE}>
@@ -167,12 +168,12 @@ function Scrubber({ ticks, beat, beats, onEvent }: { ticks: WhyTick[]; beat: num
       aria-valuetext={now ? `Decision ${i + 1} of ${ticks.length}, ${now.player}${now.featured ? ', the bad move' : ''}` : `Dealing, ${ticks.length} decisions`}
       onKeyDown={onKey} className="relative flex-1 min-w-0 h-ctl-sm rounded-full outline-none focus-visible:[outline:2px_solid_rgb(35,131,226)] focus-visible:outline-offset-2">
       <span aria-hidden className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full" style={{ background: TRACK }} />
-      <span aria-hidden data-why-played className="absolute left-0 top-1/2 h-1 -translate-y-1/2 rounded-full" style={{ width: `${at * 100}%`, background: BLUE }} />
+      <span aria-hidden className="absolute left-0 top-1/2 h-1 -translate-y-1/2 rounded-full" style={{ width: `${at * 100}%`, background: BLUE }} />
       {ticks.map((t, k) => {
         const played = t.beat <= beat;
         const size = t.featured ? 12 : 8;
         return (
-          <button key={t.n} type="button" tabIndex={-1} data-why-tick={t.n} data-featured={t.featured || undefined} data-played={played || undefined}
+          <button key={t.n} type="button" tabIndex={-1} data-why-tick={t.n} data-featured={t.featured || undefined}
             aria-label={`Decision ${k + 1}, ${t.player}${t.featured ? ', the bad move' : ''}`} title={`${t.player} · ${t.street}`} onClick={() => onSeek(t.beat)}
             className="absolute top-0 h-ctl-sm w-ctl-sm -translate-x-1/2 grid place-items-center cursor-pointer group" style={{ left: `${t.at * 100}%` }}>
             <span aria-hidden className="block rounded-full group-hover:scale-125 motion-safe:transition-transform"
@@ -196,15 +197,13 @@ function SourceLine({ hand }: { hand: WhyHand }) {
 
 function ReplayTag({ hidden }: { hidden: boolean }) {
   return (
-    <span data-why-tag className={`inline-flex items-center gap-s2 shrink-0 text-body whitespace-nowrap ${hidden ? 'opacity-0' : 'motion-safe:transition-opacity motion-safe:duration-(--fade-ms)'}`} style={{ color: MUTED }}>
+    <span className={`inline-flex items-center gap-s2 shrink-0 text-body whitespace-nowrap ${hidden ? 'opacity-0' : 'motion-safe:transition-opacity motion-safe:duration-(--fade-ms)'}`} style={{ color: MUTED }}>
       <span aria-hidden className="size-1.5 rounded-full" style={{ background: BLUE }} />
       <span className="font-semibold uppercase tracking-wider">Replay</span>
     </span>
   );
 }
 
-const onVisibility = (cb: () => void) => { document.addEventListener('visibilitychange', cb); return () => document.removeEventListener('visibilitychange', cb); };
-const useTabVisible = () => useSyncExternalStore(onVisibility, () => document.visibilityState === 'visible', () => true);
 
 function tablesAt(hands: readonly WhyHand[], beats: readonly (readonly Beat[])[], play: WhyPlay, now: number): Tables {
   const h = hands[play.hand];
@@ -335,9 +334,9 @@ export default function WhyReplay({ shown: viewShown, on, instant, late, slot, w
 
   const blunder = atMoment && !!d && !!shown && shown.turn === d.turn && shown.phase !== 'thinking';
   const blank = !game?.gameState?.players.length;
-  const badge = (className: string) => (blunder ? <BlunderBadge data-why-reply-badge size={REPLY_BADGE} className={className} /> : null);
+  const badge = (className: string) => (blunder ? <BlunderBadge size={REPLY_BADGE} className={className} /> : null);
   const under = (
-    <div data-why-panel data-actor-name={shown?.playerName ?? ''} data-turn={shown?.turn ?? ''}>
+    <div data-why-panel data-actor-name={shown?.playerName ?? ''}>
       {layout !== 'phone' && <div className="max-md:hidden md:-mb-s6"><ReasoningPanel displayState={shown} clock={null} turnKey={turnKey} blank={blank} mark={badge('-mt-s3 -mb-s1')} /></div>}
       {layout !== 'desk' && <div className="md:hidden"><Caption displayState={shown} turnKey={turnKey} blank={blank} mark={badge('-mt-s2 -mb-s1 ml-s1')} /></div>}
     </div>
@@ -352,7 +351,7 @@ export default function WhyReplay({ shown: viewShown, on, instant, late, slot, w
 
   return (
     <section data-why-replay aria-label="Real bad hands, replayed" data-hand={hand?.handNumber} data-beat={state?.play.beat}
-      data-playing={state?.play.playing ? '' : undefined} data-auto={state?.play.auto ? '' : undefined} data-lift={lifting ? 'on' : 'done'}
+      data-playing={state?.play.playing ? '' : undefined} data-lift={lifting ? 'on' : 'done'}
       className="self-stretch min-w-0 flex flex-col gap-s4 md:grid md:items-start md:gap-x-0 md:grid-cols-[var(--why-tw,minmax(0,1fr))_minmax(0,1fr)]" style={size}>
       <div className="max-md:contents md:flex md:flex-col md:gap-s3 min-w-0">
         <div ref={box} data-why-frame data-why-group className={`max-md:order-1 relative z-40 min-w-0 md:w-(--why-tw) md:h-(--why-th) ${fade(viewShown, instant)} ${viewShown ? 'visible' : ''}`}>
@@ -370,7 +369,7 @@ export default function WhyReplay({ shown: viewShown, on, instant, late, slot, w
           {d && lifting && on && visible && <Zoom key={liftKey} box={box} seat={d.seat} onDone={landed} />}
         </div>
         {hand && state && handBeats && (
-          <div data-why-bar role="group" aria-label="Replay controls" className={`max-md:order-2 md:mt-s6 flex flex-wrap md:flex-nowrap items-center max-md:justify-between gap-s2 min-w-0 shrink-0 md:w-(--why-tw) ${fade(viewShown)} ${after}`}>
+          <div role="group" aria-label="Replay controls" className={`max-md:order-2 md:mt-s6 flex flex-wrap md:flex-nowrap items-center max-md:justify-between gap-s2 min-w-0 shrink-0 md:w-(--why-tw) ${fade(viewShown)} ${after}`}>
             {icon('Previous action', 'previous', () => send({ kind: 'step', by: -1 }), CaretLeft, stepTo(handBeats, state.play.beat, -1) === null)}
             {!reduce && icon(state.play.playing ? 'Pause' : 'Play', 'toggle', () => send({ kind: 'toggle' }), state.play.playing ? Pause : Play)}
             <div className="flex-1 min-w-0 px-s2 flex max-md:basis-full max-md:order-first"><Scrubber ticks={ticks} beat={state.play.beat} beats={handBeats} onEvent={send} /></div>
@@ -380,8 +379,8 @@ export default function WhyReplay({ shown: viewShown, on, instant, late, slot, w
         )}
       </div>
       <div ref={side} className={`max-md:contents md:self-start md:h-(--why-th) md:flex md:items-center md:justify-center min-w-0 ${fade(viewShown)} ${after}`} style={SIDE}>
-        <div ref={block} data-why-block className="max-md:contents md:relative md:flex md:flex-col md:items-center md:gap-s6" style={shift ? { left: shift } : undefined}>
-          <div data-why className="max-md:order-0 flex flex-col gap-s2 text-title leading-8 font-bold shrink-0 md:text-center">{WHY.map(line => <p key={line} className="whitespace-nowrap">{line}</p>)}</div>
+        <div ref={block} className="max-md:contents md:relative md:flex md:flex-col md:items-center md:gap-s6" style={shift ? { left: shift } : undefined}>
+          <div className="max-md:order-0 flex flex-col gap-s2 text-title leading-8 font-bold shrink-0 md:text-center">{WHY.map(line => <p key={line} className="whitespace-nowrap">{line}</p>)}</div>
           {data && state && (
             <div className="max-md:order-5 flex flex-col min-w-0">
               <Picks picks={data.picks} at={state.play.hand} onPick={hand => send({ kind: 'pick', hand })} />

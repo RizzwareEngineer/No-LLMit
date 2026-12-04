@@ -8,6 +8,7 @@ export const PHONE = `not all and ${DESK}`;
 export const isPhone = () => window.matchMedia(PHONE).matches;
 export const isDraftA = () => typeof document !== 'undefined' && document.documentElement.classList.contains('phone-a');
 export const noSub = () => () => {};
+export const prefersReducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 export const onLayoutChange = (cb: () => void) => { const m = window.matchMedia(PHONE); m.addEventListener('change', cb); return () => m.removeEventListener('change', cb); };
 export const PICTURE_W = 1440, PICTURE_H = 790;
 export const COLUMN = { max: 1328, gutter: 16 } as const;

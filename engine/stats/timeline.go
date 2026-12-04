@@ -8,20 +8,19 @@ import (
 )
 
 type Timeline struct {
-	GeneratedAt   time.Time    `json:"generated_at"`
-	Hands         int          `json:"hands"`
-	Models        []string     `json:"models"`
-	ProfileStep   int          `json:"profile_step"`
-	MatchupBucket int          `json:"matchup_bucket"`
-	Profiles      Rows[[]any]  `json:"profiles"`
-	Matchups      Rows[[4]int] `json:"matchups"`
-	Lineups       [][]int      `json:"lineups"`
-	Tables        []string     `json:"tables"`
-	LineupTables  []int        `json:"lineup_tables"`
-	HandTables    string       `json:"hand_tables"`
-	HandTableSize int          `json:"hand_table_width"`
-	TableMatchups Rows[[5]int] `json:"table_matchups"`
-	TableNets     Rows[[4]int] `json:"table_nets"`
+	GeneratedAt    time.Time    `json:"generated_at"`
+	Hands          int          `json:"hands"`
+	Models         []string     `json:"models"`
+	ProfileStep    int          `json:"profile_step"`
+	Profiles       Rows[[]any]  `json:"profiles"`
+	Matchups       Rows[[4]int] `json:"matchups"`
+	Lineups        [][]int      `json:"lineups"`
+	Tables         []string     `json:"tables"`
+	LineupTables   []int        `json:"lineup_tables"`
+	HandTables     string       `json:"hand_tables"`
+	HandTableWidth int          `json:"hand_table_width"`
+	TableMatchups  Rows[[5]int] `json:"table_matchups"`
+	TableNets      Rows[[4]int] `json:"table_nets"`
 }
 
 type Rows[R any] struct {
@@ -73,12 +72,11 @@ func (b *Builder) Timeline() Timeline {
 	if n > profileStep*maxProfileSnaps {
 		tl.ProfileStep = ceilDiv(n, maxProfileSnaps)
 	}
-	tl.MatchupBucket = max(1, ceilDiv(n, maxMatchupSteps))
 	tl.Profiles = Rows[[]any]{Fields: []string{"hand", "model", "hands", "bb100", "vpip", "pfr", "af"}, Rows: b.profileRows(tl.Models, tl.ProfileStep)}
 	tl.Matchups = Rows[[4]int]{Fields: []string{"hand", "a", "b", "chips"}, Rows: [][4]int{}}
 	tl.TableMatchups = Rows[[5]int]{Fields: []string{"hand", "table", "a", "b", "chips"}, Rows: [][5]int{}}
 	tl.TableNets = Rows[[4]int]{Fields: []string{"hand", "table", "model", "chips"}, Rows: [][4]int{}}
-	bucket := tl.MatchupBucket
+	bucket := max(1, ceilDiv(n, maxMatchupSteps))
 	for ma, name := range tl.Models {
 		a := b.accs[name]
 		for mb := ma + 1; mb < len(tl.Models); mb++ {
@@ -105,7 +103,7 @@ func (b *Builder) Timeline() Timeline {
 	}
 	slices.SortStableFunc(tl.TableNets.Rows, func(x, y [4]int) int { return x[0] - y[0] })
 	slices.SortStableFunc(tl.TableMatchups.Rows, func(x, y [5]int) int { return x[0] - y[0] })
-	tl.HandTables, tl.HandTableSize = b.handTables(tindex)
+	tl.HandTables, tl.HandTableWidth = b.handTables(tindex)
 	tl.Lineups = make([][]int, 0, len(b.lineups))
 	tl.LineupTables = make([]int, 0, len(b.lineups))
 	for _, r := range b.lineups {

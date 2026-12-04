@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 import export
+from rows import ENGINE
 
 HERE = Path(__file__).parent
 FIX = HERE / "fixtures"
@@ -30,7 +31,7 @@ def handev(tmp_path_factory):
         yield os.environ["HANDEV"]
         return
     binary = tmp_path_factory.mktemp("bin") / "handev"
-    subprocess.run(["go", "build", "-o", str(binary), "./cmd/handev"], cwd=export.ENGINE, check=True)
+    subprocess.run(["go", "build", "-o", str(binary), "./cmd/handev"], cwd=ENGINE, check=True)
     os.environ["HANDEV"] = str(binary)
     yield str(binary)
     os.environ.pop("HANDEV", None)
