@@ -175,7 +175,7 @@ export default function UsageIndicator({ usage, error, tableKey }: { usage: Usag
 
         {hours && (
           <div data-usage-hours style={{ color: table?.open ? MUTED : WARN_TEXT }}>
-            {!table?.open && <>Closed.<br /></>}Open daily <span className="whitespace-nowrap">{hours}</span> your time
+            {!table?.open && <>Closed.<br /></>}Open daily <span className="whitespace-nowrap">{hours}</span> <span className="whitespace-nowrap">your time</span>
           </div>
         )}
       </div>
