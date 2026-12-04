@@ -36,7 +36,7 @@ See `.env.example`. The engine reads the process environment, not that file, onc
 - `TABLE_PACE`: multiplier on every pause, a number above 0. Default 0.6.
 - `TABLE_OPEN_HOUR`, `TABLE_CLOSE_HOUR`, `TABLE_TIMEZONE`: daily opening hours. The open hour is 0 to 23 (default 0), the close hour 1 to 24 (default 24), and the open hour must be before the close hour. The timezone is a name such as `America/Los_Angeles`. Without a timezone the tables are always open.
 - `WAITLIST_DAILY_MAX`: new waitlist rows per UTC day, 0 or more. Default 5000.
-- `SITE_URL`: the site origin the waitlist accepts requests from. Default `https://nollmit.vercel.app`.
+- `SITE_URL`: the site origin the waitlist accepts requests from. Default `https://no-llmit.com`.
 - `DEV_CONTROLS`: `1` opens `/dev/pace` (local use only); `0` or unset keeps it closed.
 
 ## Run and test

@@ -9,7 +9,7 @@ const title = "No-LLMit";
 const description = TAGLINE;
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://nollmit.vercel.app"),
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://no-llmit.com"),
   title,
   description,
   openGraph: { title, description, type: "website", siteName: title },
