@@ -170,8 +170,6 @@ export default function UsageIndicator({ usage, error, tableKey }: { usage: Usag
             Test mode: random moves, no LLM calls
           </div>
         )}
-
-        {table && !table.open && <div data-usage-closed style={{ color: WARN_TEXT }}>Closed.</div>}
       </div>
     </div>
   );
