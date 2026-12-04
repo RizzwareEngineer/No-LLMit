@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"compress/gzip"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -721,22 +722,12 @@ func (s *supabaseHands) keep(rows []aievRow) error {
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequest("POST", s.base+"/rest/v1/rpc/set_hands_aiev", bytes.NewReader(body))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	setSupabaseAuth(req, s.key)
-	resp, err := (&http.Client{Timeout: 30 * time.Second}).Do(req)
+	resp, err := supabaseDo(context.Background(), &http.Client{Timeout: 30 * time.Second}, s.key, "POST", s.base+"/rest/v1/rpc/set_hands_aiev", body, "")
 	if err != nil {
 		return err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode >= 300 {
-		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 500))
-		return fmt.Errorf("status %d: %s", resp.StatusCode, msg)
-	}
-	return nil
+	return supabaseFailed(resp)
 }
 
 const supabasePage = 1000
@@ -749,19 +740,13 @@ func loadSupabaseHands(base, key string, since time.Time, cols string, each each
 	client := &http.Client{Timeout: 60 * time.Second}
 	after := ""
 	for {
-		req, err := http.NewRequest("GET", base+query+after, nil)
+		resp, err := supabaseDo(context.Background(), client, key, "GET", base+query+after, nil, "")
 		if err != nil {
 			return err
 		}
-		setSupabaseAuth(req, key)
-		resp, err := client.Do(req)
-		if err != nil {
-			return err
-		}
-		if resp.StatusCode >= 300 {
-			msg, _ := io.ReadAll(io.LimitReader(resp.Body, 500))
+		if err := supabaseFailed(resp); err != nil {
 			resp.Body.Close()
-			return fmt.Errorf("status %d: %s", resp.StatusCode, msg)
+			return err
 		}
 		n, lastID, lastAt, err := readHandPage(resp.Body, each)
 		resp.Body.Close()

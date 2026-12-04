@@ -61,6 +61,33 @@ func setSupabaseAuth(req *http.Request, key string) {
 	req.Header.Set("Authorization", "Bearer "+key)
 }
 
+func supabaseDo(ctx context.Context, c *http.Client, key, method, url string, body []byte, prefer string) (*http.Response, error) {
+	var payload io.Reader
+	if body != nil {
+		payload = bytes.NewReader(body)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, url, payload)
+	if err != nil {
+		return nil, err
+	}
+	setSupabaseAuth(req, key)
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if prefer != "" {
+		req.Header.Set("Prefer", prefer)
+	}
+	return c.Do(req)
+}
+
+func supabaseFailed(resp *http.Response) error {
+	if resp.StatusCode < 300 {
+		return nil
+	}
+	msg, _ := io.ReadAll(io.LimitReader(resp.Body, 500))
+	return fmt.Errorf("status %d: %s", resp.StatusCode, msg)
+}
+
 func newSaver() handSaver {
 	var saver handSaver = &fileSaver{dir: handDir()}
 	if base, key := supabaseEnv(); base != "" {
@@ -170,23 +197,12 @@ func (s *supabaseSaver) save(h savedHand) error {
 		return err
 	}
 
-	req, err := http.NewRequest("POST", s.url+"/rest/v1/rpc/save_hand", bytes.NewReader(body))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	setSupabaseAuth(req, s.key)
-
-	resp, err := s.http.Do(req)
+	resp, err := supabaseDo(context.Background(), s.http, s.key, "POST", s.url+"/rest/v1/rpc/save_hand", body, "")
 	if err != nil {
 		return err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode >= 300 {
-		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 500))
-		return fmt.Errorf("status %d: %s", resp.StatusCode, msg)
-	}
-	return nil
+	return supabaseFailed(resp)
 }
 
 type fileSaver struct {
