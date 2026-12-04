@@ -25,7 +25,7 @@ type fakeSaver struct {
 	saved []string
 }
 
-func (f *fakeSaver) save(h savedHand) error {
+func (f *fakeSaver) save(h *savedHand) error {
 	if f.tries++; f.tries <= f.fails {
 		return errors.New("database unavailable")
 	}
@@ -40,7 +40,7 @@ func testTable(t *testing.T) *Table {
 	if err := gs.StartHand(); err != nil {
 		t.Fatal(err)
 	}
-	return &Table{id: "tbl_test", hub: newHub(), floor: &floor{dailyCallCap: 1000}, cfg: tableConfig{5, 10, 100}, gs: gs, now: time.Now, pause: time.Sleep}
+	return &Table{id: "tbl_test", hub: newHub(), floor: &floor{dailyCallCap: 1000}, cfg: tableConfig{5, 10, 100}, gs: gs, now: time.Now, pause: time.Sleep, waitToRetry: func(ctx context.Context, _ time.Duration) bool { return ctx.Err() == nil }}
 }
 
 func noticeKinds(h *hub) []string {
@@ -62,7 +62,7 @@ func TestFailingSavePausesUntilItSucceeds(t *testing.T) {
 	tbl := testTable(t)
 	saver := &fakeSaver{fails: 3}
 	var notified []string
-	tbl.saver, tbl.saveWait = saver, time.Millisecond
+	tbl.saver = saver
 	tbl.onSaved = func(h history.HandRecord) { notified = append(notified, h.HandID) }
 
 	tbl.saveWithRetry(context.Background(), savedHand{Record: history.HandRecord{HandID: "h1"}, SystemPrompt: "sys"})
@@ -94,6 +94,45 @@ func TestFailingSavePausesUntilItSucceeds(t *testing.T) {
 	}
 }
 
+type downSaver struct {
+	tries int
+	first chan struct{}
+}
+
+func (s *downSaver) save(*savedHand) error {
+	if s.tries++; s.tries == 1 {
+		close(s.first)
+	}
+	return errors.New("database unavailable")
+}
+
+func (s *downSaver) describe() string { return "down" }
+
+func TestStoppingDuringAFailingSaveEndsTheWaitAtOnce(t *testing.T) {
+	tbl := testTable(t)
+	saver := &downSaver{first: make(chan struct{})}
+	notified := 0
+	tbl.saver, tbl.onSaved = saver, func(history.HandRecord) { notified++ }
+	tbl.waitToRetry = waitOrStop
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan struct{})
+	go func() {
+		tbl.saveWithRetry(ctx, savedHand{Record: history.HandRecord{HandID: "h1"}, SystemPrompt: "sys"})
+		close(done)
+	}()
+	<-saver.first
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("the save kept waiting after the engine stopped")
+	}
+	if saver.tries != 1 || notified != 0 {
+		t.Errorf("%d tries, onSaved %d times; want one try and no onSaved", saver.tries, notified)
+	}
+}
+
 type cancellingSaver struct {
 	cancel  context.CancelFunc
 	entered chan struct{}
@@ -101,7 +140,7 @@ type cancellingSaver struct {
 	saved   []string
 }
 
-func (s *cancellingSaver) save(h savedHand) error {
+func (s *cancellingSaver) save(h *savedHand) error {
 	s.cancel()
 	close(s.entered)
 	<-s.release
@@ -205,20 +244,23 @@ var promptV1 = client.PromptInfo{PromptVersion: "v1", SystemPrompt: "You are an 
 func TestSaveHandKeepsMockHandsOutOfSupabase(t *testing.T) {
 	mockLater := []any{errors.New("down"), client.PromptInfo{PromptVersion: "v1", SystemPrompt: "S", Provider: "mock"}}
 	for _, c := range []struct {
-		provider string
-		actions  int
-		infos    []any
-		want     int
+		provider  string
+		actions   int
+		infos     []any
+		want      int
+		promptVer string
 	}{
-		{"mock", 1, []any{promptV1}, 0},
-		{"openrouter", 0, []any{promptV1}, 1},
-		{"openrouter", 1, []any{promptV1}, 1},
-		{"", 0, mockLater, 0},
+		{"mock", 1, []any{promptV1}, 0, ""},
+		{"openrouter", 0, []any{promptV1}, 1, ""},
+		{"openrouter", 1, []any{promptV1}, 1, ""},
+		{"", 0, mockLater, 0, ""},
+		{"mock", 1, []any{errors.New("down"), promptV1}, 0, "v1"},
 	} {
-		stubPromptInfo(t, c.infos...)
+		fetches := stubPromptInfo(t, c.infos...)
 		saver, posts := fakeSupabase(t)
 		tbl := testTable(t)
-		tbl.saver, tbl.saveWait = saver, time.Millisecond
+		tbl.saver = saver
+		tbl.promptVer = c.promptVer
 		saved := 0
 		tbl.onSaved = func(history.HandRecord) { saved++ }
 		tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", nil)
@@ -228,6 +270,9 @@ func TestSaveHandKeepsMockHandsOutOfSupabase(t *testing.T) {
 		}
 		if voided := tbl.saveHand(context.Background()); voided || len(*posts) != c.want || saved != c.want || tbl.notice.Kind != "" {
 			t.Errorf("provider %q with %d actions: voided %v, %d saves, onSaved %d times, notice %q; want %d saves and no notice", c.provider, c.actions, voided, len(*posts), saved, tbl.notice.Kind, c.want)
+		}
+		if kinds := noticeKinds(tbl.hub); c.promptVer != "" && (len(kinds) != 0 || *fetches != 0) {
+			t.Errorf("mock hand of prompt %s: notices %v, %d fetches; want no notice and no fetch", c.promptVer, kinds, *fetches)
 		}
 		for _, b := range *posts {
 			if b.SystemPrompt != promptV1.SystemPrompt || string(b.Settings) != string(promptV1.Settings) || b.Hand.Config.PromptVersion != "v1" {
@@ -241,7 +286,7 @@ func TestASaveWaitsUntilTheSystemPromptCanBeFetched(t *testing.T) {
 	calls := stubPromptInfo(t, errors.New("LLM service not reachable"), client.PromptInfo{PromptVersion: "v1"}, promptV1)
 	saver, posts := fakeSupabase(t)
 	tbl := testTable(t)
-	tbl.saver, tbl.saveWait = saver, time.Millisecond
+	tbl.saver = saver
 	h := savedHand{Record: history.HandRecord{HandID: "h1", Config: history.HandConfig{PromptVersion: "v1", Provider: "openrouter"}}}
 	tbl.saveWithRetry(context.Background(), h)
 	if *calls != 3 || len(*posts) != 1 || (*posts)[0].SystemPrompt != promptV1.SystemPrompt {
@@ -281,7 +326,7 @@ func TestFileSaverKeepsEachTablesHandsWhole(t *testing.T) {
 				for p := 1; p <= 3; p++ {
 					h.Prompts = append(h.Prompts, HandPrompt{PromptID: fmt.Sprintf("%s-%02d", id, p), Prompt: big})
 				}
-				if err := s.save(h); err != nil {
+				if err := s.save(&h); err != nil {
 					t.Error(err)
 				}
 			}
