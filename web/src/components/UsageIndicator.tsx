@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Info, Lightning, Warning } from "@phosphor-icons/react";
 import { API_URL } from "@/lib/api";
+import type { UsagePayload } from "@/lib/contract";
 import { MUTED } from "@/lib/stats";
 import { useFillIn, useRememberedBox } from "@/lib/boxes";
 import { USAGE_HINT } from "@/lib/copy";
@@ -10,23 +11,6 @@ import { TIP_SHADOW } from "@/components/ui";
 import DonateButton from "@/components/DonateButton";
 import { OwnerLine } from "@/components/about/content";
 import { TEXT } from "@/lib/stats";
-
-export interface UsageData {
-  table?: {
-    callsToday: number;
-    dailyCallCap: number;
-    open: boolean;
-    openHour?: number;
-    closeHour?: number;
-    timezone?: string;
-    spectators: number;
-  };
-  tables?: Record<string, { callsToday: number }>;
-  llm?: {
-    provider: string;
-    spend: { used_usd: number | null; limit_usd: number | null } | null;
-  };
-}
 
 const USAGE_POLL_MS = 30_000;
 
@@ -54,7 +38,7 @@ function useHint() {
 }
 
 export function useUsage(ready: boolean) {
-  const [usage, setUsage] = useState<UsageData | null>(null);
+  const [usage, setUsage] = useState<UsagePayload | null>(null);
   const [error, setError] = useState(false);
 
   useEffect(() => {
@@ -90,7 +74,7 @@ const INK = 'rgb(55, 53, 47)';
 
 export type UsageBar = { key: 'table' | 'all'; label: string; calls: number | null; share: number; text: string };
 const count = (n: number) => n.toLocaleString('en-US');
-export function usageBars(usage: UsageData | null, tableKey: string | null, error = false): UsageBar[] {
+export function usageBars(usage: UsagePayload | null, tableKey: string | null, error = false): UsageBar[] {
   const t = error ? undefined : usage?.table;
   const cap = t?.dailyCallCap ?? 0;
   const share = (n: number | null) => (n === null || cap <= 0 ? 0 : Math.min(1, Math.max(0, n / cap)));
@@ -102,7 +86,7 @@ export function usageBars(usage: UsageData | null, tableKey: string | null, erro
   ];
 }
 
-export default function UsageIndicator({ usage, error, tableKey }: { usage: UsageData | null; error: boolean; tableKey: string | null }) {
+export default function UsageIndicator({ usage, error, tableKey }: { usage: UsagePayload | null; error: boolean; tableKey: string | null }) {
   const table = usage?.table;
   const spend = usage?.llm?.spend;
   const isMock = usage?.llm?.provider === 'mock';

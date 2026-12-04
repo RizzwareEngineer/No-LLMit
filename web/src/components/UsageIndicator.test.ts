@@ -1,8 +1,9 @@
 import { assert, test } from 'vitest';
-import { usageBars, type UsageData } from './UsageIndicator';
+import type { UsagePayload } from '@/lib/contract';
+import { usageBars } from './UsageIndicator';
 
-const usage = (o: Partial<UsageData> = {}): UsageData => ({
-  table: { callsToday: 2480, dailyCallCap: 5000, open: true, spectators: 3 },
+const usage = (o: Partial<UsagePayload> = {}): UsagePayload => ({
+  table: { callsToday: 2480, dailyCallCap: 5000, open: true, openHour: 0, closeHour: 0, spectators: 3 },
   tables: { '5-10-200bb': { callsToday: 620 }, '1-2-200bb': { callsToday: 1860 } },
   ...o,
 });
@@ -21,8 +22,8 @@ test('no usage or an error shows question marks and empty bars, and the bars nev
   for (const bars of [usageBars(null, '5-10-200bb'), usageBars(usage(), '5-10-200bb', true)]) {
     assert.deepEqual(bars.map(b => [b.share, b.text]), [[0, '–'], [0, '???']]);
   }
-  const over = usageBars(usage({ table: { callsToday: 6000, dailyCallCap: 5000, open: true, spectators: 0 }, tables: { a: { callsToday: 7000 } } }), 'a');
+  const over = usageBars(usage({ table: { callsToday: 6000, dailyCallCap: 5000, open: true, openHour: 0, closeHour: 0, spectators: 0 }, tables: { a: { callsToday: 7000 } } }), 'a');
   assert.deepEqual(over.map(b => b.share), [1, 1]);
-  const none = usageBars(usage({ table: { callsToday: 0, dailyCallCap: 0, open: true, spectators: 0 } }), '5-10-200bb');
+  const none = usageBars(usage({ table: { callsToday: 0, dailyCallCap: 0, open: true, openHour: 0, closeHour: 0, spectators: 0 } }), '5-10-200bb');
   assert.deepEqual(none.map(b => b.share), [0, 0]);
 });

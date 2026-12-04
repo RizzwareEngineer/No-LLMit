@@ -91,7 +91,8 @@ describe("the stream client's reconnect loop", () => {
 
 const T = 'tbl_0000000000000001';
 const state = (handNumber: number, more: Record<string, unknown> = {}) => ({ handNumber, players: [], ...more });
-const msg = (m: Omit<ServerMessage, 'seq'> & { seq?: number }): ServerMessage => ({ seq: 1, ...m }) as ServerMessage;
+type Frame = { seq?: number; table?: string; type: ServerMessage['type']; payload: unknown };
+const msg = (m: Frame): ServerMessage => ({ seq: 1, ...m }) as ServerMessage;
 const snap = (t: Record<string, unknown>) => msg({ seq: 9, type: 'snapshot', payload: { tables: { [T]: { state: state(4), turn: null, notice: null, buttonCards: [], buttonWinner: null, turnApplied: false, ...t } } } });
 const thinkingTurn = (turn: number, playerIdx: number, budgetMs?: number, elapsedMs?: number) => ({ type: 'llm_thinking' as const, payload: { turn, playerIdx, playerName: 'B', budgetMs, elapsedMs } });
 const actionTurn = (turn: number) => ({ type: 'llm_action' as const, payload: { turn, playerIdx: 2, playerName: 'B', action: 'RAISE', amount: 60, reason: 'strong' } });
@@ -275,7 +276,7 @@ describe('the shot clock', () => {
 
   it('gives the clock and the deal time as they arrived, ahead of the commit', () => {
     const M = 'main';
-    const go = (t: Tables, m: Omit<ServerMessage, 'seq'>, at: number) => { t = applyMessage(t, msg({ table: M, ...m }), at); arrive(t); return t; };
+    const go = (t: Tables, m: Omit<Frame, 'seq'>, at: number) => { t = applyMessage(t, msg({ table: M, ...m }), at); arrive(t); return t; };
     let t = go({}, { type: 'game_state', payload: { players: [], street: 'flop', pot: 0, nextHandInMs: 0 } }, 0);
     t = go(t, { type: 'llm_thinking', payload: { turn: 1, playerIdx: 0, playerName: 'A', budgetMs: 45000, elapsedMs: 0 } }, 1000);
     const committed = t[M].clock!;
@@ -297,7 +298,7 @@ describe('the shot clock', () => {
   });
 
   it("keeps two tables' clocks and deal times apart when their frames arrive in the same millisecond", () => {
-    const go = (t: Tables, table: string, m: Omit<ServerMessage, 'seq' | 'table'>, at: number) => { t = applyMessage(t, msg({ table, ...m }), at); arrive(t); return t; };
+    const go = (t: Tables, table: string, m: Omit<Frame, 'seq' | 'table'>, at: number) => { t = applyMessage(t, msg({ table, ...m }), at); arrive(t); return t; };
     const thinking = { type: 'llm_thinking' as const, payload: { turn: 1, playerIdx: 0, playerName: 'A', budgetMs: 45000, elapsedMs: 0 } };
     let t = go({}, 'one', thinking, 4_400_000);
     t = go(t, 'two', thinking, 4_400_000);

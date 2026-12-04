@@ -4,12 +4,17 @@ export type MessageType = 'game_state' | 'hand_start' | 'llm_thinking' | 'llm_ac
 
 export type NoticeKind = 'closed' | 'cap' | 'outage' | 'saving' | '';
 
-export interface StreamFrame {
-  seq: number;
-  table?: string;
-  type: MessageType;
-  payload?: unknown;
-}
+export type StreamFrame =
+  | { seq: number; table?: string; type: 'game_state'; payload: GameStatePayload }
+  | { seq: number; table?: string; type: 'hand_start'; payload: null }
+  | { seq: number; table?: string; type: 'llm_thinking'; payload: LLMThinkingPayload }
+  | { seq: number; table?: string; type: 'llm_action'; payload: LLMActionPayload }
+  | { seq: number; table?: string; type: 'button_card'; payload: ButtonCardPayload }
+  | { seq: number; table?: string; type: 'button_winner'; payload: ButtonWinnerPayload }
+  | { seq: number; table?: string; type: 'table_notice'; payload: TableNoticePayload }
+  | { seq: number; table?: string; type: 'snapshot'; payload: SnapshotPayload }
+  | { seq: number; table?: string; type: 'stats'; payload: StatsPayload | StatsChangePayload }
+  | { seq: number; table?: string; type: 'table_stats'; payload: TablePnLPayload };
 
 export interface SnapshotPayload {
   tables: Record<string, SnapshotTable>;
@@ -26,10 +31,9 @@ export interface SnapshotTable {
   buttonWinner: ButtonWinnerPayload | null;
 }
 
-export interface TurnMessage {
-  type: MessageType;
-  payload?: unknown;
-}
+export type TurnMessage =
+  | { type: 'llm_thinking'; payload: LLMThinkingPayload }
+  | { type: 'llm_action'; payload: LLMActionPayload };
 
 export interface GameStatePayload {
   handNumber: number;
@@ -233,4 +237,55 @@ export interface VsStatsPayload {
   pots: number;
   net_chips: number;
   hands: number;
+}
+
+export interface UsagePayload {
+  llm?: { provider: string; spend: { used_usd: number | null; limit_usd: number | null } | null };
+  table: TableUsage;
+  tables: Record<string, TableCalls>;
+}
+
+export interface TableUsage {
+  callsToday: number;
+  dailyCallCap: number;
+  open: boolean;
+  openHour: number;
+  closeHour: number;
+  timezone?: string;
+  spectators: number;
+}
+
+export interface TableCalls {
+  callsToday: number;
+}
+
+export interface TimelinePayload {
+  generated_at: string;
+  hands: number;
+  models: string[];
+  profile_step: number;
+  profiles: ProfileRows;
+  matchups: FourColumnRows;
+  lineups: number[][];
+  tables: string[];
+  lineup_tables: number[];
+  hand_tables: string;
+  hand_table_width: number;
+  table_matchups: FiveColumnRows;
+  table_nets: FourColumnRows;
+}
+
+export interface ProfileRows {
+  fields: string[];
+  rows: (number | null)[][];
+}
+
+export interface FourColumnRows {
+  fields: string[];
+  rows: [number, number, number, number][];
+}
+
+export interface FiveColumnRows {
+  fields: string[];
+  rows: [number, number, number, number, number][];
 }

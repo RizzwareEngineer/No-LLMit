@@ -4,7 +4,13 @@ import { handsAtTable, handsTogetherAt, lastAtOrBefore, matchupsAt, parse, playe
 
 const model = (m: Partial<ModelStats>) => m as ModelStats;
 
+const defaults = {
+  generated_at: '', profile_step: 0, tables: [], lineup_tables: [],
+  table_matchups: { fields: ['hand', 'table', 'a', 'b', 'chips'], rows: [] }, table_nets: { fields: ['hand', 'table', 'model', 'chips'], rows: [] },
+};
+
 const base = {
+  ...defaults,
   models: ['A', 'B', 'C'],
   profiles: { fields: ['hand', 'model', 'hands', 'bb100', 'vpip', 'pfr', 'af'], rows: [] },
   matchups: { fields: ['hand', 'a', 'b', 'chips'], rows: [] },
@@ -41,22 +47,16 @@ describe('lineups kept per table', () => {
   });
 });
 
-describe('lineups in the older one-run-per-change form', () => {
-  it('still run until the next row whatever its table', () => {
-    const tl = parse({ ...base, hands: 10, lineups: [[1, 0, 1], [4, 0, 2], [7, 0, 1]], lineup_tables: [0, 1, 0] });
-    expect(tl.lineups.map(r => [r.from, r.to])).toEqual([[1, 3], [4, 6], [7, Infinity]]);
-    expect(handsAtTable(tl, 'A', 10, 0)).toBe(7);
-  });
-});
-
 describe('the replay timeline', () => {
   it('answers lastAtOrBefore, playedAt, handsTogetherAt, matchupsAt and profilesAt', () => {
     expect([24, 50, 99].map(h => lastAtOrBefore([25, 50, 75], h))).toEqual([-1, 1, 2]);
     const tl = parse({
+      ...defaults,
       hands: 50, models: ['A', 'B'],
       profiles: { fields: ['hand', 'model', 'hands', 'bb100', 'vpip', 'pfr', 'af'], rows: [[25, 0, 25, 10, 0.5, 0.2, 1], [50, 0, 50, 20, 0.5, 0.2, 1], [50, 1, 10, -5, 0.3, 0.1, null]] },
       matchups: { fields: ['hand', 'a', 'b', 'chips'], rows: [[3, 0, 1, 40], [40, 0, 1, -15]] },
       lineups: [[1, 0], [3, 0, 1], [10, 0], [41, 0, 1]],
+      hand_tables: '-'.repeat(50), hand_table_width: 1,
     });
     expect([playedAt(tl, 'A', 25), playedAt(tl, 'B', 25), playedAt(tl, 'B', 45)], 'exact on snapshots, linear between').toEqual([25, 0, 8]);
     expect([2, 5, 20, 50].map(h => handsTogetherAt(tl, 'A', 'B', h)), 'the runs both were dealt in, cut at the hand').toEqual([0, 3, 7, 17]);
@@ -73,11 +73,13 @@ describe('the replay timeline', () => {
 
 describe('the replay timeline of one table', () => {
   const tl = parse({
+    ...defaults,
     hands: 40, models: ['A', 'B', 'C'],
     profiles: { fields: ['hand', 'model', 'hands', 'bb100', 'vpip', 'pfr', 'af'], rows: [[40, 0, 40, 5, 0.5, 0.2, 1], [40, 1, 30, -5, 0.5, 0.2, 1], [40, 2, 20, 1, 0.5, 0.2, 1]] },
     matchups: { fields: ['hand', 'a', 'b', 'chips'], rows: [[10, 0, 1, 100], [30, 0, 2, 60]] },
     lineups: [[1, 0, 1], [11, 0, 2], [21, 0, 1, 2], [31, 0, 1]],
     tables: ['1-2-200bb', '5-10-200bb'], lineup_tables: [0, 1, 0, 1],
+    hand_tables: '0'.repeat(10) + '1'.repeat(10) + '0'.repeat(10) + '1'.repeat(10), hand_table_width: 1,
     table_matchups: { fields: ['hand', 'table', 'a', 'b', 'chips'], rows: [[10, 0, 0, 1, 100], [30, 1, 0, 2, 60]] },
     table_nets: { fields: ['hand', 'table', 'model', 'chips'], rows: [[10, 0, 0, 100], [10, 0, 1, -100], [30, 1, 0, 60], [30, 1, 2, -60]] },
   });
