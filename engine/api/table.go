@@ -185,15 +185,14 @@ type Table struct {
 	cfg   tableConfig
 	index int
 
-	id        string
-	saver     handSaver
-	saveWait  time.Duration
-	onSaved   func(history.HandRecord)
-	recorder  *handRecorder
-	rebought  []int
-	promptVer string
-	provider  string
-	prompts   map[string]client.PromptInfo
+	id          string
+	saver       handSaver
+	waitToRetry func(context.Context, time.Duration) bool
+	onSaved     func(history.HandRecord)
+	recorder    *handRecorder
+	rebought    []int
+	promptVer   string
+	provider    string
 
 	now   func() time.Time
 	pause func(time.Duration)
@@ -205,16 +204,16 @@ func NewTable(h *hub, f *floor, cfg tableConfig, index int, saver handSaver, onS
 	idBytes := make([]byte, 8)
 	rand.Read(idBytes)
 	return &Table{
-		id:       "tbl_" + hex.EncodeToString(idBytes),
-		hub:      h,
-		floor:    f,
-		cfg:      cfg,
-		index:    index,
-		saver:    saver,
-		saveWait: firstSaveWait,
-		onSaved:  onSaved,
-		now:      time.Now,
-		pause:    time.Sleep,
+		id:          "tbl_" + hex.EncodeToString(idBytes),
+		hub:         h,
+		floor:       f,
+		cfg:         cfg,
+		index:       index,
+		saver:       saver,
+		waitToRetry: waitOrStop,
+		onSaved:     onSaved,
+		now:         time.Now,
+		pause:       time.Sleep,
 	}
 }
 
@@ -606,14 +605,6 @@ func (t *Table) saveHand(ctx context.Context) (voided bool) {
 		record.Config.Provider = t.provider
 	}
 	h := savedHand{Record: record, Prompts: prompts}
-	if record.Config.PromptVersion == "" || record.Config.Provider == "" {
-		if err := t.attachSystemPrompt(&h); err != nil {
-			log.Printf("Hand #%d: no prompt version or provider known yet: %v", t.gs.HandNumber, err)
-		}
-	}
-	if _, toSupabase := t.saver.(*supabaseSaver); toSupabase && h.Record.Config.Provider == "mock" {
-		return false
-	}
 	t.saveWithRetry(ctx, h)
 	return false
 }
