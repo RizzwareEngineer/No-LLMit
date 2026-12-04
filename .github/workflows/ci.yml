@@ -2,16 +2,19 @@ name: CI
 
 on:
   pull_request:
+  push:
+    branches: [main]
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number }}
+  group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
 jobs:
   gate:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -32,3 +35,128 @@ jobs:
         run: npm ci && npx playwright install --with-deps chromium
       - name: make verify
         run: make verify
+
+  scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      needed: ${{ steps.scope.outputs.needed }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+      - name: scope
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if git diff --name-only "$BASE_SHA"...HEAD > "$RUNNER_TEMP/changed.txt"; then
+            node --experimental-strip-types --no-warnings --input-type=module -e 'import { readFileSync } from "node:fs"; import { canChangeScreen } from "./web/src/lib/tier.ts"; console.log(`needed=${canChangeScreen(readFileSync(process.argv[1], "utf8").split("\n").filter(Boolean))}`)' "$RUNNER_TEMP/changed.txt" >> "$GITHUB_OUTPUT"
+          else
+            echo "needed=true" >> "$GITHUB_OUTPUT"
+          fi
+          cat "$GITHUB_OUTPUT"
+
+  proof:
+    needs: scope
+    if: needs.scope.outputs.needed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version-file: engine/go.mod
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: web, install
+        working-directory: web
+        run: npm ci && npx playwright install --with-deps chromium
+      - name: runner image
+        id: image
+        run: |
+          echo "version=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+          echo "PROOF=$RUNNER_TEMP/proof" >> "$GITHUB_ENV"
+      - name: proof, head
+        run: make proof OUT="$PROOF/head"
+      - name: proof, keep for main
+        if: github.event_name == 'push'
+        run: rm -rf web/proof-out && cp -r "$PROOF/head" web/proof-out
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        if: github.event_name == 'push'
+        with:
+          path: web/proof-out
+          key: proof-${{ github.sha }}-${{ steps.image.outputs.version }}
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        id: cached
+        if: github.event_name == 'pull_request'
+        with:
+          path: web/proof-out
+          key: proof-${{ env.BASE_SHA }}-${{ steps.image.outputs.version }}
+      - name: proof, base
+        id: base
+        if: github.event_name == 'pull_request' && steps.cached.outputs.cache-hit != 'true'
+        continue-on-error: true
+        run: |
+          git worktree add "$PROOF/base-tree" "$BASE_SHA"
+          [ -d "$PROOF/base-tree/web/tests/proof" ] || cp -r web/tests/proof "$PROOF/base-tree/web/tests/"
+          (cd "$PROOF/base-tree/web" && npm ci)
+          make -f "$GITHUB_WORKSPACE/Makefile" -C "$PROOF/base-tree" proof OUT="$GITHUB_WORKSPACE/web/proof-out"
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        if: steps.base.outcome == 'success'
+        with:
+          path: web/proof-out
+          key: proof-${{ env.BASE_SHA }}-${{ steps.image.outputs.version }}
+      - name: proof, compare
+        if: github.event_name == 'pull_request'
+        run: |
+          [ "${{ steps.base.outcome }}" != failure ] || echo "The base commit's proof did not finish; every screen counts as differing." >> "$GITHUB_STEP_SUMMARY"
+          make proof-compare BASE=web/proof-out HEAD="$PROOF/head" DIFF="$PROOF/proof-diff.json"
+          mkdir -p "$PROOF/base" && cp -r web/proof-out/. "$PROOF/base/" 2>/dev/null || true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: github.event_name == 'pull_request'
+        with:
+          name: proof
+          path: |
+            ${{ env.PROOF }}/base
+            ${{ env.PROOF }}/head
+            ${{ env.PROOF }}/proof-diff.json
+
+  tier:
+    if: github.event_name == 'pull_request' && !cancelled()
+    needs: proof
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: needs.proof.result != 'skipped'
+        continue-on-error: true
+        with:
+          name: proof
+          path: ${{ runner.temp }}/proof
+      - name: tier
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git diff --name-only "$BASE_SHA"...HEAD > "$RUNNER_TEMP/changed.txt"
+          node --experimental-strip-types --no-warnings web/tests/proof/tier-check.ts "$RUNNER_TEMP/changed.txt" "$RUNNER_TEMP/proof/proof-diff.json"
