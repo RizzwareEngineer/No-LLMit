@@ -1,0 +1,64 @@
+import re
+from pathlib import Path
+
+import pyarrow as pa
+
+import card
+import export
+
+DECIDE = Path(__file__).resolve().parents[2] / "llm" / "decide.py"
+
+
+def text(exported):
+    return (exported[0] / "README.md").read_text()
+
+
+def test_every_column_of_every_table_is_documented():
+    assert card.undocumented() == []
+
+
+def test_a_new_column_without_a_note_fails(monkeypatch):
+    monkeypatch.setitem(export.TABLES, "seats", export.SEATS.append(pa.field("new_column", pa.int8())))
+    assert card.undocumented() == ["seats.new_column"]
+
+
+def test_the_fingerprint_changes_when_a_column_is_added_or_retyped():
+    base = export.fingerprint()
+    assert base == export.fingerprint() and re.fullmatch(r"[0-9a-f]{16}", base)
+    added = {**export.TABLES, "decisions": export.DECISIONS.append(pa.field("extra", pa.string()))}
+    retyped = {**export.TABLES, "hands": export.HANDS.set(3, pa.field("hand_number", pa.int64()))}
+    renamed = {**export.TABLES, "seats": export.SEATS.set(5, pa.field("name", pa.string()))}
+    assert len({base, export.fingerprint(added), export.fingerprint(retyped), export.fingerprint(renamed)}) == 4
+
+
+def test_the_card_carries_the_fingerprint_and_it_can_be_read_back(exported):
+    t = text(exported)
+    assert card.published_fingerprint(t) == export.fingerprint()
+    assert card.published_fingerprint("no card") == ""
+
+
+def test_the_card_header_names_every_config_load_dataset_reads(exported):
+    head = text(exported).split("\n---\n", 1)[0]
+    assert "config_name: decisions\n  default: true" in head and "license: cc-by-4.0" in head
+    for name in ("hands", "seats", "attempts", "prompt_versions"):
+        assert f"config_name: {name}" in head
+
+
+def test_statuses_and_every_problem_code_of_the_model_service_are_explained():
+    codes = re.findall(r'^PROBLEM_\w+ = "(\w+)"$', DECIDE.read_text(), re.M)
+    assert len(codes) >= 20
+    assert set(card.PROBLEM_NOTES) == set(codes)
+    assert set(card.STATUS_NOTES) == {"ok", "illegal", "unparseable", "timeout", "api_error", "service_error", "engine_rejected"}
+
+
+def test_tags_and_voided_hands_are_listed(tmp_path, exported):
+    import shutil
+    out = tmp_path / "out"
+    shutil.copytree(exported[0], out)
+    (out / export.TAGS).write_text("v2026.11\nv2026.12\n")
+    (out / "voided_per_day.jsonl").write_text('{"day": "2026-11-02", "voided_hands": 3}\n{"day": "2026-11-03", "voided_hands": 0}\n')
+    t = card.write_card(str(out), repo="someone/hands")
+    assert "- `v2026.11`: https://huggingface.co/datasets/someone/hands/tree/v2026.11" in t and "`v2026.12`" in t
+    voided = t.split("- **Voided hands.**", 1)[1].split("\n- **", 1)[0]
+    assert "| 2026-11-02 | 3 |" in voided and "2026-11-03" not in voided and "counted on 2 day(s)" in voided
+    assert 'load_dataset("someone/hands"' in t

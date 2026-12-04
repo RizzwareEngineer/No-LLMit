@@ -1,4 +1,3 @@
-import json
 import sys
 import zlib
 from datetime import datetime
@@ -88,6 +87,8 @@ def render(hand: dict) -> tuple:
             out.append(f"*** {st.upper()} *** {prev}{_cards(board[shown - 1:shown] if i > 1 else board[:3])}")
         for a in by_street[st]:
             out.append(_action_line(a, name[a["seat"]], street_in, put, stack))
+            if a.get("status", "ok") != "ok":
+                out.append(f'{name[a["seat"]]} said, "engine fallback: {a["status"]}"')
             if a["applied"]["type"] == "FOLD":
                 folded_on[a["seat"]] = st
         return_uncalled()
@@ -171,26 +172,15 @@ def _action_line(a: dict, who: str, street_in: dict, put, stack: dict) -> str:
 
 
 def hands_to_text(hands: list) -> str:
-    texts, noted, skipped = [], 0, []
+    texts, noted = [], 0
     for h in sorted(hands, key=start_order):
-        try:
-            text, _, note = render(h)
-        except Exception as e:  # noqa: BLE001
-            skipped.append(f"{h.get('hand_id')}: {e!r}")
-            continue
+        text, _, note = render(h)
         noted += bool(note)
         texts.append(text)
     if noted:
         print(f"pokerstars: {noted} hand(s) carry a #note (engine payout differs from poker rules)", file=sys.stderr)
-    for s in skipped:
-        print(f"pokerstars: left out {s}", file=sys.stderr)
     return "\n\n\n".join(texts) + "\n\n\n" if texts else ""
 
 
 def start_order(hand: dict):
     return datetime.fromisoformat(hand["started_at"]), hand["table_id"], hand["hand_number"]
-
-
-if __name__ == "__main__":
-    with open(sys.argv[1]) as f:
-        sys.stdout.write(hands_to_text([json.loads(line) for line in f if line.strip()]))

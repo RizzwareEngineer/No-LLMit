@@ -11,6 +11,10 @@ on:
       back:
         description: "Also re-export this many days before it"
         default: "3"
+      full:
+        description: "Export every day, whatever the schema fingerprint says"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -22,10 +26,13 @@ concurrency:
 jobs:
   export:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: dataset
+    env:
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+      HF_REPO: ${{ secrets.HF_REPO }}
     steps:
       - id: check
         working-directory: .
@@ -47,12 +54,36 @@ jobs:
           cache: pip
           cache-dependency-path: dataset/requirements.txt
       - if: steps.check.outputs.ready == 'true'
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version-file: engine/go.mod
+          cache-dependency-path: engine/go.sum
+      - if: steps.check.outputs.ready == 'true'
         run: pip install -r requirements.txt
       - if: steps.check.outputs.ready == 'true'
-        name: Pull published tables (for a card that covers every day)
+        name: Build the all-in EV and showdown hand step
+        working-directory: engine
+        run: |
+          go build -o "$RUNNER_TEMP/handev" ./cmd/handev
+          echo "HANDEV=$RUNNER_TEMP/handev" >> "$GITHUB_ENV"
+      - if: steps.check.outputs.ready == 'true'
+        id: shape
+        name: Compare the schema fingerprint with the published card
         env:
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}
-          HF_REPO: ${{ secrets.HF_REPO }}
+          FULL: ${{ inputs.full || false }}
+        run: |
+          for i in 1 2 3; do published=$(python upload.py --published-fingerprint) && break; [ $i = 3 ] && exit 1; sleep 60; done
+          local=$(python export.py --fingerprint)
+          echo "published ${published:-none}, this code $local"
+          if [ "$published" != "$local" ] || [ "$FULL" = true ]; then
+            echo "full=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::Exporting every day (published fingerprint ${published:-none}, this code $local, full=$FULL)."
+          fi
+      - if: steps.check.outputs.ready == 'true'
+        name: Tag the state before tonight's commit on the first run of a month
+        run: for i in 1 2 3; do python upload.py --out out --tag-month && break; [ $i = 3 ] && exit 1; sleep 60; done
+      - if: steps.check.outputs.ready == 'true' && steps.shape.outputs.full != 'true'
+        name: Pull the published tables, so the card covers every day
         run: for i in 1 2 3; do python upload.py --out out --pull && break; [ $i = 3 ] && exit 1; sleep 60; done
       - if: steps.check.outputs.ready == 'true'
         name: Export
@@ -61,10 +92,16 @@ jobs:
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           DAY: ${{ inputs.day || 'yesterday' }}
           BACK: ${{ inputs.back || '3' }}
-        run: for i in 1 2 3; do python export.py --out out --day "$DAY" --back "$BACK" && break; [ $i = 3 ] && exit 1; sleep 60; done
+          FULL: ${{ steps.shape.outputs.full == 'true' }}
+        run: |
+          if [ "$FULL" = true ]; then set -- --out out; else set -- --out out --day "$DAY" --back "$BACK"; fi
+          for i in 1 2 3; do
+            python export.py "$@" && break
+            code=$?
+            [ $code = 2 ] && exit 2
+            [ $i = 3 ] && exit 1
+            sleep 60
+          done
       - if: steps.check.outputs.ready == 'true'
         name: Upload
-        env:
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}
-          HF_REPO: ${{ secrets.HF_REPO }}
         run: for i in 1 2 3; do python upload.py --out out && break; [ $i = 3 ] && exit 1; sleep 60; done
