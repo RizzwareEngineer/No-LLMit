@@ -1,28 +1,32 @@
 'use client';
 
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { Activity, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
 import { motion, useReducedMotion, useScroll, useTransform } from 'motion/react';
 import LLMLogo from '@/components/LLMLogo';
-import { AboutPhoneScreens, AboutWideScreens } from '@/components/about/screens';
-import { ArrowDown, CaretLeft, Warning } from '@phosphor-icons/react';
+import { AboutPhoneScreen, AboutWideScreen } from '@/components/about/screens';
+import { ArrowDown, CaretLeft } from '@phosphor-icons/react';
+import { CONTROL } from '@/lib/controls';
 import Panel, { Added, CARD, CARD_SHADOW, GLIDE_MS, HEADER, NEXT_BUTTON, NEXT_STYLE, PILL_MIN, OPEN, OUT, Segmented, StatsZoom, TITLE, backToOverview, currentScreen, hold, openPart, pageBy, setScreen, stopPaging, takePart } from '@/components/Section';
 import Fit from '@/components/Fit';
-import CumulativeChart, { H, LEGEND_H, W, sampleAt } from '@/components/CumulativeChart';
+import CumulativeChart, { LEGEND_H } from '@/components/CumulativeChart';
+import { H, W } from '@/lib/series';
 import StatsTable, { MINI_CHROME, SLIDE, TABLE_VIEW, type TableView } from '@/components/StatsTable';
-import HeadToHead, { NAMES, STRIP, TOTALS } from '@/components/HeadToHead';
+import HeadToHead, { MatrixFade, NAMES, STRIP, TOTALS } from '@/components/HeadToHead';
+import { defaultTableOf } from '@/lib/tableSwitches';
 import { StatsMessage } from '@/components/StatsPanel';
-import { muColumn, muRow } from '@/lib/matrixFit';
-import { MIN_HANDS, MUTED, ModelStats, TEXT, leaderBy, netColor, seatedModels, signedBrief, StatsResponse } from '@/lib/stats';
+import { SEATS, gaps, muColumn, muRow } from '@/lib/matrixFit';
+import { ALL_TABLES, MUTED, ModelStats, TEXT, leaderBy, matchupField, netColor, seatedModels, signedBrief, StatsResponse, type LiveTable, tableMatchups } from '@/lib/stats';
 import { remember, remembered, useRememberedBox } from '@/lib/boxes';
-import { END_SCREEN, SCREENS, WINDOW, backOf, isAboutScreen, type AboutScreen } from '@/lib/statsScreens';
-import { Timeline, matchupsAt, playedAt, profilesAt, syncAttrs, useReplayHand, useReplaySnap, useTimeline } from '@/lib/timeline';
-import { useReplayDraft } from '@/lib/replayDraft';
+import { END_SCREEN, SCREENS, WINDOW, backOf } from '@/lib/statsScreens';
+import { type AtTable, Timeline, matchupsAt, playedAt, sampleAt, profilesAt, syncAttrs, useReplayHand, useReplaySnap, useTimeline } from '@/lib/timeline';
 import { timelineRefresh } from '@/lib/replay';
 import { StatsReplayBar } from '@/components/ReplayBar';
+import { useGate } from '@/lib/screenGate';
+import { PHONE, isDraftA, isPhone, noSub, onLayoutChange } from '@/lib/layout';
 
 type Screen = (typeof SCREENS)[number];
-type Tile = Exclude<Screen, 'stats' | AboutScreen>;
+type Tile = Exclude<Screen, 'stats' | typeof END_SCREEN>;
 const TILES: Record<Tile, { panel: string; land: string }> = {
   race: { panel: 'race-panel', land: 'race-panel' },
   'stats-table': { panel: 'stats-panel', land: 'stats-card' },
@@ -35,43 +39,51 @@ const jump = (id: string) => {
   if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY, behavior: 'instant' });
 };
 
-const noop = () => () => {};
 const useNativeTimeline = () =>
-  useSyncExternalStore(noop, () => CSS.supports('animation-timeline: view()') && CSS.supports('timeline-scope: --a'), () => true);
+  useSyncExternalStore(noSub, () => CSS.supports('animation-timeline: view()') && CSS.supports('timeline-scope: --a'), () => true);
 
-import { PHONE, isDraftA } from '@/lib/layout';
-import { loadDrawer } from '@/lib/drawer';
-const onPhoneChange = (cb: () => void) => { const m = matchMedia(PHONE); m.addEventListener('change', cb); return () => m.removeEventListener('change', cb); };
-const usePhone = () => useSyncExternalStore(onPhoneChange, () => matchMedia(PHONE).matches, () => false);
+type StatsProps = { stats: StatsResponse | null; error: string | null; tables?: LiveTable[] };
 
-if (typeof window !== 'undefined') loadDrawer().catch(() => {});
-
-export default memo(function StatsSections(props: { stats: StatsResponse | null; error: string | null }) {
-  return usePhone() ? <PhoneStats {...props} /> : <WideStats {...props} />;
+export default memo(function StatsSections(props: StatsProps) {
+  return useSyncExternalStore(onLayoutChange, isPhone, () => false) ? <PhoneStats {...props} /> : <WideStats {...props} />;
 });
 
-function WideStats({ stats: data, error }: { stats: StatsResponse | null; error: string | null }) {
+const onTabShown = (cb: () => void) => { document.addEventListener('visibilitychange', cb); return () => document.removeEventListener('visibilitychange', cb); };
+function useTimelineAsk(want: number | undefined, seen: boolean, near: boolean) {
+  const shown = useSyncExternalStore(onTabShown, () => !document.hidden, () => true);
+  const [ask, setAsk] = useState<number | undefined>();
+  if (want !== undefined && want !== ask && shown && (seen || (ask === undefined && near))) setAsk(want);
+  return ask;
+}
+
+function useTableChoice(data: StatsResponse | null, tables: LiveTable[] | undefined) {
+  const [want, setWant] = useState<string | null>(null);
+  const live = useMemo(() => tables ?? [], [tables]);
+  const main = defaultTableOf(live.map(t => t.key)) ?? ALL_TABLES;
+  const key = want === ALL_TABLES || live.some(t => t.key === want) ? want! : main;
+  const bigBlind = data?.scope.big_blind ?? 10;
+  const lineups = useMemo(() => new Map([ALL_TABLES, ...live.map(t => t.key)].map(k => [k, tableMatchups(data, k)])), [data, live]);
+  const ats = useMemo(() => new Map<string, AtTable | undefined>(live.map(t => [t.key, { key: t.key, bigBlind }])), [live, bigBlind]);
+  const models = lineups.get(key) ?? [];
+  const at = ats.get(key);
+  const options = [...live.map(t => ({ label: t.label, value: t.key })), { label: 'All tables', value: ALL_TABLES }];
+  const choice = <Segmented label="Table" options={options} value={key} onChange={setWant} />;
+  return { key, models, at, choice, main, mainAt: ats.get(main), lineups, ats };
+}
+
+function WideStats({ stats: data, error, tables }: StatsProps) {
   const [tiles, setTiles] = useState<{ on: Tile | null; snap: boolean; lift: Tile | null }>({ on: null, snap: false, lift: null });
-  const [muFold, setMuFold] = useState(false);
-  const [part, setPart] = useState(0);
-  useEffect(() => {
-    if (part >= 4) return;
-    const t = setTimeout(() => setPart(n => n + 1), 0);
-    return () => clearTimeout(t);
-  }, [part]);
-  useEffect(() => {
-    const go = (e: Event) => { if (isAboutScreen((e as CustomEvent<string>).detail)) setPart(n => Math.max(n, 2)); };
-    window.addEventListener('screenchange', go);
-    return () => window.removeEventListener('screenchange', go);
-  }, []);
+  const [cards, setCards] = useState(false);
+  const warmCards = (e: React.SyntheticEvent) => { if (!cards && (e.target as Element).closest('#stats-panel, #pairwise-panel')) setCards(true); };
   const stage = useRef<HTMLDivElement>(null);
+  const statsOn = useGate(stage, true, 1);
+  const statsSeen = useGate(stage, false);
   const statsCard = useRef<HTMLElement>(null);
   const statsScreen = useRef<HTMLDivElement>(null);
   const pairwiseScreen = useRef<HTMLDivElement>(null);
   const ready = !!data;
   const blank = !ready && !error;
   const [raceFit, setRaceFit] = useState<number>();
-  const [raceTile, setRaceTile] = useState<number>();
   const zoomedNow = tiles.on === 'race';
   useLayoutEffect(() => {
     const sec = document.getElementById('race-panel');
@@ -82,24 +94,6 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
       const kids = root ? [...root.children] as HTMLElement[] : [];
       const box = kids.reduce<HTMLElement | null>((a, c) => (!a || c.offsetHeight > a.offsetHeight ? c : a), null);
       const keep = (h: number) => (f: number | undefined) => (f !== undefined && Math.abs(f - h) < 1 ? f : h);
-      if (matchMedia(PHONE).matches) {
-        const name = zoomedNow ? 'race-fit' : 'race-tile';
-        if (!root?.lastElementChild) {
-          const h = remembered(name)?.[1];
-          if (h) (zoomedNow ? setRaceFit : setRaceTile)(keep(h));
-          return;
-        }
-        let above = 0;
-        for (let e = root?.lastElementChild as HTMLElement | null; e && e !== sec; e = e.offsetParent as HTMLElement | null) above += e.offsetTop;
-        const area = root?.lastElementChild as HTMLElement | null;
-        const parts = area ? ([...area.children] as HTMLElement[]) : [];
-        const under = Math.max(0, ...parts.map(k => k.offsetTop + k.offsetHeight)) - (parts[0]?.offsetHeight ?? 0);
-        const legend = zoomedNow ? Math.max(LEGEND_H, under) : 0;
-        const h = Math.ceil(above + ((sec.clientWidth - 32) * H) / W + legend + 16);
-        remember(name, 0, h);
-        (zoomedNow ? setRaceFit : setRaceTile)(keep(h));
-        return;
-      }
       const bar = zoomedNow && root && box ? root.clientHeight - box.offsetHeight : (remembered('race-bar')?.[1] ?? 64 + 8);
       if (zoomedNow && root && box) remember('race-bar', 0, bar);
       setRaceFit(keep(Math.ceil(tile.offsetHeight + bar + LEGEND_H)));
@@ -117,7 +111,7 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
   useLayoutEffect(() => {
     const measure = () => {
       const widest = (sel: string, plus: number, v: string) => {
-        const names = [...document.querySelectorAll<HTMLElement>(sel)];
+        const names = statsOn ? [...document.querySelectorAll<HTMLElement>(sel)] : [];
         const w = names.length ? Math.max(...names.map(e => e.scrollWidth)) + plus : remembered(v)?.[0];
         if (names.length) remember(v, w!, 0);
         if (w) room.current?.style.setProperty(v, `${w}px`);
@@ -127,7 +121,7 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
     };
     measure();
     document.fonts?.ready.then(measure);
-  }, [ready, data]);
+  }, [ready, data, statsOn]);
   useLayoutEffect(() => {
     if (tiles.on && matchMedia(PHONE).matches) stage.current?.scrollTo({ top: 0, behavior: 'instant' });
   }, [tiles.on]);
@@ -148,7 +142,7 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
       if (!busy) put(isTile(id) ? 'race' : null, arrived && card);
       if (!arrived) return;
       setScreen(id);
-      stage.current?.toggleAttribute('inert', card || isAboutScreen(id));
+      stage.current?.toggleAttribute('inert', card || id === END_SCREEN);
       statsCard.current?.toggleAttribute('inert', id === 'pairwise');
     };
     const io = new IntersectionObserver(
@@ -173,24 +167,27 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
       if (el) show(el.id);
     };
     const glide = () => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : GLIDE_MS);
+    const bare = (on: boolean) => room.current?.toggleAttribute('data-bare', on);
+    const later = (ms: number) => new Promise<void>(r => (ms > 0 ? setTimeout(r, ms) : r()));
+    const frames = () => new Promise<void>(r => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+    let run = 0;
     const open = (tile: Tile) => {
       if (busy) return;
       busy = true;
+      const id = ++run, g = glide();
       room.current?.setAttribute('data-glide', tile);
-      room.current?.removeAttribute('data-leaving');
+      bare(true);
       if (tile !== 'race') still();
-      if (tile === 'pairwise') setMuFold(true);
-      const late = glide() && glide() + 1500;
-      hold(late);
+      const late = g && g + 1500;
+      hold(late + (g && FADE_IN_MS));
       pin(true);
       put(tile);
       let landed = false;
       const land = () => {
-        if (!busy || landed) return;
+        if (!busy || landed || id !== run) return;
         landed = true;
         clearTimeout(timer);
         window.removeEventListener('glideend', ended);
-        hold(0);
         const card = document.querySelector(`#${TILES[tile].land} .panel-scroll`);
         if (card) card.scrollTop = 0;
         const el = stage.current;
@@ -200,20 +197,24 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
         chrome?.style.setProperty('opacity', '0.001');
         jump(tile);
         document.getElementById(TILES[tile].land)?.focus({ preventScroll: true });
-        requestAnimationFrame(() => requestAnimationFrame(() => {
+        frames().then(() => {
           handing = false;
-          busy = false;
-          room.current?.removeAttribute('data-glide');
           el?.style.removeProperty('animation');
           chrome?.style.removeProperty('opacity');
           hideUnder();
-          if (currentScreen() === tile) put('race', true);
-          setMuFold(false);
-        }));
+          return frames();
+        }).then(() => {
+          bare(false);
+          return later(g && FADE_IN_MS);
+        }).then(() => {
+          if (id !== run) return;
+          busy = false;
+          hold(0);
+          room.current?.removeAttribute('data-glide');
+          if (currentScreen() === tile && tile !== 'race') put('race', true);
+        });
       };
-      const whole = () => [...document.querySelectorAll<HTMLElement>(`#${TILES[tile].panel} .added`)].every(e => parseFloat(getComputedStyle(e.parentElement ?? e).opacity) >= 0.999);
-      const settle = () => { if (!busy || landed) return; if (whole()) land(); else requestAnimationFrame(settle); };
-      const ended = (e: Event) => { if ((e as CustomEvent<string>).detail === TILES[tile].panel) requestAnimationFrame(settle); };
+      const ended = (e: Event) => { if ((e as CustomEvent<string>).detail === TILES[tile].panel) requestAnimationFrame(land); };
       window.addEventListener('glideend', ended);
       const timer = setTimeout(land, late);
     };
@@ -221,18 +222,15 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
       const at = currentScreen();
       if (busy || !isTile(at)) return;
       busy = true;
+      const id = ++run, g = glide();
       room.current?.setAttribute('data-glide', 'overview');
-      const fade = at !== 'race' && glide() ? FADE_MS : 0;
-      hold(glide() + fade + 1000);
+      const pause = g && PAUSE_MS, fade = g && FADE_MS;
+      hold(g + pause + fade + 1000);
       if (at !== 'race') still();
       flushSync(() => put(at, true));
-      const begun = new Promise<void>(r => {
-        const leave = () => { room.current?.toggleAttribute('data-leaving', fade > 0); r(); };
-        if (fade) requestAnimationFrame(() => requestAnimationFrame(leave)); else leave();
-      });
       const from = document.querySelector(`#${TILES[at].land} .panel-scroll`);
       const top = new Promise<void>(r => {
-        if (!fade || !from || (!from.scrollTop && !from.scrollLeft)) return r();
+        if (!g || !from || (!from.scrollTop && !from.scrollLeft)) return r();
         const y0 = from.scrollTop, x0 = from.scrollLeft;
         const n = Math.min(20, Math.max(8, Math.ceil((Math.max(y0, x0) * Math.PI) / 40)));
         let k = 0;
@@ -243,14 +241,8 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
         };
         requestAnimationFrame(step);
       });
-      const faded = () => Promise.race([
-        Promise.all([top, ...(document.getElementById(TILES[at].land)?.getAnimations({ subtree: true }) ?? [])
-          .filter(a => (a as CSSAnimation).animationName === 'add-out').map(a => a.finished.catch(() => {}))]),
-        new Promise(r => setTimeout(r, 800)),
-      ]);
-      begun.then(() => setTimeout(() => faded().then(() => at === 'pairwise' && flushSync(() => setMuFold(true))).then(() => requestAnimationFrame(() => requestAnimationFrame(() => {
-        busy = false;
-        room.current?.removeAttribute('data-glide');
+      later(pause).then(() => { bare(true); return Promise.all([top, later(fade)]); }).then(() => frames()).then(() => {
+        if (id !== run) return;
         const to = document.querySelector(`#${TILES[at].panel} .panel-scroll`);
         if (from && to && from !== to) to.scrollTop = from.scrollTop;
         const el = stage.current;
@@ -259,18 +251,19 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
         requestAnimationFrame(() => requestAnimationFrame(() => el?.style.removeProperty('animation')));
         jump('stats');
         hideUnder();
-        put(null);
-        setMuFold(false);
-        hold(0);
-        const until = performance.now() + 2000;
-        const clear = () => {
-          if (busy) return;
-          if (room.current?.querySelector(':is(#stats-panel, #pairwise-panel) .added') && performance.now() < until) { requestAnimationFrame(clear); return; }
-          room.current?.removeAttribute('data-leaving');
-        };
-        setTimeout(clear, glide());
         document.getElementById(TILES[at].panel)?.focus({ preventScroll: true });
-      }))), fade));
+        return frames();
+      }).then(() => {
+        if (id !== run) return;
+        put(null);
+        return later(g + SETTLE_MS);
+      }).then(() => {
+        if (id !== run) return;
+        busy = false;
+        hold(0);
+        bare(false);
+        room.current?.removeAttribute('data-glide');
+      });
     };
     let rest: number[] | null = null, last = [NaN, NaN];
     const still = () => { rest = last; room.current?.setAttribute('data-still', ''); };
@@ -282,12 +275,16 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
       const y = window.scrollY + 1;
       const reached = (el: HTMLElement | null) => !!el && y >= el.getBoundingClientRect().top + window.scrollY;
       const hide = (el: HTMLElement | null, on: boolean) => (on ? el?.style.setProperty('opacity', '0', 'important') : el?.style.removeProperty('opacity'));
-      hide(stage.current, !handing && reached(statsScreen.current));
-      hide(statsCard.current, reached(pairwiseScreen.current));
-      pin();
+      const under = [!handing && reached(statsScreen.current), reached(pairwiseScreen.current)];
+      const race = (document.getElementById('race')?.getBoundingClientRect().top ?? innerHeight) < innerHeight / 2;
+      hide(stage.current, under[0]);
+      hide(statsCard.current, under[1]);
+      pin(race);
     };
     hideUnder();
-    const onOpen = (e: Event) => open((e as CustomEvent<Tile>).detail);
+    const onOpen = (e: Event) => { const t = (e as CustomEvent<Tile>).detail; if (t !== 'race') setCards(true); open(t); };
+    const late = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) setCards(true); });
+    [statsScreen.current, pairwiseScreen.current].forEach(el => el && late.observe(el));
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('dialog[open]') && back();
     window.addEventListener('screenchange', onScreen);
     window.addEventListener('scrollend', onEnd);
@@ -299,6 +296,7 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
     window.addEventListener('resize', hideUnder);
     return () => {
       io.disconnect();
+      late.disconnect();
       window.removeEventListener('screenchange', onScreen);
       window.removeEventListener('scrollend', onEnd);
       window.removeEventListener('overview', back);
@@ -314,49 +312,51 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
   const models = ready ? data.models : [];
   const seated = data?.seated;
   const field = useMemo(() => seatedModels(data?.models ?? [], seated), [data, seated]);
+  const muField = useMemo(() => matchupField(data?.models ?? [], seated), [data, seated]);
   const bigBlind = data?.scope.big_blind ?? 10;
   const hands = data?.scope.hands;
-  const fetched = useTimeline(timelineRefresh(hands));
+  const fetched = useTimeline(useTimelineAsk(timelineRefresh(hands), statsSeen, statsOn));
   const tl = useMemo(() => (fetched && hands !== undefined && hands > fetched.hands ? { ...fetched, hands } : fetched), [fetched, hands]);
-  const draft = useReplayDraft();
-  const replayBar = draft && <StatsReplayBar tl={tl} />;
+  const replayBar = <StatsReplayBar tl={tl} />;
   const lead = ready && <Leader tl={tl} models={field} />;
-  const [muLineup, setMuLineup] = useState<'seated' | 'all'>('seated');
-  const muModels = muLineup === 'all' ? models : field;
+  const { key: muKey, models: muModels, at: muAt, choice, main: muMain, lineups: muLineups, ats: muAts } = useTableChoice(data, tables);
+  const muTile = useMemo(() => matchupField(muLineups.get(muMain) ?? [], seated), [muLineups, muMain, seated]);
+  const muGlides = (a: string, b: string) => a !== ALL_TABLES && b !== ALL_TABLES;
   const muAside = ready && (
     <>
-      <div className="flex min-w-0 items-center gap-2 text-body" style={{ color: MUTED }}>
-        <span className="shrink-0">Lineup</span>
-        <Segmented label="Lineup" options={[{ label: 'Seated now', value: 'seated' as const }, { label: 'All models', value: 'all' as const, disabled: models.length <= field.length }]} value={muLineup} onChange={setMuLineup} />
+      <div className="flex min-w-0 items-center gap-s2 text-body whitespace-nowrap" style={{ color: MUTED }}>
+        <span className="shrink-0">Table</span>
+        {choice}
       </div>
-      <Leader tl={tl} models={muModels} />
+      <Leader tl={tl} models={muModels} at={muAt} />
     </>
   );
 
   const profView = useState<TableView>(TABLE_VIEW);
-  const statsBody = (card: boolean, fade = false, snap = false) => !ready ? message : (
+  const statsBody = (card: boolean, snap = false) => !ready ? message : (
     <>
-      {card && (
-        <Added still={!fade}>
-          <Definition>
-            Click rows to compare them.
-            {models.some(m => m.hands < MIN_HANDS) && <> <Warning size={14} weight="bold" className="inline -mt-0.5" style={{ color: 'rgb(140, 95, 20)' }} aria-hidden /> Under {MIN_HANDS} hands: mostly luck so far.</>}
-            {data.partial && ' All-in EV still computing…'}
-          </Definition>
+      {card && data.partial && (
+        <Added>
+          <Definition>All-in EV still computing…</Definition>
         </Added>
       )}
       <SyncedProfiles tl={tl} models={models} seated={seated} mini={!card} snap={snap} view={profView} />
     </>
   );
-  const seatedNames = useMemo(() => field.map(m => m.name), [field]);
-  const pairwiseBody = (card: boolean, lineup: ModelStats[], snap = false) => !ready ? message : (
-    <AtHand tl={tl} models={lineup}>
-      {(ms, hand) => (
-        <div {...syncAttrs(tl, hand)} className="contents">
-          <HeadToHead models={ms} hand={hand} bigBlind={bigBlind} mini={!card} snap={snap} fitTo={seatedNames} leader={leaderAt(tl, ms, hand)?.m.name} />
-        </div>
-      )}
-    </AtHand>
+  const seatedNames = useMemo(() => muField.map(m => m.name), [muField]);
+  const pairwiseBody = (card: boolean, key: string, snap = false) => !ready ? message : (
+    <MatrixFade value={key} glides={muGlides} snap={snap || !card} render={k => {
+      const at = muAts.get(k);
+      return (
+        <AtHand tl={tl} models={card ? muLineups.get(k) ?? [] : muTile} at={at}>
+          {(ms, hand) => (
+            <div {...syncAttrs(tl, hand)} data-mu-table={k} className="contents">
+              <HeadToHead models={ms} bigBlind={bigBlind} mini={!card} snap={snap} fitTo={seatedNames} leader={leaderAt(tl, ms, hand, at)?.m.name} square={card && !!at} table={k} />
+            </div>
+          )}
+        </AtHand>
+      );
+    }} />
   );
   const { on, snap, lift } = tiles;
   const zoomed = on === 'race';
@@ -372,8 +372,10 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
     <div
       ref={room}
       className="stats-room relative isolate w-full"
-      style={{ timelineScope: '--card-stats, --card-pairwise', '--rb': draft ? '40px' : undefined } as React.CSSProperties}
+      style={{ timelineScope: '--card-stats, --card-pairwise', '--rb': REPLAY_BAR_H } as React.CSSProperties}
       onClick={e => !(e.target as Element).closest('.card-chrome, [data-stats-replay-bar]') && backToOverview()}
+      onPointerOver={warmCards}
+      onFocus={warmCards}
     >
       {SCREENS.map(id => (
         <div
@@ -391,19 +393,19 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
       <div data-stage className="absolute inset-0">
         <Recede by={statsScreen} timeline="--card-stats" ref={stage} scrolls className="sticky data-pin:top-0 z-0 h-svh overflow-clip [overflow-clip-margin:calc(12px*var(--k,1))] lg:[overflow-clip-margin:calc(16px*var(--k,1))] max-md:overflow-x-hidden max-md:overflow-y-auto">
           <div className={`@container ${BLOCK} ${WIDE} max-md:h-auto ${on && on !== 'race' ? '' : 'max-md:min-h-full'} max-md:pb-[var(--bar-h,0px)]`} style={WIDE_VARS}>
+            <Activity mode={statsOn ? 'visible' : 'hidden'}>
             <StatsZoom>
             {replayBar}
             <div
-              className={`relative grid gap-3 grid-cols-1 md:h-(--block-h) md:grid-cols-[minmax(0,1fr)_var(--mu-col)] md:grid-rows-[var(--row1)_var(--row2)] ${on ? 'max-md:h-(--focus-h) max-md:overflow-hidden' : ''}`}
+              className={`relative grid gap-s3 grid-cols-1 md:h-(--block-h) md:grid-cols-[minmax(0,1fr)_var(--mu-col)] md:grid-rows-[var(--row1)_var(--row2)] ${on ? 'max-md:h-(--focus-h) max-md:overflow-hidden' : ''}`}
               style={{
-                '--race-tile': raceTile && `${raceTile}px`,
                 '--focus-h': on === 'race' && raceFit ? `${raceFit}px` : PHONE_BOX,
-                '--mu-h': `calc(max(${27 * field.length + 2}px, 100cqw - ${32 + NAMES}px) + ${MU_V}px)`,
+                '--mu-h': `calc(max(${27 * muField.length + 2}px, 100cqw - ${32 + NAMES}px) + ${MU_V}px)`,
               } as React.CSSProperties}
             >
-              <Panel id="race-panel" title="Trends" away={{ y: -1 }} className="row-start-1 md:col-span-2 max-md:h-(--race-tile)" aside={lead} blank={blank} {...tile('race')}>
+              <Panel id="race-panel" title="Trends" away={{ y: -1 }} className="row-start-1 md:col-span-2" aside={lead} blank={blank} {...tile('race')}>
                 {ready ? (
-                  part >= 1 && <CumulativeChart race mini={!zoomed} bigBlind={bigBlind} models={field} everyone={models} timeline={tl} />
+                  <CumulativeChart race mini={!zoomed} bigBlind={bigBlind} models={field} everyone={models} timeline={tl} />
                 ) : message}
               </Panel>
 
@@ -413,11 +415,10 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
                 away={{ x: -1 }}
                 className="row-start-2 md:col-start-1"
                 extra={on === 'stats-table' && <div className={`${ASIDE} added`}>{lead}</div>}
-                fit="content"
                 blank={blank}
                 {...tile('stats-table')}
               >
-                {statsBody(on === 'stats-table', !snap, snap)}
+                {statsBody(on === 'stats-table', snap)}
               </Panel>
 
               <Panel
@@ -429,24 +430,25 @@ function WideStats({ stats: data, error }: { stats: StatsResponse | null; error:
                 blank={blank}
                 {...tile('pairwise')}
               >
-                {pairwiseBody(on === 'pairwise', field, snap)}
+                {pairwiseBody(on === 'pairwise', on === 'pairwise' ? muKey : muMain, snap)}
               </Panel>
             </div>
             </StatsZoom>
             <AboutCue />
+            </Activity>
           </div>
         </Recede>
 
-        <AboutWideScreens on={part >= 2} />
+        <AboutWideScreen />
 
         <div className="h-svh" aria-hidden />
 
-        <Card id="stats-card" title="Profiles" head={replayBar} aside={lead} by={pairwiseScreen} timeline="--card-pairwise" ref={statsCard} z="z-10" fit blank={blank || part < 3}>
-          {part >= 3 && statsBody(true)}
+        <Card id="stats-card" title="Profiles" head={replayBar} aside={lead} by={pairwiseScreen} timeline="--card-pairwise" ref={statsCard} z="z-10" blank={blank || !cards}>
+          {cards && statsBody(true)}
         </Card>
 
-        <Card id="pairwise-card" title="Matchups" head={replayBar} aside={muAside} z="z-20" blank={blank || part < 4} record={muLineup === 'seated'}>
-          {part >= 4 && pairwiseBody(true, muFold ? field : muModels)}
+        <Card id="pairwise-card" title="Matchups" head={replayBar} aside={muAside} z="z-20" blank={blank || !cards} both>
+          {cards && pairwiseBody(true, muKey)}
         </Card>
       </div>
     </div>
@@ -457,22 +459,23 @@ const LAZY = '[content-visibility:auto] [contain-intrinsic-size:auto_100svh]';
 const PARTS = { race: 'race-panel', 'stats-table': 'stats-panel', pairwise: 'pairwise-card' } as const;
 type Part = keyof typeof PARTS;
 const LAZY_BODY = '[content-visibility:auto] [contain-intrinsic-size:auto_0px]';
-function PhoneStats({ stats: data, error }: { stats: StatsResponse | null; error: string | null }) {
+function PhoneStats({ stats: data, error, tables }: StatsProps) {
   const ready = !!data;
   const blank = !ready && !error;
   const message = <StatsMessage error={error} />;
   const models = ready ? data.models : [];
   const seated = data?.seated;
   const field = useMemo(() => seatedModels(data?.models ?? [], seated), [data, seated]);
+  const muField = useMemo(() => matchupField(data?.models ?? [], seated), [data, seated]);
   const bigBlind = data?.scope.big_blind ?? 10;
   const hands = data?.scope.hands;
-  const fetched = useTimeline(timelineRefresh(hands));
-  const tl = useMemo(() => (fetched && hands !== undefined && hands > fetched.hands ? { ...fetched, hands } : fetched), [fetched, hands]);
-  const [muLineup, setMuLineup] = useState<'seated' | 'all'>('seated');
-  const muModels = muLineup === 'all' ? models : field;
-  const profView = useState<TableView>(TABLE_VIEW);
   const room = useRef<HTMLDivElement>(null);
-  const draftA = useSyncExternalStore(noop, isDraftA, () => false);
+  const fetched = useTimeline(useTimelineAsk(timelineRefresh(hands), useGate(room, false), true));
+  const tl = useMemo(() => (fetched && hands !== undefined && hands > fetched.hands ? { ...fetched, hands } : fetched), [fetched, hands]);
+  const { key: muTable, models: muModels, at: muAt, choice, main: muMain, mainAt: muMainAt, lineups: muLineups } = useTableChoice(data, tables);
+  const muTile = useMemo(() => matchupField(muLineups.get(muMain) ?? [], seated), [muLineups, muMain, seated]);
+  const profView = useState<TableView>(TABLE_VIEW);
+  const draftA = useSyncExternalStore(noSub, isDraftA, () => false);
   const [open, setOpen] = useState<Part | null>(() => { const p = takePart(); return p && p in PARTS ? (p as Part) : null; });
   const was = useRef<Part | null>(null);
   useEffect(() => {
@@ -489,8 +492,7 @@ function PhoneStats({ stats: data, error }: { stats: StatsResponse | null; error
     was.current = open;
   }, [open]);
   const shown = (id: Part) => !draftA || open === id;
-  const replayD = useReplayDraft();
-  const phoneBar = replayD && <StatsReplayBar tl={tl} phone />;
+  const phoneBar = <StatsReplayBar tl={tl} phone />;
 
   useEffect(() => {
     const els = room.current ? [...room.current.querySelectorAll<HTMLElement>(':scope > section')] : [];
@@ -525,13 +527,13 @@ function PhoneStats({ stats: data, error }: { stats: StatsResponse | null; error
       return () => { el.removeEventListener('scroll', f); el.removeEventListener('contentvisibilityautostatechange', f); };
     });
     return () => { ro.disconnect(); offs.forEach(o => o()); };
-  }, [data, muLineup, open]);
+  }, [data, muTable, open]);
   const card = (id: string, title: string, aside: React.ReactNode, body: React.ReactNode, cls = '') => (
     <div id={id} tabIndex={-1} aria-labelledby={`${id}-title`} className="flex-1 min-h-0 flex flex-col outline-none">
     <div className={`${CARD} relative flex-1 ${blank ? '[&>*]:invisible' : ''} ${cls}`} style={{ boxShadow: CARD_SHADOW }}>
       <div className={HEADER}>
-        <div className="flex items-center gap-1 min-w-0">
-          {draftA && <button type="button" onClick={backToOverview} aria-label="Back to the stats" className="relative -ml-2 size-8 shrink-0 flex items-center justify-center rounded before:absolute before:-inset-1.5 before:content-[''] [-webkit-tap-highlight-color:transparent] active:bg-black/[0.05]"><CaretLeft size={20} weight="bold" style={{ color: TEXT }} aria-hidden /></button>}
+        <div className="flex items-center gap-s1 min-w-0">
+          {draftA && <button type="button" onClick={backToOverview} aria-label="Back to the stats" className="relative -ml-s2 size-8 shrink-0 flex items-center justify-center rounded before:absolute before:-inset-1.5 before:content-[''] [-webkit-tap-highlight-color:transparent] active:bg-black/[0.05]"><CaretLeft size={20} weight="bold" style={{ color: TEXT }} aria-hidden /></button>}
           <h2 id={`${id}-title`} className={TITLE} style={{ color: TEXT }}>{title}</h2>
         </div>
         {aside && <div className={ASIDE}>{aside}</div>}
@@ -541,10 +543,10 @@ function PhoneStats({ stats: data, error }: { stats: StatsResponse | null; error
     </div>
   );
   return (
-    <div ref={room} className="stats-room relative w-full" style={{ ...BLOCK_VARS, '--card-m-phone': `min(100cqw - 36px, clamp(${26 * Math.max(1, field.length)}px, max(100svh, var(--win-min, 0px)) - var(--top-h) - 8px - var(--bar-h, 0px) - 8px - 32px - 104px - 28px - 116px, ${40 * Math.max(1, field.length)}px))` } as React.CSSProperties}>
+    <div ref={room} className="stats-room relative w-full" style={{ ...BLOCK_VARS, '--card-m-phone': `min(100cqw - 36px, clamp(${26 * Math.max(1, muField.length)}px, max(100svh, var(--win-min, 0px)) - var(--top-h) - 8px - var(--bar-h, 0px) - 8px - 32px - 104px - 28px - 116px, ${40 * Math.max(1, muField.length)}px))` } as React.CSSProperties}>
       {draftA && !open && (
         <section id="stats" data-screen aria-label="Stats" className={WINDOW}>
-          <MacOverview ready={ready} blank={blank} message={message} tl={tl} models={models} field={field} seated={seated} bigBlind={bigBlind} profView={profView} />
+          <MacOverview ready={ready} blank={blank} message={message} tl={tl} models={models} field={field} muField={muField} muTile={muTile} muAt={muMainAt} seated={seated} bigBlind={bigBlind} profView={profView} />
         </section>
       )}
       {shown('race') && <section id="race" data-screen aria-label="Trends" className={WINDOW}>
@@ -558,11 +560,7 @@ function PhoneStats({ stats: data, error }: { stats: StatsResponse | null; error
         {phoneBar}
         {card('stats-panel', 'Profiles', ready && <Leader tl={tl} models={field} />, !ready ? message : (
           <>
-            <Definition>
-              Tap rows to compare them.
-              {models.some(m => m.hands < MIN_HANDS) && <span className="block"><Warning size={14} weight="bold" className="inline -mt-0.5" style={{ color: 'rgb(140, 95, 20)' }} aria-hidden /> Under {MIN_HANDS} hands: mostly luck so far.</span>}
-              {data.partial && ' All-in EV still computing…'}
-            </Definition>
+            {data.partial && <Definition>All-in EV still computing…</Definition>}
             <SyncedProfiles tl={tl} models={models} seated={seated} view={profView} />
           </>
         ))}
@@ -571,29 +569,29 @@ function PhoneStats({ stats: data, error }: { stats: StatsResponse | null; error
         {phoneBar}
         {card('pairwise-card', 'Matchups', ready && (
           <>
-            <div className="flex flex-wrap min-w-0 items-center gap-x-2 gap-y-1 text-body" style={{ color: MUTED }}>
-              <span className="shrink-0">Lineup</span>
-              <Segmented label="Lineup" options={[{ label: 'Seated now', value: 'seated' as const }, { label: 'All models', value: 'all' as const, disabled: models.length <= field.length }]} value={muLineup} onChange={setMuLineup} />
+            <div className="flex flex-wrap min-w-0 items-center gap-x-s2 gap-y-s1 text-body" style={{ color: MUTED }}>
+              <span className="shrink-0">Table</span>
+              {choice}
             </div>
-            <Leader tl={tl} models={muModels} />
+            <Leader tl={tl} models={muModels} at={muAt} />
           </>
         ), !ready ? message : (
-          <AtHand tl={tl} models={muModels}>
+          <AtHand tl={tl} models={muModels} at={muAt}>
             {(ms, hand) => (
-              <div {...syncAttrs(tl, hand)} className="contents">
-                <HeadToHead models={ms} hand={hand} bigBlind={bigBlind} fitTo={field.map(m => m.name)} leader={leaderAt(tl, ms, hand)?.m.name} phone />
+              <div {...syncAttrs(tl, hand)} data-mu-table={muTable} className="contents">
+                <HeadToHead key={muTable} models={ms} bigBlind={bigBlind} fitTo={muField.map(m => m.name)} leader={leaderAt(tl, ms, hand, muAt)?.m.name} phone />
               </div>
             )}
           </AtHand>
         ), '[&_.panel-scroll]:[container-type:inline-size]')}
       </section>}
-      <AboutPhoneScreens className={LAZY} />
+      <AboutPhoneScreen className={LAZY} />
     </div>
   );
 }
 
 const MAC = { w: 1218, rows: 797 };
-function MacOverview({ ready, blank, message, tl, models, field, seated, bigBlind, profView }: { ready: boolean; blank: boolean; message: React.ReactNode; tl: Timeline | null; models: ModelStats[]; field: ModelStats[]; seated?: string[]; bigBlind: number; profView: [TableView, React.Dispatch<React.SetStateAction<TableView>>] }) {
+function MacOverview({ ready, blank, message, tl, models, field, muField, muTile, muAt, seated, bigBlind, profView }: { ready: boolean; blank: boolean; message: React.ReactNode; tl: Timeline | null; models: ModelStats[]; field: ModelStats[]; muField: ModelStats[]; muTile: ModelStats[]; muAt?: AtTable; seated?: string[]; bigBlind: number; profView: [TableView, React.Dispatch<React.SetStateAction<TableView>>] }) {
   const room = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = room.current;
@@ -610,8 +608,8 @@ function MacOverview({ ready, blank, message, tl, models, field, seated, bigBlin
     };
     measure();
     document.fonts?.ready.then(measure);
-  }, [ready, models, field]);
-  const seatedNames = useMemo(() => field.map(m => m.name), [field]);
+  }, [ready, models, muField]);
+  const seatedNames = useMemo(() => muField.map(m => m.name), [muField]);
   const tile = (part: Part, title: string, cls: string, body: React.ReactNode, aside?: React.ReactNode) => (
     <div className={`flex flex-col min-h-0 min-w-0 ${cls}`}>
       <section
@@ -625,7 +623,7 @@ function MacOverview({ ready, blank, message, tl, models, field, seated, bigBlin
       >
         <div className={HEADER}>
           <h2 id={`tile-${part}-title`} className={TITLE} style={{ color: TEXT }}>{title}</h2>
-          <div className="relative flex items-center gap-4 min-w-0">{aside}{OPEN}</div>
+          <div className="relative flex items-center gap-s4 min-w-0">{aside}{OPEN}</div>
         </div>
         <div className="panel-scroll flex-1 min-h-0 min-w-0 flex flex-col [&>*]:shrink-0 overflow-hidden">{body}</div>
       </section>
@@ -635,14 +633,14 @@ function MacOverview({ ready, blank, message, tl, models, field, seated, bigBlin
     <div data-mac-overview className="flex-1 min-h-0 flex flex-col justify-center">
       <Fit w={MAC.w} contain>
         <div ref={room} className="@container" style={{ ...BLOCK_VARS, '--block-w': `${MAC.w}px`, '--rows': `${MAC.rows}px` } as React.CSSProperties}>
-          <div className="relative grid gap-3 h-(--block-h) grid-cols-[minmax(0,1fr)_var(--mu-col)] grid-rows-[var(--row1)_var(--row2)]">
+          <div className="relative grid gap-s3 h-(--block-h) grid-cols-[minmax(0,1fr)_var(--mu-col)] grid-rows-[var(--row1)_var(--row2)]">
             {tile('race', 'Trends', 'col-span-2', ready ? <CumulativeChart race mini bigBlind={bigBlind} models={field} everyone={models} timeline={tl} /> : message, ready && <Leader tl={tl} models={field} />)}
             {tile('stats-table', 'Profiles', 'row-start-2 col-start-1', ready ? <SyncedProfiles tl={tl} models={models} seated={seated} mini view={profView} /> : message)}
             {tile('pairwise', 'Matchups', 'row-start-2 col-start-2', ready ? (
-              <AtHand tl={tl} models={field}>
+              <AtHand tl={tl} models={muTile} at={muAt}>
                 {(ms, hand) => (
                   <div {...syncAttrs(tl, hand)} className="contents">
-                    <HeadToHead models={ms} hand={hand} bigBlind={bigBlind} mini fitTo={seatedNames} leader={leaderAt(tl, ms, hand)?.m.name} />
+                    <HeadToHead models={ms} bigBlind={bigBlind} mini fitTo={seatedNames} leader={leaderAt(tl, ms, hand, muAt)?.m.name} />
                   </div>
                 )}
               </AtHand>
@@ -654,8 +652,9 @@ function MacOverview({ ready, blank, message, tl, models, field, seated, bigBlin
   );
 }
 
-function leaderAt(tl: Timeline | null, models: ModelStats[], hand: number | null) {
+function leaderAt(tl: Timeline | null, models: ModelStats[], hand: number | null, at?: AtTable) {
   if (hand !== null && !tl) return null;
+  if (at) return leaderBy((hand === null ? models : matchupsAt(tl!, models, hand, at)).map(m => ({ m, hands: m.hands, bb100: m.bb100 })));
   const rows = models.map(m => {
     const hands = hand === null ? m.hands : Math.floor(playedAt(tl!, m.name, hand));
     return { m, hands, bb100: hand === null ? m.bb100 : hands ? (sampleAt(m.cumulative_bb, [hands])[0] / hands) * 100 : 0 };
@@ -663,27 +662,25 @@ function leaderAt(tl: Timeline | null, models: ModelStats[], hand: number | null
   return leaderBy(rows);
 }
 
-function Leader({ tl, models }: { tl: Timeline | null; models: ModelStats[] }) {
+function Leader({ tl, models, at }: { tl: Timeline | null; models: ModelStats[]; at?: AtTable }) {
   const hand = useReplayHand(tl);
   const scope = hand === null ? 'all time' : `at hand ${hand.toLocaleString('en-US')}`;
-  const bar = useReplayDraft();
-  const shown = hand !== null && bar ? '' : ` ${scope}`;
-  const top = leaderAt(tl, models, hand);
+  const shown = hand !== null ? '' : ` ${scope}`;
+  const top = leaderAt(tl, models, hand, at);
+  if (!top) return null;
   return (
-    <span className="flex items-center gap-1.5 min-w-0 whitespace-nowrap tabular-nums text-body" style={{ color: TEXT }} data-scope={scope}>
+    <span className="flex items-center gap-s2 min-w-0 whitespace-nowrap tabular-nums text-body" style={{ color: TEXT }}>
       <span style={{ color: MUTED }}>Leader</span>
-      {top ? <>
-        <LLMLogo model={top.m.name} size={18} />
-        <span translate="no" className="font-bold truncate">{top.m.name}</span>
-        <span className="font-bold shrink-0" style={{ color: netColor(top.bb100) }}>{signedBrief(top.bb100)} bb/100{shown}</span>
-      </> : <span className="truncate" style={{ color: MUTED }}>No model has {MIN_HANDS} hands yet{hand === null ? '' : shown}</span>}
+      <LLMLogo model={top.m.name} size={18} />
+      <span translate="no" className="font-bold truncate">{top.m.name}</span>
+      <span className="font-bold shrink-0" style={{ color: netColor(top.bb100) }}>{signedBrief(top.bb100)} bb/100{shown}</span>
     </span>
   );
 }
 
-function AtHand({ tl, models, children }: { tl: Timeline | null; models: ModelStats[]; children: (models: ModelStats[], hand: number | null) => React.ReactNode }) {
+function AtHand({ tl, models, at, children }: { tl: Timeline | null; models: ModelStats[]; at?: AtTable; children: (models: ModelStats[], hand: number | null) => React.ReactNode }) {
   const hand = useReplayHand(tl);
-  const shown = useMemo(() => (hand === null ? models : matchupsAt(tl!, models, hand)), [tl, models, hand]);
+  const shown = useMemo(() => (hand === null ? models : matchupsAt(tl!, models, hand, at)), [tl, models, hand, at]);
   return children(shown, hand);
 }
 
@@ -704,39 +701,43 @@ function useProfilesAt(tl: Timeline | null, models: ModelStats[]) {
 
 function SyncedProfiles({ tl, models, seated, mini = false, snap = false, view }: { tl: Timeline | null; models: ModelStats[]; seated?: string[]; mini?: boolean; snap?: boolean; view: [TableView, React.Dispatch<React.SetStateAction<TableView>>] }) {
   const { shown, pending, hand } = useProfilesAt(tl, models);
-  return <div {...syncAttrs(tl, hand, true)} className="contents"><StatsTable models={shown} seated={seated} pending={pending} mini={mini} snap={snap} view={view} /></div>;
+  return <div {...syncAttrs(tl, hand)} className="contents"><StatsTable models={shown} seated={seated} pending={pending} mini={mini} snap={snap} view={view} /></div>;
 }
 
 const FADE_MS = OUT.duration * 1000;
+const FADE_IN_MS = 380;
+const PAUSE_MS = 120;
+const SETTLE_MS = 50;
 const SLIDE_MS = SLIDE.duration * 1000 + 20;
-const ASIDE = 'flex flex-wrap items-center gap-x-5 gap-y-1 min-w-0';
+const REPLAY_BAR_H = '28px';
+const ASIDE = 'flex flex-wrap items-center gap-x-s4 gap-y-s1 min-w-0';
 
 const MARGIN = 'var(--top)';
 const BELOW = 'var(--below)';
 const A = (H / W).toFixed(5);
-const ROOM = `(100svh - 44px * var(--k, 1) - var(--bar-h, 0px) - ${MARGIN} - ${BELOW})`;
+const ROOM = `(100svh - var(--spacing-bar) * var(--k, 1) - var(--bar-h, 0px) - ${MARGIN} - ${BELOW})`;
 const BLOCK = 'h-full w-full md:max-w-(--block-w) mx-auto flex flex-col justify-center';
 const MU_V = 72 + STRIP;
 const BLOCK_VARS = {
   '--block-w': 'calc(var(--col-w, 1328px) / var(--k, 1))',
   '--p': `var(--prof-w, ${NAMES + MINI_CHROME}px)`,
   '--names': `var(--mu-names, ${NAMES}px)`,
-  '--col2': 'calc(var(--block-w) - var(--p) - 12px)',
+  '--col2': 'calc(var(--block-w) - var(--p) - var(--spacing-s3))',
   '--mw': 'calc(var(--mu-col) - 32px - var(--names))',
-  '--rows': `calc(${ROOM} - 12px)`,
+  '--rows': `calc(${ROOM} - var(--spacing-s3))`,
   '--r1-max': `calc((var(--block-w) - 32px) * ${A} + 72px)`,
-  '--row2': muRow('var(--rows)', 'var(--block-w)', 'var(--col2)', 'var(--mu-col)', 'var(--names)', 32, MU_V, 'var(--r1-max)'),
+  '--row2': muRow('var(--rows)', 'var(--block-w)', 'var(--col2)', 'var(--block-w) - var(--spacing-s3)', 'var(--names)', 32, MU_V, 'var(--r1-max)'),
   '--row1': 'min(var(--rows) - var(--row2), var(--r1-max))',
   '--mini-row': 'calc((var(--row2) - 72px) / 10)',
-  '--block-h': 'calc(var(--row1) + 12px + var(--row2))',
-  '--mu-col': muColumn('var(--block-w) - 12px'),
+  '--block-h': 'calc(var(--row1) + var(--spacing-s3) + var(--row2))',
+  '--mu-col': muColumn('var(--block-w) - var(--spacing-s3)', 'var(--row2)', 'var(--names)', 32, MU_V, gaps(SEATS)),
   '--card-m': `calc(var(--block-w) - 32px - var(--names) - ${TOTALS}px)`,
   '--card-mh': `calc(var(--card-m) * tan(atan2(var(--row2) - ${MU_V}px, var(--mw))))`,
 } as React.CSSProperties;
-const WIDE_ROOM = `((100svh - 44px * var(--k, 1) - var(--bar-h, 0px) - ${MARGIN} - ${BELOW}) / var(--sz, 1) - var(--rb, 0px))`;
-const WIDE_VARS = { ...BLOCK_VARS, '--block-w': 'calc(var(--col-w, 1328px) / var(--sz, 1))', '--rows': `calc(${WIDE_ROOM} - 12px)` } as React.CSSProperties;
-const WIDE = `pt-[calc(44px*var(--k,1)+var(--top))] pb-[calc(var(--below-edge)+var(--bar-h,0px))] md:[zoom:var(--sz,1)] md:[--bar-k:1] md:pt-[calc((44px*var(--k,1)+var(--top))/var(--sz,1))] md:pb-[calc((var(--below-edge)+var(--bar-h,0px))/var(--sz,1))]`;
-const PHONE_BOX = 'calc(100svh - 44px * var(--k, 1) - var(--top) - var(--below) - var(--bar-h, 0px))';
+const WIDE_ROOM = `((100svh - var(--spacing-bar) * var(--k, 1) - var(--bar-h, 0px) - ${MARGIN} - ${BELOW}) / var(--sz, 1) - var(--rb, 0px))`;
+const WIDE_VARS = { ...BLOCK_VARS, '--block-w': 'calc(var(--col-w, 1328px) / var(--sz, 1))', '--rows': `calc(${WIDE_ROOM} - var(--spacing-s3))` } as React.CSSProperties;
+const WIDE = `pt-[calc(var(--spacing-bar)*var(--k,1)+var(--top))] pb-[calc(var(--below-edge)+var(--bar-h,0px))] md:[zoom:var(--sz,1)] md:[--bar-k:1] md:pt-[calc((var(--spacing-bar)*var(--k,1)+var(--top))/var(--sz,1))] md:pb-[calc((var(--below-edge)+var(--bar-h,0px))/var(--sz,1))]`;
+const PHONE_BOX = 'calc(100svh - var(--spacing-bar) * var(--k, 1) - var(--top) - var(--below) - var(--bar-h, 0px))';
 
 function Recede({
   by,
@@ -780,9 +781,8 @@ function Card({
   timeline,
   ref,
   z,
-  fit = false,
   blank = false,
-  record = true,
+  both = false,
   head,
   children,
 }: {
@@ -794,12 +794,11 @@ function Card({
   timeline?: string;
   ref?: React.Ref<HTMLElement>;
   z: string;
-  fit?: boolean;
   blank?: boolean;
-  record?: boolean;
+  both?: boolean;
   children: React.ReactNode;
 }) {
-  const [chrome, size, attrs] = useRememberedBox<HTMLDivElement>(id, !blank && record, 'h');
+  const [chrome, size, attrs] = useRememberedBox<HTMLDivElement>(id, !blank, 'h');
   return (
     <section ref={ref} id={id} tabIndex={-1} aria-label={typeof title === 'string' ? `${title} card` : undefined} aria-labelledby={typeof title === 'string' ? undefined : `${id}-title`} className={`sticky top-0 h-svh outline-none ${z}`}>
       <Recede by={by} timeline={timeline} className="h-full">
@@ -807,12 +806,12 @@ function Card({
           <StatsZoom>
           {head}
           <div className="relative h-full md:h-(--block-h)">
-          <div ref={chrome} {...attrs} className={`${CARD} absolute inset-x-0 inset-y-0 mb-auto max-h-full ${fit ? 'h-fit' : ''} ${blank ? '[&>*]:invisible' : ''}`} style={{ boxShadow: CARD_SHADOW, ...size }}>
+          <div ref={chrome} {...attrs} className={`${CARD} absolute inset-x-0 inset-y-0 mx-auto mb-auto max-h-full ${blank ? '[&>*]:invisible' : ''}`} style={{ boxShadow: CARD_SHADOW, ...size }}>
             <div className={HEADER}>
               <h2 id={`${id}-title`} className={TITLE} style={{ color: TEXT }}>{title}</h2>
               {aside && <div className={`${ASIDE} added`}>{aside}</div>}
             </div>
-            <motion.div layoutScroll className="panel-scroll flex-1 min-h-0 min-w-0 flex flex-col [&>*]:shrink-0 overflow-y-auto overflow-x-hidden">{children}</motion.div>
+            <motion.div layoutScroll className={`panel-scroll flex-1 min-h-0 min-w-0 flex flex-col [&>*]:shrink-0 ${both ? 'overflow-auto' : 'overflow-y-auto overflow-x-hidden'}`}>{children}</motion.div>
           </div>
           </div>
           </StatsZoom>
@@ -825,14 +824,14 @@ function Card({
 
 function AboutCue() {
   return (
-    <div data-about-band className="shrink-0 flex justify-center mt-[calc(var(--spacing-s6)*var(--k,1)/var(--sz,1))] max-md:mt-s6">
+    <div data-about-band className="shrink-0 flex justify-center mt-[calc(var(--cue-gap)*var(--k,1)/var(--sz,1))] max-md:mt-s3">
       <button onClick={() => pageBy(1)} data-pill data-about-next className={`${NEXT_BUTTON} ${PILL_MIN} md:[zoom:calc(var(--k,1)/var(--sz,1))]`} style={NEXT_STYLE}>
-        About <ArrowDown size={16} weight="bold" aria-hidden />
+        About <ArrowDown size={CONTROL.lg.icon} weight="bold" aria-hidden />
       </button>
     </div>
   );
 }
 
 function Definition({ children }: { children: React.ReactNode }) {
-  return <p className="mb-2 text-body leading-snug [contain:inline-size]" style={{ color: MUTED }}>{children}</p>;
+  return <p className="mb-s2 text-body leading-snug [contain:inline-size]" style={{ color: MUTED }}>{children}</p>;
 }

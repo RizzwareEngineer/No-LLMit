@@ -7,15 +7,10 @@ import { checkVisible } from '@/lib/visible';
 import { Timeline, pauseReplay, playReplay, resumeReplay, seekReplay, skipReplay, useReplayHand, useReplayHeld } from '@/lib/timeline';
 
 
-const LIVE_RED = 'rgb(220, 38, 38)';
-const ROW = 'flex items-center justify-between gap-3 h-8 min-w-0 text-body whitespace-nowrap tabular-nums';
-const PILL = 'flex shrink-0 items-center gap-1.5 h-7 rounded-full px-3 font-medium bg-white hover:bg-[rgba(55,53,47,0.04)] disabled:opacity-40';
+const ROW = 'flex items-center justify-between gap-s3 h-ctl-sm min-w-0 text-body whitespace-nowrap tabular-nums';
+const PILL = 'flex shrink-0 items-center gap-s2 h-ctl-sm rounded-full px-s3 font-semibold bg-white hover:bg-[rgba(55,53,47,0.04)] disabled:opacity-40';
 const PILL_STYLE = { color: TEXT, boxShadow: 'rgba(15, 15, 15, 0.12) 0px 0px 0px 1px, rgba(15, 15, 15, 0.06) 0px 1px 2px' };
 const fmt = (n: number) => n.toLocaleString('en-US');
-
-function Dot({ on }: { on: boolean }) {
-  return <span aria-hidden className="inline-block size-2 shrink-0 rounded-full" style={on ? { background: LIVE_RED } : { boxShadow: `inset 0 0 0 1.5px ${MUTED}` }} />;
-}
 
 function useKeys(replaying: boolean, held: boolean) {
   return (e: React.KeyboardEvent) => {
@@ -46,7 +41,7 @@ function PlayButton({ held }: { held: boolean }) {
       data-replay-play
       aria-label={held ? 'Play' : 'Pause'}
       onClick={() => (held ? resumeReplay() : pauseReplay())}
-      className="flex size-7 shrink-0 items-center justify-center rounded-full text-white hover:opacity-90"
+      className="flex size-6 shrink-0 items-center justify-center rounded-full text-white hover:opacity-90"
       style={{ background: BLUE }}
     >
       {held ? <Play size={14} weight="fill" aria-hidden /> : <Pause size={14} weight="fill" aria-hidden />}
@@ -90,14 +85,9 @@ export function StatsReplayBar({ tl, phone = false }: { tl: Timeline | null; pho
   const bar = useFocusBack(replaying);
   const keys = useKeys(replaying, held);
   return (
-    <div className={`shrink-0 mb-2 ${phone ? 'px-1' : ''}`}>
-      <div ref={bar} data-stats-replay-bar data-at="top" role="group" aria-label="Stats: live or replay" onKeyDown={keys} className={ROW}>
+    <div className={`shrink-0 ${phone ? 'mb-s2 px-s1' : '-mt-s1 mb-s2'}`}>
+      <div ref={bar} data-stats-replay-bar role="group" aria-label="Stats replay" onKeyDown={keys} className={`${ROW} ${replaying ? '' : 'justify-end'}`}>
         {!replaying ? <>
-          <span className="flex min-w-0 items-center gap-2" style={{ color: TEXT }}>
-            <Dot on />
-            <span className="font-semibold">Live</span>
-            <span className="truncate" style={{ color: MUTED }}>{tl ? `${fmt(total)} hands` : ''}</span>
-          </span>
           <button type="button" data-stats-replay disabled={!tl} onClick={playReplay} className={PILL} style={PILL_STYLE}>
             <Play size={14} weight="fill" aria-hidden style={{ color: BLUE }} /> Replay
           </button>
@@ -106,8 +96,8 @@ export function StatsReplayBar({ tl, phone = false }: { tl: Timeline | null; pho
           {!phone && <span className="shrink-0 font-semibold" style={{ color: BLUE }}>Replay</span>}
           <Scrubber hand={hand} total={total} />
           <Count hand={hand} total={total} short={phone} />
-          <button type="button" data-stats-live aria-label={phone ? 'Back to live' : undefined} onClick={skipReplay} className={PILL} style={PILL_STYLE}>
-            <Dot on={false} /> {phone ? 'Live' : 'Back to live'}
+          <button type="button" data-stats-live onClick={skipReplay} className={PILL} style={PILL_STYLE}>
+            Exit replay
           </button>
         </>}
       </div>

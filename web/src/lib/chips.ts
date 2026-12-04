@@ -1,20 +1,17 @@
 
-export type Source = 'photo' | 'catalogue' | 'owner';
-export type Denom = { value: number; base: string; pattern: string; diameter: number; source: { base: Source; pattern: Source } };
+export type Denom = { value: number; base: string; pattern: string; diameter: number };
 export const INLAY = '#161f25';
 export const ARMS = 6;
-const P = { base: 'photo', pattern: 'photo' } as const, C = { base: 'catalogue', pattern: 'catalogue' } as const;
-export const CHIPS: readonly Denom[] = [
-  { value: 25000, base: '#f08a24', pattern: '#b85a0c', diameter: 43, source: { base: 'owner', pattern: 'owner' } },
-  { value: 5000, base: '#f79ec0', pattern: '#f9516a', diameter: 43, source: P },
-  { value: 1000, base: '#e2c673', pattern: '#f2b055', diameter: 43, source: P },
-  { value: 500, base: '#6e3681', pattern: '#2e2753', diameter: 39, source: P },
-  { value: 100, base: '#162127', pattern: '#345d6d', diameter: 39, source: P },
-  { value: 25, base: '#16b378', pattern: '#6db392', diameter: 39, source: P },
-  { value: 5, base: '#d02a2a', pattern: '#6e1016', diameter: 39, source: C },
-  { value: 1, base: '#2463c9', pattern: '#0f2f6e', diameter: 39, source: C },
+const DENOMS: readonly Denom[] = [
+  { value: 25000, base: '#f08a24', pattern: '#b85a0c', diameter: 43 },
+  { value: 5000, base: '#f79ec0', pattern: '#f9516a', diameter: 43 },
+  { value: 1000, base: '#e2c673', pattern: '#f2b055', diameter: 43 },
+  { value: 500, base: '#6e3681', pattern: '#2e2753', diameter: 39 },
+  { value: 100, base: '#162127', pattern: '#345d6d', diameter: 39 },
+  { value: 25, base: '#16b378', pattern: '#6db392', diameter: 39 },
+  { value: 5, base: '#d02a2a', pattern: '#6e1016', diameter: 39 },
+  { value: 1, base: '#2463c9', pattern: '#0f2f6e', diameter: 39 },
 ];
-export const DENOMS = CHIPS;
 
 export const CAP = 10;
 export const MAX_DRAWN = CAP * DENOMS[0].value + DENOMS[0].value - 1;
@@ -31,7 +28,6 @@ export function chipColumns(amount: number): { cols: Column[]; capped: boolean }
   }
   return { cols, capped };
 }
-export const drawnValue = (cols: Column[]) => cols.reduce((a, c) => a + c.n * c.denom.value, 0);
 
 export const R0 = 7, T = 3, PITCH = 10, SW = 0.8, MAX_W = 74;
 export const radius = (d: Denom) => (R0 * d.diameter) / 39;
@@ -67,10 +63,6 @@ export function roomColumns(amount: number, room: number) {
 export function seatGlyphAt(textW: number, glyph: { w: number; h: number }) {
   const left = Math.ceil(textW) + SEAT_GLYPH.gap;
   return { left, top: 0, fits: glyph.h <= SEAT_GLYPH.room };
-}
-
-export function betRowWidth(chipsW: number, texts: readonly string[], textW: (t: string) => number, gap = 6) {
-  return chipsW + gap + Math.max(...texts.map(textW));
 }
 
 export const topChip = (amount: number) => DENOMS.find(d => d.value <= amount)?.value ?? 0;

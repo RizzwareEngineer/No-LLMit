@@ -15,7 +15,7 @@ export const ALL_LLMS = [
   "Mistral Large 3",
   "Gemma 3 27B",
   "GLM-4.6",
-  "Kimi K2",
+  "Kimi K2.5",
   "GPT-OSS 120B",
   "Nemotron 3.5 Super",
 ] as const;

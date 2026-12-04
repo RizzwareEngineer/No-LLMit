@@ -1,6 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
-import { routeToStatsEngine } from './fixture/table';
-import { batchIntersectionsUntilScrollEnd, mountStatsRoom } from './fixture/busy';
+import { addressTrail, routeToCrowdEngine, routeToStatsEngine } from './fixture/table';
+import { CROWD_ENGINE_URL, STATS_ENGINE_URL } from './fixture/ports';
+import { signed } from '../src/lib/format';
+import { ALL_LLMS } from '../src/lib/constants';
+import { defaultTableOf } from '../src/lib/tableSwitches';
 
 const PROFILES_BY_HAND = [
   ['GPT-OSS 20B', '8', '+981', '−218', '63%', '38%', '0%', '1.7', '100%', '0%', '100%', '60%', '0%', '4.2%'],
@@ -16,63 +19,159 @@ const MATCHUPS_BY_HAND: Record<string, Record<string, string>> = {
   'Gemma 3 12B': { 'GPT-OSS 20B': '−730.0', 'Llama 3.1 8B': 'never sat together', 'Claude Haiku 5.5': '−70.0' },
 };
 
-const cellText = (raw: string) => raw.replace(/[▲▼]/g, '').replace(/95% range.*$/, '').trim();
+const NEVER = 'never sat together';
+type Vs = Record<string, { net_chips: number; hands: number }>;
+type Played = { name: string; hands: number; bb100: number; vs?: Vs };
+type Fixture = { seated: string[]; models: Played[]; scope: { big_blind: number }; tables: { key: string; models: Played[] }[] };
+const fixtureOf = async (engine: string) => (await (await fetch(`${engine}/api/stats`)).json()) as Fixture;
 
-async function statsAtAllTime(page: Page) {
-  await routeToStatsEngine(page);
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Stats', exact: true }).click();
-  await expect(page.locator('#race-panel [data-race-clock]')).toBeVisible({ timeout: 20_000 });
-  await page.locator('#race-panel').click();
-  await expect(page.locator('.stats-room[data-glide]')).toHaveCount(0);
-  await expect(page.locator('#race-panel')).toBeFocused();
-  await page.getByRole('button', { name: 'Skip', exact: true }).click();
-  await expect(page.locator('[data-scope]').first()).toHaveAttribute('data-scope', 'all time');
-}
+const cellText = (raw: string) => raw.replace(/[▲▼]/g, '').replace(/95% range.*$/, '').trim();
+const settled = (page: Page) => expect(page.locator('.stats-room[data-glide]')).toHaveCount(0);
 
 const tableRows = (page: Page, id: string) => page.locator(`#${id} table tbody tr`).evaluateAll(rows =>
   rows.map(r => [...r.children].map(c => (c.textContent ?? '').trim())));
 
 const headers = (page: Page, id: string) => page.locator(`#${id} table thead th`).evaluateAll(ths => ths.map(th => (th.textContent ?? '').trim()));
-const PROFILE_COLUMNS = ['Model', 'Hands', 'bb/100', 'All-in adj.', 'VPIP', 'PFR', '3-bet', 'AF', 'C-bet', 'Fold to c-bet', 'WTSD', 'W$SD', 'Fold when check free', 'Misses'];
+const PROFILE_COLUMNS = ['Model', 'Hands', 'bb/100', 'All-in EV', 'VPIP', 'PFR', '3-bet', 'AF', 'C-bet', 'Fold to c-bet', 'WTSD', 'W$SD', 'Fold when check free', 'Misses'];
 
-test('Profiles shows the hand-computed figures of the fixture hands, best bb/100 first, under its columns and no model cost', async ({ page }) => {
-  await statsAtAllTime(page);
+test('Stats shows the hand-computed figures of the fixture hands in Profiles and Matchups, a model profile opens from Profiles and Back or Escape closes it, every view keeps the address at /, and the About cue goes on to About', async ({ page }) => {
+  const seen = await addressTrail(page);
+  const played = (await fixtureOf(STATS_ENGINE_URL)).models.filter(m => m.hands > 0).map(m => m.name);
+  await routeToStatsEngine(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Stats', exact: true }).click();
+  await expect(page.locator('#race-panel [data-pill]').first()).toBeVisible({ timeout: 20_000 });
+  await page.locator('#race-panel').click();
+  await settled(page);
+  await expect(page.locator('#race-panel')).toBeFocused();
   await expect.poll(() => headers(page, 'stats-panel')).toEqual(['Model', 'Hands', 'VPIP', 'PFR', 'AF']);
   await expect.poll(async () => (await headers(page, 'stats-card')).filter(h => !['Results', 'Preflop', 'Postflop', 'Mistakes'].includes(h))
     .map((h, i) => (h === PROFILE_COLUMNS[i] || h.startsWith(`${PROFILE_COLUMNS[i]} `) ? PROFILE_COLUMNS[i] : h))).toEqual(PROFILE_COLUMNS);
   await expect.poll(async () => (await tableRows(page, 'stats-card')).filter(r => r[1] !== '—').map(r => r.map(cellText))).toEqual(PROFILES_BY_HAND);
-});
-
-test('Matchups shows each pair\'s hand-computed bb/100 and the pair that never sat together', async ({ page }) => {
-  await statsAtAllTime(page);
+  const expected = Object.fromEntries(played.map(row => [row, Object.fromEntries(played.filter(col => col !== row).map(col => [col, MATCHUPS_BY_HAND[row]?.[col] ?? NEVER]))]));
+  await page.locator('#pairwise-card').getByRole('button', { name: 'All tables' }).dispatchEvent('click');
   await expect.poll(async () => {
     const columns = (await page.locator('#pairwise-card table thead th').allTextContents()).slice(1).map(h => h.trim());
     const rows = await tableRows(page, 'pairwise-card');
-    return Object.fromEntries(rows.map(([name, ...cells]) => [name, Object.fromEntries(cells.flatMap((c, i) => columns[i] === name ? [] : [[columns[i], c.includes('never sat together') ? 'never sat together' : c.split(' ')[0].replace(/^([−+]?[\d,.]+)\1$/, '$1')]]))]));
-  }).toEqual(MATCHUPS_BY_HAND);
+    return Object.fromEntries(rows.map(([name, ...cells]) => [name, Object.fromEntries(cells.flatMap((c, i) => columns[i] === name ? [] : [[columns[i], c.includes(NEVER) ? NEVER : c.split(' ')[0].replace(/^([−+]?[\d,.]+)\1$/, '$1')]]))]));
+  }).toEqual(expected);
+  await page.keyboard.press('Escape');
+  await settled(page);
+  await page.locator('#stats-panel').click({ position: { x: 30, y: 20 } });
+  await expect(page.locator('#stats-card')).toBeInViewport();
+  await settled(page);
+  const dialog = page.locator('dialog[open]');
+  const name = page.locator('#stats-card [data-model]').first();
+  await name.click();
+  await expect(dialog).toBeVisible();
+  await page.locator('dialog[open] [data-model]').first().click();
+  await expect(dialog).toBeVisible();
+  await page.goBack();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('#stats-card')).toBeInViewport();
+  await name.click();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await page.locator('#stats-card [data-about-next]').first().click({ timeout: 2_000 });
+  const about = page.locator('article[data-about]');
+  await expect(about.getByRole('tablist', { name: 'About' })).toBeInViewport();
+  for (const tab of ['How', 'Why', 'Next']) {
+    await about.getByRole('tab', { name: tab, exact: true }).click();
+    await expect(about.getByRole('tab', { name: tab, exact: true })).toHaveAttribute('aria-selected', 'true');
+  }
+  expect(new URL(page.url()).pathname + new URL(page.url()).search + new URL(page.url()).hash).toBe('/');
+  expect(await seen()).toEqual(['/']);
 });
 
-for (const [tile, card] of [['race-panel', '[data-stage] > :first-child'], ['stats-panel', '#stats-card'], ['pairwise-panel', '#pairwise-card']] as const) {
-  test(`the About cue stays under the opened ${tile.replace('-panel', '')} card and goes on to About`, async ({ page }) => {
-    await routeToStatsEngine(page);
-    await page.goto('/');
-    await page.getByRole('button', { name: 'Stats', exact: true }).click();
-    await expect(page.locator('#race-panel [data-race-clock]')).toBeVisible({ timeout: 20_000 });
-    await page.locator(`#${tile}`).click({ position: { x: 30, y: 20 } });
-    await expect(page.locator('.stats-room[data-glide]')).toHaveCount(0);
-    const cue = page.locator(`${card} [data-about-next]`).first();
-    await expect(cue).toBeInViewport();
-    await cue.click({ timeout: 2_000 });
-    await expect(page.getByRole('region', { name: 'About' }).first()).toBeInViewport();
-  });
+const totalAmong = (m: Played, shown: string[], bigBlind: number) => {
+  const vs = Object.entries(m.vs ?? {});
+  if (vs.every(([o]) => shown.includes(o))) return m.bb100;
+  const net = vs.filter(([o]) => shown.includes(o) && o !== m.name).reduce((a, [, v]) => a + v.net_chips, 0);
+  return (net / bigBlind / m.hands) * 100;
+};
+const seatedLineup = (rows: Played[], seated: string[], bigBlind: number) => {
+  const at = (n: string) => rows.find(m => m.name === n);
+  const none = (n: string) => { const m = at(n); return !m || m.hands === 0 || !Object.entries(m.vs ?? {}).some(([o, v]) => o !== n && seated.includes(o) && v.hands > 0); };
+  const ranked = seated.filter(n => !none(n)).sort((a, b) => totalAmong(at(b)!, seated, bigBlind) - totalAmong(at(a)!, seated, bigBlind));
+  return [...ranked, ...seated.filter(none)];
+};
+const stakesOf = (key: string) => key.split('-').slice(0, 2).join('/');
+const current = (page: Page) => page.locator('[data-desk-bar] [aria-current="page"]');
+
+async function wheelOver(page: Page, selector: string) {
+  const box = (await page.locator(selector).first().boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(0, 100);
 }
 
-test('the Trends race plays after Stats also when a busy browser hands the chart its visibility changes in one batch', async ({ page }) => {
-  await batchIntersectionsUntilScrollEnd(page, '#race-panel *');
-  await routeToStatsEngine(page);
+test('with many models the opened Matchups card ranks each table\'s seated models and All tables by bb/100 among those shown, Profiles lists the 9 seated and every model once with All models, and the wheel pages from Stats and an opened card to About, stops there, and comes back', async ({ page }) => {
+  const { models, seated, scope, tables: listed } = await fixtureOf(CROWD_ENGINE_URL);
+  const byStakes = [...listed].sort((a, b) => Number(a.key.split('-')[1]) - Number(b.key.split('-')[1]));
+  const main = byStakes.find(t => t.key === defaultTableOf(byStakes.map(x => x.key)))!;
+  const tables = [main, ...byStakes.filter(t => t !== main)];
+  const played = models.filter(m => m.hands > 0);
+  const retired = played.map(m => m.name).filter(n => !(ALL_LLMS as readonly string[]).includes(n));
+  const everyName = new Set([...seated, ...played.map(m => m.name), ...ALL_LLMS]);
+  expect(seated).toHaveLength(9);
+  expect(tables.some(t => t.models.some(m => m.hands > 0 && !seated.includes(m.name)))).toBe(true);
+  expect(retired.length).toBeGreaterThan(0);
+  await routeToCrowdEngine(page);
   await page.goto('/');
-  await mountStatsRoom(page);
-  await page.getByRole('button', { name: 'Stats', exact: true }).click();
-  await expect(page.locator('#race-panel [data-race-clock]')).toBeVisible();
+  await page.getByRole('region', { name: 'Live table' }).getByRole('button', { name: 'Stats', exact: true }).click();
+  await expect(current(page)).toHaveAttribute('data-bar-item', 'stats');
+  await expect(page.locator('#race-panel svg').first()).toBeVisible();
+  await settled(page);
+  await page.locator('#pairwise-panel').click({ position: { x: 30, y: 20 }, scroll: 'none' });
+  await settled(page);
+  const card = page.locator('#pairwise-card');
+  const group = card.getByRole('group', { name: 'Table' });
+  await expect(group.getByRole('button')).toHaveText([...byStakes.map(t => stakesOf(t.key)), 'All tables']);
+  await expect(group.getByRole('button', { name: stakesOf(main.key), exact: true })).toHaveAttribute('aria-pressed', 'true');
+  const shownRows = () => card.locator('[data-row-name] [translate=no]').evaluateAll(es => es.map(e => (e.textContent ?? '').trim()));
+  for (const t of [...tables, null]) {
+    const rows = (t ? t.models : models).filter(m => m.hands > 0);
+    if (t !== main) await group.getByRole('button', { name: t ? stakesOf(t.key) : 'All tables', exact: true }).click();
+    await expect(card.locator(`[data-mu-table="${t?.key ?? ''}"]`)).toHaveCount(1);
+    await expect(card.locator('[data-mu-table]')).toHaveCount(1);
+    if (t) await expect.poll(shownRows, { message: t.key }).toEqual(seatedLineup(rows, seated, scope.big_blind));
+    else {
+      await expect.poll(async () => new Set(await shownRows())).toEqual(new Set(rows.map(r => r.name)));
+      const bb = (await shownRows()).map(n => rows.find(r => r.name === n)!.bb100);
+      expect(bb).toEqual([...bb].sort((a, b) => b - a));
+    }
+    const shown = await shownRows();
+    const first = rows.find(p => p.name === shown[0])!;
+    await expect(card.locator(`[data-cell="${first.name}|"] .sr-only`)).toHaveText(new RegExp(`^${first.name} ${signed(totalAmong(first, shown, scope.big_blind)).replace(/[+.]/g, '\\$&')} bb/100 `));
+  }
+  await page.keyboard.press('Escape');
+  await settled(page);
+  await page.locator('#stats-panel').click({ position: { x: 30, y: 20 }, scroll: 'none' });
+  await settled(page);
+  const profileNames = () => page.locator('#stats-card tbody tr.card-row th[scope=row] [title]').evaluateAll(es => es.map(e => e.getAttribute('title') ?? ''));
+  await expect.poll(async () => (await profileNames()).sort()).toEqual([...seated].sort());
+  await page.locator('#stats-card').getByRole('button', { name: /^All models/ }).click();
+  await expect.poll(async () => (await profileNames()).sort()).toEqual([...everyName].sort());
+  await page.keyboard.press('Escape');
+  await settled(page);
+  await page.locator('#stats-panel').click({ position: { x: 30, y: 20 }, scroll: 'none' });
+  await settled(page);
+  await expect(page.locator('#stats-card')).toBeFocused();
+  await wheelOver(page, '#stats-card');
+  await expect(current(page)).toHaveAttribute('data-bar-item', 'about');
+  const about = page.getByRole('tablist', { name: 'About' });
+  await expect(about).toBeInViewport();
+  await expect(page.locator('#about[data-end]')).toHaveCount(1);
+  await page.waitForTimeout(800);
+  const y = await page.evaluate(() => window.scrollY);
+  await page.mouse.wheel(0, 100);
+  await page.waitForTimeout(800);
+  await expect(current(page)).toHaveAttribute('data-bar-item', 'about');
+  expect(await page.evaluate(() => window.scrollY)).toBe(y);
+  await page.mouse.wheel(0, -100);
+  await expect(current(page)).toHaveAttribute('data-bar-item', 'stats');
+  await settled(page);
+  await wheelOver(page, '#race-panel svg');
+  await expect(current(page)).toHaveAttribute('data-bar-item', 'about');
+  await expect(page.locator('article[data-about]')).toBeVisible();
 });

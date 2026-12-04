@@ -1,16 +1,22 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useInView } from 'motion/react';
 import { BLUE, MUTED, TEXT } from '@/lib/stats';
-import { BAR_PILL } from '@/components/StickyBar';
+import { PILL } from '@/lib/controls';
 import { joinWaitlist, waitlistCount } from '@/lib/waitlist';
+import { OWNER_HANDLE } from '@/lib/copy';
 
 export const RULE = 'rgba(55, 53, 47, 0.16)';
-export const LABEL = 'text-body leading-snug font-medium uppercase tracking-wider';
-export const DATASET_DATE = 'Wednesday, Nov 18';
-export const HANDS_A_DAY = 150;
+export const LABEL = 'text-body leading-snug font-semibold uppercase tracking-wider';
+export const DATASET_DATE = 'Monday, Dec 7';
+export const HANDS_A_DAY = 250;
 export const SPONSORS = 'https://github.com/sponsors/RizzwareEngineer';
+export const OWNER = 'https://github.com/RizzwareEngineer';
+
+export function OwnerLine({ line }: { line: string }) {
+  return <><a href={OWNER} target="_blank" rel="noopener noreferrer" className="font-semibold rounded-sm hover:underline outline-none focus-visible:[outline:2px_solid_rgb(35,131,226)]" style={{ color: BLUE }}>{OWNER_HANDLE}</a>{line.slice(OWNER_HANDLE.length)}</>;
+}
 
 export function Label({ as: Tag = 'p', className = '', children, ...rest }: { as?: 'p' | 'li' | 'span'; className?: string; children: React.ReactNode } & React.HTMLAttributes<HTMLElement>) {
   return <Tag {...rest} className={`text-body leading-normal ${className}`} style={{ color: MUTED }}>{children}</Tag>;
@@ -39,9 +45,7 @@ const SAID: Partial<Record<Status, string>> = {
 };
 export function Waitlist({ label = 'Join the dataset waitlist', id = 'about-waitlist-email' }: { label?: string; id?: string }) {
   const ref = useRef<HTMLFormElement>(null);
-  const near = useRef<Element | null>(null);
-  useLayoutEffect(() => { near.current = ref.current!.closest('[data-dial]') ?? ref.current; }, []);
-  const seen = useInView(near, { once: true, margin: '0px 0px 300px 0px' });
+  const seen = useInView(ref, { once: true, margin: '0px 0px 300px 0px' });
   const [count, setCount] = useState<number | null>(null);
   const [status, setStatus] = useState<Status | null>(null);
   useEffect(() => {
@@ -66,7 +70,7 @@ export function Waitlist({ label = 'Join the dataset waitlist', id = 'about-wait
   return (
     <form ref={ref} onSubmit={submit} noValidate aria-label="Dataset waitlist" data-waitlist className="flex flex-col gap-s1">
       <div className="flex items-center gap-s2 h-8">
-        <label htmlFor={id} className="shrink-0 text-body font-medium">Email</label>
+        <label htmlFor={id} className="shrink-0 text-body font-semibold">Email</label>
         <input
           id={id}
           name="email"
@@ -76,10 +80,10 @@ export function Waitlist({ label = 'Join the dataset waitlist', id = 'about-wait
           placeholder="you@example.com"
           aria-invalid={status === 'invalid' || undefined}
           className="min-w-0 flex-1 h-8 rounded-full px-s3 text-body bg-white border outline-none focus:border-[rgb(35,131,226)]"
-          style={{ borderColor: status === 'invalid' ? 'rgb(224, 62, 62)' : 'rgba(55, 53, 47, 0.2)' }}
+          style={{ borderColor: status === 'invalid' ? 'var(--loss)' : 'rgba(55, 53, 47, 0.2)' }}
         />
         <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden className="sr-only" />
-        <button type="submit" disabled={status === 'pending'} className={`${BAR_PILL} shrink-0 bg-white hover:bg-[rgba(35,131,226,0.08)] disabled:opacity-60`} style={{ color: BLUE, borderColor: BLUE }}>{label}</button>
+        <button type="submit" disabled={status === 'pending'} className={`${PILL.md} shrink-0 bg-white hover:bg-[rgba(35,131,226,0.08)] disabled:opacity-60`} style={{ color: BLUE, borderColor: BLUE }}>{label}</button>
       </div>
       <div className="flex items-center justify-between gap-s2 h-5 text-body whitespace-nowrap">
         <span aria-live="polite" data-waitlist-said className="truncate" style={{ color: status === 'joined' ? TEXT : MUTED }}>{said || ''}</span>

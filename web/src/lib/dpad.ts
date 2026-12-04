@@ -1,4 +1,5 @@
 import { type Dir, neighbourKey } from './tableGrid';
+import { CONTROL_BORDER, DPAD_CELL } from './controls';
 
 export const DPAD_DIRS: readonly Dir[] = ['up', 'left', 'right', 'down'];
 export type DpadTarget = { dir: Dir; key: string | null };
@@ -17,11 +18,7 @@ export const dpadLabelOf = (targets: readonly { dir: Dir; label: string | null }
   hot === 'centre' ? CENTRE : targets.find(t => t.dir === hot)?.label ?? null;
 export const dpadLabels = (targets: readonly { label: string | null }[]) => [...new Set([CENTRE, ...targets.flatMap(t => (t.label ? [t.label] : []))])];
 
-export const DPAD_CELL = 28;
-export const DPAD_BORDER = 1;
-export const dpadCell = (zoom = 1, cell = DPAD_CELL) => Math.max(cell, cell / zoom);
-export const dpadBox = (cell = DPAD_CELL, border = DPAD_BORDER) => ({ w: 3 * cell + 2 * border, h: 3 * cell + 2 * border });
-export const dpadTop = (band: number, h: number) => (band - h) / 2;
+export const DPAD_BORDER = CONTROL_BORDER;
 export const DPAD_VARS = {
   '--dpad-cell': `max(${DPAD_CELL}px, ${DPAD_CELL}px / var(--zk, 1))`,
   '--dpad-box': `calc(3 * var(--dpad-cell) + ${2 * DPAD_BORDER}px)`,
@@ -29,20 +26,3 @@ export const DPAD_VARS = {
 export const dpadTopCss = (band: number) => `calc((${band}px - var(--dpad-box)) / 2)`;
 
 export const DPAD_INK = { on: 'rgb(55, 53, 47)', off: 'rgba(55, 53, 47, 0.22)', face: 'rgb(255, 255, 255)' } as const;
-type Rgb = [number, number, number];
-const rgba = (c: string): [number, number, number, number] => {
-  const [r, g, b, a = 1] = c.match(/[\d.]+/g)!.map(Number);
-  return [r, g, b, a];
-};
-const over = (fg: string, bg: string): Rgb => {
-  const [r, g, b, a] = rgba(fg), [R, G, B] = rgba(bg);
-  return [r * a + R * (1 - a), g * a + G * (1 - a), b * a + B * (1 - a)];
-};
-const lum = (c: Rgb) => {
-  const [r, g, b] = c.map(v => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; });
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-};
-export function contrast(fg: string, bg: string) {
-  const a = lum(over(fg, bg)), b = lum(over(bg, bg));
-  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
-}

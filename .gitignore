@@ -1,5 +1,6 @@
 # Ignore environment variables
 .env*
+!.env.example
 
 # Python
 __pycache__/
@@ -17,9 +18,9 @@ data/
 # Dataset exports
 dataset/out/
 
-# Site builds (the owner's preview, make verify) and scratch
+llm/logs/
+
 web/.next*/
-web/.shots-tmp.mjs
 
 # Logs
 *.log
@@ -28,3 +29,4 @@ web/.shots-tmp.mjs
 .vscode/
 .idea/
 .DS_Store
+*.pem

@@ -1,45 +1,78 @@
 import { describe, expect, it } from 'vitest';
-import { DASH, MUTED, type ModelStats, chips, ciHalf, ciTitle, modelHref, modelSlug, netColor, pct, plural } from './stats';
+import type { StatsResponse } from './stats';
+import { type ModelStats, bb100Among, bb100Of, ciHalf, leaderBy, matchupField, ALL_TABLES, tableMatchups, modelSlug, noHandsRow } from './stats';
 
+const model = (m: Partial<ModelStats>) => m as ModelStats;
 const withCi = (bb100_ci: [number, number] | null) => ({ bb100_ci }) as ModelStats;
 
 describe('the stats figures', () => {
-  it('sign whole chips with a true minus', () => {
-    expect(chips(1234.4)).toBe('+1,234');
-    expect(chips(-50)).toBe('−50');
-    expect(chips(0)).toBe('0');
+  it('computes bb100Of, bb100Among and leaderBy', () => {
+    expect(bb100Of(500, 10, 200)).toBe(25);
+    expect(bb100Of(5, 10, 0)).toBeNull();
+    const vs = { B: { pots: 3, net_chips: 300, hands: 100 }, C: { pots: 1, net_chips: -100, hands: 300 }, D: { pots: 1, net_chips: 900, hands: 10 } };
+    const among = bb100Among(model({ name: 'A', vs }), new Set(['A', 'B', 'C']), 10);
+    expect([among.hands, among.net, among.bb100], 'the shown opponents only, weighted by hands together').toEqual([400, 200, 5]);
+    expect(leaderBy([{ hands: 600, bb100: 2 }, { hands: 499, bb100: 9 }, { hands: 500, bb100: 5 }])?.bb100, 'MIN_HANDS, then bb/100').toBe(5);
+    expect(leaderBy([{ hands: 10, bb100: 1 }])).toBeNull();
   });
 
-  it('round a rate to a whole percent, and dash one with nothing to count', () => {
-    expect(pct(0.456)).toBe('46%');
-    expect(pct(0)).toBe('0%');
-    expect(pct(1)).toBe('100%');
-    expect(pct(null)).toBe(DASH);
-  });
-
-  it('count a word, grouped, plural but for one', () => {
-    expect(plural(1, 'hand')).toBe('1 hand');
-    expect(plural(0, 'hand')).toBe('0 hands');
-    expect(plural(1234, 'hand')).toBe('1,234 hands');
-  });
-
-  it('colour a win green, a loss red and nothing muted', () => {
-    expect(netColor(3)).toBe('rgb(15, 123, 108)');
-    expect(netColor(-3)).toBe('rgb(200, 50, 50)');
-    expect(netColor(0)).toBe(MUTED);
-  });
-
-  it("give bb/100's 95% range as its hover text and half its width", () => {
-    expect(ciTitle(withCi([148.4, 462.2]))).toBe('95% range: +148 to +462');
-    expect(ciTitle(withCi([-20, 5]))).toBe('95% range: −20 to +5');
-    expect(ciTitle(withCi(null))).toBeUndefined();
+  it("give half the width of bb/100's 95% range as its ± figure", () => {
     expect(ciHalf(withCi([10, 30]))).toBe(10);
     expect(ciHalf(withCi(null))).toBeNull();
   });
 
-  it("link a model's drawer by its slug", () => {
+  it("name a model's drawer by its slug", () => {
     expect(modelSlug('Claude Haiku 5.5')).toBe('claude-haiku-5-5');
     expect(modelSlug(' GPT-OSS 120B! ')).toBe('gpt-oss-120b');
-    expect(modelHref('Kimi K2')).toBe('#model=kimi-k2');
+  });
+});
+
+describe('the Matchups lineup', () => {
+  const played = (name: string, bb100: number) => ({ ...noHandsRow(name), hands: 40, bb100, vs: { X: { pots: 1, net_chips: 5, hands: 3 } } });
+  const STATS = [played('A', 3), played('B', -2), played('Old', 9)];
+  const SEATS = ['S1', 'B', 'S2', 'A', 'S3', 'S4', 'S5', 'S6', 'S7'];
+  const names = (ms: ModelStats[]) => ms.map(m => m.name);
+
+  it('seats every seated model, those without hands as empty rows, leaves out the unseated, and keeps every model with stats when nobody is seated', () => {
+    const field = matchupField(STATS, SEATS);
+    expect(names(field)).toEqual(SEATS);
+    expect(field.find(m => m.name === 'A')).toBe(STATS[0]);
+    expect(field.filter(m => m.name.startsWith('S')).every(m => m.hands === 0 && Object.keys(m.vs).length === 0)).toBe(true);
+    expect(names(matchupField([], ['P', 'Q'])), 'seated with no hands yet').toEqual(['P', 'Q']);
+    expect(matchupField(STATS, undefined), 'nobody seated keeps every model with stats').toBe(STATS);
+    expect(matchupField(STATS, [])).toBe(STATS);
+    expect(matchupField([], undefined)).toEqual([]);
+  });
+});
+
+describe('the Matchups of one table', () => {
+  const row = (name: string, hands: number, bb100: number) => ({ ...noHandsRow(name), hands, bb100, net_chips: bb100 * hands, vs: { X: { pots: 2, net_chips: 9, hands } } });
+  const at = (name: string, hands: number, bb100: number) => ({ name, hands, net_chips: bb100 * hands, bb100, vs: { A: { pots: 3, net_chips: 48, hands } } });
+  const data: Pick<StatsResponse, 'models' | 'tables' | 'seated'> = {
+    models: [row('A', 30, 4), row('B', 20, -1), row('C', 0, 0), row('Left', 50, 9)],
+    tables: [{ key: '1-2-200bb', hands: 12, models: [{ ...at('B', 12, 4), net_chips: 48, bb100: 20 }, at('Left', 40, 7), { ...at('Gone', 0, 0), vs: {} as Record<string, never> }] }],
+    seated: ['C', 'B', 'S3'],
+  };
+  const names = (ms: ModelStats[]) => ms.map(m => m.name);
+
+  it('shows every model with hands for All tables, seated or not', () => {
+    expect(names(tableMatchups(data, ALL_TABLES))).toEqual(['A', 'B', 'Left']);
+    expect(tableMatchups(null, ALL_TABLES)).toEqual([]);
+  });
+
+  it('shows only the seated models at one table, in seat order, those without hands there as empty rows, and the models with hands there when nobody is seated', () => {
+    const field = tableMatchups(data, '1-2-200bb');
+    expect(names(field)).toEqual(['C', 'B', 'S3']);
+    expect(field.filter(m => m.name !== 'B').every(m => m.hands === 0 && Object.keys(m.vs).length === 0)).toBe(true);
+    expect(names(tableMatchups(data, '5-10-200bb')), 'a table without stats yet').toEqual(['C', 'B', 'S3']);
+    expect(tableMatchups(data, '5-10-200bb').every(m => m.hands === 0)).toBe(true);
+    expect(names(tableMatchups({ ...data, seated: undefined }, '1-2-200bb')), 'nobody seated').toEqual(['B', 'Left']);
+    expect(tableMatchups({ ...data, seated: undefined }, '5-10-200bb')).toEqual([]);
+  });
+
+  it("takes a table's hands, bb/100 and pairs only from that table and keeps the model's other columns", () => {
+    const b = tableMatchups(data, '1-2-200bb')[1];
+    expect([b.name, b.hands, b.bb100, b.net_chips, b.vs]).toEqual(['B', 12, 20, 48, { A: { pots: 3, net_chips: 48, hands: 12 } }]);
+    expect(b.model).toBe(data.models[1].model);
   });
 });

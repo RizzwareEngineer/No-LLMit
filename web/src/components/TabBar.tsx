@@ -15,7 +15,7 @@ export default function TabBar({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => vo
           type="button"
           onClick={() => onTab(id)}
           aria-current={tab === id ? 'page' : undefined}
-          className="flex-1 h-[52px] flex flex-col items-center justify-center gap-0.5 text-fine font-medium"
+          className="flex-1 h-[52px] flex flex-col items-center justify-center gap-s1 text-small font-semibold"
           style={{ color: tab === id ? BLUE : MUTED }}
         >
           <Icon size={22} weight={tab === id ? 'fill' : 'regular'} aria-hidden />

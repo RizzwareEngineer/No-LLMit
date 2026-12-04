@@ -30,6 +30,6 @@ test('the landing, Stats and About have no serious or critical accessibility vio
   await expect(page.getByRole('heading', { name: 'Trends' }).first()).toBeInViewport();
   expect(await seriousViolations(page, '#stats'), 'Stats').toEqual([]);
   await page.locator('[data-about-pill]').first().click();
-  await expect(page.getByRole('heading', { name: 'About No-LLMit' })).toBeInViewport();
+  await expect(page.getByRole('tablist', { name: 'About' })).toBeInViewport();
   expect(await seriousViolations(page, 'article[data-about]'), 'About').toEqual([]);
 });

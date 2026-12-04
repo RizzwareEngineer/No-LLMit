@@ -1,4 +1,4 @@
-export const PLAY_MS = 60_000;
+export const PLAY_MS = 120_000;
 
 export type ReplayClock = { readonly start: number | null; readonly speed: number; readonly held: number | null };
 export type ReplayEvent =

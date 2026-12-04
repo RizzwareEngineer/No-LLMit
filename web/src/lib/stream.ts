@@ -14,6 +14,8 @@ export interface DisplayState {
   amount: number;
   prompt?: string;
   reply?: string;
+  status?: string;
+  retried?: boolean;
 }
 
 export interface ButtonDetermination {
@@ -45,9 +47,9 @@ export interface Clock {
   stoppedAt?: number;
 }
 
-export const clockMs = (c: Clock, now: number) => c.budgetMs - c.elapsedMs - ((c.running ? now : c.stoppedAt ?? now) - c.received);
+export const clockKey = (c: Clock) => `${c.id}|${c.budgetMs}|${c.elapsedMs}|${c.received}|${c.running}|${c.stoppedAt}`;
 
-export const clockLeft = (c: Clock, now: number) => Math.max(0, Math.ceil(clockMs(c, now) / 1000));
+export const clockMs = (c: Clock, now: number) => c.budgetMs - c.elapsedMs - ((c.running ? now : c.stoppedAt ?? now) - c.received);
 
 export const clockShare = (left: number, budgetMs: number) => Math.min(1, (left * 1000) / budgetMs);
 
@@ -62,7 +64,7 @@ export function tableFor<T extends TableView>(tables: readonly (T & { key: strin
 
 type Turn = { type: 'llm_thinking' | 'llm_action'; payload: unknown };
 
-type SnapshotTable = Omit<StreamSnapshotTable, 'turn' | 'key' | 'index' | 'startingStack'> & { startingStack?: number; turn: Turn | null };
+type SnapshotTable = Omit<StreamSnapshotTable, 'turn' | 'startingStack'> & { startingStack?: number; turn: Turn | null };
 
 let clockIds = 0;
 
@@ -90,6 +92,8 @@ function applyTurn(v: TableView, turn: Turn, now: number): TableView {
       amount: p.amount,
       ...(prompt ? { prompt } : {}),
       ...(p.reply ? { reply: p.reply } : {}),
+      ...(p.status ? { status: p.status } : {}),
+      ...(p.retried ? { retried: true } : {}),
     },
   };
 }
@@ -176,15 +180,30 @@ export function applyMessage(tables: Tables, m: ServerMessage, now: number): Tab
   return { ...tables, [m.table]: applyTableMessage(tables[m.table] ?? EMPTY_TABLE, m, now) };
 }
 
-type ChangedStats = Omit<StatsResponse, 'models'> & { model_names: string[]; changed: ModelStats[] };
+type RowChange = ModelStats & { cumulative_bb_from?: number | null; cumulative_aiev_bb_from?: number | null };
+type ChangedStats = Omit<StatsResponse, 'models'> & { model_names: string[]; changed: RowChange[] };
+type Curve = [number, number][];
+
+const withTail = (held: Curve | undefined, points: Curve, from: number | null | undefined) =>
+  from === undefined || from === null ? points : [...(held ?? []).slice(0, from), ...points];
 
 export function applyStats(held: StatsResponse | null, payload: StatsResponse | ChangedStats): StatsResponse | null {
   if (!('changed' in payload)) return payload;
   if (!held) return held;
-  const { model_names, changed, ...envelope } = payload;
+  const { model_names, changed, tables, ...envelope } = payload;
   const byName = new Map(held.models.map(m => [m.name, m]));
-  for (const row of changed) byName.set(row.name, row);
-  return { ...envelope, models: model_names.flatMap(name => byName.get(name) ?? []) };
+  for (const { cumulative_bb_from, cumulative_aiev_bb_from, ...row } of changed) {
+    const was = byName.get(row.name);
+    byName.set(row.name, {
+      ...row,
+      ...(row.cumulative_bb ? { cumulative_bb: withTail(was?.cumulative_bb, row.cumulative_bb, cumulative_bb_from) } : {}),
+      ...(row.cumulative_aiev_bb ? { cumulative_aiev_bb: withTail(was?.cumulative_aiev_bb, row.cumulative_aiev_bb, cumulative_aiev_bb_from) } : {}),
+    });
+  }
+  const byKey = new Map((held.tables ?? []).map(t => [t.key, t]));
+  for (const t of tables ?? []) byKey.set(t.key, t);
+  const merged = [...byKey.values()].sort((x, y) => (x.key < y.key ? -1 : x.key > y.key ? 1 : 0));
+  return { ...envelope, ...(merged.length ? { tables: merged } : {}), models: model_names.flatMap(name => byName.get(name) ?? []) };
 }
 
 export const typingMs = (chars: number, pace?: number) => (pace && pace > 0 ? pace : 1) * Math.min(25, 15000 / Math.max(chars, 1));

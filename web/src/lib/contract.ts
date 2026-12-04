@@ -16,8 +16,6 @@ export interface SnapshotPayload {
 }
 
 export interface SnapshotTable {
-  key: string;
-  index: number;
   startingStack: number;
   stats?: TablePnLPayload;
   state: GameStatePayload;
@@ -46,6 +44,7 @@ export interface GameStatePayload {
   gameStartTime: string;
   nextHandInMs?: number;
   pace?: number;
+  runOut?: boolean;
 }
 
 export interface PlayerStatePayload {
@@ -61,6 +60,8 @@ export interface PlayerStatePayload {
   isButton: boolean;
   position: string;
   winnings: number;
+  handNet?: number | null;
+  winChance?: number | null;
 }
 
 export interface WinnerPayload {
@@ -101,6 +102,8 @@ export interface LLMActionPayload {
   reason: string;
   prompt?: string;
   reply?: string;
+  status?: string;
+  retried?: boolean;
 }
 
 export interface ButtonCardPayload {
@@ -131,6 +134,7 @@ export interface StatsPayload {
   scope: StatsScope;
   models: ModelStatsPayload[];
   seated?: string[];
+  tables?: TableStatsPayload[];
   partial: boolean;
 }
 
@@ -139,17 +143,57 @@ export interface StatsChangePayload {
   scope: StatsScope;
   models?: ModelStatsPayload[];
   seated?: string[];
+  tables?: TableStatsPayload[];
   partial: boolean;
   model_names: string[];
-  changed: ModelStatsPayload[];
+  changed: StatsRowChange[];
+}
+
+export interface StatsRowChange {
+  name: string;
+  model: string;
+  hands: number;
+  net_chips: number;
+  bb100: number;
+  bb100_ci: [number, number] | null;
+  aiev_bb100: number;
+  vpip: number | null;
+  pfr: number | null;
+  three_bet: number | null;
+  af: number | null;
+  cbet: number | null;
+  fold_to_cbet: number | null;
+  wtsd: number | null;
+  wsd: number | null;
+  fold_when_check_free: number | null;
+  miss_rate: number | null;
+  biggest_pot_won: number;
+  biggest_pot_lost: number;
+  by_position: Record<string, PositionStatsPayload>;
+  cumulative_bb: [number, number][];
+  cumulative_aiev_bb: [number, number][];
+  vs: Record<string, VsStatsPayload>;
+  cumulative_bb_from?: number | null;
+  cumulative_aiev_bb_from?: number | null;
 }
 
 export interface StatsScope {
-  table_id: string;
-  prompt_version: string;
   big_blind: number;
   hands: number;
-  sessions: number;
+}
+
+export interface TableStatsPayload {
+  key: string;
+  hands: number;
+  models: TableModelStatsPayload[];
+}
+
+export interface TableModelStatsPayload {
+  name: string;
+  hands: number;
+  net_chips: number;
+  bb100: number;
+  vs: Record<string, VsStatsPayload>;
 }
 
 export interface ModelStatsPayload {

@@ -1,9 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { API_URL } from '@/lib/api';
+import { useState } from 'react';
 import { ALL_LLMS } from '@/lib/constants';
-import type { ModelStatsPayload, StatsPayload, StatsScope, VsStatsPayload } from '@/lib/contract';
+import type { ModelStatsPayload, StatsPayload, VsStatsPayload } from '@/lib/contract';
 
 export type ModelStats = Omit<ModelStatsPayload, 'aiev_bb100' | 'miss_rate' | 'cumulative_aiev_bb' | 'vs'> & {
   aiev_bb100: number | null;
@@ -12,8 +11,7 @@ export type ModelStats = Omit<ModelStatsPayload, 'aiev_bb100' | 'miss_rate' | 'c
   vs: Record<string, Omit<VsStatsPayload, 'hands'> & { hands?: number }>;
 };
 
-export type StatsResponse = Omit<StatsPayload, 'models' | 'scope'> & {
-  scope: Omit<StatsScope, 'sessions'>;
+export type StatsResponse = Omit<StatsPayload, 'models'> & {
   models: ModelStats[];
 };
 
@@ -29,54 +27,8 @@ export function leaderBy<T extends { hands: number; bb100: number }>(rows: T[]):
 export const TEXT = 'rgb(55, 53, 47)';
 export const MUTED = 'rgba(55, 53, 47, 0.72)';
 export const BLUE = 'rgb(31, 111, 196)';
-
-class StatsLoadingError extends Error {}
-
-const LOADING_RETRY_MS = 10_000;
-const PARTIAL_REFRESH_MS = 30_000;
-
-async function fetchStats(): Promise<StatsResponse> {
-  const res = await fetch(`${API_URL}/api/stats`);
-  if (res.status === 503) throw new StatsLoadingError();
-  if (!res.ok) throw new Error(`stats ${res.status}`);
-  const json = await res.json();
-  if (!Array.isArray(json?.models)) throw new Error('stats: unexpected shape');
-  return json as StatsResponse;
-}
-
-interface StatsState {
-  data: StatsResponse | null;
-  loading: boolean;
-  error: string | null;
-}
-
-export function useStats(enabled = true): StatsState {
-  const [state, setState] = useState<StatsState>({ data: null, loading: false, error: null });
-  useEffect(() => {
-    if (!enabled) return;
-    let cancelled = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const settle = (next: Partial<StatsState>) => !cancelled && setState(s => ({ ...s, loading: false, error: null, ...next }));
-    const load = () =>
-      fetchStats()
-        .then(data => {
-          settle({ data });
-          if (data.partial && !cancelled) timer = setTimeout(load, PARTIAL_REFRESH_MS);
-        })
-        .catch(err => {
-          if (cancelled) return;
-          if (err instanceof StatsLoadingError) {
-            settle({ loading: true });
-            timer = setTimeout(load, LOADING_RETRY_MS);
-          } else {
-            settle({ error: String(err?.message || err) });
-          }
-        });
-    load();
-    return () => { cancelled = true; clearTimeout(timer); };
-  }, [enabled]);
-  return state;
-}
+export const WIN = 'var(--win)';
+export const LOSS = 'var(--loss)';
 
 type Figures = Record<string, number | string>;
 export function diffValues(prev: Figures, next: Figures) {
@@ -120,6 +72,27 @@ export function seatedModels<T extends { name: string }>(models: T[], seated: st
   return at.length >= 2 ? at : models;
 }
 
+export const noHandsRow = (name: string): ModelStats => ({
+  name, model: '', hands: 0, net_chips: 0, bb100: 0, bb100_ci: null, aiev_bb100: null, vpip: null, pfr: null, three_bet: null, af: null, cbet: null, fold_to_cbet: null,
+  wtsd: null, wsd: null, fold_when_check_free: null, miss_rate: null, biggest_pot_won: 0, biggest_pot_lost: 0, by_position: {}, cumulative_bb: [], cumulative_aiev_bb: [], vs: {},
+});
+
+export function matchupField(models: ModelStats[], seated: string[] | undefined) {
+  if (!seated?.length) return models;
+  return seated.map(name => models.find(m => m.name === name) ?? noHandsRow(name));
+}
+
+export type LiveTable = { key: string; label: string };
+export const ALL_TABLES = '';
+
+export function tableMatchups(data: Pick<StatsResponse, 'models' | 'tables' | 'seated'> | null, key: string): ModelStats[] {
+  const models = data?.models ?? [];
+  if (key === ALL_TABLES) return models.filter(m => m.hands > 0);
+  const byName = new Map(models.map(m => [m.name, m]));
+  const played = (data?.tables?.find(t => t.key === key)?.models ?? []).filter(t => t.hands > 0).map(t => ({ ...(byName.get(t.name) ?? noHandsRow(t.name)), hands: t.hands, net_chips: t.net_chips, bb100: t.bb100, vs: t.vs }));
+  return matchupField(played, data?.seated);
+}
+
 export function bb100Among(m: ModelStats, names: Set<string>, bigBlind: number) {
   let net = 0, hands = 0;
   for (const [n, v] of Object.entries(m.vs ?? {})) if (names.has(n) && n !== m.name) { net += v.net_chips; hands += v.hands ?? 0; }
@@ -128,8 +101,6 @@ export function bb100Among(m: ModelStats, names: Set<string>, bigBlind: number) 
 
 export const NOT_SEATED = 'Not seated yet';
 export const NOT_SEATED_HINT = 'Listed for future sessions; no hands played.';
-
-export const modelHref = (name: string) => `#model=${modelSlug(name)}`;
 
 export const modelSlug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
@@ -149,7 +120,7 @@ export const plural = (n: number, word: string) => `${n.toLocaleString('en-US')}
 export const pct = (n: number | null) => (n === null ? DASH : `${Math.round(n * 100)}%`);
 
 export const netColor = (n: number) =>
-  n > 0 ? 'rgb(15, 123, 108)' : n < 0 ? 'rgb(200, 50, 50)' : MUTED;
+  n > 0 ? WIN : n < 0 ? LOSS : MUTED;
 
 export const STAT_DEFINITIONS: Record<string, string> = {
   hands: 'Hands dealt to this model in the selected range.',

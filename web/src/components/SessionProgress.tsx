@@ -49,15 +49,15 @@ export default function SessionProgress({ table, line = false }: { table?: Usage
     </div>
   );
   if (line) return (
-    <div ref={ref} data-session-progress className="flex items-center gap-s2 min-w-0" style={{ visibility: fill === null ? 'hidden' : undefined }} aria-hidden={fill === null}>
+    <div ref={ref} className="flex items-center gap-s2 min-w-0" style={{ visibility: fill === null ? 'hidden' : undefined }} aria-hidden={fill === null}>
       <div className="w-12 shrink-0">{bar}</div>
       <p className="text-body tabular-nums whitespace-nowrap truncate" style={{ color: MUTED }}>Today&apos;s session · closes {closes}</p>
     </div>
   );
   return (
-    <div ref={ref} data-session-progress className="w-full max-w-[720px] mb-1.5" style={{ visibility: fill === null ? 'hidden' : undefined }} aria-hidden={fill === null}>
+    <div ref={ref} className="w-full max-w-[720px] mb-s2" style={{ visibility: fill === null ? 'hidden' : undefined }} aria-hidden={fill === null}>
       {bar}
-      <p className="mt-1 h-5 text-center text-body tabular-nums" style={{ color: MUTED }}>
+      <p className="mt-s1 h-5 text-center text-body tabular-nums" style={{ color: MUTED }}>
         Today&apos;s session · closes {closes}
       </p>
     </div>

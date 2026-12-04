@@ -115,11 +115,6 @@ const json = (res: http.ServerResponse, body: unknown) => {
 
 async function control(req: http.IncomingMessage, res: http.ServerResponse, id: string, verb: string, url: URL) {
   const client = clientOf(id);
-  if (verb === 'drop') {
-    const dropped = client.streams.size;
-    for (const stream of client.streams) stream.destroy();
-    return json(res, { dropped });
-  }
   if (verb === 'offline') {
     client.offline = url.searchParams.get('on') === '1';
     const dropped = client.offline ? client.streams.size : 0;

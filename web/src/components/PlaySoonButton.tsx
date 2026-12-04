@@ -1,23 +1,15 @@
 import { GameController } from '@phosphor-icons/react';
+import { ICON, PILL } from '@/lib/controls';
+import { PLAY_SOON } from '@/lib/copy';
 
-export const PLAY_SOON = 'Play vs. LLMs (coming soon)';
-const PLAY_SOON_SHORT = 'Play (soon)';
+const PLAY_STYLE = { color: 'rgba(55, 53, 47, 0.5)', borderColor: 'rgba(55, 53, 47, 0.16)' } as const;
 
-export default function PlaySoonButton({ line = false }: { line?: boolean }) {
+export default function PlaySoonButton({ className = '' }: { className?: string }) {
   return (
-    <button disabled className={`btn-brutal-disabled px-3 ${line ? 'h-7 whitespace-nowrap' : 'py-1'} text-body flex items-center gap-2`}>
-      <GameController size={14} weight="bold" />
-      Play vs. LLMs — (coming soon)!
-    </button>
-  );
-}
-
-export function PlayPill() {
-  return (
-    <button type="button" data-play-pill aria-disabled="true" aria-label={PLAY_SOON} title={PLAY_SOON}
-      className="relative z-20 max-md:hidden flex items-center justify-center gap-2 rounded-full border h-10 px-4 text-body leading-5 font-semibold whitespace-nowrap bg-transparent cursor-not-allowed outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[rgb(31,111,196)]"
-      style={{ color: 'rgba(55, 53, 47, 0.45)', borderColor: 'rgba(55, 53, 47, 0.14)' }}>
-      <GameController size={16} weight="bold" aria-hidden /> {PLAY_SOON_SHORT}
+    <button type="button" data-play aria-disabled="true" title={PLAY_SOON}
+      className={`${PILL.md} shrink-0 bg-white cursor-not-allowed ${className}`} style={PLAY_STYLE}>
+      <GameController size={ICON.md} weight="bold" aria-hidden />
+      {PLAY_SOON}
     </button>
   );
 }

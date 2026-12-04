@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { createContext, useContext, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { nameForms } from "@/lib/names";
 
 function roomWidth(parent: HTMLElement) {
@@ -18,10 +18,31 @@ function roomWidth(parent: HTMLElement) {
   return w;
 }
 
-export default function FitName({ name, className = '', style }: { name: string; className?: string; style?: CSSProperties }) {
-  const box = useRef<HTMLDivElement>(null), forms = useRef<HTMLSpanElement>(null);
+export const SeatNameScope = createContext<string | null>(null);
+const linkedPicks = new Map<string, Map<object, number>>();
+const linkSubs = new Set<() => void>();
+const sharePick = (key: string, who: object, pick: number | null) => {
+  const picks = linkedPicks.get(key) ?? new Map<object, number>();
+  if (pick === null ? !picks.has(who) : picks.get(who) === pick) return;
+  if (pick === null) picks.delete(who); else picks.set(who, pick);
+  linkedPicks.set(key, picks);
+  linkSubs.forEach(f => f());
+};
+const onLinkedPick = (f: () => void) => { linkSubs.add(f); return () => { linkSubs.delete(f); }; };
+const linkedPickOf = (key: string) => Math.max(-1, ...(linkedPicks.get(key)?.values() ?? []));
+
+export default function FitName({ name, className = '', style, linked = false }: { name: string; className?: string; style?: CSSProperties; linked?: boolean }) {
+  const box = useRef<HTMLDivElement>(null), forms = useRef<HTMLSpanElement>(null), [who] = useState(() => ({}));
   const all = nameForms(name);
   const [pick, setPick] = useState(0);
+  const scope = useContext(SeatNameScope), key = linked && scope !== null ? `${scope}|${name}` : null;
+  const shared = useSyncExternalStore(onLinkedPick, () => (key === null ? -1 : linkedPickOf(key)), () => -1);
+  useLayoutEffect(() => {
+    if (key === null) return;
+    sharePick(key, who, pick);
+    return () => sharePick(key, who, null);
+  }, [key, who, pick]);
+  const watch = useRef<ResizeObserver | null>(null);
   useLayoutEffect(() => {
     const parent = box.current?.parentElement, measured = forms.current;
     if (!parent || !measured) return;
@@ -33,18 +54,18 @@ export default function FitName({ name, className = '', style }: { name: string;
     fit();
     const ro = new ResizeObserver(fit);
     ro.observe(parent);
-    let row: HTMLElement = parent;
-    for (let el: HTMLElement | null = parent, i = 0; el?.parentElement && i < 3; el = el.parentElement, i++) {
-      for (const k of el.parentElement.children) if (k !== el) ro.observe(k);
-      row = el.parentElement;
-    }
-    const mo = new MutationObserver(ms => { if (ms.some(m => !box.current?.contains(m.target))) fit(); });
-    mo.observe(row, { childList: true, subtree: true, characterData: true });
-    return () => { ro.disconnect(); mo.disconnect(); };
+    watch.current = ro;
+    return () => { ro.disconnect(); watch.current = null; };
   }, [name]);
+  useLayoutEffect(() => {
+    const ro = watch.current, parent = box.current?.parentElement;
+    for (let el: HTMLElement | null | undefined = parent, i = 0; ro && el?.parentElement && i < 3; el = el.parentElement, i++) {
+      for (const k of el.parentElement.children) if (k !== el) ro.observe(k);
+    }
+  });
   return (
     <div ref={box} className={`relative truncate ${className}`} style={style} title={name}>
-      {all[Math.min(pick, all.length - 1)]}
+      {all[Math.min(Math.max(pick, shared), all.length - 1)]}
       <span ref={forms} aria-hidden className="invisible absolute left-0 top-0 w-0 overflow-hidden whitespace-nowrap">
         {all.map(f => <span key={f} className="absolute left-0 top-0">{f}</span>)}
       </span>

@@ -5,7 +5,7 @@ import LLMLogo from "@/components/LLMLogo";
 import TypewriterText from "@/components/TypewriterText";
 import { formatAmount, useBigBlind } from "@/lib/amounts";
 import { MUTED, BLUE } from "@/lib/stats";
-import { arrivedClock, clockMs, type Clock, type DisplayState } from "@/lib/stream";
+import { arrivedClock, clockKey, clockMs, type Clock, type DisplayState } from "@/lib/stream";
 import { useSecondsDraw } from "@/hooks/useSecondsDraw";
 import { useFillIn } from "@/lib/boxes";
 
@@ -16,6 +16,9 @@ interface ReasoningPanelProps {
   street?: string;
   turnKey: string;
   whole?: boolean;
+  bare?: boolean;
+  mark?: React.ReactNode;
+  pace?: number;
 }
 
 const STAGE: Record<string, string> = { preflop: 'Preflop', flop: 'Flop', turn: 'Turn', river: 'River', complete: 'Hand over' };
@@ -27,13 +30,16 @@ export default function ReasoningPanel({
   street,
   turnKey,
   whole = false,
+  bare = false,
+  mark,
+  pace,
 }: ReasoningPanelProps) {
   const bb = useBigBlind();
   const ref = useRef<HTMLDivElement>(null);
   useFillIn(ref, !blank);
 
   const phase = displayState?.phase;
-  const playerName = displayState?.playerName || STAGE[street ?? ''] || 'Next action';
+  const playerName = displayState?.playerName || (bare ? '' : STAGE[street ?? ''] || 'Next action');
   const reason = displayState?.reason;
   const action = displayState?.action;
   const amount = displayState?.amount || 0;
@@ -49,14 +55,14 @@ export default function ReasoningPanel({
     if (!e || s === null) return;
     e.textContent = `${s}s`;
     e.style.color = s <= 5 ? 'rgb(235, 87, 87)' : BLUE;
-  }, () => !!clock && arrivedClock(clock).running);
+  }, () => !!clock && arrivedClock(clock).running, clockRef, clock && clockKey(arrivedClock(clock)));
 
   const getReasonFontSize = (text: string | null | undefined) => {
     if (!text) return 'text-body leading-5';
     const len = text.length;
     if (len < 100) return 'text-body leading-5';
     if (len < 200) return 'text-small leading-4';
-    return 'text-fine';
+    return 'text-small';
   };
   const reasonFontSize = getReasonFontSize(reason);
   const spokenAction = action ? `${action.toLowerCase().replace('_', '-')}${amount > 0 ? ` ${formatAmount(amount, bb)}` : ''}` : '';
@@ -65,6 +71,7 @@ export default function ReasoningPanel({
   return (
     <div 
       ref={ref}
+      data-reasoning-panel
       className={`relative bg-white h-[100px] rounded overflow-hidden ${blank ? '[&>*]:invisible' : ''}`}
       style={{ boxShadow: 'rgba(15, 15, 15, 0.1) 0px 0px 0px 1px, rgba(15, 15, 15, 0.1) 0px 2px 4px' }}
     >
@@ -77,21 +84,21 @@ export default function ReasoningPanel({
                         'rgba(55, 53, 47, 0.02)'
           }}
         >
-          <div className="flex items-center justify-center gap-2 w-full px-2">
+          <div className="flex items-center justify-center gap-s2 w-full px-s2">
             {!isIdle && <LLMLogo model={playerName} size={18} />}
             <span data-actor className="text-body leading-5 font-bold truncate" style={{ color: 'rgb(55, 53, 47)' }}>{playerName}</span>
           </div>
           
           {(
-            <div className={`flex items-center gap-1 mt-1 ${showShotClock ? '' : 'invisible'}`}>
+            <div className={`flex items-center gap-s1 mt-s1 ${showShotClock ? '' : 'invisible'}`}>
               <span ref={clockRef} data-clock className="h-7 text-title leading-7 font-bold tabular-nums" />
             </div>
           )}
         </div>
 
-        <div className="flex-1 flex flex-col justify-center px-4 min-w-0">
+        <div className="flex-1 flex flex-col justify-center px-s4 min-w-0">
           {isThinking && (
-            <div className="text-body leading-5 italic flex items-center gap-2" style={{ color: MUTED }}>
+            <div className="text-body leading-5 italic flex items-center gap-s2" style={{ color: MUTED }}>
               <span className="inline-block w-2 h-2 rounded-full animate-pulse" style={{ background: MUTED }} />
               Thinking…
             </div>
@@ -99,26 +106,27 @@ export default function ReasoningPanel({
           
           {showReason && action && (
             <>
-              <div className="flex flex-wrap items-center gap-x-2 mb-1">
-                <span className="text-fine uppercase tracking-wider" style={{ color: BLUE }}>Reasoning</span>
+              <div className="flex flex-wrap items-center gap-x-s2 mb-s1 leading-[16.5px]">
+                <span className="caps">Reasoning</span>
                 {action && (
-                  <span className="flex flex-row items-center gap-1">
-                    <span className="text-fine uppercase font-bold tracking-wider" style={{ color: 'rgb(55, 53, 47)' }}>{action.replace('_', '-')}</span>
+                  <span className="flex flex-row items-center gap-s1">
+                    <span className="text-small uppercase font-bold tracking-wider" style={{ color: 'rgb(55, 53, 47)' }}>{action.replace('_', '-')}</span>
                     {amount > 0 && action !== 'FOLD' && action !== 'CHECK' && (
-                      <span data-chips={amount} className="text-fine tabular-nums whitespace-nowrap" style={{ color: MUTED }}>{formatAmount(amount, bb)}</span>
+                      <span data-chips={amount} className="text-small tabular-nums whitespace-nowrap" style={{ color: MUTED }}>{formatAmount(amount, bb)}</span>
                     )}
                   </span>
                 )}
+                {mark}
               </div>
               {reason && (
-                <p className={`${reasonFontSize} italic line-clamp-3 leading-snug`} style={{ color: 'rgb(55, 53, 47)' }}>
-                  <TypewriterText key={`${turnKey}|${reason}`} text={reason} turn={turnKey} whole={whole} />
+                <p data-reason className={`${reasonFontSize} italic line-clamp-3 leading-snug`} style={{ color: 'rgb(55, 53, 47)' }}>
+                  <TypewriterText key={`${turnKey}|${reason}`} text={reason} turn={turnKey} whole={whole} pace={pace} />
                 </p>
               )}
             </>
           )}
           
-          {isIdle && (
+          {isIdle && !bare && (
             <div className="text-body italic" style={{ color: MUTED }}>
               Waiting for next action…
             </div>
@@ -129,7 +137,7 @@ export default function ReasoningPanel({
   );
 }
 
-export function Caption({ displayState, blank = false, turnKey }: { displayState: DisplayState | null; blank?: boolean; turnKey: string }) {
+export function Caption({ displayState, blank = false, turnKey, mark, pace }: { displayState: DisplayState | null; blank?: boolean; turnKey: string; mark?: React.ReactNode; pace?: number }) {
   const bb = useBigBlind();
   const ref = useRef<HTMLButtonElement>(null);
   useFillIn(ref, !blank);
@@ -147,26 +155,27 @@ export function Caption({ displayState, blank = false, turnKey }: { displayState
       data-lcp="caption"
       onClick={() => reason && setOpen(expanded ? null : `${turnKey}|${reason}`)}
       aria-expanded={reason ? expanded : undefined}
-      className={`w-full min-h-[76px] text-left bg-white rounded px-3 py-2 ${blank ? '[&>*]:invisible' : ''}`}
+      className={`w-full min-h-[76px] text-left bg-white rounded px-s4 py-s2 ${blank ? '[&>*]:invisible' : ''}`}
       style={{ boxShadow: 'rgba(15, 15, 15, 0.1) 0px 0px 0px 1px, rgba(15, 15, 15, 0.1) 0px 2px 4px', color: 'rgb(55, 53, 47)' }}
     >
       <span className="sr-only" aria-live="polite">{shown && action ? `${d.playerName}: ${said}.${reason ? ` ${reason}` : ''}` : ''}</span>
-      <span className="flex items-center gap-1.5 h-5 text-body whitespace-nowrap min-w-0">
+      <span className="flex items-center gap-s2 h-5 text-body whitespace-nowrap min-w-0">
         {d ? <LLMLogo model={d.playerName} size={16} /> : null}
         <span data-lcp="caption-name" className="font-bold truncate">{d ? d.playerName : 'Waiting for the next action…'}</span>
         {action && (
-          <span className="flex items-center gap-1 shrink-0 text-small">
+          <span className="flex items-center gap-s1 shrink-0 text-small">
             <span className="uppercase font-bold tracking-wider">{action.replace('_', '-')}</span>
             {amount > 0 && action !== 'FOLD' && action !== 'CHECK' && <span data-chips={amount} className="tabular-nums" style={{ color: MUTED }}>{formatAmount(amount, bb)}</span>}
           </span>
         )}
+        {mark}
       </span>
       <span
         data-lcp="caption-reason"
-        className={`block mt-1 text-body leading-[18px] italic ${expanded ? '' : 'line-clamp-2'}`}
+        className={`block mt-s1 text-body leading-[18px] italic ${expanded ? '' : 'line-clamp-2'}`}
         style={!expanded && reason && reason.length > 70 ? { maskImage: 'linear-gradient(#000, #000) top / 100% calc(100% - 18px) no-repeat, linear-gradient(to right, #000 55%, transparent) bottom / 100% 18px no-repeat' } : undefined}
       >
-        {d?.phase === 'thinking' ? <span style={{ color: MUTED }}>Thinking…</span> : reason ? <TypewriterText key={`${turnKey}|${reason}`} text={reason} turn={turnKey} /> : null}
+        {d?.phase === 'thinking' ? <span style={{ color: MUTED }}>Thinking…</span> : reason ? <TypewriterText key={`${turnKey}|${reason}`} text={reason} turn={turnKey} pace={pace} /> : null}
       </span>
     </button>
   );
