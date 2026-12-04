@@ -36,6 +36,7 @@ import urllib.request
 from collections import Counter, defaultdict
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
+from time import sleep
 
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -44,6 +45,7 @@ import hh
 
 ROWS_PER_REQUEST = 500
 IDS_PER_URL = 50
+GET_ATTEMPTS = 3
 EXPORTED = ".exported-days"
 WINDOW = ".export-window"
 TAGS = ".hf-tags"
@@ -137,6 +139,14 @@ def _read_jsonl(path):
         return [json.loads(line) for line in f if line.strip()]
 
 
+def _read_jsonl_if_exists(path):
+    return _read_jsonl(path) if os.path.exists(path) else []
+
+
+def _lines(path):
+    return Path(path).read_text().split() if Path(path).exists() else []
+
+
 def load_jsonl(hands_path, prompts_path, systems_path=None):
     return _read_jsonl(hands_path), _read_jsonl(prompts_path), _read_jsonl(systems_path) if systems_path else []
 
@@ -144,8 +154,14 @@ def load_jsonl(hands_path, prompts_path, systems_path=None):
 def _get(base, key, path, params):
     url = f"{base}/rest/v1/{path}?{urllib.parse.urlencode(params, safe='(),.:*')}"
     req = urllib.request.Request(url, headers={"apikey": key, "Authorization": f"Bearer {key}"})
-    with urllib.request.urlopen(req, timeout=60) as r:
-        return json.load(r)
+    for attempt in range(1, GET_ATTEMPTS + 1):
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                return json.load(r)
+        except (urllib.error.URLError, TimeoutError) as e:
+            if attempt == GET_ATTEMPTS or isinstance(e, urllib.error.HTTPError) and e.code < 500:
+                raise
+            sleep(attempt)
 
 
 def _paged(base, key, path, params, order):
@@ -697,11 +713,7 @@ def _read_all(out, name, columns):
 
 
 def known_systems(out, systems):
-    known = {}
-    path = os.path.join(out, "prompt_versions.jsonl")
-    if os.path.exists(path):
-        for row in _read_jsonl(path):
-            known[row["prompt_version"]] = row
+    known = {row["prompt_version"]: row for row in _read_jsonl_if_exists(os.path.join(out, "prompt_versions.jsonl"))}
     for s in systems:
         old = known.get(s["prompt_version"], {})
         settings = s.get("settings") or {}
@@ -740,7 +752,7 @@ def write_prompt_versions(out, systems):
 
 def write_voided(out, voided):
     path = os.path.join(out, "voided_per_day.jsonl")
-    known = {r["day"]: r["voided_hands"] for r in (_read_jsonl(path) if os.path.exists(path) else [])}
+    known = {r["day"]: r["voided_hands"] for r in _read_jsonl_if_exists(path)}
     known.update(voided or {})
     with open(path, "w") as f:
         f.writelines(json.dumps({"day": d, "voided_hands": n}) + "\n" for d, n in sorted(known.items()))
@@ -806,7 +818,7 @@ def main(argv=None):
     write_prompt_versions(args.out, all_systems)
     write_voided(args.out, voided)
     import card
-    card.write_card(args.out)
+    card.write_card(args.out, os.environ.get("HF_REPO"))
     with open(os.path.join(args.out, EXPORTED), "w") as f:
         f.write("\n".join(days) + "\n")
     with open(os.path.join(args.out, WINDOW), "w") as f:
