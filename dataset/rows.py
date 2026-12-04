@@ -187,6 +187,10 @@ def flatten(hands, prompts, ev=None):
         seats = {s["seat"]: s for s in h["seats"]}
         common = {"hand_id": hid, "session_id": h["table_id"], "table_key": h.get("table_key"), "day": day}
         buy_in = table_buy_in(h)
+        try:
+            hh.render(h, r)
+        except (KeyError, TypeError, ValueError) as e:
+            problems.append(f"{hid}: the PokerStars rendering failed: {e!r}")
         note = hh.payout_note(r)
         pot = sum(r.contributed.values())
 

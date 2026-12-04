@@ -57,6 +57,7 @@ def render(hand: dict, r: Replay) -> str:
     by_street = {st: [(a, row) for a, row in played if a["street"] == st] for st in STREETS}
     folded_on = {a["seat"]: a["street"] for a, row in played if row["played_action"] == "fold"}
     showdown = hand["result"]["showdown"]
+    rendered = 0
     for i, st in enumerate(STREETS):
         if i:
             shown = 2 + i
@@ -67,11 +68,14 @@ def render(hand: dict, r: Replay) -> str:
             prev = f"{_cards(board[:shown - 1])} " if i > 1 else ""
             out.append(f"*** {st.upper()} *** {prev}{_cards(board[shown - 1:shown] if i > 1 else board[:3])}")
         for a, row in by_street[st]:
+            rendered += 1
             out.append(f"{name[a['seat']]}: {_action_words(a, row)}")
             if a.get("status", "ok") != "ok":
                 out.append(f'{name[a["seat"]]} said, "engine fallback: {a["status"]}"')
         if not r.anomaly:
             out += [f"Uncalled bet ({chips}) returned to {name[s]}" for street, s, chips in r.returns if street == st]
+    if rendered != len(played):
+        raise ValueError(f"{hand['hand_id']}: {len(played) - rendered} action(s) run past the board")
 
     net = {int(k): v for k, v in hand["result"]["net"].items()}
     collected = {s: net.get(s, 0) + r.contributed[s] for s in seats if net.get(s, 0) + r.contributed[s] > 0}

@@ -611,3 +611,29 @@ def test_heads_up_button_posts_the_small_blind(tmp_path):
     rows = sorted(read(out, "decisions"), key=lambda d: d["decision_number"])
     assert got == [(d["street"], d["player"], VERB[d["played_action"]], d["chips_added"], d["street_total"], d["is_all_in"],
                     d["status"]) for d in rows]
+
+
+def _refused_problems(tmp_path, capsys, hand):
+    out = tmp_path / "out"
+    with pytest.raises(SystemExit) as e:
+        run_export(tmp_path, [hand], HEADS_UP_PROMPTS, systems(), out=out)
+    assert e.value.code == 2
+    assert not list(out.glob("day=*"))
+    err = capsys.readouterr().err
+    assert err.startswith("export refused:")
+    prefix = f"day {hand_day(hand)}: "
+    return [line.strip().removeprefix(prefix) for line in err.splitlines()[1:]]
+
+
+def test_a_hand_whose_text_fails_to_render_is_refused_before_any_file(tmp_path, capsys):
+    h = json.loads(json.dumps(HEADS_UP))
+    h["result"]["showdown"].append({"seat": 5, "hole_cards": ["2c", "3c"]})
+    problems = _refused_problems(tmp_path, capsys, h)
+    assert any(p.startswith(f"{h['hand_id']}: the PokerStars rendering failed:") for p in problems)
+
+
+def test_a_hand_whose_actions_run_past_its_board_is_refused(tmp_path, capsys):
+    h = json.loads(json.dumps(HEADS_UP))
+    h["board"] = []
+    problems = _refused_problems(tmp_path, capsys, h)
+    assert any(p.startswith(f"{h['hand_id']}: the PokerStars rendering failed:") for p in problems)
