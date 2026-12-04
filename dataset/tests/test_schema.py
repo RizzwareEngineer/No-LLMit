@@ -95,6 +95,7 @@ def test_a_hand_moves_to_hands_voided_column_for_column():
 def test_rows_saved_by_save_hand_export_like_the_engine_files(tmp_path):
     import export
     from conftest import read, schema2 as fixtures
+    from schema import DAY_TABLES
     fresh(MIGRATIONS)
     hands, prompts, systems = fixtures()
     for h in hands:
@@ -108,6 +109,6 @@ def test_rows_saved_by_save_hand_export_like_the_engine_files(tmp_path):
     from_db, from_files = tmp_path / "db", tmp_path / "files"
     export.export(docs, rows, export.known_systems(str(from_db), saved), str(from_db))
     export.export(hands, prompts, export.known_systems(str(from_files), systems), str(from_files))
-    for name in export.DAY_TABLES:
+    for name in DAY_TABLES:
         assert read(from_db, name) == read(from_files, name), name
     assert len(read(from_db, "attempts")) > 0

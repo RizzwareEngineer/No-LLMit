@@ -5,6 +5,8 @@ import pytest
 
 import export
 from conftest import run_export, schema1, schema2
+from replay import check, check_seats, replay
+from rows import Refused
 
 H1 = "tbl_5c4e2a7f91d03b68-000001"
 H2 = "tbl_5c4e2a7f91d03b68-000002"
@@ -50,9 +52,9 @@ def test_nets_that_do_not_match_the_chips_put_in_are_refused(tmp_path, capsys, n
 def test_seat_rows_must_carry_result_net(monkeypatch):
     hands, prompts, _ = source()
     h = hand(hands, H2)
-    r = export.replay(h)
+    r = replay(h)
     rows = [{"seat": 1, "net": 14, "won": 24, "contributed": 10}]
-    assert export.check_seats(h, r, rows) == [f"{H2}: seat 1 net 14 differs from result.net 15"]
+    assert check_seats(h, r, rows) == [f"{H2}: seat 1 net 14 differs from result.net 15"]
 
 
 def test_an_ok_schema_2_decision_whose_parsed_and_applied_moves_disagree_is_refused(tmp_path, capsys):
@@ -74,14 +76,14 @@ def test_schema_1_records_are_not_held_to_the_agreement_rule(tmp_path):
     hands, prompts = copy.deepcopy(hands), copy.deepcopy(prompts)
     gen = next(h for h in hands if h["hand_id"] == "tbl_gen001-000001")
     gen["actions"][1]["parsed"]["action"] = "FOLD"
-    assert export.check([gen], {p["prompt_id"]: p for p in prompts}, {}, set(), allow_empty_system_prompt=True) == []
+    assert check([gen], {p["prompt_id"]: p for p in prompts}, {}, set(), allow_empty_system_prompt=True) == []
 
 
 def test_a_hand_id_seen_again_in_a_later_load_is_refused(tmp_path):
     hands, prompts, systems = source()
     seen = set()
     export.export(hands[:1], prompts, export.known_systems(str(tmp_path / "a"), systems), str(tmp_path / "a"), seen)
-    with pytest.raises(export.Refused, match="hand id appears twice"):
+    with pytest.raises(Refused, match="hand id appears twice"):
         export.export(hands[:1], prompts, export.known_systems(str(tmp_path / "b"), systems), str(tmp_path / "b"), seen)
 
 

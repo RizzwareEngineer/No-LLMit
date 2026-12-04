@@ -11,6 +11,9 @@ import pytest
 import export
 import hh
 from conftest import GENERATED, REPRO, all_sources, jsonl, read, run_export, schema1, systems
+from replay import kind
+from rows import PROVIDER_FAILURES, SEP, hand_day, table_buy_in, when, word
+from schema import ATTEMPTS, DAY_TABLES
 
 DAYS = {"2026-10-09", "2026-11-02", "2026-11-03", "2026-12-02"}
 VOCAB = {"fold", "check", "call", "bet", "raise", "all_in"}
@@ -31,7 +34,7 @@ def test_every_file_of_every_day_and_the_row_counts(exported):
     assert len(read(out, "attempts")) == sum(len(a.get("attempts") or []) for h in hands if h["schema"] == 2 for a in h["actions"])
     for d in ("2026-10-09", "2026-11-02", "2026-11-03"):
         t = pq.read_table(out / f"day={d}" / "attempts.parquet")
-        assert t.num_rows == 0 and t.schema.equals(export.ATTEMPTS)
+        assert t.num_rows == 0 and t.schema.equals(ATTEMPTS)
     raw = [json.loads(line) for f in out.glob("day=*/hands.jsonl") for line in f.read_text().splitlines()]
     assert sorted(raw, key=lambda h: h["hand_id"]) == sorted(hands, key=lambda h: h["hand_id"])
 
@@ -46,7 +49,7 @@ def test_schema_2_decisions_round_trip(exported):
             r, p = rows[a["prompt_id"]], texts[a["prompt_id"]]
             atts = a["attempts"]
             assert r["hand_id"] == h["hand_id"] and r["decision_number"] == a["n"] and r["session_id"] == h["table_id"]
-            assert r["decided_at"] == export.when(a["decided_at"])
+            assert r["decided_at"] == when(a["decided_at"])
             assert r["table_buy_in"] == h["config"]["starting_stack"]
             assert r["user_prompt"] == p["prompt"] and r["status"] == a["status"] and r["retried"] == a["retried"]
             assert r["model_served"] == (a.get("model") or None) and r["model_requested"] == (a.get("model_requested") or None
@@ -57,7 +60,7 @@ def test_schema_2_decisions_round_trip(exported):
                 assert r["raw_reply"] is None and r["model_latency_ms"] is None and r["finish_reason"] is None
                 continue
             final = atts[-1]
-            want = export.word(a["parsed"]["action"], {export.kind(x["type"]) for x in a["legal_actions"]}) if a["parsed"] else None
+            want = word(a["parsed"]["action"], {kind(x["type"]) for x in a["legal_actions"]}) if a["parsed"] else None
             assert r["parsed_action"] == want, a["prompt_id"]
             seen["sized"] += want in ("bet", "raise")
             if want != "all_in":
@@ -95,7 +98,7 @@ def test_attempt_rows_round_trip(exported):
                           "reasoning_tokens", "cached_tokens", "cost_usd", "latency_ms", "provider_retries", "timed_out", "error"):
                     assert r[k] == at[k], k
                 assert r["model_served"] == at["model"] and r["upstream_provider"] == at["upstream_provider"]
-                assert r["stated_action"] == export.word(at["stated_action"], {export.kind(x["type"]) for x in a["legal_actions"]})
+                assert r["stated_action"] == word(at["stated_action"], {kind(x["type"]) for x in a["legal_actions"]})
     assert checked > 0
 
 
@@ -111,17 +114,17 @@ def test_schema_1_columns_it_cannot_fill_are_null(exported):
                       "finish_reason", "model_latency_ms", "cached_tokens", "generation_id", "served_matches_requested"):
                 assert r[k] is None, (a["prompt_id"], k)
             retried = a.get("retried") or False
-            placeholder = a["status"] == "unparseable" or (a["status"] in export.PROVIDER_FAILURES and not retried)
+            placeholder = a["status"] == "unparseable" or (a["status"] in PROVIDER_FAILURES and not retried)
             if placeholder:
                 seen["placeholder"] += 1
                 assert r["parsed_action"] is r["parsed_raise_to"] is r["parsed_reason"] is None, a["prompt_id"]
             else:
-                assert r["parsed_action"] == export.word(a["parsed"]["action"], {export.kind(x["type"]) for x in a["legal_actions"]})
+                assert r["parsed_action"] == word(a["parsed"]["action"], {kind(x["type"]) for x in a["legal_actions"]})
                 assert r["parsed_reason"] == a["parsed"]["reason"]
             raw = texts[a["prompt_id"]]["raw_reply"]
             if retried:
                 seen["retried"] += 1
-                first, _, second = raw.partition(export.SEP)
+                first, _, second = raw.partition(SEP)
                 assert r["rejected_reply"] == first and r["raw_reply"] == (second or None)
             else:
                 assert r["rejected_reply"] is None and r["raw_reply"] == (raw or None)
@@ -137,9 +140,9 @@ def test_schema_1_columns_it_cannot_fill_are_null(exported):
 
 def test_schema_1_buy_in_comes_from_the_table_key():
     h = {"config": {"small_blind": 5, "big_blind": 10}, "table_key": "5-10-200bb"}
-    assert export.table_buy_in(h) == 2000
-    assert export.table_buy_in({**h, "table_key": None}) is None
-    assert export.table_buy_in({**h, "config": {**h["config"], "starting_stack": 1000}}) == 1000
+    assert table_buy_in(h) == 2000
+    assert table_buy_in({**h, "table_key": None}) is None
+    assert table_buy_in({**h, "config": {**h["config"], "starting_stack": 1000}}) == 1000
 
 
 def test_parsed_and_played_vocabulary(exported):
@@ -383,7 +386,7 @@ def test_export_without_day_goes_one_day_at_a_time(monkeypatch, tmp_path, capsys
 
     def fake_load(base, key, day, back):
         loaded.append((day, back))
-        day_hands = [h for h in hs if export.hand_day(h) == day.isoformat()]
+        day_hands = [h for h in hs if hand_day(h) == day.isoformat()]
         ids = {h["hand_id"] for h in day_hands}
         return day_hands, [p for p in ps if p["prompt_id"].rsplit("-", 1)[0] in ids], systems(), {day.isoformat(): 1}
 
@@ -397,7 +400,7 @@ def test_export_without_day_goes_one_day_at_a_time(monkeypatch, tmp_path, capsys
     assert days[0] == first.astimezone(hh.ET).date() and len(days) > 1
     assert all(b == 0 for _, b in loaded) and days == sorted(set(days))
     assert days[-1] == export.datetime.now(hh.ET).date()
-    assert (out / ".exported-days").read_text().split() == sorted({export.hand_day(h) for h in hs})
+    assert (out / ".exported-days").read_text().split() == sorted({hand_day(h) for h in hs})
     assert (out / ".export-window").read_text().split() == [d.isoformat() for d in days]
     assert len(jsonl(out / "voided_per_day.jsonl")) == len(days)
     assert "hands," in capsys.readouterr().out
@@ -408,7 +411,7 @@ def test_a_re_export_removes_a_local_day_left_with_no_hands(tmp_path):
     out = tmp_path / "out"
     export.export(hs, ps, export.known_systems(str(out), sy), str(out))
     assert (out / "day=2026-11-03").exists()
-    keep = [h for h in hs if export.hand_day(h) != "2026-11-03"]
+    keep = [h for h in hs if hand_day(h) != "2026-11-03"]
     export.export(keep, ps, export.known_systems(str(out), sy), str(out), window=["2026-11-02", "2026-11-03"])
     assert not (out / "day=2026-11-03").exists() and (out / "day=2026-11-02").exists() and (out / "day=2026-12-02").exists()
 
@@ -457,7 +460,7 @@ def test_tables_dealing_at_once_stay_apart(tmp_path):
         [(a["hand_id"], "5-10-100bb", 1000), (b["hand_id"], "5-10-200bb", 2000), (old["hand_id"], None, None)])
     for name in ("seats", "decisions"):
         assert {r["hand_id"]: r["table_key"] for r in read(out, name)} == {h["hand_id"]: h["table_key"] for h in hands}
-    text = (out / f"day={export.hand_day(a)}" / "pokerstars.txt").read_text()
+    text = (out / f"day={hand_day(a)}" / "pokerstars.txt").read_text()
     numbers = re.findall(r"PokerStars Hand #(\d+):", text)
     assert len(numbers) == len(set(numbers)) == 3
 
@@ -465,7 +468,7 @@ def test_tables_dealing_at_once_stay_apart(tmp_path):
 def test_the_export_runs_twice_into_one_folder_and_gives_the_same_tables(tmp_path):
     hs, ps, sy = all_sources()
     out = run_export(tmp_path, hs, ps, sy)
-    first = {n: read(out, n) for n in export.DAY_TABLES}
+    first = {n: read(out, n) for n in DAY_TABLES}
     run_export(tmp_path, hs, ps, sy, out=out)
-    assert {n: read(out, n) for n in export.DAY_TABLES} == first
+    assert {n: read(out, n) for n in DAY_TABLES} == first
     assert Path(out / "prompt_versions.jsonl").read_text().count("\n") == 4
