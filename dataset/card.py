@@ -246,10 +246,13 @@ def write_card(out, repo):
     voided = export._read_jsonl_if_exists(os.path.join(out, "voided_per_day.jsonl"))
     voided_rows = "\n".join(f"| {v['day']} | {v['voided_hands']} |" for v in voided if v["voided_hands"])
     counted = len(voided)
-    voided_text = (f"Voided hands were counted on {counted} day(s); the days with any are listed below.\n\n"
-                   f"| day | voided hands |\n|---|---|\n{voided_rows}" if voided_rows else
-                   f"Voided hands were counted on {counted} day(s); none of them had any." if counted else
-                   "No day's voided hands could be counted yet.")
+    if voided_rows:
+        voided_text = (f"Voided hands were counted on {counted} day(s); the days with any are listed below.\n\n"
+                       f"| day | voided hands |\n|---|---|\n{voided_rows}")
+    elif counted:
+        voided_text = f"Voided hands were counted on {counted} day(s); none of them had any."
+    else:
+        voided_text = "No day's voided hands could be counted yet."
 
     tags = export._lines(os.path.join(out, export.TAGS))
     tag_text = ("\n".join(f"- `{t}`: https://huggingface.co/datasets/{repo}/tree/{t}" for t in sorted(tags))
