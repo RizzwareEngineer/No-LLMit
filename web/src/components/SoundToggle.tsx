@@ -14,11 +14,7 @@ export default function SoundToggle() {
   const on = useSyncExternalStore(subscribeSound, isSoundOn, () => false);
   useEffect(() => {
     if (!isSoundOn()) return;
-    const once = unlockOnFirstGesture();
-    return () => {
-      window.removeEventListener('pointerdown', once);
-      window.removeEventListener('keydown', once);
-    };
+    return unlockOnFirstGesture();
   }, []);
   const Icon = on ? SpeakerHigh : SpeakerSlash;
   return (

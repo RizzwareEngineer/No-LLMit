@@ -8,6 +8,7 @@ import { type Dir } from '@/lib/tableGrid';
 import { CENTRE, DPAD_INK, DPAD_VARS, type DpadHot, dpadLabelOf, dpadLabels, dpadTopCss, noTableName } from '@/lib/dpad';
 import { HEAD, SUBTITLE_LINE } from '@/lib/stageFit';
 import { DPAD_RADIUS, ICON as CONTROL_ICON } from '@/lib/controls';
+import { prefersReducedMotion } from '@/lib/layout';
 
 const ICON = { left: ArrowLeft, right: ArrowRight, up: ArrowUp, down: ArrowDown };
 const QUIET = 'rgba(55, 53, 47, 0.72)';
@@ -20,7 +21,7 @@ const HOT = 'group-hover:bg-[rgba(55,53,47,0.1)] group-active:bg-[rgba(55,53,47,
 function useFadeIn<T extends HTMLElement>(given?: React.RefObject<T | null>) {
   const own = useRef<T>(null), ref = given ?? own;
   useLayoutEffect(() => {
-    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reduced = prefersReducedMotion();
     ref.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: reduced ? 0 : 220, easing: EASE, fill: 'backwards' });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return ref;

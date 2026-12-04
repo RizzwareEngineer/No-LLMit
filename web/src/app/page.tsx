@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import { useCallback, useMemo, useState, useEffect, useLayoutEffect, useRef } from "react";
 import type { CSSProperties } from "react";
 import { flushSync } from "react-dom";
 import { MotionConfig } from "motion/react";
@@ -12,7 +12,6 @@ import LandingFill, { useFill } from "@/components/LandingFill";
 import Fit from "@/components/Fit";
 const MAC_TABLE_W = 819;
 const PICTURED_TAP = "[&_button]:relative [&_button]:after:absolute [&_button]:after:-inset-x-1 [&_button]:after:-inset-y-[24px] [&_button]:after:content-['']";
-const noSub = () => () => {};
 import ReasoningPanel, { Caption } from "@/components/ReasoningPanel";
 import SoundToggle, { UnitToggle } from "@/components/SoundToggle";
 import { TableBigBlind } from "@/lib/amounts";
@@ -33,7 +32,8 @@ import { EARLY_STREAM } from "@/lib/api";
 import { NEXT_BUTTON, NEXT_STYLE, PILL_MIN, backToOverview, isPaging, pageBy, pageTo, pageToStats, resnap, scrollsInside, stopPaging, useScreen } from "@/components/Section";
 import { holdBoxes, useFillIn, useRememberedBox } from "@/lib/boxes";
 import { MUTED, BLUE } from "@/lib/stats";
-import { FIT_ARGS, PICTURE_ARGS, fitPicture, isPhone, isDraftA, pictureK, stageBox, pageColumn, FIT, PHONE } from "@/lib/layout";
+import { FIT_ARGS, PICTURE_ARGS, fitPicture, isPhone, pictureK, stageBox, pageColumn, FIT, PHONE, prefersReducedMotion } from "@/lib/layout";
+import { useDraftA } from "@/lib/visible";
 import { OVERVIEW_FIRST, backToTables as toAllTables, clearFocus, defaultTableOf, openAllTables, pushFocus, stepTo, urlIsLanding, useFocusParam, useLayout, useTablesOverview, useTallTable } from "@/lib/tableSwitches";
 import { type Anim, nextAnim, stageKeyOf, targetOf } from "@/lib/overviewMachine";
 import TablesOverview, { EASE, ZOOM_MS, stakesLabel, tableLabel } from "@/components/TablesOverview";
@@ -109,9 +109,8 @@ const stageParts = (stage: HTMLElement) => ({
   table: stage.querySelector<HTMLElement>('[data-desk-table]')!,
   panels: [stage.querySelector<HTMLElement>('#phone-stats'), stage.querySelector<HTMLElement>('[data-reasoning]')].filter(e => !!e),
 });
-const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const TABLE_PAUSE = 120, TABLE_OUT = 120, TABLE_IN = 300;
-const panelsOut = (panels: HTMLElement[]) => panels.map(p => p.animate([{ opacity: 1 }, { opacity: 0 }], { duration: reduced() ? 0 : TABLE_OUT, easing: 'ease-out', fill: 'forwards' }));
+const panelsOut = (panels: HTMLElement[]) => panels.map(p => p.animate([{ opacity: 1 }, { opacity: 0 }], { duration: prefersReducedMotion() ? 0 : TABLE_OUT, easing: 'ease-out', fill: 'forwards' }));
 const panelsHeld = (panels: HTMLElement[]) => panels.map(p => p.animate([{ opacity: 0 }, { opacity: 0 }], { duration: 1, fill: 'forwards' }));
 const panelsIn = (panels: HTMLElement[]) => panels.map(p => p.animate([{ opacity: 0 }, { opacity: 1 }], { duration: TABLE_IN, easing: 'ease-out', fill: 'forwards' }));
 const settled = (as: Animation[]) => Promise.all(as.map(a => a.finished)).then(() => {}, () => Promise.reject());
@@ -181,8 +180,7 @@ export default function Home() {
   if (multiNow !== overviewOn) setOverviewOn(multiNow);
   useEffect(() => {
     if (!isSoundOn()) return;
-    const once = unlockOnFirstGesture();
-    return () => { window.removeEventListener('pointerdown', once); window.removeEventListener('keydown', once); };
+    return unlockOnFirstGesture();
   }, []);
 
   const [counting, setCounting] = useState(false);
@@ -216,7 +214,7 @@ export default function Home() {
   const seatStats = useMemo(() => (stats ? Object.fromEntries(stats.models.map(m => [m.name, m])) : undefined), [stats]);
 
   const drawerSlug = useModelView();
-  const draftA = useSyncExternalStore(noSub, isDraftA, () => false);
+  const draftA = useDraftA();
   const fill = useFill();
   const tall = useTallTable();
   useEffect(() => {
@@ -319,7 +317,7 @@ export default function Home() {
     if (kind === 'in' || kind === 'out') dropGhost();
     if (kind === 'in') {
       const cell = cellOf(to);
-      if (!cell || reduced()) { stop(table, ...panels, overlay.current); landed(); return; }
+      if (!cell || prefersReducedMotion()) { stop(table, ...panels, overlay.current); landed(); return; }
       const b = table.getBoundingClientRect();
       table.style.zIndex = '30';
       table.style.transformOrigin = '0 0';
@@ -340,7 +338,7 @@ export default function Home() {
       const cell = cellOf(from);
       const done = () => { if (!mine()) return; stop(table, ...panels, overlay.current); rest(); flushSync(() => { setShown(null); setLandingMode(false); setAnim(null); }); };
       stop(overlay.current);
-      if (!cell || reduced()) { done(); return; }
+      if (!cell || prefersReducedMotion()) { done(); return; }
       overlay.current?.animate([{ opacity: 0 }, { opacity: 0 }], { duration: 1, fill: 'forwards' });
       const wait = setTimeout(() => {
         if (!mine()) return;
@@ -362,7 +360,7 @@ export default function Home() {
       return () => clearTimeout(wait);
     } else if (kind === 'slideOut') {
       dropGhost();
-      if (!reduced()) ghost.current = unitGhosts();
+      if (!prefersReducedMotion()) ghost.current = unitGhosts();
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setAnim({ ...anim, kind: 'slideIn' });
     } else {
@@ -778,7 +776,7 @@ function StatusRow({ className = '', line = false, statusKnown, handKnown, noHan
   const glide = (p: string) => `${p} ${zooming}ms ${EASE}`;
   const midStyle: CSSProperties | undefined = fold ? {
     width: perTable ? midW ?? undefined : 0, marginLeft: perTable ? 0 : -16, opacity: perTable ? 1 : 0,
-    transition: reduced() || !zooming ? 'none' : ['width', 'margin-left', 'opacity'].map(glide).join(', '),
+    transition: prefersReducedMotion() || !zooming ? 'none' : ['width', 'margin-left', 'opacity'].map(glide).join(', '),
   } : undefined;
   useFillIn(labelRef, statusKnown);
   useFillIn(handRef, handKnown || noHand);

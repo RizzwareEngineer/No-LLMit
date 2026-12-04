@@ -9,7 +9,7 @@ import { FELT_ROOM, topChip } from "@/lib/chips";
 import { SPACE } from "@/lib/spacing";
 const FAR_TEXT = { maxWidth: 'calc(var(--lod-o) * 8em)', marginLeft: 'calc(var(--lod-o) * var(--spacing-s2))', overflow: 'hidden' } as const;
 const NEAR_TEXT = { marginLeft: SPACE.s2 } as const;
-import { type CSSProperties, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { BOARD_DROP, BOARD_MS, type BoardFrame, type SlotPhase } from "@/lib/boardDeal";
 import { Deck } from "@/components/TableMotion";
@@ -23,8 +23,7 @@ import { formatDuration, formatLocalTime } from "@/lib/time";
 import { useFillIn } from "@/lib/boxes";
 import { DECK } from "@/lib/phoneTable";
 import { CARD_CLASS, useCardSize } from "@/lib/tableSwitches";
-import { isDraftA } from "@/lib/layout";
-const noSub = () => () => {};
+import { useDraftA } from "@/lib/visible";
 import { arrivedDealAt } from "@/lib/stream";
 
 interface WinnerDisplay {
@@ -165,7 +164,7 @@ export default function TableFelt({
   board,
   runOut = false,
 }: TableFeltProps) {
-  const bb = useBigBlind(), size = useCardSize(), still = useSyncExternalStore(noSub, isDraftA, () => false);
+  const bb = useBigBlind(), size = useCardSize(), still = useDraftA();
   const potIn = amountParts(pot, bb);
   const far = useFar() && !compact;
   const potTexts = useAmountTexts(pot), collectedTexts = useAmountTexts(Math.max(0, pot - betsOut));
