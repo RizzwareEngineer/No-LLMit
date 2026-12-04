@@ -36,6 +36,16 @@ const (
 	SchemaV2 = 2
 )
 
+const (
+	StatusOK             = "ok"
+	StatusIllegal        = "illegal"
+	StatusUnparseable    = "unparseable"
+	StatusTimeout        = "timeout"
+	StatusAPIError       = "api_error"
+	StatusServiceError   = "service_error"
+	StatusEngineRejected = "engine_rejected"
+)
+
 type HandConfig struct {
 	SmallBlind    int    `json:"small_blind"`
 	BigBlind      int    `json:"big_blind"`

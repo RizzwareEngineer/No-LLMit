@@ -242,7 +242,7 @@ func ReplayHand(rec history.HandRecord, featured int) (WhyHand, error) {
 		if !asCall && applied != a.Applied {
 			return fail("decision %d: the game applied %v, the record says %v", a.N, applied, a.Applied)
 		}
-		fallback := a.Status != "ok"
+		fallback := a.Status != history.StatusOK
 		reason := ""
 		if !fallback && a.Parsed != nil {
 			reason = a.Parsed.Reason

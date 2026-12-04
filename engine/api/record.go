@@ -14,12 +14,6 @@ import (
 
 const handRecordSchema = history.SchemaV2
 
-const (
-	statusOK             = "ok"
-	statusServiceError   = "service_error"
-	statusEngineRejected = "engine_rejected"
-)
-
 type HandPrompt struct {
 	PromptID    string          `json:"prompt_id"`
 	N           int             `json:"n"`

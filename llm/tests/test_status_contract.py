@@ -8,23 +8,15 @@ from conftest import preflop_request
 from fakes import FakeClock, ScriptedProvider
 from providers.openrouter import ProviderError
 
-ENGINE = Path(__file__).resolve().parents[2] / "engine"
-ENGINE_FILES_THAT_READ_THE_STATUS = ["api/table.go", "api/record.go", "stats/stats.go"]
+HISTORY_GO = Path(__file__).resolve().parents[2] / "engine" / "history" / "history.go"
+ENGINE_ONLY_STATUS = "engine_rejected"
 GOOD = "ACTION: call\nAMOUNT: 0\nREASON: Odds."
 ILLEGAL = "ACTION: check\nAMOUNT: 0\nREASON: Free."
 UNREADABLE = "I am not sure what to do."
 
 
-def engine_status_literals() -> set[str]:
-    found = set()
-    for name in ENGINE_FILES_THAT_READ_THE_STATUS:
-        src = (ENGINE / name).read_text()
-        found |= set(re.findall(r'Status\s*[!=]=\s*"(\w*)"', src))
-        found |= set(re.findall(r'Status:\s*"(\w*)"', src))
-        if outage := re.search(r"func outage\(.*?\n}\n", src, re.S):
-            for case in re.findall(r"case ([^:]+):", outage.group(0)):
-                found |= set(re.findall(r'"(\w+)"', case))
-    return found - {""}
+def engine_statuses() -> set[str]:
+    return set(re.findall(r'^\tStatus\w+\s*=\s*"(\w+)"$', HISTORY_GO.read_text(), re.M))
 
 
 def status_after(provider, monkeypatch) -> str:
@@ -45,4 +37,6 @@ def test_every_status_the_service_returns_is_one_the_engine_handles_and_the_engi
     produced = {status_after(make(), monkeypatch) for make in SCENARIOS.values()}
     monkeypatch.setattr(decide, "parse_response", lambda text: 1 / 0)
     produced.add(status_after(ScriptedProvider(GOOD), monkeypatch))
-    assert produced == engine_status_literals()
+    engine = engine_statuses()
+    assert len(engine) == 7 and ENGINE_ONLY_STATUS in engine
+    assert produced == engine - {ENGINE_ONLY_STATUS}
