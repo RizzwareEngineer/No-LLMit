@@ -8,6 +8,7 @@ import { MUTED, BLUE } from "@/lib/stats";
 import { arrivedClock, clockKey, clockMs, type Clock, type DisplayState } from "@/lib/stream";
 import { useSecondsDraw } from "@/hooks/useSecondsDraw";
 import { useFillIn } from "@/lib/boxes";
+import { SHADOW } from "@/lib/tokens";
 
 interface ReasoningPanelProps {
   displayState: DisplayState | null;
@@ -71,7 +72,7 @@ export default function ReasoningPanel({
       ref={ref}
       data-reasoning-panel
       className={`relative bg-white h-[100px] rounded overflow-hidden ${blank ? '[&>*]:invisible' : ''}`}
-      style={{ boxShadow: 'rgba(15, 15, 15, 0.1) 0px 0px 0px 1px, rgba(15, 15, 15, 0.1) 0px 2px 4px' }}
+      style={{ boxShadow: SHADOW }}
     >
       <p className="sr-only" aria-live="polite">{announcement}</p>
       <div className="flex h-full">
@@ -148,7 +149,7 @@ export function Caption({ displayState, blank = false, turnKey, mark, pace }: { 
       onClick={() => reason && setOpen(expanded ? null : `${turnKey}|${reason}`)}
       aria-expanded={reason ? expanded : undefined}
       className={`w-full min-h-[76px] text-left bg-white rounded px-s4 py-s2 ${blank ? '[&>*]:invisible' : ''}`}
-      style={{ boxShadow: 'rgba(15, 15, 15, 0.1) 0px 0px 0px 1px, rgba(15, 15, 15, 0.1) 0px 2px 4px', color: 'rgb(55, 53, 47)' }}
+      style={{ boxShadow: SHADOW, color: 'rgb(55, 53, 47)' }}
     >
       <span className="sr-only" aria-live="polite">{shown && action ? `${d.playerName}: ${said}.${reason ? ` ${reason}` : ''}` : ''}</span>
       <span className="flex items-center gap-s2 h-5 text-body whitespace-nowrap min-w-0">

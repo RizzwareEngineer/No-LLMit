@@ -20,6 +20,7 @@ import { FAR_LOGO, SEAT, SEAT_CELL_CLASS, SEAT_LOGO, SEAT_ROW_CLASS } from "@/li
 import { CARD_FLIGHT, NO_DECK, type Surface, dealStart, deckAfter, deckNext, deckOf, firstHandOf, holeCardsDealt, shownAtOf } from "@/lib/tableMotion";
 import Fit from "@/components/Fit";
 import type { ButtonDetermination, Clock, DisplayState } from "@/lib/stream";
+import { SHADOW } from "@/lib/tokens";
 
 interface PlayerLayout {
   top: number[];
@@ -194,7 +195,7 @@ function PokerTable({
   const closeStats = useCallback(() => setOpen(null), []);
 
   const delays = useMemo(() => (dealt ? players.map((_, idx) => [0, 1].map(round => dealStart(players, idx, round) + CARD_FLIGHT)) : undefined), [dealt, players]);
-  const cardStyle = { boxShadow: 'rgba(15, 15, 15, 0.1) 0px 0px 0px 1px, rgba(15, 15, 15, 0.1) 0px 2px 4px' };
+  const cardStyle = { boxShadow: SHADOW };
   const seat = (idx: number, spot?: Spot) => blank ? <div data-seat={idx} className="h-full w-full rounded bg-white" style={cardStyle} /> : players[idx] && (
     <Player
       player={players[idx]}

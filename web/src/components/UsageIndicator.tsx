@@ -7,7 +7,7 @@ import type { UsagePayload } from "@/lib/contract";
 import { MUTED } from "@/lib/stats";
 import { useFillIn, useRememberedBox } from "@/lib/boxes";
 import { USAGE_HINT } from "@/lib/copy";
-import { TIP_SHADOW } from "@/components/ui";
+import { SHADOW, TIP_SHADOW } from "@/lib/tokens";
 import DonateButton from "@/components/DonateButton";
 import { OwnerLine } from "@/components/about/content";
 import { TEXT } from "@/lib/stats";
@@ -108,7 +108,7 @@ export default function UsageIndicator({ usage, error, tableKey }: { usage: Usag
       {...attrs}
       data-usage
       className={`relative bg-white rounded ${usage || error ? '' : '[&>*]:invisible'}`}
-      style={{ boxShadow: 'rgba(15, 15, 15, 0.1) 0px 0px 0px 1px, rgba(15, 15, 15, 0.1) 0px 2px 4px', ...size }}
+      style={{ boxShadow: SHADOW, ...size }}
     >
       <div className="px-s4 py-s2 flex flex-col gap-s1 leading-[16.5px]">
         <div className="flex items-center gap-s2 text-small" style={{ color: MUTED }}>

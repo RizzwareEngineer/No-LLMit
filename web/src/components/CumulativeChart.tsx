@@ -4,7 +4,7 @@ import { type ZoomTail, zoomTail, zoomed } from '@/lib/wheel';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { TYPE } from '@/lib/type';
 import { animate, motion, useReducedMotion } from 'motion/react';
-import { GLIDE_MS, SHADOW, Segmented } from '@/components/Section';
+import { GLIDE_MS, Segmented } from '@/components/Section';
 import LLMLogo, { modelColor } from '@/components/LLMLogo';
 import { family, openWeights } from '@/lib/families';
 import { MUTED, ModelStats, TEXT, chips, ciHalf, netColor, signed } from '@/lib/stats';
@@ -15,13 +15,13 @@ import { SCALE_FROM, settledValues } from '@/lib/chartScale';
 import { isPhone } from '@/lib/layout';
 import { intersectingNow } from '@/lib/visible';
 import { digitsAs, labelRoom, labelWidth, widestValue } from '@/lib/endLabels';
+import { EASE, EASE_CURVE, SHADOW, TIP_SHADOW } from '@/lib/tokens';
 
 
 const GRID = 'rgba(55, 53, 47, 0.12)';
 const AXIS = 'rgba(55, 53, 47, 0.75)';
 const SAMPLES = 160;
-const EASE = [0.22, 1, 0.36, 1] as const;
-const GLIDE = { duration: GLIDE_MS / 1000, ease: EASE } as const;
+const GLIDE = { duration: GLIDE_MS / 1000, ease: EASE_CURVE } as const;
 const TWEEN_S = 1;
 const CLOCK_BTN = 'rounded border px-s2 py-px font-semibold hover:bg-[rgba(55,53,47,0.06)]';
 const CLOCK_BTN_STYLE = { borderColor: 'rgba(55, 53, 47, 0.16)', color: TEXT, background: 'white' };
@@ -253,7 +253,7 @@ function burst(layer: HTMLElement, x: number, y: number, name: string, color: st
     g.appendChild(dot);
     dot.animate(
       [
-        { transform: 'none', opacity: 1, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+        { transform: 'none', opacity: 1, easing: EASE },
         { transform: `translate(${Math.cos(a) * d * 0.8}px, ${Math.sin(a) * d * 0.8}px)`, opacity: 1, offset: 0.45 },
         { transform: `translate(${Math.cos(a) * d}px, ${Math.sin(a) * d}px) scale(0.4)`, opacity: 0 },
       ],
@@ -479,7 +479,7 @@ export default function CumulativeChart({
   } else if (tr.to.x0 !== scene.x0 || tr.to.x1 !== scene.x1) setTr({ ...tr, to: scene });
   useEffect(() => {
     if (reduce) return;
-    const c = animate(0, 1, { duration: seen.current && performance.now() >= fresh.current ? tr.s : 0, ease: EASE, onUpdate: setMix });
+    const c = animate(0, 1, { duration: seen.current && performance.now() >= fresh.current ? tr.s : 0, ease: EASE_CURVE, onUpdate: setMix });
     return () => c.stop();
   }, [tr.from, tr.s, reduce, seen]);
   const k = reduce ? 1 : mix;
@@ -657,7 +657,7 @@ export default function CumulativeChart({
       shake(b, false);
       plot.current?.querySelector(`[data-tip="${CSS.escape(a)}"]`)?.animate(
         [{ transform: 'none' }, { transform: 'scale(1.6)', offset: 0.35 }, { transform: 'none' }],
-        { duration: POP_MS / sp, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', id: 'tip-pop' },
+        { duration: POP_MS / sp, easing: EASE, id: 'tip-pop' },
       );
       if (vis) splash.set(a, splash.get(a) || lead);
     }
@@ -677,7 +677,7 @@ export default function CumulativeChart({
       const was = sl.ys.get(e.m.name), el = pillEls.current.get(e.m.name);
       if (el && was != null && sl.order.indexOf(e.m.name) !== i && sl.order.includes(e.m.name) && Math.abs(was - pillYs[i]) > pillH / 2 && !reduce) {
         const at = { transform: `translateY(${was - pillYs[i]}px)` };
-        el.animate(was < pillYs[i] ? [at, { opacity: 0.2, offset: 0.5 }, { transform: 'none' }] : [at, { transform: 'none' }], { duration: PILL_SWAP_MS / replaySpeed(), easing: 'cubic-bezier(0.22, 1, 0.36, 1)', id: 'pill-swap' });
+        el.animate(was < pillYs[i] ? [at, { opacity: 0.2, offset: 0.5 }, { transform: 'none' }] : [at, { transform: 'none' }], { duration: PILL_SWAP_MS / replaySpeed(), easing: EASE, id: 'pill-swap' });
       }
     });
     sl.order = ends.map(e => e.m.name);
@@ -1014,7 +1014,7 @@ export default function CumulativeChart({
                   fontSize: fs, padding: `${8 * u}px ${10 * u}px`,
                   top: padTop,
                   left: Math.min(crossX + 12, lw - 4),
-                  boxShadow: 'rgba(15, 15, 15, 0.1) 0px 0px 0px 1px, rgba(15, 15, 15, 0.2) 0px 3px 8px',
+                  boxShadow: TIP_SHADOW,
                 }}
               >
                 <div className="font-bold mb-s1" style={{ color: TEXT }}>Hand {hover.n.toLocaleString('en-US')}</div>

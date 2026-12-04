@@ -29,6 +29,7 @@ import { DEFAULT_VIEW, VIEWS, viewAfterKey, waitlistJump, type View } from '@/li
 import { CONTROL } from '@/lib/controls';
 import { SPACE } from '@/lib/spacing';
 import { BAR_H } from '@/lib/stageFit';
+import { EASE_CURVE } from '@/lib/tokens';
 
 export const ABOUT_ROOM = BAR_H + SPACE.s4 + SPACE.s3;
 const EXAMPLE = exampleDecision(EXAMPLE_USER_PROMPT, EXAMPLE_REPLY);
@@ -40,7 +41,6 @@ const DIM = 'opacity-35';
 const STRONG_TEXT = { background: 'rgba(35, 131, 226, 0.28)', color: TEXT, boxShadow: `inset 0 -2px 0 ${BLUE}` } as const;
 const QUIET_TEXT = { background: 'rgba(35, 131, 226, 0.05)' } as const;
 const BOX = { background: 'rgba(55, 53, 47, 0.04)', color: TEXT } as const;
-const EASE = [0.22, 1, 0.36, 1] as const;
 const FADE_MS = 300;
 const WAITLIST_INPUT = 'about-dataset-waitlist';
 
@@ -194,7 +194,7 @@ function Result({ r }: { r: DataRow }) {
   const flash = waited && r.net !== null && !reduce;
   return (
     <motion.span key={r.net === null ? 'wait' : 'net'} className="inline-block rounded-sm px-s1 -mx-s1 whitespace-nowrap font-semibold"
-      initial={flash ? { backgroundColor: FLASH } : false} animate={{ backgroundColor: 'rgba(35, 131, 226, 0)' }} transition={{ duration: 1.2, ease: EASE }}
+      initial={flash ? { backgroundColor: FLASH } : false} animate={{ backgroundColor: 'rgba(35, 131, 226, 0)' }} transition={{ duration: 1.2, ease: EASE_CURVE }}
       style={{ color: r.net === null ? MUTED : netColor(r.net) }}>
       {netText(r.net, r.bb)}
     </motion.span>
@@ -282,7 +282,7 @@ function DatasetView({ log, lit, hands, names, onRow }: { log: ReturnType<typeof
                   const on = r.key === lit;
                   return (
                     <motion.tr key={r.key} data-lit={on || undefined}
-                      initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.3, ease: EASE }}
+                      initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.3, ease: EASE_CURVE }}
                       style={{ height: rowH, boxShadow: `inset 0 -1px 0 ${RULE}${on ? `, inset 2px 0 0 ${BLUE}` : ''}`, ...(on ? { background: 'rgba(35, 131, 226, 0.08)' } : null) }}>
                       {DATA_COLS.map(c => <td key={c.k} data-cell={c.k} className={`px-s2 align-middle whitespace-nowrap overflow-hidden ${SHRINK[c.k] ? 'max-w-0' : ''}`}><Cell r={r} k={c.k} /></td>)}
                       <td data-cell="more" aria-hidden onClick={() => onRow(r)} className="px-s2 cursor-pointer" style={{ maskImage: MORE_FADE, WebkitMaskImage: MORE_FADE }}>
@@ -448,7 +448,7 @@ function Sheet({ of: { k, title, cover }, side, note, onClose, children }: { of:
     : 'md:top-s4 md:inset-x-s4 md:max-h-[calc(100%-32px)]';
   return (
     <motion.div ref={ref} role="dialog" aria-labelledby={`about-detail-${k}-title`} id={`about-detail-${k}`} data-detail={k} tabIndex={-1}
-      initial={from} animate={{ opacity: 1, x: 0, y: 0 }} exit={from} transition={reduce ? { duration: 0 } : { duration: 0.24, ease: EASE }}
+      initial={from} animate={{ opacity: 1, x: 0, y: 0 }} exit={from} transition={reduce ? { duration: 0 } : { duration: 0.24, ease: EASE_CURVE }}
       className={`z-50 flex flex-col bg-white outline-none rounded-lg md:absolute md:h-fit ${place} max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:max-h-[80svh] max-md:rounded-b-none`}
       style={{ boxShadow: 'rgba(15, 15, 15, 0.1) 0px 0px 0px 1px, rgba(15, 15, 15, 0.12) 0px 8px 28px' }}>
       <div className="flex items-center justify-between gap-s3 h-8 shrink-0 mx-s4 mt-s3 mb-s2">

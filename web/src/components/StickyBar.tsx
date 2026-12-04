@@ -12,9 +12,10 @@ import { useFillIn } from '@/lib/boxes';
 import { isSoundOn, setSoundOn, subscribeSound } from '@/lib/sound';
 import { noSub, prefersReducedMotion } from '@/lib/layout';
 import { BAR_ITEMS, barStatus, type BarPlace } from '@/lib/aboutData';
+import { EASE_CURVE } from '@/lib/tokens';
 
 const NAV_LABEL: Record<BarPlace, string> = { table: 'Tables', stats: 'Stats', about: 'About' };
-const TRAVEL = { duration: 0.3, ease: [0.22, 1, 0.36, 1] as const };
+const TRAVEL = { duration: 0.3, ease: EASE_CURVE };
 function wordmarkFrom(home: DOMRect, bar: DOMRect, zoom: number, scrollY: number) {
   const top = home.bottom < 0 ? home.top + scrollY : home.top;
   return { x: (home.left - bar.left) / zoom, y: (top - bar.top) / zoom, scale: home.width / bar.width };

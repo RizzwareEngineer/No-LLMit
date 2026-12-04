@@ -4,8 +4,7 @@ import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { Info } from '@phosphor-icons/react';
 import { MUTED, TEXT } from '@/lib/stats';
 import { SEG_BOX, SEG_ITEM } from '@/lib/controls';
-
-export const SHADOW = 'rgba(15, 15, 15, 0.1) 0px 0px 0px 1px, rgba(15, 15, 15, 0.1) 0px 2px 4px';
+import { SHADOW, TIP_SHADOW } from '@/lib/tokens';
 
 export const CARD = 'card-chrome flex flex-col min-h-0 min-w-0 bg-white p-s4 rounded-lg';
 export const CARD_SHADOW = 'rgba(15, 15, 15, 0.08) 0px 0px 0px 1px, rgba(15, 15, 15, 0.06) 0px 4px 16px';
@@ -90,8 +89,6 @@ export function Held({ now, all, className = '', align = 'start', style, nowProp
 }
 
 export const Caps = ({ text }: { text: string }) => <>{text.split(/(bb\/100)/).map((part, i) => (i % 2 ? <span key={i} className="normal-case">{part}</span> : part))}</>;
-
-export const TIP_SHADOW = 'rgba(15, 15, 15, 0.1) 0px 0px 0px 1px, rgba(15, 15, 15, 0.2) 0px 3px 8px';
 
 export function useTip() {
   const [open, setOpen] = useState(false);

@@ -11,6 +11,7 @@ import { useRememberedBox } from "@/lib/boxes";
 import { MUTED, netColor } from "@/lib/stats";
 import FitName from "@/components/FitName";
 import { rankByWinnings } from '@/lib/sorting';
+import { SHADOW } from '@/lib/tokens';
 
 interface WinningsPanelProps {
   players: PlayerState[];
@@ -27,7 +28,7 @@ function WinningsPanel({ players }: WinningsPanelProps) {
       {...attrs}
       data-pnl={players.length ? 'table' : 'placeholder'}
       className="flex flex-col relative w-full bg-white flex-1 rounded overflow-hidden"
-      style={{ boxShadow: 'rgba(15, 15, 15, 0.1) 0px 0px 0px 1px, rgba(15, 15, 15, 0.1) 0px 2px 4px', ...size }}
+      style={{ boxShadow: SHADOW, ...size }}
     >
       <div className="flex items-start justify-between px-s4 py-s3 border-b border-notion">
         <div className="flex flex-col">

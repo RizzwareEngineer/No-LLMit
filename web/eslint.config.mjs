@@ -79,8 +79,17 @@ const OFFLINE = [
   { selector: "TemplateElement[value.raw=/^https?:/]", message: "The share picture renders offline: no remote URL." },
 ];
 
+const TOKEN_LITERAL = "rgba\\(15, 15, 15, 0\\.1\\) 0px 0px 0px 1px, rgba\\(15, 15, 15, 0\\.(1\\) 0px 2px 4px|2\\) 0px 3px 8px)|0\\.22,\\s*1,\\s*0\\.36,\\s*1";
+const TOKENS_MESSAGE = "Shadows and the easing curve live in lib/tokens.ts: import SHADOW, TIP_SHADOW, EASE or EASE_CURVE.";
+const TOKENS = [
+  { selector: `Literal[value=/${TOKEN_LITERAL}/]`, message: TOKENS_MESSAGE },
+  { selector: `TemplateElement[value.raw=/${TOKEN_LITERAL}/]`, message: TOKENS_MESSAGE },
+  { selector: "ArrayExpression[elements.length=4][elements.0.value=0.22][elements.1.value=1][elements.2.value=0.36][elements.3.value=1]", message: TOKENS_MESSAGE },
+  { selector: "CallExpression[arguments.length=4][arguments.0.value=0.22][arguments.1.value=1][arguments.2.value=0.36][arguments.3.value=1]", message: TOKENS_MESSAGE },
+];
+
 const restrict = (...sets) => ["error", ...sets.flat(2)];
-const SITE = [SOURCE, NO_WIDTH_TEST, TAGLINE_ONCE];
+const SITE = [SOURCE, NO_WIDTH_TEST, TAGLINE_ONCE, TOKENS];
 
 const eslintConfig = defineConfig([
   ...nextVitals,
@@ -91,8 +100,10 @@ const eslintConfig = defineConfig([
   { files: ["src/components/ReasoningPanel.tsx"], rules: { "no-restricted-syntax": restrict(TYPE_SCALE, SPACING, INLINE_SPACING, SITE) } },
   { files: ["src/components/About.tsx", "src/components/TableMotion.tsx", "src/components/StatsPanel.tsx", "src/components/TableFelt.tsx", "src/components/about/content.tsx"], rules: { "no-restricted-syntax": restrict(TYPE_SCALE, NO_ITALIC, SITE) } },
   { files: ["src/app/opengraph-image.tsx"], rules: { "no-restricted-syntax": restrict(SITE, OFFLINE) } },
-  { files: ["src/lib/copy.ts"], rules: { "no-restricted-syntax": restrict(TYPE_SCALE, NO_ITALIC, SPACING, SOURCE, NO_WIDTH_TEST) } },
-  { files: ["src/lib/layout.ts"], rules: { "no-restricted-syntax": restrict(TYPE_SCALE, NO_ITALIC, SPACING, SOURCE, TAGLINE_ONCE) } },
+  { files: ["src/lib/copy.ts"], rules: { "no-restricted-syntax": restrict(TYPE_SCALE, NO_ITALIC, SPACING, SOURCE, NO_WIDTH_TEST, TOKENS) } },
+  { files: ["src/lib/layout.ts"], rules: { "no-restricted-syntax": restrict(TYPE_SCALE, NO_ITALIC, SPACING, SOURCE, TAGLINE_ONCE, TOKENS) } },
+  { files: ["src/lib/tokens.ts"], rules: { "no-restricted-syntax": restrict(TYPE_SCALE, NO_ITALIC, SPACING, SOURCE, NO_WIDTH_TEST, TAGLINE_ONCE) } },
+  { files: ["src/components/LandingFill.tsx", "src/components/PhoneTiles.tsx"], rules: { "no-restricted-syntax": restrict(TYPE_SCALE, NO_ITALIC, SPACING, INLINE_SPACING, SOURCE, NO_WIDTH_TEST, TAGLINE_ONCE) } },
   globalIgnores([
     ".next/**",
     "out/**",

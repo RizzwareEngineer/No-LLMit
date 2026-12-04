@@ -10,9 +10,10 @@ import { isPhone, prefersReducedMotion } from '@/lib/layout';
 import { snapTop } from '@/lib/snap';
 import { fromCard } from '@/lib/statsScreens';
 import { approach } from '@/lib/screenGate';
-import { CARD, CARD_SHADOW, HEADER, SHADOW, Segmented, TITLE } from '@/components/ui';
+import { CARD, CARD_SHADOW, HEADER, Segmented, TITLE } from '@/components/ui';
+import { EASE_CURVE } from '@/lib/tokens';
 
-export { CARD, CARD_SHADOW, HEADER, SHADOW, Segmented, TITLE };
+export { CARD, CARD_SHADOW, HEADER, Segmented, TITLE };
 
 const screens = () => [...document.querySelectorAll<HTMLElement>('[data-screen]')];
 const topOf = (el: HTMLElement) => el.getBoundingClientRect().top + window.scrollY;
@@ -140,7 +141,7 @@ export function StatsZoom({ children }: { children: React.ReactNode }) {
 }
 
 export const GLIDE_MS = 500;
-const glideEase = cubicBezier(0.22, 1, 0.36, 1);
+const glideEase = cubicBezier(...EASE_CURVE);
 export const GLIDE = { duration: GLIDE_MS / 1000, ease: (t: number) => { const v = glideEase(t); return v > 1 - 3e-4 ? 1 : v; } } as const;
 export const NONE = { duration: 0 } as const;
 export const OUT = { duration: 0.12, ease: 'easeOut' } as const;

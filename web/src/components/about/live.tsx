@@ -12,6 +12,7 @@ import { useLayout } from '@/lib/tableSwitches';
 import { BLUE } from '@/lib/stats';
 import { NO_SPOT, seatLight, type SeatLight, type Spot } from '@/lib/aboutSpot';
 import { useSettle } from '@/lib/settle';
+import { EASE } from '@/lib/tokens';
 
 type Game = ReturnType<typeof useGameState>;
 export type LiveValue = Game & { actor: number; tableKey: string | null; turns?: AboutTurns; log?: DataLog; wake?: number };
@@ -98,7 +99,6 @@ export function LiveTable({ marks = [], caption = true, under, className = '', s
 type Box = { x: number; y: number; w: number; h: number };
 type Drawn = Box & { n: Mark['n']; part?: string; strong?: boolean; ring: boolean; tight: boolean; lamp: boolean };
 type SeatBox = Box & { seat: number; light: SeatLight };
-const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
 const VEIL = 0.6;
 const SEAT_HOLE: Record<SeatLight, number> = { spot: 1, even: 1, lit: 0.4 };
 const SEAT_RING: Record<SeatLight, React.CSSProperties> = {
