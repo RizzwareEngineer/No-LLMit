@@ -156,7 +156,7 @@ function Marks({ box, marks, dim, spot }: { box: React.RefObject<HTMLDivElement 
   return (
     <div aria-hidden className="pointer-events-none absolute inset-0 z-30">
       {(dim || lit.length > 0) && w > 0 && (
-        <svg data-veil width={w} height={h} className="absolute inset-0">
+        <svg width={w} height={h} className="absolute inset-0">
           <mask id="about-veil">
             <rect width={w} height={h} fill="white" />
             {shown.map((m, i) => <rect key={`m${i}`} x={m.x - 4} y={m.y - 4} width={m.w + 8} height={m.h + 8} rx={6} fill="black" />)}

@@ -68,7 +68,7 @@ export function Waitlist({ label = 'Join the dataset waitlist', id = 'about-wait
   };
   const said = status && SAID[status];
   return (
-    <form ref={ref} onSubmit={submit} noValidate aria-label="Dataset waitlist" data-waitlist className="flex flex-col gap-s1">
+    <form ref={ref} onSubmit={submit} noValidate aria-label="Dataset waitlist" className="flex flex-col gap-s1">
       <div className="flex items-center gap-s2 h-8">
         <label htmlFor={id} className="shrink-0 text-body font-semibold">Email</label>
         <input

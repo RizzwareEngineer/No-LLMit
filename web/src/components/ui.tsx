@@ -65,7 +65,6 @@ export function Tabs<T extends string>({ label, id, options, value, onChange, af
           id={`${id}-tab-${o.id}`}
           type="button"
           role="tab"
-          data-tab={o.id}
           aria-selected={value === o.id}
           aria-controls={`${id}-view-${o.id}`}
           tabIndex={value === o.id ? 0 : -1}

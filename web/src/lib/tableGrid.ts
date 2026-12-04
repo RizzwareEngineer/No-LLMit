@@ -17,7 +17,6 @@ export const LABEL_H = 24, GX = 20, GY = 20;
 export type Grid = {
   cols: number; tw: number; th: number; gx: number;
   rows: string[][];
-  byStake: boolean;
 };
 
 function widthFor(cols: number, rows: number, w: number, h: number) {
@@ -35,7 +34,6 @@ export function gridOf(keys: readonly string[], w: number, h: number): Grid {
   }
   let rows: string[][] = [];
   for (let i = 0; i < n; i += best.cols) rows.push(all.slice(i, i + best.cols));
-  let byStake = false;
   const groups: string[][] = [];
   for (const k of all) {
     const bb = specOfKey(k)?.bigBlind ?? -1, last = groups.at(-1);
@@ -44,11 +42,11 @@ export function gridOf(keys: readonly string[], w: number, h: number): Grid {
   const gCols = Math.max(1, ...groups.map(g => g.length));
   if (n > 1 && groups.length > 1) {
     const tw = widthFor(gCols, groups.length, w, h);
-    if (tw >= best.tw) { best = { cols: gCols, rowsN: groups.length, tw }; rows = groups; byStake = true; }
+    if (tw >= best.tw) { best = { cols: gCols, rowsN: groups.length, tw }; rows = groups; }
   }
   const tw = Math.max(0, best.tw), th = Math.floor(TABLE_H * tw / TABLE_W);
   const gx = best.cols > 1 && tw > 0 ? Math.max(GX, (w - best.cols * tw) / (best.cols - 1)) : GX;
-  return { cols: best.cols, tw, th, gx, rows, byStake };
+  return { cols: best.cols, tw, th, gx, rows };
 }
 
 export function placeOf(rows: readonly (readonly string[])[], key: string): [number, number] | null {

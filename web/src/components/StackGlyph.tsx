@@ -26,7 +26,7 @@ function Chip({ cx, cy, d, turn, top }: { cx: number; cy: number; d: Denom; turn
   const side = Array.from({ length: BANDS / 2 }, (_, k) => turn + 2 * k * BAND).flatMap(a => [a, a - 360, a + 360])
     .map(a => [Math.max(a, 0), Math.min(a + BAND, 180)]).filter(([a, b]) => b - a > 1);
   return (
-    <g data-chip data-turn={turn % 360}>
+    <g data-chip>
       <path d={`M ${cx - R} ${cy} v ${T} a ${R} ${RY} 0 0 0 ${2 * R} 0 v ${-T}`} fill={d.base} stroke={rim} strokeWidth={SW} />
       {side.map(([a, b], i) => {
         const up = arc(cx, cy, R, a, b), down = arc(cx, cy, R, b, a, T);
