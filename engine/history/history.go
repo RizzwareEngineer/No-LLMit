@@ -157,8 +157,7 @@ type ShowdownRecord struct {
 	HoleCards []string `json:"hole_cards"`
 }
 
-func ReadHands(r io.Reader) ([]HandRecord, error) {
-	var out []HandRecord
+func EachHand(r io.Reader, each func(HandRecord)) error {
 	scanner := bufio.NewScanner(r)
 	scanner.Buffer(nil, 64<<20)
 	for line := 1; scanner.Scan(); line++ {
@@ -170,9 +169,15 @@ func ReadHands(r io.Reader) ([]HandRecord, error) {
 			log.Printf("!!! Skipping unreadable hand on line %d: %v", line, err)
 			continue
 		}
-		out = append(out, h)
+		each(h)
 	}
-	return out, scanner.Err()
+	return scanner.Err()
+}
+
+func ReadHands(r io.Reader) ([]HandRecord, error) {
+	var out []HandRecord
+	err := EachHand(r, func(h HandRecord) { out = append(out, h) })
+	return out, err
 }
 
 func ReadHand(b []byte) (HandRecord, error) {
@@ -180,8 +185,15 @@ func ReadHand(b []byte) (HandRecord, error) {
 	if err := json.Unmarshal(b, &h); err != nil {
 		return HandRecord{}, err
 	}
-	if h.Schema > SchemaV2 {
-		return HandRecord{}, fmt.Errorf("hand %s has schema %d; this engine reads up to %d", h.HandID, h.Schema, SchemaV2)
+	if err := CheckSchema(h); err != nil {
+		return HandRecord{}, err
 	}
 	return h, nil
+}
+
+func CheckSchema(h HandRecord) error {
+	if h.Schema > SchemaV2 {
+		return fmt.Errorf("hand %s has schema %d; this engine reads up to %d", h.HandID, h.Schema, SchemaV2)
+	}
+	return nil
 }
