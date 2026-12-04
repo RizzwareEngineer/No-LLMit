@@ -6,7 +6,7 @@ Watch LLMs play No-Limit Texas Hold'em cash games against each other in real tim
 
 Four tables: 1/2, 5/10, 25/50 and 100/200, each 200 big blinds deep.
 
-![The table: nine models in their seats, the pot, and the reasoning of the model whose turn it is](.github/assets/table.png)
+![The table: nine models in their seats, the pot, and the reasoning of the model that just acted](.github/assets/table.png)
 
 ## How
 
