@@ -138,13 +138,7 @@ func nobodyCanAnswer(gs *game.GameState, idx int) bool {
 	return true
 }
 
-func ReplayHand(rec history.HandRecord, featured int) (WhyHand, error) {
-	fail := func(format string, args ...any) (WhyHand, error) {
-		return WhyHand{}, fmt.Errorf("hand %s: %s", rec.HandID, fmt.Sprintf(format, args...))
-	}
-	if rec.Schema != history.SchemaV1 && rec.Schema != history.SchemaV2 {
-		return fail("record schema %d, not %d or %d", rec.Schema, history.SchemaV1, history.SchemaV2)
-	}
+func whyGame(rec history.HandRecord) (*game.GameState, bool, error) {
 	n := 0
 	for _, s := range rec.Seats {
 		n = max(n, s.Seat+1)
@@ -161,25 +155,57 @@ func ReplayHand(rec history.HandRecord, featured int) (WhyHand, error) {
 	gs.ButtonIdx = rec.ButtonSeat
 	deck, runOut, err := whyDeck(rec)
 	if err != nil {
-		return fail("%v", err)
+		return nil, false, err
 	}
 	if err := gs.StartHandWithDeck(deck); err != nil {
-		return fail("the game would not deal: %v", err)
+		return nil, false, fmt.Errorf("the game would not deal: %v", err)
 	}
 	gs.HandNumber = rec.HandNumber
 	for _, s := range rec.Seats {
 		p := gs.Players[s.Seat]
 		if got := game.CardStrings(p.HoleCards); !slices.Equal(got, s.HoleCards) {
-			return fail("seat %d was dealt %v, the record says %v", s.Seat, got, s.HoleCards)
+			return nil, false, fmt.Errorf("seat %d was dealt %v, the record says %v", s.Seat, got, s.HoleCards)
 		}
 		if got := gs.PositionName(s.Seat); got != s.Position {
-			return fail("seat %d sits %s, the record says %s", s.Seat, got, s.Position)
+			return nil, false, fmt.Errorf("seat %d sits %s, the record says %s", s.Seat, got, s.Position)
 		}
 	}
 	for _, b := range rec.Blinds {
 		if got := gs.Players[b.Seat].CurrentBet; got != b.Amount {
-			return fail("seat %d posted %d, the record says %d", b.Seat, got, b.Amount)
+			return nil, false, fmt.Errorf("seat %d posted %d, the record says %d", b.Seat, got, b.Amount)
 		}
+	}
+	return gs, runOut, nil
+}
+
+func checkDecision(gs *game.GameState, p game.Player, idx, turns int, a history.ActionRecord) error {
+	switch {
+	case a.N != turns:
+		return fmt.Errorf("decision %d is numbered %d", turns, a.N)
+	case a.Seat != idx:
+		return fmt.Errorf("decision %d: the game asks seat %d, the record has seat %d", a.N, idx, a.Seat)
+	case a.Street != gs.Street.String():
+		return fmt.Errorf("decision %d: the game is on the %s, the record on the %s", a.N, gs.Street, a.Street)
+	case a.ToCall != max(gs.CurrentBet-p.CurrentBet, 0):
+		return fmt.Errorf("decision %d: %d to call, the record says %d", a.N, max(gs.CurrentBet-p.CurrentBet, 0), a.ToCall)
+	case a.StackBefore != p.Stack:
+		return fmt.Errorf("decision %d: stack %d, the record says %d", a.N, p.Stack, a.StackBefore)
+	case a.PotBefore != gs.SimplifiedPotCalculation():
+		return fmt.Errorf("decision %d: pot %d, the record says %d", a.N, gs.SimplifiedPotCalculation(), a.PotBefore)
+	}
+	return nil
+}
+
+func ReplayHand(rec history.HandRecord, featured int) (WhyHand, error) {
+	fail := func(format string, args ...any) (WhyHand, error) {
+		return WhyHand{}, fmt.Errorf("hand %s: %s", rec.HandID, fmt.Sprintf(format, args...))
+	}
+	if rec.Schema != history.SchemaV1 && rec.Schema != history.SchemaV2 {
+		return fail("record schema %d, not %d or %d", rec.Schema, history.SchemaV1, history.SchemaV2)
+	}
+	gs, runOut, err := whyGame(rec)
+	if err != nil {
+		return fail("%v", err)
 	}
 
 	table := fmt.Sprintf("why-%d", rec.HandNumber)
@@ -208,19 +234,8 @@ func ReplayHand(rec history.HandRecord, featured int) (WhyHand, error) {
 		turns++
 		idx := gs.CurrentPlayerIdx
 		p := gs.Players[idx]
-		switch {
-		case a.N != turns:
-			return fail("decision %d is numbered %d", turns, a.N)
-		case a.Seat != idx:
-			return fail("decision %d: the game asks seat %d, the record has seat %d", a.N, idx, a.Seat)
-		case a.Street != gs.Street.String():
-			return fail("decision %d: the game is on the %s, the record on the %s", a.N, gs.Street, a.Street)
-		case a.ToCall != max(gs.CurrentBet-p.CurrentBet, 0):
-			return fail("decision %d: %d to call, the record says %d", a.N, max(gs.CurrentBet-p.CurrentBet, 0), a.ToCall)
-		case a.StackBefore != p.Stack:
-			return fail("decision %d: stack %d, the record says %d", a.N, p.Stack, a.StackBefore)
-		case a.PotBefore != gs.SimplifiedPotCalculation():
-			return fail("decision %d: pot %d, the record says %d", a.N, gs.SimplifiedPotCalculation(), a.PotBefore)
+		if err := checkDecision(gs, p, idx, turns, a); err != nil {
+			return fail("%v", err)
 		}
 		thinking := c.publish(ServerMessage{Type: MsgLLMThinking, Payload: LLMThinkingPayload{
 			Turn: turns, PlayerIdx: idx, PlayerName: p.Name, BudgetMs: int(client.DefaultTurnBudget.Milliseconds()),
