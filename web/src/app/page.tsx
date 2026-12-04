@@ -13,12 +13,11 @@ import Fit from "@/components/Fit";
 const MAC_TABLE_W = 819;
 const PICTURED_TAP = "[&_button]:relative [&_button]:after:absolute [&_button]:after:-inset-x-1 [&_button]:after:-inset-y-[24px] [&_button]:after:content-['']";
 import ReasoningPanel, { Caption } from "@/components/ReasoningPanel";
-import SoundToggle, { UnitToggle } from "@/components/SoundToggle";
 import { TableBigBlind } from "@/lib/amounts";
 import UsageIndicator, { useUsage } from "@/components/UsageIndicator";
 import StatsSections from "@/components/StatsScreens";
 import { LiveCtx, useLiveValue } from "@/components/about/live";
-import { ModelDrawer, loadDrawer, onDrawerLoaded } from "@/lib/drawer";
+import { ModelDrawer } from "@/lib/drawer";
 import { closeModel, forgetModel, useModelView } from "@/lib/modelView";
 import StickyBar, { PhoneBar } from "@/components/StickyBar";
 import StatsButton from "@/components/StatsButton";
@@ -29,8 +28,8 @@ import { isSoundOn, unlockOnFirstGesture } from "@/lib/sound";
 import { useGameState } from "@/hooks/useGameState";
 import { approach } from "@/lib/screenGate";
 import { EARLY_STREAM } from "@/lib/api";
-import { NEXT_BUTTON, NEXT_STYLE, PILL_MIN, backToOverview, isPaging, pageBy, pageTo, pageToStats, resnap, scrollsInside, stopPaging, useScreen } from "@/components/Section";
-import { holdBoxes, useFillIn, useRememberedBox } from "@/lib/boxes";
+import { NEXT_BUTTON, NEXT_STYLE, PILL_MIN, backToOverview, pageBy, pageTo, pageToStats, stopPaging, useScreen } from "@/components/Section";
+import { holdBoxes } from "@/lib/boxes";
 import { FIT_ARGS, PICTURE_ARGS, fitPicture, isPhone, pictureK, stageBox, pageColumn, FIT, PHONE, prefersReducedMotion } from "@/lib/layout";
 import { useDraftA } from "@/lib/visible";
 import { OVERVIEW_FIRST, backToTables as toAllTables, clearFocus, defaultTableOf, openAllTables, pushFocus, stepTo, urlIsLanding, useFocusParam, useLayout, useTablesOverview, useTallTable } from "@/lib/tableSwitches";
@@ -41,13 +40,14 @@ import { DPad } from "@/components/TableNav";
 import { DPAD_VARS, dpadOf, dpadOn, dpadTopCss } from "@/lib/dpad";
 import { BAR_H, HEAD, SUBTITLE_LINE, stageScale } from "@/lib/stageFit";
 import { TAGLINE } from "@/lib/copy";
-import { wheelPaged, wheelStart, wheelStep } from "@/lib/wheel";
 import { TABLE_W } from "@/lib/sizes";
 import { type ViewReason, reasonWholeOf, viewReasonOf } from "@/lib/tableMotion";
-import { elapsedClock } from "@/lib/time";
 import { SLIDE_EASE, SLIDE_GAP, SLIDE_MS, UNIT_BOXES, type UnitBox, clipOf, pushOf, unitBoxAttr } from "@/lib/stageUnit";
 import { BLUE, EASE, MUTED, SHADOW, TEXT } from "@/lib/tokens";
 import { stakesText } from "@/lib/format";
+import StatusRow from "@/components/StatusRow";
+import { useDrawerLoader } from "@/lib/useDrawerLoader";
+import { usePagedInput } from "@/lib/usePagedInput";
 
 function fitStage(phone: string, box: typeof stageBox, scale: typeof stageScale, column: typeof pageColumn, f: typeof FIT) {
   const stage = document.querySelector<HTMLElement>('.stage-zoom'), screen = stage?.closest('section');
@@ -76,27 +76,6 @@ const BEFORE_PAINT = `(${fitPicture})(${PICTURE_ARGS});(${fitStage})(${FIT_ARGS}
 const fit = () => fitStage(PHONE, stageBox, stageScale, pageColumn, FIT);
 
 const NO_PLAYERS: never[] = [], NO_CARDS: string[] = [], NO_WINS: never[] = [], NO_WINNERS: Record<number, { amount: number; handDesc: string }> = {};
-
-const PAGE_KEYS: Record<string, 1 | -1> = { ArrowDown: 1, ArrowRight: 1, PageDown: 1, ArrowUp: -1, ArrowLeft: -1, PageUp: -1 };
-
-function roomInside(dir: number) {
-  const h = window.innerHeight;
-  for (const s of document.querySelectorAll<HTMLElement>('[data-screen]')) {
-    const r = s.getBoundingClientRect();
-    if (r.top > 1 || r.bottom < h - 1) continue;
-    if (r.height <= h + 8) return { room: 0, ahead: null };
-    let room = dir > 0 ? r.bottom - h : -r.top, ahead: number | null = null;
-    for (const e of s.querySelectorAll<HTMLElement>('[class*="snap-start"]')) {
-      if (!/start/.test(getComputedStyle(e).scrollSnapAlign)) continue;
-      const t = e.getBoundingClientRect().top;
-      if (dir > 0 && t > -1) room = Math.min(room, t - h);
-      if (dir < 0 && t < h + 1) room = Math.min(room, -t);
-      if (dir > 0 && t > 1 && t <= h + 1) ahead = Math.min(ahead ?? t, t);
-    }
-    return { room: Math.max(0, room), ahead };
-  }
-  return { room: 0, ahead: null };
-}
 
 function useHeld(v: string | null) {
   const [held, setHeld] = useState(v);
@@ -225,30 +204,7 @@ export default function Home() {
     top();
     if (document.readyState !== "complete") window.addEventListener("load", top, { once: true });
   }, []);
-  const [drawerEver, setDrawerEver] = useState(false);
-  const [drawerFailed, setDrawerFailed] = useState(false);
-  useEffect(() => {
-    if (!drawerSlug || drawerEver) return;
-    let live = true;
-    loadDrawer().then(() => { if (live) { setDrawerFailed(false); setDrawerEver(true); } }, () => { if (live) { setDrawerFailed(true); closeModel(); } });
-    return () => { live = false; };
-  }, [drawerSlug, drawerEver]);
-  useEffect(() => onDrawerLoaded(() => setDrawerFailed(false)), []);
-  useEffect(() => {
-    if (!drawerFailed) return;
-    const clear = () => setDrawerFailed(false);
-    const t = setTimeout(clear, 6000);
-    addEventListener('pointerdown', clear, { capture: true, passive: true });
-    addEventListener('keydown', clear, { capture: true, passive: true });
-    return () => { clearTimeout(t); removeEventListener('pointerdown', clear, { capture: true }); removeEventListener('keydown', clear, { capture: true }); };
-  }, [drawerFailed]);
-  useEffect(() => {
-    const near = (e: Event) => { if (e.target instanceof Element && e.target.closest('[data-model]')) { loadDrawer().catch(() => {}); off(); } };
-    const off = () => { removeEventListener('pointerover', near, true); removeEventListener('touchstart', near, true); };
-    addEventListener('pointerover', near, { capture: true, passive: true });
-    addEventListener('touchstart', near, { capture: true, passive: true });
-    return off;
-  }, []);
+  const { drawerEver, drawerFailed } = useDrawerLoader(drawerSlug);
 
   const screen = useScreen();
 
@@ -480,56 +436,7 @@ export default function Home() {
     return () => { ro.disconnect(); window.removeEventListener('resize', fit); };
   }, []);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const space = e.key === ' ';
-      const dir = space ? (e.shiftKey ? -1 : 1) : PAGE_KEYS[e.key];
-      if (!dir || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || (e.shiftKey && !space)) return;
-      const t = e.target instanceof Element ? e.target : null;
-      if (t?.closest('input, select, textarea, [contenteditable], dialog')) return;
-      if (space && t?.closest('button, a, summary, [role=button], [role=checkbox], [role=switch]')) return;
-      const sideways = e.key === 'ArrowLeft' || e.key === 'ArrowRight';
-      if (sideways ? t?.closest('.panel-scroll') : scrollsInside(t, dir)) return;
-      e.preventDefault();
-      pageBy(dir);
-    };
-    let wheel = wheelStart();
-    const onWheel = (e: WheelEvent) => {
-      if (e.ctrlKey || e.defaultPrevented) return;
-      const t = e.target instanceof Element ? e.target : null;
-      if (t?.closest('dialog')) return;
-      const dir = e.deltaY > 0 ? 1 : -1;
-      const px = Math.abs(e.deltaY) * (e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? window.innerHeight : 1);
-      const [next, act] = wheelStep(wheel, { t: e.timeStamp, dx: e.deltaX, dy: e.deltaY, px, inside: () => scrollsInside(t, dir), room: () => roomInside(dir) });
-      wheel = next;
-      if (act.kind === 'native') return;
-      e.preventDefault();
-      if (act.kind === 'scroll') window.scrollBy({ top: act.by, behavior: 'instant' });
-      else if (act.kind === 'snap') window.scrollBy({ top: act.by });
-      else if (act.kind === 'page') wheel = wheelPaged(wheel, e.timeStamp, pageBy(act.dir));
-    };
-    const onFocus = (e: FocusEvent) => {
-      const t = e.target instanceof Element ? e.target : null;
-      if (!t?.matches(':focus-visible') || t.closest('dialog')) return;
-      const stats = document.getElementById('stats');
-      const min = stats && t.closest('[data-stage]') ? stats.getBoundingClientRect().top + window.scrollY : 0;
-      requestAnimationFrame(() => !isPaging() && resnap(min));
-    };
-    const onResize = () => !isPhone() && resnap();
-    const onScrollEnd = () => !isPhone() && !isPaging() && resnap(0, true);
-    window.addEventListener('keydown', onKey);
-    window.addEventListener('wheel', onWheel, { passive: false });
-    window.addEventListener('focusin', onFocus);
-    window.addEventListener('resize', onResize);
-    window.addEventListener('scrollend', onScrollEnd);
-    return () => {
-      window.removeEventListener('scrollend', onScrollEnd);
-      window.removeEventListener('keydown', onKey);
-      window.removeEventListener('wheel', onWheel);
-      window.removeEventListener('focusin', onFocus);
-      window.removeEventListener('resize', onResize);
-    };
-  }, []);
+  usePagedInput();
 
   useLayoutEffect(() => {
     const left = isHandComplete && dealAt ? dealAt - Date.now() : 0;
@@ -732,93 +639,5 @@ export default function Home() {
       )}
     </div>
     </MotionConfig>
-  );
-}
-
-const widthOf = (el: HTMLElement) => parseFloat(getComputedStyle(el).width) || 0;
-function ElapsedClock({ startedAt }: { startedAt?: string }) {
-  const [elapsedTime, setElapsedTime] = useState('00:00:00');
-  useLayoutEffect(() => {
-    if (!startedAt) return;
-    const serverStartTime = new Date(startedAt);
-    const updateTimer = () => {
-      setElapsedTime(elapsedClock(serverStartTime.getTime(), Date.now()));
-    };
-    updateTimer();
-    const interval = setInterval(updateTimer, 1000);
-    return () => clearInterval(interval);
-  }, [startedAt]);
-  return <span className="text-body tabular-nums" style={{ color: MUTED }}>{elapsedTime}</span>;
-}
-
-function StatusRow({ className = '', line = false, statusKnown, handKnown, noHand, perTable = true, fold = false, zooming = 0, isLive, label, watching, handNumber, stakes, startedAt, reserve }: {
-  className?: string; line?: boolean; statusKnown: boolean; handKnown: boolean; noHand: boolean; perTable?: boolean; fold?: boolean; zooming?: number; isLive: boolean; label: string; watching: number | undefined;
-  handNumber: number; stakes: { smallBlind: number; bigBlind: number }; startedAt?: string;
-  reserve?: { hands: string[]; stakes: string[] };
-}) {
-  const held = (now: string, all: string[]) => (
-    <span className="inline-grid justify-items-center">
-      {[now, ...all.filter(l => l !== now)].map((l, i) => <span key={i} aria-hidden={i ? true : undefined} style={{ gridArea: '1 / 1', visibility: i ? 'hidden' : undefined }}>{l}</span>)}
-    </span>
-  );
-  const labelRef = useRef<HTMLDivElement>(null), handRef = useRef<HTMLDivElement>(null);
-  const [midW, setMidW] = useState<number | null>(null);
-  useLayoutEffect(() => {
-    const el = handRef.current;
-    if (!fold || !el) return;
-    const ro = new ResizeObserver(() => setMidW(widthOf(el)));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [fold]);
-  useLayoutEffect(() => {
-    const el = handRef.current;
-    if (fold && el && Math.abs(widthOf(el) - (midW ?? -1)) > 0.01) setMidW(widthOf(el));
-  }, [fold, midW, handNumber, stakes.smallBlind, stakes.bigBlind, reserve, handKnown, noHand, statusKnown, perTable]);
-  const glide = (p: string) => `${p} ${zooming}ms ${EASE}`;
-  const midStyle: CSSProperties | undefined = fold ? {
-    width: perTable ? midW ?? undefined : 0, marginLeft: perTable ? 0 : -16, opacity: perTable ? 1 : 0,
-    transition: prefersReducedMotion() || !zooming ? 'none' : ['width', 'margin-left', 'opacity'].map(glide).join(', '),
-  } : undefined;
-  useFillIn(labelRef, statusKnown);
-  useFillIn(handRef, handKnown || noHand);
-  const [labelBox, labelSize, labelAttrs] = useRememberedBox<HTMLSpanElement>('status-label', statusKnown, 'wh');
-  const [handBox, handSize, handAttrs] = useRememberedBox<HTMLSpanElement>(fold && reserve ? 'hand-no-tables' : 'hand-no', handKnown, 'wh');
-  const stakesItem = <span className="text-body" style={{ color: MUTED }}>{reserve ? held(stakesText(stakes.smallBlind, stakes.bigBlind), reserve.stakes) : stakesText(stakes.smallBlind, stakes.bigBlind)}</span>;
-  const perTableItems = noHand ? stakesItem : (
-    <>
-      <span ref={handBox} {...handAttrs} className="text-body tabular-nums" style={{ color: MUTED, ...handSize }}>{reserve ? held(`Hand ${handNumber || '0'}`, reserve.hands) : <>Hand {handNumber || '0'}</>}</span>
-      <div className="h-4 w-px" style={{ background: 'rgba(55, 53, 47, 0.09)' }} />
-      {stakesItem}
-      <div className="h-4 w-px" style={{ background: 'rgba(55, 53, 47, 0.09)' }} />
-      <ElapsedClock startedAt={startedAt} />
-    </>
-  );
-  const handItems = (
-    <div ref={handRef} data-status-hand className={`${fold ? 'flex items-center gap-x-s4 shrink-0' : 'contents'} ${handKnown || noHand ? '' : '[&>*]:invisible'}`}>
-      <div className="h-4 w-px" style={{ background: 'rgba(55, 53, 47, 0.09)' }} />
-      {fold ? <span {...{ [unitBoxAttr('status')]: '' }} className="inline-grid [&>*]:[grid-area:1/1]"><span className="flex items-center gap-x-s4">{perTableItems}</span></span> : perTableItems}
-      <span className="flex items-center gap-x-s4 !visible">
-        <span className="h-4 w-px" style={{ background: 'rgba(55, 53, 47, 0.09)' }} />
-        <UnitToggle />
-      </span>
-    </div>
-  );
-  return (
-    <div data-status-row className={`${line ? 'flex-nowrap whitespace-nowrap' : 'mb-s1 flex-wrap'} flex items-center justify-center gap-x-s4 gap-y-s1 [&_button]:relative [&_button]:after:absolute [&_button]:after:inset-x-0 [&_button]:after:-inset-y-1.5 [&_button]:after:content-[''] ${className}`}>
-      <div ref={labelRef} className={`flex items-center gap-s2 ${statusKnown ? '' : '[&>*]:invisible'}`}>
-        <span
-          aria-hidden
-          className="inline-block w-2.5 h-2.5 rounded-full"
-          style={{ background: isLive ? 'rgb(220, 38, 38)' : MUTED }}
-        />
-        <span ref={labelBox} {...labelAttrs} className="text-body font-semibold tabular-nums" style={{ color: TEXT, ...labelSize }}>
-          {label}
-          {statusKnown && watching !== undefined && ` · ${watching.toLocaleString('en-US')} watching`}
-        </span>
-        <span className="!visible ml-s1"><SoundToggle /></span>
-      </div>
-
-      {fold ? <div aria-hidden={!perTable || undefined} inert={!perTable || undefined} className="flex items-center overflow-hidden shrink-0" style={midStyle}>{handItems}</div> : handItems}
-    </div>
   );
 }
