@@ -190,7 +190,7 @@ func ReplayHand(rec history.HandRecord, featured int) (WhyHand, error) {
 
 	turns := 0
 	for settled := 0; ; {
-		if settled < 5 && !gs.IsHandComplete() && !gs.IsWaitingForAction() && gs.NeedToAdvanceStreet() {
+		if settled < 5 && streetDue(gs) {
 			if err := gs.AdvanceStreet(); err != nil {
 				return fail("advancing the street: %v", err)
 			}
@@ -255,7 +255,7 @@ func ReplayHand(rec history.HandRecord, featured int) (WhyHand, error) {
 		}
 		acted := c.publish(ServerMessage{Type: MsgLLMAction, Payload: said})
 		*gs = *next
-		if gs.NeedToAdvanceStreet() && !cardsToCome(gs) {
+		if streetDueAfterAction(gs) {
 			if err := gs.AdvanceStreet(); err != nil {
 				return fail("advancing the street: %v", err)
 			}

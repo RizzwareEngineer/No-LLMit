@@ -852,20 +852,7 @@ func eachHandIn(path string, each eachHand) error {
 		return err
 	}
 	defer f.Close()
-	scanner := bufio.NewScanner(f)
-	scanner.Buffer(nil, 64<<20)
-	for line := 1; scanner.Scan(); line++ {
-		if len(bytes.TrimSpace(scanner.Bytes())) == 0 {
-			continue
-		}
-		h, err := history.ReadHand(scanner.Bytes())
-		if err != nil {
-			log.Printf("!!! Skipping unreadable hand on line %d: %v", line, err)
-			continue
-		}
-		each(h)
-	}
-	return scanner.Err()
+	return history.EachHand(f, each)
 }
 
 func loadHandFile(path string) ([]history.HandRecord, error) {
