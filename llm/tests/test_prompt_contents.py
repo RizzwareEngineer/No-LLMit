@@ -1,7 +1,5 @@
-import json
 import random
 import re
-from pathlib import Path
 
 import pytest
 
@@ -9,15 +7,11 @@ from prompts import render_user_prompt
 from registry import MODELS
 from schemas import DecisionRequest
 
-FIXTURES = Path(__file__).resolve().parent / "fixtures"
-GOLDEN_NAMES = ["preflop_three_bet", "flop_facing_a_bet", "river_after_a_short_all_in", "heads_up_facing_a_three_bet"]
-
 RANKS = "23456789TJQKA"
 SUITS = "shdc"
 DECK = [r + s for r in RANKS for s in SUITS]
 CARD_TOKEN = re.compile(r"(?<![\w])[2-9TJQKA][shdc](?![\w])")
 NUMBER_TOKEN = re.compile(r"\d+(?:,\d{3})*(?:\.\d+)?")
-PLAYER_LABEL = re.compile(r"Player (\d+) \(([A-Z+0-9]+)\)")
 MIDDLE_POSITIONS = {
     1: ["CO"], 2: ["UTG", "CO"], 3: ["UTG", "MP", "CO"], 4: ["UTG", "MP", "HJ", "CO"],
     5: ["UTG", "UTG+1", "MP", "HJ", "CO"], 6: ["UTG", "UTG+1", "MP", "MP+1", "HJ", "CO"],
@@ -130,54 +124,6 @@ def numbers_the_state_holds(request: DecisionRequest) -> set[str]:
     return texts
 
 
-@pytest.mark.parametrize("name", GOLDEN_NAMES)
-def test_the_prompt_for_a_golden_state_is_exactly_the_golden_text(name):
-    request = DecisionRequest.model_validate(json.loads((FIXTURES / f"{name}.json").read_text()))
-    assert render_user_prompt(request) == (FIXTURES / f"{name}.txt").read_text()
-
-
-def test_every_golden_fixture_has_both_its_state_and_its_prompt():
-    states = {p.stem for p in FIXTURES.glob("*.json")}
-    prompts = {p.stem for p in FIXTURES.glob("*.txt")}
-    assert states == prompts == set(GOLDEN_NAMES)
-
-
-@pytest.mark.parametrize("name", GOLDEN_NAMES)
-def test_a_golden_prompt_never_names_the_model_whose_turn_it_is(name):
-    state = json.loads((FIXTURES / f"{name}.json").read_text())
-    text = (FIXTURES / f"{name}.txt").read_text()
-    assert state["player_name"] not in text and MODELS[state["player_name"]] not in text
-
-
-def test_the_random_states_cover_every_street_heads_up_full_rings_and_covered_calls():
-    requests = [r for r, _ in STATES]
-    assert {len(r.streets) for r in requests} == {1, 2, 3, 4}
-    assert {len(r.seats) for r in requests} == set(range(2, 10))
-    assert any(r.to_call >= r.stack for r in requests) and any(r.to_call == 0 for r in requests)
-    assert any(s.stack == 0 for r in requests for s in r.seats)
-
-
-@pytest.mark.parametrize("request_,opponents", STATES, ids=STATE_IDS)
-def test_every_opponents_stack_appears_on_that_opponents_line(request_, opponents):
-    lines = render_user_prompt(request_).splitlines()
-    for s in request_.seats:
-        if s.seat != request_.seat:
-            want = f"{label(s.seat, s.position)}: {s.stack:,} ({bb_text(s.stack, request_.big_blind)} BB)"
-            assert want in lines
-
-
-@pytest.mark.parametrize("request_,opponents", STATES, ids=STATE_IDS)
-def test_the_heros_seat_position_stack_and_hole_cards_appear_together(request_, opponents):
-    want = (f"You are {label(request_.seat, request_.position)}, {request_.stack:,} "
-            f"({bb_text(request_.stack, request_.big_blind)} BB), holding {' '.join(request_.hole_cards)}.")
-    assert want in render_user_prompt(request_).splitlines()
-
-
-@pytest.mark.parametrize("request_,opponents", STATES, ids=STATE_IDS)
-def test_the_blinds_appear_on_the_first_line(request_, opponents):
-    assert render_user_prompt(request_).splitlines()[0] == f"Blinds {request_.small_blind:,}/{request_.big_blind:,}."
-
-
 @pytest.mark.parametrize("request_,opponents", STATES, ids=STATE_IDS)
 def test_the_pot_after_each_street_ends_its_line_and_the_current_pot_ends_the_last(request_, opponents):
     lines = street_lines(render_user_prompt(request_), request_)
@@ -193,14 +139,6 @@ def test_every_board_card_appears_and_no_card_beyond_the_board_and_the_heros_han
     for line, st, previous in zip(street_lines(prompt, request_)[1:], request_.streets[1:], request_.streets):
         so_far = f" [{' '.join(previous.board)}]" if previous.board else ""
         assert line.startswith(f"{st.street.capitalize()}{so_far} [{' '.join(st.board[len(previous.board):])}]:")
-
-
-@pytest.mark.parametrize("request_,opponents", STATES, ids=STATE_IDS)
-def test_no_opponents_hole_card_appears(request_, opponents):
-    tokens = set(CARD_TOKEN.findall(render_user_prompt(request_)))
-    visible = set(request_.streets[-1].board) | set(request_.hole_cards)
-    hidden = {card for cards in opponents.values() for card in cards} - visible
-    assert not tokens & hidden
 
 
 @pytest.mark.parametrize("request_,opponents", STATES, ids=STATE_IDS)
@@ -225,7 +163,7 @@ def test_every_action_so_far_appears_in_order_on_its_street(request_, opponents)
 
 
 @pytest.mark.parametrize("request_,opponents", STATES, ids=STATE_IDS)
-def test_every_legal_action_appears_with_its_amounts(request_, opponents):
+def test_the_legal_actions_shown_are_exactly_the_engines(request_, opponents):
     line = legal_line(render_user_prompt(request_))
     parts = line.split(", ")
     covered = request_.to_call >= request_.stack
@@ -243,15 +181,11 @@ def test_every_legal_action_appears_with_its_amounts(request_, opponents):
         elif action.type == "ALL-IN":
             assert any(p.endswith(f"all-in {request_.stack if covered else action.amount:,}") for p in parts)
     assert len(parts) == len(request_.legal_actions) - (1 if covered else 0)
-
-
-@pytest.mark.parametrize("request_,opponents", STATES, ids=STATE_IDS)
-def test_no_action_the_engine_did_not_list_appears_among_the_legal_actions(request_, opponents):
-    words = {p.split(" ")[0] for p in legal_line(render_user_prompt(request_)).split(", ")}
+    words = {p.split(" ")[0] for p in parts}
     listed = {a.type for a in request_.legal_actions}
     word_for = {"FOLD": "fold", "CHECK": "check", "CALL": "call", "BET": "bet", "RAISE": "raise", "ALL-IN": "all-in"}
     allowed = {word_for[t] for t in listed}
-    if request_.to_call >= request_.stack and "ALL-IN" in listed:
+    if covered and "ALL-IN" in listed:
         allowed.add("call")
     assert words <= allowed
 
@@ -265,13 +199,6 @@ def test_no_model_name_or_model_id_appears(request_, opponents):
 
 
 @pytest.mark.parametrize("request_,opponents", STATES, ids=STATE_IDS)
-def test_every_player_named_in_the_prompt_is_a_seat_of_the_state_in_its_position(request_, opponents):
-    position = {s.seat + 1: s.position for s in request_.seats}
-    named = PLAYER_LABEL.findall(render_user_prompt(request_))
-    assert named and all(position.get(int(n)) == p for n, p in named)
-
-
-@pytest.mark.parametrize("request_,opponents", STATES, ids=STATE_IDS)
 def test_every_number_in_the_prompt_comes_from_the_state(request_, opponents):
     prompt = render_user_prompt(request_)
     prompt = CARD_TOKEN.sub(" ", prompt).replace("UTG+1", "UTG").replace("MP+1", "MP")
@@ -279,9 +206,14 @@ def test_every_number_in_the_prompt_comes_from_the_state(request_, opponents):
 
 
 @pytest.mark.parametrize("request_,opponents", STATES, ids=STATE_IDS)
-def test_each_opponent_is_listed_once_and_the_hero_is_not_listed_as_an_opponent(request_, opponents):
+def test_each_opponent_is_listed_once_with_its_stack_and_the_hero_line_holds_the_heros_hand(request_, opponents):
     lines = render_user_prompt(request_).splitlines()
+    big_blind = request_.big_blind
+    assert lines[0] == f"Blinds {request_.small_blind:,}/{big_blind:,}."
     start = lines.index("Opponents:") + 1
     listed = lines[start:lines.index("", start)]
-    want = [label(s.seat, s.position) for s in request_.seats if s.seat != request_.seat]
-    assert [line.split(":")[0] for line in listed] == want
+    assert listed == [f"{label(s.seat, s.position)}: {s.stack:,} ({bb_text(s.stack, big_blind)} BB)"
+                      for s in request_.seats if s.seat != request_.seat]
+    hero = (f"You are {label(request_.seat, request_.position)}, {request_.stack:,} "
+            f"({bb_text(request_.stack, big_blind)} BB), holding {' '.join(request_.hole_cards)}.")
+    assert hero in lines

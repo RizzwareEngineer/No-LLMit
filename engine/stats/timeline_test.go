@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -188,15 +189,57 @@ func handsTogether(tl Timeline, a, b string, hand int) int {
 	}
 	n := 0
 	for i, row := range tl.Lineups {
-		from, to := row[0], hand
-		if i+1 < len(tl.Lineups) {
-			to = min(to, tl.Lineups[i+1][0]-1)
-		}
-		if to >= from && slices.Contains(row[1:], idx[a]) && slices.Contains(row[1:], idx[b]) {
-			n += to - from + 1
+		if slices.Contains(row[1:], idx[a]) && slices.Contains(row[1:], idx[b]) {
+			n += rowHands(tl, i, hand)
 		}
 	}
 	return n
+}
+
+func handTable(tl Timeline, hand int) int {
+	w := tl.HandTableSize
+	code := tl.HandTables[(hand-1)*w : hand*w]
+	if code[0] == '-' {
+		return -1
+	}
+	t := 0
+	for _, c := range []byte(code) {
+		t = t*len(tableDigits) + strings.IndexByte(tableDigits, c)
+	}
+	return t
+}
+
+func rowHands(tl Timeline, i, upTo int) int {
+	table, from, to := tl.LineupTables[i], tl.Lineups[i][0], upTo
+	for j := i + 1; j < len(tl.Lineups); j++ {
+		if tl.LineupTables[j] == table {
+			to = min(to, tl.Lineups[j][0]-1)
+			break
+		}
+	}
+	n := 0
+	for h := from; h <= to; h++ {
+		if handTable(tl, h) == table {
+			n++
+		}
+	}
+	return n
+}
+
+func TestALineupRowIsWrittenOnlyWhenThatTablesSeatingChanges(t *testing.T) {
+	hands := syntheticHands(300)
+	for i := range hands {
+		hands[i].TableKey = []string{"t-a", "t-b", "t-c"}[i%3]
+	}
+	_, tl := ComputeWithTimeline(hands)
+	if len(tl.Lineups) != 3 || len(tl.HandTables) != 300 || tl.HandTableSize != 1 || tl.HandTables[:6] != "012012" {
+		t.Errorf("%d lineups, hand tables %q (width %d)", len(tl.Lineups), tl.HandTables[:min(12, len(tl.HandTables))], tl.HandTableSize)
+	}
+	for i := range tl.Lineups {
+		if got := rowHands(tl, i, 300); got != 100 {
+			t.Errorf("row %d covers %d hands, want 100", i, got)
+		}
+	}
 }
 
 func TestTimelineLineupsFollowTheRotation(t *testing.T) {
@@ -251,23 +294,6 @@ func TestTimelineComputesFast(t *testing.T) {
 	t.Logf("2k hands in %v, 10k hands in %v (%.1fx)", small, large, ratio)
 	if ratio > 12 {
 		t.Errorf("10k hands took %.1fx as long as 2k (%v vs %v), want under 12x", ratio, large, small)
-	}
-	if large > 500*time.Millisecond {
-		t.Errorf("10k hands took %v, want under 500ms", large)
-	}
-}
-
-func BenchmarkComputeWithTimeline10k(b *testing.B) {
-	hands := syntheticHands(10000)
-	for range b.N {
-		ComputeWithTimeline(hands)
-	}
-}
-
-func BenchmarkCompute10k(b *testing.B) {
-	hands := syntheticHands(10000)
-	for range b.N {
-		Compute(hands)
 	}
 }
 

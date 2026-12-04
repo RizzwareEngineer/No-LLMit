@@ -6,10 +6,6 @@ from schemas import DecisionRequest
 REASON = "Mock provider: random legal action, no model was called."
 
 _rng = random.Random(int(os.environ["MOCK_SEED"])) if os.getenv("MOCK_SEED") else random
-_BIG = os.getenv("MOCK_BETS") == "big"
-_REPEAT = max(1, int(os.getenv("MOCK_REASON_REPEAT") or 1))
-if _REPEAT > 1:
-    REASON = " ".join([REASON] * _REPEAT)
 
 
 def complete(request: DecisionRequest, messages: list[dict], timeout: float) -> dict:
@@ -23,7 +19,7 @@ def complete(request: DecisionRequest, messages: list[dict], timeout: float) -> 
     amount = 0
     if action in ("BET", "RAISE"):
         low, high = sizing.min, sizing.max
-        amount = high if _BIG else _rng.randint(low, min(high, low * 3))
+        amount = _rng.randint(low, min(high, low * 3))
 
     return {"raw": f"ACTION: {action}\nAMOUNT: {amount}\nREASON: {REASON}", "model": "mock", "usage": {}}
 

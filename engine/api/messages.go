@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/rizzwareengineer/no-LLMit/engine/game"
+	"github.com/rizzwareengineer/no-LLMit/engine/stats"
 )
 
 type MessageType string
@@ -39,6 +40,7 @@ type GameStatePayload struct {
 	GameStartTime    string               `json:"gameStartTime"`
 	NextHandInMs     int                  `json:"nextHandInMs,omitempty"`
 	Pace             float64              `json:"pace,omitempty"`
+	RunOut           bool                 `json:"runOut,omitempty"`
 }
 
 type PlayerStatePayload struct {
@@ -54,6 +56,8 @@ type PlayerStatePayload struct {
 	IsButton   bool     `json:"isButton"`
 	Position   string   `json:"position"`
 	Winnings   int      `json:"winnings"`
+	HandNet    *int     `json:"handNet,omitempty"`
+	WinChance  *int     `json:"winChance,omitempty"`
 }
 
 type WinnerPayload struct {
@@ -105,6 +109,8 @@ type LLMActionPayload struct {
 	Reason     string `json:"reason"`
 	Prompt     string `json:"prompt,omitempty"`
 	Reply      string `json:"reply,omitempty"`
+	Status     string `json:"status,omitempty"`
+	Retried    bool   `json:"retried,omitempty"`
 }
 
 type ButtonCardPayload struct {
@@ -141,7 +147,12 @@ func ConvertGameState(gs *game.GameState) GameStatePayload {
 			IsButton:   i == gs.ButtonIdx,
 			Position:   gs.PositionName(i),
 			Winnings:   p.Winnings,
+			HandNet:    handNet(gs, i),
 		}
+	}
+
+	for i, c := range winChances(gs) {
+		players[i].WinChance = c
 	}
 
 	return GameStatePayload{
@@ -158,7 +169,59 @@ func ConvertGameState(gs *game.GameState) GameStatePayload {
 			BigBlind:   gs.Stakes.BigBlind,
 		},
 		GameStartTime: gs.GameStartTime.Format("2006-01-02T15:04:05Z07:00"),
+		RunOut:        RunningOut(gs),
 	}
+}
+
+func RunningOut(gs *game.GameState) bool {
+	return !gs.IsHandComplete() && !gs.IsWaitingForAction() &&
+		gs.CountActivePlayers() >= 2 && gs.CountActiveNonAllInPlayers() <= 1
+}
+
+func chanceInputs(gs *game.GameState) (holes [][]game.Card, seats []int, ok bool) {
+	if !RunningOut(gs) {
+		return nil, nil, false
+	}
+	for i, p := range gs.Players {
+		if p.Status != game.PlayerActive && p.Status != game.PlayerAllIn {
+			continue
+		}
+		if len(p.HoleCards) != 2 {
+			return nil, nil, false
+		}
+		holes = append(holes, p.HoleCards)
+		seats = append(seats, i)
+	}
+	return holes, seats, true
+}
+
+func WarmWinChances(gs *game.GameState) bool {
+	holes, _, ok := chanceInputs(gs)
+	if !ok || stats.CachedWinChances(holes, gs.CommunityCards) != nil {
+		return false
+	}
+	stats.WinChances(holes, gs.CommunityCards)
+	return true
+}
+
+func winChances(gs *game.GameState) []*int {
+	holes, seats, ok := chanceInputs(gs)
+	if !ok {
+		return nil
+	}
+	out := make([]*int, len(gs.Players))
+	for k, c := range stats.CachedWinChances(holes, gs.CommunityCards) {
+		out[seats[k]] = &c
+	}
+	return out
+}
+
+func handNet(gs *game.GameState, idx int) *int {
+	if !gs.IsHandComplete() || len(gs.Winners) == 0 {
+		return nil
+	}
+	net := gs.Players[idx].Stack - gs.Players[idx].HandStartStack
+	return &net
 }
 
 func convertWinners(winners []game.Winner) []WinnerPayload {

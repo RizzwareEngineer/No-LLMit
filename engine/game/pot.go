@@ -151,21 +151,25 @@ func (gs *GameState) awardPotToLastPlayer() *Winner {
 		return nil
 	}
 
-	totalPot := gs.SimplifiedPotCalculation()
-	profit := totalPot - gs.Players[lastPlayerIdx].TotalBetThisHand
-
-	gs.Players[lastPlayerIdx].Stack += totalPot
-	gs.Players[lastPlayerIdx].Winnings += profit
-
+	covered := gs.Players[lastPlayerIdx].TotalBetThisHand
+	won := 0
 	for i := range gs.Players {
-		if i != lastPlayerIdx && gs.Players[i].TotalBetThisHand > 0 {
-			gs.Players[i].Winnings -= gs.Players[i].TotalBetThisHand
+		p := &gs.Players[i]
+		if i == lastPlayerIdx || p.TotalBetThisHand == 0 {
+			continue
 		}
+		lost := min(p.TotalBetThisHand, covered)
+		p.Stack += p.TotalBetThisHand - lost
+		p.Winnings -= lost
+		won += lost
 	}
+
+	gs.Players[lastPlayerIdx].Stack += covered + won
+	gs.Players[lastPlayerIdx].Winnings += won
 
 	return &Winner{
 		PlayerIdx: lastPlayerIdx,
-		Amount:    totalPot,
+		Amount:    covered + won,
 		HandDesc:  "others folded",
 	}
 }

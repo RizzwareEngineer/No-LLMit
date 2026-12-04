@@ -10,13 +10,19 @@ import (
 	"time"
 
 	"github.com/rizzwareengineer/no-LLMit/engine/game"
+	"github.com/rizzwareengineer/no-LLMit/engine/history"
 )
 
-var (
-	llmServiceURL = getEnv("LLM_SERVICE_URL", "http://localhost:5001")
-	llmTimeout    = 50 * time.Second
-	TurnBudget    = llmTimeout
+var llmServiceURL = getEnv("LLM_SERVICE_URL", "http://localhost:5001")
+
+const (
+	DefaultTurnBudget = 50 * time.Second
+	maxDecideTimeout  = 120 * time.Second
 )
+
+func decideTimeout(budget time.Duration) time.Duration {
+	return min(budget+5*time.Second, maxDecideTimeout)
+}
 
 func getEnv(key, fallback string) string {
 	if val := os.Getenv(key); val != "" {
@@ -80,15 +86,24 @@ type LLMDecisionResponse struct {
 	PromptVersion    string   `json:"prompt_version"`
 	ReasoningTokens  *int     `json:"reasoning_tokens"`
 	UpstreamProvider string   `json:"upstream_provider"`
+	ModelRequested   string   `json:"model_requested"`
+
+	Attempts []Attempt `json:"attempts"`
 }
 
-func GetLLMDecision(req DecisionRequest) (*LLMDecisionResponse, error) {
+type Attempt struct {
+	history.AttemptRecord
+	Raw       *string `json:"raw"`
+	Reasoning *string `json:"reasoning"`
+}
+
+func GetLLMDecision(req DecisionRequest, budget time.Duration) (*LLMDecisionResponse, error) {
 	jsonBody, err := json.Marshal(req)
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal request: %w", err)
 	}
 
-	httpClient := &http.Client{Timeout: llmTimeout}
+	httpClient := &http.Client{Timeout: decideTimeout(budget)}
 	url := fmt.Sprintf("%s/decide", llmServiceURL)
 
 	httpReq, err := newLLMRequest("POST", url, bytes.NewReader(jsonBody))
@@ -156,13 +171,17 @@ func GetLLMUsage() (json.RawMessage, error) {
 	return raw, nil
 }
 
-func GetSystemPrompt() (version, prompt string, err error) {
-	var body struct {
-		PromptVersion string `json:"prompt_version"`
-		SystemPrompt  string `json:"system_prompt"`
-	}
-	err = getJSON("/prompt", &body)
-	return body.PromptVersion, body.SystemPrompt, err
+type PromptInfo struct {
+	PromptVersion string          `json:"prompt_version"`
+	SystemPrompt  string          `json:"system_prompt"`
+	Provider      string          `json:"provider"`
+	Settings      json.RawMessage `json:"settings"`
+}
+
+func GetPromptInfo() (PromptInfo, error) {
+	var body PromptInfo
+	err := getJSON("/prompt", &body)
+	return body, err
 }
 
 func RenderPrompt(req DecisionRequest) (string, error) {
@@ -192,14 +211,15 @@ func RenderPrompt(req DecisionRequest) (string, error) {
 	return body.Prompt, nil
 }
 
-func GetSeated(session int) ([]string, error) {
+func GetSeated(session int) ([]string, time.Duration, error) {
 	var body struct {
 		Seated      []string `json:"seated"`
 		TurnBudgetS float64  `json:"turn_budget_s"`
 	}
 	err := getJSON(fmt.Sprintf("/models?session=%d", session), &body)
+	budget := DefaultTurnBudget
 	if err == nil && body.TurnBudgetS > 0 {
-		TurnBudget = time.Duration(body.TurnBudgetS * float64(time.Second))
+		budget = time.Duration(body.TurnBudgetS * float64(time.Second))
 	}
-	return body.Seated, err
+	return body.Seated, budget, err
 }

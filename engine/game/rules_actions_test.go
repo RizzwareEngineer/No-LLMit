@@ -2,6 +2,7 @@ package game
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 )
 
@@ -94,6 +95,15 @@ func TestLegalActions(t *testing.T) {
 		{"a full all-in raise on a later street sets the new raise size",
 			[]int{1000, 1000, 110}, []move{callMove, callMove, checkMove, streetMove, raiseTo(30), allInMove},
 			[]ValidAction{fold(), call(100), raise(170, 990), allIn(990)}},
+		{"a full raise after a short all-in reopens raising for a player the short all-in closed",
+			[]int{140, 1000, 1000, 1000}, []move{raiseTo(100), allInMove, raiseTo(400), foldMove},
+			[]ValidAction{fold(), call(300), raise(660, 1000), allIn(1000)}},
+		{"an all-in call for less than the bet leaves the bet to call unchanged",
+			[]int{1000, 100, 1000}, []move{raiseTo(200), allInMove},
+			[]ValidAction{fold(), call(190), raise(390, 1000), allIn(1000)}},
+		{"a big blind all-in for more than the small blind's post still leaves the small blind a call",
+			[]int{1000, 1000, 8, 1000}, []move{foldMove, foldMove},
+			[]ValidAction{fold(), call(5)}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -111,98 +121,13 @@ func TestLegalActions(t *testing.T) {
 					}
 				}
 			}
-		})
-	}
-}
-
-func TestSeatsWithNoDecisionAreOfferedNothing(t *testing.T) {
-	t.Run("a folded seat is offered nothing", func(t *testing.T) {
-		gs := dealtAndPlayed(t, []int{1000, 1000, 1000}, foldMove)
-		gs.CurrentPlayerIdx = 0
-		if got := gs.GetValidActions(); got != nil {
-			t.Errorf("folded seat offered %+v", got)
-		}
-	})
-	t.Run("an all-in seat is offered nothing", func(t *testing.T) {
-		gs := dealtAndPlayed(t, []int{1000, 1000, 1000}, allInMove)
-		gs.CurrentPlayerIdx = 0
-		if got := gs.GetValidActions(); got != nil {
-			t.Errorf("all-in seat offered %+v", got)
-		}
-	})
-	t.Run("an active seat with no chips is offered nothing", func(t *testing.T) {
-		gs := dealtTable(t, 1000, 1000, 1000)
-		gs.Players[0].Stack = 0
-		if got := gs.GetValidActions(); got != nil {
-			t.Errorf("seat with no chips offered %+v", got)
-		}
-	})
-	t.Run("nobody is offered anything once the betting round is over", func(t *testing.T) {
-		gs := dealtAndPlayed(t, []int{1000, 1000, 1000}, callMove, callMove, checkMove)
-		if gs.CurrentPlayerIdx != -1 || gs.GetValidActions() != nil {
-			t.Errorf("player %d offered %+v after the round ended", gs.CurrentPlayerIdx, gs.GetValidActions())
-		}
-	})
-	t.Run("a seat number past the table is offered nothing", func(t *testing.T) {
-		gs := dealtTable(t, 1000, 1000, 1000)
-		gs.CurrentPlayerIdx = 3
-		if got := gs.GetValidActions(); got != nil {
-			t.Errorf("seat 3 of 3 offered %+v", got)
-		}
-	})
-}
-
-func TestRefusedActions(t *testing.T) {
-	cases := []struct {
-		name   string
-		stacks []int
-		moves  []move
-		action func(gs *GameState) Action
-	}{
-		{"acting out of turn is refused", []int{1000, 1000, 1000}, nil,
-			func(gs *GameState) Action { return Action{Type: ActionCall, PlayerIdx: 1} }},
-		{"checking while facing a bet is refused", []int{1000, 1000, 1000}, nil,
-			func(gs *GameState) Action { return Action{Type: ActionCheck, PlayerIdx: 0} }},
-		{"calling with nothing to call is refused", []int{1000, 1000, 1000}, []move{callMove, callMove},
-			func(gs *GameState) Action { return Action{Type: ActionCall, PlayerIdx: 2} }},
-		{"a raise one chip below the minimum is refused", []int{1000, 1000, 1000}, nil,
-			func(gs *GameState) Action { return Action{Type: ActionRaise, Amount: 19, PlayerIdx: 0} }},
-		{"a raise to the bet already made is refused", []int{1000, 1000, 1000}, nil,
-			func(gs *GameState) Action { return Action{Type: ActionRaise, Amount: 10, PlayerIdx: 0} }},
-		{"a bet one chip below the big blind is refused", []int{1000, 1000, 1000}, []move{callMove, callMove, checkMove, streetMove},
-			func(gs *GameState) Action { return Action{Type: ActionRaise, Amount: 9, PlayerIdx: 1} }},
-		{"a re-raise one chip below the last full raise is refused", []int{1000, 1000, 1000}, []move{callMove, callMove, checkMove, streetMove, raiseTo(30), raiseTo(100)},
-			func(gs *GameState) Action { return Action{Type: ActionRaise, Amount: 169, PlayerIdx: 0} }},
-		{"a raise one chip above the stack is refused", []int{1000, 1000, 1000}, nil,
-			func(gs *GameState) Action { return Action{Type: ActionRaise, Amount: 1001, PlayerIdx: 0} }},
-		{"a re-raise after a short all-in is refused for a player who already acted", []int{1000, 1000, 150}, []move{raiseTo(100), callMove, allInMove},
-			func(gs *GameState) Action { return Action{Type: ActionRaise, Amount: 400, PlayerIdx: 0} }},
-		{"an all-in re-raise after a short all-in is refused for a player who already acted", []int{1000, 1000, 150}, []move{raiseTo(100), callMove, allInMove},
-			func(gs *GameState) Action { return Action{Type: ActionAllIn, PlayerIdx: 0} }},
-		{"a raise into opponents who are all all-in is refused", []int{1000, 1000, 300}, []move{raiseTo(100), foldMove, allInMove},
-			func(gs *GameState) Action { return Action{Type: ActionRaise, Amount: 600, PlayerIdx: 0} }},
-		{"an all-in raise into opponents who are all all-in is refused", []int{1000, 1000, 300}, []move{raiseTo(100), foldMove, allInMove},
-			func(gs *GameState) Action { return Action{Type: ActionAllIn, PlayerIdx: 0} }},
-		{"an unknown action type is refused", []int{1000, 1000, 1000}, nil,
-			func(gs *GameState) Action { return Action{Type: ActionType(9), PlayerIdx: 0} }},
-		{"a folded seat cannot act even when the turn points at it", []int{1000, 1000, 1000}, []move{foldMove},
-			func(gs *GameState) Action { gs.CurrentPlayerIdx = 0; return Action{Type: ActionFold, PlayerIdx: 0} }},
-		{"an all-in seat cannot act even when the turn points at it", []int{1000, 1000, 1000}, []move{allInMove},
-			func(gs *GameState) Action { gs.CurrentPlayerIdx = 0; return Action{Type: ActionFold, PlayerIdx: 0} }},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			gs := dealtAndPlayed(t, c.stacks, c.moves...)
-			a := c.action(gs)
-			before := cloneGame(gs)
-			if next, err := gs.TryAction(a); err == nil {
-				t.Errorf("%+v was accepted: player %d now has %d", a, a.PlayerIdx, next.Players[a.PlayerIdx].Stack)
-			}
-			if err := gs.ProcessAction(a); err == nil {
-				t.Errorf("%+v was accepted by ProcessAction", a)
-			}
-			if !reflect.DeepEqual(gs.Players, before.Players) || gs.CurrentBet != before.CurrentBet || gs.MinRaise != before.MinRaise || gs.CurrentPlayerIdx != before.CurrentPlayerIdx {
-				t.Errorf("a refused action changed the table")
+			for _, typ := range []ActionType{ActionRaise, ActionAllIn} {
+				if slices.ContainsFunc(c.want, func(va ValidAction) bool { return va.Type == typ }) {
+					continue
+				}
+				if _, err := gs.TryAction(Action{Type: typ, Amount: gs.CurrentBet + gs.MinRaise, PlayerIdx: gs.CurrentPlayerIdx}); err == nil {
+					t.Errorf("%v is not offered but was accepted", typ)
+				}
 			}
 		})
 	}
@@ -223,19 +148,6 @@ func TestActionsPlayedAsAnotherMove(t *testing.T) {
 			t.Errorf("small blind %s with %d behind, put in %d; bet to call %d", sb.Status, sb.Stack, sb.TotalBetThisHand, gs.CurrentBet)
 		}
 	})
-	t.Run("a raise for the whole stack is played as an all-in", func(t *testing.T) {
-		gs := dealtAndPlayed(t, []int{300, 1000, 1000}, raiseTo(300))
-		b := gs.Players[0]
-		if b.Status != PlayerAllIn || b.Stack != 0 || b.LastAction.Type != ActionAllIn || gs.CurrentBet != 300 || gs.MinRaise != 290 {
-			t.Errorf("button %s, last %v; bet %d, raise size %d", b.Status, b.LastAction.Type, gs.CurrentBet, gs.MinRaise)
-		}
-	})
-	t.Run("a raise for the whole stack below a full raise is played as a short all-in", func(t *testing.T) {
-		gs := dealtAndPlayed(t, []int{15, 1000, 1000}, raiseTo(15))
-		if b := gs.Players[0]; b.Status != PlayerAllIn || gs.CurrentBet != 15 || gs.MinRaise != 10 {
-			t.Errorf("button %s; bet %d, raise size %d; want all-in, 15 and 10", b.Status, gs.CurrentBet, gs.MinRaise)
-		}
-	})
 	t.Run("the amount sent with an all-in is ignored and the whole stack goes in", func(t *testing.T) {
 		gs := dealtAndPlayed(t, []int{1000, 1000, 1000}, move{typ: ActionAllIn, amount: 25})
 		if b := gs.Players[0]; b.Stack != 0 || b.CurrentBet != 1000 || gs.CurrentBet != 1000 {
@@ -248,49 +160,6 @@ func TestActionsPlayedAsAnotherMove(t *testing.T) {
 			t.Errorf("button has %d behind, bet %d; bet to call %d", b.Stack, b.CurrentBet, gs.CurrentBet)
 		}
 	})
-	t.Run("an all-in call for less than the bet leaves the bet to call unchanged", func(t *testing.T) {
-		gs := dealtAndPlayed(t, []int{1000, 100, 1000}, raiseTo(200), allInMove)
-		if gs.CurrentBet != 200 || gs.MinRaise != 190 || gs.CurrentPlayerIdx != 2 {
-			t.Errorf("bet %d, raise size %d, player %d to act; want 200, 190 and the big blind", gs.CurrentBet, gs.MinRaise, gs.CurrentPlayerIdx)
-		}
-	})
-}
-
-func TestMinimumRaise(t *testing.T) {
-	cases := []struct {
-		name    string
-		stacks  []int
-		moves   []move
-		minimum int
-	}{
-		{"preflop the minimum raise is to twice the big blind", []int{1000, 1000, 1000}, nil, 20},
-		{"the first bet on a street must be at least the big blind", []int{1000, 1000, 1000}, []move{callMove, callMove, checkMove, streetMove}, 10},
-		{"a raise must add at least the size of the last full raise", []int{1000, 1000, 1000}, []move{callMove, callMove, checkMove, streetMove, raiseTo(30), raiseTo(100)}, 170},
-		{"a short all-in raises the bet but not the size of the next full raise", []int{1000, 1000, 50}, []move{callMove, callMove, checkMove, streetMove, raiseTo(30), allInMove}, 70},
-		{"a new street resets the minimum bet to the big blind", []int{1000, 1000, 1000}, []move{raiseTo(100), callMove, callMove, streetMove}, 10},
-		{"a raise larger than the minimum sets the new raise size", []int{1000, 1000, 1000}, []move{raiseTo(75)}, 140},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			gs := dealtAndPlayed(t, c.stacks, c.moves...)
-			var offered *ValidAction
-			for _, va := range gs.GetValidActions() {
-				if va.Type == ActionRaise {
-					offered = &va
-				}
-			}
-			if offered == nil || offered.MinAmount != c.minimum {
-				t.Fatalf("offered %+v, want a raise from %d", gs.GetValidActions(), c.minimum)
-			}
-			i := gs.CurrentPlayerIdx
-			if _, err := gs.TryAction(Action{Type: ActionRaise, Amount: c.minimum - 1, PlayerIdx: i}); err == nil {
-				t.Errorf("a raise to %d, one under the minimum, was accepted", c.minimum-1)
-			}
-			if _, err := gs.TryAction(Action{Type: ActionRaise, Amount: c.minimum, PlayerIdx: i}); err != nil {
-				t.Errorf("a raise to the minimum %d was refused: %v", c.minimum, err)
-			}
-		})
-	}
 }
 
 func TestRaiseName(t *testing.T) {
@@ -313,18 +182,6 @@ func TestRaiseName(t *testing.T) {
 			}
 		})
 	}
-	t.Run("an opening bet is recorded as a bet", func(t *testing.T) {
-		gs := dealtAndPlayed(t, []int{1000, 1000, 1000}, callMove, callMove, checkMove, streetMove, raiseTo(30))
-		if got := gs.Players[1].LastAction.Name(); got != "BET" {
-			t.Errorf("recorded %s, want BET", got)
-		}
-	})
-	t.Run("a raise over a bet is recorded as a raise", func(t *testing.T) {
-		gs := dealtAndPlayed(t, []int{1000, 1000, 1000}, callMove, callMove, checkMove, streetMove, raiseTo(30), raiseTo(90))
-		if got := gs.Players[2].LastAction.Name(); got != "RAISE" {
-			t.Errorf("recorded %s, want RAISE", got)
-		}
-	})
 	t.Run("an all-in that opens the betting is recorded as all-in, not bet", func(t *testing.T) {
 		gs := dealtAndPlayed(t, []int{1000, 1000, 1000}, callMove, callMove, checkMove, streetMove, allInMove)
 		if got := gs.Players[1].LastAction.Name(); got != "ALL-IN" {

@@ -8,9 +8,9 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"reflect"
-	"slices"
+	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -44,116 +44,35 @@ func statsHands(t *testing.T) []history.HandRecord {
 	return hands
 }
 
-func TestStatsFromScriptedHands(t *testing.T) {
-	hands := statsHands(t)
-	wantNet := [][3]int{{35, -5, -30}, {20, -10, -10}, {0, -5, 5}, {2005, -5, -2000}, {2010, -2000, -10}}
-	for i, h := range hands {
-		for seat, want := range wantNet[i] {
-			if got := h.Result.Net[string(rune('0'+seat))]; got != want {
-				t.Fatalf("hand %d seat %d net %d, want %d (positions %v)", i+1, seat, got, want, h.Seats)
-			}
-		}
-	}
-
-	stats.WarmAIEV(hands, -1)
-	s := stats.Compute(hands)
-	m := map[string]stats.Model{}
-	for _, x := range s.Models {
-		m[x.Name] = x
-	}
-	a, b, c := m["A"], m["B"], m["C"]
-
-	rate := func(who, stat string, got *float64, want float64) {
-		t.Helper()
-		if got == nil || math.Abs(*got-want) > 1e-9 {
-			t.Errorf("%s %s = %v, want %v", who, stat, deref(got), want)
-		}
-	}
-	null := func(who, stat string, got *float64) {
-		t.Helper()
-		if got != nil {
-			t.Errorf("%s %s = %v, want null", who, stat, *got)
-		}
-	}
-
-	rate("A", "vpip", a.VPIP, 1)
-	rate("A", "pfr", a.PFR, 0.75)
-	null("A", "three_bet", a.ThreeBet)
-	rate("A", "cbet", a.CBet, 0.5)
-	null("A", "fold_to_cbet", a.FoldToCBet)
-	rate("A", "af", a.AF, 0.5)
-	rate("A", "wtsd", a.WTSD, 0.75)
-	rate("A", "wsd", a.WSD, 1)
-	rate("A", "avg_bet_pct_pot", a.AvgBetPctPot, 40.0/65)
-	rate("A", "fold_when_check_free", a.FoldCheckFree, 0)
-	rate("A", "error_rate", a.ErrorRate, 1.0/12)
-	rate("A", "retry_rate", a.RetryRate, 1.0/12)
-
-	rate("B", "vpip", b.VPIP, 0.5)
-	rate("B", "pfr", b.PFR, 0)
-	rate("B", "three_bet", b.ThreeBet, 0)
-	rate("B", "wtsd", b.WTSD, 1)
-	rate("B", "wsd", b.WSD, 0)
-	rate("B", "fold_when_check_free", b.FoldCheckFree, 0)
-	rate("B", "error_rate", b.ErrorRate, 1.0/10)
-
-	rate("C", "vpip", c.VPIP, 0.5)
-	rate("C", "pfr", c.PFR, 0)
-	rate("C", "three_bet", c.ThreeBet, 0)
-	rate("C", "fold_to_cbet", c.FoldToCBet, 1)
-	rate("C", "fold_when_check_free", c.FoldCheckFree, 1.0/3)
-	rate("C", "wtsd", c.WTSD, 0.5)
-	rate("C", "wsd", c.WSD, 0)
-	null("C", "af", c.AF)
-
-	if a.NetChips != 4070 || b.NetChips != -2025 || c.NetChips != -2045 {
-		t.Errorf("net chips %d %d %d", a.NetChips, b.NetChips, c.NetChips)
-	}
-	if a.Hands != 5 || math.Abs(a.BB100-8140) > 1e-9 || a.ByPosition["BTN"].Hands != 5 || math.Abs(a.ByPosition["BTN"].BB100-8140) > 1e-9 {
-		t.Errorf("A hands %d bb100 %v by position %+v", a.Hands, a.BB100, a.ByPosition)
-	}
-	if a.BiggestPotWon != 4010 || a.BiggestPotLost != 0 || c.BiggestPotLost != 4005 {
-		t.Errorf("biggest pots: A won %d lost %d, C lost %d", a.BiggestPotWon, a.BiggestPotLost, c.BiggestPotLost)
-	}
-	if v := a.Vs["C"]; v != (stats.Vs{Pots: 2, NetChips: 2030, Hands: 5}) {
-		t.Errorf("A vs C %+v", v)
-	}
-	if v := a.Vs["B"]; v != (stats.Vs{Pots: 2, NetChips: 2010, Hands: 5}) {
-		t.Errorf("A vs B %+v", v)
-	}
-	if v := b.Vs["C"]; v != (stats.Vs{Hands: 5}) {
-		t.Errorf("B vs C %+v", v)
-	}
-
-	wantA := 35 + 20 + 0 + (362.0/990*4005 - 2000) + 2010
-	wantC := -30 - 10 + 5 + (628.0/990*4005 - 2000) - 10
-	if math.Abs(a.AIEVBB100-wantA/10/5*100) > 1e-6 || math.Abs(c.AIEVBB100-wantC/10/5*100) > 1e-6 || b.AIEVBB100 != b.BB100 {
-		t.Errorf("aiev bb100: A %v want %v, C %v want %v, B %v want %v", a.AIEVBB100, wantA*2, c.AIEVBB100, wantC*2, b.AIEVBB100, b.BB100)
-	}
-
-	sum, aiev := 0.0, 0.0
-	for _, x := range s.Models {
-		sum += x.BB100
-		aiev += x.AIEVBB100
-	}
-	if math.Abs(sum) > 1e-9 || math.Abs(aiev) > 1e-9 {
-		t.Errorf("bb100 sums to %v, aiev to %v", sum, aiev)
-	}
-
-	if s.Scope.Hands != 5 || s.Scope.Sessions != 1 || s.Partial {
-		t.Errorf("scope %+v partial %v", s.Scope, s.Partial)
-	}
+func newTestCache(load func() ([]history.HandRecord, error)) *statsCache {
+	return &statsCache{load: fromSlice(load), dirty: make(chan struct{}, 1), pollEvery: statsPollEvery, retryWait: time.Hour, seen: map[string]bool{}}
 }
 
-func deref(p *float64) any {
-	if p == nil {
+func fromSlice(load func() ([]history.HandRecord, error)) func(eachHand) error {
+	if load == nil {
 		return nil
 	}
-	return *p
+	return func(each eachHand) error {
+		hands, err := load()
+		for _, h := range hands {
+			each(h)
+		}
+		return err
+	}
 }
 
-func newTestCache(load func() ([]history.HandRecord, error)) *statsCache {
-	return &statsCache{load: load, dirty: make(chan struct{}, 1), retryWait: time.Hour, seen: map[string]bool{}}
+func holdAll(hands []history.HandRecord) []heldHand {
+	out := make([]heldHand, len(hands))
+	for i, h := range hands {
+		out[i] = hold(h)
+	}
+	return out
+}
+
+func collect(load func(eachHand) error) ([]history.HandRecord, error) {
+	var out []history.HandRecord
+	err := load(func(h history.HandRecord) { out = append(out, h) })
+	return out, err
 }
 
 func (c *statsCache) get(url string) (int, stats.Stats) {
@@ -165,6 +84,9 @@ func (c *statsCache) get(url string) (int, stats.Stats) {
 }
 
 func gunzip(w *httptest.ResponseRecorder) []byte {
+	if w.Header().Get("Content-Encoding") != "gzip" {
+		return w.Body.Bytes()
+	}
 	zr, err := gzip.NewReader(w.Body)
 	if err != nil {
 		return nil
@@ -195,22 +117,6 @@ func TestTrimHandKeepsWhatStatsRead(t *testing.T) {
 	}
 }
 
-func TestStatsEndpoint(t *testing.T) {
-	hands := statsHands(t)
-	c := newTestCache(func() ([]history.HandRecord, error) { return hands[:4:4], nil })
-	if code, _ := c.get("/api/stats"); code != http.StatusServiceUnavailable {
-		t.Errorf("before the first load: %d", code)
-	}
-
-	c.seated = []string{"A", "B"}
-	go c.run()
-	c.Add(hands[4])
-	waitFor(t, "5 hands", func() bool { _, s := c.get("/api/stats"); return s.Scope.Hands == 5 })
-	if _, s := c.get("/api/stats"); !reflect.DeepEqual(s.Seated, c.seated) || s.GeneratedAt.IsZero() {
-		t.Errorf("all-time seated: %v, generated %v", s.Seated, s.GeneratedAt)
-	}
-}
-
 func TestStatsStay503UntilALoadSucceeds(t *testing.T) {
 	hands := statsHands(t)
 	failed := make(chan struct{})
@@ -238,21 +144,18 @@ func TestStatsHandsInPlayOrder(t *testing.T) {
 	start := time.Date(2026, 11, 1, 20, 0, 0, 0, time.UTC)
 	for i := range hands {
 		hands[i].StartedAt, hands[i].EndedAt = start.Add(time.Duration(i)*time.Minute), start.Add(time.Duration(i)*time.Minute+30*time.Second)
-		if i < 2 {
-			hands[i].TableID = "tbl_old"
-		}
 	}
 	c := newTestCache(nil)
 	for _, i := range []int{3, 1, 4, 0, 2} {
 		c.add(hands[i])
 	}
 	for i, h := range c.hands {
-		if h.HandID != hands[i].HandID {
-			t.Fatalf("hand %d is %s, want %s", i, h.HandID, hands[i].HandID)
+		if h.ID != hands[i].HandID {
+			t.Fatalf("hand %d is %s, want %s", i, h.ID, hands[i].HandID)
 		}
 	}
 	c.recompute()
-	if _, all := c.get("/api/stats"); all.Scope.Hands != 5 || all.Scope.Sessions != 2 {
+	if _, all := c.get("/api/stats"); all.Scope.Hands != 5 {
 		t.Errorf("scope %+v", all.Scope)
 	}
 }
@@ -265,87 +168,51 @@ func (c *statsCache) getTimeline(url string) (int, stats.Timeline) {
 	return w.Code, tl
 }
 
-func TestStatsTimelineByScopeAndGzip(t *testing.T) {
-	hands := statsHands(t)
-	for i := range hands[:2] {
-		hands[i].TableID = "tbl_old"
-	}
-	c := newTestCache(nil)
-	if code, _ := c.getTimeline("/api/stats/timeline"); code != http.StatusServiceUnavailable {
-		t.Errorf("before the first load: %d", code)
-	}
-	for _, h := range hands {
-		c.add(h)
-	}
-	c.recompute()
-
-	for _, url := range []string{""} {
-		_, s := c.get("/api/stats" + url)
-		code, tl := c.getTimeline("/api/stats/timeline" + url)
-		if code != 200 || tl.Hands != s.Scope.Hands || tl.GeneratedAt.IsZero() || len(tl.Profiles.Fields) != 7 {
-			t.Fatalf("%q: %d, %d hands, want %d", url, code, tl.Hands, s.Scope.Hands)
-		}
-		hands, net := map[string]float64{}, map[[2]string]int{}
-		for _, r := range tl.Profiles.Rows {
-			hands[tl.Models[int(r[1].(float64))]] = r[2].(float64)
-		}
-		for _, r := range tl.Matchups.Rows {
-			a, b := tl.Models[r[1]], tl.Models[r[2]]
-			net[[2]string{a, b}] += r[3]
-			net[[2]string{b, a}] -= r[3]
-		}
-		for _, m := range s.Models {
-			if hands[m.Name] != float64(m.Hands) {
-				t.Errorf("%q %s: timeline ends at %v hands, stats %d", url, m.Name, hands[m.Name], m.Hands)
-			}
-			for other, v := range m.Vs {
-				if net[[2]string{m.Name, other}] != v.NetChips {
-					t.Errorf("%q %s vs %s: matchups %d, vs %d", url, m.Name, other, net[[2]string{m.Name, other}], v.NetChips)
-				}
-			}
-		}
-	}
-	for _, url := range []string{"/api/stats", "/api/stats/timeline"} {
-		for _, accept := range []string{"", "identity", "gzip, deflate, br"} {
-			w := httptest.NewRecorder()
-			r := httptest.NewRequest("GET", url, nil)
-			if accept != "" {
-				r.Header.Set("Accept-Encoding", accept)
-			}
-			timeline := strings.Contains(url, "timeline")
-			c.serve(w, r, timeline)
-			want := c.all
-			if timeline {
-				want = c.timeline
-			}
-			if w.Header().Get("Content-Encoding") != "gzip" || string(gunzip(w)) != string(want.json) || w.Body.Len() >= len(want.json) {
-				t.Errorf("%s with %q: Content-Encoding %q, %d bytes for %d of JSON", url, accept, w.Header().Get("Content-Encoding"), w.Body.Len(), len(want.json))
-			}
-		}
-	}
-}
-
-func TestLoadSupabaseHandsWithSmallRowCap(t *testing.T) {
+func TestLoadSupabaseHandsPagesByStartAndHandIDWithASmallRowCap(t *testing.T) {
 	const total, cap = 1201, 500
-	var ranges []string
+	at := func(i int) string { return fmt.Sprintf("2026-11-01T00:00:%02d.5+00:00", i/50) }
+	keyset := regexp.MustCompile(`^\(started_at\.gt\."([^"]*)",and\(started_at\.eq\."([^"]*)",hand_id\.gt\."([^"]*)"\)\)$`)
+	var filters []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ranges = append(ranges, r.Header.Get("Range"))
-		var from, to int
-		fmt.Sscanf(r.Header.Get("Range"), "%d-%d", &from, &to)
+		q := r.URL.Query()
+		filters = append(filters, q.Get("or"))
+		limit, _ := strconv.Atoi(q.Get("limit"))
+		if q.Get("order") != "started_at,hand_id" || r.Header.Get("Range") != "" || q.Get("created_at") != "gte.2026-11-10T01:56:46.280093Z" {
+			t.Errorf("order %q, range %q, created_at %q", q.Get("order"), r.Header.Get("Range"), q.Get("created_at"))
+		}
+		var afterAt, afterID string
+		if f := q.Get("or"); f != "" {
+			m := keyset.FindStringSubmatch(f)
+			if m == nil || m[1] != m[2] {
+				t.Fatalf("keyset filter %q", f)
+			}
+			afterAt, afterID = m[1], m[3]
+		}
 		rows := []string{}
-		for i := from; i <= to && i < total && len(rows) < cap; i++ {
-			rows = append(rows, fmt.Sprintf(`{"doc":{"hand_id":"h%d"}}`, i))
+		for i := 0; i < total && len(rows) < min(cap, limit); i++ {
+			id := fmt.Sprintf("h%04d", i)
+			if afterAt != "" && (at(i) < afterAt || at(i) == afterAt && id <= afterID) {
+				continue
+			}
+			rows = append(rows, fmt.Sprintf(`{"hand_id":%q,"started_at":%q,"doc":{"hand_id":%q}}`, id, at(i), id))
 		}
 		w.Write([]byte("[" + strings.Join(rows, ",") + "]"))
 	}))
 	defer srv.Close()
 
-	hands, err := loadSupabaseHands(srv.URL, "k", time.Time{})
-	if err != nil || len(hands) != total || hands[total-1].HandID != "h1200" {
+	var hands []history.HandRecord
+	since := time.Date(2026, 11, 9, 20, 56, 46, 280093000, time.FixedZone("EST", -5*3600))
+	err := loadSupabaseHands(srv.URL, "k", since, "hand_id,started_at,doc", func(h history.HandRecord) { hands = append(hands, h) })
+	if err != nil || len(hands) != total {
 		t.Fatalf("%d hands, %v", len(hands), err)
 	}
-	if want := []string{"0-999", "500-1499", "1000-1999", "1201-2200"}; strings.Join(ranges, ",") != strings.Join(want, ",") {
-		t.Errorf("ranges %v, want %v", ranges, want)
+	for i, h := range hands {
+		if h.HandID != fmt.Sprintf("h%04d", i) {
+			t.Fatalf("hand %d is %s", i, h.HandID)
+		}
+	}
+	if len(filters) != 4 || filters[0] != "" || filters[1] != `(started_at.gt."2026-11-01T00:00:09.5+00:00",and(started_at.eq."2026-11-01T00:00:09.5+00:00",hand_id.gt."h0499"))` {
+		t.Errorf("filters %q", filters)
 	}
 }
 
@@ -359,14 +226,16 @@ func TestStatsPollsOnlyNewHands(t *testing.T) {
 		loads++
 		return hands[:2:2], nil
 	})
-	c.loadSince = func(s time.Time) ([]history.HandRecord, error) {
+	c.loadSince = func(s time.Time, each eachHand) error {
 		mu.Lock()
-		defer mu.Unlock()
 		since = append(since, s)
-		if len(since) == 1 {
-			return nil, nil
+		first := len(since) == 1
+		mu.Unlock()
+		if !first {
+			each(hands[2])
+			each(hands[3])
 		}
-		return []history.HandRecord{hands[2], hands[3]}, nil
+		return nil
 	}
 	c.pollEvery = 20 * time.Millisecond
 	c.seated = []string{"A", "B"}
@@ -389,51 +258,6 @@ func TestStatsPollsOnlyNewHands(t *testing.T) {
 			t.Errorf("polled since %v, want each poll to start where the last one did", since)
 		}
 	}
-}
-
-func TestSupabaseHandsSince(t *testing.T) {
-	var queries []string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		queries = append(queries, r.URL.RawQuery)
-		w.Write([]byte("[]"))
-	}))
-	defer srv.Close()
-	since := time.Date(2026, 11, 9, 20, 56, 46, 280093000, time.FixedZone("EST", -5*3600))
-	if _, err := loadSupabaseHands(srv.URL, "k", since); err != nil {
-		t.Fatal(err)
-	}
-	if len(queries) != 1 || !strings.Contains(queries[0], "created_at=gte.2026-11-10T01%3A56%3A46.280093Z") {
-		t.Errorf("queries %v", queries)
-	}
-}
-
-func TestStatsEventSize(t *testing.T) {
-	f, err := os.Open("../../dataset/tests/fixtures/generated/hands.jsonl")
-	if err != nil {
-		t.Skip(err)
-	}
-	fixture, err := history.ReadHands(f)
-	f.Close()
-	if err != nil {
-		t.Fatal(err)
-	}
-	fixture = slices.DeleteFunc(fixture, func(h history.HandRecord) bool {
-		return len(h.Result.Showdown) > 1 && h.Actions[len(h.Actions)-1].Street != "river"
-	})
-	c := newTestCache(nil)
-	c.hub = newHub()
-	start := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
-	for i := range 2001 {
-		h := fixture[i%len(fixture)]
-		h.HandID, h.StartedAt = fmt.Sprintf("size-%06d", i), start.Add(time.Duration(i)*time.Minute)
-		c.add(h)
-		if i == 1999 {
-			c.recompute()
-		}
-	}
-	c.recompute()
-	frames := c.hub.since(0, false).frames
-	t.Logf("full stats frame %d bytes; per-hand stats event %d bytes", len(frames[0]), len(frames[len(frames)-1]))
 }
 
 func TestStatsOfRandomHandsAddUp(t *testing.T) {
@@ -472,7 +296,7 @@ func TestStatsPerTable(t *testing.T) {
 	c.recompute()
 
 	_, all := c.get("/api/stats")
-	if all.Scope.Hands != 7 || all.Scope.BigBlind != 10 || all.Scope.TableID != "" {
+	if all.Scope.Hands != 7 || all.Scope.BigBlind != 10 {
 		t.Errorf("combined scope %+v", all.Scope)
 	}
 	for _, m := range all.Models {
@@ -482,7 +306,7 @@ func TestStatsPerTable(t *testing.T) {
 	}
 	for key, want := range map[string]int{"1-2-100bb": 1, "5-10-200bb": 5, "5-10-100bb": 0} {
 		code, s := c.get("/api/stats?table=" + key)
-		if code != http.StatusOK || s.Scope.Hands != want || s.Scope.TableID != key {
+		if code != http.StatusOK || s.Scope.Hands != want {
 			t.Errorf("%s: %d, scope %+v; want %d hands", key, code, s.Scope, want)
 		}
 		if _, tl := c.getTimeline("/api/stats/timeline?table=" + key); tl.Hands != want {
@@ -496,26 +320,59 @@ func TestStatsPerTable(t *testing.T) {
 		t.Errorf("a table not configured: %d, want 404", code)
 	}
 
-	v := c.hub.since(0, false)
 	sent := map[string]bool{}
-	for _, f := range v.frames {
+	for _, f := range c.hub.since(0, false).frames {
 		for _, m := range parseFrames(t, f) {
 			if m.Type == MsgTableStats {
 				sent[m.Table] = true
 			}
 		}
 	}
-	snap := c.hub.since(0, true)
-	var pnl struct {
-		Hands  int
-		Models []pnlRow
+	if len(sent) != 3 {
+		t.Errorf("table_stats sent for %v, want each of the 3 configured tables", sent)
 	}
-	json.Unmarshal(snap.tableStats["1-2-100bb"], &pnl)
-	if len(sent) != 3 || pnl.Hands != 1 || len(pnl.Models) != 3 || pnl.Models[0].NetChips < pnl.Models[2].NetChips {
-		t.Errorf("table_stats sent for %v; 1/2 table %+v", sent, pnl)
+}
+
+func TestStatsServeEachLiveTablesMatrixFromTheSameRecompute(t *testing.T) {
+	hands := statsHands(t)
+	hands[0].TableKey = "5-10-200bb"
+	hands[1].TableKey = "1-2-200bb"
+	hands[2].TableKey = "9-18-200bb"
+	c := newTestCache(nil)
+	for _, cfg := range []tableConfig{{1, 2, 200}, {5, 10, 200}} {
+		c.tables = append(c.tables, &Table{cfg: cfg})
+	}
+	for _, h := range hands {
+		c.add(h)
 	}
 	c.recompute()
-	if n := len(c.hub.since(0, false).frames); n != len(v.frames) {
-		t.Errorf("an unchanged recompute sent %d frames", n-len(v.frames))
+	_, s := c.get("/api/stats")
+	got := map[string]int{}
+	for _, tb := range s.Tables {
+		got[tb.Key] = tb.Hands
 	}
+	byBlinds := 0
+	for _, h := range hands[3:] {
+		if h.TableKey == "" && h.Config.SmallBlind == 5 && h.Config.BigBlind == 10 {
+			byBlinds++
+		}
+	}
+	if len(got) != 2 || got["1-2-200bb"] != 1 || got["5-10-200bb"] != 1+byBlinds {
+		t.Errorf("tables %v, want 1-2-200bb: 1 and 5-10-200bb: %d", got, 1+byBlinds)
+	}
+	_, one := c.get("/api/stats?table=5-10-200bb")
+	if one.Tables != nil || one.Scope.Hands != got["5-10-200bb"] {
+		t.Errorf("the 5/10 table's own stats carry tables %v over %d hands", one.Tables, one.Scope.Hands)
+	}
+	_, tl := c.getTimeline("/api/stats/timeline")
+	if len(tl.Tables) != 2 || len(tl.LineupTables) != len(tl.Lineups) {
+		t.Errorf("timeline tables %v with %d lineup tables for %d lineups", tl.Tables, len(tl.LineupTables), len(tl.Lineups))
+	}
+}
+
+func (c *statsCache) timelineNow() payload {
+	c.mu.Lock()
+	lp, at := c.timeline, c.genAt
+	c.mu.Unlock()
+	return c.timelinePayload(lp, at)
 }

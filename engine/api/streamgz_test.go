@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestGzipSegmentsDecodeToThePlainFrames(t *testing.T) {
@@ -36,7 +37,7 @@ func TestGzipSegmentsDecodeToThePlainFrames(t *testing.T) {
 	add(snap, nil)
 	add(v.stats, v.statsZ)
 	live := h.since(0, false)
-	for i, f := range live.frames {
+	for i, f := range live.wire {
 		add(f, live.packed[i])
 	}
 	add(heartbeat, packedHeartbeat)
@@ -59,8 +60,9 @@ func TestGzipSegmentsDecodeToThePlainFrames(t *testing.T) {
 	}
 }
 
-func TestStreamIsGzippedWhenAccepted(t *testing.T) {
+func TestAGzippedStreamCarriesThePlainFramesAndEndsWithAValidTrailer(t *testing.T) {
 	h := newHub()
+	h.life = 600 * time.Millisecond
 	h.publish("", nil, []byte(`{"models":[{"name":"m","pnl":-1250}]}`), ServerMessage{Type: MsgStats, Payload: map[string]any{}})
 	h.publish("tbl_a", &tableSnap{State: GameStatePayload{HandNumber: 4}}, nil, handStartMsg(4))
 	srv := httptest.NewServer(http.HandlerFunc(h.handleStream))
@@ -93,12 +95,11 @@ func TestStreamIsGzippedWhenAccepted(t *testing.T) {
 		return stream{resp.Header.Get("Content-Encoding"), bufio.NewReader(body)}
 	}
 	next := func(s stream) string {
-		line, err := s.r.ReadString('\n')
+		f, err := readFrame(s.r)
 		if err != nil {
 			t.Fatalf("%q: %v", s.enc, err)
 		}
-		s.r.ReadString('\n')
-		return line
+		return f
 	}
 	zs, ps := open("gzip, deflate, br, zstd"), open("identity")
 	if zs.enc != "gzip" || ps.enc != "" {
@@ -115,6 +116,9 @@ func TestStreamIsGzippedWhenAccepted(t *testing.T) {
 		if z[i] != p[i] {
 			t.Errorf("gzipped frame %d %q differs from the plain %q", i, z[i], p[i])
 		}
+	}
+	if _, err := io.ReadAll(zs.r); err != nil {
+		t.Errorf("gzip body to EOF: %v", err)
 	}
 }
 
@@ -133,38 +137,5 @@ func TestAcceptsGzipParsesQ(t *testing.T) {
 		if acceptsGzip(r) != c.want {
 			t.Errorf("Accept-Encoding %q: gzip %v", c.accept, !c.want)
 		}
-	}
-}
-
-func TestGzipStreamEndsWithAValidTrailer(t *testing.T) {
-	t.Setenv("FIXTURE_STREAM_LIFE_S", "0.6")
-	h := newHub()
-	h.publish("", nil, []byte(`{"models":[{"name":"m","pnl":-1250}]}`), ServerMessage{Type: MsgStats, Payload: map[string]any{}})
-	h.publish("tbl_a", &tableSnap{State: GameStatePayload{HandNumber: 4}}, nil, handStartMsg(4))
-	srv := httptest.NewServer(http.HandlerFunc(h.handleStream))
-	defer srv.Close()
-	req, _ := http.NewRequest("GET", srv.URL, nil)
-	req.Header.Set("Accept-Encoding", "gzip")
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close()
-	if resp.Header.Get("Content-Encoding") != "gzip" {
-		t.Fatalf("Content-Encoding %q", resp.Header.Get("Content-Encoding"))
-	}
-	zr, err := gzip.NewReader(resp.Body)
-	if err != nil {
-		t.Fatal(err)
-	}
-	br := bufio.NewReader(zr)
-	br.ReadString('\n')
-	h.publish("tbl_a", &tableSnap{}, nil, handStartMsg(5))
-	rest, err := io.ReadAll(br)
-	if err != nil {
-		t.Fatalf("gzip body to EOF: %v", err)
-	}
-	if !strings.Contains(string(rest), `"pnl":-1250`) || !strings.Contains(string(rest), `"type":"hand_start"`) {
-		t.Errorf("stream body %q", rest)
 	}
 }

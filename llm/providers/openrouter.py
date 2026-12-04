@@ -60,6 +60,7 @@ def complete(request: DecisionRequest, messages: list[dict], timeout: float) -> 
             raise ProviderError(f"{model_id} returned an empty reply")
 
         usage = body.get("usage") or {}
+        reasoning = message.get("reasoning")
         return {
             "raw": raw,
             "model": body.get("model") or model_id,
@@ -67,6 +68,9 @@ def complete(request: DecisionRequest, messages: list[dict], timeout: float) -> 
             "reasoning_tokens": (usage.get("completion_tokens_details") or {}).get("reasoning_tokens"),
             "finish_reason": finish_reason,
             "upstream_provider": body.get("provider"),
+            "reasoning": reasoning if isinstance(reasoning, str) and reasoning else None,
+            "generation_id": body.get("id"),
+            "cached_tokens": (usage.get("prompt_tokens_details") or {}).get("cached_tokens"),
         }
     except requests.Timeout:
         raise

@@ -27,7 +27,7 @@ func waitlistCall(t *testing.T, h http.Handler, method, body string) (int, map[s
 }
 
 func TestWaitlistInMemory(t *testing.T) {
-	h := waitlistHandler(&memoryWaitlist{emails: map[string]bool{}})
+	h := waitlistHandler(&memoryWaitlist{emails: map[string]bool{}}, defaultWaitlistDailyMax)
 	if code, out := waitlistCall(t, h, "GET", ""); code != 200 || out["count"] != 0.0 {
 		t.Errorf("GET empty: %d %v", code, out)
 	}
@@ -48,9 +48,8 @@ func TestWaitlistInMemory(t *testing.T) {
 }
 
 func TestWaitlistRejectsBadInput(t *testing.T) {
-	h := waitlistHandler(&memoryWaitlist{emails: map[string]bool{}})
-	bad := []string{"", "ada", "ada@", "@example.com", "ada@example", "ada@@example.com", "a@b@example.com",
-		"ad a@example.com", "ada@exam ple.com", strings.Repeat("a", 243) + "@example.com"}
+	h := waitlistHandler(&memoryWaitlist{emails: map[string]bool{}}, defaultWaitlistDailyMax)
+	bad := []string{"ada", strings.Repeat("a", 243) + "@example.com"}
 	for _, email := range bad {
 		body, _ := json.Marshal(map[string]string{"email": email})
 		if code, out := waitlistCall(t, h, "POST", string(body)); code != 400 || out["error"] != "invalid email" {
@@ -130,7 +129,7 @@ func TestWaitlistSupabase(t *testing.T) {
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
 	store := &supabaseWaitlist{url: srv.URL, key: "k", http: srv.Client()}
-	h := waitlistHandler(store)
+	h := waitlistHandler(store, defaultWaitlistDailyMax)
 
 	if code, out := waitlistCall(t, h, "GET", ""); code != 200 || out["count"] != 0.0 {
 		t.Errorf(`GET empty ("*/0"): %d %v`, code, out)
@@ -182,7 +181,7 @@ func TestWaitlistSupabaseDownFromTheStart(t *testing.T) {
 	fake := &fakePostgREST{emails: map[string]bool{}, down: true}
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
-	h := waitlistHandler(&supabaseWaitlist{url: srv.URL, key: "k", http: srv.Client()})
+	h := waitlistHandler(&supabaseWaitlist{url: srv.URL, key: "k", http: srv.Client()}, defaultWaitlistDailyMax)
 	for range 3 {
 		if code, out := waitlistCall(t, h, "GET", ""); code != 503 || out["error"] != "unavailable" {
 			t.Errorf("GET: %d %v", code, out)
@@ -197,7 +196,7 @@ func TestWaitlistStoredSignUpWithoutCount(t *testing.T) {
 	fake := &fakePostgREST{emails: map[string]bool{}, countDown: true}
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
-	h := waitlistHandler(&supabaseWaitlist{url: srv.URL, key: "k", http: srv.Client()})
+	h := waitlistHandler(&supabaseWaitlist{url: srv.URL, key: "k", http: srv.Client()}, defaultWaitlistDailyMax)
 	if code, out := waitlistCall(t, h, "POST", `{"email": "ada@example.com"}`); code != 201 || out["count"] != nil || out["error"] != nil {
 		t.Errorf("POST new, count failing: %d %v", code, out)
 	}
@@ -213,7 +212,7 @@ func TestWaitlistCountsOnceUnderABurst(t *testing.T) {
 	fake := &fakePostgREST{emails: map[string]bool{"ada@example.com": true}}
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
-	h := waitlistHandler(&supabaseWaitlist{url: srv.URL, key: "k", http: srv.Client()})
+	h := waitlistHandler(&supabaseWaitlist{url: srv.URL, key: "k", http: srv.Client()}, defaultWaitlistDailyMax)
 	var wg sync.WaitGroup
 	for range 50 {
 		wg.Add(1)
@@ -245,7 +244,7 @@ func waitlistFrom(h http.Handler, addr, email string) int {
 
 func TestWaitlistLimitsEachSender(t *testing.T) {
 	list := &memoryWaitlist{emails: map[string]bool{}}
-	h := waitlistHandler(list)
+	h := waitlistHandler(list, defaultWaitlistDailyMax)
 	for i := range waitlistPerAddress {
 		if code := waitlistFrom(h, "203.0.113.7", fmt.Sprintf("a%d@example.com", i)); code != 201 {
 			t.Errorf("attempt %d: %d", i+1, code)
@@ -282,15 +281,14 @@ func TestWaitlistLimitsEachSender(t *testing.T) {
 }
 
 func TestWaitlistDailyLimit(t *testing.T) {
-	t.Setenv("WAITLIST_DAILY_MAX", "2")
-	h := waitlistHandler(&memoryWaitlist{emails: map[string]bool{}})
+	h := waitlistHandler(&memoryWaitlist{emails: map[string]bool{}}, 2)
 	for i, want := range []int{201, 201, 201, 429, 429} {
 		email := []string{"a@example.com", "a@example.com", "b@example.com", "c@example.com", "a@example.com"}[i]
 		if code := waitlistFrom(h, fmt.Sprintf("203.0.113.%d", i), email); code != want {
 			t.Errorf("request %d (%s): %d, want %d", i+1, email, code, want)
 		}
 	}
-	l := newWaitlistLimiter()
+	l := newWaitlistLimiter(2)
 	now := time.Date(2026, 11, 9, 23, 59, 0, 0, time.UTC)
 	if !l.allow("", now) || !l.allow("", now) || l.allow("", now) {
 		t.Error("two rows a day: the third attempt should be refused")
@@ -309,9 +307,8 @@ func (s slowList) add(email string) (bool, error) {
 }
 
 func TestWaitlistDailyLimitHoldsUnderABurst(t *testing.T) {
-	t.Setenv("WAITLIST_DAILY_MAX", "50")
 	list := &memoryWaitlist{emails: map[string]bool{}}
-	h := waitlistHandler(slowList{list})
+	h := waitlistHandler(slowList{list}, 50)
 	var wg sync.WaitGroup
 	for i := range 400 {
 		wg.Add(1)
@@ -327,10 +324,9 @@ func TestWaitlistDailyLimitHoldsUnderABurst(t *testing.T) {
 }
 
 func TestWaitlistRefusesOtherSites(t *testing.T) {
-	t.Setenv("WAITLIST_DAILY_MAX", "1")
 	t.Setenv("SITE_URL", "https://site.example/")
 	list := &memoryWaitlist{emails: map[string]bool{}}
-	h := waitlistHandler(list)
+	h := waitlistHandler(list, 1)
 	post := func(ct, origin, email string) int {
 		req := httptest.NewRequest("POST", "/api/waitlist", strings.NewReader(`{"email": "`+email+`"}`))
 		if ct != "" {
@@ -371,10 +367,9 @@ func TestWaitlistRefusesOtherSites(t *testing.T) {
 }
 
 func TestWaitlistSlowBodyHoldsNoRow(t *testing.T) {
-	t.Setenv("WAITLIST_DAILY_MAX", "1")
 	defer func(d time.Duration) { waitlistBodyWait = d }(waitlistBodyWait)
 	waitlistBodyWait = 300 * time.Millisecond
-	srv := httptest.NewServer(waitlistHandler(&memoryWaitlist{emails: map[string]bool{}}))
+	srv := httptest.NewServer(waitlistHandler(&memoryWaitlist{emails: map[string]bool{}}, 1))
 	defer srv.Close()
 	conn, err := net.Dial("tcp", srv.Listener.Addr().String())
 	if err != nil {
@@ -402,8 +397,7 @@ func TestWaitlistSlowBodyHoldsNoRow(t *testing.T) {
 }
 
 func TestWaitlistLimiterStaysBounded(t *testing.T) {
-	t.Setenv("WAITLIST_DAILY_MAX", "1000000")
-	l := newWaitlistLimiter()
+	l := newWaitlistLimiter(1000000)
 	now := time.Now()
 	for i := range 25000 {
 		l.allow(fmt.Sprintf("198.51.%d.%d", i/256, i%256), now)

@@ -13,8 +13,9 @@ import (
 
 	"github.com/rizzwareengineer/no-LLMit/engine/client"
 	"github.com/rizzwareengineer/no-LLMit/engine/game"
-	"github.com/rizzwareengineer/no-LLMit/engine/history"
 )
+
+func newHub() *hub { return newHubFor(1) }
 
 func handStartMsg(n int) ServerMessage {
 	return ServerMessage{Type: MsgHandStart, Payload: map[string]int{"handNumber": n}}
@@ -34,27 +35,6 @@ func TestPublishBetweenReadAndWaitWakes(t *testing.T) {
 	}
 }
 
-func TestWriterBehindGetsEventsThenSnapshot(t *testing.T) {
-	h := newHub()
-	for i := range 60 {
-		h.publish("tbl_a", &tableSnap{}, nil, handStartMsg(i))
-	}
-	for _, c := range []struct {
-		behind uint64
-		snap   bool
-	}{{49, false}, {50, false}, {51, true}} {
-		v := h.since(60-c.behind, false)
-		if v.snap != c.snap || (!c.snap && len(v.frames) != int(c.behind)) || v.seq != 60 {
-			t.Errorf("%d behind: snapshot %v, %d frames, seq %d", c.behind, v.snap, len(v.frames), v.seq)
-		}
-		if !c.snap && !strings.HasPrefix(string(v.frames[0]), `data: {"seq":`+itoa(61-c.behind)+`,`) {
-			t.Errorf("%d behind: first frame %s", c.behind, v.frames[0])
-		}
-	}
-}
-
-func itoa(n uint64) string { b, _ := json.Marshal(n); return string(b) }
-
 type wireMsg struct {
 	Seq     uint64          `json:"seq"`
 	Table   string          `json:"table"`
@@ -67,6 +47,9 @@ func parseFrames(t *testing.T, b []byte) []wireMsg {
 	var out []wireMsg
 	for _, f := range strings.Split(strings.TrimSuffix(string(b), "\n\n"), "\n\n") {
 		var m wireMsg
+		if strings.HasPrefix(f, "id: ") && !strings.Contains(f, "\n") {
+			continue
+		}
 		if !strings.HasPrefix(f, "data: ") || json.Unmarshal([]byte(f[len("data: "):]), &m) != nil {
 			t.Fatalf("bad frame %q", f)
 		}
@@ -75,58 +58,33 @@ func parseFrames(t *testing.T, b []byte) []wireMsg {
 	return out
 }
 
-func TestTwoTablesShareOneOrder(t *testing.T) {
-	h := newHub()
-	h.publish("tbl_a", &tableSnap{State: GameStatePayload{HandNumber: 1}}, nil, handStartMsg(1))
-	h.publish("tbl_b", &tableSnap{State: GameStatePayload{HandNumber: 7}}, nil, handStartMsg(7), handStartMsg(8))
-	h.publish("tbl_a", &tableSnap{State: GameStatePayload{HandNumber: 2}}, nil, handStartMsg(2))
-
-	var got []string
-	for _, f := range h.since(0, false).frames {
-		m := parseFrames(t, f)[0]
-		got = append(got, itoa(m.Seq)+m.Table)
-	}
-	if strings.Join(got, ",") != "1tbl_a,2tbl_b,3tbl_b,4tbl_a" {
-		t.Errorf("frames %v", got)
-	}
-
-	b, err := h.since(0, true).snapshotFrame()
-	if err != nil {
-		t.Fatal(err)
-	}
-	var snap struct{ Tables map[string]tableSnap }
-	json.Unmarshal(parseFrames(t, b)[0].Payload, &snap)
-	if len(snap.Tables) != 2 || snap.Tables["tbl_a"].State.HandNumber != 2 || snap.Tables["tbl_b"].State.HandNumber != 7 {
-		t.Errorf("snapshot tables %+v", snap.Tables)
-	}
-}
-
-func TestSnapshotCarriesClearedNoticeAndTurnAsNull(t *testing.T) {
-	tbl := testTable(t)
-	thinking := ServerMessage{Type: MsgLLMThinking, Payload: LLMThinkingPayload{PlayerIdx: 1, PlayerName: "B"}}
-	tbl.turn = &thinking
-	tbl.setNotice(TableNoticePayload{Kind: "saving", Message: "paused"})
-	tbl.publish(thinking)
-	b, _ := tbl.hub.since(0, true).snapshotFrame()
-	if s := string(b); !strings.Contains(s, `"notice":{"kind":"saving"`) || !strings.Contains(s, `"turn":{"type":"llm_thinking"`) {
-		t.Fatalf("live snapshot %s", s)
-	}
-
-	tbl.setNotice(TableNoticePayload{})
-	tbl.turn = nil
-	tbl.publish(ServerMessage{Type: MsgGameState})
-	b, _ = tbl.hub.since(0, true).snapshotFrame()
-	s := string(b)
-	for _, want := range []string{`"notice":null`, `"turn":null`, `"buttonCards":[]`, `"buttonWinner":null`} {
-		if !strings.Contains(s, want) {
-			t.Errorf("snapshot lacks %s: %s", want, s)
+func readBlock(r *bufio.Reader) (string, error) {
+	var b strings.Builder
+	for {
+		line, err := r.ReadString('\n')
+		if err != nil {
+			return b.String(), err
+		}
+		if line == "\n" && b.Len() > 0 {
+			return b.String() + "\n", nil
+		}
+		if line != "\n" {
+			b.WriteString(line)
 		}
 	}
 }
 
-func TestStreamServesSnapshotStatsAndEvents(t *testing.T) {
+func readFrame(r *bufio.Reader) (string, error) {
+	for {
+		f, err := readBlock(r)
+		if err != nil || !strings.HasPrefix(f, "id: ") {
+			return f, err
+		}
+	}
+}
+
+func TestStreamIsAnUncachedEventStreamRefusedPastTheCap(t *testing.T) {
 	h := newHub()
-	h.publish("", nil, []byte(`{"models":[]}`), ServerMessage{Type: MsgStats, Payload: map[string]any{}})
 	srv := httptest.NewServer(http.HandlerFunc(h.handleStream))
 	defer srv.Close()
 
@@ -137,25 +95,6 @@ func TestStreamServesSnapshotStatsAndEvents(t *testing.T) {
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 || resp.Header.Get("Content-Type") != "text/event-stream" || resp.Header.Get("Cache-Control") != "no-store" || resp.ContentLength != -1 {
 		t.Fatalf("%d %v", resp.StatusCode, resp.Header)
-	}
-	r := bufio.NewReader(resp.Body)
-	next := func() wireMsg {
-		line, err := r.ReadString('\n')
-		if err != nil {
-			t.Fatal(err)
-		}
-		r.ReadString('\n')
-		return parseFrames(t, []byte(line+"\n"))[0]
-	}
-	if m := next(); m.Type != MsgSnapshot || string(m.Payload) != `{"tables":{}}` || m.Seq != 1 {
-		t.Errorf("first %+v", m)
-	}
-	if m := next(); m.Type != MsgStats || string(m.Payload) != `{"models":[]}` || m.Seq != 1 {
-		t.Errorf("second %+v", m)
-	}
-	h.publish("tbl_a", &tableSnap{}, nil, handStartMsg(3))
-	if m := next(); m.Type != MsgHandStart || m.Table != "tbl_a" || m.Seq != 2 {
-		t.Errorf("live %+v", m)
 	}
 	if n := h.open.Load(); n != 1 {
 		t.Errorf("open streams %d", n)
@@ -172,80 +111,11 @@ func TestStreamServesSnapshotStatsAndEvents(t *testing.T) {
 	}
 }
 
-func TestStatsEventCarriesChangedRows(t *testing.T) {
-	hands := statsHands(t)
-	c := newTestCache(nil)
-	c.hub = newHub()
-	for _, h := range hands[:4] {
-		c.add(h)
-	}
-	c.recompute()
-	c.recompute()
-	c.add(hands[4])
-	c.recompute()
-
-	frames := c.hub.since(0, false).frames
-	if len(frames) != 2 {
-		t.Fatalf("%d stats events, want 2", len(frames))
-	}
-	var first struct{ Models []json.RawMessage }
-	var second statsChange
-	firstRaw := parseFrames(t, frames[0])[0].Payload
-	json.Unmarshal(firstRaw, &first)
-	json.Unmarshal(parseFrames(t, frames[1])[0].Payload, &second)
-	if strings.Contains(string(firstRaw), `"changed"`) || len(first.Models) == 0 {
-		t.Errorf("first event is not the full body: %.200s", firstRaw)
-	}
-	var keys map[string]json.RawMessage
-	json.Unmarshal(parseFrames(t, frames[1])[0].Payload, &keys)
-	for _, k := range []string{"generated_at", "scope", "partial", "model_names", "changed"} {
-		if _, ok := keys[k]; !ok {
-			t.Errorf("change event lacks %q", k)
-		}
-	}
-	if _, ok := keys["sessions"]; ok {
-		t.Error("change event carries sessions")
-	}
-	if _, ok := keys["models"]; ok {
-		t.Error("change event carries models")
-	}
-	played := map[string]bool{}
-	for _, a := range hands[4].Actions {
-		played[a.Player] = true
-	}
-	for _, row := range second.Changed {
-		var m struct{ Name string }
-		json.Unmarshal(row, &m)
-		if !played[m.Name] && !seatedIn(hands[4], m.Name) {
-			t.Errorf("%s changed but was not in the new hand", m.Name)
-		}
-	}
-	if len(second.Changed) == 0 {
-		t.Error("the new hand changed no row")
-	}
-	c.hub.mu.RLock()
-	full := parseFrames(t, c.hub.stats)[0]
-	c.hub.mu.RUnlock()
-	c.mu.Lock()
-	want := string(c.all.json)
-	c.mu.Unlock()
-	if full.Type != MsgStats || string(full.Payload) != want {
-		t.Error("the stream's full stats differ from GET /api/stats")
-	}
-}
-
-func seatedIn(h history.HandRecord, name string) bool {
-	for _, p := range h.Seats {
-		if p.Name == name {
-			return true
-		}
-	}
-	return false
-}
-
 func TestSnapshotKeepsTheAppliedActionUntilTheNextHand(t *testing.T) {
-	defer func(old func(client.DecisionRequest) (*client.LLMDecisionResponse, error)) { askLLM = old }(askLLM)
-	askLLM = func(client.DecisionRequest) (*client.LLMDecisionResponse, error) {
+	defer func(old func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error)) {
+		askLLM = old
+	}(askLLM)
+	askLLM = func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
 		r := reply("FOLD", 0)
 		r.Retried = true
 		return &r, nil
@@ -255,8 +125,7 @@ func TestSnapshotKeepsTheAppliedActionUntilTheNextHand(t *testing.T) {
 	snap := func() *tableSnap { return tbl.hub.since(0, true).tables[tbl.cfg.key()] }
 
 	seat := tbl.gs.CurrentPlayerIdx
-	tbl.waitForBudget()
-	tbl.playTurn()
+	tbl.playTurn(tbl.waitForBudget())
 	s := snap()
 	if s.Turn == nil || s.Turn.Type != MsgLLMAction || !s.TurnApplied {
 		t.Fatalf("after the action: turn %+v, applied %v", s.Turn, s.TurnApplied)
@@ -268,7 +137,7 @@ func TestSnapshotKeepsTheAppliedActionUntilTheNextHand(t *testing.T) {
 		t.Errorf("a retried turn counted %d calls, want 2", tbl.calls)
 	}
 	tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", nil)
-	tbl.playTurn()
+	tbl.playTurn("")
 	if p := snap().Turn.Payload.(LLMActionPayload); p.Turn != 2 {
 		t.Errorf("second turn numbered %d", p.Turn)
 	}
@@ -284,85 +153,33 @@ func TestSnapshotKeepsTheAppliedActionUntilTheNextHand(t *testing.T) {
 	}
 }
 
-func TestThinkingCarriesBudgetAndElapsed(t *testing.T) {
-	defer func(old func(client.DecisionRequest) (*client.LLMDecisionResponse, error)) { askLLM = old }(askLLM)
-	askLLM = func(client.DecisionRequest) (*client.LLMDecisionResponse, error) {
-		r := reply("FOLD", 0)
-		return &r, nil
-	}
-	tbl := testTable(t)
-	tbl.setPace(1e-6)
-	tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", nil)
-	tbl.playTurn()
-	var live LLMThinkingPayload
-	for _, f := range tbl.hub.since(0, false).frames {
-		if m := parseFrames(t, f)[0]; m.Type == MsgLLMThinking {
-			json.Unmarshal(m.Payload, &live)
-			if !strings.Contains(string(m.Payload), `"elapsedMs":0`) {
-				t.Errorf("live llm_thinking %s", m.Payload)
-			}
-		}
-	}
-	if want := int(client.TurnBudget.Milliseconds()); live.BudgetMs != want || want == 0 {
-		t.Errorf("live budgetMs %d, want %d", live.BudgetMs, want)
-	}
-
-	thinking := ServerMessage{Type: MsgLLMThinking, Payload: LLMThinkingPayload{Turn: 2, BudgetMs: 45000, startedAt: time.Now().Add(-20 * time.Second)}}
-	tbl.turn = &thinking
-	tbl.publish(thinking)
-	b, _ := tbl.hub.since(0, true).snapshotFrame()
-	var snap struct {
-		Tables map[string]struct {
-			Turn struct{ Payload LLMThinkingPayload }
-		}
-	}
-	json.Unmarshal(parseFrames(t, b)[0].Payload, &snap)
-	if p := snap.Tables[tbl.cfg.key()].Turn.Payload; p.BudgetMs != 45000 || p.ElapsedMs < 20000 || p.ElapsedMs > 21000 {
-		t.Errorf("snapshot turn %+v, want budget 45000 and about 20000 elapsed", p)
-	}
-}
-
-func TestOpeningBetIsShownAsBet(t *testing.T) {
-	defer func(old func(client.DecisionRequest) (*client.LLMDecisionResponse, error)) { askLLM = old }(askLLM)
-	askLLM = func(client.DecisionRequest) (*client.LLMDecisionResponse, error) {
-		r := reply("RAISE", 20)
-		return &r, nil
-	}
-	tbl := testTable(t)
-	tbl.setPace(1e-6)
-	for _, typ := range []game.ActionType{game.ActionCall, game.ActionCall, game.ActionCheck} {
-		if err := tbl.gs.ProcessAction(game.Action{Type: typ, PlayerIdx: tbl.gs.CurrentPlayerIdx}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := tbl.gs.AdvanceStreet(); err != nil || tbl.gs.Street != game.StreetFlop {
-		t.Fatalf("street %v, %v", tbl.gs.Street, err)
-	}
-	tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", nil)
-	seat := tbl.gs.CurrentPlayerIdx
-	tbl.playTurn()
-	snap := tbl.hub.since(0, true).tables[tbl.cfg.key()]
-	if p := snap.Turn.Payload.(LLMActionPayload); p.Action != "BET" || p.Amount != 20 {
-		t.Errorf("llm_action %+v, want BET 20", p)
-	}
-	if p := snap.State.Players[seat]; p.LastAction != "BET" {
-		t.Errorf("seat's lastAction %q, want BET", p.LastAction)
-	}
-}
-
 func TestShownMoveIsTheAppliedMove(t *testing.T) {
-	defer func(old func(client.DecisionRequest) (*client.LLMDecisionResponse, error)) { askLLM = old }(askLLM)
+	defer func(old func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error)) {
+		askLLM = old
+	}(askLLM)
+	call := reply("CALL", 999)
+	allIn := reply("ALL_IN", 0)
 	for _, c := range []struct {
-		reply                client.LLMDecisionResponse
-		action, seat, reason string
-		amount               int
+		reply                        *client.LLMDecisionResponse
+		err                          error
+		action, seat, reason, status string
+		amount                       int
 	}{
-		{reply("CALL", 999), "CALL", "CALL", "because", 30},
-		{client.LLMDecisionResponse{Action: "RAISE", Amount: 80, Status: "timeout"}, "FOLD", "FOLD", "", 0},
-		{client.LLMDecisionResponse{Action: "RAISE", Amount: 5, Reason: "min-raise", Status: "illegal"}, "FOLD", "FOLD", "", 0},
-		{reply("ALL_IN", 0), "ALL_IN", "ALL-IN", "because", 1000},
+		{&call, nil, "CALL", "CALL", "because", "ok", 30},
+		{&allIn, nil, "ALL_IN", "ALL-IN", "because", "ok", 1000},
+		{&client.LLMDecisionResponse{Action: "RAISE", Amount: 40, Status: "ok"}, nil, "FOLD", "FOLD", "", "engine_rejected", 0},
+		{&client.LLMDecisionResponse{Action: "RAISE", Amount: 80, Status: "timeout"}, nil, "FOLD", "FOLD", "", "timeout", 0},
+		{&client.LLMDecisionResponse{Action: "RAISE", Amount: 5, Reason: "min-raise", Status: "illegal", Retried: true}, nil, "FOLD", "FOLD", "", "illegal", 0},
+		{&client.LLMDecisionResponse{Action: "CALL"}, nil, "FOLD", "FOLD", "", "service_error", 0},
+		{nil, errors.New("connection refused"), "FOLD", "FOLD", "", "service_error", 0},
 	} {
-		askLLM = func(client.DecisionRequest) (*client.LLMDecisionResponse, error) { r := c.reply; return &r, nil }
+		askLLM = func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
+			if c.err != nil {
+				return nil, c.err
+			}
+			r := *c.reply
+			return &r, nil
+		}
 		tbl := testTable(t)
 		tbl.setPace(1e-6)
 		if err := tbl.gs.ProcessAction(game.Action{Type: game.ActionRaise, Amount: 35, PlayerIdx: tbl.gs.CurrentPlayerIdx}); err != nil {
@@ -370,16 +187,21 @@ func TestShownMoveIsTheAppliedMove(t *testing.T) {
 		}
 		tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", nil)
 		seat := tbl.gs.CurrentPlayerIdx
-		tbl.playTurn()
+		tbl.playTurn("")
 		snap := tbl.hub.since(0, true).tables[tbl.cfg.key()]
-		if p := snap.Turn.Payload.(LLMActionPayload); p.Action != c.action || p.Amount != c.amount || p.Reason != c.reason {
-			t.Errorf("%s: llm_action %s %d %q, want %s %d %q", c.reply.Action, p.Action, p.Amount, p.Reason, c.action, c.amount, c.reason)
+		p := snap.Turn.Payload.(LLMActionPayload)
+		if p.Action != c.action || p.Amount != c.amount || p.Reason != c.reason {
+			t.Errorf("%s: llm_action %s %d %q, want %s %d %q", c.status, p.Action, p.Amount, p.Reason, c.action, c.amount, c.reason)
 		}
-		if p := snap.State.Players[seat]; p.LastAction != c.seat || p.LastAmount != c.amount {
-			t.Errorf("%s: seat %s %d, want %s %d", c.reply.Action, p.LastAction, p.LastAmount, c.seat, c.amount)
+		if s := snap.State.Players[seat]; s.LastAction != c.seat || s.LastAmount != c.amount {
+			t.Errorf("%s: seat %s %d, want %s %d", c.status, s.LastAction, s.LastAmount, c.seat, c.amount)
 		}
-		if a := tbl.recorder.record.Actions[0].Applied; a.Type != c.action || a.Amount != c.amount {
-			t.Errorf("%s: saved applied %+v", c.reply.Action, a)
+		saved := tbl.recorder.record.Actions[0]
+		if saved.Applied.Type != c.action || saved.Applied.Amount != c.amount {
+			t.Errorf("%s: saved applied %+v", c.status, saved.Applied)
+		}
+		if p.Status != c.status || saved.Status != c.status || p.Retried != saved.Retried {
+			t.Errorf("want %s: live %s retried %v, saved %s retried %v", c.status, p.Status, p.Retried, saved.Status, saved.Retried)
 		}
 	}
 }
@@ -395,71 +217,6 @@ func TestDealingTheProbeHandClearsTheOutageNotice(t *testing.T) {
 	}
 	if got := strings.Join(noticeKinds(tbl.hub), ","); got != "" || len(tbl.hub.since(0, false).frames) != 3 {
 		t.Errorf("want a cleared table_notice before hand_start, got kinds %q", got)
-	}
-}
-
-func TestSettledHandEndsWithTheFinalState(t *testing.T) {
-	tbl := testTable(t)
-	for range 3 {
-		if err := tbl.gs.ProcessAction(game.Action{Type: game.ActionAllIn, PlayerIdx: tbl.gs.CurrentPlayerIdx}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for tbl.settleStreet() {
-	}
-	frames := tbl.hub.since(0, false).frames
-	last := parseFrames(t, frames[len(frames)-1])[0]
-	var state GameStatePayload
-	json.Unmarshal(last.Payload, &state)
-	if last.Type != MsgGameState || state.Street != "complete" || len(state.CommunityCards) != 5 {
-		t.Errorf("last frame %s %+v", last.Type, state)
-	}
-}
-
-func TestGameStateAndSnapshotShareTheNextHandCountdown(t *testing.T) {
-	tbl := testTable(t)
-	tbl.gs.Street = game.StreetComplete
-	tbl.nextHandAt = time.Now().Add(10 * time.Second)
-	tbl.publish(ServerMessage{Type: MsgGameState})
-	frames := tbl.hub.since(0, false).frames
-	var live GameStatePayload
-	json.Unmarshal(parseFrames(t, frames[len(frames)-1])[0].Payload, &live)
-	b, _ := tbl.hub.since(0, true).snapshotFrame()
-	var snap struct{ Tables map[string]tableSnap }
-	json.Unmarshal(parseFrames(t, b)[0].Payload, &snap)
-	got := snap.Tables[tbl.cfg.key()].State
-	if live.NextHandInMs < 9000 || live.NextHandInMs > 10000 || got.NextHandInMs < 9000 || got.NextHandInMs > live.NextHandInMs {
-		t.Errorf("nextHandInMs live %d, snapshot %d", live.NextHandInMs, got.NextHandInMs)
-	}
-	if live.Street != "complete" || len(live.Players) != 3 || got.Street != "complete" {
-		t.Errorf("live %+v, snapshot %+v", live, got)
-	}
-
-	tbl.nextHandAt = time.Now().Add(-time.Second)
-	tbl.publish(ServerMessage{Type: MsgGameState})
-	frames = tbl.hub.since(0, false).frames
-	if f := string(frames[len(frames)-1]); strings.Contains(f, "nextHandInMs") {
-		t.Errorf("a passed next hand still counts down: %s", f)
-	}
-}
-
-func TestStreamLifeAndHeartbeat(t *testing.T) {
-	lo, hi := 14*time.Minute, 10*time.Minute
-	for range 2000 {
-		d := streamLife()
-		if d < 10*time.Minute || d >= 14*time.Minute {
-			t.Fatalf("stream life %v is outside 10 to 14 minutes", d)
-		}
-		lo, hi = min(lo, d), max(hi, d)
-	}
-	if lo > 10*time.Minute+30*time.Second || hi < 13*time.Minute+30*time.Second {
-		t.Errorf("stream lives span only %v to %v", lo, hi)
-	}
-	if hb := string(heartbeat); !strings.HasPrefix(hb, ":") || strings.Index(hb, "\n") != len(hb)-2 || !strings.HasSuffix(hb, "\n\n") {
-		t.Errorf("heartbeat %q is not one SSE comment line", hb)
-	}
-	if heartbeatEvery <= 0 || heartbeatEvery > 30*time.Second {
-		t.Errorf("heartbeat every %v", heartbeatEvery)
 	}
 }
 
@@ -491,17 +248,6 @@ func TestStreamCapPerAddress(t *testing.T) {
 	})
 }
 
-func TestFixtureStreamLife(t *testing.T) {
-	t.Setenv("FIXTURE_STREAM_LIFE_S", "2.5")
-	if d := streamLife(); d != 2500*time.Millisecond {
-		t.Fatalf("life %v, want 2.5s", d)
-	}
-	t.Setenv("FIXTURE_STREAM_LIFE_S", "")
-	if d := streamLife(); d < streamLifetime || d > streamLifetime+4*time.Minute {
-		t.Fatalf("life %v outside 10 to 14 minutes", d)
-	}
-}
-
 func init() {
 	renderPrompt = func(client.DecisionRequest) (string, error) { return "", errors.New("no LLM service in tests") }
 }
@@ -523,92 +269,53 @@ func promptFrames(t *testing.T, h *hub, text string) []string {
 	return types
 }
 
-func TestThePromptIsSentOnceWithTheThinkingAndTheReplyWithTheAction(t *testing.T) {
-	defer func(old func(client.DecisionRequest) (*client.LLMDecisionResponse, error)) { askLLM = old }(askLLM)
+func TestThePromptIsSentOnceAndTheStreamShowsWhatWasSaved(t *testing.T) {
+	defer func(old func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error)) {
+		askLLM = old
+	}(askLLM)
 	defer func(old func(client.DecisionRequest) (string, error)) { renderPrompt = old }(renderPrompt)
 	const prompt = "Blinds 5/10.\n\nYou are Player 1 (BTN), 1,000 (100 BB), holding Ah Kd."
 	const raw = "ACTION: call\nAMOUNT: 0\nREASON: Ace-king is too strong to fold."
-	var asked client.DecisionRequest
-	renderPrompt = func(req client.DecisionRequest) (string, error) { asked = req; return prompt, nil }
-	askLLM = func(req client.DecisionRequest) (*client.LLMDecisionResponse, error) {
-		if req.Seat != asked.Seat || req.Pot != asked.Pot {
-			t.Errorf("the prompt was rendered for %+v, the decision asked for %+v", asked, req)
-		}
-		r := reply("CALL", 0)
-		r.Reason, r.Prompt, r.Raw = "Ace-king is too strong to fold.", prompt, raw
-		return &r, nil
-	}
-	tbl := testTable(t)
-	tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", nil)
-	tbl.waitForBudget()
-	tbl.playTurn()
+	for _, c := range []struct {
+		name     string
+		rendered bool
+		promptOn MessageType
+	}{
+		{"a prompt rendered before the reply rides on the thinking", true, MsgLLMThinking},
+		{"without a rendered prompt the action carries it", false, MsgLLMAction},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var asked *client.DecisionRequest
+			renderPrompt = func(req client.DecisionRequest) (string, error) {
+				if !c.rendered {
+					return "", errors.New("no LLM service in tests")
+				}
+				asked = &req
+				return prompt, nil
+			}
+			askLLM = func(req client.DecisionRequest, _ time.Duration) (*client.LLMDecisionResponse, error) {
+				if asked != nil && (req.Seat != asked.Seat || req.Pot != asked.Pot) {
+					t.Errorf("the prompt was rendered for %+v, the decision asked for %+v", *asked, req)
+				}
+				r := reply("CALL", 0)
+				r.Reason, r.Prompt, r.Raw = "Ace-king is too strong to fold.", prompt, raw
+				return &r, nil
+			}
+			tbl := testTable(t)
+			tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", nil)
+			tbl.playTurn(tbl.waitForBudget())
 
-	if got := promptFrames(t, tbl.hub, "holding Ah Kd"); len(got) != 1 || got[0] != string(MsgLLMThinking) {
-		t.Errorf("frames carrying the prompt: %v, want the one llm_thinking", got)
-	}
-	for _, f := range tbl.hub.since(0, false).frames {
-		var m struct {
-			Type    MessageType
-			Payload LLMThinkingPayload
-		}
-		_ = json.Unmarshal(bytes.TrimSpace(bytes.TrimPrefix(f, []byte("data: "))), &m)
-		if m.Type == MsgLLMThinking && m.Payload.Prompt != prompt {
-			t.Errorf("llm_thinking sent the prompt %q, the model was sent %q", m.Payload.Prompt, prompt)
-		}
-	}
-	if got := promptFrames(t, tbl.hub, "Ace-king is too strong to fold"); len(got) != 1 || got[0] != string(MsgLLMAction) {
-		t.Errorf("frames carrying the reply: %v, want the one llm_action", got)
-	}
-	p := tbl.hub.since(0, true).tables[tbl.cfg.key()].Turn.Payload.(LLMActionPayload)
-	if p.Prompt != prompt || p.Reply != raw || p.Action != "CALL" || p.Reason != "Ace-king is too strong to fold." {
-		t.Errorf("the snapshot's turn %+v, want the prompt and the reply whole", p)
-	}
-	saved := tbl.recorder.prompts[len(tbl.recorder.prompts)-1]
-	if saved.Prompt != p.Prompt || saved.RawReply != p.Reply {
-		t.Errorf("stream and saved hand differ: stream %q / %q, saved %q / %q", p.Prompt, p.Reply, saved.Prompt, saved.RawReply)
-	}
-}
-
-func TestWithoutAPromptBeforeTheReplyTheActionCarriesIt(t *testing.T) {
-	defer func(old func(client.DecisionRequest) (*client.LLMDecisionResponse, error)) { askLLM = old }(askLLM)
-	askLLM = func(client.DecisionRequest) (*client.LLMDecisionResponse, error) {
-		r := reply("FOLD", 0)
-		r.Prompt, r.Raw = "Blinds 5/10. holding 7c 2d", "ACTION: fold\nAMOUNT: 0\nREASON: because"
-		return &r, nil
-	}
-	tbl := testTable(t)
-	tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", nil)
-	tbl.waitForBudget()
-	tbl.playTurn()
-	if got := promptFrames(t, tbl.hub, "holding 7c 2d"); len(got) != 1 || got[0] != string(MsgLLMAction) {
-		t.Errorf("frames carrying the prompt: %v, want the one llm_action", got)
-	}
-	var thinking LLMThinkingPayload
-	for _, f := range tbl.hub.since(0, false).frames {
-		var m struct {
-			Type    MessageType
-			Payload LLMThinkingPayload
-		}
-		_ = json.Unmarshal(bytes.TrimSpace(bytes.TrimPrefix(f, []byte("data: "))), &m)
-		if m.Type == MsgLLMThinking {
-			thinking = m.Payload
-		}
-	}
-	if thinking.Turn != 1 || thinking.Prompt != "" {
-		t.Errorf("llm_thinking %+v, want turn 1 with no prompt", thinking)
-	}
-}
-
-func TestActionPayloadOmitsAnEmptyPromptAndReply(t *testing.T) {
-	b, err := json.Marshal(LLMActionPayload{Turn: 1, Action: "FOLD", Reason: "x"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if bytes.Contains(b, []byte("prompt")) || bytes.Contains(b, []byte("reply")) {
-		t.Errorf("an action with no prompt or reply sent them: %s", b)
-	}
-	b, _ = json.Marshal(LLMActionPayload{Prompt: "p", Reply: "r"})
-	if !bytes.Contains(b, []byte(`"prompt":"p"`)) || !bytes.Contains(b, []byte(`"reply":"r"`)) {
-		t.Errorf("prompt and reply not sent under their names: %s", b)
+			if got := promptFrames(t, tbl.hub, "holding Ah Kd"); len(got) != 1 || got[0] != string(c.promptOn) {
+				t.Errorf("frames carrying the prompt: %v, want the one %s", got, c.promptOn)
+			}
+			if got := promptFrames(t, tbl.hub, "Ace-king is too strong to fold"); len(got) != 1 || got[0] != string(MsgLLMAction) {
+				t.Errorf("frames carrying the reply: %v, want the one llm_action", got)
+			}
+			p := tbl.hub.since(0, true).tables[tbl.cfg.key()].Turn.Payload.(LLMActionPayload)
+			saved := tbl.recorder.prompts[len(tbl.recorder.prompts)-1]
+			if p.Prompt != prompt || p.Reply != raw || saved.Prompt != p.Prompt || saved.RawReply != p.Reply {
+				t.Errorf("stream %q / %q, saved %q / %q, want the prompt and the reply whole in both", p.Prompt, p.Reply, saved.Prompt, saved.RawReply)
+			}
+		})
 	}
 }

@@ -2,6 +2,7 @@ package api
 
 import (
 	"cmp"
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -41,7 +43,7 @@ func (c tableConfig) key() string {
 
 func (c tableConfig) startingStack() int { return c.Depth * c.BigBlind }
 
-var defaultTables = []tableConfig{{1, 2, 100}, {5, 10, 200}, {25, 50, 500}, {100, 200, 100}}
+var defaultTables = []tableConfig{{1, 2, 200}, {5, 10, 200}, {25, 50, 200}, {100, 200, 200}}
 
 const maxStartingStack = 1_000_000_000
 
@@ -82,19 +84,6 @@ func parseTables(v string) ([]tableConfig, error) {
 	return out, nil
 }
 
-func tablesFromEnv() []tableConfig {
-	v := os.Getenv("TABLES")
-	if v == "" {
-		return defaultTables
-	}
-	tables, err := parseTables(v)
-	if err != nil {
-		log.Printf("!!! Ignoring TABLES=%q (%v); playing the default tables", v, err)
-		return defaultTables
-	}
-	return tables
-}
-
 const callsPerTurn = 2
 
 const defaultDailyCallCap = 5000
@@ -105,47 +94,58 @@ type floor struct {
 	calls        int
 	held         int
 	callsDay     string
+	tableCalls   map[string]int
 	pace         atomic.Uint64
+	turnBudget   time.Duration
 
 	openHour  int
 	closeHour int
 	hoursZone *time.Location
+
+	saves sync.WaitGroup
 }
 
-func newFloor() *floor {
-	f := &floor{
-		dailyCallCap: envInt("DAILY_CALL_CAP", defaultDailyCallCap),
-		openHour:     envInt("TABLE_OPEN_HOUR", 0),
-		closeHour:    envInt("TABLE_CLOSE_HOUR", 24),
+func (f *floor) beginSave(ctx context.Context) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if ctx.Err() != nil {
+		return false
 	}
-	f.setPace(envFloat("TABLE_PACE", 0.6))
-	if zone := os.Getenv("TABLE_TIMEZONE"); zone != "" && f.closeHour > f.openHour {
-		loc, err := time.LoadLocation(zone)
-		if err != nil {
-			log.Printf("Ignoring table hours: unknown TABLE_TIMEZONE %q", zone)
-		} else {
-			f.hoursZone = loc
-			log.Printf("Table hours: %d to %d %s", f.openHour, f.closeHour, zone)
-		}
+	f.saves.Add(1)
+	return true
+}
+
+func (f *floor) waitForSaves() {
+	f.mu.Lock()
+	f.mu.Unlock()
+	f.saves.Wait()
+}
+
+func newFloor(c Config) *floor {
+	f := &floor{dailyCallCap: c.DailyCallCap, openHour: c.OpenHour, closeHour: c.CloseHour, hoursZone: c.Zone}
+	f.setPace(c.Pace)
+	if f.hoursZone != nil {
+		log.Printf("Table hours: %d to %d %s", f.openHour, f.closeHour, f.hoursZone)
 	}
 	return f
 }
 
-func (f *floor) reserve(day string) bool {
+func (f *floor) reserve(day, key string) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.callsDay != day {
-		f.callsDay, f.calls, f.held = day, 0, 0
+		f.callsDay, f.calls, f.held, f.tableCalls = day, 0, 0, nil
 	}
 	if f.calls+f.held+callsPerTurn > f.dailyCallCap {
 		return false
 	}
 	f.calls++
+	f.countTable(key)
 	f.held += callsPerTurn - 1
 	return true
 }
 
-func (f *floor) settle(day string, retried bool) {
+func (f *floor) settle(day, key string, retried bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.callsDay != day || f.held < callsPerTurn-1 {
@@ -154,8 +154,20 @@ func (f *floor) settle(day string, retried bool) {
 	f.held -= callsPerTurn - 1
 	if retried {
 		f.calls++
+		f.countTable(key)
 	}
 }
+
+func (f *floor) countTable(key string) {
+	if f.tableCalls == nil {
+		f.tableCalls = map[string]int{}
+	}
+	f.tableCalls[key]++
+}
+
+func (t *Table) reserve(day string) bool { return t.floor.reserve(day, t.cfg.key()) }
+
+func (t *Table) settle(day string, retried bool) { t.floor.settle(day, t.cfg.key(), retried) }
 
 type Table struct {
 	mu           sync.Mutex
@@ -168,20 +180,20 @@ type Table struct {
 	turnApplied  bool
 	nextHandAt   time.Time
 	notice       TableNoticePayload
-	budgetDay    string
 
 	*floor
 	cfg   tableConfig
 	index int
 
-	id           string
-	saver        handSaver
-	saveWait     time.Duration
-	onSaved      func(history.HandRecord)
-	recorder     *handRecorder
-	rebought     []int
-	promptVer    string
-	systemPrompt string
+	id        string
+	saver     handSaver
+	saveWait  time.Duration
+	onSaved   func(history.HandRecord)
+	recorder  *handRecorder
+	rebought  []int
+	promptVer string
+	provider  string
+	prompts   map[string]client.PromptInfo
 
 	now   func() time.Time
 	pause func(time.Duration)
@@ -264,6 +276,19 @@ type TableUsage struct {
 	Spectators   int    `json:"spectators"`
 }
 
+type TableCalls struct {
+	CallsToday int `json:"callsToday"`
+}
+
+func (t *Table) Calls() TableCalls {
+	t.floor.mu.Lock()
+	defer t.floor.mu.Unlock()
+	if t.callsDay != t.now().UTC().Format("2006-01-02") {
+		return TableCalls{}
+	}
+	return TableCalls{CallsToday: t.tableCalls[t.cfg.key()]}
+}
+
 func (t *Table) Usage() TableUsage {
 	t.floor.mu.Lock()
 	calls := t.calls
@@ -285,24 +310,9 @@ func (t *Table) Usage() TableUsage {
 	return u
 }
 
-func envInt(key string, fallback int) int {
-	if v, err := strconv.Atoi(os.Getenv(key)); err == nil {
-		return v
-	}
-	return fallback
-}
-
-func envFloat(key string, fallback float64) float64 {
-	if v, err := strconv.ParseFloat(os.Getenv(key), 64); err == nil && v > 0 {
-		return v
-	}
-	return fallback
-}
-
 func (t *Table) publish(msgs ...ServerMessage) {
 	snap := &tableSnap{
-		Key:           t.cfg.key(),
-		Index:         t.index,
+		index:         t.index,
 		StartingStack: t.cfg.startingStack(),
 		State:         ConvertGameState(t.gs),
 		Turn:          t.turn,
@@ -338,21 +348,20 @@ func (t *Table) sleep(d time.Duration) {
 	t.pause(t.paced(d))
 }
 
-func (t *Table) waitForBudget() {
+func (t *Table) waitForBudget() string {
 	for {
 		day := t.now().UTC().Format("2006-01-02")
 		spent := t.reserve(day)
 		t.mu.Lock()
 		if spent {
-			t.budgetDay = day
 			if t.notice.Kind == NoticeCap {
 				t.setNotice(TableNoticePayload{})
 				log.Printf("Daily call cap reset, table %s resumed", t.cfg.key())
 			}
 			t.mu.Unlock()
-			return
+			return day
 		}
-		if t.notice.Kind != "cap" {
+		if t.notice.Kind != NoticeCap {
 			log.Printf("Daily call cap reached (%d), table %s stopped", t.dailyCallCap, t.cfg.key())
 			t.setNotice(TableNoticePayload{
 				Kind:      NoticeCap,
@@ -365,10 +374,10 @@ func (t *Table) waitForBudget() {
 	}
 }
 
-func (t *Table) Run() {
+func (t *Table) Run(ctx context.Context) {
 	t.startGame()
-	for {
-		t.playHand()
+	for ctx.Err() == nil {
+		t.playHand(ctx)
 	}
 }
 
@@ -378,6 +387,7 @@ func (t *Table) startGame() {
 		PlayerNames:   t.seated,
 		StartingStack: t.cfg.startingStack(),
 		Stakes:        game.Stakes{SmallBlind: t.cfg.SmallBlind, BigBlind: t.cfg.BigBlind},
+		Seed:          fixtureSeed(),
 	})
 	cards := t.gs.DetermineButton()
 	log.Printf("Shared table %s created: %s", t.cfg.key(), t.gs.ID)
@@ -401,18 +411,12 @@ func (t *Table) startGame() {
 	t.sleep(buttonWinnerDelay)
 }
 
-func lineup(saver handSaver) []string {
-	if v := os.Getenv("FIXTURE_LINEUP"); v != "" {
-		var names []string
-		for _, n := range strings.Split(v, ",") {
-			if n = strings.TrimSpace(n); n != "" {
-				names = append(names, n)
-			}
-		}
-		seatedPlayers(func() ([]string, error) { return client.GetSeated(0) }, lineupWait)
-		log.Printf("FIXTURE_LINEUP: %v", names)
-		return names
-	}
+func fixtureSeed() int64 {
+	seed, _ := strconv.ParseInt(os.Getenv("FIXTURE_SEED"), 10, 64)
+	return seed
+}
+
+func lineup(saver handSaver) ([]string, time.Duration) {
 	session := 0
 	if fs, ok := saver.(*fileSaver); ok {
 		hands, err := loadHandFile(filepath.Join(fs.dir, "hands.jsonl"))
@@ -425,7 +429,13 @@ func lineup(saver handSaver) []string {
 		}
 		session = len(ids)
 	}
-	return seatedPlayers(func() ([]string, error) { return client.GetSeated(session) }, lineupWait)
+	budget := client.DefaultTurnBudget
+	seated := seatedPlayers(func() ([]string, error) {
+		names, b, err := client.GetSeated(session)
+		budget = b
+		return names, err
+	}, lineupWait)
+	return seated, budget
 }
 
 const lineupWait = 5 * time.Second
@@ -461,6 +471,7 @@ func (t *Table) dealHand() (handStart, error) {
 		return start, err
 	}
 	t.recorder = newHandRecorder(t.gs, t.id, t.cfg.key(), t.rebought)
+	t.recorder.record.Config.StartingStack = t.cfg.startingStack()
 	t.buttonCards = nil
 	t.buttonWinner = nil
 	t.turn, t.turnApplied, t.turns = nil, false, 0
@@ -468,11 +479,11 @@ func (t *Table) dealHand() (handStart, error) {
 		t.setNotice(TableNoticePayload{})
 	}
 	log.Printf("%s: started hand #%d", t.cfg.key(), t.gs.HandNumber)
-	t.publish(ServerMessage{Type: MsgHandStart, Payload: map[string]interface{}{"handNumber": t.gs.HandNumber}}, ServerMessage{Type: MsgGameState})
+	t.publish(ServerMessage{Type: MsgHandStart}, ServerMessage{Type: MsgGameState})
 	return start, nil
 }
 
-func (t *Table) playHand() {
+func (t *Table) playHand(ctx context.Context) {
 	t.waitForOpenHours()
 
 	start, err := t.dealHand()
@@ -482,6 +493,11 @@ func (t *Table) playHand() {
 		return
 	}
 
+	t.playStreets()
+	t.endHand(ctx, start)
+}
+
+func (t *Table) playStreets() {
 	for settled := 0; ; {
 		t.mu.Lock()
 		dealt := settled < 5 && t.settleStreet()
@@ -490,19 +506,29 @@ func (t *Table) playHand() {
 		t.mu.Unlock()
 		if dealt && !complete {
 			settled++
+			t.showWinChances()
 			t.sleep(postActionDelay)
 			continue
 		}
 		if done {
-			break
+			return
 		}
-		t.waitForBudget()
-		t.playTurn()
+		t.playTurn(t.waitForBudget())
 	}
+}
 
+func (t *Table) endHand(ctx context.Context, start handStart) {
 	if !t.gs.IsHandComplete() {
-		log.Printf("Hand #%d stalled on %s with nobody to act; dealing a new hand", t.gs.HandNumber, t.gs.Street)
-	} else if t.saveHand() {
+		log.Printf("Hand #%d stalled on %s with nobody to act; its chips go back and a new hand is dealt", t.gs.HandNumber, t.gs.Street)
+		t.mu.Lock()
+		t.recorder = nil
+		start.restore(t.gs)
+		t.publish(ServerMessage{Type: MsgGameState})
+		t.mu.Unlock()
+		t.sleep(nextHandDelay)
+		return
+	}
+	if t.saveHand(ctx) {
 		wait := t.paced(outagePause)
 		t.mu.Lock()
 		start.restore(t.gs)
@@ -561,33 +587,34 @@ func outage(r history.HandRecord) bool {
 	return failed
 }
 
-func (t *Table) saveHand() (voided bool) {
+func (t *Table) saveHand(ctx context.Context) (voided bool) {
 	record, prompts := t.recorder.finish(t.gs)
 	t.recorder = nil
 	if outage(record) {
 		log.Printf("Hand #%d voided: no model call succeeded", t.gs.HandNumber)
 		return true
 	}
-	if len(record.Actions) == 0 {
+	if !t.floor.beginSave(ctx) {
+		log.Printf("!!! Hand #%d not saved: the engine is stopping", t.gs.HandNumber)
 		return false
 	}
-	if _, toSupabase := t.saver.(*supabaseSaver); toSupabase && record.Config.Provider == "mock" {
-		return false
+	defer t.floor.saves.Done()
+	if record.Config.PromptVersion == "" {
+		record.Config.PromptVersion = t.promptVer
 	}
-
-	if record.Config.PromptVersion != t.promptVer {
-		version, prompt, err := client.GetSystemPrompt()
-		if err != nil {
-			log.Printf("Could not fetch system prompt: %v", err)
-		} else {
-			t.promptVer, t.systemPrompt = version, prompt
+	if record.Config.Provider == "" {
+		record.Config.Provider = t.provider
+	}
+	h := savedHand{Record: record, Prompts: prompts}
+	if record.Config.PromptVersion == "" || record.Config.Provider == "" {
+		if err := t.attachSystemPrompt(&h); err != nil {
+			log.Printf("Hand #%d: no prompt version or provider known yet: %v", t.gs.HandNumber, err)
 		}
 	}
-	systemPrompt := ""
-	if record.Config.PromptVersion == t.promptVer {
-		systemPrompt = t.systemPrompt
+	if _, toSupabase := t.saver.(*supabaseSaver); toSupabase && h.Record.Config.Provider == "mock" {
+		return false
 	}
-	t.saveWithRetry(savedHand{Record: record, Prompts: prompts, SystemPrompt: systemPrompt})
+	t.saveWithRetry(ctx, h)
 	return false
 }
 
@@ -598,6 +625,26 @@ func (t *Table) settleStreet() bool {
 	t.advanceStreet()
 	t.publish(ServerMessage{Type: MsgGameState})
 	return true
+}
+
+func (t *Table) showWinChances() {
+	t.mu.Lock()
+	snap := *t.gs
+	snap.Players = slices.Clone(t.gs.Players)
+	snap.CommunityCards = slices.Clone(t.gs.CommunityCards)
+	t.mu.Unlock()
+	if !WarmWinChances(&snap) {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.gs.HandNumber == snap.HandNumber && t.gs.Street == snap.Street && len(t.gs.CommunityCards) == len(snap.CommunityCards) {
+		t.publish(ServerMessage{Type: MsgGameState})
+	}
+}
+
+func cardsToCome(gs *game.GameState) bool {
+	return RunningOut(gs) && gs.Street != game.StreetRiver
 }
 
 func (t *Table) advanceStreet() {
@@ -612,7 +659,7 @@ func (t *Table) advanceStreet() {
 var askLLM = client.GetLLMDecision
 var renderPrompt = client.RenderPrompt
 
-func (t *Table) playTurn() {
+func (t *Table) playTurn(day string) {
 	t.mu.Lock()
 	playerIdx := t.gs.CurrentPlayerIdx
 	playerName := t.gs.Players[playerIdx].Name
@@ -629,24 +676,27 @@ func (t *Table) playTurn() {
 	turnNum := t.turns
 	thinking := ServerMessage{Type: MsgLLMThinking, Payload: LLMThinkingPayload{
 		Turn: turnNum, PlayerIdx: playerIdx, PlayerName: playerName,
-		BudgetMs: int(client.TurnBudget.Milliseconds()), startedAt: time.Now(), Prompt: prompt,
+		BudgetMs: int(t.turnBudget.Milliseconds()), startedAt: time.Now(), Prompt: prompt,
 	}}
 	t.turn, t.turnApplied = &thinking, false
 	t.publish(thinking)
 	t.mu.Unlock()
 
 	start := time.Now()
-	turn := decideLLMTurn(t.gs, func() (*client.LLMDecisionResponse, error) { return askLLM(req) })
+	turn := decideLLMTurn(t.gs, func() (*client.LLMDecisionResponse, error) { return askLLM(req, t.turnBudget) })
+	turn.prompt = prompt
 	decision := turn.decision
+	if decision.PromptVersion != "" {
+		t.mu.Lock()
+		t.promptVer, t.provider = decision.PromptVersion, decision.Provider
+		t.mu.Unlock()
+	}
 	log.Printf("%s: %s: %s %d (%dms)", t.cfg.key(), playerName, decision.Action, decision.Amount, time.Since(start).Milliseconds())
 	if remaining := t.paced(thinkingDuration) - time.Since(start); remaining > 0 {
 		time.Sleep(remaining)
 	}
 
-	if t.budgetDay != "" {
-		t.settle(t.budgetDay, decision.Retried)
-		t.budgetDay = ""
-	}
+	t.settle(day, decision.Retried)
 	t.mu.Lock()
 	reason := decision.Reason
 	if turn.fallback {
@@ -661,6 +711,8 @@ func (t *Table) playTurn() {
 		Reason:     reason,
 		Prompt:     cmp.Or(decision.Prompt, prompt),
 		Reply:      decision.Raw,
+		Status:     turn.status(),
+		Retried:    decision.Retried,
 	}
 	live := whole
 	if live.Prompt == prompt {
@@ -677,52 +729,89 @@ func (t *Table) playTurn() {
 	t.mu.Lock()
 	*t.gs = *turn.next
 	t.recorder.endDecision(turn)
-	if t.gs.NeedToAdvanceStreet() {
+	if t.gs.NeedToAdvanceStreet() && !cardsToCome(t.gs) {
 		t.advanceStreet()
 	}
 	t.turnApplied = true
 	t.publish(ServerMessage{Type: MsgGameState})
 	t.mu.Unlock()
 
+	t.showWinChances()
 	t.sleep(postActionDelay)
 }
 
 type llmTurn struct {
-	decision   *client.LLMDecisionResponse
-	next       *game.GameState
-	applied    history.AppliedAction
-	serviceErr bool
-	fallback   bool
+	decision       *client.LLMDecisionResponse
+	next           *game.GameState
+	applied        history.AppliedAction
+	serviceErr     bool
+	fallback       bool
+	rejected       bool
+	fallbackReason string
+	err            string
+	prompt         string
+	decidedAt      time.Time
+}
+
+func (t llmTurn) status() string {
+	switch {
+	case t.serviceErr || t.decision == nil || t.decision.Status == "":
+		return statusServiceError
+	case t.rejected:
+		return statusEngineRejected
+	}
+	return t.decision.Status
 }
 
 func decideLLMTurn(gs *game.GameState, ask func() (*client.LLMDecisionResponse, error)) llmTurn {
 	idx := gs.CurrentPlayerIdx
 	name := gs.Players[idx].Name
 	d, err := ask()
+	decidedAt := time.Now().UTC()
 	if err != nil {
 		log.Printf("❌ LLM ERROR for %s: %v", name, err)
 		next := fallbackAction(gs, idx)
 		return llmTurn{
-			decision:   &client.LLMDecisionResponse{Action: "FOLD", Status: "service_error"},
-			next:       next,
-			applied:    appliedAction(next, idx),
-			serviceErr: true,
-			fallback:   true,
+			decision:       &client.LLMDecisionResponse{Status: statusServiceError},
+			next:           next,
+			applied:        appliedAction(next, idx),
+			serviceErr:     true,
+			fallback:       true,
+			fallbackReason: "the LLM service failed: " + err.Error(),
+			err:            err.Error(),
+			decidedAt:      decidedAt,
 		}
 	}
-	turn := llmTurn{decision: d}
+	turn := llmTurn{decision: d, decidedAt: decidedAt}
 	next, reason := checkLLMDecision(gs, idx, d)
 	switch {
 	case d.Status != "ok":
 		log.Printf("%s: %s (%s), falling back", name, d.Status, d.Error)
+		turn.fallbackReason = serviceFallbackReason(d)
 	case reason != "":
 		log.Printf("%s: service returned an unplayable move (%s), falling back", name, reason)
+		turn.rejected = true
+		turn.fallbackReason = fmt.Sprintf("the engine rejected %s %d: %s", d.Action, d.Amount, reason)
 	}
 	if d.Status != "ok" || reason != "" {
 		next, turn.fallback = fallbackAction(gs, idx), true
 	}
 	turn.next, turn.applied = next, appliedAction(next, idx)
 	return turn
+}
+
+func serviceFallbackReason(d *client.LLMDecisionResponse) string {
+	if d.Status == "" {
+		return "the LLM service returned no status"
+	}
+	why := d.Error
+	if n := len(d.Attempts); why == "" && n > 0 && d.Attempts[n-1].Problem != nil {
+		why = *d.Attempts[n-1].Problem
+	}
+	if why == "" {
+		return "the LLM service returned status " + d.Status
+	}
+	return "the LLM service returned status " + d.Status + ": " + why
 }
 
 func checkLLMDecision(gs *game.GameState, idx int, d *client.LLMDecisionResponse) (*game.GameState, string) {
@@ -733,6 +822,10 @@ func checkLLMDecision(gs *game.GameState, idx int, d *client.LLMDecisionResponse
 	next, err := gs.TryAction(game.Action{Type: actionType, Amount: d.Amount, PlayerIdx: idx})
 	if err != nil {
 		return nil, err.Error()
+	}
+	parsed := &history.ParsedAction{Action: d.Action, Amount: d.Amount}
+	if applied := appliedAction(next, idx); !agrees(parsed, applied) {
+		return nil, fmt.Sprintf("the engine would have played %s %d", applied.Type, applied.Amount)
 	}
 	return next, ""
 }

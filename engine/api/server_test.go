@@ -4,8 +4,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
-	"strings"
 	"testing"
 	"time"
 )
@@ -54,9 +52,8 @@ func TestDevPace(t *testing.T) {
 		return w
 	}
 
-	t.Setenv("DEV_CONTROLS", "")
 	off := http.NewServeMux()
-	s.devRoutes(off)
+	s.devRoutes(off, false)
 	if w := do(off, "POST", "/dev/pace?pace=0.5"); w.Code != http.StatusNotFound {
 		t.Fatalf("without DEV_CONTROLS: %d", w.Code)
 	}
@@ -64,36 +61,51 @@ func TestDevPace(t *testing.T) {
 		t.Fatalf("without DEV_CONTROLS the pace changed to %g", s.tables[0].Pace())
 	}
 
-	t.Setenv("DEV_CONTROLS", "1")
 	on := http.NewServeMux()
-	s.devRoutes(on)
-	for _, bad := range []string{"", "abc", "0", "0.05", "2.5", "NaN", "-1"} {
-		if w := do(on, "POST", "/dev/pace?pace="+url.QueryEscape(bad)); w.Code != http.StatusBadRequest {
-			t.Errorf("pace %q: %d", bad, w.Code)
-		}
-	}
-	if w := do(on, "POST", "/dev/pace?pace=0.5"); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"pace":0.5`) {
-		t.Fatalf("POST 0.5: %d %s", w.Code, w.Body)
-	}
-	if got := s.tables[0].paced(10 * time.Second); got != 5*time.Second {
-		t.Errorf("the next 10s pause is %v, want 5s", got)
-	}
-	if w := do(on, "GET", "/dev/pace"); w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != `{"pace":0.5}` {
-		t.Errorf("GET: %d %s", w.Code, w.Body)
-	}
-	if w := do(on, "DELETE", "/dev/pace"); w.Code != http.StatusMethodNotAllowed {
-		t.Errorf("DELETE: %d", w.Code)
-	}
+	s.devRoutes(on, true)
 	post := func(origin string) int {
 		w, r := httptest.NewRecorder(), httptest.NewRequest("POST", "/dev/pace?pace=0.7", nil)
 		r.Header.Set("Origin", origin)
 		on.ServeHTTP(w, r)
 		return w.Code
 	}
-	if c := post("https://evil.example"); c != http.StatusForbidden || s.tables[0].Pace() != 0.5 {
+	if c := post("https://evil.example"); c != http.StatusForbidden || s.tables[0].Pace() != 1 {
 		t.Errorf("POST from another site: %d, pace %g", c, s.tables[0].Pace())
 	}
 	if c := post("http://localhost:3000"); c != http.StatusOK || s.tables[0].Pace() != 0.7 {
 		t.Errorf("POST from the local site: %d, pace %g", c, s.tables[0].Pace())
+	}
+}
+
+func TestUsageReportsEveryTableBesideTheSharedCount(t *testing.T) {
+	defer func(old func() (json.RawMessage, error)) { getLLMUsage = old }(getLLMUsage)
+	getLLMUsage = func() (json.RawMessage, error) { return nil, nil }
+	tables, _ := testTables(defaultTables[:3]...)
+	today := tables[0].now().UTC().Format("2006-01-02")
+	tables[1].reserve(today)
+	tables[1].settle(today, true)
+	tables[2].reserve(today)
+	s := &Server{tables: tables}
+	rec := httptest.NewRecorder()
+	s.handleUsage(rec, httptest.NewRequest(http.MethodGet, "/api/usage", nil))
+	var got struct {
+		Table  TableUsage            `json:"table"`
+		Tables map[string]TableCalls `json:"tables"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]TableCalls{
+		defaultTables[0].key(): {CallsToday: 0},
+		defaultTables[1].key(): {CallsToday: 2},
+		defaultTables[2].key(): {CallsToday: 1},
+	}
+	if got.Table.CallsToday != 3 || len(got.Tables) != 3 {
+		t.Fatalf("shared %d calls over %d tables, want 3 over 3: %s", got.Table.CallsToday, len(got.Tables), rec.Body.String())
+	}
+	for k, w := range want {
+		if got.Tables[k] != w {
+			t.Errorf("%s: %+v, want %+v", k, got.Tables[k], w)
+		}
 	}
 }

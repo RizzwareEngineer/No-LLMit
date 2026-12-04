@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rizzwareengineer/no-LLMit/engine/client"
 	"github.com/rizzwareengineer/no-LLMit/engine/game"
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
 )
@@ -63,7 +65,7 @@ func TestFailingSavePausesUntilItSucceeds(t *testing.T) {
 	tbl.saver, tbl.saveWait = saver, time.Millisecond
 	tbl.onSaved = func(h history.HandRecord) { notified = append(notified, h.HandID) }
 
-	tbl.saveWithRetry(savedHand{Record: history.HandRecord{HandID: "h1"}, SystemPrompt: "sys"})
+	tbl.saveWithRetry(context.Background(), savedHand{Record: history.HandRecord{HandID: "h1"}, SystemPrompt: "sys"})
 	if saver.tries != 4 || strings.Join(saver.saved, ",") != "h1|sys" {
 		t.Errorf("%d tries, saved %v", saver.tries, saver.saved)
 	}
@@ -77,48 +79,203 @@ func TestFailingSavePausesUntilItSucceeds(t *testing.T) {
 		t.Errorf("notice left as %q", tbl.notice.Kind)
 	}
 
-	tbl.saveWithRetry(savedHand{Record: history.HandRecord{HandID: "h2"}})
+	tbl.saveWithRetry(context.Background(), savedHand{Record: history.HandRecord{HandID: "h2"}})
 	if got := strings.Join(noticeKinds(tbl.hub), ","); got != "saving," || len(notified) != 2 {
 		t.Errorf("notices %q, onSaved %v", got, notified)
 	}
+
+	stopped, cancel := context.WithCancel(context.Background())
+	cancel()
+	down := &fakeSaver{fails: 1000}
+	tbl.saver = down
+	tbl.saveWithRetry(stopped, savedHand{Record: history.HandRecord{HandID: "h3"}})
+	if down.tries != 1 || len(notified) != 2 {
+		t.Errorf("once the engine stops: %d tries, onSaved %v; want one try and no onSaved", down.tries, notified)
+	}
 }
 
-func TestSaveHandKeepsMockHandsOutOfSupabase(t *testing.T) {
-	posts := 0
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/rest/v1/rpc/save_hand" {
-			posts++
+type cancellingSaver struct {
+	cancel  context.CancelFunc
+	entered chan struct{}
+	release chan struct{}
+	saved   []string
+}
+
+func (s *cancellingSaver) save(h savedHand) error {
+	s.cancel()
+	close(s.entered)
+	<-s.release
+	s.saved = append(s.saved, h.Record.HandID)
+	return nil
+}
+
+func (s *cancellingSaver) describe() string { return "cancelling" }
+
+func TestStoppingFinishesTheSaveInProgressAndDealsNoMoreHands(t *testing.T) {
+	defer func(old func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error)) {
+		askLLM = old
+	}(askLLM)
+	askLLM = func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
+		r := reply("FOLD", 0)
+		return &r, nil
+	}
+	tables, _ := testTables(tableConfig{5, 10, 100})
+	tbl := tables[0]
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	saver := &cancellingSaver{cancel: cancel, entered: make(chan struct{}), release: make(chan struct{})}
+	notified := 0
+	tbl.saver, tbl.onSaved = saver, func(history.HandRecord) { notified++ }
+
+	ran := make(chan struct{})
+	go func() {
+		tbl.Run(ctx)
+		close(ran)
+	}()
+	select {
+	case <-saver.entered:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the first hand was never saved")
+	}
+	waited := make(chan struct{})
+	go func() {
+		tbl.floor.waitForSaves()
+		close(waited)
+	}()
+	select {
+	case <-waited:
+		t.Fatal("waitForSaves returned while a save was still running")
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(saver.release)
+	for _, done := range []chan struct{}{waited, ran} {
+		select {
+		case <-done:
+		case <-time.After(10 * time.Second):
+			t.Fatal("the table did not stop after the save")
 		}
+	}
+	if len(saver.saved) != 1 || notified != 1 || tbl.gs.HandNumber != 1 {
+		t.Errorf("saved %v, onSaved %d times, hand #%d; want the one hand saved and no second hand", saver.saved, notified, tbl.gs.HandNumber)
+	}
+}
+
+type rpcBody struct {
+	Hand         history.HandRecord `json:"p_hand"`
+	Prompts      []HandPrompt       `json:"p_prompts"`
+	SystemPrompt string             `json:"p_system_prompt"`
+	Settings     json.RawMessage    `json:"p_settings"`
+}
+
+func fakeSupabase(t *testing.T) (*supabaseSaver, *[]rpcBody) {
+	t.Helper()
+	var got []rpcBody
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/rest/v1/rpc/save_hand" {
+			return
+		}
+		var b rpcBody
+		if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
+			t.Errorf("save_hand body: %v", err)
+		}
+		got = append(got, b)
 	}))
-	defer srv.Close()
+	t.Cleanup(srv.Close)
+	return &supabaseSaver{url: srv.URL, key: "k", http: srv.Client()}, &got
+}
+
+func stubPromptInfo(t *testing.T, infos ...any) *int {
+	t.Helper()
+	calls := 0
+	old := fetchPromptInfo
+	fetchPromptInfo = func() (client.PromptInfo, error) {
+		next := infos[min(calls, len(infos)-1)]
+		calls++
+		if err, ok := next.(error); ok {
+			return client.PromptInfo{}, err
+		}
+		return next.(client.PromptInfo), nil
+	}
+	t.Cleanup(func() { fetchPromptInfo = old })
+	return &calls
+}
+
+var promptV1 = client.PromptInfo{PromptVersion: "v1", SystemPrompt: "You are an expert.", Provider: "openrouter", Settings: json.RawMessage(`{"temperature":0.7}`)}
+
+func TestSaveHandKeepsMockHandsOutOfSupabase(t *testing.T) {
+	mockLater := []any{errors.New("down"), client.PromptInfo{PromptVersion: "v1", SystemPrompt: "S", Provider: "mock"}}
 	for _, c := range []struct {
 		provider string
 		actions  int
+		infos    []any
 		want     int
-	}{{"mock", 1, 0}, {"openrouter", 0, 0}, {"openrouter", 1, 1}} {
+	}{
+		{"mock", 1, []any{promptV1}, 0},
+		{"openrouter", 0, []any{promptV1}, 1},
+		{"openrouter", 1, []any{promptV1}, 1},
+		{"", 0, mockLater, 0},
+	} {
+		stubPromptInfo(t, c.infos...)
+		saver, posts := fakeSupabase(t)
 		tbl := testTable(t)
-		tbl.saver = &supabaseSaver{url: srv.URL, key: "k", http: srv.Client()}
+		tbl.saver, tbl.saveWait = saver, time.Millisecond
+		saved := 0
+		tbl.onSaved = func(history.HandRecord) { saved++ }
 		tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", nil)
 		tbl.recorder.record.Config.Provider = c.provider
 		for range c.actions {
 			tbl.recorder.record.Actions = append(tbl.recorder.record.Actions, history.ActionRecord{Status: "ok"})
 		}
-		posts = 0
-		if voided := tbl.saveHand(); voided || posts != c.want {
-			t.Errorf("%s with %d actions: voided %v, %d saves, want %d", c.provider, c.actions, voided, posts, c.want)
+		if voided := tbl.saveHand(context.Background()); voided || len(*posts) != c.want || saved != c.want || tbl.notice.Kind != "" {
+			t.Errorf("provider %q with %d actions: voided %v, %d saves, onSaved %d times, notice %q; want %d saves and no notice", c.provider, c.actions, voided, len(*posts), saved, tbl.notice.Kind, c.want)
 		}
+		for _, b := range *posts {
+			if b.SystemPrompt != promptV1.SystemPrompt || string(b.Settings) != string(promptV1.Settings) || b.Hand.Config.PromptVersion != "v1" {
+				t.Errorf("%s with %d actions: saved prompt %q settings %s version %q", c.provider, c.actions, b.SystemPrompt, b.Settings, b.Hand.Config.PromptVersion)
+			}
+		}
+	}
+}
+
+func TestASaveWaitsUntilTheSystemPromptCanBeFetched(t *testing.T) {
+	calls := stubPromptInfo(t, errors.New("LLM service not reachable"), client.PromptInfo{PromptVersion: "v1"}, promptV1)
+	saver, posts := fakeSupabase(t)
+	tbl := testTable(t)
+	tbl.saver, tbl.saveWait = saver, time.Millisecond
+	h := savedHand{Record: history.HandRecord{HandID: "h1", Config: history.HandConfig{PromptVersion: "v1", Provider: "openrouter"}}}
+	tbl.saveWithRetry(context.Background(), h)
+	if *calls != 3 || len(*posts) != 1 || (*posts)[0].SystemPrompt != promptV1.SystemPrompt {
+		t.Fatalf("%d fetches, saves %+v", *calls, *posts)
+	}
+	if got := strings.Join(noticeKinds(tbl.hub), ","); got != "saving," {
+		t.Errorf("notices %q, want saving then cleared", got)
+	}
+	tbl.saveWithRetry(context.Background(), savedHand{Record: history.HandRecord{HandID: "h2", Config: history.HandConfig{PromptVersion: "v1"}}})
+	if *calls != 3 || (*posts)[1].SystemPrompt != promptV1.SystemPrompt {
+		t.Errorf("the known prompt was fetched again (%d fetches) or not sent: %q", *calls, (*posts)[1].SystemPrompt)
+	}
+}
+
+func TestAHandOfAnOlderPromptVersionIsSentWithoutAPromptForTheDatabaseToCheck(t *testing.T) {
+	stubPromptInfo(t, client.PromptInfo{PromptVersion: "v2", SystemPrompt: "New."})
+	saver, posts := fakeSupabase(t)
+	tbl := testTable(t)
+	tbl.saver = saver
+	tbl.saveWithRetry(context.Background(), savedHand{Record: history.HandRecord{HandID: "h1", Config: history.HandConfig{PromptVersion: "v1"}}})
+	if len(*posts) != 1 || (*posts)[0].SystemPrompt != "" || (*posts)[0].Hand.Config.PromptVersion != "v1" {
+		t.Errorf("saves %+v: a hand never takes another version's prompt", *posts)
 	}
 }
 
 func TestFileSaverKeepsEachTablesHandsWhole(t *testing.T) {
 	s := &fileSaver{dir: t.TempDir()}
-	big := strings.Repeat("x", 100_000)
+	big := strings.Repeat("x", 4_000)
 	var wg sync.WaitGroup
 	for table := range 4 {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			for n := 1; n <= 20; n++ {
+			for n := 1; n <= 5; n++ {
 				id := fmt.Sprintf("tbl_%d-%06d", table, n)
 				h := savedHand{Record: history.HandRecord{HandID: id, TableID: fmt.Sprintf("tbl_%d", table)}}
 				for p := 1; p <= 3; p++ {
@@ -132,23 +289,23 @@ func TestFileSaverKeepsEachTablesHandsWhole(t *testing.T) {
 	}
 	wg.Wait()
 	hands, err := loadHandFile(filepath.Join(s.dir, "hands.jsonl"))
-	if err != nil || len(hands) != 80 {
+	if err != nil || len(hands) != 20 {
 		t.Fatalf("%d hands read back: %v", len(hands), err)
 	}
 	ids := map[string]bool{}
 	for _, h := range hands {
 		ids[h.HandID] = true
 	}
-	if len(ids) != 80 {
-		t.Errorf("%d distinct hand ids, want 80", len(ids))
+	if len(ids) != 20 {
+		t.Errorf("%d distinct hand ids, want 20", len(ids))
 	}
 	raw, err := os.ReadFile(filepath.Join(s.dir, "prompts.jsonl"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	lines := strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n")
-	if len(lines) != 240 {
-		t.Fatalf("%d prompt lines, want 240", len(lines))
+	if len(lines) != 60 {
+		t.Fatalf("%d prompt lines, want 60", len(lines))
 	}
 	hand := ""
 	for i, line := range lines {

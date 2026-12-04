@@ -2,8 +2,6 @@ package game
 
 import (
 	"math/rand"
-	"os"
-	"strconv"
 	"time"
 )
 
@@ -13,22 +11,18 @@ type Deck struct {
 	rng   *rand.Rand
 }
 
-func NewDeck() *Deck {
+func NewDeck(seed int64) *Deck {
+	if seed == 0 {
+		seed = time.Now().UnixNano()
+	}
 	d := &Deck{
 		cards: make([]Card, 52),
 		index: 0,
-		rng:   rand.New(rand.NewSource(deckSeed())),
+		rng:   rand.New(rand.NewSource(seed)),
 	}
 	d.initCards()
 	d.Shuffle()
 	return d
-}
-
-func deckSeed() int64 {
-	if v, err := strconv.ParseInt(os.Getenv("FIXTURE_SEED"), 10, 64); err == nil {
-		return v
-	}
-	return time.Now().UnixNano()
 }
 
 func (d *Deck) initCards() {

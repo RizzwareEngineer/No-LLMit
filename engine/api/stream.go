@@ -1,13 +1,13 @@
 package api
 
 import (
+	"bytes"
 	"cmp"
 	"encoding/json"
 	"log"
 	"maps"
 	"math/rand/v2"
 	"net/http"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -29,12 +29,11 @@ const (
 type frame struct {
 	seq    uint64
 	data   []byte
+	wire   []byte
 	packed []byte
 }
 
 type tableSnap struct {
-	Key           string               `json:"key"`
-	Index         int                  `json:"index"`
 	StartingStack int                  `json:"startingStack"`
 	Stats         json.RawMessage      `json:"stats,omitempty"`
 	State         GameStatePayload     `json:"state"`
@@ -44,27 +43,34 @@ type tableSnap struct {
 	ButtonCards   []ButtonCardPayload  `json:"buttonCards"`
 	ButtonWinner  *ButtonWinnerPayload `json:"buttonWinner"`
 	nextHandAt    time.Time
+	index         int
 }
 
 type hub struct {
 	mu         sync.RWMutex
 	seq        uint64
+	base       uint64
+	ver        uint64
 	ring       []frame
 	tables     map[string]*tableSnap
 	stats      []byte
 	statsZ     []byte
+	statsSeq   uint64
 	tableStats map[string]json.RawMessage
 	wake       chan struct{}
 	open       atomic.Int64
 
+	snapMu sync.Mutex
+	snapT  *snapTemplate
+
 	addrMu sync.Mutex
 	addrs  map[string]int
+
+	life time.Duration
 }
 
-func newHub() *hub { return newHubFor(1) }
-
 func newHubFor(n int) *hub {
-	return &hub{ring: make([]frame, ringSize*max(n, 1)), tables: map[string]*tableSnap{}, tableStats: map[string]json.RawMessage{}, wake: make(chan struct{}), addrs: map[string]int{}}
+	return &hub{ring: make([]frame, ringSize*max(n, 1)), base: uint64(time.Now().UnixMilli()) * 1000, tables: map[string]*tableSnap{}, tableStats: map[string]json.RawMessage{}, wake: make(chan struct{}), addrs: map[string]int{}}
 }
 
 type envelope struct {
@@ -93,8 +99,10 @@ func (h *hub) publish(table string, snap *tableSnap, statsFull []byte, msgs ...S
 	h.mu.Lock()
 	for i, b := range bodies {
 		h.seq++
-		h.ring[h.seq%uint64(len(h.ring))] = frame{h.seq, sseFrame(h.seq, b), packs[i].frame(h.seq)}
+		data, id := sseFrame(h.seq, b), idBlock(h.base+h.seq)
+		h.ring[h.seq%uint64(len(h.ring))] = frame{h.seq, data, append(append([]byte{}, data...), id...), append(append(packs[i].frame(h.seq), storedSeg(id)...), syncMark...)}
 	}
+	h.ver++
 	if snap != nil {
 		h.tables[table] = snap
 	}
@@ -104,11 +112,31 @@ func (h *hub) publish(table string, snap *tableSnap, statsFull []byte, msgs ...S
 	if stats != nil {
 		h.stats = sseFrame(h.seq, stats)
 		h.statsZ = statsPack.frame(h.seq)
+		h.statsSeq = h.seq
 	}
 	old := h.wake
 	h.wake = make(chan struct{})
 	h.mu.Unlock()
 	close(old)
+}
+
+var syncMark = []byte{0, 0, 0, 0xff, 0xff}
+
+func idBlock(id uint64) []byte {
+	return append(strconv.AppendUint([]byte("id: "), id, 10), "\n\n"...)
+}
+
+func (h *hub) resumeFrom(lastEventID string) (uint64, bool) {
+	id, err := strconv.ParseUint(strings.TrimSpace(lastEventID), 10, 64)
+	if err != nil || id < h.base {
+		return 0, false
+	}
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	if id-h.base > h.seq {
+		return 0, false
+	}
+	return id - h.base, true
 }
 
 func sseFrame(seq uint64, body []byte) []byte {
@@ -124,79 +152,131 @@ func sseFrame(seq uint64, body []byte) []byte {
 
 type view struct {
 	seq        uint64
+	ver        uint64
 	frames     [][]byte
+	wire       [][]byte
 	packed     [][]byte
 	snap       bool
 	tables     map[string]*tableSnap
 	tableStats map[string]json.RawMessage
 	stats      []byte
 	statsZ     []byte
+	statsSeq   uint64
 	wake       <-chan struct{}
+	h          *hub
 }
 
 func (h *hub) since(last uint64, first bool) view {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
-	v := view{seq: h.seq, wake: h.wake}
+	v := view{seq: h.seq, ver: h.ver, wake: h.wake, h: h}
 	if n := uint64(len(h.ring)); !first && v.seq-last <= n {
 		for s := last + 1; s <= v.seq; s++ {
 			f := h.ring[s%n]
 			if f.seq != s {
-				v.frames, v.packed = nil, nil
+				v.frames, v.wire, v.packed = nil, nil, nil
 				break
 			}
-			v.frames, v.packed = append(v.frames, f.data), append(v.packed, f.packed)
+			v.frames, v.wire, v.packed = append(v.frames, f.data), append(v.wire, f.wire), append(v.packed, f.packed)
 		}
 		if len(v.frames) == int(v.seq-last) {
 			return v
 		}
 	}
-	v.snap, v.tables, v.tableStats, v.stats, v.statsZ = true, maps.Clone(h.tables), maps.Clone(h.tableStats), h.stats, h.statsZ
+	v.frames, v.wire, v.packed = nil, nil, nil
+	v.snap, v.tables, v.tableStats, v.stats, v.statsZ, v.statsSeq = true, maps.Clone(h.tables), maps.Clone(h.tableStats), h.stats, h.statsZ, h.statsSeq
 	return v
 }
 
-func (v view) snapshotFrame() ([]byte, error) {
+type snapTemplate struct {
+	ver   uint64
+	parts [][]byte
+	next  []time.Time
+	start []time.Time
+}
+
+const snapSentinel = "987654321987"
+
+var (
+	nextSentinel    = []byte(`,"nextHandInMs":` + snapSentinel)
+	elapsedSentinel = []byte(`"elapsedMs":` + snapSentinel)
+)
+
+func (v view) template() (*snapTemplate, error) {
+	if v.h != nil {
+		v.h.snapMu.Lock()
+		defer v.h.snapMu.Unlock()
+		if t := v.h.snapT; t != nil && t.ver == v.ver {
+			return t, nil
+		}
+	}
+	sentinel, _ := strconv.Atoi(snapSentinel)
 	ids := make([]string, 0, len(v.tables))
 	for id := range v.tables {
 		ids = append(ids, id)
 	}
-	slices.SortFunc(ids, func(a, b string) int { return cmp.Or(v.tables[a].Index-v.tables[b].Index, strings.Compare(a, b)) })
-	tables := make([]tableSnap, 0, len(ids))
-	for _, id := range ids {
+	slices.SortFunc(ids, func(a, b string) int { return cmp.Or(v.tables[a].index-v.tables[b].index, strings.Compare(a, b)) })
+	t := &snapTemplate{ver: v.ver, parts: make([][]byte, len(ids)), next: make([]time.Time, len(ids)), start: make([]time.Time, len(ids))}
+	for i, id := range ids {
 		c := *v.tables[id]
 		c.Stats = v.tableStats[id]
-		c.State.NextHandInMs = nextHandMs(c.nextHandAt)
+		c.State.NextHandInMs = 0
+		if !c.nextHandAt.IsZero() {
+			c.State.NextHandInMs, t.next[i] = sentinel, c.nextHandAt
+		}
 		if c.Turn != nil {
 			if p, ok := c.Turn.Payload.(LLMThinkingPayload); ok {
-				p.ElapsedMs = int(time.Since(p.startedAt).Milliseconds())
+				p.ElapsedMs, t.start[i] = sentinel, p.startedAt
 				c.Turn = &ServerMessage{Type: c.Turn.Type, Payload: p}
 			}
 		}
 		if c.ButtonCards == nil {
 			c.ButtonCards = []ButtonCardPayload{}
 		}
-		tables = append(tables, c)
-	}
-	b := []byte(`{"type":"snapshot","payload":{"tables":{`)
-	for i, c := range tables {
-		key, _ := json.Marshal(ids[i])
-		s, err := json.Marshal(c)
+		key, _ := json.Marshal(id)
+		b, err := json.Marshal(c)
 		if err != nil {
 			return nil, err
 		}
+		t.parts[i] = append(append(key, ':'), b...)
+	}
+	if v.h != nil {
+		v.h.snapT = t
+	}
+	return t, nil
+}
+
+func (v view) snapshotFrame() ([]byte, error) {
+	t, err := v.template()
+	if err != nil {
+		return nil, err
+	}
+	b := []byte(`{"type":"snapshot","payload":{"tables":{`)
+	for i, part := range t.parts {
 		if i > 0 {
 			b = append(b, ',')
 		}
-		b = append(append(append(b, key...), ':'), s...)
+		if !t.next[i].IsZero() {
+			ms := nextHandMs(t.next[i])
+			with := []byte{}
+			if ms != 0 {
+				with = strconv.AppendInt([]byte(`,"nextHandInMs":`), int64(ms), 10)
+			}
+			part = bytes.Replace(part, nextSentinel, with, 1)
+		}
+		if !t.start[i].IsZero() {
+			part = bytes.Replace(part, elapsedSentinel, strconv.AppendInt([]byte(`"elapsedMs":`), time.Since(t.start[i]).Milliseconds(), 10), 1)
+		}
+		b = append(b, part...)
 	}
 	return sseFrame(v.seq, append(b, "}}}"...)), nil
 }
 
 var heartbeat = []byte(": hb\n\n")
 
-func streamLife() time.Duration {
-	if s, err := strconv.ParseFloat(os.Getenv("FIXTURE_STREAM_LIFE_S"), 64); err == nil && s > 0 {
-		return time.Duration(s * float64(time.Second))
+func (h *hub) streamLife() time.Duration {
+	if h.life > 0 {
+		return h.life
 	}
 	return streamLifetime + rand.N(4*time.Minute)
 }
@@ -246,11 +326,19 @@ func (h *hub) handleStream(w http.ResponseWriter, r *http.Request) {
 
 	beat := time.NewTicker(heartbeatEvery)
 	defer beat.Stop()
-	life := time.NewTimer(streamLife())
+	life := time.NewTimer(h.streamLife())
 	defer life.Stop()
-	var last uint64
-	for first := true; ; first = false {
+	lastID := r.Header.Get("Last-Event-ID")
+	if lastID == "" {
+		lastID = r.URL.Query().Get("lastEventId")
+	}
+	last, resumed := h.resumeFrom(lastID)
+	for first := !resumed; ; first = false {
 		v := h.since(last, first)
+		if resumed && v.snap && v.statsSeq <= last {
+			v.stats, v.statsZ = nil, nil
+		}
+		resumed = false
 		if v.snap || len(v.frames) > 0 {
 			if err := v.write(o); err != nil {
 				return
@@ -287,7 +375,7 @@ func (v view) write(o *out) error {
 			}
 		}
 	}
-	for i, f := range v.frames {
+	for i, f := range v.wire {
 		if err := o.send(f, v.packed[i], eventWriteWait); err != nil {
 			return err
 		}

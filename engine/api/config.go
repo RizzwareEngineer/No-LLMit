@@ -1,0 +1,94 @@
+package api
+
+import (
+	"errors"
+	"fmt"
+	"math"
+	"strconv"
+	"strings"
+	"time"
+)
+
+type Config struct {
+	Port             int
+	Tables           []tableConfig
+	DailyCallCap     int
+	Pace             float64
+	OpenHour         int
+	CloseHour        int
+	Zone             *time.Location
+	WaitlistDailyMax int
+	DevControls      bool
+}
+
+const defaultWaitlistDailyMax = 5000
+
+func LoadConfig(getenv func(string) string) (Config, error) {
+	c := Config{
+		Port:             8080,
+		Tables:           defaultTables,
+		DailyCallCap:     defaultDailyCallCap,
+		Pace:             0.6,
+		OpenHour:         0,
+		CloseHour:        24,
+		WaitlistDailyMax: defaultWaitlistDailyMax,
+	}
+	var errs []error
+	bad := func(key, v, want string) { errs = append(errs, fmt.Errorf("%s=%q: %s", key, v, want)) }
+	whole := func(key string, dst *int, lo, hi int) {
+		v := getenv(key)
+		if v == "" {
+			return
+		}
+		n, err := strconv.Atoi(v)
+		if err != nil || n < lo || n > hi {
+			bad(key, v, fmt.Sprintf("want a whole number from %d to %d", lo, hi))
+			return
+		}
+		*dst = n
+	}
+
+	whole("PORT", &c.Port, 1, 65535)
+	whole("DAILY_CALL_CAP", &c.DailyCallCap, 0, math.MaxInt)
+	whole("WAITLIST_DAILY_MAX", &c.WaitlistDailyMax, 0, math.MaxInt)
+	whole("TABLE_OPEN_HOUR", &c.OpenHour, 0, 23)
+	whole("TABLE_CLOSE_HOUR", &c.CloseHour, 1, 24)
+	if c.OpenHour >= c.CloseHour {
+		errs = append(errs, fmt.Errorf("TABLE_OPEN_HOUR=%d must be before TABLE_CLOSE_HOUR=%d", c.OpenHour, c.CloseHour))
+	}
+	if v := getenv("TABLE_PACE"); v != "" {
+		p, err := strconv.ParseFloat(v, 64)
+		if err != nil || !(p > 0) || math.IsInf(p, 1) {
+			bad("TABLE_PACE", v, "want a number above 0")
+		} else {
+			c.Pace = p
+		}
+	}
+	if v := getenv("TABLES"); v != "" {
+		tables, err := parseTables(v)
+		if err != nil {
+			bad("TABLES", v, err.Error())
+		} else {
+			c.Tables = tables
+		}
+	}
+	if v := getenv("TABLE_TIMEZONE"); v != "" {
+		zone, err := time.LoadLocation(v)
+		if err != nil {
+			bad("TABLE_TIMEZONE", v, "want a time zone name such as America/Los_Angeles")
+		} else {
+			c.Zone = zone
+		}
+	}
+	if (strings.TrimRight(getenv("SUPABASE_URL"), "/") == "") != (getenv("SUPABASE_SERVICE_KEY") == "") {
+		errs = append(errs, errors.New("SUPABASE_URL and SUPABASE_SERVICE_KEY: set both to save hands to Supabase, or neither to save them to files"))
+	}
+	switch v := getenv("DEV_CONTROLS"); v {
+	case "", "0":
+	case "1":
+		c.DevControls = true
+	default:
+		bad("DEV_CONTROLS", v, "want 1 or 0")
+	}
+	return c, errors.Join(errs...)
+}
