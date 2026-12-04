@@ -3,17 +3,19 @@ set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 LOGS="$(mktemp -d)"
 START=$(date +%s)
-declare -A LANES
+NAMES=()
+PIDS=()
 
 lane() {
   local name=$1; shift
   ( local t0=$(date +%s); "$@" > "$LOGS/$name.log" 2>&1; local code=$?; echo "$name $code $(( $(date +%s) - t0 ))" > "$LOGS/$name.status"; exit $code ) &
-  LANES[$name]=$!
+  NAMES+=("$name")
+  PIDS+=($!)
 }
 
-engine_lane() { cd "$ROOT/engine" && go vet ./... && go test -count=1 ./...; }
+engine_lane() { cd "$ROOT/engine" && go vet ./... && go test -count=1 -race ./api/... && go test -count=1 $(go list ./... | grep -v /api); }
 python_lane() {
-  cd "$ROOT/llm" && PYTHONPATH=. uv run --quiet --python 3.11 --no-project --with-requirements requirements-dev.txt pytest -q -p no:cacheprovider &&
+  cd "$ROOT/llm" && uv run --quiet --python 3.11 --no-project --with-requirements requirements-dev.txt pytest -q -p no:cacheprovider -m "not network" &&
   cd "$ROOT/dataset" && uv run --quiet --python 3.11 --no-project --with-requirements requirements.txt pytest -q -p no:cacheprovider
 }
 web_build_and_types_lane() {
@@ -32,8 +34,9 @@ lane web-lint-unit web_lint_and_unit_lane
 lane no-comments comments_lane
 
 failed=0
-for name in engine python web-build-types web-lint-unit no-comments; do
-  wait "${LANES[$name]}" || failed=1
+for i in "${!NAMES[@]}"; do
+  name=${NAMES[$i]}
+  wait "${PIDS[$i]}" || failed=1
   read -r _ code secs < "$LOGS/$name.status"
   if [ "$code" = 0 ]; then echo "PASS  $name (${secs}s)"; else echo "FAIL  $name (${secs}s)"; tail -40 "$LOGS/$name.log"; fi
 done
