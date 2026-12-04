@@ -1,0 +1,9 @@
+target-version = "py311"
+extend-exclude = ["llm/tests", "dataset/tests"]
+
+[lint]
+select = ["E401", "E7", "E9", "F", "B", "BLE"]
+
+[lint.per-file-ignores]
+"llm/parsing.py" = ["B905"]
+"llm/providers/openrouter.py" = ["BLE001"]
