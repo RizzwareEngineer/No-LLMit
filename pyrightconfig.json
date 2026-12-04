@@ -1,0 +1,8 @@
+{
+  "include": ["llm", "dataset"],
+  "exclude": ["llm/tests", "dataset/tests", "**/node_modules", "**/__pycache__", "**/.*"],
+  "executionEnvironments": [{"root": "llm"}, {"root": "dataset"}],
+  "pythonVersion": "3.11",
+  "typeCheckingMode": "basic",
+  "reportOptionalMemberAccess": "none"
+}

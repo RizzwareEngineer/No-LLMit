@@ -205,7 +205,7 @@ def flatten(hands, prompts, ev=None):
         out["seats"] += seat_rows
 
         versions = set()
-        for a, row in zip(h["actions"], r.rows):
+        for a, row in zip(h["actions"], r.rows, strict=False):
             prompt = by_id.get(a["prompt_id"])
             if a["seat"] not in seats:
                 continue

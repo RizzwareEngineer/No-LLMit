@@ -14,7 +14,7 @@ def complete(request: DecisionRequest, messages: list[dict], timeout: float) -> 
 
     options = [("CHECK", 70), ("BET", 30)] if "CHECK" in by_type else [("FOLD", 53), ("CALL", 32), ("RAISE", 12), ("ALL_IN", 3)]
     legal = [(a, w) for a, w in options if (sizing if a in ("BET", "RAISE") else a in by_type)]
-    action = _rng.choices(*zip(*legal))[0] if legal else "FOLD"
+    action = _rng.choices(*zip(*legal, strict=False))[0] if legal else "FOLD"
 
     amount = 0
     if action in ("BET", "RAISE"):

@@ -16,7 +16,13 @@ lane() {
 engine_lane() { cd "$ROOT/engine" && go vet ./... && go test -count=1 -race ./api/... && go test -count=1 $(go list ./... | grep -v /api); }
 python_lane() {
   cd "$ROOT/llm" && uv run --quiet --python 3.11 --no-project --with-requirements requirements-dev.txt pytest -q -p no:cacheprovider -m "not network" &&
-  cd "$ROOT/dataset" && uv run --quiet --python 3.11 --no-project --with-requirements requirements.txt pytest -q -p no:cacheprovider
+  cd "$ROOT/dataset" && uv run --quiet --python 3.11 --no-project --with-requirements requirements-dev.txt pytest -q -p no:cacheprovider
+}
+python_lint_lane() {
+  cd "$ROOT" &&
+  uv run --quiet --python 3.11 --no-project --with-requirements llm/requirements-dev.txt ruff check llm dataset &&
+  uv run --quiet --python 3.11 --no-project --with-requirements llm/requirements-dev.txt pyright llm &&
+  uv run --quiet --python 3.11 --no-project --with-requirements dataset/requirements-dev.txt pyright dataset
 }
 web_build_and_types_lane() {
   cd "$ROOT/web" &&
@@ -29,6 +35,7 @@ comments_lane() { cd "$ROOT" && node --test scripts/*.test.mjs && node scripts/n
 
 lane engine engine_lane
 lane python python_lane
+lane python-lint python_lint_lane
 lane web-build-types web_build_and_types_lane
 lane web-lint-unit web_lint_and_unit_lane
 lane no-comments comments_lane
