@@ -23,3 +23,17 @@ export const family = (name: string) => find(name)?.[1] ?? 'Other';
 export const openWeights = (name: string) => find(name)?.[2] ?? false;
 export const logoFile = (name: string) => { const m = find(name); return m ? `/logos/${m[3]}.svg` : null; };
 export const familyColor = (name: string) => find(name)?.[4];
+
+const MODEL_COLORS: Record<string, string> = {
+  'GPT-OSS 120B': '#440044',
+  'Gemma 3 27B': '#665500',
+  'Llama 4 Maverick': '#0000FF',
+  'Mistral Large 3': '#660000',
+  'DeepSeek V3.2': '#000088',
+  'Qwen3 235B A22B': '#FF33CC',
+  'Qwen3 32B': '#BB77BB',
+};
+
+export function modelColor(name: string): string {
+  return MODEL_COLORS[name] || familyColor(name) || 'rgb(120, 119, 116)';
+}

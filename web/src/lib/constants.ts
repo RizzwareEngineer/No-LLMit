@@ -20,3 +20,4 @@ export const ALL_LLMS = [
   "Nemotron 3.5 Super",
 ] as const;
 
+export const SEATS = 9;

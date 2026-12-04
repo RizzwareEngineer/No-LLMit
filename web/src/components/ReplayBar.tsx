@@ -2,9 +2,9 @@
 
 import { useEffect, useRef } from 'react';
 import { Pause, Play } from '@phosphor-icons/react';
-import { BLUE, MUTED, TEXT } from '@/lib/stats';
 import { checkVisible } from '@/lib/visible';
 import { Timeline, pauseReplay, playReplay, resumeReplay, seekReplay, skipReplay, useReplayHand, useReplayHeld } from '@/lib/timeline';
+import { BLUE, MUTED, TEXT } from '@/lib/tokens';
 
 
 const ROW = 'flex items-center justify-between gap-s3 h-ctl-sm min-w-0 text-body whitespace-nowrap tabular-nums';

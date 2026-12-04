@@ -13,8 +13,8 @@ import { dashRows } from '@/lib/profileRows';
 import { tileColumns } from '@/lib/tileColumns';
 import { modelButton } from '@/lib/modelView';
 import { DEFAULT_PROFILE_SORT, PROFILE_VALUES, ariaSortOf, nextProfileSort, sortProfiles } from '@/lib/sorting';
-import { BLUE, MIN_HANDS, MUTED, ModelStats, STAT_DEFINITIONS, DASH, TEXT, ciTitle, netColor, pct, signedBrief, rosterGroups, NOT_SEATED, NOT_SEATED_HINT } from '@/lib/stats';
-import { TIP_SHADOW } from '@/lib/tokens';
+import { MIN_HANDS, ModelStats, STAT_DEFINITIONS, DASH, ciTitle, netColor, pct, signedBrief, rosterGroups, NOT_SEATED, NOT_SEATED_HINT } from '@/lib/stats';
+import { BLUE, MUTED, TEXT, TIP_SHADOW } from '@/lib/tokens';
 
 interface Column {
   key: keyof typeof STAT_DEFINITIONS;

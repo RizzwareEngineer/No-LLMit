@@ -12,7 +12,6 @@ import { useTabVisible } from '@/lib/visible';
 import { TableBigBlind, isBB, subscribeAmounts } from '@/lib/amounts';
 import { NO_HAND, WHY } from '@/lib/copy';
 import { CONTROL } from '@/lib/controls';
-import { BLUE, MUTED, TEXT } from '@/lib/stats';
 import { EMPTY_TABLE, applyMessage, arrive, tableFor, type Tables } from '@/lib/stream';
 import { keyedTables } from '@/lib/tables';
 import { useLayout } from '@/lib/tableSwitches';
@@ -20,6 +19,7 @@ import {
   REPLY_BADGE, TABLE_CHROME, beatAt, liftMs, hiddenFrames, holdFrames, zoomFrames, zoomOf, panelState, pillLabel, featuredOf, WHY_MS, resultLine, scrubKey, sideShift, sourceLine, stepTo, stopOf, tickAt, whyAfter, whyBeats, whyFrames, whyJump, whyLoads, whyPicks, whyStart, whyTicks,
   type Beat, type WhyEvent, type WhyHand, type WhyIndexEntry, type WhyPick, type WhyPlay, type WhyTick,
 } from '@/lib/whyReplay';
+import { BLUE, MUTED, TEXT } from '@/lib/tokens';
 
 type Game = Parameters<typeof liveValueOf>[0];
 type State = { play: WhyPlay; tables: Tables; round: number; load: number; lifting: boolean };

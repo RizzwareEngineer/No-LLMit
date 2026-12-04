@@ -3,7 +3,6 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
 import { AnimatePresence, MotionConfig, PresenceContext, cubicBezier, motion, usePresence } from 'motion/react';
-import { BLUE, TEXT } from '@/lib/stats';
 import { PILL } from '@/lib/controls';
 import { useRememberedBox } from '@/lib/boxes';
 import { isPhone, prefersReducedMotion } from '@/lib/layout';
@@ -11,7 +10,7 @@ import { snapTop } from '@/lib/snap';
 import { fromCard } from '@/lib/statsScreens';
 import { approach } from '@/lib/screenGate';
 import { CARD, CARD_SHADOW, HEADER, Segmented, TITLE } from '@/components/ui';
-import { EASE_CURVE } from '@/lib/tokens';
+import { BLUE, EASE_CURVE, TEXT } from '@/lib/tokens';
 
 export { CARD, CARD_SHADOW, HEADER, Segmented, TITLE };
 
@@ -306,6 +305,6 @@ export function Added({ children }: { children: React.ReactNode }) {
 
 export const NEXT_BUTTON = `${PILL.lg} bg-white hover:bg-[rgba(55,53,47,0.04)]`;
 export const PILL_MIN = 'min-w-28';
-export const NEXT_STYLE = { color: 'rgb(55, 53, 47)', borderColor: 'rgba(55, 53, 47, 0.2)' };
+export const NEXT_STYLE = { color: TEXT, borderColor: 'rgba(55, 53, 47, 0.2)' };
 
 

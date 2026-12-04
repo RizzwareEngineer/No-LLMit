@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { TableUsage } from '@/lib/contract';
 import { formatLocalTime, zonedHourToday } from '@/lib/time';
-import { MUTED } from '@/lib/stats';
 import { useFillIn } from '@/lib/boxes';
+import { MUTED } from '@/lib/tokens';
 
 const DAY = 86_400_000;
 

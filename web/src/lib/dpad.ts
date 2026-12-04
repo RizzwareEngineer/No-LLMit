@@ -1,5 +1,6 @@
 import { type Dir, neighbourKey } from './tableGrid';
 import { CONTROL_BORDER, DPAD_CELL } from './controls';
+import { TEXT } from './tokens';
 
 export const DPAD_DIRS: readonly Dir[] = ['up', 'left', 'right', 'down'];
 export type DpadTarget = { dir: Dir; key: string | null };
@@ -25,4 +26,4 @@ export const DPAD_VARS = {
 } as const;
 export const dpadTopCss = (band: number) => `calc((${band}px - var(--dpad-box)) / 2)`;
 
-export const DPAD_INK = { on: 'rgb(55, 53, 47)', off: 'rgba(55, 53, 47, 0.22)', face: 'rgb(255, 255, 255)' } as const;
+export const DPAD_INK = { on: TEXT, off: 'rgba(55, 53, 47, 0.22)' } as const;

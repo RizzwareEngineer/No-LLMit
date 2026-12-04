@@ -15,8 +15,8 @@ import StatsTable, { MINI_CHROME, SLIDE, TABLE_VIEW, type TableView } from '@/co
 import HeadToHead, { MatrixFade, NAMES, STRIP, TOTALS } from '@/components/HeadToHead';
 import { defaultTableOf } from '@/lib/tableSwitches';
 import { StatsMessage } from '@/components/StatsPanel';
-import { SEATS, gaps, muColumn, muRow } from '@/lib/matrixFit';
-import { ALL_TABLES, MUTED, ModelStats, TEXT, leaderBy, matchupField, netColor, seatedModels, signedBrief, StatsResponse, type LiveTable, tableMatchups } from '@/lib/stats';
+import { gaps, muColumn, muRow } from '@/lib/matrixFit';
+import { ALL_TABLES, ModelStats, leaderBy, matchupField, netColor, seatedModels, signedBrief, StatsResponse, type LiveTable, tableMatchups } from '@/lib/stats';
 import { remember, remembered, useRememberedBox } from '@/lib/boxes';
 import { END_SCREEN, SCREENS, WINDOW, backOf } from '@/lib/statsScreens';
 import { type AtTable, Timeline, matchupsAt, playedAt, sampleAt, profilesAt, syncAttrs, useReplayHand, useReplaySnap, useTimeline } from '@/lib/timeline';
@@ -25,6 +25,8 @@ import { StatsReplayBar } from '@/components/ReplayBar';
 import { useGate } from '@/lib/screenGate';
 import { PHONE, isPhone, noSub, onLayoutChange } from '@/lib/layout';
 import { useDraftA } from '@/lib/visible';
+import { MUTED, TEXT } from '@/lib/tokens';
+import { SEATS } from '@/lib/constants';
 
 type Screen = (typeof SCREENS)[number];
 type Tile = Exclude<Screen, 'stats' | typeof END_SCREEN>;

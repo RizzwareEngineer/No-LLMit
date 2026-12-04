@@ -3,7 +3,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, SquaresFour } from '@phosphor-icons/react';
 import { NEXT_STYLE } from '@/components/Section';
-import { EASE } from '@/lib/tokens';
+import { EASE, MUTED } from '@/lib/tokens';
 import { type Dir } from '@/lib/tableGrid';
 import { CENTRE, DPAD_INK, DPAD_VARS, type DpadHot, dpadLabelOf, dpadLabels, dpadTopCss, noTableName } from '@/lib/dpad';
 import { HEAD, SUBTITLE_LINE } from '@/lib/stageFit';
@@ -11,7 +11,6 @@ import { DPAD_RADIUS, ICON as CONTROL_ICON } from '@/lib/controls';
 import { prefersReducedMotion } from '@/lib/layout';
 
 const ICON = { left: ArrowLeft, right: ArrowRight, up: ArrowUp, down: ArrowDown };
-const QUIET = 'rgba(55, 53, 47, 0.72)';
 const DPAD_ICON = CONTROL_ICON.md;
 const CENTRE_ICON = CONTROL_ICON.md;
 const CELL = { up: 'col-start-2 row-start-1', left: 'col-start-1 row-start-1 row-span-3', right: 'col-start-3 row-start-1 row-span-3', down: 'col-start-2 row-start-3' } as const;
@@ -61,7 +60,7 @@ export function DPad({ arrows, still, onGo, onCentre, centreRef, warm }: {
           </span>
         </button>
       </div>
-      <span aria-hidden className="inline-grid text-small font-semibold whitespace-nowrap tabular-nums" style={{ color: QUIET, marginTop: `calc(${(HEAD.title - SUBTITLE_LINE) / 2}px - ${dpadTopCss(HEAD.title + HEAD.gap + HEAD.status)})` }}>
+      <span aria-hidden className="inline-grid text-small font-semibold whitespace-nowrap tabular-nums" style={{ color: MUTED, marginTop: `calc(${(HEAD.title - SUBTITLE_LINE) / 2}px - ${dpadTopCss(HEAD.title + HEAD.gap + HEAD.status)})` }}>
         {dpadLabels(arrows).map(n => <span key={n} style={{ gridArea: '1 / 1', visibility: n === shown ? 'visible' : 'hidden' }}>{n}</span>)}
       </span>
     </div>

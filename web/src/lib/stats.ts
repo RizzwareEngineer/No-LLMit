@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { ALL_LLMS } from '@/lib/constants';
 import type { ModelStatsPayload, StatsPayload, VsStatsPayload } from '@/lib/contract';
+import { LOSS, MUTED_RGBA, WIN } from '@/lib/tokens';
 
 export type ModelStats = Omit<ModelStatsPayload, 'aiev_bb100' | 'miss_rate' | 'cumulative_aiev_bb' | 'vs'> & {
   aiev_bb100: number | null;
@@ -23,12 +24,6 @@ export const bb100Of = (net: number, bigBlind: number, hands: number) => (hands 
 export function leaderBy<T extends { hands: number; bb100: number }>(rows: T[]): T | null {
   return rows.filter(r => r.hands >= MIN_HANDS).sort((a, b) => b.bb100 - a.bb100)[0] ?? null;
 }
-
-export const TEXT = 'rgb(55, 53, 47)';
-export const MUTED = 'rgba(55, 53, 47, 0.72)';
-export const BLUE = 'rgb(31, 111, 196)';
-export const WIN = 'var(--win)';
-export const LOSS = 'var(--loss)';
 
 type Figures = Record<string, number | string>;
 export function diffValues(prev: Figures, next: Figures) {
@@ -120,7 +115,7 @@ export const plural = (n: number, word: string) => `${n.toLocaleString('en-US')}
 export const pct = (n: number | null) => (n === null ? DASH : `${Math.round(n * 100)}%`);
 
 export const netColor = (n: number) =>
-  n > 0 ? WIN : n < 0 ? LOSS : MUTED;
+  n > 0 ? WIN : n < 0 ? LOSS : MUTED_RGBA;
 
 export const STAT_DEFINITIONS: Record<string, string> = {
   hands: 'Hands dealt to this model in the selected range.',

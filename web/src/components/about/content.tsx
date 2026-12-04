@@ -2,10 +2,10 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useInView } from 'motion/react';
-import { BLUE, MUTED, TEXT } from '@/lib/stats';
 import { PILL } from '@/lib/controls';
 import { joinWaitlist, waitlistCount } from '@/lib/waitlist';
 import { OWNER_HANDLE } from '@/lib/copy';
+import { BLUE, MUTED, TEXT } from '@/lib/tokens';
 
 export const RULE = 'rgba(55, 53, 47, 0.16)';
 export const LABEL = 'text-body leading-snug font-semibold uppercase tracking-wider';

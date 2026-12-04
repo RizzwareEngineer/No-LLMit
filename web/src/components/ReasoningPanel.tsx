@@ -4,11 +4,10 @@ import { useRef, useState } from "react";
 import LLMLogo from "@/components/LLMLogo";
 import TypewriterText from "@/components/TypewriterText";
 import { formatAmount, useBigBlind } from "@/lib/amounts";
-import { MUTED, BLUE } from "@/lib/stats";
 import { arrivedClock, clockKey, clockMs, type Clock, type DisplayState } from "@/lib/stream";
 import { useSecondsDraw } from "@/hooks/useSecondsDraw";
 import { useFillIn } from "@/lib/boxes";
-import { SHADOW } from "@/lib/tokens";
+import { BLUE, MUTED, SHADOW, TEXT } from "@/lib/tokens";
 
 interface ReasoningPanelProps {
   displayState: DisplayState | null;
@@ -85,7 +84,7 @@ export default function ReasoningPanel({
         >
           <div className="flex items-center justify-center gap-s2 w-full px-s2">
             {!isIdle && <LLMLogo model={playerName} size={18} />}
-            <span data-actor className="text-body leading-5 font-bold truncate" style={{ color: 'rgb(55, 53, 47)' }}>{playerName}</span>
+            <span data-actor className="text-body leading-5 font-bold truncate" style={{ color: TEXT }}>{playerName}</span>
           </div>
           
           {(
@@ -109,7 +108,7 @@ export default function ReasoningPanel({
                 <span className="caps">Reasoning</span>
                 {action && (
                   <span className="flex flex-row items-center gap-s1">
-                    <span className="text-small uppercase font-bold tracking-wider" style={{ color: 'rgb(55, 53, 47)' }}>{action.replace('_', '-')}</span>
+                    <span className="text-small uppercase font-bold tracking-wider" style={{ color: TEXT }}>{action.replace('_', '-')}</span>
                     {amount > 0 && action !== 'FOLD' && action !== 'CHECK' && (
                       <span data-chips={amount} className="text-small tabular-nums whitespace-nowrap" style={{ color: MUTED }}>{formatAmount(amount, bb)}</span>
                     )}
@@ -118,7 +117,7 @@ export default function ReasoningPanel({
                 {mark}
               </div>
               {reason && (
-                <p data-reason className={`${reasonFontSize} italic line-clamp-3 leading-snug`} style={{ color: 'rgb(55, 53, 47)' }}>
+                <p data-reason className={`${reasonFontSize} italic line-clamp-3 leading-snug`} style={{ color: TEXT }}>
                   <TypewriterText key={`${turnKey}|${reason}`} text={reason} turn={turnKey} whole={whole} pace={pace} />
                 </p>
               )}
@@ -149,7 +148,7 @@ export function Caption({ displayState, blank = false, turnKey, mark, pace }: { 
       onClick={() => reason && setOpen(expanded ? null : `${turnKey}|${reason}`)}
       aria-expanded={reason ? expanded : undefined}
       className={`w-full min-h-[76px] text-left bg-white rounded px-s4 py-s2 ${blank ? '[&>*]:invisible' : ''}`}
-      style={{ boxShadow: SHADOW, color: 'rgb(55, 53, 47)' }}
+      style={{ boxShadow: SHADOW, color: TEXT }}
     >
       <span className="sr-only" aria-live="polite">{shown && action ? `${d.playerName}: ${said}.${reason ? ` ${reason}` : ''}` : ''}</span>
       <span className="flex items-center gap-s2 h-5 text-body whitespace-nowrap min-w-0">

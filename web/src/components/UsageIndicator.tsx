@@ -4,13 +4,11 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Info, Lightning, Warning } from "@phosphor-icons/react";
 import { API_URL } from "@/lib/api";
 import type { UsagePayload } from "@/lib/contract";
-import { MUTED } from "@/lib/stats";
 import { useFillIn, useRememberedBox } from "@/lib/boxes";
 import { USAGE_HINT } from "@/lib/copy";
-import { SHADOW, TIP_SHADOW } from "@/lib/tokens";
+import { MUTED, SHADOW, TEXT, TIP_SHADOW } from "@/lib/tokens";
 import DonateButton from "@/components/DonateButton";
 import { OwnerLine } from "@/components/about/content";
-import { TEXT } from "@/lib/stats";
 
 const USAGE_POLL_MS = 30_000;
 
@@ -70,7 +68,6 @@ export function useUsage(ready: boolean) {
 }
 
 const WARN_TEXT = 'rgb(140, 95, 20)';
-const INK = 'rgb(55, 53, 47)';
 
 export type UsageBar = { key: 'table' | 'all'; label: string; calls: number | null; share: number; text: string };
 const count = (n: number) => n.toLocaleString('en-US');
@@ -137,7 +134,7 @@ export default function UsageIndicator({ usage, error, tableKey }: { usage: Usag
                 className="h-2 bg-gray-200 rounded-full overflow-hidden">
                 <div className="h-full rounded-full transition-all" style={{ width: `${b.share * 100}%`, background: barColor }} />
               </div>
-              <span className="font-bold tabular-nums whitespace-nowrap text-right" style={{ color: INK }}>{b.text}</span>
+              <span className="font-bold tabular-nums whitespace-nowrap text-right" style={{ color: TEXT }}>{b.text}</span>
             </div>
           ))}
         </div>
@@ -145,7 +142,7 @@ export default function UsageIndicator({ usage, error, tableKey }: { usage: Usag
         {showSpend && (
           <div className="flex items-center gap-s2 text-small">
             <span style={{ color: MUTED }}>Spend today</span>
-            <span className="tabular-nums" style={{ color: INK }}>${usedUsd.toFixed(2)}{limitUsd ? ` / $${limitUsd.toFixed(0)}` : ''}</span>
+            <span className="tabular-nums" style={{ color: TEXT }}>${usedUsd.toFixed(2)}{limitUsd ? ` / $${limitUsd.toFixed(0)}` : ''}</span>
           </div>
         )}
 

@@ -10,14 +10,14 @@ import { memo, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { PlayerState } from "@/lib/api";
 import { formatAmount, useBigBlind } from "@/lib/amounts";
-import { BLUE, MUTED } from "@/lib/stats";
 import { openModel } from "@/lib/modelView";
 import { CARD_CLASS, useCardSize } from "@/lib/tableSwitches";
 import { useFillIn } from "@/lib/boxes";
 import { SEAT_GAP, SEAT_LOGO } from "@/lib/sizes";
 import { arrivedClock, clockKey, clockMs, clockShare, type Clock } from "@/lib/stream";
 import { useSecondsDraw } from "@/hooks/useSecondsDraw";
-import { SHADOW } from "@/lib/tokens";
+import { BLUE, MUTED, SHADOW, TEXT } from "@/lib/tokens";
+import { positionOf } from "@/lib/positions";
 
 const RING_R = 27, RING_C = 2 * Math.PI * RING_R;
 
@@ -42,46 +42,18 @@ interface PlayerProps {
   chance?: number | null;
 }
 
-const INK = 'rgb(55, 53, 47)';
 const chanceText = (chance: number | null) => (chance === null ? '—' : `${chance}%`);
 
 function AllInPlate({ small = false }: { small?: boolean }) {
   return (
     <span data-all-in className={`inline-flex items-center rounded-full ${small ? 'px-s1' : 'px-s2'} text-small leading-4 font-bold uppercase tracking-wider whitespace-nowrap text-white`}
-      style={{ background: INK, boxShadow: '0 0 0 1.5px white' }}>
+      style={{ background: TEXT, boxShadow: '0 0 0 1.5px white' }}>
       All-in
     </span>
   );
 }
 
-const POSITION_COLORS: Record<string, string> = {
-  'BTN': 'bg-amber-700 text-white',
-  'SB': 'bg-blue-600 text-white',
-  'BB': 'bg-blue-700 text-white',
-  'UTG': 'bg-red-700 text-white',
-  'UTG+1': 'bg-red-600 text-white',
-  'MP': 'bg-orange-700 text-white',
-  'MP+1': 'bg-purple-700 text-white',
-  'HJ': 'bg-purple-600 text-white',
-  'CO': 'bg-green-700 text-white',
-};
-
-export const LOGO_RIM = { border: '2px solid rgb(55, 53, 47)', boxShadow: 'rgba(15, 15, 15, 0.1) 0px 2px 4px' } as const;
-
-function getPositionFullName(pos: string): string {
-  const names: Record<string, string> = {
-    'BTN': 'Button (Dealer)',
-    'SB': 'Small Blind',
-    'BB': 'Big Blind',
-    'UTG': 'Under The Gun',
-    'UTG+1': 'Under The Gun +1',
-    'MP': 'Middle Position',
-    'MP+1': 'Middle Position +1',
-    'HJ': 'Hijack',
-    'CO': 'Cutoff',
-  };
-  return names[pos] || pos;
-}
+export const LOGO_RIM = { border: `2px solid ${TEXT}`, boxShadow: 'rgba(15, 15, 15, 0.1) 0px 2px 4px' } as const;
 
 const sameProps = (a: PlayerProps, b: PlayerProps) => (Object.keys({ ...a, ...b }) as (keyof PlayerProps)[]).every(k =>
   k === 'onOpen' ? !a.onOpen === !b.onOpen
@@ -93,7 +65,7 @@ export default memo(Player, sameProps);
 function Player({ player, active, position, winAmount, winDesc, isThinking = false, showAction = true, seatIdx, handNumber = 0, dealDelays, compact = false, spot, ring, bubble, onOpen, fillIn = true, allIn = false, chance }: PlayerProps) {
   const bb = useBigBlind();
   const cards = player.holeCards || [];
-  const positionColor = position ? POSITION_COLORS[position] || 'bg-gray-600 text-white' : '';
+  const positionColor = position ? positionOf(position)?.tone ?? 'bg-gray-600 text-white' : '';
   const folded = player.status === 'folded';
   const isWinner = winAmount !== undefined && winAmount > 0;
   const cardClass = CARD_CLASS[useCardSize()];
@@ -135,7 +107,7 @@ function Player({ player, active, position, winAmount, winDesc, isThinking = fal
       data-position
       {...(position === 'BTN' ? { 'data-lod-btn': '' } : { 'data-lod-text': '' })}
       className={`min-w-8 px-s1 text-small leading-4 rounded font-bold shrink-0 text-center whitespace-nowrap ${positionColor}`}
-      title={getPositionFullName(position)}
+      title={positionOf(position)?.name ?? position}
     >
       {position}
     </div>
@@ -159,20 +131,20 @@ function Player({ player, active, position, winAmount, winDesc, isThinking = fal
         <button type="button" data-model={player.name} data-lcp="seat-logo" aria-label={player.name} aria-haspopup="dialog"
           onClick={() => (onOpen ? onOpen() : openModel(player.name))} className="absolute pointer-events-auto cursor-pointer rounded-full bg-white flex items-center justify-center" style={{ left: ox - LOGO / 2, top: oy - LOGO / 2, width: LOGO, height: LOGO, ...LOGO_RIM }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          {logo ? <img src={logo} alt="" width={28} height={28} /> : <span className="text-body font-bold" style={{ color: 'rgb(55, 53, 47)' }}>{player.name.slice(0, 2).toUpperCase()}</span>}
+          {logo ? <img src={logo} alt="" width={28} height={28} /> : <span className="text-body font-bold" style={{ color: TEXT }}>{player.name.slice(0, 2).toUpperCase()}</span>}
         </button>
         {position && (
-          <div data-position title={getPositionFullName(position)} onClick={onOpen} className={`absolute pointer-events-auto rounded text-small leading-4 font-bold whitespace-nowrap text-center ${positionColor}`}
+          <div data-position title={positionOf(position)?.name ?? position} onClick={onOpen} className={`absolute pointer-events-auto rounded text-small leading-4 font-bold whitespace-nowrap text-center ${positionColor}`}
             style={{ left: ox - CHIP.w / 2, top: oy + CHIP_TOP, width: CHIP.w, height: CHIP.h, boxShadow: '0 0 0 1.5px white' }}>
             {position}
           </div>
         )}
         <div className="absolute flex flex-col items-center pointer-events-auto tabular-nums whitespace-nowrap" style={{ left: ox + tb[0], top: oy + tb[1], width: tb[2] - tb[0] }}>
-          <div data-lcp="seat-stack" data-chips={player.stack} className="text-small leading-[14px] font-bold" style={{ color: 'rgb(55, 53, 47)' }}>{formatAmount(player.stack, bb)}</div>
+          <div data-lcp="seat-stack" data-chips={player.stack} className="text-small leading-[14px] font-bold" style={{ color: TEXT }}>{formatAmount(player.stack, bb)}</div>
           {isWinner
             ? <div data-label data-lcp="seat-label" data-chips={winAmount} className="text-small leading-[14px] font-bold" style={{ color: 'var(--win)' }} aria-label={`won ${formatAmount(winAmount, bb)}, ${winDesc}`}>+{formatAmount(winAmount, bb)}</div>
             : allIn || chance !== undefined
-            ? <div data-label data-lcp="seat-label" className="flex items-center gap-s1 text-small leading-[14px] font-bold" style={{ color: INK }}>
+            ? <div data-label data-lcp="seat-label" className="flex items-center gap-s1 text-small leading-[14px] font-bold" style={{ color: TEXT }}>
                 {allIn && <AllInPlate small />}
                 {chance !== undefined && <span data-chance={chance ?? ''}>{chanceText(chance)}</span>}
               </div>
@@ -181,7 +153,7 @@ function Player({ player, active, position, winAmount, winDesc, isThinking = fal
         <div className="absolute pointer-events-auto" style={{ left: ox + c[0] - 30, top: oy + c[1] - 20 }}>{hole}</div>
         {bubble && (
           <div className={`absolute z-10 rounded-full bg-white px-s2 text-small leading-5 font-bold whitespace-nowrap ${say.align === 'center' ? '-translate-x-1/2' : ''} motion-safe:animate-[bubble_2s_ease-out_both]`}
-            style={{ left: ox + say.x, top: oy + say.top, color: 'rgb(55, 53, 47)', boxShadow: 'rgba(15, 15, 15, 0.12) 0px 0px 0px 1px, rgba(15, 15, 15, 0.12) 0px 2px 6px' }}>
+            style={{ left: ox + say.x, top: oy + say.top, color: TEXT, boxShadow: 'rgba(15, 15, 15, 0.12) 0px 0px 0px 1px, rgba(15, 15, 15, 0.12) 0px 2px 6px' }}>
             {bubble}
           </div>
         )}
@@ -208,7 +180,7 @@ function Player({ player, active, position, winAmount, winDesc, isThinking = fal
           <div className="flex items-center min-w-0" style={{ columnGap: SEAT_GAP.logo }}>
             <LLMLogo model={player.name} size={SEAT_LOGO} lodGrow />
             <div data-lod-text className="flex flex-col min-w-0 leading-[16.5px]">
-              <FitName name={player.name} linked={!compact} className="text-small font-bold" style={{ color: 'rgb(55, 53, 47)' }} />
+              <FitName name={player.name} linked={!compact} className="text-small font-bold" style={{ color: TEXT }} />
               <div className="relative">
                 <div data-chips={player.stack} className="w-fit text-small tabular-nums whitespace-nowrap" style={{ color: MUTED }}>{formatAmount(player.stack, bb)}</div>
                 <SeatChips stack={player.stack} name={player.name} text={formatAmount(player.stack, bb)} />
@@ -221,7 +193,7 @@ function Player({ player, active, position, winAmount, winDesc, isThinking = fal
         <div className="mt-auto flex min-w-0 items-end justify-between gap-s2 p-s3 pt-0">
           <div data-lod-text className="relative z-10 flex flex-col items-start min-w-0 gap-s1 mb-s1">
             {!isWinner && chance !== undefined && (
-              <span data-chance={chance ?? ''} title="Chance to win" className="text-body leading-5 font-bold tabular-nums" style={{ color: chance === null ? MUTED : INK }}>{chanceText(chance)}</span>
+              <span data-chance={chance ?? ''} title="Chance to win" className="text-body leading-5 font-bold tabular-nums" style={{ color: chance === null ? MUTED : TEXT }}>{chanceText(chance)}</span>
             )}
             {isWinner ? (
               <div className="flex flex-col max-w-full min-w-0 text-small leading-[14px] break-words" style={{ color: 'var(--win)' }}>
@@ -232,7 +204,7 @@ function Player({ player, active, position, winAmount, winDesc, isThinking = fal
               <AllInPlate />
             ) : chance !== undefined ? null : player.lastAction && showAction ? (
               <div className="flex flex-row items-center gap-s1 min-w-0 overflow-hidden">
-                <div data-action className="text-small uppercase font-bold tracking-wider shrink-0" style={{ color: 'rgb(55, 53, 47)' }}>
+                <div data-action className="text-small uppercase font-bold tracking-wider shrink-0" style={{ color: TEXT }}>
                   {player.lastAction}
                 </div>
                 {(player.lastAmount ?? 0) > 0 && (

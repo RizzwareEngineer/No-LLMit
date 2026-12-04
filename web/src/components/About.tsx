@@ -10,7 +10,7 @@ import PlaySoonButton from '@/components/PlaySoonButton';
 import DonateButton from '@/components/DonateButton';
 import { pageTo } from '@/components/Section';
 import { Caps, Tabs } from '@/components/ui';
-import { BLUE, MUTED, TEXT, ciTitle, netColor, signed, type ModelStats } from '@/lib/stats';
+import { ciTitle, netColor, signed, type ModelStats } from '@/lib/stats';
 import { familyColor } from '@/lib/families';
 import { DONATION } from '@/lib/copy';
 import { EXAMPLE_REPLY, EXAMPLE_USER_PROMPT, SYSTEM_PROMPT } from '@/lib/systemPrompt';
@@ -29,7 +29,8 @@ import { DEFAULT_VIEW, VIEWS, viewAfterKey, waitlistJump, type View } from '@/li
 import { CONTROL } from '@/lib/controls';
 import { SPACE } from '@/lib/spacing';
 import { BAR_H } from '@/lib/stageFit';
-import { EASE_CURVE } from '@/lib/tokens';
+import { BLUE, EASE_CURVE, MUTED, TEXT } from '@/lib/tokens';
+import { stakesText } from '@/lib/format';
 
 export const ABOUT_ROOM = BAR_H + SPACE.s4 + SPACE.s3;
 const EXAMPLE = exampleDecision(EXAMPLE_USER_PROMPT, EXAMPLE_REPLY);
@@ -122,7 +123,7 @@ function StatusLine() {
     <div data-status-row className={`mb-s1 flex items-center gap-s2 h-8 md:pr-[180px] text-body tabular-nums whitespace-nowrap shrink-0 ${gs ? '' : 'invisible'}`} style={{ color: MUTED }}>
       <span className="font-semibold" style={{ color: TEXT }}>Hand {gs?.handNumber ?? 0}</span>
       <span aria-hidden>·</span>
-      <span data-blinds>Blinds {gs?.stakes.smallBlind ?? 0}/{gs?.stakes.bigBlind ?? 0}</span>
+      <span data-blinds>Blinds {stakesText(gs?.stakes.smallBlind ?? 0, gs?.stakes.bigBlind ?? 0)}</span>
       <span aria-hidden>·</span>
       <span className="capitalize">{gs?.street ?? ''}</span>
     </div>

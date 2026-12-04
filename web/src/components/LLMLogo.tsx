@@ -1,25 +1,11 @@
 'use client';
 
-import { familyColor, logoFile } from '@/lib/families';
+import { logoFile } from '@/lib/families';
 
 interface LLMLogoProps {
   model: string;
   size?: number;
   lodGrow?: boolean;
-}
-
-const MODEL_COLORS: Record<string, string> = {
-  'GPT-OSS 120B': '#440044',
-  'Gemma 3 27B': '#665500',
-  'Llama 4 Maverick': '#0000FF',
-  'Mistral Large 3': '#660000',
-  'DeepSeek V3.2': '#000088',
-  'Qwen3 235B A22B': '#FF33CC',
-  'Qwen3 32B': '#BB77BB',
-};
-
-export function modelColor(name: string): string {
-  return MODEL_COLORS[name] || familyColor(name) || 'rgb(120, 119, 116)';
 }
 
 export default function LLMLogo({ model, size = 28, lodGrow = false }: LLMLogoProps) {

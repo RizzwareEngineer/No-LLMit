@@ -6,9 +6,10 @@ import Link from 'next/link';
 import PokerTable from '@/components/PokerTable';
 import Fit from '@/components/Fit';
 import { TableBigBlind } from '@/lib/amounts';
-import { TEXT } from '@/lib/stats';
 import type { TableView } from '@/lib/stream';
 import { GY, LABEL_H, TABLE_W, gridOf } from '@/lib/tableGrid';
+import { TEXT } from '@/lib/tokens';
+import { stakesText } from '@/lib/format';
 
 
 type KeyedTable = TableView & { key: string };
@@ -17,10 +18,9 @@ const DOWN = 'var(--loss)';
 export const ZOOM_MS = 360;
 
 const stakesOf = (t: TableView) => t.gameState?.stakes ?? { smallBlind: 0, bigBlind: 0 };
-export const stakesLabel = (t: TableView) => { const { smallBlind, bigBlind } = stakesOf(t); return `${smallBlind}/${bigBlind}`; };
 export const tableLabel = (t: TableView) => {
   const { smallBlind, bigBlind } = stakesOf(t);
-  return `${smallBlind}/${bigBlind}${t.startingStack && bigBlind ? ` · ${t.startingStack / bigBlind} BB` : ''}`;
+  return `${stakesText(smallBlind, bigBlind)}${t.startingStack && bigBlind ? ` · ${t.startingStack / bigBlind} BB` : ''}`;
 };
 
 function smallTable(t: TableView) {

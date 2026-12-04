@@ -6,6 +6,7 @@ import { motion, useReducedMotion } from 'motion/react';
 import { CONTROL } from '@/lib/controls';
 import { stepAtMost } from '@/lib/type';
 import { SEAT_BADGE, badgeSpot, type Edges } from '@/lib/whyReplay';
+import { TEXT } from '@/lib/tokens';
 
 export const BLUNDER_RED = 'var(--loss)';
 export const BADGE = SEAT_BADGE;
@@ -75,7 +76,7 @@ export function SeatMove({ box, seat, move, show }: { box: React.RefObject<HTMLD
       <motion.div ref={pill} data-why-move={seat} className={`absolute ${at.phone ? '-translate-x-1/2' : '-translate-x-full'}`} style={{ left: at.x, top: at.y - PILL_H / 2 }}
         initial={rise} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.24, ease: 'easeOut' }}>
         <span data-why-move-text className="h-ctl-sm flex items-center justify-center rounded-full bg-white px-s2 text-small font-bold uppercase tracking-wider tabular-nums whitespace-nowrap"
-          style={{ minWidth: at.w, color: 'rgb(55, 53, 47)', boxShadow: `0 0 0 1.5px ${BLUNDER_RED}, 0 2px 6px rgba(15, 15, 15, 0.12)` }}>{move}</span>
+          style={{ minWidth: at.w, color: TEXT, boxShadow: `0 0 0 1.5px ${BLUNDER_RED}, 0 2px 6px rgba(15, 15, 15, 0.12)` }}>{move}</span>
         {at.phone && <BlunderBadge data-why-badge={seat} size={PHONE_BADGE} className="absolute" style={{ right: -PHONE_BADGE / 2, top: -PHONE_BADGE / 2 }} />}
       </motion.div>
       {at.badge && (

@@ -9,10 +9,9 @@ import { Caption } from '@/components/ReasoningPanel';
 import Fit from '@/components/Fit';
 import { useGameState } from '@/hooks/useGameState';
 import { useLayout } from '@/lib/tableSwitches';
-import { BLUE } from '@/lib/stats';
 import { NO_SPOT, seatLight, type SeatLight, type Spot } from '@/lib/aboutSpot';
 import { useSettle } from '@/lib/settle';
-import { EASE } from '@/lib/tokens';
+import { BLUE, EASE } from '@/lib/tokens';
 
 type Game = ReturnType<typeof useGameState>;
 export type LiveValue = Game & { actor: number; tableKey: string | null; turns?: AboutTurns; log?: DataLog; wake?: number };

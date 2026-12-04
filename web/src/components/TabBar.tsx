@@ -1,7 +1,7 @@
 'use client';
 
 import { Cards, ChartLine, Info } from '@phosphor-icons/react';
-import { BLUE, MUTED } from '@/lib/stats';
+import { BLUE, MUTED } from '@/lib/tokens';
 
 export type Tab = 'table' | 'stats' | 'about';
 const TABS = [['table', 'Table', Cards], ['stats', 'Stats', ChartLine], ['about', 'About', Info]] as const;

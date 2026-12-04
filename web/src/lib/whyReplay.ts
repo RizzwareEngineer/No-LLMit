@@ -1,7 +1,8 @@
 import type { StreamFrame } from './contract';
-import { unitText } from './format';
+import { stakesText, unitText } from './format';
 import { CARD_FLIGHT, DEAL_STAGGER } from './tableMotion';
 import type { DisplayState } from './stream';
+import { SEATS } from './constants';
 
 export type WhyApplied = { type: string; amount?: number };
 
@@ -50,13 +51,12 @@ export const whyPicks = (index: readonly WhyIndexEntry[]): WhyPick[] => {
   return index.map(e => ({ player: e.player, hand: e.file ? at++ : null }));
 };
 
-export const WHY_SEATS = 9;
 export const WHY_MS = {
   shown: 500,
   out: 800,
   big: 1600,
   back: 800,
-  deal: Math.round(((2 * WHY_SEATS - 1) * DEAL_STAGGER + CARD_FLIGHT) * 1000),
+  deal: Math.round(((2 * SEATS - 1) * DEAL_STAGGER + CARD_FLIGHT) * 1000),
   act: 3000,
   after: 3000,
   street: 3000,
@@ -253,7 +253,7 @@ export function resultLine(h: WhyHand, d: WhyDecision): string {
 const DAY = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/New_York' });
 export function sourceLine(h: WhyHand): string {
   const deep = h.startingStack ? `${(h.startingStack / h.bigBlind).toLocaleString('en-US', { maximumFractionDigits: 1 })} BB` : null;
-  return [DAY.format(new Date(h.startedAt)), `${h.smallBlind}/${h.bigBlind}`, deep].filter(Boolean).join(' · ');
+  return [DAY.format(new Date(h.startedAt)), stakesText(h.smallBlind, h.bigBlind), deep].filter(Boolean).join(' · ');
 }
 
 export const whyFrames = (h: WhyHand, beat: Beat | undefined) => h.frames.slice(0, beat?.upto ?? 0);

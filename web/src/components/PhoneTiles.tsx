@@ -3,10 +3,12 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { TYPE, stepAtMost } from '@/lib/type';
 import { CaretRight } from '@phosphor-icons/react';
-import LLMLogo, { modelColor } from '@/components/LLMLogo';
+import LLMLogo from '@/components/LLMLogo';
 import { openPart } from '@/components/Section';
-import { MUTED, TEXT, signed, type ModelStats } from '@/lib/stats';
+import { signed, type ModelStats } from '@/lib/stats';
 import { RATE_FROM, robustRange, series } from '@/lib/series';
+import { MUTED, TEXT } from '@/lib/tokens';
+import { modelColor } from '@/lib/families';
 
 const RING = { boxShadow: 'rgba(15, 15, 15, 0.1) 0px 0px 0px 1px, rgba(15, 15, 15, 0.1) 0px 2px 4px' };
 

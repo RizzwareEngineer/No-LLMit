@@ -8,9 +8,9 @@ import { missPct } from '@/components/StatsTable';
 import { SmallSampleNote, StatsMessage } from '@/components/StatsPanel';
 import { modelButton } from '@/lib/modelView';
 import { Caps } from '@/components/ui';
-import { DASH, MIN_HANDS, MUTED, ModelStats, TEXT, ciHalf, modelSlug, netColor, pct, signed, chips, grouped } from '@/lib/stats';
-
-const POSITION_ORDER = ['UTG', 'UTG+1', 'MP', 'MP+1', 'HJ', 'CO', 'BTN', 'SB', 'BB'];
+import { DASH, MIN_HANDS, ModelStats, ciHalf, modelSlug, netColor, pct, signed, chips, grouped } from '@/lib/stats';
+import { MUTED, TEXT } from '@/lib/tokens';
+import { POSITIONS } from '@/lib/positions';
 
 function findModel(models: ModelStats[], param: string) {
   let raw = param;
@@ -92,7 +92,7 @@ export default function ModelDrawer({
 
   useEffect(() => { ref.current?.querySelector('[data-scroll]')?.scrollTo({ top: 0 }); }, [slug]);
 
-  const rank = (p: string) => (POSITION_ORDER.indexOf(p) + 1 || 99);
+  const rank = (p: string) => (POSITIONS.findIndex(x => x.id === p) + 1 || 99);
   const positions = m ? Object.entries(m.by_position ?? {}).sort((a, b) => rank(a[0]) - rank(b[0])) : [];
 
   return (

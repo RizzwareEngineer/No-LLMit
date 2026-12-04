@@ -3,7 +3,6 @@
 import { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { AnimatePresence, animate, motion } from 'motion/react';
 import { SpeakerHigh, SpeakerSlash, SquaresFour } from '@phosphor-icons/react';
-import { BLUE, MUTED, TEXT } from '@/lib/stats';
 import { backToOverview, useScreen } from '@/components/Section';
 import SoundToggle, { UnitToggle } from '@/components/SoundToggle';
 import DonateButton from '@/components/DonateButton';
@@ -12,7 +11,7 @@ import { useFillIn } from '@/lib/boxes';
 import { isSoundOn, setSoundOn, subscribeSound } from '@/lib/sound';
 import { noSub, prefersReducedMotion } from '@/lib/layout';
 import { BAR_ITEMS, barStatus, type BarPlace } from '@/lib/aboutData';
-import { EASE_CURVE } from '@/lib/tokens';
+import { BLUE, EASE_CURVE, MUTED, TEXT } from '@/lib/tokens';
 
 const NAV_LABEL: Record<BarPlace, string> = { table: 'Tables', stats: 'Stats', about: 'About' };
 const TRAVEL = { duration: 0.3, ease: EASE_CURVE };
