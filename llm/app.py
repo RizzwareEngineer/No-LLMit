@@ -76,10 +76,6 @@ def requested_model(player_name: str) -> str | None:
 
 @app.post("/decide", response_model=DecisionResponse)
 def decide_turn(request: DecisionRequest):
-    logger.info("")
-    logger.info("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
-    logger.info(f"🎯 {request.player_name} (Player {request.seat + 1}, {request.position})")
-
     start = time.time()
     result = decide.decide(request, complete)
     latency_ms = int((time.time() - start) * 1000)
@@ -96,12 +92,14 @@ def decide_turn(request: DecisionRequest):
         model_requested=requested_model(request.player_name),
     )
 
-    if response.status != "ok":
-        logger.warning(f"⚠️ {response.status}: {response.error or f'no playable move after {len(response.attempts)} attempts'}")
-    emoji = {"FOLD": "🃏", "CHECK": "✋", "CALL": "📞", "RAISE": "⬆️", "ALL_IN": "🔥"}.get(response.action, "❓")
-    logger.info(f"{emoji} {response.action}" + (f" ¤{response.amount}" if response.amount else ""))
-    logger.info(f"   {response.reason}")
-    logger.info(f"   ⏱️ {latency_ms}ms | 📊 {(usage.get('prompt_tokens') or 0) + (usage.get('completion_tokens') or 0)} tok")
-    logger.info("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
+    ok = response.status == "ok"
+    logger.log(
+        logging.INFO if ok else logging.WARNING,
+        "decide player=%s seat=%d position=%s status=%s action=%s amount=%s attempts=%d latency_ms=%d tokens_in=%s tokens_out=%s"
+        + ("" if ok else " error=%r"),
+        request.player_name, request.seat + 1, request.position, response.status, response.action, response.amount,
+        len(response.attempts), latency_ms, response.tokens_in, response.tokens_out,
+        *(() if ok else (response.error,)),
+    )
     return response
 
