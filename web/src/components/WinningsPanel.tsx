@@ -8,10 +8,10 @@ import { PlayerState } from "@/lib/api";
 import { formatAmount, useAmountTexts, useBigBlind } from "@/lib/amounts";
 import { Held } from "@/components/ui";
 import { useRememberedBox } from "@/lib/boxes";
-import { MUTED, netColor } from "@/lib/stats";
+import { netColor } from "@/lib/stats";
 import FitName from "@/components/FitName";
 import { rankByWinnings } from '@/lib/sorting';
-import { SHADOW } from '@/lib/tokens';
+import { MUTED, SHADOW, TEXT } from '@/lib/tokens';
 
 interface WinningsPanelProps {
   players: PlayerState[];
@@ -55,7 +55,7 @@ function RankingItem({ player, rank }: { player: PlayerState; rank: number }) {
       <span className="text-body min-w-3.5 font-bold tabular-nums shrink-0" style={{ color: MUTED }}>{rank}.</span>
       <LLMLogo model={player.name} size={18} />
       <div className="flex-1 min-w-0">
-        <FitName name={player.name} linked className="text-body font-bold" style={{ color: 'rgb(55, 53, 47)' }} />
+        <FitName name={player.name} linked className="text-body font-bold" style={{ color: TEXT }} />
       </div>
       <div className="flex flex-row items-center gap-s1 shrink-0 text-body font-bold tabular-nums" style={{ color }}>
         {winnings > 0 && <CaretUp size={10} weight="bold" aria-hidden />}

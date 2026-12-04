@@ -4,6 +4,7 @@ import { API_URL } from "@/lib/api";
 import { PICTURE_SCRIPT } from "@/lib/layout";
 import { SIZE_VARS } from "@/lib/sizes";
 import { TAGLINE } from "@/lib/copy";
+import { TEXT } from "@/lib/tokens";
 
 const title = "No-LLMit";
 const description = TAGLINE;
@@ -33,7 +34,7 @@ export default function RootLayout({
       <body
         className="h-full flex flex-col"
         style={{ 
-          color: 'rgb(55, 53, 47)',
+          color: TEXT,
           WebkitFontSmoothing: 'auto'
         }}
       >

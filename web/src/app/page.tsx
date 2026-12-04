@@ -31,12 +31,11 @@ import { approach } from "@/lib/screenGate";
 import { EARLY_STREAM } from "@/lib/api";
 import { NEXT_BUTTON, NEXT_STYLE, PILL_MIN, backToOverview, isPaging, pageBy, pageTo, pageToStats, resnap, scrollsInside, stopPaging, useScreen } from "@/components/Section";
 import { holdBoxes, useFillIn, useRememberedBox } from "@/lib/boxes";
-import { MUTED, BLUE } from "@/lib/stats";
 import { FIT_ARGS, PICTURE_ARGS, fitPicture, isPhone, pictureK, stageBox, pageColumn, FIT, PHONE, prefersReducedMotion } from "@/lib/layout";
 import { useDraftA } from "@/lib/visible";
 import { OVERVIEW_FIRST, backToTables as toAllTables, clearFocus, defaultTableOf, openAllTables, pushFocus, stepTo, urlIsLanding, useFocusParam, useLayout, useTablesOverview, useTallTable } from "@/lib/tableSwitches";
 import { type Anim, nextAnim, stageKeyOf, targetOf } from "@/lib/overviewMachine";
-import TablesOverview, { ZOOM_MS, stakesLabel, tableLabel } from "@/components/TablesOverview";
+import TablesOverview, { ZOOM_MS, tableLabel } from "@/components/TablesOverview";
 import { type Dir, byStakesThenDepth, gridOf, neighbourKey, placeOf } from "@/lib/tableGrid";
 import { DPad } from "@/components/TableNav";
 import { DPAD_VARS, dpadOf, dpadOn, dpadTopCss } from "@/lib/dpad";
@@ -47,7 +46,8 @@ import { TABLE_W } from "@/lib/sizes";
 import { type ViewReason, reasonWholeOf, viewReasonOf } from "@/lib/tableMotion";
 import { elapsedClock } from "@/lib/time";
 import { SLIDE_EASE, SLIDE_GAP, SLIDE_MS, UNIT_BOXES, type UnitBox, clipOf, pushOf, unitBoxAttr } from "@/lib/stageUnit";
-import { EASE, SHADOW } from "@/lib/tokens";
+import { BLUE, EASE, MUTED, SHADOW, TEXT } from "@/lib/tokens";
+import { stakesText } from "@/lib/format";
 
 function fitStage(phone: string, box: typeof stageBox, scale: typeof stageScale, column: typeof pageColumn, f: typeof FIT) {
   const stage = document.querySelector<HTMLElement>('.stage-zoom'), screen = stage?.closest('section');
@@ -210,7 +210,7 @@ export default function Home() {
   const isHandComplete = street === 'complete';
 
   const statsError = !stats && gaveUp ? "can't reach the game server" : null;
-  const statsTablesKey = JSON.stringify(tables.filter(t => t.gameState?.stakes.bigBlind).sort((a, b) => byStakesThenDepth(a.key, b.key)).map(t => ({ key: t.key, label: stakesLabel(t) })));
+  const statsTablesKey = JSON.stringify(tables.filter(t => t.gameState?.stakes.bigBlind).sort((a, b) => byStakesThenDepth(a.key, b.key)).map(t => ({ key: t.key, label: stakesText(t.gameState?.stakes.smallBlind ?? 0, t.gameState?.stakes.bigBlind ?? 0) })));
   const statsTables = useMemo(() => JSON.parse(statsTablesKey) as { key: string; label: string }[], [statsTablesKey]);
   const seatStats = useMemo(() => (stats ? Object.fromEntries(stats.models.map(m => [m.name, m])) : undefined), [stats]);
 
@@ -256,7 +256,7 @@ export default function Home() {
   const defaultKey = defaultTableOf(keys), urlLanding = !focusParam && !switchOn;
   const target = targetOf(focusParam, keys) ?? (switchOn ? null : defaultKey);
   const landingView = overviewOn && (anim?.kind === 'in' ? urlLanding : landingMode);
-  const reserve = useMemo(() => overviewOn && !landingView ? { hands: tables.map(t => `Hand ${t.gameState?.handNumber || '0'}`), stakes: tables.map(t => `${t.gameState?.stakes.smallBlind ?? 0}/${t.gameState?.stakes.bigBlind ?? 0}`) } : undefined, [overviewOn, landingView, tables]);
+  const reserve = useMemo(() => overviewOn && !landingView ? { hands: tables.map(t => `Hand ${t.gameState?.handNumber || '0'}`), stakes: tables.map(t => stakesText(t.gameState?.stakes.smallBlind ?? 0, t.gameState?.stakes.bigBlind ?? 0)) } : undefined, [overviewOn, landingView, tables]);
   const atRest = !anim, hidden = overviewOn && shown === null && atRest;
   const [fadeId, setFadeId] = useState(-1);
   const lit = anim?.kind === 'in' ? fadeId === anim.id : anim?.kind === 'out' ? fadeId !== anim.id : true;
@@ -584,7 +584,7 @@ export default function Home() {
         </Corner>}
         </div>
         <div className="flex flex-col items-center text-center whitespace-nowrap">
-          <h1 data-wordmark className="text-display leading-none font-bold" style={{ color: 'rgb(55, 53, 47)' }}>No-LLMit</h1>
+          <h1 data-wordmark className="text-display leading-none font-bold" style={{ color: TEXT }}>No-LLMit</h1>
           <p className="text-body" style={{ color: MUTED, lineHeight: `${SUBTITLE_LINE}px` }}>{TAGLINE}</p>
         </div>
         <div className="flex justify-end items-center gap-s2"><AboutPill /></div>
@@ -609,7 +609,7 @@ export default function Home() {
 
         {phone && draftA && fill === 'none' && !tall && <Fit w={MAC_TABLE_W} data-a-head><div className={`flex flex-col items-center pb-s6 ${PICTURED_TAP}`}>
           <div className="mb-s1 text-center">
-            <p className="text-display font-bold text-balance" style={{ color: 'rgb(55, 53, 47)', lineHeight: 1.1 }}>No-LLMit</p>
+            <p className="text-display font-bold text-balance" style={{ color: TEXT, lineHeight: 1.1 }}>No-LLMit</p>
             <p className="text-body" style={{ color: MUTED }}>
               {TAGLINE}{' '}
               <button
@@ -703,7 +703,7 @@ export default function Home() {
       {phone && <TabBar tab={tab} onTab={onTab} />}
       {drawerEver && ModelDrawer && <ModelDrawer models={stats?.models ?? []} error={statsError} slug={drawerSlug} onClose={closeModel} />}
       {drawerFailed && !drawerEver && (
-        <p role="status" className="fixed left-1/2 -translate-x-1/2 z-50 rounded bg-white px-s3 py-s2 text-body leading-5 whitespace-nowrap" style={{ top: 'calc(var(--top-h, 0px) + var(--spacing-s2))', color: 'rgb(55, 53, 47)', boxShadow: SHADOW }}>
+        <p role="status" className="fixed left-1/2 -translate-x-1/2 z-50 rounded bg-white px-s3 py-s2 text-body leading-5 whitespace-nowrap" style={{ top: 'calc(var(--top-h, 0px) + var(--spacing-s2))', color: TEXT, boxShadow: SHADOW }}>
           Model page did not load. Reload the page.
         </p>
       )}
@@ -783,7 +783,7 @@ function StatusRow({ className = '', line = false, statusKnown, handKnown, noHan
   useFillIn(handRef, handKnown || noHand);
   const [labelBox, labelSize, labelAttrs] = useRememberedBox<HTMLSpanElement>('status-label', statusKnown, 'wh');
   const [handBox, handSize, handAttrs] = useRememberedBox<HTMLSpanElement>(fold && reserve ? 'hand-no-tables' : 'hand-no', handKnown, 'wh');
-  const stakesItem = <span className="text-body" style={{ color: MUTED }}>{reserve ? held(`${stakes.smallBlind}/${stakes.bigBlind}`, reserve.stakes) : <>{stakes.smallBlind}/{stakes.bigBlind}</>}</span>;
+  const stakesItem = <span className="text-body" style={{ color: MUTED }}>{reserve ? held(stakesText(stakes.smallBlind, stakes.bigBlind), reserve.stakes) : stakesText(stakes.smallBlind, stakes.bigBlind)}</span>;
   const perTableItems = noHand ? stakesItem : (
     <>
       <span ref={handBox} {...handAttrs} className="text-body tabular-nums" style={{ color: MUTED, ...handSize }}>{reserve ? held(`Hand ${handNumber || '0'}`, reserve.hands) : <>Hand {handNumber || '0'}</>}</span>
@@ -811,7 +811,7 @@ function StatusRow({ className = '', line = false, statusKnown, handKnown, noHan
           className="inline-block w-2.5 h-2.5 rounded-full"
           style={{ background: isLive ? 'rgb(220, 38, 38)' : MUTED }}
         />
-        <span ref={labelBox} {...labelAttrs} className="text-body font-semibold tabular-nums" style={{ color: 'rgb(55, 53, 47)', ...labelSize }}>
+        <span ref={labelBox} {...labelAttrs} className="text-body font-semibold tabular-nums" style={{ color: TEXT, ...labelSize }}>
           {label}
           {statusKnown && watching !== undefined && ` · ${watching.toLocaleString('en-US')} watching`}
         </span>

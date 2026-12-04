@@ -7,13 +7,14 @@ import { motion } from 'motion/react';
 import { GLIDE, GLIDE_MS, NONE } from '@/components/Section';
 import LLMLogo from '@/components/LLMLogo';
 import NameForm from '@/components/NameForm';
-import { DASH, MIN_HANDS, MIN_PAIR_HANDS, MUTED, ModelStats, TEXT, bb100Among, bb100Of, chips, netColor, plural, signed, useChanges } from '@/lib/stats';
+import { DASH, MIN_HANDS, MIN_PAIR_HANDS, ModelStats, bb100Among, bb100Of, chips, netColor, plural, signed, useChanges } from '@/lib/stats';
 import { figureEms, fitFigure } from '@/lib/format';
 import { matchupOrder } from '@/lib/sorting';
 import { modelButton } from '@/lib/modelView';
-import { DETAIL_W, MIN_CELL, SEATS, cardMatrix, figureStep, gaps, matrixWidth, scaled, squareStep, tileFigures, tileHeight } from '@/lib/matrixFit';
+import { DETAIL_W, MIN_CELL, cardMatrix, figureStep, gaps, matrixWidth, scaled, squareStep, tileFigures, tileHeight } from '@/lib/matrixFit';
 import { SPACE } from '@/lib/spacing';
-import { EASE as GLIDE_EASE, TIP_SHADOW } from '@/lib/tokens';
+import { EASE as GLIDE_EASE, MUTED, MUTED_RGBA, TEXT, TEXT_RGB, TIP_SHADOW } from '@/lib/tokens';
+import { SEATS } from '@/lib/constants';
 
 const Fit = memo(function Fit({ n, room, full, px, at, move, extra }: { n: number; room: number; full: number; px: number; at: boolean; move: typeof GLIDE | typeof NONE; extra: boolean }) {
   return <motion.span aria-hidden layout="position" layoutDependency={at} transition={move} className={`inline-block ${extra ? 'add-in' : ''}`}>{fitFigure(n, room, px, full)}</motion.span>;
@@ -365,7 +366,7 @@ export default memo(function HeadToHead({
                       if (self || bb === null) {
                         return (
                           <Fragment key={col.name}>
-                            <td data-cell={`${row.name}|${col.name}`} data-glide={glideBy(`${row.name}|${col.name}`)} {...(single && !self ? keys(row.name, col.name) : {})} className={`p-0 rounded-sm text-center ${add}`} style={{ background: self ? 'rgba(55, 53, 47, 0.16)' : 'rgba(55, 53, 47, 0.04)', color: MUTED, outline: !self && tip?.row === row.name && tip.col === col.name && single ? `2px solid ${TEXT}` : undefined }} onMouseMove={mini || self ? undefined : e => show(e, row.name, col.name)}>
+                            <td data-cell={`${row.name}|${col.name}`} data-glide={glideBy(`${row.name}|${col.name}`)} {...(single && !self ? keys(row.name, col.name) : {})} className={`p-0 rounded-sm text-center ${add}`} style={{ background: self ? 'rgba(55, 53, 47, 0.16)' : 'rgba(55, 53, 47, 0.04)', color: MUTED_RGBA, outline: !self && tip?.row === row.name && tip.col === col.name && single ? `2px solid ${TEXT}` : undefined }} onMouseMove={mini || self ? undefined : e => show(e, row.name, col.name)}>
                               {!self && !mini && <span aria-hidden>{DASH}</span>}
                               {!self && <span className="sr-only">{row.name} and {col.name} {NEVER_MET}</span>}
                             </td>
@@ -380,7 +381,7 @@ export default memo(function HeadToHead({
                             data-glide={glideBy(`${row.name}|${col.name}`)}
                             {...(single ? keys(row.name, col.name) : {})}
                             className={`relative p-0 text-center rounded-sm whitespace-nowrap overflow-hidden ${add}`}
-                            style={{ color: faint ? MUTED : TEXT, background: tint(bb, faint), outline: tip?.row === row.name && tip.col === col.name ? `2px solid ${TEXT}` : undefined }}
+                            style={{ color: faint ? MUTED_RGBA : TEXT_RGB, background: tint(bb, faint), outline: tip?.row === row.name && tip.col === col.name ? `2px solid ${TEXT}` : undefined }}
                             title={blank ? `${row.name} ${signed(bb)} bb/100 vs ${col.name}, ${plural(hands, 'hand')} together` : undefined}
                             onMouseMove={mini ? undefined : e => show(e, row.name, col.name)}
                           >
@@ -402,7 +403,7 @@ export default memo(function HeadToHead({
             const t = totalOf(row);
             return (
               <Fragment key={row.name}>
-                <div data-cell={`${row.name}|`} data-glide={glideBy(`t:${row.name}`)} style={{ ...slot, color: t.none ? MUTED : netColor(t.bb), opacity: !t.none && row.hands < MIN_HANDS ? FAINT : undefined }} className={`flex items-center pl-s2 whitespace-nowrap ${adds(row.name)}`}>
+                <div data-cell={`${row.name}|`} data-glide={glideBy(`t:${row.name}`)} style={{ ...slot, color: t.none ? MUTED_RGBA : netColor(t.bb), opacity: !t.none && row.hands < MIN_HANDS ? FAINT : undefined }} className={`flex items-center pl-s2 whitespace-nowrap ${adds(row.name)}`}>
                   {t.none ? DASH : <>
                     <span aria-hidden>{totalFig(t.bb)}</span>
                     <span className="sr-only">{row.name} {signed(t.bb)} bb/100 against the models shown, over {plural(row.hands, 'hand')} played</span>
@@ -441,7 +442,7 @@ export default memo(function HeadToHead({
                 <span aria-hidden data-n={i + 1} className={`shrink-0 font-semibold ${NUMBER}`} style={{ color: MUTED }} />
                 <LLMLogo model={row.name} size={14} />
                 <button {...modelButton(row.name)} title={row.name} translate="no" className="block min-w-0 max-w-full truncate rounded-sm px-px font-semibold text-left cursor-pointer" style={{ color: TEXT, background: row.name === leader ? HOT : undefined }}><NameForm name={row.name} /></button>
-                <span data-cell={`${row.name}|`} data-hands={t.hands} title={TOTAL_TITLE} className="ml-auto shrink-0 font-bold" style={{ color: t.none ? MUTED : netColor(t.bb), opacity: !t.none && row.hands < MIN_HANDS ? FAINT : undefined }}>{t.none ? DASH : <><span aria-hidden>{totalFig(t.bb)}</span><span className="sr-only">{row.name} {signed(t.bb)} bb/100 against the models shown, over {plural(row.hands, 'hand')} played</span></>}</span>
+                <span data-cell={`${row.name}|`} data-hands={t.hands} title={TOTAL_TITLE} className="ml-auto shrink-0 font-bold" style={{ color: t.none ? MUTED_RGBA : netColor(t.bb), opacity: !t.none && row.hands < MIN_HANDS ? FAINT : undefined }}>{t.none ? DASH : <><span aria-hidden>{totalFig(t.bb)}</span><span className="sr-only">{row.name} {signed(t.bb)} bb/100 against the models shown, over {plural(row.hands, 'hand')} played</span></>}</span>
               </li>
             );
           })}

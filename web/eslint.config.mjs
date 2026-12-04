@@ -88,8 +88,15 @@ const TOKENS = [
   { selector: "CallExpression[arguments.length=4][arguments.0.value=0.22][arguments.1.value=1][arguments.2.value=0.36][arguments.3.value=1]", message: TOKENS_MESSAGE },
 ];
 
+const PALETTE_LITERAL = "rgb\\(55,\\s*53,\\s*47\\)|rgba\\(55,\\s*53,\\s*47,\\s*0?\\.72\\)";
+const PALETTE_MESSAGE = "The ink colours live in lib/tokens.ts: import TEXT or MUTED (TEXT_RGB or MUTED_RGBA where the string itself is read).";
+const PALETTE = [
+  { selector: `Literal[value=/${PALETTE_LITERAL}/]`, message: PALETTE_MESSAGE },
+  { selector: `TemplateElement[value.raw=/${PALETTE_LITERAL}/]`, message: PALETTE_MESSAGE },
+];
+
 const restrict = (...sets) => ["error", ...sets.flat(2)];
-const SITE = [SOURCE, NO_WIDTH_TEST, TAGLINE_ONCE, TOKENS];
+const SITE = [SOURCE, NO_WIDTH_TEST, TAGLINE_ONCE, TOKENS, PALETTE];
 
 const eslintConfig = defineConfig([
   ...nextVitals,
@@ -100,8 +107,8 @@ const eslintConfig = defineConfig([
   { files: ["src/components/ReasoningPanel.tsx"], rules: { "no-restricted-syntax": restrict(TYPE_SCALE, SPACING, INLINE_SPACING, SITE) } },
   { files: ["src/components/About.tsx", "src/components/TableMotion.tsx", "src/components/StatsPanel.tsx", "src/components/TableFelt.tsx", "src/components/about/content.tsx"], rules: { "no-restricted-syntax": restrict(TYPE_SCALE, NO_ITALIC, SITE) } },
   { files: ["src/app/opengraph-image.tsx"], rules: { "no-restricted-syntax": restrict(SITE, OFFLINE) } },
-  { files: ["src/lib/copy.ts"], rules: { "no-restricted-syntax": restrict(TYPE_SCALE, NO_ITALIC, SPACING, SOURCE, NO_WIDTH_TEST, TOKENS) } },
-  { files: ["src/lib/layout.ts"], rules: { "no-restricted-syntax": restrict(TYPE_SCALE, NO_ITALIC, SPACING, SOURCE, TAGLINE_ONCE, TOKENS) } },
+  { files: ["src/lib/copy.ts"], rules: { "no-restricted-syntax": restrict(TYPE_SCALE, NO_ITALIC, SPACING, SOURCE, NO_WIDTH_TEST, TOKENS, PALETTE) } },
+  { files: ["src/lib/layout.ts"], rules: { "no-restricted-syntax": restrict(TYPE_SCALE, NO_ITALIC, SPACING, SOURCE, TAGLINE_ONCE, TOKENS, PALETTE) } },
   { files: ["src/lib/tokens.ts"], rules: { "no-restricted-syntax": restrict(TYPE_SCALE, NO_ITALIC, SPACING, SOURCE, NO_WIDTH_TEST, TAGLINE_ONCE) } },
   { files: ["src/components/LandingFill.tsx", "src/components/PhoneTiles.tsx"], rules: { "no-restricted-syntax": restrict(TYPE_SCALE, NO_ITALIC, SPACING, INLINE_SPACING, SOURCE, NO_WIDTH_TEST, TAGLINE_ONCE) } },
   globalIgnores([

@@ -4,8 +4,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { SpeakerHigh, SpeakerSlash } from "@phosphor-icons/react";
 import { isSoundOn, setSoundOn, subscribeSound, unlockOnFirstGesture } from "@/lib/sound";
 import { isBB, setBB, subscribeAmounts } from "@/lib/amounts";
-import { MUTED, TEXT } from "@/lib/stats";
-import { SHADOW } from "@/lib/tokens";
+import { MUTED, SHADOW, TEXT } from "@/lib/tokens";
 import { ICON, PILL } from "@/lib/controls";
 
 const SOUND_BORDER = "rgba(55, 53, 47, 0.16)";
@@ -25,7 +24,7 @@ export default function SoundToggle() {
       data-sound
       title={on ? 'Sound on. Browsers start it after your first click or key press on the page.' : 'Sound off'}
       className={`${PILL.sm} shrink-0 hover:bg-black/5`}
-      style={{ color: on ? 'rgb(55, 53, 47)' : MUTED, borderColor: SOUND_BORDER }}
+      style={{ color: on ? TEXT : MUTED, borderColor: SOUND_BORDER }}
     >
       <Icon size={ICON.sm} weight="bold" aria-hidden />
       Sound

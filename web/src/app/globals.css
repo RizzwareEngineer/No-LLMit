@@ -114,7 +114,7 @@ dialog.drawer {
   height: calc(100dvh / var(--k, 1));
   max-height: calc(100dvh / var(--k, 1));
   background: #fff;
-  color: rgb(55, 53, 47);
+  color: var(--ink);
   box-shadow: rgba(15, 15, 15, 0.1) 0 0 0 1px, rgba(15, 15, 15, 0.2) 0 8px 24px;
   animation: drawer-in 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -382,6 +382,6 @@ html.phone-a [data-tall-room] { flex: 1; min-height: 0; }
 .replay-scrubber:focus-visible { outline: none; }
 .replay-scrubber:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px rgb(31, 111, 196), 0 0 0 5px rgba(31, 111, 196, 0.25); }
 
-.stats-room [data-seg] > button[aria-pressed=false]:not(:disabled) { color: rgb(55, 53, 47) !important; }
+.stats-room [data-seg] > button[aria-pressed=false]:not(:disabled) { color: var(--ink) !important; }
 .stats-room [data-seg] > button[aria-pressed=false]:not(:disabled):hover { background: rgba(55, 53, 47, 0.08) !important; }
 

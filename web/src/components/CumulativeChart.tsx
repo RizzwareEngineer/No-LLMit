@@ -5,9 +5,9 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { TYPE } from '@/lib/type';
 import { animate, motion, useReducedMotion } from 'motion/react';
 import { GLIDE_MS, Segmented } from '@/components/Section';
-import LLMLogo, { modelColor } from '@/components/LLMLogo';
-import { family, openWeights } from '@/lib/families';
-import { MUTED, ModelStats, TEXT, chips, ciHalf, netColor, signed } from '@/lib/stats';
+import LLMLogo from '@/components/LLMLogo';
+import { family, modelColor, openWeights } from '@/lib/families';
+import { ModelStats, chips, ciHalf, netColor, signed } from '@/lib/stats';
 import { PLAY_MS, Timeline, playedAt, replaySpeed, sampleAt, replayStep, skipReplay, syncAttrs, useReplay } from '@/lib/timeline';
 import { playSound } from '@/lib/sound';
 import { H, RATE_FROM, W, fitFrom, robustRange, series, type Metric } from '@/lib/series';
@@ -15,7 +15,7 @@ import { SCALE_FROM, settledValues } from '@/lib/chartScale';
 import { isPhone } from '@/lib/layout';
 import { intersectingNow } from '@/lib/visible';
 import { digitsAs, labelRoom, labelWidth, widestValue } from '@/lib/endLabels';
-import { EASE, EASE_CURVE, SHADOW, TIP_SHADOW } from '@/lib/tokens';
+import { EASE, EASE_CURVE, MUTED, MUTED_RGBA, SHADOW, TEXT, TIP_SHADOW } from '@/lib/tokens';
 
 
 const GRID = 'rgba(55, 53, 47, 0.12)';
@@ -906,13 +906,13 @@ export default function CumulativeChart({
           <div className="absolute left-0 top-0 origin-top-left" style={{ width: lw, height: lh, transform: s === 1 ? undefined : `scale(${s})` }}>
             <svg className="absolute inset-0" width={lw} height={lh} viewBox={`0 0 ${lw} ${lh}`} aria-hidden>
               <defs><clipPath id={clipId}><rect x={left} y={padTop - 2} width={leadW} height={plotH + 4} /></clipPath></defs>
-              <text x={0} y={ts} fontSize={ts} fontWeight={600} fill={MUTED} className="tabular-nums">{yTitle}</text>
-              <text x={left + leadW / 2} y={lh - 4} textAnchor="middle" fontSize={ts} fontWeight={600} fill={MUTED} className="tabular-nums">Hands played</text>
+              <text x={0} y={ts} fontSize={ts} fontWeight={600} fill={MUTED_RGBA} className="tabular-nums">{yTitle}</text>
+              <text x={left + leadW / 2} y={lh - 4} textAnchor="middle" fontSize={ts} fontWeight={600} fill={MUTED_RGBA} className="tabular-nums">Hands played</text>
               {[...yTicks, ...yGone].map(t => (
                 <g key={t} opacity={edge(t)}>
                   <g className={`transition-opacity starting:opacity-0 ${yTicks.includes(t) ? '' : 'opacity-0'}`} style={{ transitionDuration: `${TICK_FADE_MS}ms` }}>
                     <line x1={left} x2={plotR} y1={y(t)} y2={y(t)} stroke={t === 0 ? 'rgba(55, 53, 47, 0.5)' : GRID} />
-                    <text x={left - 6} y={y(t)} dy="0.32em" textAnchor="end" fontSize={ts} fontWeight={400} fill={MUTED} className="tabular-nums">{tick(t)}</text>
+                    <text x={left - 6} y={y(t)} dy="0.32em" textAnchor="end" fontSize={ts} fontWeight={400} fill={MUTED_RGBA} className="tabular-nums">{tick(t)}</text>
                   </g>
                 </g>
               ))}
@@ -920,7 +920,7 @@ export default function CumulativeChart({
               {xTicks.map(({ t, o }) => ({ t, o: o * Math.min(1, Math.max(0, (plotR - x(t) - t.toLocaleString('en-US').length * ts * 0.31) / 12)) })).filter(d => d.o > 0.01).map(({ t, o }) => (
                 <g key={t} opacity={o}>
                   <line x1={x(t)} x2={x(t)} y1={padTop + plotH} y2={padTop + plotH + 4} stroke={AXIS} />
-                  <text x={x(t)} y={padTop + plotH + ts + 6} textAnchor="middle" fontSize={ts} fontWeight={400} fill={MUTED} className="tabular-nums">{t.toLocaleString('en-US')}</text>
+                  <text x={x(t)} y={padTop + plotH + ts + 6} textAnchor="middle" fontSize={ts} fontWeight={400} fill={MUTED_RGBA} className="tabular-nums">{t.toLocaleString('en-US')}</text>
                 </g>
               ))}
               <g clipPath={`url(#${clipId})`}>

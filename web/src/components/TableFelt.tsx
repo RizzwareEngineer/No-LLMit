@@ -18,14 +18,13 @@ import { TableNoticePayload } from "@/lib/api";
 import type { ButtonDetermination } from "@/lib/stream";
 import { useSecondsDraw } from "@/hooks/useSecondsDraw";
 import { amountParts, formatAmount, useAmountTexts, useBigBlind } from "@/lib/amounts";
-import { BLUE } from "@/lib/stats";
 import { formatDuration, formatLocalTime } from "@/lib/time";
 import { useFillIn } from "@/lib/boxes";
 import { DECK } from "@/lib/phoneTable";
 import { CARD_CLASS, useCardSize } from "@/lib/tableSwitches";
 import { useDraftA } from "@/lib/visible";
 import { arrivedDealAt } from "@/lib/stream";
-import { SHADOW } from "@/lib/tokens";
+import { BLUE, SHADOW, TEXT } from "@/lib/tokens";
 
 interface WinnerDisplay {
   name: string;
@@ -81,7 +80,7 @@ function BoardSlot({ i, card, phase, turning, cls }: { i: number; card?: string;
 function RunOutPill() {
   return (
     <div data-run-out data-lod-text role="status" className="flex items-center gap-s2 rounded-full bg-white px-s3 py-s1 text-small leading-4 font-bold uppercase tracking-wider whitespace-nowrap"
-      style={{ color: 'rgb(55, 53, 47)', boxShadow: SHADOW }}>
+      style={{ color: TEXT, boxShadow: SHADOW }}>
       <span aria-hidden className="size-2 rounded-full" style={{ background: 'rgb(235, 87, 87)' }} />
       All-in · no more betting
     </div>
@@ -102,7 +101,7 @@ function TableNoticeCard({ notice, className = '' }: { notice: TableNoticePayloa
       role="status"
       data-lod-text
       className={`flex flex-col items-center gap-s1 bg-white px-s4 py-s3 rounded text-center max-w-[360px] ${className}`}
-      style={{ boxShadow: SHADOW, color: 'rgb(55, 53, 47)' }}
+      style={{ boxShadow: SHADOW, color: TEXT }}
     >
       <div className="flex items-center gap-s2 text-body font-bold">
         <Moon size={14} weight="bold" aria-hidden />
@@ -128,7 +127,7 @@ export function BetStack({ seat, amount, style, compact }: { seat: number; amoun
   return (
     <div data-bet={seat} className={`absolute flex items-center ${compact ? '' : 'max-md:hidden'}`} style={style} title={`Bet ${text}`}>
       <ChipColumns amount={compact ? topChip(amount) : amount} room={FELT_ROOM} />
-      <span data-lod-text className="text-small font-bold tabular-nums leading-5 whitespace-nowrap" style={{ color: 'rgb(55, 53, 47)', ...(far ? FAR_TEXT : compact ? { marginLeft: SPACE.s1 } : NEAR_TEXT) }}>
+      <span data-lod-text className="text-small font-bold tabular-nums leading-5 whitespace-nowrap" style={{ color: TEXT, ...(far ? FAR_TEXT : compact ? { marginLeft: SPACE.s1 } : NEAR_TEXT) }}>
         <Held now={text} all={texts} align="start" nowProps={{ 'data-chips': amount }} />
       </span>
     </div>
@@ -233,7 +232,7 @@ export default function TableFelt({
             </div>
             {!compact && <div data-pot className={`flex items-end h-[18px] ${collected > 0 ? '' : 'invisible'}`} aria-hidden={collected <= 0} title="Chips collected so far">
               <ChipColumns amount={collected} room={FELT_ROOM} />
-              <span data-lod-text className="text-small font-bold tabular-nums leading-5 whitespace-nowrap" style={{ color: 'rgb(55, 53, 47)', ...(far ? FAR_TEXT : NEAR_TEXT) }}>
+              <span data-lod-text className="text-small font-bold tabular-nums leading-5 whitespace-nowrap" style={{ color: TEXT, ...(far ? FAR_TEXT : NEAR_TEXT) }}>
                 <Held now={formatAmount(collected, bb)} all={collectedTexts} nowProps={{ 'data-chips': collected }} />
               </span>
             </div>}
@@ -278,7 +277,7 @@ export default function TableFelt({
       </div>
 
       {compact ? (
-        <div className="h-[36px] mt-s1 flex flex-col items-center text-small leading-[18px] whitespace-nowrap" style={{ color: 'rgb(55, 53, 47)' }}>
+        <div className="h-[36px] mt-s1 flex flex-col items-center text-small leading-[18px] whitespace-nowrap" style={{ color: TEXT }}>
           {winners[0]?.handDesc && <span className="max-w-[240px] truncate text-(--win)">{winners[0].handDesc}</span>}
           {nextDealAt !== null && <span ref={countBox}>Next hand in <span ref={countText} className="font-bold tabular-nums" /></span>}
           {nextDealAt === null && runOut && <span data-run-out className="max-w-[136px] whitespace-normal text-center font-bold uppercase tracking-wider text-small leading-[14px]">All-in · no more betting</span>}
@@ -292,7 +291,7 @@ export default function TableFelt({
           style={{ boxShadow: SHADOW }}
         >
           <CircleNotch size={14} className="animate-spin" style={{ color: BLUE }} />
-          <span className="text-small" style={{ color: 'rgb(55, 53, 47)' }}>
+          <span className="text-small" style={{ color: TEXT }}>
             Next hand in <span ref={countText} className="font-bold tabular-nums" />
           </span>
         </div>

@@ -7,7 +7,8 @@ import LLMLogo from '@/components/LLMLogo';
 import { pageTo, pageToStats } from '@/components/Section';
 import { isDraftA } from '@/lib/layout';
 import { Caps } from '@/components/ui';
-import { DASH, MUTED, ModelStats, TEXT, BLUE, chips, ciHalf, grouped, netColor, signed } from '@/lib/stats';
+import { DASH, ModelStats, chips, ciHalf, grouped, netColor, signed } from '@/lib/stats';
+import { BLUE, MUTED, TEXT } from '@/lib/tokens';
 
 export default function SeatStats({ name, stats: m, at, onClose }: { name: string; stats?: ModelStats; at: { x: number; y: number }; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);

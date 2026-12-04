@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import LLMLogo, { modelColor } from '@/components/LLMLogo';
+import LLMLogo from '@/components/LLMLogo';
 import FitName from '@/components/FitName';
 import { LandingChart, Tile } from '@/components/PhoneTiles';
 import { netColor, seatedModels, type StatsResponse } from '@/lib/stats';
@@ -10,6 +10,7 @@ import { replayStarted, skipReplay } from '@/lib/timeline';
 import { formatAmount, useBigBlind } from '@/lib/amounts';
 import type { PlayerState } from '@/lib/api';
 import { rankByWinnings } from '@/lib/sorting';
+import { modelColor } from '@/lib/families';
 
 type Fill = 'trends' | 'pnl' | 'none';
 const noSub = () => () => {};

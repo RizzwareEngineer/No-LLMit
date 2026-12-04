@@ -1,5 +1,5 @@
 import { Warning } from '@phosphor-icons/react';
-import { MUTED, TEXT } from '@/lib/stats';
+import { MUTED, TEXT } from '@/lib/tokens';
 
 export function SmallSampleNote({ children }: { children: React.ReactNode }) {
   return (

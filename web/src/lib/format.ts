@@ -30,3 +30,5 @@ export function unitText(chips: number, bigBlind: number | null, unit = true) {
 }
 
 export const unitTexts = (chips: number, bigBlind: number, unit = true) => [unitText(chips, null, unit), unitText(chips, bigBlind, unit)] as const;
+
+export const stakesText = (smallBlind: number, bigBlind: number) => `${smallBlind}/${bigBlind}`;

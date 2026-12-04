@@ -2,6 +2,7 @@ import type { GameState } from './api';
 import type { DisplayState } from './stream';
 import type { ModelStats } from './stats';
 import { END_SCREEN } from './statsScreens';
+import { positionOf } from './positions';
 
 export type Saw = { hole: string[]; position: string; street: string; board: string[]; pot: number; toCall: number; stack: number; sized: 'bet' | 'raise' };
 export type DataRow = {
@@ -102,11 +103,7 @@ export const cardText = (c: string) => `${c[0] === 'T' ? '10' : c[0]}${SUIT[c[1]
 export const cardsText = (cs: readonly string[]) => cs.map(cardText).join(' ');
 export const CARD_RE = /(?:10|[2-9JQKA])[♠♥♦♣]/g;
 
-export const POSITION_WORDS: Record<string, string> = {
-  BTN: 'button', SB: 'small blind', BB: 'big blind', UTG: 'under the gun', 'UTG+1': 'under the gun +1', 'UTG+2': 'under the gun +2',
-  MP: 'middle position', 'MP+1': 'middle position +1', 'MP+2': 'middle position +2', LJ: 'lojack', HJ: 'hijack', CO: 'cutoff',
-};
-export const positionWords = (p: string) => POSITION_WORDS[p.toUpperCase()] ?? p.toLowerCase();
+export const positionWords = (p: string) => positionOf(p.toUpperCase())?.word ?? p.toLowerCase();
 
 const MINUS = '\u2212';
 const oneDecimal = (n: number) => (Math.round(Math.abs(n) * 10) / 10).toLocaleString('en-US', { maximumFractionDigits: 1 });

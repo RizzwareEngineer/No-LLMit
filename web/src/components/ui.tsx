@@ -2,9 +2,8 @@
 
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { Info } from '@phosphor-icons/react';
-import { MUTED, TEXT } from '@/lib/stats';
 import { SEG_BOX, SEG_ITEM } from '@/lib/controls';
-import { SHADOW, TIP_SHADOW } from '@/lib/tokens';
+import { MUTED, SHADOW, TEXT, TIP_SHADOW } from '@/lib/tokens';
 
 export const CARD = 'card-chrome flex flex-col min-h-0 min-w-0 bg-white p-s4 rounded-lg';
 export const CARD_SHADOW = 'rgba(15, 15, 15, 0.08) 0px 0px 0px 1px, rgba(15, 15, 15, 0.06) 0px 4px 16px';

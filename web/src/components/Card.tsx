@@ -2,6 +2,7 @@
 
 import { Club, Diamond, Heart, Spade } from '@phosphor-icons/react';
 import { motion } from "motion/react"
+import { TEXT } from "@/lib/tokens";
 
 
 interface CardProps {
@@ -36,7 +37,7 @@ const Card = ({ value, className = "", rise = false }: CardProps) => {
       className={`relative bg-white flex items-center justify-center rounded ${className}`}
       style={{ boxShadow: 'rgba(15, 15, 15, 0.1) 0px 0px 0px 1px' }}
     >
-      <div aria-hidden className="flex flex-row gap-s1 items-center justify-center w-full h-full" style={{ color: 'rgb(55, 53, 47)' }}>
+      <div aria-hidden className="flex flex-row gap-s1 items-center justify-center w-full h-full" style={{ color: TEXT }}>
         <span className="font-bold text-small leading-4 sm:text-body">{rank}</span>
         {Suit && <Suit className={`w-3 h-3 shrink-0 ${suitColor}`} weight="fill" />}
       </div>

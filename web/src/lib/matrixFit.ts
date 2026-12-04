@@ -7,7 +7,6 @@ export const CARD_RATIO = 1.7;
 export const ROW_RATIO = 1.3;
 export const PROFILES_SHARE = 0.5;
 export const AREA = 1.51;
-export const SEATS = 9;
 export const gaps = (n: number) => n + 2;
 
 export type Fill = { cellW: number; cellH: number; ratio: number; width: number; height: number; spareW: number; spareH: number };
