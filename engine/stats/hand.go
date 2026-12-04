@@ -247,3 +247,36 @@ func Project(h history.HandRecord) Hand {
 	}
 	return out
 }
+
+func aggressive(a history.ActionRecord) bool {
+	switch a.Applied.Type {
+	case "BET", "RAISE":
+		return true
+	case "ALL_IN":
+		return a.StackBefore > a.ToCall
+	}
+	return false
+}
+
+func statusOK(a history.ActionRecord) bool { return a.Status == history.StatusOK }
+
+func missed(a history.ActionRecord) bool {
+	return a.Status == history.StatusIllegal || a.Status == history.StatusUnparseable
+}
+
+func putsChipsIn(a history.ActionRecord) bool {
+	switch a.Applied.Type {
+	case "CALL", "BET", "RAISE", "ALL_IN":
+		return true
+	}
+	return false
+}
+
+func checkLegal(a history.ActionRecord) bool {
+	for _, l := range a.LegalActions {
+		if l.Type == "CHECK" {
+			return true
+		}
+	}
+	return false
+}
