@@ -36,7 +36,34 @@ jobs:
       - name: make verify
         run: make verify
 
+  scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      needed: ${{ steps.scope.outputs.needed }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+      - name: scope
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if git diff --name-only "$BASE_SHA"...HEAD > "$RUNNER_TEMP/changed.txt"; then
+            node --experimental-strip-types --no-warnings --input-type=module -e 'import { readFileSync } from "node:fs"; import { canChangeScreen } from "./web/src/lib/tier.ts"; console.log(`needed=${canChangeScreen(readFileSync(process.argv[1], "utf8").split("\n").filter(Boolean))}`)' "$RUNNER_TEMP/changed.txt" >> "$GITHUB_OUTPUT"
+          else
+            echo "needed=true" >> "$GITHUB_OUTPUT"
+          fi
+          cat "$GITHUB_OUTPUT"
+
   proof:
+    needs: scope
+    if: needs.scope.outputs.needed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -122,6 +149,7 @@ jobs:
         with:
           node-version: "22"
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: needs.proof.result != 'skipped'
         continue-on-error: true
         with:
           name: proof

@@ -9,10 +9,13 @@ const FILES = [
   'web/package.json', 'web/package-lock.json', 'engine/go.mod', 'engine/go.sum',
 ];
 const PATTERNS = [/(^|\/)([^/]*\.)?Dockerfile(\.[^/]*)?$/, /^(llm|dataset)\/requirements[^/]*\.txt$/];
+const SCREEN_FOLDERS = ['web/', 'engine/', 'llm/'];
 
 const groundbreaking = (p: string) => FOLDERS.some(f => p.startsWith(f)) || FILES.includes(p) || PATTERNS.some(r => r.test(p));
 
+export const canChangeScreen = (changedPaths: readonly string[]) => changedPaths.some(p => SCREEN_FOLDERS.some(f => p.startsWith(f)) && !p.endsWith('.md'));
+
 export function tier(changedPaths: readonly string[], proofIdentical: boolean): { name: Tier; paths: string[] } {
   const paths = changedPaths.filter(groundbreaking);
-  return { name: paths.length ? 'groundbreaking' : proofIdentical ? 'routine' : 'visible', paths };
+  return { name: paths.length ? 'groundbreaking' : proofIdentical || !canChangeScreen(changedPaths) ? 'routine' : 'visible', paths };
 }
