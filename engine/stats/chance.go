@@ -32,19 +32,16 @@ func WinChances(holes [][]game.Card, board []game.Card) []int {
 	if len(holes) == 0 {
 		return nil
 	}
-	key := chanceKey(holes, board)
-	chanceMu.Lock()
-	if v, ok := chanceCache[key]; ok {
-		chanceMu.Unlock()
-		return slices.Clone(v)
+	if v := CachedWinChances(holes, board); v != nil {
+		return v
 	}
-	chanceMu.Unlock()
 	all := make([]int, len(holes))
 	for i := range all {
 		all[i] = i
 	}
 	shares := expectedWinnings(holes, board, []game.Pot{{Amount: 1, EligiblePlayers: all}})
 	out := Percents(shares)
+	key := chanceKey(holes, board)
 	chanceMu.Lock()
 	if len(chanceCache) >= chanceCacheSize {
 		clear(chanceCache)

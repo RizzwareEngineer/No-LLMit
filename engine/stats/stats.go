@@ -305,10 +305,19 @@ func (b *Builder) chips(c chipSum, ref int) float64 {
 
 func (b *Builder) chipsInt(c chipSum, ref int) int { return int(math.Round(b.chips(c, ref))) }
 
+func (b *Builder) scaleTo(ref int) []float64 {
+	out := make([]float64, len(b.bbs))
+	for id, bb := range b.bbs {
+		out[id] = float64(ref) / float64(bb)
+	}
+	return out
+}
+
 func (b *Builder) biggest(p potMax, ref int) int {
+	scale := b.scaleTo(ref)
 	out := 0
 	for id, v := range p {
-		out = max(out, int(math.Round(float64(v)*(float64(ref)/float64(b.bbs[id])))))
+		out = max(out, int(math.Round(float64(v)*scale[id])))
 	}
 	return out
 }
@@ -556,21 +565,35 @@ func (b *Builder) TablePnL(key string) (hands int, models []TableModel) {
 	if t == nil {
 		return 0, []TableModel{}
 	}
-	models = make([]TableModel, 0, len(t.models))
+	return t.hands, b.tableModels(t, t.ref, false)
+}
+
+func (b *Builder) tableModels(t *tableAccs, ref int, withVs bool) []TableModel {
+	out := make([]TableModel, 0, len(t.models))
 	for name, a := range t.models {
-		m := TableModel{Name: name, Hands: a.hands, NetChips: b.chipsInt(a.net, t.ref)}
-		if a.hands > 0 {
+		m := TableModel{Name: name, Hands: a.hands, NetChips: b.chipsInt(a.net, ref)}
+		switch {
+		case a.hands == 0:
+		case withVs:
+			m.BB100 = 100 * a.bbSum / float64(a.hands)
+		default:
 			m.BB100 = 100 * (a.bbSum / float64(a.hands))
 		}
-		models = append(models, m)
-	}
-	sort.Slice(models, func(i, j int) bool {
-		if models[i].NetChips != models[j].NetChips {
-			return models[i].NetChips > models[j].NetChips
+		if withVs {
+			m.Vs = map[string]Vs{}
+			for o, v := range a.vs {
+				m.Vs[o] = Vs{Pots: v.pots, NetChips: b.chipsInt(v.net, ref), Hands: v.hands}
+			}
 		}
-		return models[i].Name < models[j].Name
+		out = append(out, m)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].NetChips != out[j].NetChips {
+			return out[i].NetChips > out[j].NetChips
+		}
+		return out[i].Name < out[j].Name
 	})
-	return t.hands, models
+	return out
 }
 
 func aggressive(a history.ActionRecord) bool {
@@ -609,24 +632,7 @@ func checkLegal(a history.ActionRecord) bool {
 func (b *Builder) tableResults() []Table {
 	var out []Table
 	for key, t := range b.tables {
-		row := Table{Key: key, Hands: t.hands, Models: []TableModel{}}
-		for name, a := range t.models {
-			m := TableModel{Name: name, Hands: a.hands, NetChips: b.chipsInt(a.net, b.ref), Vs: map[string]Vs{}}
-			if a.hands > 0 {
-				m.BB100 = 100 * a.bbSum / float64(a.hands)
-			}
-			for o, v := range a.vs {
-				m.Vs[o] = Vs{Pots: v.pots, NetChips: b.chipsInt(v.net, b.ref), Hands: v.hands}
-			}
-			row.Models = append(row.Models, m)
-		}
-		sort.Slice(row.Models, func(i, j int) bool {
-			if row.Models[i].NetChips != row.Models[j].NetChips {
-				return row.Models[i].NetChips > row.Models[j].NetChips
-			}
-			return row.Models[i].Name < row.Models[j].Name
-		})
-		out = append(out, row)
+		out = append(out, Table{Key: key, Hands: t.hands, Models: b.tableModels(t, b.ref, true)})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Key < out[j].Key })
 	return out

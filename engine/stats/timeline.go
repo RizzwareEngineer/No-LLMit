@@ -151,10 +151,7 @@ func (b *Builder) seriesRows(events []event, step, ref int, emit func(e, d int))
 	if len(events) == 0 {
 		return
 	}
-	chips := make([]float64, len(b.bbs))
-	for id, bb := range b.bbs {
-		chips[id] = float64(ref) / float64(bb)
-	}
+	chips := b.scaleTo(ref)
 	total, sent, cur := 0.0, 0, -1
 	flush := func() {
 		if d := int(math.Round(total)) - sent; d != 0 {
