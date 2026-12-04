@@ -218,12 +218,8 @@ def published_fingerprint(text):
     return m.group(1) if m else ""
 
 
-def _lines(path):
-    return open(path).read().split() if os.path.exists(path) else []
-
-
-def write_card(out, repo=None):
-    repo = repo or os.environ.get("HF_REPO") or REPO_PLACEHOLDER
+def write_card(out, repo):
+    repo = repo or REPO_PLACEHOLDER
     hands = export._read_all(out, "hands", ["hand_id", "day", "record_schema"])
     seats = export._read_all(out, "seats", ["day", "player", "model_served"])
     days = sorted({h["day"] for h in hands})
@@ -241,15 +237,13 @@ def write_card(out, repo=None):
         first_last[k] = (min(lo, s["day"]), max(hi, s["day"]))
     lineup = "\n".join(f"| {n} | `{m}` | {lo} | {hi} |" for (n, m), (lo, hi) in sorted(first_last.items()))
 
-    versions_path = os.path.join(out, "prompt_versions.jsonl")
-    versions = export._read_jsonl(versions_path) if os.path.exists(versions_path) else []
+    versions = export._read_jsonl_if_exists(os.path.join(out, "prompt_versions.jsonl"))
     version_rows = "\n".join(
         f"| `{v['prompt_version']}` | {v['first_day'] or '-'} | {v['last_day'] or '-'} | {v['hands']} | "
         f"{'-' if v['temperature'] is None else v['temperature']} | {'-' if v['max_tokens'] is None else v['max_tokens']} | "
         f"{'-' if v['retry_limit'] is None else v['retry_limit']} |" for v in versions)
 
-    voided_path = os.path.join(out, "voided_per_day.jsonl")
-    voided = export._read_jsonl(voided_path) if os.path.exists(voided_path) else []
+    voided = export._read_jsonl_if_exists(os.path.join(out, "voided_per_day.jsonl"))
     voided_rows = "\n".join(f"| {v['day']} | {v['voided_hands']} |" for v in voided if v["voided_hands"])
     counted = len(voided)
     voided_text = (f"Voided hands were counted on {counted} day(s); the days with any are listed below.\n\n"
@@ -257,7 +251,7 @@ def write_card(out, repo=None):
                    f"Voided hands were counted on {counted} day(s); none of them had any." if counted else
                    "No day's voided hands could be counted yet.")
 
-    tags = _lines(os.path.join(out, export.TAGS))
+    tags = export._lines(os.path.join(out, export.TAGS))
     tag_text = ("\n".join(f"- `{t}`: https://huggingface.co/datasets/{repo}/tree/{t}" for t in sorted(tags))
                 if tags else "- No tag yet; the first one is made at the start of the next month.")
 
