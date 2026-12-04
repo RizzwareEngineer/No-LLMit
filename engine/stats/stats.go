@@ -583,10 +583,10 @@ func aggressive(a history.ActionRecord) bool {
 	return false
 }
 
-func statusOK(a history.ActionRecord) bool { return a.Status == "ok" }
+func statusOK(a history.ActionRecord) bool { return a.Status == history.StatusOK }
 
 func missed(a history.ActionRecord) bool {
-	return a.Status == "illegal" || a.Status == "unparseable"
+	return a.Status == history.StatusIllegal || a.Status == history.StatusUnparseable
 }
 
 func putsChipsIn(a history.ActionRecord) bool {
