@@ -1,7 +1,7 @@
 package stats
 
 import (
-	"sort"
+	"math"
 	"sync"
 	"time"
 
@@ -115,53 +115,31 @@ func (h *Hand) SetEV(stored map[string]float64) {
 	}
 }
 
-var (
-	internMu  sync.Mutex
-	internTab = map[string]string{}
-)
-
-func intern(s string) string {
-	if s == "" {
-		return s
-	}
-	internMu.Lock()
-	defer internMu.Unlock()
-	if v, ok := internTab[s]; ok {
-		return v
-	}
-	if len(internTab) >= 1<<14 {
-		clear(internTab)
-	}
-	internTab[s] = s
-	return s
-}
-
 func clamp16(n int) uint16 { return uint16(min(n, 1<<16-1)) }
 
 func Project(h history.HandRecord) Hand {
 	out := Hand{
-		ID: h.HandID, StartedAt: h.StartedAt, TableKey: intern(h.TableKey), SmallBlind: h.Config.SmallBlind, BigBlind: h.Config.BigBlind,
+		ID: h.HandID, StartedAt: h.StartedAt, TableKey: wordOf(h.TableKey).String(), SmallBlind: h.Config.SmallBlind, BigBlind: h.Config.BigBlind,
 		flop: len(h.Board) >= 3, needsEV: needsEV(h),
 	}
 	out.seats = make([]seatFacts, len(h.Seats))
-	sh := make(map[int]*seatFacts, len(h.Seats))
+	sh := make(map[int]int, len(h.Seats))
 	type counts struct{ decisions, missed, freeChecks, freeFolds, aggr, calls int }
-	cn := make(map[*seatFacts]*counts, len(h.Seats))
+	cn := make([]counts, len(h.Seats))
 	for i, s := range h.Seats {
 		out.seats[i] = seatFacts{name: wordOf(s.Name), model: wordOf(s.Model), position: wordOf(s.Position), seat: int32(s.Seat), net: netOf(&h, s.Seat)}
-		sh[s.Seat] = &out.seats[i]
-		cn[&out.seats[i]] = &counts{}
+		sh[s.Seat] = i
 	}
 
 	raises, pfa := 0, -1
 	flopBet, cbetMade, raisedAfterCbet, pfaActed := false, false, false, false
 	ftcSeen := map[int]bool{}
 	for _, act := range h.Actions {
-		s := sh[act.Seat]
-		if s == nil {
+		i, seated := sh[act.Seat]
+		if !seated {
 			continue
 		}
-		c := cn[s]
+		s, c := &out.seats[i], &cn[i]
 		ok := statusOK(act)
 		aggr := aggressive(act)
 
@@ -229,31 +207,34 @@ func Project(h history.HandRecord) Hand {
 			}
 		}
 	}
-	for s, c := range cn {
+	for i, c := range cn {
+		s := &out.seats[i]
 		s.decisions, s.missed = clamp16(c.decisions), clamp16(c.missed)
 		s.freeChecks, s.freeFolds, s.aggr, s.calls = clamp16(c.freeChecks), clamp16(c.freeFolds), clamp16(c.aggr), clamp16(c.calls)
 	}
 
 	for _, sd := range h.Result.Showdown {
-		if s := sh[sd.Seat]; s != nil {
-			s.set(factShowdown, true)
-			s.set(factInPot, true)
+		if i, ok := sh[sd.Seat]; ok {
+			out.seats[i].set(factShowdown, true)
+			out.seats[i].set(factInPot, true)
 		}
 	}
-	var put []int
-	for _, c := range contributions(h) {
-		put = append(put, c)
-	}
-	sort.Sort(sort.Reverse(sort.IntSlice(put)))
-	for i, c := range put {
+	put := contributions(h)
+	first, second := math.MinInt, math.MinInt
+	for _, c := range put {
 		out.totalPot += c
-		if i == 0 && len(put) > 1 {
-			out.totalPot -= c - put[1]
+		if c > first {
+			first, second = c, first
+		} else if c > second {
+			second = c
 		}
+	}
+	if len(put) > 1 {
+		out.totalPot -= first - second
 	}
 	for _, p := range h.Result.Pots {
-		if s := sh[p.WinnerSeat]; s != nil {
-			s.set(factWonPot, true)
+		if i, ok := sh[p.WinnerSeat]; ok {
+			out.seats[i].set(factWonPot, true)
 		}
 	}
 	for _, n := range h.Result.Net {
