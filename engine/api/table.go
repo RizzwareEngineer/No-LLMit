@@ -578,9 +578,9 @@ func outage(r history.HandRecord) bool {
 	failed := false
 	for _, a := range r.Actions {
 		switch a.Status {
-		case "ok":
+		case history.StatusOK:
 			return false
-		case "timeout", "api_error", "service_error":
+		case history.StatusTimeout, history.StatusAPIError, history.StatusServiceError:
 			failed = true
 		}
 	}
@@ -756,9 +756,9 @@ type llmTurn struct {
 func (t llmTurn) status() string {
 	switch {
 	case t.serviceErr || t.decision == nil || t.decision.Status == "":
-		return statusServiceError
+		return history.StatusServiceError
 	case t.rejected:
-		return statusEngineRejected
+		return history.StatusEngineRejected
 	}
 	return t.decision.Status
 }
@@ -772,7 +772,7 @@ func decideLLMTurn(gs *game.GameState, ask func() (*client.LLMDecisionResponse, 
 		log.Printf("❌ LLM ERROR for %s: %v", name, err)
 		next := fallbackAction(gs, idx)
 		return llmTurn{
-			decision:       &client.LLMDecisionResponse{Status: statusServiceError},
+			decision:       &client.LLMDecisionResponse{Status: history.StatusServiceError},
 			next:           next,
 			applied:        appliedAction(next, idx),
 			serviceErr:     true,
@@ -785,7 +785,7 @@ func decideLLMTurn(gs *game.GameState, ask func() (*client.LLMDecisionResponse, 
 	turn := llmTurn{decision: d, decidedAt: decidedAt}
 	next, reason := checkLLMDecision(gs, idx, d)
 	switch {
-	case d.Status != "ok":
+	case d.Status != history.StatusOK:
 		log.Printf("%s: %s (%s), falling back", name, d.Status, d.Error)
 		turn.fallbackReason = serviceFallbackReason(d)
 	case reason != "":
@@ -793,7 +793,7 @@ func decideLLMTurn(gs *game.GameState, ask func() (*client.LLMDecisionResponse, 
 		turn.rejected = true
 		turn.fallbackReason = fmt.Sprintf("the engine rejected %s %d: %s", d.Action, d.Amount, reason)
 	}
-	if d.Status != "ok" || reason != "" {
+	if d.Status != history.StatusOK || reason != "" {
 		next, turn.fallback = fallbackAction(gs, idx), true
 	}
 	turn.next, turn.applied = next, appliedAction(next, idx)
