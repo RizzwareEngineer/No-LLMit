@@ -19,11 +19,7 @@ import { useGate } from '@/lib/screenGate';
 import { isPhone, onLayoutChange } from '@/lib/layout';
 import { useDraftA } from '@/lib/visible';
 import { MUTED, TEXT } from '@/lib/tokens';
-import { Leader, leaderAt } from '@/components/stats/Leader';
-import { Definition } from '@/components/stats/Definition';
-import { type StatsProps, useTableChoice, useTimelineAsk } from '@/components/stats/choice';
-import { AtHand, SyncedProfiles } from '@/components/stats/synced';
-import { ASIDE, BLOCK_VARS } from '@/components/stats/block';
+import { ASIDE, AtHand, BLOCK_VARS, Definition, Leader, SyncedProfiles, leaderAt, type StatsProps, useTableChoice, useTimelineAsk } from '@/components/stats/shared';
 import { WideStats } from '@/components/stats/WideStats';
 
 export default memo(function StatsSections(props: StatsProps) {
