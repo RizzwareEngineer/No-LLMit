@@ -520,7 +520,7 @@ export default function About({ heading = 'h2', room = ABOUT_ROOM }: { heading?:
             <Column id="donations" title="Donations" action={<DonateButton />}>
               <p className="md:whitespace-nowrap"><OwnerLine line={DONATION[0]} /></p>
               <p className="md:whitespace-nowrap">{DONATION[1]}</p>
-              {DONATION.slice(2).map(line => <p key={line} className="md:whitespace-nowrap" style={{ color: MUTED }}>{line}</p>)}
+              {DONATION.slice(2).map(line => <p key={line} className="w-0 min-w-full" style={{ color: MUTED }}>{line}</p>)}
             </Column>
             <Column id="dataset" title="Open-source dataset" action={
               <a href={`#${WAITLIST_INPUT}`} onClick={e => { e.preventDefault(); toWaitlist(); }}
