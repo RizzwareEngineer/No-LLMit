@@ -38,7 +38,7 @@ function RankRow({ name, m, acting, scale, index }: { name: string; m: ModelStat
         {m && ci && <span className="sr-only">{ciTitle(m)}</span>}
       </span>
       <span className={`${VALUE_W} shrink-0 text-right font-bold whitespace-nowrap`} style={{ color: m ? netColor(m.bb100) : MUTED }}>{m ? signed(m.bb100, 1) : DASH}</span>
-      <span className={`${HANDS_W} shrink-0 text-right whitespace-nowrap max-md:hidden`} style={{ color: MUTED }}>{m ? `${m.hands.toLocaleString('en-US')} hands` : ''}</span>
+      <span className={`${HANDS_W} shrink-0 text-right whitespace-nowrap`} style={{ color: MUTED }}>{m ? `${m.hands.toLocaleString('en-US')} hands` : ''}</span>
     </motion.li>
   );
 }
@@ -55,7 +55,7 @@ function RankAxis({ scale }: { scale: [number, number] }) {
         {far(scale[1]) && <span className="absolute right-0">{signed(scale[1], 0)}</span>}
       </span>
       <span className={`${VALUE_W} shrink-0`} />
-      <span className={`${HANDS_W} shrink-0 max-md:hidden`} />
+      <span className={`${HANDS_W} shrink-0`} />
     </div>
   );
 }
@@ -86,7 +86,7 @@ export function StatsView({ acting, seated, onStats }: { acting: string | null; 
         </> : <div className="flex-1 grid place-items-center text-body" style={{ color: MUTED }}>The stats arrive with the stream.</div>}
       </div>
       <div className="shrink-0 mt-s3 pt-s3 flex flex-wrap items-end justify-between gap-s4" style={{ boxShadow: `inset 0 1px 0 ${RULE}` }}>
-        <dl className="flex gap-s8 max-md:gap-s4">
+        <dl className="flex gap-s8">
           {figures.map(([k, v]) => (
             <div key={k} className="flex flex-col">
               <dt className="text-body" style={{ color: MUTED }}>{k}</dt>

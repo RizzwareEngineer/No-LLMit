@@ -1,11 +1,10 @@
 'use client';
 
 import { useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { flushSync } from 'react-dom';
 import { AnimatePresence, MotionConfig, PresenceContext, cubicBezier, motion, usePresence } from 'motion/react';
 import { PILL } from '@/lib/controls';
 import { useRememberedBox } from '@/lib/boxes';
-import { isPhone, prefersReducedMotion } from '@/lib/layout';
+import { prefersReducedMotion } from '@/lib/layout';
 import { snapTop } from '@/lib/snap';
 import { fromCard } from '@/lib/statsScreens';
 import { approach } from '@/lib/screenGate';
@@ -51,9 +50,9 @@ export function pageBy(dir: 1 | -1) {
 
 const QUEUED_MS = 80;
 
-export function pageTo(id: string, instant = false) {
+export function pageTo(id: string) {
   const el = document.getElementById(id);
-  if (el) scrollToTop(topOf(el), id, instant);
+  if (el) scrollToTop(topOf(el), id);
 }
 
 let heldUntil = 0, queued: 1 | -1 | null = null, release: ReturnType<typeof setTimeout> | undefined;
@@ -81,15 +80,6 @@ const subscribe = (l: () => void) => {
 };
 export const useScreen = () => useSyncExternalStore(subscribe, currentScreen, () => '');
 export const backToOverview = () => window.dispatchEvent(new Event('overview'));
-let asked: string | null = null;
-export const takePart = () => { const p = asked; asked = null; return p; };
-export function openPart(part: string) {
-  flushSync(() => window.dispatchEvent(new CustomEvent('tileopen', { detail: part })));
-  if (!document.getElementById(part)) asked = part;
-  const el = document.getElementById(part) ?? document.getElementById('stats');
-  if (el && Math.abs(el.getBoundingClientRect().top) > 1) pageTo(el.id);
-}
-export const pageToStats = (instant = false) => pageTo(document.querySelector('.stats-room > section[data-screen]:not(#about)')?.id ?? 'stats', instant);
 
 export const isPaging = () => pendingId !== null;
 let restY: number | null = null;
@@ -113,7 +103,7 @@ export function resnap(min = 0, travel = false) {
   window.scrollTo({ top: topOf(el), behavior: 'instant' });
 }
 
-function scrollToTop(top: number, id: string, instant = false) {
+function scrollToTop(top: number, id: string) {
   pendingY = top;
   pendingId = id || null;
   clearTimeout(clearTimer);
@@ -121,7 +111,7 @@ function scrollToTop(top: number, id: string, instant = false) {
   window.addEventListener('scrollend', () => resnap(), { once: true });
   approach(top);
   window.dispatchEvent(new CustomEvent('screenchange', { detail: id }));
-  window.scrollTo(instant ? { top, behavior: 'instant' } : { top });
+  window.scrollTo({ top });
 }
 
 export function scrollsInside(el: Element | null, dir: number) {
@@ -133,7 +123,7 @@ export function scrollsInside(el: Element | null, dir: number) {
   return false;
 }
 
-const statsZoom = () => (typeof window === 'undefined' || isPhone() ? 1 : parseFloat(document.documentElement.style.getPropertyValue('--sz')) || 1);
+const statsZoom = () => (typeof window === 'undefined' ? 1 : parseFloat(document.documentElement.style.getPropertyValue('--sz')) || 1);
 const toLayout = (p: { x: number; y: number }) => { const z = statsZoom(); return z === 1 ? p : { x: p.x / z, y: p.y / z }; };
 export function StatsZoom({ children }: { children: React.ReactNode }) {
   return <MotionConfig transformPagePoint={toLayout}>{children}</MotionConfig>;
@@ -238,7 +228,7 @@ export default function Panel({
           {!hands && overview && OPEN}
         </div>
       </motion.div>
-      <motion.div ref={scroller} layout layoutDependency={place} layoutScroll transition={move} className={`panel-scroll flex-1 min-h-0 min-w-0 flex flex-col [&>*]:shrink-0 ${focused && (!hands || snap || landed === place) ? `overflow-auto ${hands ? '' : 'md:overflow-clip'}` : 'overflow-hidden'}`}>
+      <motion.div ref={scroller} layout layoutDependency={place} layoutScroll transition={move} className={`panel-scroll flex-1 min-h-0 min-w-0 flex flex-col [&>*]:shrink-0 ${focused && (!hands || snap || landed === place) ? (hands ? 'overflow-auto' : 'overflow-clip') : 'overflow-hidden'}`}>
         {children}
       </motion.div>
     </motion.section>
@@ -246,7 +236,7 @@ export default function Panel({
   );
 }
 
-export const OPEN = <span aria-hidden className="text-body font-semibold whitespace-nowrap" style={{ color: BLUE }}>Open ↓</span>;
+const OPEN = <span aria-hidden className="text-body font-semibold whitespace-nowrap" style={{ color: BLUE }}>Open ↓</span>;
 const IN_FADE = [300, 80] as const, OUT_FADE = [120, 0] as const, MAX_STEP = 0.34;
 function stepFade(el: HTMLElement, to: number, [ms, delay]: readonly [number, number], done?: () => void) {
   const was = parseFloat(el.style.getPropertyValue('--fade'));

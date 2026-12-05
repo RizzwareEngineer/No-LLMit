@@ -17,7 +17,7 @@ export function forgetModel() {
   set(null);
 }
 
-export function openModel(name: string) {
+function openModel(name: string) {
   const next = modelSlug(name);
   if (held() !== null) history.replaceState({ ...history.state, model: next }, '');
   else history.pushState({ ...history.state, model: next }, '');

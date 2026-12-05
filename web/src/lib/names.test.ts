@@ -3,7 +3,6 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { nameForms } from './names';
-import { seatLabel } from './phoneTable';
 
 const findUp = (path: string, from = dirname(fileURLToPath(import.meta.url))): string => {
   const here = join(from, path);
@@ -22,12 +21,5 @@ describe("a model name's shorter forms", () => {
       expect(forms.length, n).toBeGreaterThan(1);
       expect(forms.at(-1)!.length, n).toBeLessThan(n.length);
     }
-  });
-});
-
-describe("a phone seat's label", () => {
-  it('tells every roster model apart', () => {
-    const labels = roster.map(seatLabel);
-    expect(new Set(labels).size, labels.join(', ')).toBe(roster.length);
   });
 });

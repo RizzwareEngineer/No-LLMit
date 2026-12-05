@@ -26,8 +26,8 @@ function ElapsedClock({ startedAt }: { startedAt?: string }) {
   return <span className="text-body tabular-nums" style={{ color: MUTED }}>{elapsedTime}</span>;
 }
 
-export default function StatusRow({ className = '', line = false, statusKnown, handKnown, noHand, perTable = true, fold = false, zooming = 0, isLive, label, watching, handNumber, stakes, startedAt, reserve }: {
-  className?: string; line?: boolean; statusKnown: boolean; handKnown: boolean; noHand: boolean; perTable?: boolean; fold?: boolean; zooming?: number; isLive: boolean; label: string; watching: number | undefined;
+export default function StatusRow({ statusKnown, handKnown, noHand, perTable = true, fold = false, zooming = 0, isLive, label, watching, handNumber, stakes, startedAt, reserve }: {
+  statusKnown: boolean; handKnown: boolean; noHand: boolean; perTable?: boolean; fold?: boolean; zooming?: number; isLive: boolean; label: string; watching: number | undefined;
   handNumber: number; stakes: { smallBlind: number; bigBlind: number }; startedAt?: string;
   reserve?: { hands: string[]; stakes: string[] };
 }) {
@@ -79,7 +79,7 @@ export default function StatusRow({ className = '', line = false, statusKnown, h
     </div>
   );
   return (
-    <div data-status-row className={`${line ? 'flex-nowrap whitespace-nowrap' : 'mb-s1 flex-wrap'} flex items-center justify-center gap-x-s4 gap-y-s1 [&_button]:relative [&_button]:after:absolute [&_button]:after:inset-x-0 [&_button]:after:-inset-y-1.5 [&_button]:after:content-[''] ${className}`}>
+    <div data-status-row className="flex-nowrap whitespace-nowrap flex items-center justify-center gap-x-s4 gap-y-s1 [&_button]:relative [&_button]:after:absolute [&_button]:after:inset-x-0 [&_button]:after:-inset-y-1.5 [&_button]:after:content-['']">
       <div ref={labelRef} className={`flex items-center gap-s2 ${statusKnown ? '' : '[&>*]:invisible'}`}>
         <span
           aria-hidden

@@ -8,7 +8,7 @@ import PokerTable from '@/components/PokerTable';
 import { Caption } from '@/components/ReasoningPanel';
 import Fit from '@/components/Fit';
 import { useGameState } from '@/hooks/useGameState';
-import { useLayout } from '@/lib/tableSwitches';
+import { useHydrated } from '@/lib/tableSwitches';
 import { NO_SPOT, seatLight, type SeatLight, type Spot } from '@/lib/aboutSpot';
 import { useSettle } from '@/lib/settle';
 import { BLUE, EASE } from '@/lib/tokens';
@@ -47,7 +47,7 @@ export type Mark = { n: number | string; sel: string; all?: boolean; look?: 'rin
 
 export function LiveTable({ marks = [], caption = true, under, className = '', status, dim = false, spot = NO_SPOT, fill = false, layer, quiet = false }: { marks?: Mark[]; caption?: boolean; under?: React.ReactNode; className?: string; status?: React.ReactNode; dim?: boolean; spot?: Spot; fill?: boolean; layer?: string | number; quiet?: boolean }) {
   const g = useLive();
-  const mounted = useLayout();
+  const mounted = useHydrated();
   const gs = g.gameState;
   const players = gs?.players ?? [];
   const street = gs?.street ?? 'preflop';
@@ -59,7 +59,6 @@ export function LiveTable({ marks = [], caption = true, under, className = '', s
     acc[w.playerIdx].amount += w.amount;
     return acc;
   }, {} as Record<number, { amount: number; handDesc: string }>) : {};
-  const seatStats = useMemo(() => (g.stats ? Object.fromEntries(g.stats.models.map(m => [m.name, m])) : undefined), [g.stats]);
   const onClock = d?.phase === 'thinking' || d?.phase === 'reasoning';
   const table = (
     <PokerTable
@@ -75,9 +74,6 @@ export function LiveTable({ marks = [], caption = true, under, className = '', s
       notice={g.tableNotice}
       street={street}
       handNumber={handNumber}
-      stats={seatStats}
-      display={d}
-      clock={onClock && !quiet ? g.clock : null}
       view={g.tableKey}
       surface="about"
       epoch={g.epoch}
@@ -86,9 +82,9 @@ export function LiveTable({ marks = [], caption = true, under, className = '', s
   const box = useRef<HTMLDivElement>(null);
   const fit = fill ? <div className="flex-1 min-h-0 flex flex-col justify-center"><Fit w={1000} contain>{table}</Fit></div> : <Fit w={1000}>{table}</Fit>;
   return (
-    <div ref={box} data-live-table className={`relative ${fill && mounted === 'desk' ? 'h-full flex flex-col' : ''} ${className}`} style={{ '--oval-h': '460px', '--phone-slack': '0px' } as React.CSSProperties}>
+    <div ref={box} data-live-table className={`relative ${fill && mounted ? 'h-full flex flex-col' : ''} ${className}`}>
       {status}
-      {mounted === 'desk' ? fit : mounted === 'phone' ? table : <div className="aspect-[1000/642] max-md:h-[460px]" />}
+      {mounted ? fit : <div className="aspect-[1000/642]" />}
       {caption && <div className="mt-s3 shrink-0">{under ?? <Caption displayState={d} blank={players.length === 0} turnKey={d ? `${handNumber}:${d.turn}` : ''} pace={gs?.pace} />}</div>}
       <Marks key={layer} box={box} marks={marks} dim={dim} spot={spot} />
     </div>

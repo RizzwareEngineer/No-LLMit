@@ -1,12 +1,9 @@
 @import "tailwindcss";
 
-@custom-variant md (@media (((hover: hover) and (pointer: fine)) or ((min-width: 992px) and (min-height: 501px))));
-@custom-variant max-md (@media not all and (((hover: hover) and (pointer: fine)) or ((min-width: 992px) and (min-height: 501px))));
 @custom-variant sm (@media ((hover: hover) and (pointer: fine)) or (min-width: 40rem));
 @custom-variant lg (@media ((hover: hover) and (pointer: fine)) or (min-width: 64rem));
 @custom-variant xl (@media ((hover: hover) and (pointer: fine)) or (min-width: 80rem));
 @custom-variant max-xl (@media not all and (((hover: hover) and (pointer: fine)) or (min-width: 80rem)));
-@custom-variant tall (@media ((((hover: hover) and (pointer: fine))) and (max-aspect-ratio: 3/2)) or ((not ((hover: hover) and (pointer: fine))) and (min-height: 960px)));
 
 @theme static {
   --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, 'Apple Color Emoji', Arial, sans-serif;
@@ -63,9 +60,7 @@ pre, code, kbd, samp { font-family: inherit; }
 
 html {
   scrollbar-gutter: stable;
-}
-@media (((hover: hover) and (pointer: fine)) or ((min-width: 992px) and (min-height: 501px))) {
-  html { overflow-y: scroll; }
+  overflow-y: scroll;
 }
 html:has([data-page]) {
   background: var(--page) !important;
@@ -84,16 +79,8 @@ html:has(dialog[open]) {
 .lift {
   transition: transform 150ms ease-out, background-color 150ms ease-out, box-shadow 150ms ease-out;
 }
-@media (((hover: hover) and (pointer: fine)) or ((min-width: 992px) and (min-height: 501px))) {
-  .lift:not([data-still] *):hover { transform: translateY(-1px); background-color: #f9f9f8; box-shadow: 0 2px 6px rgba(15, 15, 15, 0.08); }
-  tr.lift:not([data-still] *):hover > th { background-color: #f9f9f8; }
-}
-@media not all and (((hover: hover) and (pointer: fine)) or ((min-width: 992px) and (min-height: 501px))) {
-  @media not all and (pointer: coarse) {
-    .lift:not([data-still] *):hover { transform: translateY(-1px); background-color: #f9f9f8; box-shadow: 0 2px 6px rgba(15, 15, 15, 0.08); }
-    tr.lift:not([data-still] *):hover > th { background-color: #f9f9f8; }
-  }
-}
+.lift:not([data-still] *):hover { transform: translateY(-1px); background-color: #f9f9f8; box-shadow: 0 2px 6px rgba(15, 15, 15, 0.08); }
+tr.lift:not([data-still] *):hover > th { background-color: #f9f9f8; }
 .lift:focus-visible {
   outline: none;
   box-shadow: rgb(35, 131, 226) 0 0 0 2px;
@@ -122,22 +109,8 @@ dialog.drawer::backdrop {
   background: rgba(15, 15, 15, 0.3);
   animation: fade-in 200ms ease-out;
 }
-@media not all and (((hover: hover) and (pointer: fine)) or ((min-width: 992px) and (min-height: 501px))) {
-  dialog.drawer {
-    margin: auto 0 0 0;
-    width: 100vw;
-    height: auto;
-    max-height: 85dvh;
-    padding-bottom: env(safe-area-inset-bottom);
-    border-radius: 12px 12px 0 0;
-    animation-name: sheet-in;
-  }
-}
 @keyframes drawer-in {
   from { transform: translateX(100%); }
-}
-@keyframes sheet-in {
-  from { transform: translateY(100%); }
 }
 @keyframes fade-in {
   from { opacity: 0; }
@@ -228,10 +201,7 @@ input:focus-visible {
 }
 
 html:has([data-screen]) {
-  scroll-snap-type: y mandatory;
-}
-@media (((hover: hover) and (pointer: fine)) or ((min-width: 992px) and (min-height: 501px))) {
-  html:has([data-screen]) { scroll-snap-type: y proximity; }
+  scroll-snap-type: y proximity;
 }
 
 .stats-room { --top: calc(var(--spacing-s4) * var(--k, 1)); --cue-gap: var(--spacing-s3); --below: calc((var(--cue-gap) + var(--spacing-ctl-lg) + var(--spacing-s3)) * var(--k, 1)); --below-edge: calc(var(--spacing-s3) * var(--k, 1)); }
@@ -299,25 +269,7 @@ html:has([data-screen]) {
   }
 }
 
-@media not all and (((hover: hover) and (pointer: fine)) or ((min-width: 992px) and (min-height: 501px))) {
-  .stats-room { --card-m-phone: 420px; }
-}
-
-@property --tab-h { syntax: '<length>'; inherits: true; initial-value: 0px; }
 @property --bar-h { syntax: '<length>'; inherits: true; initial-value: 0px; }
-@media not all and (((hover: hover) and (pointer: fine)) or ((min-width: 992px) and (min-height: 501px))) {
-  [data-page] {
-    --top-h: calc(44px + env(safe-area-inset-top));
-    --tab-h: calc(52px + env(safe-area-inset-bottom));
-    --oval-h: max(460px, 100svh - var(--tab-h) - 150px - env(safe-area-inset-top));
-    --phone-slack: max(0px, 100svh - var(--oval-h) - var(--tab-h) - 138px - env(safe-area-inset-top));
-  }
-}
-@keyframes bubble {
-  0% { opacity: 0; transform: translateY(4px); }
-  10%, 80% { opacity: 1; transform: none; }
-  100% { opacity: 0; }
-}
 
 @layer components {
   .card-back { background: #37352f; }
@@ -334,23 +286,6 @@ html:has([data-screen]) {
   to { opacity: 1; transform: none; }
 }
 
-@media not all and (((hover: hover) and (pointer: fine)) or ((min-width: 992px) and (min-height: 501px))) {
-@media (max-height: 649px) {
-  [data-page] {
-    --top-h: 0px;
-    --tab-h: calc(min(40px, 15svh - 4px) + env(safe-area-inset-bottom));
-    --win-min: 560px;
-  }
-  [data-phone-bar] { position: absolute; }
-  [data-tab-bar] button { height: min(40px, 15svh - 4px); flex-direction: row; gap: 6px; font-size: var(--text-small); }
-  [data-tab-bar] svg { width: 18px; height: 18px; }
-}
-@media (max-height: 226px) {
-  [data-tab-bar] svg { display: none; }
-}
-}
-
-html.phone-a #phone-stats { display: none; }
 html[data-overview] .stage-zoom { visibility: hidden; }
 @property --lod-t { syntax: '<number>'; inherits: true; initial-value: 1; }
 @property --lod-o { syntax: '<number>'; inherits: true; initial-value: 1; }
@@ -363,16 +298,6 @@ html[data-overview] .stage-zoom { visibility: hidden; }
 [data-lod] [data-felt-cards] { transform: translateY(calc(var(--lod-bd) * (1 - var(--lod-t)))) scale(calc(1 + (var(--lod-b) - 1) * (1 - var(--lod-t)))); }
 [data-lod] [data-lod-potcol] { transform: translateY(calc(var(--lod-pu) * (var(--lod-t) - 1))); }
 html[data-overview] [data-status-hand] { display: none; }
-html.phone-a [data-a-table] [data-hole] [role=img], html.phone-a [data-a-table] [data-felt-cards] [role=img] { width: var(--hole-card-w); height: var(--hole-card-h); }
-html.phone-a [data-a-table] [role=img] span { font-size: var(--text-body); }
-html.phone-a [data-a-table] [role=img] svg { width: 12px; height: 12px; }
-html.phone-a [data-a-table] [data-bet] { display: flex !important; }
-html.phone-a section[aria-label="Live table"][data-screen] { padding-bottom: 0; }
-html.phone-a [data-page] { --phone-slack: 0px; }
-html.phone-a[data-fill=none] section[aria-label="Live table"][data-screen] { justify-content: center; padding-top: env(safe-area-inset-top); padding-bottom: var(--bar-h, 0px); }
-html.phone-a[data-fill=none] [data-phone-bar] { transform: translateY(-100%); }
-html.phone-a .stage-zoom:has([data-tall-room]) { height: calc(100svh - 48px - env(safe-area-inset-top) - var(--bar-h, 0px)); }
-html.phone-a [data-tall-room] { flex: 1; min-height: 0; }
 
 .replay-scrubber { appearance: none; height: 28px; background: transparent; cursor: pointer; }
 .replay-scrubber::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, rgb(31, 111, 196) var(--at, 0%), rgba(55, 53, 47, 0.16) var(--at, 0%)); }

@@ -65,4 +65,3 @@ export function seatGlyphAt(textW: number, glyph: { w: number; h: number }) {
   return { left, top: 0, fits: glyph.h <= SEAT_GLYPH.room };
 }
 
-export const topChip = (amount: number) => DENOMS.find(d => d.value <= amount)?.value ?? 0;

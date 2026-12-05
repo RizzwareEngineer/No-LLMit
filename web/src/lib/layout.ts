@@ -1,15 +1,8 @@
 import { CHROME, STAGE, stageScale } from './stageFit';
 
-const DESK_MIN_W = 992;
-const SHORT_H = 500;
 export const FINE = '(hover: hover) and (pointer: fine)';
-export const DESK = `((${FINE}) or ((min-width: ${DESK_MIN_W}px) and (min-height: ${SHORT_H + 1}px)))`;
-export const PHONE = `not all and ${DESK}`;
-export const isPhone = () => window.matchMedia(PHONE).matches;
-export const isDraftA = () => typeof document !== 'undefined' && document.documentElement.classList.contains('phone-a');
 export const noSub = () => () => {};
 export const prefersReducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-export const onLayoutChange = (cb: () => void) => { const m = window.matchMedia(PHONE); m.addEventListener('change', cb); return () => m.removeEventListener('change', cb); };
 export const PICTURE_W = 1440, PICTURE_H = 790;
 export const COLUMN = { max: 1328, gutter: 16 } as const;
 export function pageColumn(viewW: number, k: number, max: number, gutter: number) {
@@ -24,15 +17,15 @@ export function stageBox(viewW: number, viewH: number, kp: number, bar: number, 
   const width = Math.min(cap.width, f.sw * zoom * k * kp), left = (viewW - width) / 2;
   return { zoom, k, left, right: left + width, width };
 }
-export function fitPicture(fine: string, phone: string, w: number, h: number, box: typeof stageBox, scale: typeof stageScale, column: typeof pageColumn, f: Fit) {
+export function fitPicture(fine: string, w: number, h: number, box: typeof stageBox, scale: typeof stageScale, column: typeof pageColumn, f: Fit) {
   const k = matchMedia(fine).matches ? Math.min(innerWidth / w, innerHeight / h) : 1, root = document.documentElement;
   if (root.style.getPropertyValue('--k') !== String(k)) root.style.setProperty('--k', String(k));
   const vw = root.getBoundingClientRect().width || innerWidth, vh = root.clientHeight || innerHeight;
-  const c = `${matchMedia(phone).matches ? column(vw, k, f.max, f.gutter).width : box(vw, vh, k, 0, f, scale, column).width}px`;
+  const c = `${box(vw, vh, k, 0, f, scale, column).width}px`;
   if (root.style.getPropertyValue('--col-w') !== c) root.style.setProperty('--col-w', c);
   return k;
 }
-export const PICTURE_ARGS = `${JSON.stringify(FINE)},${JSON.stringify(PHONE)},${PICTURE_W},${PICTURE_H},${stageBox},${stageScale},${pageColumn},${JSON.stringify(FIT)}`;
-export const FIT_ARGS = `${JSON.stringify(PHONE)},${stageBox},${stageScale},${pageColumn},${JSON.stringify(FIT)}`;
+export const PICTURE_ARGS = `${JSON.stringify(FINE)},${PICTURE_W},${PICTURE_H},${stageBox},${stageScale},${pageColumn},${JSON.stringify(FIT)}`;
+export const FIT_ARGS = `${stageBox},${stageScale},${pageColumn},${JSON.stringify(FIT)}`;
 export const PICTURE_SCRIPT = `(()=>{const f=${fitPicture};const g=()=>f(${PICTURE_ARGS});g();addEventListener('resize',g);matchMedia(${JSON.stringify(FINE)}).addEventListener('change',g)})()`;
 export const pictureK = () => (typeof document === 'undefined' ? 1 : parseFloat(document.documentElement.style.getPropertyValue('--k')) || 1);

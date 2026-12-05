@@ -55,7 +55,7 @@ const SOURCE = [
   { selector: `JSXText[value=/${ONE_NAME}/]`, message: ONE_NAME_MESSAGE },
 ];
 
-const WIDTH_MESSAGE = "Phone or desktop comes from layout.ts (DESK, PHONE), never a tablet width or a width test of its own.";
+const WIDTH_MESSAGE = "Every window width runs the same code: no tablet width and no width test of its own.";
 const WIDTH = "\\b76[78]px\\b|\\(m(ax|in)-width:\\s*\\d";
 const NO_WIDTH_TEST = [
   { selector: `Literal[value=/${WIDTH}/]`, message: WIDTH_MESSAGE },
@@ -108,9 +108,7 @@ const eslintConfig = defineConfig([
   { files: ["src/components/About.tsx", "src/components/TableMotion.tsx", "src/components/StatsPanel.tsx", "src/components/TableFelt.tsx", "src/components/about/content.tsx", "src/components/about/dataset.tsx"], rules: { "no-restricted-syntax": restrict(TYPE_SCALE, NO_ITALIC, SITE) } },
   { files: ["src/app/opengraph-image.tsx"], rules: { "no-restricted-syntax": restrict(SITE, OFFLINE) } },
   { files: ["src/lib/copy.ts"], rules: { "no-restricted-syntax": restrict(TYPE_SCALE, NO_ITALIC, SPACING, SOURCE, NO_WIDTH_TEST, TOKENS, PALETTE) } },
-  { files: ["src/lib/layout.ts"], rules: { "no-restricted-syntax": restrict(TYPE_SCALE, NO_ITALIC, SPACING, SOURCE, TAGLINE_ONCE, TOKENS, PALETTE) } },
   { files: ["src/lib/tokens.ts"], rules: { "no-restricted-syntax": restrict(TYPE_SCALE, NO_ITALIC, SPACING, SOURCE, NO_WIDTH_TEST, TAGLINE_ONCE) } },
-  { files: ["src/components/LandingFill.tsx", "src/components/PhoneTiles.tsx"], rules: { "no-restricted-syntax": restrict(TYPE_SCALE, NO_ITALIC, SPACING, INLINE_SPACING, SOURCE, NO_WIDTH_TEST, TAGLINE_ONCE) } },
   globalIgnores([
     ".next/**",
     "out/**",

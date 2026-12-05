@@ -20,9 +20,9 @@ const MARGIN = 'var(--top)';
 const BELOW = 'var(--below)';
 const A = (H / W).toFixed(5);
 const ROOM = `(100svh - var(--spacing-bar) * var(--k, 1) - var(--bar-h, 0px) - ${MARGIN} - ${BELOW})`;
-export const BLOCK = 'h-full w-full md:max-w-(--block-w) mx-auto flex flex-col justify-center';
-export const MU_V = 72 + STRIP;
-export const BLOCK_VARS = {
+export const BLOCK = 'h-full w-full max-w-(--block-w) mx-auto flex flex-col justify-center';
+const MU_V = 72 + STRIP;
+const BLOCK_VARS = {
   '--block-w': 'calc(var(--col-w, 1328px) / var(--k, 1))',
   '--p': `var(--prof-w, ${NAMES + MINI_CHROME}px)`,
   '--names': `var(--mu-names, ${NAMES}px)`,
@@ -40,7 +40,7 @@ export const BLOCK_VARS = {
 } as React.CSSProperties;
 const WIDE_ROOM = `((100svh - var(--spacing-bar) * var(--k, 1) - var(--bar-h, 0px) - ${MARGIN} - ${BELOW}) / var(--sz, 1) - var(--rb, 0px))`;
 export const WIDE_VARS = { ...BLOCK_VARS, '--block-w': 'calc(var(--col-w, 1328px) / var(--sz, 1))', '--rows': `calc(${WIDE_ROOM} - var(--spacing-s3))` } as React.CSSProperties;
-export const WIDE = `pt-[calc(var(--spacing-bar)*var(--k,1)+var(--top))] pb-[calc(var(--below-edge)+var(--bar-h,0px))] md:[zoom:var(--sz,1)] md:[--bar-k:1] md:pt-[calc((var(--spacing-bar)*var(--k,1)+var(--top))/var(--sz,1))] md:pb-[calc((var(--below-edge)+var(--bar-h,0px))/var(--sz,1))]`;
+export const WIDE = `[zoom:var(--sz,1)] [--bar-k:1] pt-[calc((var(--spacing-bar)*var(--k,1)+var(--top))/var(--sz,1))] pb-[calc((var(--below-edge)+var(--bar-h,0px))/var(--sz,1))]`;
 
 export type StatsProps = { stats: StatsResponse | null; error: string | null; tables?: LiveTable[] };
 

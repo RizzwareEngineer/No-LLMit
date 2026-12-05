@@ -129,7 +129,7 @@ export default function ReasoningPanel({
   );
 }
 
-export function Caption({ displayState, blank = false, turnKey, mark, pace }: { displayState: DisplayState | null; blank?: boolean; turnKey: string; mark?: React.ReactNode; pace?: number }) {
+export function Caption({ displayState, blank = false, turnKey, pace }: { displayState: DisplayState | null; blank?: boolean; turnKey: string; pace?: number }) {
   const bb = useBigBlind();
   const ref = useRef<HTMLButtonElement>(null);
   useFillIn(ref, !blank);
@@ -160,7 +160,6 @@ export function Caption({ displayState, blank = false, turnKey, mark, pace }: { 
             {amount > 0 && action !== 'FOLD' && action !== 'CHECK' && <span data-chips={amount} className="tabular-nums" style={{ color: MUTED }}>{formatAmount(amount, bb)}</span>}
           </span>
         )}
-        {mark}
       </span>
       <span
         data-lcp="caption-reason"
