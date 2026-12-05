@@ -46,6 +46,7 @@ import { SLIDE_EASE, SLIDE_GAP, SLIDE_MS, UNIT_BOXES, type UnitBox, clipOf, push
 import { BLUE, EASE, MUTED, SHADOW, TEXT } from "@/lib/tokens";
 import { stakesText } from "@/lib/format";
 import StatusRow from "@/components/StatusRow";
+import LogoDraft from "@/components/LogoDraft";
 import { usePagedInput } from "@/lib/usePagedInput";
 
 function fitStage(phone: string, box: typeof stageBox, scale: typeof stageScale, column: typeof pageColumn, f: typeof FIT) {
@@ -513,7 +514,7 @@ export default function Home() {
         </Corner>}
         </div>
         <div className="flex flex-col items-center text-center whitespace-nowrap">
-          <h1 data-wordmark className="text-display leading-none font-bold" style={{ color: TEXT }}>No-LLMit</h1>
+          <LogoDraft />
           <p className="text-body" style={{ color: MUTED, lineHeight: `${SUBTITLE_LINE}px` }}>{TAGLINE}</p>
         </div>
         <div className="flex justify-end items-center gap-s2"><AboutPill /></div>
