@@ -14,6 +14,7 @@ lane() {
 }
 
 engine_lane() { cd "$ROOT/engine" && go vet ./... && go test -count=1 -race ./api/... && go test -count=1 $(go list ./... | grep -v /api); }
+staticcheck_lane() { cd "$ROOT/engine" && go run honnef.co/go/tools/cmd/staticcheck@v0.7.0 ./...; }
 python_lane() {
   cd "$ROOT/llm" && uv run --quiet --python 3.11 --no-project --with-requirements requirements-dev.txt pytest -q -p no:cacheprovider -m "not network" &&
   cd "$ROOT/dataset" && uv run --quiet --python 3.11 --no-project --with-requirements requirements-dev.txt pytest -q -p no:cacheprovider
@@ -34,6 +35,7 @@ web_lint_and_unit_lane() { cd "$ROOT/web" && npx eslint src tests playwright.con
 comments_lane() { cd "$ROOT" && node --test scripts/*.test.mjs && node scripts/no-new-comments.mjs; }
 
 lane engine engine_lane
+lane staticcheck staticcheck_lane
 lane python python_lane
 lane python-lint python_lint_lane
 lane web-build-types web_build_and_types_lane
