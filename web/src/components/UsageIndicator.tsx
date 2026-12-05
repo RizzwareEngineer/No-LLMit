@@ -119,7 +119,7 @@ export default function UsageIndicator({ usage, error, tableKey }: { usage: Usag
             <div ref={hintBox} id={hintId} role="dialog" aria-label="Who pays for API usage"
               className="absolute z-50 right-0 bottom-full mb-s1 flex flex-col items-start gap-s2 rounded bg-white p-s2 text-left text-small leading-4 font-normal normal-case tracking-normal whitespace-nowrap" style={{ color: TEXT, boxShadow: TIP_SHADOW }}>
               <span className="block"><OwnerLine line={USAGE_HINT[0]} /></span>
-              <span className="block">{USAGE_HINT[1]}</span>
+              <span className="block w-0 min-w-full whitespace-normal">{USAGE_HINT[1]}</span>
               <DonateButton />
             </div>
           )}
