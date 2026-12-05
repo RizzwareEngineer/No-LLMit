@@ -10,6 +10,7 @@ import type {
 } from './contract';
 
 export const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080';
+export const SITE_URL = new URL(process.env.NEXT_PUBLIC_SITE_URL || 'https://no-llmit.com');
 const STREAM_URL = `${API_URL}/stream`;
 
 type Early = { es: EventSource; q: [MessageEvent, number][]; sink: ((e: MessageEvent, at: number) => void) | null };
