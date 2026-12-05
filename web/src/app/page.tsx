@@ -8,31 +8,25 @@ import { CircleNotch, Info } from "@phosphor-icons/react";
 import PokerTable from "@/components/PokerTable";
 import WinningsPanel from "@/components/WinningsPanel";
 import { SeatNameScope } from "@/components/FitName";
-import LandingFill, { useFill } from "@/components/LandingFill";
-import Fit from "@/components/Fit";
-const MAC_TABLE_W = 819;
-const PICTURED_TAP = "[&_button]:relative [&_button]:after:absolute [&_button]:after:-inset-x-1 [&_button]:after:-inset-y-[24px] [&_button]:after:content-['']";
-import ReasoningPanel, { Caption } from "@/components/ReasoningPanel";
+import ReasoningPanel from "@/components/ReasoningPanel";
 import { TableBigBlind } from "@/lib/amounts";
 import UsageIndicator, { useUsage } from "@/components/UsageIndicator";
-import StatsSections from "@/components/StatsScreens";
+import StatsScreens from "@/components/StatsScreens";
 import { LiveCtx, useLiveValue } from "@/components/about/live";
 import { ModelDrawer, loadDrawer, onDrawerLoaded } from "@/lib/drawer";
 import { closeModel, forgetModel, useModelView } from "@/lib/modelView";
-import StickyBar, { PhoneBar } from "@/components/StickyBar";
+import StickyBar from "@/components/StickyBar";
 import StatsButton from "@/components/StatsButton";
 import { barPlace } from "@/lib/aboutData";
-import TabBar, { type Tab } from "@/components/TabBar";
 import SessionProgress from "@/components/SessionProgress";
 import { isSoundOn, unlockOnFirstGesture } from "@/lib/sound";
 import { useGameState } from "@/hooks/useGameState";
 import { approach } from "@/lib/screenGate";
 import { EARLY_STREAM } from "@/lib/api";
-import { NEXT_BUTTON, NEXT_STYLE, PILL_MIN, backToOverview, pageBy, pageTo, pageToStats, stopPaging, useScreen } from "@/components/Section";
+import { NEXT_BUTTON, NEXT_STYLE, PILL_MIN, backToOverview, pageBy, pageTo, useScreen } from "@/components/Section";
 import { holdBoxes } from "@/lib/boxes";
-import { FIT_ARGS, PICTURE_ARGS, fitPicture, isPhone, pictureK, stageBox, pageColumn, FIT, PHONE, prefersReducedMotion } from "@/lib/layout";
-import { useDraftA } from "@/lib/visible";
-import { OVERVIEW_FIRST, backToTables as toAllTables, clearFocus, defaultTableOf, openAllTables, pushFocus, stepTo, urlIsLanding, useFocusParam, useLayout, useTablesOverview, useTallTable } from "@/lib/tableSwitches";
+import { FIT_ARGS, PICTURE_ARGS, fitPicture, pictureK, stageBox, pageColumn, FIT, prefersReducedMotion } from "@/lib/layout";
+import { OVERVIEW_FIRST, backToTables as toAllTables, clearFocus, defaultTableOf, openAllTables, pushFocus, stepTo, urlIsLanding, useFocusParam, useHydrated, useTablesOverview } from "@/lib/tableSwitches";
 import { type Anim, nextAnim, stageKeyOf, targetOf } from "@/lib/overviewMachine";
 import TablesOverview, { ZOOM_MS, tableLabel } from "@/components/TablesOverview";
 import { type Dir, byStakesThenDepth, gridOf, neighbourKey, placeOf } from "@/lib/tableGrid";
@@ -48,22 +42,18 @@ import { stakesText } from "@/lib/format";
 import StatusRow from "@/components/StatusRow";
 import { usePagedInput } from "@/lib/usePagedInput";
 
-function fitStage(phone: string, box: typeof stageBox, scale: typeof stageScale, column: typeof pageColumn, f: typeof FIT) {
+function fitStage(box: typeof stageBox, scale: typeof stageScale, column: typeof pageColumn, f: typeof FIT) {
   const stage = document.querySelector<HTMLElement>('.stage-zoom'), screen = stage?.closest('section');
   if (!stage || !screen) return;
   const root = document.documentElement;
   const kp = parseFloat(root.style.getPropertyValue('--k')) || 1;
-  let k = 1;
-  if (window.matchMedia(phone).matches) stage.style.zoom = '';
-  else {
-    const cs = getComputedStyle(screen), bar = Math.max(0, parseFloat(cs.paddingBottom) - parseFloat(cs.paddingTop));
-    const fitted = box(root.getBoundingClientRect().width || innerWidth, root.clientHeight || innerHeight, kp, bar, f, scale, column);
-    k = fitted.k;
-    stage.style.zoom = String(fitted.zoom);
-    const c = `${fitted.width}px`;
-    if (root.style.getPropertyValue('--col-w') !== c) root.style.setProperty('--col-w', c);
-    screen.style.setProperty('--col-in', `${fitted.width / (fitted.k * kp)}px`);
-  }
+  const cs = getComputedStyle(screen), bar = Math.max(0, parseFloat(cs.paddingBottom) - parseFloat(cs.paddingTop));
+  const fitted = box(root.getBoundingClientRect().width || innerWidth, root.clientHeight || innerHeight, kp, bar, f, scale, column);
+  const k = fitted.k;
+  stage.style.zoom = String(fitted.zoom);
+  const c = `${fitted.width}px`;
+  if (root.style.getPropertyValue('--col-w') !== c) root.style.setProperty('--col-w', c);
+  screen.style.setProperty('--col-in', `${fitted.width / (fitted.k * kp)}px`);
   const K = k * kp;
   screen.style.zoom = K !== 1 ? String(K) : '';
   screen.style.setProperty('--zk', String(K));
@@ -72,7 +62,7 @@ function fitStage(phone: string, box: typeof stageBox, scale: typeof stageScale,
   root.style.setProperty('--sz', String(Math.floor((k < 1 ? w / kp / 1480 : Math.max(0.85, w / kp / 1480)) * kp * 10000) / 10000));
 }
 const BEFORE_PAINT = `(${fitPicture})(${PICTURE_ARGS});(${fitStage})(${FIT_ARGS});(${holdBoxes})(true)`;
-const fit = () => fitStage(PHONE, stageBox, stageScale, pageColumn, FIT);
+const fit = () => fitStage(stageBox, stageScale, pageColumn, FIT);
 
 const NO_PLAYERS: never[] = [], NO_CARDS: string[] = [], NO_WINS: never[] = [], NO_WINNERS: Record<number, { amount: number; handDesc: string }> = {};
 
@@ -86,7 +76,7 @@ const ARROWS: Record<string, Dir> = { ArrowLeft: 'left', ArrowRight: 'right', Ar
 type Box = { left: number; top: number; width: number; height: number };
 const stageParts = (stage: HTMLElement) => ({
   table: stage.querySelector<HTMLElement>('[data-desk-table]')!,
-  panels: [stage.querySelector<HTMLElement>('#phone-stats'), stage.querySelector<HTMLElement>('[data-reasoning]')].filter(e => !!e),
+  panels: [stage.querySelector<HTMLElement>('#side-panel'), stage.querySelector<HTMLElement>('[data-reasoning]')].filter(e => !!e),
 });
 const TABLE_PAUSE = 120, TABLE_OUT = 120, TABLE_IN = 300;
 const panelsOut = (panels: HTMLElement[]) => panels.map(p => p.animate([{ opacity: 1 }, { opacity: 0 }], { duration: prefersReducedMotion() ? 0 : TABLE_OUT, easing: 'ease-out', fill: 'forwards' }));
@@ -117,8 +107,8 @@ function unitGhosts(): Ghost[] {
 function AboutPill() {
   return (
     <button type="button" data-about-pill data-pill
-      onClick={() => pageTo('about', false)}
-      className={`relative z-20 cursor-pointer max-md:hidden outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[rgb(31,111,196)] ${NEXT_BUTTON} ${PILL_MIN}`}
+      onClick={() => pageTo('about')}
+      className={`relative z-20 cursor-pointer outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[rgb(31,111,196)] ${NEXT_BUTTON} ${PILL_MIN}`}
       style={NEXT_STYLE}>
       <Info size={16} weight="bold" aria-hidden style={{ color: BLUE }} /> About
     </button>
@@ -131,7 +121,7 @@ function Corner({ children }: { children: React.ReactNode }) {
 }
 
 export default function Home() {
-  const mounted = useLayout(), desk = mounted !== 'phone', phone = mounted !== 'desk';
+  const hydrated = useHydrated();
   const focusParam = useFocusParam();
   const switchOn = useTablesOverview();
   const [overviewOn, setOverviewOn] = useState(false);
@@ -155,7 +145,7 @@ export default function Home() {
     retry,
   } = game;
   const live = useLiveValue(game, stageKey ?? defaultTableOf(tables.map(t => t.key)));
-  const multiNow = mounted === 'desk' && tables.length > 1;
+  const multiNow = hydrated && tables.length > 1;
   if (multiNow !== overviewOn) setOverviewOn(multiNow);
   useEffect(() => {
     if (!isSoundOn()) return;
@@ -190,12 +180,8 @@ export default function Home() {
   const statsError = !stats && gaveUp ? "can't reach the game server" : null;
   const statsTablesKey = JSON.stringify(tables.filter(t => t.gameState?.stakes.bigBlind).sort((a, b) => byStakesThenDepth(a.key, b.key)).map(t => ({ key: t.key, label: stakesText(t.gameState?.stakes.smallBlind ?? 0, t.gameState?.stakes.bigBlind ?? 0) })));
   const statsTables = useMemo(() => JSON.parse(statsTablesKey) as { key: string; label: string }[], [statsTablesKey]);
-  const seatStats = useMemo(() => (stats ? Object.fromEntries(stats.models.map(m => [m.name, m])) : undefined), [stats]);
 
   const drawerSlug = useModelView();
-  const draftA = useDraftA();
-  const fill = useFill();
-  const tall = useTallTable();
   useEffect(() => {
     forgetModel();
     if (window.location.hash) history.replaceState(history.state, "", window.location.pathname + window.location.search);
@@ -442,9 +428,9 @@ export default function Home() {
       first = false;
     }, { rootMargin: `-${BAR_H * pictureK()}px 0px 0px 0px` });
     const row = tableRef.current;
-    if (row) [row, ...row.querySelectorAll('[data-oval], [data-a-table]')].forEach(e => io.observe(e));
+    if (row) io.observe(row);
     return () => io.disconnect();
-  }, [mounted, tall]);
+  }, []);
 
   const stageRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -483,29 +469,19 @@ export default function Home() {
       }, {} as Record<number, { amount: number; handDesc: string }>)
     : NO_WINNERS, [isHandComplete, winners]);
 
-  const tab: Tab = tableInView ? 'table' : screen === 'about' ? 'about' : 'stats';
-  const onTab = (t: Tab) => {
-    if (t === 'table') { stopPaging(); approach(0); window.scrollTo(isPhone() ? { top: 0, behavior: 'instant' } : { top: 0 }); }
-    else if (t === 'about') pageTo('about', isPhone());
-    else if (!isPhone() && (screen === 'race' || screen === 'stats-table' || screen === 'pairwise')) backToOverview();
-    else if (isPhone() && tab === 'stats') { if (draftA) backToOverview(); }
-    else if (draftA) pageToStats(true);
-    else pageTo('phone-stats', true);
-  };
-
   const statusLabel = connection === 'down' ? 'Offline' : tableNotice ? (tableNotice.kind === 'closed' ? 'Closed' : 'Paused') : 'Live';
   const barGo = {
     table: () => { approach(0); window.scrollTo({ top: 0 }); },
     stats: () => (screen === 'stats' ? undefined : screen === 'race' || screen === 'stats-table' || screen === 'pairwise' ? backToOverview() : pageTo('stats')),
     about: () => pageTo('about'),
   };
-  const statusRow = (hide: string, line = false) => (
-    <StatusRow className={hide} line={line} statusKnown={statusKnown} handKnown={handKnown} noHand={desk && noHand} perTable={perTable} fold={overviewOn} zooming={anim?.kind === 'in' ? TABLE_IN : anim?.kind === 'out' ? TABLE_OUT : 0} isLive={isLive} label={statusLabel}
+  const statusRow = (
+    <StatusRow statusKnown={statusKnown} handKnown={handKnown} noHand={noHand} perTable={perTable} fold={overviewOn} zooming={anim?.kind === 'in' ? TABLE_IN : anim?.kind === 'out' ? TABLE_OUT : 0} isLive={isLive} label={statusLabel}
       watching={watching} handNumber={handNumber} stakes={stakes} startedAt={gameState?.gameStartTime} reserve={reserve} />
   );
   const deskHead = (
     <>
-      <div data-head-title className="w-full max-w-(--col-in) shrink-0 grid grid-cols-[1fr_auto_1fr] items-center gap-x-s4 max-md:hidden" style={{ height: HEAD.title }}>
+      <div data-head-title className="w-full max-w-(--col-in) shrink-0 grid grid-cols-[1fr_auto_1fr] items-center gap-x-s4" style={{ height: HEAD.title }}>
         <div className="relative self-stretch">
         {navShown && <Corner>
           <DPad arrows={dpadOf(gridRows, navKey).map(({ dir, key }) => { const n = key ? tables.find(t => t.key === key) : null; return { dir, label: n ? tableLabel(n) : null }; })}
@@ -518,46 +494,26 @@ export default function Home() {
         </div>
         <div className="flex justify-end items-center gap-s2"><AboutPill /></div>
       </div>
-      <div className="shrink-0 w-full max-w-(--col-in) grid grid-cols-[1fr_auto_1fr] items-center gap-x-s4 max-md:hidden" style={{ marginTop: HEAD.gap, height: HEAD.status }}>
+      <div className="shrink-0 w-full max-w-(--col-in) grid grid-cols-[1fr_auto_1fr] items-center gap-x-s4" style={{ marginTop: HEAD.gap, height: HEAD.status }}>
         <div aria-hidden />
-        {statusRow('', true)}
-        <div className="flex justify-start min-w-0"><SessionProgress line table={usageError ? undefined : usage?.table} /></div>
+        {statusRow}
+        <div className="flex justify-start min-w-0"><SessionProgress table={usageError ? undefined : usage?.table} /></div>
       </div>
     </>
   );
   return (
     <MotionConfig reducedMotion="user">
-    <div data-page className="page-x" style={{ ['--bar-h' as string]: bar ? 'calc(40px + var(--tab-h))' : 'var(--tab-h)' }}>
+    <div data-page className="page-x" style={{ ['--bar-h' as string]: bar ? '40px' : '0px' }}>
       <script dangerouslySetInnerHTML={{ __html: EARLY_STREAM }} />
       <script dangerouslySetInnerHTML={{ __html: OVERVIEW_FIRST }} />
       <TableBigBlind.Provider value={stakes.bigBlind || null}>
       <main className="flex flex-col items-center-safe">
-      <h1 className="sr-only md:hidden">No-LLMit</h1>
-      <section data-screen aria-label="Live table" suppressHydrationWarning className="relative w-full min-h-svh snap-start snap-always max-md:snap-normal md:overflow-clip md:[overflow-clip-margin:var(--spacing-s3)] lg:[overflow-clip-margin:var(--spacing-s4)] max-md:overflow-x-clip flex flex-col items-center-safe justify-center-safe max-md:justify-start pt-s3 max-md:pt-[calc(var(--spacing-s12)+env(safe-area-inset-top))] pb-[calc(var(--spacing-s3)+var(--bar-h))]">
-        {desk && deskHead}
+      <section data-screen aria-label="Live table" suppressHydrationWarning className="relative w-full min-h-svh snap-start snap-always overflow-clip [overflow-clip-margin:var(--spacing-s3)] lg:[overflow-clip-margin:var(--spacing-s4)] flex flex-col items-center-safe justify-center-safe pt-s3 pb-[calc(var(--spacing-s3)+var(--bar-h))]">
+        {deskHead}
 
-        {phone && draftA && fill === 'none' && !tall && <Fit w={MAC_TABLE_W} data-a-head><div className={`flex flex-col items-center pb-s6 ${PICTURED_TAP}`}>
-          <div className="mb-s1 text-center">
-            <p className="text-display font-bold text-balance" style={{ color: TEXT, lineHeight: 1.1 }}>No-LLMit</p>
-            <p className="text-body" style={{ color: MUTED }}>
-              {TAGLINE}{' '}
-              <button
-                type="button" data-about-link
-                onClick={() => pageTo('about', isPhone())}
-                className="underline underline-offset-2 decoration-1 decoration-[rgba(31,111,196,0.4)] cursor-pointer"
-                style={{ color: BLUE }}
-              >
-                ⓘ About
-              </button>
-            </p>
-          </div>
-          {statusRow('')}
-          <div><SessionProgress table={usageError ? undefined : usage?.table} /></div>
-        </div></Fit>}
-
-        <div ref={mainRef} {...{ [unitBoxAttr('stage')]: '' }} className="mt-s3 max-md:mt-0 flex md:grid md:place-items-center-safe items-center-safe justify-center-safe w-full md:w-auto md:[&>*]:[grid-area:1/1]" suppressHydrationWarning>
-          <div ref={stageRef} className="stage-zoom flex flex-col w-full md:w-auto" style={hidden ? { visibility: 'hidden' } : undefined} suppressHydrationWarning>
-            <div id="table" ref={tableRef} className="flex flex-col md:flex-row gap-s3 items-stretch relative max-md:contents">
+        <div ref={mainRef} {...{ [unitBoxAttr('stage')]: '' }} className="mt-s3 grid place-items-center-safe items-center-safe justify-center-safe w-auto [&>*]:[grid-area:1/1]" suppressHydrationWarning>
+          <div ref={stageRef} className="stage-zoom flex flex-col w-auto" style={hidden ? { visibility: 'hidden' } : undefined} suppressHydrationWarning>
+            <div id="table" ref={tableRef} className="flex flex-row gap-s3 items-stretch relative">
               <SeatNameScope.Provider value="live">
               <PokerTable
                 players={players}
@@ -572,27 +528,24 @@ export default function Home() {
                 notice={tableNotice}
                 street={street}
                 handNumber={handNumber}
-                stats={seatStats}
-                display={displayState}
-                clock={displayState?.phase === 'thinking' || displayState?.phase === 'reasoning' ? clock : null}
                 still={hidden}
                 lod={zoomLod}
                 view={overviewOn ? stageKey : undefined}
                 epoch={epoch}
               />
 
-              <div id="phone-stats" className="flex flex-col w-full md:w-[240px] md:[contain:size] shrink-0 max-md:order-1 max-md:snap-start max-md:snap-always max-md:pt-[calc(var(--top-h)+var(--spacing-s3))]">
+              <div id="side-panel" className="flex flex-col w-[240px] [contain:size] shrink-0">
                 <div className="flex-1 flex flex-col min-h-0">
                   <WinningsPanel players={players} />
                 </div>
-                {desk && <div className="mt-s3 shrink-0 max-md:hidden">
+                <div className="mt-s3 shrink-0">
                   <UsageIndicator usage={usage} error={usageError} tableKey={stageKey ?? defaultTableOf(tables.map(t => t.key))} />
-                </div>}
+                </div>
               </div>
               </SeatNameScope.Provider>
             </div>
 
-            {desk && <div data-reasoning className={`mt-s3 w-full max-md:hidden ${tableNotice ? 'invisible' : ''}`} suppressHydrationWarning>
+            <div data-reasoning className={`mt-s3 w-full ${tableNotice ? 'invisible' : ''}`} suppressHydrationWarning>
               <ReasoningPanel
                 displayState={displayState}
                 clock={clock}
@@ -602,43 +555,37 @@ export default function Home() {
                 whole={reasonWhole}
                 pace={gameState?.pace}
               />
-            </div>}
-            {phone && <div className={`md:hidden mt-s2 w-full`} style={{ marginBottom: 'calc(var(--phone-slack, 0px) / 2 + var(--spacing-s2))' }}>
-              <Caption displayState={displayState} blank={players.length === 0} turnKey={turnKey} pace={gameState?.pace} />
-            </div>}
-            {phone && draftA && !tall && <LandingFill stats={stats} players={players} />}
+            </div>
           </div>
         </div>
 
         {overviewOn && room && overviewEver && <div ref={overlay} className="absolute z-20" style={{ ...room.overview, ...(showOverview ? null : { visibility: 'hidden', pointerEvents: 'none' }) }} aria-hidden={!showOverview || undefined}>
           <TablesOverview tables={tables} w={room.overview.width} h={room.overview.height} nearW={room.w} onOpen={openTable} />
         </div>}
-        {desk && <StatsButton ref={statsButton} onClick={() => pageBy(1)} className="mt-s3 max-md:hidden" data-stats-button />}
+        <StatsButton ref={statsButton} onClick={() => pageBy(1)} className="mt-s3" data-stats-button />
 
       </section>
       <script dangerouslySetInnerHTML={{ __html: BEFORE_PAINT }} />
 
       <LiveCtx.Provider value={live}>
-        <StatsSections stats={stats} error={statsError} tables={statsTables} />
+        <StatsScreens stats={stats} error={statsError} tables={statsTables} />
       </LiveCtx.Provider>
       <script dangerouslySetInnerHTML={{ __html: BEFORE_PAINT }} />
       </main>
       </TableBigBlind.Provider>
 
       <header aria-label="Table status">
-        {desk && <StickyBar show={!tableInView} slide={scrolled} blank={players.length === 0} label={statusLabel} tables={tables.length} watching={watching} place={barPlace(screen)} go={barGo} />}
-        {phone && <PhoneBar show={!(draftA && fill === 'none' && !tall) || !tableInView} blank={players.length === 0} live={isLive} watching={watching} handNumber={handNumber} pot={pot} />}
+        <StickyBar show={!tableInView} slide={scrolled} blank={players.length === 0} label={statusLabel} tables={tables.length} watching={watching} place={barPlace(screen)} go={barGo} />
       </header>
-      {phone && <TabBar tab={tab} onTab={onTab} />}
       {drawerEver && ModelDrawer && <ModelDrawer models={stats?.models ?? []} error={statsError} slug={drawerSlug} onClose={closeModel} />}
       {drawerFailed && !drawerEver && (
-        <p role="status" className="fixed left-1/2 -translate-x-1/2 z-50 rounded bg-white px-s3 py-s2 text-body leading-5 whitespace-nowrap" style={{ top: 'calc(var(--top-h, 0px) + var(--spacing-s2))', color: TEXT, boxShadow: SHADOW }}>
+        <p role="status" className="fixed left-1/2 -translate-x-1/2 z-50 rounded bg-white px-s3 py-s2 text-body leading-5 whitespace-nowrap" style={{ top: 'var(--spacing-s2)', color: TEXT, boxShadow: SHADOW }}>
           Model page did not load. Reload the page.
         </p>
       )}
 
       {bar && (
-        <div role="status" className="fixed bottom-0 left-0 right-0 px-s4 py-s2 flex items-center justify-center gap-s4 z-50" style={{ bottom: 'var(--tab-h)', background: 'rgb(203, 145, 47)', color: 'rgb(30, 28, 24)' }}>
+        <div role="status" className="fixed bottom-0 left-0 right-0 px-s4 py-s2 flex items-center justify-center gap-s4 z-50" style={{ background: 'rgb(203, 145, 47)', color: 'rgb(30, 28, 24)' }}>
           <div className="flex items-center gap-s2">
             {gaveUp ? (
               <span className="text-body leading-5 font-semibold">Can&apos;t reach the game server.</span>
@@ -652,7 +599,7 @@ export default function Home() {
           {gaveUp && (
             <button
               onClick={retry}
-              className="text-small leading-4 bg-white/40 hover:bg-white/60 px-s3 py-s1 max-md:min-h-11 max-md:min-w-11 rounded font-bold"
+              className="text-small leading-4 bg-white/40 hover:bg-white/60 px-s3 py-s1 rounded font-bold"
             >
               Retry
             </button>

@@ -51,7 +51,6 @@ export const clockKey = (c: Clock) => `${c.id}|${c.budgetMs}|${c.elapsedMs}|${c.
 
 export const clockMs = (c: Clock, now: number) => c.budgetMs - c.elapsedMs - ((c.running ? now : c.stoppedAt ?? now) - c.received);
 
-export const clockShare = (left: number, budgetMs: number) => Math.min(1, (left * 1000) / budgetMs);
 
 export type Tables = Record<string, TableView>;
 

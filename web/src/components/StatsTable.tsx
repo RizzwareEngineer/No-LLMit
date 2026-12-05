@@ -6,7 +6,6 @@ import { CaretDown, CaretUp, CaretUpDown, Warning } from '@phosphor-icons/react'
 import { InfoButton, Tip, useTip } from '@/components/ui';
 import LLMLogo from '@/components/LLMLogo';
 import NameForm from '@/components/NameForm';
-import { isPhone } from '@/lib/layout';
 import { TYPE } from '@/lib/type';
 import { GLIDE, GLIDE_MS, NONE } from '@/components/Section';
 import { dashRows } from '@/lib/profileRows';
@@ -100,7 +99,7 @@ function HeaderCell({ col, sort, onSort, className, mini, move }: { col: { key: 
     <th
       scope="col"
       aria-sort={ariaSortOf(sort, col.key, !!onSort)}
-      className={`${className} font-semibold text-right align-bottom leading-tight max-md:whitespace-nowrap`}
+      className={`${className} font-semibold text-right align-bottom leading-tight`}
       style={{ color: active ? TEXT : MUTED }}
       {...(mini ? {} : tip.hover)}
     >
@@ -134,8 +133,8 @@ export default memo(function StatsTable({ models, seated, pending = [], mini = f
   const toggle = 'text-body font-semibold hover:underline';
 
   return (
-    <div data-prof-body={mini ? undefined : ''} className={`flex-1 min-h-0 flex flex-col ${mini ? '' : 'adds md:justify-center-safe'}`}>
-      <div className={`@container relative min-w-0 ${mini ? '' : 'max-md:overflow-x-auto max-md:flex-1'}`}>
+    <div data-prof-body={mini ? undefined : ''} className={`flex-1 min-h-0 flex flex-col ${mini ? '' : 'adds justify-center-safe'}`}>
+      <div className="@container relative min-w-0">
         <Grid groups={mini ? MINI : GROUPS} rows={atTable} noHands={noHands} rest={everyone && !mini ? rest : []} waiting={!mini && (everyone || !seated) ? unseated : []} sort={sort} onSort={toggleSort} picked={picked} onPick={isolate} mini={mini} snap={snap} />
       </div>
       {!mini && <div className="add-in mt-s2 flex flex-wrap gap-x-s4 gap-y-s1">
@@ -168,33 +167,13 @@ function Name({ open = false, name, mini = false, children }: { open?: boolean; 
     : <span className="flex items-center gap-s2 min-w-0" style={{ color: TEXT }} title={name}>{inner}</span>;
 }
 
-const CARD_ROW = 40, CARD_ROW_MIN = 26, CARD_ROW_MAX = 48, CARD_ROW_TOP = 52, LEAD_UP = 50, LEAD_DOWN = 46;
+const CARD_ROW_MIN = 26, CARD_ROW_TOP = 52, LEAD_UP = 50, LEAD_DOWN = 46;
 type CardFit = { box: Element | null; ro: ResizeObserver | null; run: () => void; again: number };
 function fitCardRows(t: HTMLTableElement | null, mini: boolean, at: CardFit) {
-  const sc = t?.closest<HTMLElement>(isPhone() ? '#stats-panel .panel-scroll' : '#stats-card .panel-scroll'), card = sc?.parentElement, box = card?.parentElement;
+  const sc = t?.closest<HTMLElement>('#stats-card .panel-scroll'), card = sc?.parentElement, box = card?.parentElement;
   if (mini || !t || !sc || !card || !box) return;
   const fit = () => {
     const root = card.style;
-    if (isPhone()) {
-      root.removeProperty('--card-row');
-      const wrap = t.parentElement, rows = t.querySelectorAll('tr.card-row').length;
-      if (!wrap || !rows) return;
-      const top = t.tBodies[0]?.rows[0]?.getBoundingClientRect().top ?? 0, room = Math.floor((Math.min(wrap.clientHeight, wrap.getBoundingClientRect().height) - (t.tHead?.getBoundingClientRect().height ?? 0)) * 2) / 2;
-      let used = 0, k = 0, other = 0, prev = top;
-      for (const r of [...t.tBodies].flatMap(b => [...b.rows])) {
-        const b = r.getBoundingClientRect(), gap = Math.max(0, b.top - prev), card = r.classList.contains('card-row'), h = gap + (card ? CARD_ROW : b.height);
-        prev = b.bottom;
-        if (used + h > room + 0.5) break;
-        used += h;
-        if (card) { k++; other += gap; } else other += h;
-      }
-      k = Math.max(1, k);
-      const avail = room - other;
-      const per = rows > k ? avail / k : Math.min(avail / k, CARD_ROW_MAX);
-      if (root.getPropertyValue('--phone-row') !== `${per}px`) root.setProperty('--phone-row', `${per}px`);
-      return;
-    }
-    root.removeProperty('--phone-row');
     const rows = [...t.querySelectorAll<HTMLElement>('tr.card-row')], z = t.currentCSSZoom ?? 1;
     const body = t.closest<HTMLElement>('[data-prof-body]');
     if (!rows.length || !body) return;
@@ -294,13 +273,12 @@ function Grid({
     const hi = v === e.hi;
     return <span className="mr-s1 text-body @max-md:hidden" style={{ color: MUTED }} title={hi ? 'Highest' : 'Lowest'} aria-label={hi ? 'highest' : 'lowest'}>{hi ? '▲' : '▼'}</span>;
   };
-  const head = `sticky top-0 z-10 bg-white text-body ${mini ? 'px-s1 @sm:px-s2 py-0' : 'px-s2 md:px-s1 py-s2'}`;
-  const rowH = mini ? 'h-(--mini-row) text-body' : 'card-row h-[var(--phone-row,40px)] md:h-[var(--card-row,40px)]';
+  const head = `sticky top-0 z-10 bg-white text-body ${mini ? 'px-s1 @sm:px-s2 py-0' : 'px-s1 py-s2'}`;
+  const rowH = mini ? 'h-(--mini-row) text-body' : 'card-row h-[var(--card-row,40px)]';
   const added = (c: Column) => (!mini && !MINI[0].columns.includes(c) ? 'add-in' : '');
-  const cell = mini ? 'px-s1 @sm:px-s2' : 'px-s2 md:px-s1';
-  const spread = mini ? '' : 'md:pl-[calc(var(--spacing-s1)+var(--col-pad,0px))]';
-  const pin = mini ? '' : 'max-md:sticky max-md:left-0 max-md:bg-white';
-  const nameCell = `${cell} ${pin} ${pin && 'max-md:z-[1]'} w-px whitespace-nowrap text-left ${mini ? 'font-semibold' : 'font-bold md:font-semibold'}`;
+  const cell = mini ? 'px-s1 @sm:px-s2' : 'px-s1';
+  const spread = mini ? '' : 'pl-[calc(var(--spacing-s1)+var(--col-pad,0px))]';
+  const nameCell = `${cell} w-px whitespace-nowrap text-left font-semibold`;
   const row = (m: ModelStats, i: number | null) => {
     const at = `${mini}|${sort.key}|${sort.desc}|${i}`;
     const move = snap ? NONE : gliding ? GLIDE : SLIDE;
@@ -335,12 +313,12 @@ function Grid({
   const fit = useCardRowFit(table, mini);
   useLayoutEffect(() => fitCardRows(table.current, mini, fit.current), [groups, rows, noHands, rest, waiting, sort, picked, mini, snap, gliding, fit]);
   return (
-    <table ref={table} className={`w-full table-auto tabular-nums ${mini ? 'text-body' : 'text-body md:text-body'}`}>
+    <table ref={table} className="w-full table-auto tabular-nums text-body">
       <caption className="sr-only">Profiles per model. Column headers sort the table; the info buttons explain each stat.</caption>
       <thead>
         {!mini && (
           <tr className="add-in">
-            <td className={pin} />
+            <td />
             {groups.map(g => (
               <th key={g.label} scope="colgroup" colSpan={g.columns.length} className="px-s2 pt-s1 pb-s1 text-left font-semibold text-body border-b border-notion" style={{ color: TEXT }}>
                 {g.label}
@@ -349,7 +327,7 @@ function Grid({
           </tr>
         )}
         <tr className={`border-b border-notion ${mini ? rowH : ''}`}>
-          <th scope="col" className={`${head} ${pin} text-left font-semibold align-bottom`} style={{ color: MUTED }}><Glides at={mini} move={glide}><span className={mini ? '@max-2xs:sr-only' : ''}>Model</span></Glides></th>
+          <th scope="col" className={`${head} text-left font-semibold align-bottom`} style={{ color: MUTED }}><Glides at={mini} move={glide}><span className={mini ? '@max-2xs:sr-only' : ''}>Model</span></Glides></th>
           {columns.map(c => <HeaderCell key={c.key} col={c} sort={sort} onSort={mini ? undefined : () => onSort(c)} className={`${head} ${spread} ${added(c)}`} mini={mini} move={glide} />)}
         </tr>
       </thead>

@@ -1,25 +1,19 @@
 'use client';
 
-import { memo, startTransition, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { memo, startTransition, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { LiveTable, StatsResponse } from '@/lib/stats';
-import { PHONE } from '@/lib/layout';
-import { useDraftA } from '@/lib/visible';
 import { isPaging } from '@/components/Section';
-import { ABOUT_WINDOW, END_SCREEN, SCREENS, WINDOW, backOf } from '@/lib/statsScreens';
+import { END_SCREEN, SCREENS, backOf } from '@/lib/statsScreens';
 import { TEXT } from '@/lib/tokens';
 
-let StatsSections: typeof import('@/components/StatsSections').default | null = null;
-const loadStats = () => import('@/components/StatsSections').catch(() => import('@/components/StatsSections')).then(m => { StatsSections = m.default; });
-
-const onPhoneChange = (cb: () => void) => { const m = matchMedia(PHONE); m.addEventListener('change', cb); return () => m.removeEventListener('change', cb); };
-const usePhone = () => useSyncExternalStore(onPhoneChange, () => matchMedia(PHONE).matches, () => false);
+let Stats: typeof import('@/components/stats/WideStats').WideStats | null = null;
+const loadStats = () => import('@/components/stats/WideStats').catch(() => import('@/components/stats/WideStats')).then(m => { Stats = m.WideStats; });
 
 export default memo(function StatsScreens(props: { stats: StatsResponse | null; error: string | null; tables?: LiveTable[] }) {
-  const phone = usePhone();
   const hold = useRef<HTMLDivElement>(null);
   const [on, failed] = useStatsMount(hold);
-  return on && StatsSections ? <KeepScroll><StatsSections {...props} /></KeepScroll> : <StatsHold ref={hold} phone={phone} failed={failed} />;
+  return on && Stats ? <KeepScroll><Stats {...props} /></KeepScroll> : <StatsHold ref={hold} failed={failed} />;
 });
 
 let lastY = typeof window !== 'undefined' ? window.scrollY : 0;
@@ -41,7 +35,7 @@ function KeepScroll({ children }: { children: React.ReactNode }) {
 }
 
 const EARLY_MS = 3000;
-const NAV = '[data-stats-button], [data-about-pill], [data-about-link], [data-pill], [data-tab-bar], header';
+const NAV = '[data-stats-button], [data-about-pill], [data-pill], header';
 function useStatsMount(hold: React.RefObject<HTMLDivElement | null>): [boolean, boolean] {
   const [on, setOn] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -49,7 +43,7 @@ function useStatsMount(hold: React.RefObject<HTMLDivElement | null>): [boolean, 
     if (on) return;
     let done = false, live = true;
     const go = (now = false) => {
-      if (now && StatsSections && live) { lastY = window.scrollY; done = true; ahead = true; flushSync(() => setOn(true)); return; }
+      if (now && Stats && live) { lastY = window.scrollY; done = true; ahead = true; flushSync(() => setOn(true)); return; }
       if (done) return;
       done = true;
       lastY = window.scrollY;
@@ -78,19 +72,8 @@ function useStatsMount(hold: React.RefObject<HTMLDivElement | null>): [boolean, 
   return [on, failed];
 }
 
-function StatsHold({ phone, failed, ref }: { phone: boolean; failed: boolean; ref: React.Ref<HTMLDivElement> }) {
-  const draftA = useDraftA();
+function StatsHold({ failed, ref }: { failed: boolean; ref: React.Ref<HTMLDivElement> }) {
   const note = failed ? <p role="status" className="absolute inset-x-0 top-1/2 -translate-y-1/2 text-center text-body leading-5 whitespace-nowrap" style={{ color: TEXT }}>Stats did not load. Reload the page.</p> : null;
-  if (phone) return (
-    <div ref={ref} className="stats-room relative w-full">
-      {draftA ? <section id="stats" data-screen aria-label="Stats" className={WINDOW}>{note}</section> : <>
-        <section id="race" data-screen aria-label="Trends" className={WINDOW}><div id="stats" aria-hidden className="absolute top-0" />{note}</section>
-        <section id="stats-table" data-screen aria-label="Profiles" className={WINDOW}>{note}</section>
-        <section id="pairwise" data-screen aria-label="Matchups" className={WINDOW}>{note}</section>
-      </>}
-      <section id={END_SCREEN} data-screen data-end aria-label="About" className={ABOUT_WINDOW}>{note}</section>
-    </div>
-  );
   return (
     <div ref={ref} className="stats-room relative isolate w-full">
       {SCREENS.map(id => (

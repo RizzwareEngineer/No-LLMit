@@ -6,9 +6,9 @@ import { motion, useReducedMotion, useScroll, useTransform } from 'motion/react'
 import { ArrowDown } from '@phosphor-icons/react';
 import { AboutWideScreen } from '@/components/about/screens';
 import Panel, { Added, CARD, CARD_SHADOW, GLIDE_MS, HEADER, NEXT_BUTTON, NEXT_STYLE, OUT, PILL_MIN, StatsZoom, TITLE, backToOverview, currentScreen, hold, pageBy, setScreen, stopPaging } from '@/components/Section';
-import CumulativeChart, { LEGEND_H } from '@/components/CumulativeChart';
+import CumulativeChart from '@/components/CumulativeChart';
 import { MINI_CHROME, TABLE_VIEW, type TableView } from '@/components/StatsTable';
-import HeadToHead, { MatrixFade, NAMES } from '@/components/HeadToHead';
+import HeadToHead, { MatrixFade } from '@/components/HeadToHead';
 import { StatsMessage } from '@/components/StatsPanel';
 import { ALL_TABLES, matchupField, seatedModels } from '@/lib/stats';
 import { remember, remembered, useRememberedBox } from '@/lib/boxes';
@@ -17,10 +17,10 @@ import { syncAttrs, useTimeline } from '@/lib/timeline';
 import { timelineRefresh } from '@/lib/replay';
 import { StatsReplayBar } from '@/components/ReplayBar';
 import { useGate } from '@/lib/screenGate';
-import { PHONE, noSub } from '@/lib/layout';
+import { noSub } from '@/lib/layout';
 import { CONTROL } from '@/lib/controls';
 import { MUTED, TEXT } from '@/lib/tokens';
-import { ASIDE, AtHand, BLOCK, Definition, Leader, MU_V, SyncedProfiles, WIDE, WIDE_VARS, leaderAt, type StatsProps, useTableChoice, useTimelineAsk } from '@/components/stats/shared';
+import { ASIDE, AtHand, BLOCK, Definition, Leader, SyncedProfiles, WIDE, WIDE_VARS, leaderAt, type StatsProps, useTableChoice, useTimelineAsk } from '@/components/stats/shared';
 
 type Screen = (typeof SCREENS)[number];
 type Tile = Exclude<Screen, 'stats' | typeof END_SCREEN>;
@@ -48,29 +48,6 @@ export function WideStats({ stats: data, error, tables }: StatsProps) {
   const pairwiseScreen = useRef<HTMLDivElement>(null);
   const ready = !!data;
   const blank = !ready && !error;
-  const [raceFit, setRaceFit] = useState<number>();
-  const zoomedNow = tiles.on === 'race';
-  useLayoutEffect(() => {
-    const sec = document.getElementById('race-panel');
-    const tile = sec?.parentElement;
-    if (!sec || !tile) return;
-    const fit = () => {
-      const root = sec.querySelector('.panel-scroll')?.lastElementChild;
-      const kids = root ? [...root.children] as HTMLElement[] : [];
-      const box = kids.reduce<HTMLElement | null>((a, c) => (!a || c.offsetHeight > a.offsetHeight ? c : a), null);
-      const keep = (h: number) => (f: number | undefined) => (f !== undefined && Math.abs(f - h) < 1 ? f : h);
-      const bar = zoomedNow && root && box ? root.clientHeight - box.offsetHeight : (remembered('race-bar')?.[1] ?? 64 + 8);
-      if (zoomedNow && root && box) remember('race-bar', 0, bar);
-      setRaceFit(keep(Math.ceil(tile.offsetHeight + bar + LEGEND_H)));
-    };
-    fit();
-    const ro = new ResizeObserver(fit);
-    ro.observe(tile);
-    ro.observe(sec);
-    if (sec.firstElementChild) ro.observe(sec.firstElementChild);
-    [...(sec.querySelector('.panel-scroll')?.lastElementChild?.children ?? [])].forEach(k => ro.observe(k));
-    return () => ro.disconnect();
-  }, [zoomedNow, ready]);
 
   const room = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -87,9 +64,6 @@ export function WideStats({ stats: data, error, tables }: StatsProps) {
     measure();
     document.fonts?.ready.then(measure);
   }, [ready, data, statsOn]);
-  useLayoutEffect(() => {
-    if (tiles.on && matchMedia(PHONE).matches) stage.current?.scrollTo({ top: 0, behavior: 'instant' });
-  }, [tiles.on]);
 
   useEffect(() => {
     let target: string | null = null;
@@ -356,19 +330,13 @@ export function WideStats({ stats: data, error, tables }: StatsProps) {
         />
       ))}
       <div data-stage className="absolute inset-0">
-        <Recede by={statsScreen} timeline="--card-stats" ref={stage} scrolls className="sticky data-pin:top-0 z-0 h-svh overflow-clip [overflow-clip-margin:calc(12px*var(--k,1))] lg:[overflow-clip-margin:calc(16px*var(--k,1))] max-md:overflow-x-hidden max-md:overflow-y-auto">
-          <div className={`@container ${BLOCK} ${WIDE} max-md:h-auto ${on && on !== 'race' ? '' : 'max-md:min-h-full'} max-md:pb-[var(--bar-h,0px)]`} style={WIDE_VARS}>
+        <Recede by={statsScreen} timeline="--card-stats" ref={stage} scrolls className="sticky data-pin:top-0 z-0 h-svh overflow-clip [overflow-clip-margin:calc(12px*var(--k,1))] lg:[overflow-clip-margin:calc(16px*var(--k,1))]">
+          <div className={`@container ${BLOCK} ${WIDE}`} style={WIDE_VARS}>
             <Activity mode={statsOn ? 'visible' : 'hidden'}>
             <StatsZoom>
             {replayBar}
-            <div
-              className={`relative grid gap-s3 grid-cols-1 md:h-(--block-h) md:grid-cols-[minmax(0,1fr)_var(--mu-col)] md:grid-rows-[var(--row1)_var(--row2)] ${on ? 'max-md:h-(--focus-h) max-md:overflow-hidden' : ''}`}
-              style={{
-                '--focus-h': on === 'race' && raceFit ? `${raceFit}px` : PHONE_BOX,
-                '--mu-h': `calc(max(${27 * muField.length + 2}px, 100cqw - ${32 + NAMES}px) + ${MU_V}px)`,
-              } as React.CSSProperties}
-            >
-              <Panel id="race-panel" title="Trends" away={{ y: -1 }} className="row-start-1 md:col-span-2" aside={lead} blank={blank} {...tile('race')}>
+            <div className="relative grid gap-s3 h-(--block-h) grid-cols-[minmax(0,1fr)_var(--mu-col)] grid-rows-[var(--row1)_var(--row2)]">
+              <Panel id="race-panel" title="Trends" away={{ y: -1 }} className="row-start-1 col-span-2" aside={lead} blank={blank} {...tile('race')}>
                 {ready ? (
                   <CumulativeChart race mini={!zoomed} bigBlind={bigBlind} models={field} everyone={models} timeline={tl} />
                 ) : message}
@@ -378,7 +346,7 @@ export function WideStats({ stats: data, error, tables }: StatsProps) {
                 id="stats-panel"
                 title="Profiles"
                 away={{ x: -1 }}
-                className="row-start-2 md:col-start-1"
+                className="row-start-2 col-start-1"
                 extra={on === 'stats-table' && <div className={`${ASIDE} added`}>{lead}</div>}
                 blank={blank}
                 {...tile('stats-table')}
@@ -390,7 +358,7 @@ export function WideStats({ stats: data, error, tables }: StatsProps) {
                 id="pairwise-panel"
                 title="Matchups"
                 away={{ x: 1 }}
-                className="row-start-3 md:row-start-2 md:col-start-2 max-md:h-(--mu-h)"
+                className="row-start-2 col-start-2"
                 extra={on === 'pairwise' && <div className={`${ASIDE} added`}>{muAside}</div>}
                 blank={blank}
                 {...tile('pairwise')}
@@ -425,7 +393,6 @@ const FADE_IN_MS = 380;
 const PAUSE_MS = 120;
 const SETTLE_MS = 50;
 const REPLAY_BAR_H = '28px';
-const PHONE_BOX = 'calc(100svh - var(--spacing-bar) * var(--k, 1) - var(--top) - var(--below) - var(--bar-h, 0px))';
 
 const useNativeTimeline = () =>
   useSyncExternalStore(noSub, () => CSS.supports('animation-timeline: view()') && CSS.supports('timeline-scope: --a'), () => true);
@@ -496,7 +463,7 @@ function Card({
         <div className={`@container ${BLOCK} ${WIDE}`} style={WIDE_VARS}>
           <StatsZoom>
           {head}
-          <div className="relative h-full md:h-(--block-h)">
+          <div className="relative h-(--block-h)">
           <div ref={chrome} {...attrs} className={`${CARD} absolute inset-x-0 inset-y-0 mx-auto mb-auto max-h-full ${blank ? '[&>*]:invisible' : ''}`} style={{ boxShadow: CARD_SHADOW, ...size }}>
             <div className={HEADER}>
               <h2 id={`${id}-title`} className={TITLE} style={{ color: TEXT }}>{title}</h2>
@@ -515,8 +482,8 @@ function Card({
 
 function AboutCue() {
   return (
-    <div className="shrink-0 flex justify-center mt-[calc(var(--cue-gap)*var(--k,1)/var(--sz,1))] max-md:mt-s3">
-      <button onClick={() => pageBy(1)} data-pill data-about-next className={`${NEXT_BUTTON} ${PILL_MIN} md:[zoom:calc(var(--k,1)/var(--sz,1))]`} style={NEXT_STYLE}>
+    <div className="shrink-0 flex justify-center mt-[calc(var(--cue-gap)*var(--k,1)/var(--sz,1))]">
+      <button onClick={() => pageBy(1)} data-pill data-about-next className={`${NEXT_BUTTON} ${PILL_MIN} [zoom:calc(var(--k,1)/var(--sz,1))]`} style={NEXT_STYLE}>
         About <ArrowDown size={CONTROL.lg.icon} weight="bold" aria-hidden />
       </button>
     </div>

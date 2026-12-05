@@ -1,6 +1,6 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { devices, expect, test, type BrowserContextOptions, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import type { SnapshotPayload } from '../../src/lib/contract';
 import { stopOf, whyBeats, type WhyHand, type WhyIndexEntry } from '../../src/lib/whyReplay';
 import { ENGINE_URL, STATS_ENGINE_URL } from '../fixture/ports';
@@ -19,11 +19,10 @@ const PAGE_PARTS = {
   'status row': `${LIVE} [data-status-row]`,
   'poker table': `${LIVE} [data-desk-table]`,
   'first seat': `${LIVE} [data-desk-table] [data-seat="0"]`,
-  'profits and losses': '#phone-stats [data-pnl]',
-  'API usage': '#phone-stats [data-usage]',
+  'profits and losses': '#side-panel [data-pnl]',
+  'API usage': '#side-panel [data-usage]',
   'reasoning panel': `${LIVE} [data-reasoning-panel]`,
 };
-const PHONE_PARTS = { 'tab bar': '[data-tab-bar]', caption: `${LIVE} [data-caption]` };
 const ABOUT_PARTS = { 'step list': `${ABOUT} [data-region="steps"]`, 'picture frame': `${ABOUT} [data-region="frame"], ${ABOUT} [data-why-frame]` };
 const cardParts = (card: string, row: string) => ({ card, 'first row': `first:${card} ${row}`, 'last row': `last:${card} ${row}` });
 
@@ -160,7 +159,7 @@ test('all tables', async ({ page }) => {
   await capture(page, 'all-tables', PAGE_PARTS);
   await page.getByRole('link', { name: `Table ${tableName('25-50-200bb')}` }).click();
   await expect.poll(() => readTable(page)).toEqual(expectedTable(snapshot.tables['25-50-200bb']));
-  await expect(page.locator('#phone-stats')).toHaveCSS('opacity', '1');
+  await expect(page.locator('#side-panel')).toHaveCSS('opacity', '1');
   await capture(page, 'table-25-50', PAGE_PARTS);
 });
 
@@ -206,45 +205,4 @@ test('next', async ({ page }) => {
   await openAboutTab(page, 'Next');
   await expect(about(page).getByRole('tab', { name: 'Next', exact: true })).toHaveAttribute('aria-selected', 'true');
   await capture(page, 'next', { ...PAGE_PARTS, ...ABOUT_PARTS });
-});
-
-test.describe('phone', () => {
-  const { viewport, screen, userAgent, isMobile, hasTouch }: BrowserContextOptions = devices['iPhone 13'];
-  test.use({ viewport, contextOptions: { screen }, userAgent, isMobile, hasTouch, deviceScaleFactor: 1 });
-  const tabBar = (page: Page) => page.locator('nav[data-tab-bar]');
-
-  for (const [name, url] of [['landing', '/'], ['a', '/a']] as const) {
-    test(`phone ${name}`, async ({ page }) => {
-      const snapshot = await steadySnapshot();
-      await steady(page);
-      await routeFrozen(page);
-      await page.goto(url);
-      await expect(tabBar(page)).toBeVisible();
-      await expect(page.locator(`${LIVE} [data-caption]`)).toBeVisible();
-      await expect.poll(() => readTable(page)).toEqual(expectedTable(snapshot.tables[DEFAULT_TABLE]));
-      await capture(page, `phone-${name}`, PHONE_PARTS);
-    });
-  }
-
-  test('phone a stats', async ({ page }) => {
-    await steady(page);
-    await routeToStatsEngine(page);
-    await page.goto('/a');
-    await expect(tabBar(page)).toBeVisible();
-    await expect(page.locator('[data-mac-overview]')).toBeAttached();
-    await tabBar(page).getByRole('button', { name: 'Stats', exact: true }).click();
-    await expect(page.locator('[data-mac-overview]')).toBeVisible();
-    await expect(page.locator('[data-mac-overview]')).toBeInViewport();
-    await settled(page);
-    await capture(page, 'phone-a-stats', { ...PHONE_PARTS, overview: '[data-mac-overview]' });
-  });
-
-  test('phone about', async ({ page }) => {
-    await steady(page);
-    await routeFrozen(page);
-    await page.goto('/');
-    await expect(tabBar(page)).toBeVisible();
-    await openAbout(page);
-    await capture(page, 'phone-about', { ...PHONE_PARTS, about: ABOUT });
-  });
 });

@@ -32,11 +32,11 @@ function WinningsPanel({ players }: WinningsPanelProps) {
     >
       <div className="flex items-start justify-between px-s4 py-s3 border-b border-notion">
         <div className="flex flex-col">
-          <h2 className="caps leading-4 max-md:text-title max-md:leading-8 max-md:font-bold max-md:normal-case max-md:tracking-normal max-md:text-(color:--ink)">Profits & Losses</h2>
+          <h2 className="caps leading-4">Profits & Losses</h2>
         </div>
         {bb && <span className="caps leading-4">BB</span>}
       </div>
-      <div className="flex-1 overflow-auto md:overflow-clip">
+      <div className="flex-1 overflow-clip">
         {players.length > 0 ? <Rankings players={players} /> : <Placeholder />}
       </div>
     </div>

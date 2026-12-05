@@ -11,7 +11,6 @@ import { TEXT } from '@/lib/tokens';
 export const BLUNDER_RED = 'var(--loss)';
 export const BADGE = SEAT_BADGE;
 const PILL_H = CONTROL.sm.h;
-const PHONE_BADGE = CONTROL.sm.h;
 
 type BadgeProps = { size?: number; className?: string; style?: React.CSSProperties } & Record<`data-${string}`, unknown>;
 
@@ -24,8 +23,8 @@ export function BlunderBadge({ size = BADGE, className = '', style, ...rest }: B
   );
 }
 
-type At = { x: number; y: number; w: number; phone: boolean; badge: { x: number; y: number } | null };
-const same = (a: At | null, b: At) => !!a && a.x === b.x && a.y === b.y && a.w === b.w && a.phone === b.phone && a.badge?.x === b.badge?.x && a.badge?.y === b.badge?.y;
+type At = { x: number; y: number; w: number; badge: { x: number; y: number } | null };
+const same = (a: At | null, b: At) => !!a && a.x === b.x && a.y === b.y && a.w === b.w && a.badge?.x === b.badge?.x && a.badge?.y === b.badge?.y;
 const drawn = (e: Element) => e.getBoundingClientRect().width > 0;
 
 export function SeatMove({ box, seat, move, show }: { box: React.RefObject<HTMLDivElement | null>; seat: number; move: string; show: boolean }) {
@@ -36,16 +35,15 @@ export function SeatMove({ box, seat, move, show }: { box: React.RefObject<HTMLD
   useSettle(box, () => {
     {
       const el = box.current, b = el?.getBoundingClientRect();
-      const desk = el?.querySelector(`[data-seat="${seat}"][data-desk-seat]`), phone = el?.querySelector(`[data-seat="${seat}"] [data-label]`);
+      const desk = el?.querySelector(`[data-seat="${seat}"][data-desk-seat]`);
       const row = desk?.querySelector('[data-action]')?.getBoundingClientRect(), hole = desk?.querySelector('[data-hole]')?.getBoundingClientRect();
-      const label = phone?.getBoundingClientRect();
       if (el && b && el.offsetWidth) {
         const z = b.width / el.offsetWidth;
         const unit = (r: DOMRect): Edges => ({ l: (r.left - b.left) / z, r: (r.right - b.left) / z, t: (r.top - b.top) / z, b: (r.bottom - b.top) / z });
         let next: At | null = null;
         if (desk && row && row.width > 0 && hole) {
           const x = Math.round((hole.left - b.left) / z - PILL_H / 2 - 2), w = Math.max(0, Math.round((hole.left - row.left) / z - PILL_H / 2 + 2));
-          next = { x, y: Math.round((row.top + row.height / 2 - b.top) / z), w, phone: false, badge: null };
+          next = { x, y: Math.round((row.top + row.height / 2 - b.top) / z), w, badge: null };
           const width = Math.max(pill.current?.offsetWidth ?? 0, w), own = unit(desk.getBoundingClientRect());
           const others = [...el.querySelectorAll('[data-desk-seat]')].filter(o => o !== desk).map(o => unit(o.getBoundingClientRect()));
           const clear = (y: number) => {
@@ -61,8 +59,6 @@ export function SeatMove({ box, seat, move, show }: { box: React.RefObject<HTMLD
             const soft = [...el.querySelectorAll('[data-bet], [data-lod-pot], [data-felt-cards] [role=img], [data-pot]')].filter(drawn).map(e => unit(e.getBoundingClientRect()));
             next.badge = badgeSpot(own, unit(table.getBoundingClientRect()), BADGE, [...others, ...mine, p], soft, { x: (p.l + p.r) / 2, y: next.y });
           }
-        } else if (label && label.width > 0) {
-          next = { x: Math.round((label.left + label.width / 2 - b.left) / z), y: Math.round((label.top + label.height / 2 - b.top) / z), w: 0, phone: true, badge: null };
         }
         if (next) { const n = next, moved = !same(last.current, n); last.current = n; setAt(p => (same(p, n) ? p : n)); return moved; }
       }
@@ -73,11 +69,10 @@ export function SeatMove({ box, seat, move, show }: { box: React.RefObject<HTMLD
   const rise = reduce ? false : { opacity: 0, y: 4 };
   return (
     <div aria-hidden className="pointer-events-none absolute inset-0 z-30">
-      <motion.div ref={pill} data-why-move={seat} className={`absolute ${at.phone ? '-translate-x-1/2' : '-translate-x-full'}`} style={{ left: at.x, top: at.y - PILL_H / 2 }}
+      <motion.div ref={pill} data-why-move={seat} className="absolute -translate-x-full" style={{ left: at.x, top: at.y - PILL_H / 2 }}
         initial={rise} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.24, ease: 'easeOut' }}>
         <span data-why-move-text className="h-ctl-sm flex items-center justify-center rounded-full bg-white px-s2 text-small font-bold uppercase tracking-wider tabular-nums whitespace-nowrap"
           style={{ minWidth: at.w, color: TEXT, boxShadow: `0 0 0 1.5px ${BLUNDER_RED}, 0 2px 6px rgba(15, 15, 15, 0.12)` }}>{move}</span>
-        {at.phone && <BlunderBadge data-why-badge={seat} size={PHONE_BADGE} className="absolute" style={{ right: -PHONE_BADGE / 2, top: -PHONE_BADGE / 2 }} />}
       </motion.div>
       {at.badge && (
         <motion.div className="absolute" style={{ left: at.badge.x, top: at.badge.y }} initial={rise} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.24, ease: 'easeOut' }}>

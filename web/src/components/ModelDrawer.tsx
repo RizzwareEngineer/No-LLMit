@@ -107,8 +107,7 @@ export default function ModelDrawer({
         data-scroll
         className="h-full overflow-y-auto overscroll-contain p-s4"
       >
-        <div className="-mt-s2"><div aria-hidden data-grab className="md:hidden mx-auto mb-s2 h-1 w-10 rounded-full" style={{ background: 'rgba(55, 53, 47, 0.2)' }} /></div>
-        <div className="flex items-start gap-s3">
+        <div className="-mt-s2 flex items-start gap-s3">
           {m && <LLMLogo model={m.name} size={36} />}
           <div className="flex-1 min-w-0">
             <h2 id="drawer-title" className="text-title font-bold leading-tight" style={{ color: TEXT }}>

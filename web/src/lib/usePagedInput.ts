@@ -1,6 +1,5 @@
 import { useEffect } from "react";
 import { isPaging, pageBy, resnap, scrollsInside } from "@/components/Section";
-import { isPhone } from "@/lib/layout";
 import { wheelPaged, wheelStart, wheelStep } from "@/lib/wheel";
 
 const PAGE_KEYS: Record<string, 1 | -1> = { ArrowDown: 1, ArrowRight: 1, PageDown: 1, ArrowUp: -1, ArrowLeft: -1, PageUp: -1 };
@@ -60,8 +59,8 @@ export function usePagedInput() {
       const min = stats && t.closest('[data-stage]') ? stats.getBoundingClientRect().top + window.scrollY : 0;
       requestAnimationFrame(() => !isPaging() && resnap(min));
     };
-    const onResize = () => !isPhone() && resnap();
-    const onScrollEnd = () => !isPhone() && !isPaging() && resnap(0, true);
+    const onResize = () => resnap();
+    const onScrollEnd = () => !isPaging() && resnap(0, true);
     window.addEventListener('keydown', onKey);
     window.addEventListener('wheel', onWheel, { passive: false });
     window.addEventListener('focusin', onFocus);

@@ -5,7 +5,7 @@ import NumberFlow from '@number-flow/react';
 import { CircleNotch, Moon } from "@phosphor-icons/react";
 import { ChipColumns, useFar } from "@/components/StackGlyph";
 import { Held } from "@/components/ui";
-import { FELT_ROOM, topChip } from "@/lib/chips";
+import { FELT_ROOM } from "@/lib/chips";
 import { SPACE } from "@/lib/spacing";
 const FAR_TEXT = { maxWidth: 'calc(var(--lod-o) * 8em)', marginLeft: 'calc(var(--lod-o) * var(--spacing-s2))', overflow: 'hidden' } as const;
 const NEAR_TEXT = { marginLeft: SPACE.s2 } as const;
@@ -20,9 +20,7 @@ import { useSecondsDraw } from "@/hooks/useSecondsDraw";
 import { amountParts, formatAmount, useAmountTexts, useBigBlind } from "@/lib/amounts";
 import { formatDuration, formatLocalTime } from "@/lib/time";
 import { useFillIn } from "@/lib/boxes";
-import { DECK } from "@/lib/phoneTable";
-import { CARD_CLASS, useCardSize } from "@/lib/tableSwitches";
-import { useDraftA } from "@/lib/visible";
+import { CARD_CLASS } from "@/lib/sizes";
 import { arrivedDealAt } from "@/lib/stream";
 import { BLUE, SHADOW, TEXT } from "@/lib/tokens";
 
@@ -50,8 +48,6 @@ interface TableFeltProps {
   notice?: TableNoticePayload | null;
   deck?: DeckPhase | null;
   blank?: boolean;
-  compact?: boolean;
-  plain?: boolean;
   fillIn?: boolean;
   view?: string | null;
   board?: BoardFrame & { dealing: boolean };
@@ -70,9 +66,9 @@ function BoardSlot({ i, card, phase, turning, cls }: { i: number; card?: string;
       {phase === 'up' && card && (turning ? <>
         <motion.div className={`absolute inset-0 ${BACK}`} initial={{ rotateY: 0 }} animate={{ rotateY: 90 }} transition={{ duration: HALF, ease: 'easeIn' }} />
         <motion.div className="absolute inset-0" initial={{ rotateY: -90 }} animate={{ rotateY: 0 }} transition={{ duration: HALF, delay: HALF, ease: 'easeOut' }}>
-          <Card value={card} className={cls} />
+          <Card value={card} className={CARD_CLASS} />
         </motion.div>
-      </> : <div className="absolute inset-0"><Card value={card} className={cls} /></div>)}
+      </> : <div className="absolute inset-0"><Card value={card} className={CARD_CLASS} /></div>)}
     </div>
   );
 }
@@ -118,23 +114,23 @@ function TableNoticeCard({ notice, className = '' }: { notice: TableNoticePayloa
   );
 }
 
-export function BetStack({ seat, amount, style, compact }: { seat: number; amount: number; style: CSSProperties; compact?: boolean }) {
+function BetStack({ seat, amount, style }: { seat: number; amount: number; style: CSSProperties }) {
   const bb = useBigBlind();
-  const far = useFar() && !compact;
+  const far = useFar();
   const texts = useAmountTexts(amount);
   if (amount <= 0) return null;
   const text = formatAmount(amount, bb);
   return (
-    <div data-bet={seat} className={`absolute flex items-center ${compact ? '' : 'max-md:hidden'}`} style={style} title={`Bet ${text}`}>
-      <ChipColumns amount={compact ? topChip(amount) : amount} room={FELT_ROOM} />
-      <span data-lod-text className="text-small font-bold tabular-nums leading-5 whitespace-nowrap" style={{ color: TEXT, ...(far ? FAR_TEXT : compact ? { marginLeft: SPACE.s1 } : NEAR_TEXT) }}>
+    <div data-bet={seat} className="absolute flex items-center" style={style} title={`Bet ${text}`}>
+      <ChipColumns amount={amount} room={FELT_ROOM} />
+      <span data-lod-text className="text-small font-bold tabular-nums leading-5 whitespace-nowrap" style={{ color: TEXT, ...(far ? FAR_TEXT : NEAR_TEXT) }}>
         <Held now={text} all={texts} align="start" nowProps={{ 'data-chips': amount }} />
       </span>
     </div>
   );
 }
 
-export const GRID: CSSProperties = {
+const GRID: CSSProperties = {
   backgroundImage: 'linear-gradient(to right, rgba(0,0,0,0.03) 1px, transparent 1px), linear-gradient(to bottom, rgba(0,0,0,0.03) 1px, transparent 1px)',
   backgroundSize: '20px 20px',
 };
@@ -157,16 +153,14 @@ export default function TableFelt({
   notice,
   deck,
   blank = false,
-  compact = false,
-  plain = false,
   fillIn = true,
   view,
   board,
   runOut = false,
 }: TableFeltProps) {
-  const bb = useBigBlind(), size = useCardSize(), still = useDraftA();
+  const bb = useBigBlind();
   const potIn = amountParts(pot, bb);
-  const far = useFar() && !compact;
+  const far = useFar();
   const potTexts = useAmountTexts(pot), collectedTexts = useAmountTexts(Math.max(0, pot - betsOut));
   const [potView, setPotView] = useState(view);
   // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -183,7 +177,6 @@ export default function TableFelt({
   if (view !== entered.view) setEntered({ view, keys: new Set([...cards.map((c, i) => `${c}-${i}`), ...(buttonDetermination?.cards ?? []).map((bc, i) => `b${i}-${bc.card}`)]) });
   if (entered.keys.size && !cards.length && !buttonDetermination?.cards.length) setEntered({ view, keys: new Set() });
   const rises = (key: string) => live && !entered.keys.has(key);
-  const cls = CARD_CLASS[size];
 
   const countBox = useRef<HTMLElement>(null), countText = useRef<HTMLSpanElement>(null);
   useSecondsDraw(nextDealAt ? now => arrivedDealAt(nextDealAt) - now : null, s => {
@@ -195,20 +188,14 @@ export default function TableFelt({
     <div 
       ref={ref}
       data-felt
-      className={`relative flex flex-col items-center w-full h-full ${compact ? 'justify-start' : `justify-center gap-s3 ${bets ? 'pt-[44px] pb-s3' : 'py-s2'}`} ${blank ? '[&>*]:invisible' : ''}`}
-      style={compact || plain ? undefined : GRID}
+      className={`relative flex flex-col items-center w-full h-full justify-center gap-s3 ${bets ? 'pt-[44px] pb-s3' : 'py-s2'} ${blank ? '[&>*]:invisible' : ''}`}
+      style={GRID}
     >
       {bets?.map(b => <BetStack key={b.seat} seat={b.seat} amount={b.amount} style={EDGE[b.side](b.at)} />)}
 
 
-      <div className={`${compact ? 'h-[30px]' : 'h-[74px]'} w-full flex items-start justify-center`}>
-        {winners.length > 0 && compact ? (
-          <div data-pot className={`h-[30px] max-w-[220px] px-s3 flex items-center gap-s1 bg-(--win-tint) border border-(--win) text-small leading-4 whitespace-nowrap`}>
-            <span className="text-(--win) font-bold truncate">{winners[0].name}</span>
-            <span data-chips={winners[0].amount} className="text-(--win) tabular-nums">+{formatAmount(winners[0].amount, bb)}</span>
-            {winners.length > 1 && <span className="text-(--win)">+{winners.length - 1}</span>}
-          </div>
-        ) : winners.length > 0 ? (
+      <div className="h-[74px] w-full flex items-start justify-center">
+        {winners.length > 0 ? (
           <div data-pot data-lod-text className="relative z-10 flex flex-col items-center bg-(--win-tint) border border-(--win) overflow-hidden p-s2 px-s3 max-w-full">
             {winners.slice(0, 1).map((w, i) => (
               <div key={i} className="text-center">
@@ -222,33 +209,33 @@ export default function TableFelt({
             )}
           </div>
         ) : (
-          <div data-pot={compact || undefined} data-lod-potcol className={`flex flex-col items-center ${compact ? '' : 'gap-s3'}`}>
-            <div data-chips={pot} data-lod-pot className={`flex flex-row items-center gap-s2 bg-white border-2 border-(--ink) shadow-sm ${compact ? 'h-[30px] px-s3' : 'p-s2 px-s4'}`} aria-label={`Pot ${formatAmount(pot, bb)}`}>
-              <div data-lod-text data-lod-pot-label className={`caps ${compact ? '' : 'leading-4'}`}>POT</div>
-              <div className={`${compact ? 'text-body leading-5' : 'text-title leading-7'} relative grid justify-items-center text-(--ink) font-bold tabular-nums`}>
+          <div data-lod-potcol className="flex flex-col items-center gap-s3">
+            <div data-chips={pot} data-lod-pot className="flex flex-row items-center gap-s2 bg-white border-2 border-(--ink) shadow-sm p-s2 px-s4" aria-label={`Pot ${formatAmount(pot, bb)}`}>
+              <div data-lod-text data-lod-pot-label className="caps leading-4">POT</div>
+              <div className="text-title leading-7 relative grid justify-items-center text-(--ink) font-bold tabular-nums">
                 {potTexts.map(t => <span key={t} aria-hidden className="whitespace-nowrap" style={{ gridArea: '1 / 1', visibility: 'hidden' }}>{t}</span>)}
-                <span className="absolute left-1/2 top-0 -translate-x-1/2 whitespace-nowrap"><NumberFlow animated={!still && view === potView} value={potIn.value} format={potIn.format} suffix={potIn.suffix} locales="en-US" /></span>
+                <span className="absolute left-1/2 top-0 -translate-x-1/2 whitespace-nowrap"><NumberFlow animated={view === potView} value={potIn.value} format={potIn.format} suffix={potIn.suffix} locales="en-US" /></span>
               </div>
             </div>
-            {!compact && <div data-pot className={`flex items-end h-[18px] ${collected > 0 ? '' : 'invisible'}`} aria-hidden={collected <= 0} title="Chips collected so far">
+            <div data-pot className={`flex items-end h-[18px] ${collected > 0 ? '' : 'invisible'}`} aria-hidden={collected <= 0} title="Chips collected so far">
               <ChipColumns amount={collected} room={FELT_ROOM} />
               <span data-lod-text className="text-small font-bold tabular-nums leading-5 whitespace-nowrap" style={{ color: TEXT, ...(far ? FAR_TEXT : NEAR_TEXT) }}>
                 <Held now={formatAmount(collected, bb)} all={collectedTexts} nowProps={{ 'data-chips': collected }} />
               </span>
-            </div>}
+            </div>
           </div>
         )}
       </div>
 
-      <div data-felt-cards className={`flex items-center ${compact ? 'relative z-10 mt-s1 h-[42px] gap-s1' : 'gap-s2 min-h-[70px]'}`}>
+      <div data-felt-cards className="flex items-center gap-s2 min-h-[70px]">
         {notice ? (
-          <TableNoticeCard notice={notice} className={compact ? '' : '-my-s3'} />
+          <TableNoticeCard notice={notice} className="-my-s3" />
         ) : showButtonDetermination ? (
           <div className="flex flex-col items-center gap-s2">
-            <div className={`flex gap-s1 justify-center${plain ? ' flex-wrap' : ''}`}>
+            <div className="flex gap-s1 justify-center">
               {buttonDetermination.cards.map((bc, i) => (
                 <div key={i} className="flex flex-col items-center gap-s1">
-                  <Card value={bc.card} className={cls} rise={rises(`b${i}-${bc.card}`)} />
+                  <Card value={bc.card} className={CARD_CLASS} rise={rises(`b${i}-${bc.card}`)} />
                   <span data-lod-text className="text-small text-gray-600 truncate max-w-[40px]">{bc.playerName.split(' ')[0]}</span>
                 </div>
               ))}
@@ -264,25 +251,18 @@ export default function TableFelt({
         ) : (
           <>
             {!deck && board && (
-              <div className={`relative flex items-center ${compact ? 'gap-s1' : 'gap-s2'}`}>
-                {board.slots.map((phase, i) => <BoardSlot key={`${i}-${cards[i] ?? ''}`} i={i} card={cards[i]} phase={phase} turning={board.turning.includes(i)} cls={cls} />)}
+              <div className="relative flex items-center gap-s2">
+                {board.slots.map((phase, i) => <BoardSlot key={`${i}-${cards[i] ?? ''}`} i={i} card={cards[i]} phase={phase} turning={board.turning.includes(i)} cls={CARD_CLASS} />)}
               </div>
             )}
             {!deck && !board && cards.map((card, i) => (
-              <Card key={`${card}-${i}`} value={card} className={cls} rise={rises(`${card}-${i}`)} />
+              <Card key={`${card}-${i}`} value={card} className={CARD_CLASS} rise={rises(`${card}-${i}`)} />
             ))}
-            {deck && (compact ? <div className="relative" style={{ top: DECK.top + 2, width: DECK.w, height: DECK.h }}><Deck phase={deck} /></div> : <Deck phase={deck} />)}
+            {deck && <Deck phase={deck} />}
           </>
         )}
       </div>
 
-      {compact ? (
-        <div className="h-[36px] mt-s1 flex flex-col items-center text-small leading-[18px] whitespace-nowrap" style={{ color: TEXT }}>
-          {winners[0]?.handDesc && <span className="max-w-[240px] truncate text-(--win)">{winners[0].handDesc}</span>}
-          {nextDealAt !== null && <span ref={countBox}>Next hand in <span ref={countText} className="font-bold tabular-nums" /></span>}
-          {nextDealAt === null && runOut && <span data-run-out className="max-w-[136px] whitespace-normal text-center font-bold uppercase tracking-wider text-small leading-[14px]">All-in · no more betting</span>}
-        </div>
-      ) : (
       <div className="h-[32px] flex items-center">
       {nextDealAt === null && runOut && <RunOutPill />}
       {nextDealAt !== null && (
@@ -297,7 +277,6 @@ export default function TableFelt({
         </div>
       )}
       </div>
-      )}
     </div>
   );
 }

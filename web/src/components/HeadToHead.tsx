@@ -1,14 +1,13 @@
 'use client';
 
 import { Component, Fragment, memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { TYPE, stepAtMost } from '@/lib/type';
+import { TYPE } from '@/lib/type';
 import { createPortal } from 'react-dom';
 import { motion } from 'motion/react';
 import { GLIDE, GLIDE_MS, NONE } from '@/components/Section';
 import LLMLogo from '@/components/LLMLogo';
-import NameForm from '@/components/NameForm';
 import { DASH, MIN_HANDS, MIN_PAIR_HANDS, ModelStats, bb100Among, bb100Of, chips, netColor, plural, signed, useChanges } from '@/lib/stats';
-import { figureEms, fitFigure } from '@/lib/format';
+import { fitFigure } from '@/lib/format';
 import { matchupOrder } from '@/lib/sorting';
 import { modelButton } from '@/lib/modelView';
 import { DETAIL_W, MIN_CELL, cardMatrix, figureStep, gaps, matrixWidth, scaled, squareStep, tileFigures, tileHeight } from '@/lib/matrixFit';
@@ -138,7 +137,6 @@ export default memo(function HeadToHead({
   snap = false,
   fitTo,
   leader,
-  phone = false,
   square: one = false,
   table = '',
 }: {
@@ -148,7 +146,6 @@ export default memo(function HeadToHead({
   snap?: boolean;
   fitTo?: string[];
   leader?: string | null;
-  phone?: boolean;
   square?: boolean;
   table?: string;
 }) {
@@ -169,7 +166,7 @@ export default memo(function HeadToHead({
   const [square, setSquare] = useState<HTMLDivElement | null>(null);
   const [cell, setCell] = useState(0);
   const [bare, setBare] = useState(true);
-  const wide = !mini && !phone;
+  const wide = !mini;
   const single = one && wide;
   const namesCol = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState<{ w: number; h: number; names: number; at: number } | null>(null);
@@ -178,12 +175,11 @@ export default memo(function HeadToHead({
   const base = wide && box ? matrixAt(box, TYPE.body) : null;
   const step = base ? (single ? squareStep(base.cellW) : figureStep(base.cellW, base.cellH)) : TYPE.body;
   const sized = base && matrixAt(box!, step);
-  const fit = Math.floor((cell - 3) / (figureEms('+1.5k') * 1.05));
-  const px = phone ? (fit >= TYPE.small ? stepAtMost(Math.min(TYPE.body, fit)) : Math.max(9, fit)) : mini ? TILE_PX : step;
+  const px = mini ? TILE_PX : step;
   const totals = mini ? 0 : scaled(TOTALS, step);
   const room = cell - 1 - 2 * PAD;
   const full = cell - 1;
-  const totalFig = (n: number) => (phone ? fitFigure(n, 34, 12) : fitFigure(n, totals - 8, px));
+  const totalFig = (n: number) => fitFigure(n, totals - 8, px);
   const shown: Record<string, string> = {};
   for (const row of sorted) {
     for (const col of sorted) { const bb = col !== row ? cellOf(row, col.name).bb : null; if (bb !== null) shown[`${row.name}|${col.name}`] = fitFigure(bb, room, px, full); }
@@ -215,7 +211,7 @@ export default memo(function HeadToHead({
   }, [square, models.length, mini]);
   const nameWatch = useRef<ResizeObserver | null>(null);
   useLayoutEffect(() => {
-    const host = phone ? null : document.querySelector<HTMLElement>(CARD_HOST);
+    const host = document.querySelector<HTMLElement>(CARD_HOST);
     if (!host) return;
     const read = () => setBox(b => {
       const spans = [...document.querySelectorAll<HTMLElement>(CARD_NAMES)];
@@ -230,7 +226,7 @@ export default memo(function HeadToHead({
     nameWatch.current = ro;
     document.fonts?.ready.then(read);
     return () => { ro.disconnect(); nameWatch.current = null; };
-  }, [phone]);
+  }, []);
   useLayoutEffect(() => {
     const ro = nameWatch.current;
     if (ro) document.querySelectorAll(CARD_NAMES).forEach(e => ro.observe(e));
@@ -287,8 +283,8 @@ export default memo(function HeadToHead({
   const adds = (name: string) => (!mini && fitTo?.includes(name) === false ? 'add-in add-moves' : '');
   const extras = sorted.some(m => adds(m.name));
   const namesW = mini ? `clamp(0px, 100cqw - (100cqh - ${strip}px), var(--names, ${NAMES}px))` : sized ? `${(box!.names * step) / box!.at + NUM_W}px` : 'auto';
-  const Mh = mini ? tileHeight(`100cqw - ${namesW}`, `100cqh - ${strip}px`, gaps(n)) : sized ? `${sized.height}px` : `calc(var(--card-m-phone, var(--card-mh)) * ${grow})`;
-  const Mw = mini ? matrixWidth(`100cqw - ${namesW}`, Mh, gaps(n)) : sized ? `${sized.width}px` : `calc(${matrixWidth('var(--card-m-phone, var(--card-m))', 'var(--card-m-phone, var(--card-mh))', 0)} * ${grow})`;
+  const Mh = mini ? tileHeight(`100cqw - ${namesW}`, `100cqh - ${strip}px`, gaps(n)) : sized ? `${sized.height}px` : `calc(var(--card-mh) * ${grow})`;
+  const Mw = mini ? matrixWidth(`100cqw - ${namesW}`, Mh, gaps(n)) : sized ? `${sized.width}px` : `calc(${matrixWidth('var(--card-m)', 'var(--card-mh)', 0)} * ${grow})`;
   const slot = { height: `calc(${Mh} / ${n})` };
   const rowH = { height: `calc((${Mh} - ${gaps(n)}px) / ${n})` };
   const pin = mini ? '' : 'sticky bg-white';
@@ -319,16 +315,16 @@ export default memo(function HeadToHead({
   const label = 'text-small leading-none font-semibold whitespace-nowrap';
   return (
     <Glide dep={table} off={!single} root={outer}>
-    <div ref={outer} className={`relative flex flex-col ${mini ? 'flex-1 min-h-0' : phone ? 'w-max flex-1' : sized ? 'mx-auto my-auto' : 'w-max mx-auto my-auto'} ${extras ? 'adds' : ''}`} style={sized ? { width: single ? box!.w : box!.w - sized.spareW, height: box!.h - sized.spareH } : undefined}>
-      <div className={`flex ${sized ? 'justify-start' : 'justify-center-safe'} tabular-nums ${mini ? 'flex-1 min-h-0' : 'text-body md:text-body'}`} style={{ containerType: mini ? 'size' : undefined, fontSize: px }} onMouseLeave={() => setTip(null)}>
+    <div ref={outer} className={`relative flex flex-col ${mini ? 'flex-1 min-h-0' : sized ? 'mx-auto my-auto' : 'w-max mx-auto my-auto'} ${extras ? 'adds' : ''}`} style={sized ? { width: single ? box!.w : box!.w - sized.spareW, height: box!.h - sized.spareH } : undefined}>
+      <div className={`flex ${sized ? 'justify-start' : 'justify-center-safe'} tabular-nums ${mini ? 'flex-1 min-h-0' : 'text-body'}`} style={{ containerType: mini ? 'size' : undefined, fontSize: px }} onMouseLeave={() => setTip(null)}>
         <div ref={namesCol} className={`shrink-0 flex flex-col ${mini ? '' : `${pin} left-0 z-[2]`}`} style={{ width: namesW, fontSize: px }}>
           <span className={`flex shrink-0 items-end justify-end pr-s1 pb-s1 ${pin && `${pin} top-0 z-[1]`}`} style={{ height: strip }}>
             {wide && <span className={`add-in ${label}`} style={{ color: MUTED }} title="Rows and columns run in the same order: best bb/100 first">{RANKED}</span>}
           </span>
           {sorted.map((row, i) => (
             <Fragment key={row.name}>
-              <button {...modelButton(row.name)} data-row-name tabIndex={mini ? -1 : undefined} style={{ ...slot, color: TEXT }} title={row.name} aria-label={phone ? row.name : undefined} className={`${mini ? 'pointer-events-none' : 'cursor-pointer'} flex items-center justify-end min-w-0 ${mini ? 'pr-s1' : ''} whitespace-nowrap ${mini ? 'text-body font-semibold' : phone ? 'text-body font-bold md:font-semibold md:text-body hover:underline' : 'font-bold md:font-semibold hover:underline'} ${adds(row.name)}`}>
-                <motion.span data-glide={glideBy(`n:${row.name}`)} layout="position" layoutDependency={mini} transition={move} translate="no" className="truncate rounded-sm px-s1" style={{ background: row.name === leader ? HOT : undefined, boxShadow: tip?.row === row.name ? ON : 'none' }}>{phone ? <LLMLogo model={row.name} size={24} /> : row.name}</motion.span>
+              <button {...modelButton(row.name)} data-row-name tabIndex={mini ? -1 : undefined} style={{ ...slot, color: TEXT }} title={row.name} className={`${mini ? 'pointer-events-none' : 'cursor-pointer'} flex items-center justify-end min-w-0 ${mini ? 'pr-s1' : ''} whitespace-nowrap ${mini ? 'text-body font-semibold' : 'font-semibold hover:underline'} ${adds(row.name)}`}>
+                <motion.span data-glide={glideBy(`n:${row.name}`)} layout="position" layoutDependency={mini} transition={move} translate="no" className="truncate rounded-sm px-s1" style={{ background: row.name === leader ? HOT : undefined, boxShadow: tip?.row === row.name ? ON : 'none' }}>{row.name}</motion.span>
                 {!mini && <span aria-hidden data-n={i + 1} className={`add-in shrink-0 text-right pr-s1 text-small font-semibold ${NUMBER}`} style={{ width: NUM_W, color: MUTED }} />}
               </button>
             </Fragment>
@@ -397,7 +393,7 @@ export default memo(function HeadToHead({
             </tbody>
           </table>
         </motion.div>
-        {!mini && !phone && <motion.div layout="position" layoutDependency={mini} transition={move} className="add-in shrink-0 flex flex-col font-bold md:font-semibold md:sticky md:right-0 md:bg-white z-[2]" style={{ width: totals }}>
+        {!mini && <motion.div layout="position" layoutDependency={mini} transition={move} className="add-in shrink-0 flex flex-col font-semibold sticky right-0 bg-white z-[2]" style={{ width: totals }}>
           <span style={{ height: strip, color: MUTED }} className={`shrink-0 flex items-end pl-s2 pb-s1 text-body leading-none font-semibold ${pin} top-0`} title={TOTAL_TITLE}>Total</span>
           {sorted.map(row => {
             const t = totalOf(row);
@@ -433,21 +429,6 @@ export default memo(function HeadToHead({
           </div>
         )}
       </div>
-      {phone && (
-        <ol className="sticky left-0 w-[100cqw] flex-1 mt-s2 grid grid-cols-2 content-evenly gap-x-s2 gap-y-s1 text-small tabular-nums">
-          {sorted.map((row, i) => {
-            const t = totalOf(row);
-            return (
-              <li key={row.name} className={`flex items-center gap-s1 min-w-0 h-5 ${adds(row.name)}`}>
-                <span aria-hidden data-n={i + 1} className={`shrink-0 font-semibold ${NUMBER}`} style={{ color: MUTED }} />
-                <LLMLogo model={row.name} size={14} />
-                <button {...modelButton(row.name)} title={row.name} translate="no" className="block min-w-0 max-w-full truncate rounded-sm px-px font-semibold text-left cursor-pointer" style={{ color: TEXT, background: row.name === leader ? HOT : undefined }}><NameForm name={row.name} /></button>
-                <span data-cell={`${row.name}|`} data-hands={t.hands} title={TOTAL_TITLE} className="ml-auto shrink-0 font-bold" style={{ color: t.none ? MUTED_RGBA : netColor(t.bb), opacity: !t.none && row.hands < MIN_HANDS ? FAINT : undefined }}>{t.none ? DASH : <><span aria-hidden>{totalFig(t.bb)}</span><span className="sr-only">{row.name} {signed(t.bb)} bb/100 against the models shown, over {plural(row.hands, 'hand')} played</span></>}</span>
-              </li>
-            );
-          })}
-        </ol>
-      )}
       {!single && tip && (tipCell || tipCol >= 0) && createPortal(
         <div
           ref={tipEl}

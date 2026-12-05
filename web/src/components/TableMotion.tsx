@@ -5,8 +5,7 @@ import { createPortal } from "react-dom";
 import { animate, motion, useReducedMotion } from "motion/react";
 import { PlayerState } from "@/lib/api";
 import { RIFFLE, playSound } from "@/lib/sound";
-import { deckSize, useCardSize } from "@/lib/tableSwitches";
-import { CARD_CLASS } from "@/lib/sizes";
+import { HOLE_CARD } from "@/lib/sizes";
 import { checkVisible } from "@/lib/visible";
 import { noSub } from "@/lib/layout";
 import { type Arrival, CARD_FLIGHT, type DeckChange, type DeckPhase, PUSH, type MotionFrame, type ShuffleMemo, type Surface, animationsFor, arrivalOf, dealStart, motionFrame, shuffleOf, shuffleWait, winnersKey } from "@/lib/tableMotion";
@@ -43,7 +42,7 @@ export function onScreen(root: Root) {
 
 const BACK = 'rounded card-back shadow-[0_0_0_1px_rgba(255,255,255,0.85),0_1px_2px_rgba(15,15,15,0.25)]';
 const FLIGHT_CLASS = {
-  card: `absolute left-0 top-0 -ml-3.5 -mt-5 ${CARD_CLASS[0]} opacity-0 will-change-transform ${BACK}`,
+  card: `absolute left-0 top-0 opacity-0 will-change-transform ${BACK}`,
   chip: 'absolute left-0 top-0 -ml-[7px] -mt-[4px] w-3.5 h-[7px] rounded-[50%] bg-white opacity-0 will-change-transform shadow-[0_0_0_0.6px_#37352f,0_2px_0_#37352f]',
 };
 
@@ -61,7 +60,7 @@ function fly(layer: HTMLElement, kind: 'chip' | 'card', from: Box | null, to: Bo
   const [x0, y0] = [from.left + from.width / 2, from.top + from.height / 2];
   const [x1, y1] = [to.left + to.width / 2, to.top + to.height / 2];
   if (kind === 'card') {
-    const card = deckSize();
+    const card = HOLE_CARD;
     Object.assign(el.style, { width: `${card.w}px`, height: `${card.h}px`, marginLeft: `${-card.w / 2}px`, marginTop: `${-card.h / 2}px` });
     animate(el, { x: [x0, x1], y: [y0, y1], scale: [z, z], opacity: [1, 1] }, { duration: CARD_FLIGHT, delay, ease: 'easeOut' }).then(() => el.remove());
     return;
@@ -95,7 +94,7 @@ function push(layer: HTMLElement, from: Box | null, to: Box | null, z: number) {
 }
 
 export function Deck({ phase }: { phase: DeckPhase }) {
-  const size = useCardSize(), box = deckSize(size);
+  const box = HOLE_CARD;
   return (
     <motion.div
       data-deck={phase}

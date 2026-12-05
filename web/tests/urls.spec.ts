@@ -13,7 +13,7 @@ test('moving between tables keeps the address at /: the arrow keys and the d-pad
   const at = (key: string) => expect.poll(() => readTable(page), { message: key }).toEqual(expectedTable(snapshot.tables[key]));
   const sides = async (key: string) => {
     await expect.poll(() => readPnl(page).then(p => [...p.names].sort()), { message: key }).toEqual(snapshot.tables[key].state.players.map(p => p.name).sort());
-    await expect(page.locator('#phone-stats'), `${key}: the side panels are seen`).toHaveCSS('opacity', '1');
+    await expect(page.locator('#side-panel'), `${key}: the side panels are seen`).toHaveCSS('opacity', '1');
   };
   const step = (key: string, to: string) => expect(async () => { await page.keyboard.press(key); await expect.poll(() => readTable(page), { timeout: 2000 }).toEqual(expectedTable(snapshot.tables[to])); }).toPass({ timeout: 15_000 });
   const caption = (key: string) => {

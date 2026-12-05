@@ -66,8 +66,8 @@ function Scrubber({ hand, total }: { hand: number; total: number }) {
   );
 }
 
-function Count({ hand, total, short = false }: { hand: number; total: number; short?: boolean }) {
-  const text = (n: number) => <>{!short && 'Hand '}<b style={{ color: TEXT }}>{fmt(n)}</b>{short ? '/' : ' of '}{fmt(total)}</>;
+function Count({ hand, total }: { hand: number; total: number }) {
+  const text = (n: number) => <>Hand <b style={{ color: TEXT }}>{fmt(n)}</b> of {fmt(total)}</>;
   return (
     <span data-replay-count className="grid shrink-0 text-right" style={{ color: MUTED }}>
       <span aria-hidden className="invisible col-start-1 row-start-1">{text(total)}</span>
@@ -76,7 +76,7 @@ function Count({ hand, total, short = false }: { hand: number; total: number; sh
   );
 }
 
-export function StatsReplayBar({ tl, phone = false }: { tl: Timeline | null; phone?: boolean }) {
+export function StatsReplayBar({ tl }: { tl: Timeline | null }) {
   const hand = useReplayHand(tl);
   const held = useReplayHeld();
   const replaying = hand !== null;
@@ -84,7 +84,7 @@ export function StatsReplayBar({ tl, phone = false }: { tl: Timeline | null; pho
   const bar = useFocusBack(replaying);
   const keys = useKeys(replaying, held);
   return (
-    <div className={`shrink-0 ${phone ? 'mb-s2 px-s1' : '-mt-s1 mb-s2'}`}>
+    <div className="shrink-0 -mt-s1 mb-s2">
       <div ref={bar} data-stats-replay-bar role="group" aria-label="Stats replay" onKeyDown={keys} className={`${ROW} ${replaying ? '' : 'justify-end'}`}>
         {!replaying ? <>
           <button type="button" data-stats-replay disabled={!tl} onClick={playReplay} className={PILL} style={PILL_STYLE}>
@@ -92,9 +92,9 @@ export function StatsReplayBar({ tl, phone = false }: { tl: Timeline | null; pho
           </button>
         </> : <>
           <PlayButton held={held} />
-          {!phone && <span className="shrink-0 font-semibold" style={{ color: BLUE }}>Replay</span>}
+          <span className="shrink-0 font-semibold" style={{ color: BLUE }}>Replay</span>
           <Scrubber hand={hand} total={total} />
-          <Count hand={hand} total={total} short={phone} />
+          <Count hand={hand} total={total} />
           <button type="button" data-stats-live onClick={skipReplay} className={PILL} style={PILL_STYLE}>
             Exit replay
           </button>

@@ -96,12 +96,12 @@ function Sheet({ of: { k, title, cover }, side, note, onClose, children }: { of:
   const part = cover === 'side';
   const from = part ? { opacity: 0, x: side === 'left' ? -16 : 16 } : { opacity: 0, y: -12 };
   const place = part
-    ? `md:top-[52px] md:w-[45%] md:max-h-[calc(100%-68px)] ${side === 'left' ? 'md:left-s4' : 'md:right-s4'}`
-    : 'md:top-s4 md:inset-x-s4 md:max-h-[calc(100%-32px)]';
+    ? `top-[52px] w-[45%] max-h-[calc(100%-68px)] ${side === 'left' ? 'left-s4' : 'right-s4'}`
+    : 'top-s4 inset-x-s4 max-h-[calc(100%-32px)]';
   return (
     <motion.div ref={ref} role="dialog" aria-labelledby={`about-detail-${k}-title`} id={`about-detail-${k}`} data-detail={k} tabIndex={-1}
       initial={from} animate={{ opacity: 1, x: 0, y: 0 }} exit={from} transition={reduce ? { duration: 0 } : { duration: 0.24, ease: EASE_CURVE }}
-      className={`z-50 flex flex-col bg-white outline-none rounded-lg md:absolute md:h-fit ${place} max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:max-h-[80svh] max-md:rounded-b-none`}
+      className={`z-50 flex flex-col bg-white outline-none rounded-lg absolute h-fit ${place}`}
       style={{ boxShadow: 'rgba(15, 15, 15, 0.1) 0px 0px 0px 1px, rgba(15, 15, 15, 0.12) 0px 8px 28px' }}>
       <div className="flex items-center justify-between gap-s3 h-8 shrink-0 mx-s4 mt-s3 mb-s2">
         <h3 id={`about-detail-${k}-title`} className="flex items-baseline gap-s2 min-w-0 whitespace-nowrap">
@@ -121,7 +121,7 @@ function Sheet({ of: { k, title, cover }, side, note, onClose, children }: { of:
 function StatusLine() {
   const { gameState: gs } = useLive();
   return (
-    <div data-status-row className={`mb-s1 flex items-center gap-s2 h-8 md:pr-[180px] text-body tabular-nums whitespace-nowrap shrink-0 ${gs ? '' : 'invisible'}`} style={{ color: MUTED }}>
+    <div data-status-row className={`mb-s1 flex items-center gap-s2 h-8 pr-[180px] text-body tabular-nums whitespace-nowrap shrink-0 ${gs ? '' : 'invisible'}`} style={{ color: MUTED }}>
       <span className="font-semibold" style={{ color: TEXT }}>Hand {gs?.handNumber ?? 0}</span>
       <span aria-hidden>·</span>
       <span data-blinds>Blinds {stakesText(gs?.stakes.smallBlind ?? 0, gs?.stakes.bigBlind ?? 0)}</span>
@@ -156,10 +156,10 @@ function useShown(el: React.RefObject<HTMLElement | null>) {
 
 function Column({ id, title, action, children }: { id: string; title: React.ReactNode; action: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section aria-labelledby={`next-${id}`} className="flex flex-col items-start gap-s3 min-w-0 py-s6 text-body leading-normal md:text-small md:py-0 md:px-s8 md:first:pl-0 md:last:pr-0">
+    <section aria-labelledby={`next-${id}`} className="flex flex-col items-start gap-s3 min-w-0 py-0 px-s8 first:pl-0 last:pr-0 text-small leading-normal">
       <h3 id={`next-${id}`} className={LABEL} style={{ color: MUTED }}>{title}</h3>
       <div className="flex flex-col min-w-0">{children}</div>
-      <div className="flex items-center md:mt-auto md:h-ctl">{action}</div>
+      <div className="flex items-center mt-auto h-ctl">{action}</div>
     </section>
   );
 }
@@ -207,8 +207,8 @@ const LOOP = 'rgba(55, 53, 47, 0.45)';
 function LoopRail() {
   return (
     <>
-      <span aria-hidden className="absolute left-s1 w-[calc(var(--spacing-s3)+13px)] -top-0.5 -bottom-0.5 md:top-[calc(12.5%-34px)] md:bottom-[calc(12.5%-34px)] rounded-[10px] border-2" style={{ borderColor: LOOP }} />
-      <svg aria-hidden viewBox="0 0 14 10" width={14} height={10} className="absolute left-[calc(var(--spacing-s3)+9px)] top-s2 md:top-[calc(12.5%-24px)]">
+      <span aria-hidden className="absolute left-s1 w-[calc(var(--spacing-s3)+13px)] top-[calc(12.5%-34px)] bottom-[calc(12.5%-34px)] rounded-[10px] border-2" style={{ borderColor: LOOP }} />
+      <svg aria-hidden viewBox="0 0 14 10" width={14} height={10} className="absolute left-[calc(var(--spacing-s3)+9px)] top-[calc(12.5%-24px)]">
         <path d="M0 0H14L7 10Z" fill={LOOP} />
       </svg>
       <svg aria-hidden viewBox="0 0 14 10" width={14} height={10} className="absolute left-[-1px] top-[calc(50%-5px)]">
@@ -281,7 +281,7 @@ export default function About({ heading = 'h2', room = ABOUT_ROOM }: { heading?:
     }
     const next = detailAfter(detail, e);
     setDetail(next);
-    const back = e.step === 3 ? [...(frame.current?.querySelectorAll<HTMLElement>('[data-more], [data-more-link]') ?? [])].find(b => b.offsetParent) : actions.current[e.step];
+    const back = e.step === 3 ? [...(frame.current?.querySelectorAll<HTMLElement>('[data-more]') ?? [])].find(b => b.offsetParent) : actions.current[e.step];
     if (next === null && e.kind !== 'step') back?.focus({ preventScroll: true });
   };
   const sendRef = useRef(send);
@@ -409,7 +409,7 @@ export default function About({ heading = 'h2', room = ABOUT_ROOM }: { heading?:
       <Sheet of={stepSheet(3)} side={side} note={sheetReal ? rowLabel(sheetRow.hand, sheetRow.turn) : 'an example'} onClose={close(3)}>
         <div className="flex flex-col gap-s4 text-body leading-normal">
           <p>The row above is a summary. This is the full row.</p>
-          <div className="md:columns-2 md:gap-x-s6">
+          <div className="columns-2 gap-x-s6">
             {rowGroups(sheetRow, sheetReal).map(g => (
               <section key={g.k} aria-labelledby={`about-row-${g.k}`} className="break-inside-avoid pb-s4 flex flex-col gap-s1 min-w-0">
                 <h4 id={`about-row-${g.k}`} className="caps">{g.title}</h4>
@@ -439,7 +439,7 @@ export default function About({ heading = 'h2', room = ABOUT_ROOM }: { heading?:
           style={on ? { background: BLUE, color: 'white' } : { background: 'var(--page)', boxShadow: `inset 0 0 0 1.5px ${RULE}`, color: MUTED }}>
           {st.n}
         </span>
-        <span className={`text-title leading-7 font-bold md:tracking-tight md:whitespace-nowrap motion-safe:transition-opacity ${on ? '' : 'opacity-55'}`}>{st.title}</span>
+        <span className={`text-title leading-7 font-bold tracking-tight whitespace-nowrap motion-safe:transition-opacity ${on ? '' : 'opacity-55'}`}>{st.title}</span>
       </button>
     );
   };
@@ -459,22 +459,22 @@ export default function About({ heading = 'h2', room = ABOUT_ROOM }: { heading?:
   });
   return (
     <article ref={article} data-about data-step-focus={view}
-      className={`flex flex-col text-lead leading-normal w-full max-w-[calc(var(--col-w,1328px)/var(--k,1))] mx-auto ${tab === 'how' ? 'md:h-(--about-h)' : tab === 'why' ? 'md:h-(--about-why-h)' : 'md:h-(--about-room)'}`}
+      className={`flex flex-col text-lead leading-normal w-full max-w-[calc(var(--col-w,1328px)/var(--k,1))] mx-auto ${tab === 'how' ? 'h-(--about-h)' : tab === 'why' ? 'h-(--about-why-h)' : 'h-(--about-room)'}`}
       style={{ color: TEXT, '--fade-ms': `${FADE_MS}ms`, '--about-room': `calc(100svh / var(--k, 1) - ${room}px)`, '--about-fw': `calc((var(--about-room) - ${FRAME_CHROME + KEEP}px) * ${TABLE.w / TABLE.h})`, '--about-frame-w': `min(var(--about-fw), min(100cqw, var(--col-w, 1328px) / var(--k, 1)) - ${STEPS_MIN + SPACE.s8 + KEEP}px)`, '--about-h': `min(var(--about-room) - ${KEEP}px, ${FRAME_CHROME}px + var(--about-frame-w) * ${TABLE.h / TABLE.w})`, '--about-why-h': `min(var(--about-room), var(--about-h) + ${WHY_EXTRA}px)`, '--about-panel-h': `calc(var(--about-h) - ${HEAD + GAP}px)` } as React.CSSProperties}>
-      <header onPointerOver={warmWhy} onFocus={warmWhy} className="flex flex-col items-start gap-s3 shrink-0 md:flex-row md:items-center md:justify-between md:gap-x-s6 md:h-ctl">
+      <header onPointerOver={warmWhy} onFocus={warmWhy} className="flex flex-row items-center justify-between gap-y-s3 gap-x-s6 shrink-0 h-ctl">
         <H className="sr-only">About No-LLMit</H>
-        <Tabs label="About" id="about" options={VIEWS} value={tab} onChange={choose} after={viewAfterKey} className="max-md:w-full" />
+        <Tabs label="About" id="about" options={VIEWS} value={tab} onChange={choose} after={viewAfterKey} />
       </header>
-      <div ref={views} className="mt-s6 grid grid-cols-[minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)] md:flex-1 md:min-h-0">
-        <section {...panel('how')} className={`[grid-area:1/1] flex flex-col min-h-0 min-w-0 md:self-start md:h-(--about-panel-h) ${hold(how)}`}>
-          <div className="flex flex-col gap-s6 md:grid md:grid-cols-[minmax(400px,1fr)_minmax(0,var(--about-frame-w))] md:gap-x-s8 md:flex-1 md:min-h-0">
+      <div ref={views} className="mt-s6 grid grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] flex-1 min-h-0">
+        <section {...panel('how')} className={`[grid-area:1/1] flex flex-col min-h-0 min-w-0 self-start h-(--about-panel-h) ${hold(how)}`}>
+          <div className="grid grid-cols-[minmax(400px,1fr)_minmax(0,var(--about-frame-w))] gap-y-s6 gap-x-s8 flex-1 min-h-0">
             <section aria-label="How it works" data-region="steps" className={`flex flex-col min-h-0 min-w-0 ${fade(how)} ${late('how')}`}>
-              <ol aria-label="How it works" aria-describedby="about-loop" className="relative flex-1 min-h-0 flex flex-col max-md:gap-s2">
+              <ol aria-label="How it works" aria-describedby="about-loop" className="relative flex-1 min-h-0 flex flex-col">
                 <LoopRail />
-                {STEPS.map(st => <li key={st.n} className="md:flex-1 md:min-h-0 max-md:h-16">{stepButton(st)}</li>)}
+                {STEPS.map(st => <li key={st.n} className="flex-1 min-h-0">{stepButton(st)}</li>)}
               </ol>
               <p id="about-loop" className="sr-only">The four steps repeat for every decision.</p>
-              <p className="flex flex-wrap items-center gap-x-s2 mt-s3 min-h-8 shrink-0 px-s3 text-body md:flex-nowrap md:whitespace-nowrap" style={{ color: MUTED }}>
+              <p className="flex flex-nowrap items-center gap-x-s2 mt-s3 min-h-8 shrink-0 px-s3 text-body whitespace-nowrap" style={{ color: MUTED }}>
                 <span>Open 9am to 9pm ET, about {HANDS_A_DAY} hands a day.</span>
                 <button ref={caveatsButton} type="button" data-caveats aria-expanded={caveats} aria-controls="about-detail-caveats" onClick={toggleCaveats}
                   className="font-semibold rounded-sm hover:underline outline-none focus-visible:[outline:2px_solid_rgb(35,131,226)]" style={{ color: BLUE }}>
@@ -483,19 +483,19 @@ export default function About({ heading = 'h2', room = ABOUT_ROOM }: { heading?:
               </p>
             </section>
             <div data-region="frame" data-frame data-subject={picture}
-              ref={frame} className="relative min-h-0 min-w-0 md:h-full max-md:min-h-[560px] max-md:flex max-md:flex-col">
+              ref={frame} className="relative min-h-0 min-w-0 h-full">
               <div data-picture="table" aria-hidden={!onTable} inert={!onTable || undefined}
-                className={`relative z-10 md:absolute md:inset-0 ${view === 3 ? 'max-md:hidden' : ''} ${fade(onTable && how, slide !== null)} ${onTable && how ? 'visible' : ''}`}
+                className={`z-10 absolute inset-0 ${fade(onTable && how, slide !== null)} ${onTable && how ? 'visible' : ''}`}
                 onPointerOver={e => fromTable(e.target as Element)} onPointerLeave={e => { if (e.pointerType !== 'touch') setHotAt(null); }}>
                 {tableKept && <LiveTable fill quiet layer={view} marks={onTable ? marks : []} dim={onTable && hot !== null} spot={onTable && hot === null ? spot : NO_SPOT} status={<StatusLine />} />}
               </div>
-              <div data-picture="dataset" aria-hidden={view !== 3} inert={view !== 3 || undefined} className={`${view === 3 ? 'max-md:relative' : 'absolute'} md:absolute inset-0 overflow-hidden ${fade(how && view === 3)}`}>
+              <div data-picture="dataset" aria-hidden={view !== 3} inert={view !== 3 || undefined} className={`absolute inset-0 overflow-hidden ${fade(how && view === 3)}`}>
                 <DatasetView log={log} lit={litKey} hands={stats?.scope.hands ?? null} names={seated} onRow={openRow} />
               </div>
               <div data-picture="stats" aria-hidden={view !== 4} inert={view !== 4 || undefined} className={`absolute inset-0 overflow-hidden ${fade(how && view === 4)}`}>
                 <StatsView acting={acting} seated={gameState?.players.map(p => p.name).filter(Boolean) ?? []} onStats={toStats} />
               </div>
-              {stepInfo(view).detail && <div className={`${fade(how)} z-40 md:absolute md:top-0 md:right-0 max-md:relative max-md:order-first max-md:flex max-md:justify-end max-md:px-s4 max-md:pt-s4`}>
+              {stepInfo(view).detail && <div className={`${fade(how)} z-40 absolute top-0 right-0`}>
                 <DetailAction key={view} step={view} open={detail === view} onToggle={() => { setPicked(null); send({ kind: 'toggle', step: view }); }} ref={el => { actions.current[view] = el; }} />
               </div>}
               <AnimatePresence>
@@ -515,12 +515,12 @@ export default function About({ heading = 'h2', room = ABOUT_ROOM }: { heading?:
           className={`[grid-area:1/1] flex flex-col items-start min-h-0 min-w-0 outline-none focus-visible:[outline:2px_solid_rgb(35,131,226)] ${hold(tab === 'why')}`}>
           <WhyReplay shown={tab === 'why'} on={tab === 'why' && slide === null} instant={slide !== null} late={slide?.to === 'why'} slot={slot} warm={whyWarm || shown.onScreen} />
         </section>
-        <section {...panel('next')} className={`[grid-area:1/1] flex flex-col md:justify-center md:items-center min-h-0 min-w-0 ${fade(tab === 'next')}`}>
-          <div className={`w-full flex flex-col divide-y divide-[rgba(55,53,47,0.16)] md:w-fit md:max-w-full md:grid md:grid-cols-[repeat(3,max-content)] md:divide-y-0 md:divide-x ${tab === 'next' ? 'motion-safe:animate-[fade-in_var(--fade-ms)_ease-out]' : ''}`}>
+        <section {...panel('next')} className={`[grid-area:1/1] flex flex-col justify-center items-center min-h-0 min-w-0 ${fade(tab === 'next')}`}>
+          <div className={`w-fit max-w-full grid grid-cols-[repeat(3,max-content)] divide-x divide-[rgba(55,53,47,0.16)] ${tab === 'next' ? 'motion-safe:animate-[fade-in_var(--fade-ms)_ease-out]' : ''}`}>
             <Column id="donations" title="Donations" action={<DonateButton />}>
-              <p className="md:whitespace-nowrap"><OwnerLine line={DONATION[0]} /></p>
-              <p className="md:whitespace-nowrap">{DONATION[1]}</p>
-              {DONATION.slice(2).map(line => <p key={line} className="md:whitespace-nowrap" style={{ color: MUTED }}>{line}</p>)}
+              <p className="whitespace-nowrap"><OwnerLine line={DONATION[0]} /></p>
+              <p className="whitespace-nowrap">{DONATION[1]}</p>
+              {DONATION.slice(2).map(line => <p key={line} className="whitespace-nowrap" style={{ color: MUTED }}>{line}</p>)}
             </Column>
             <Column id="dataset" title="Open-source dataset" action={
               <a href={`#${WAITLIST_INPUT}`} onClick={e => { e.preventDefault(); toWaitlist(); }}
@@ -529,11 +529,11 @@ export default function About({ heading = 'h2', room = ABOUT_ROOM }: { heading?:
                 <ArrowRight size={13} weight="bold" aria-hidden />
               </a>
             }>
-              <p className="font-bold md:whitespace-nowrap">Every hand history joins a free, open-source dataset on {DATASET_DATE}.</p>
-              <p className="md:whitespace-nowrap" style={{ color: MUTED }}>Parquet on Hugging Face, CC BY 4.0, updated every night.</p>
+              <p className="font-bold whitespace-nowrap">Every hand history joins a free, open-source dataset on {DATASET_DATE}.</p>
+              <p className="whitespace-nowrap" style={{ color: MUTED }}>Parquet on Hugging Face, CC BY 4.0, updated every night.</p>
             </Column>
             <Column id="play" title={<>Play vs. <span className="normal-case">LLMs</span></>} action={<PlaySoonButton />}>
-              <p className="md:whitespace-nowrap">Take on the models yourself.</p>
+              <p className="whitespace-nowrap">Take on the models yourself.</p>
             </Column>
           </div>
         </section>

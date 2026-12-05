@@ -1,13 +1,4 @@
 import { useSyncExternalStore } from "react";
-import { DESK, isDraftA, isPhone, onLayoutChange } from "@/lib/layout";
-import { CARD_CLASS, CARD_SIZES } from "@/lib/sizes";
-
-export { CARD_CLASS, CARD_SIZES };
-
-export const cardSizeNow = (): number => (isPhone() ? 0 : 1);
-export const deckSize = (size = cardSizeNow()) => (isDraftA() ? CARD_SIZES[1] : CARD_SIZES[size]);
-
-export const useCardSize = () => useSyncExternalStore(onLayoutChange, cardSizeNow, () => 0);
 
 export type View = { t: string | null; tables: boolean };
 export const VIEW_KEY = 'no-llmit:view';
@@ -22,7 +13,7 @@ export function resolveView(search: string, nav: string, state: unknown, stored:
   try { saved = stored ? JSON.parse(stored) : null; } catch { saved = null; }
   return { view: ok(saved) ? { t: saved.t, tables: saved.tables } : { t: null, tables: false }, legacy: false };
 }
-function bootView(resolve: typeof resolveView, key: string, desk: string | null): View {
+function bootView(resolve: typeof resolveView, key: string, early: boolean): View {
   const entry = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
   let nav = 'navigate';
   try { if (entry && new URL(entry.name).pathname === location.pathname) nav = entry.type; } catch { nav = 'navigate'; }
@@ -34,10 +25,10 @@ function bootView(resolve: typeof resolveView, key: string, desk: string | null)
   try { history.scrollRestoration = 'manual'; } catch {}
   history.replaceState(Object.assign({ tablesDepth: 0 }, history.state, { view: r.view, model: null }), '', u.pathname + u.search);
   try { sessionStorage.setItem(key, JSON.stringify(r.view)); } catch { stored = null; }
-  if (desk && r.view.tables && !r.view.t && matchMedia(desk).matches) document.documentElement.setAttribute('data-overview', '');
+  if (early && r.view.tables && !r.view.t) document.documentElement.setAttribute('data-overview', '');
   return r.view;
 }
-export const OVERVIEW_FIRST = `try{(${bootView})(${resolveView},${JSON.stringify(VIEW_KEY)},${JSON.stringify(DESK)})}catch(e){}`;
+export const OVERVIEW_FIRST = `try{(${bootView})(${resolveView},${JSON.stringify(VIEW_KEY)},true)}catch(e){}`;
 const sameView = (a: View, b: View) => a.t === b.t && a.tables === b.tables;
 const heldView = (): View | null => {
   const v = (history.state as { view?: View } | null)?.view;
@@ -47,7 +38,7 @@ let view: View | null = null;
 const save = (v: View) => { try { sessionStorage.setItem(VIEW_KEY, JSON.stringify(v)); } catch { return; } };
 const current = (): View => {
   if (view) return view;
-  view = heldView() ?? bootView(resolveView, VIEW_KEY, null);
+  view = heldView() ?? bootView(resolveView, VIEW_KEY, false);
   return view;
 };
 const onPop = () => {
@@ -59,10 +50,8 @@ const onPop = () => {
   dispatchEvent(new Event('focuschange'));
 };
 if (typeof window !== 'undefined') addEventListener('popstate', onPop);
-const query = (k: string) => new URLSearchParams(window.location.search).get(k);
 const noSub = () => () => {};
 const onView = (cb: () => void) => { addEventListener('focuschange', cb); return () => removeEventListener('focuschange', cb); };
-export const useTallTable = () => useSyncExternalStore(noSub, () => query('table') === 'tall', () => false);
 export const DEFAULT_TABLE = '5-10-200bb';
 export const defaultTableOf = (keys: readonly string[]) => (keys.includes(DEFAULT_TABLE) ? DEFAULT_TABLE : keys[0] ?? null);
 export const urlIsLanding = () => { const v = current(); return !v.t && !v.tables; };
@@ -105,4 +94,4 @@ export const backToTables = () => {
   history.go(-d);
 };
 
-export const useLayout = () => useSyncExternalStore(onLayoutChange, () => (isPhone() ? 'phone' : 'desk'), () => null);
+export const useHydrated = () => useSyncExternalStore(noSub, () => true, () => false);

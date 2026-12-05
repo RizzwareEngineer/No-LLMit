@@ -74,9 +74,9 @@ export function readTable(page: Page): Promise<DrawnTable> {
     const seats = [...screen.querySelectorAll<HTMLElement>('[data-seat]')].filter(shown).map(s => ({
       seat: Number(s.dataset.seat),
       position: s.querySelector('[data-position]')?.textContent?.trim() ?? null,
-      stack: (s.querySelector('[data-lcp="seat-stack"]') ?? s.querySelector('[data-lod-text] [data-chips]'))?.textContent?.trim() ?? null,
+      stack: s.querySelector('[data-lod-text] [data-chips]')?.textContent?.trim() ?? null,
       cards: [...s.querySelectorAll('[data-hole] [role=img]')].filter(shown).map(c => c.getAttribute('aria-label') ?? ''),
-      acting: s.classList.contains('border-animation') || !!s.querySelector('[data-clock-ring]'),
+      acting: s.classList.contains('border-animation'),
     }));
     const board = [...screen.querySelectorAll('[data-felt-cards] [role=img]')].filter(shown).map(c => c.getAttribute('aria-label') ?? '');
     const pot = [...screen.querySelectorAll('[aria-label^="Pot "]')].find(shown)?.getAttribute('aria-label')?.slice(4) ?? null;
@@ -123,7 +123,7 @@ export const tableName = (key: string) => { const [sb, bb, depth] = key.split('-
 export async function openAbout(page: Page) {
   await page.goto('/');
   await expect(async () => {
-    await page.locator('[data-about-pill], [data-about-link]').or(page.locator('[data-tab-bar]').getByRole('button', { name: 'About' })).filter({ visible: true }).first().click({ timeout: 2000 });
+    await page.locator('[data-about-pill]').filter({ visible: true }).first().click({ timeout: 2000 });
     await expect(page.locator('article[data-about]').filter({ visible: true }).first()).toBeInViewport({ timeout: 3000 });
   }).toPass({ timeout: 30_000 });
   await expect.poll(() => page.evaluate(() => new Promise<boolean>(done => { const y = scrollY; setTimeout(() => done(scrollY === y && Math.abs(document.getElementById('about')!.getBoundingClientRect().top) < 2), 300); }))).toBe(true);

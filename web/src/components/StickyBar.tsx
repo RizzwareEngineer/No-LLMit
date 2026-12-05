@@ -1,15 +1,12 @@
 'use client';
 
-import { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { AnimatePresence, animate, motion } from 'motion/react';
-import { SpeakerHigh, SpeakerSlash, SquaresFour } from '@phosphor-icons/react';
-import { backToOverview, useScreen } from '@/components/Section';
-import SoundToggle, { UnitToggle } from '@/components/SoundToggle';
+import SoundToggle from '@/components/SoundToggle';
 import DonateButton from '@/components/DonateButton';
 import { PILL } from '@/lib/controls';
 import { useFillIn } from '@/lib/boxes';
-import { isSoundOn, setSoundOn, subscribeSound } from '@/lib/sound';
-import { noSub, prefersReducedMotion } from '@/lib/layout';
+import { prefersReducedMotion } from '@/lib/layout';
 import { BAR_ITEMS, barStatus, type BarPlace } from '@/lib/aboutData';
 import { BLUE, EASE_CURVE, MUTED, TEXT } from '@/lib/tokens';
 
@@ -53,7 +50,7 @@ export default function TopBar({ show, slide = true, blank = false, label, table
       {show && (
         <motion.div
           data-desk-bar
-          className="fixed top-0 inset-x-0 z-40 pb-px shadow-[inset_0_-1px_0_rgba(55,53,47,0.09)] bg-white/85 backdrop-blur-md max-md:hidden md:[zoom:var(--k,1)]"
+          className="fixed top-0 inset-x-0 z-40 pb-px shadow-[inset_0_-1px_0_rgba(55,53,47,0.09)] bg-white/85 backdrop-blur-md [zoom:var(--k,1)]"
           initial={{ y: slide ? '-100%' : 0, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: '-100%', opacity: 0 }}
@@ -84,40 +81,5 @@ export default function TopBar({ show, slide = true, blank = false, label, table
         </motion.div>
       )}
     </AnimatePresence>
-  );
-}
-
-const TAP = "[&_button]:relative [&_button]:after:absolute [&_button]:after:-inset-x-1 [&_button]:after:-inset-y-[11px] [&_button]:after:content-['']";
-
-export function PhoneBar({ show = true, blank = false, live, watching, handNumber }: { show?: boolean; blank?: boolean; live: boolean; watching?: number; handNumber: number; pot?: number }) {
-  const hydrated = useSyncExternalStore(noSub, () => true, () => false);
-  const screen = useScreen();
-  const detail = screen === 'race' || screen === 'stats-table' || screen === 'pairwise';
-  const sound = useSyncExternalStore(subscribeSound, isSoundOn, () => false);
-  const row = useRef<HTMLDivElement>(null);
-  useFillIn(row, !blank);
-  return (
-    <div data-phone-bar data-shown={(hydrated && show) || undefined} inert={hydrated && !show} className="md:hidden fixed top-0 inset-x-0 z-40 border-b border-notion bg-white pt-[env(safe-area-inset-top)] motion-safe:transition-transform motion-safe:duration-200" style={hydrated ? { transform: show ? 'none' : 'translateY(-100%)' } : undefined}>
-      <div ref={row} className={`h-11 px-s3 flex items-center gap-s3 text-body whitespace-nowrap ${blank ? '[&>*]:invisible' : ''}`} style={{ color: TEXT }}>
-        <span data-brand className="font-bold">No-LLMit</span>
-        <span data-watching className="flex items-center gap-s2 tabular-nums" title={watching === undefined ? undefined : `${watching.toLocaleString('en-US')} watching`}
-          aria-label={`${live ? 'Live' : 'Not live'}${watching !== undefined ? `, ${watching.toLocaleString('en-US')} watching` : ''}`} role="status">
-          <span aria-hidden className="inline-block w-2 h-2 rounded-full" style={{ background: live ? 'rgb(220, 38, 38)' : MUTED }} />
-          {watching !== undefined && <span aria-hidden>{watching.toLocaleString('en-US')}<span className="max-[374px]:hidden"> watching</span></span>}
-        </span>
-        {handNumber > 0 && !detail && <span className="tabular-nums max-[359px]:hidden" style={{ color: MUTED }}><span className="max-[429px]:hidden">Hand </span>#{handNumber}</span>}
-        {detail && (
-          <button onClick={backToOverview} className="shrink-0 flex items-center gap-s1 rounded px-s2 h-11 font-semibold" style={{ color: BLUE }}>
-            <SquaresFour size={13} weight="bold" aria-hidden />Overview
-          </button>
-        )}
-        <div className="ml-auto shrink-0 flex items-center gap-s1">
-          {!detail && <span className={TAP}><UnitToggle /></span>}
-          <button type="button" onClick={() => setSoundOn(!sound)} aria-pressed={sound} aria-label="Sound" data-sound className="flex items-center justify-center w-11 h-11 -mr-s2" style={{ color: sound ? TEXT : MUTED }}>
-            {sound ? <SpeakerHigh size={18} weight="bold" aria-hidden /> : <SpeakerSlash size={18} weight="bold" aria-hidden />}
-          </button>
-        </div>
-      </div>
-    </div>
   );
 }
