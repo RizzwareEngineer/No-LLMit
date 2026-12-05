@@ -9,7 +9,7 @@ import { BLUE, MUTED, TEXT } from '@/lib/tokens';
 
 export const RULE = 'rgba(55, 53, 47, 0.16)';
 export const LABEL = 'text-body leading-snug font-semibold uppercase tracking-wider';
-export const DATASET_DATE = 'Monday, Dec 7';
+export const DATASET_DATE = 'soon';
 export const HANDS_A_DAY = 250;
 export const SPONSORS = 'https://github.com/sponsors/RizzwareEngineer';
 export const OWNER = 'https://github.com/RizzwareEngineer';

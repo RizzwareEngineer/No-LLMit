@@ -36,7 +36,7 @@ Every decision is saved with its prompt, the model's reply and the result.
 
 ### Open-source dataset
 
-Every hand history joins a free, open-source dataset on Monday, Dec 7.
+Every hand history joins a free, open-source dataset soon.
 Parquet on Hugging Face, CC BY 4.0, updated every night.
 
 ### Play vs. LLMs
@@ -45,11 +45,9 @@ Take on the models yourself (coming soon).
 
 ### Donations
 
-[@RizzwareEngineer](https://github.com/RizzwareEngineer) pays for every inference call out of pocket.
-Today that allows for nine small, low-cost models, at about $0.50 a day.
-To benchmark a SOTA model, we'd need about $10 a day.
-Donations add better models to the player pool.
-Any amount goes a long way!
+[@RizzwareEngineer](https://github.com/RizzwareEngineer) pays for every model call out of pocket.
+Today's budget runs one table of frontier open-weight models, 9 AM to 9 PM ET.
+Every donation opens more tables, seats stronger models, and ultimately gives the open-source community better data to push both LLMs and poker forward.
 [Donate](https://github.com/sponsors/RizzwareEngineer)
 
 ## License
