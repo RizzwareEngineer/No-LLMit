@@ -430,7 +430,7 @@ const PHONE_BOX = 'calc(100svh - var(--spacing-bar) * var(--k, 1) - var(--top) -
 const useNativeTimeline = () =>
   useSyncExternalStore(noSub, () => CSS.supports('animation-timeline: view()') && CSS.supports('timeline-scope: --a'), () => true);
 
-export function Recede({
+function Recede({
   by,
   timeline,
   ref,
@@ -464,7 +464,7 @@ export function Recede({
   );
 }
 
-export function Card({
+function Card({
   id,
   title,
   aside,
@@ -513,7 +513,7 @@ export function Card({
   );
 }
 
-export function AboutCue() {
+function AboutCue() {
   return (
     <div className="shrink-0 flex justify-center mt-[calc(var(--cue-gap)*var(--k,1)/var(--sz,1))] max-md:mt-s3">
       <button onClick={() => pageBy(1)} data-pill data-about-next className={`${NEXT_BUTTON} ${PILL_MIN} md:[zoom:calc(var(--k,1)/var(--sz,1))]`} style={NEXT_STYLE}>

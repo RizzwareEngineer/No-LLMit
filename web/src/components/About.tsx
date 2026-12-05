@@ -34,18 +34,18 @@ const HEAD = CONTROL.md.h, GAP = SPACE.s6, KEEP = 2 * SPACE.s4, TABLE = { w: 100
 const FRAME_CHROME = HEAD + GAP + TABLE_CHROME.above + TABLE_CHROME.below, STEPS_MIN = 400, WHY_EXTRA = CONTROL.md.h + SPACE.s3 + WHY_GROW;
 const FADE_MS = 300;
 
-export const LIT_TEXT = { background: 'rgba(35, 131, 226, 0.18)', color: TEXT } as const;
-export const DIM = 'opacity-35';
+const LIT_TEXT = { background: 'rgba(35, 131, 226, 0.18)', color: TEXT } as const;
+const DIM = 'opacity-35';
 const STRONG_TEXT = { background: 'rgba(35, 131, 226, 0.28)', color: TEXT, boxShadow: `inset 0 -2px 0 ${BLUE}` } as const;
 const QUIET_TEXT = { background: 'rgba(35, 131, 226, 0.05)' } as const;
-export const BOX = { background: 'rgba(55, 53, 47, 0.04)', color: TEXT } as const;
+const BOX = { background: 'rgba(55, 53, 47, 0.04)', color: TEXT } as const;
 
-export const hover = (k: string, onHot: (k: string | null, on: boolean) => void) => ({
+const hover = (k: string, onHot: (k: string | null, on: boolean) => void) => ({
   onPointerEnter: () => onHot(k, true),
   onPointerLeave: (e: React.PointerEvent) => { if (e.pointerType !== 'touch') onHot(k, false); },
 });
 
-export function Part({ k, lit, attr, onHot, children }: { k: string; lit: boolean | 'strong'; attr: string; onHot: (k: string | null, on: boolean) => void; children: React.ReactNode }) {
+function Part({ k, lit, attr, onHot, children }: { k: string; lit: boolean | 'strong'; attr: string; onHot: (k: string | null, on: boolean) => void; children: React.ReactNode }) {
   return (
     <span {...{ [attr]: k }} data-lit={lit || undefined} {...hover(k, onHot)} onClick={() => onHot(k, true)}
       className="rounded-sm cursor-default motion-safe:transition-[background-color] [box-decoration-break:clone]" style={lit === 'strong' ? STRONG_TEXT : lit ? LIT_TEXT : QUIET_TEXT}>
@@ -54,7 +54,7 @@ export function Part({ k, lit, attr, onHot, children }: { k: string; lit: boolea
   );
 }
 
-export function Block({ id, title, note, lit = false, dim = false, onHot, pre = true, children }: { id: string; title?: string; note?: string; lit?: boolean; dim?: boolean; onHot?: (on: boolean) => void; pre?: boolean; children: React.ReactNode }) {
+function Block({ id, title, note, lit = false, dim = false, onHot, pre = true, children }: { id: string; title?: string; note?: string; lit?: boolean; dim?: boolean; onHot?: (on: boolean) => void; pre?: boolean; children: React.ReactNode }) {
   return (
     <section data-prompt={id} data-lit={lit || undefined} aria-labelledby={title ? `about-${id}` : undefined}
       onPointerEnter={onHot && (() => onHot(true))}
@@ -72,9 +72,9 @@ export function Block({ id, title, note, lit = false, dim = false, onHot, pre = 
   );
 }
 
-export const fieldText = (v: unknown) => (typeof v === 'string' ? JSON.stringify(v) : JSON.stringify(v)?.replace(/,"/g, ', "').replace(/},{/g, '}, {').replace(/":/g, '": ') ?? 'null');
+const fieldText = (v: unknown) => (typeof v === 'string' ? JSON.stringify(v) : JSON.stringify(v)?.replace(/,"/g, ', "').replace(/},{/g, '}, {').replace(/":/g, '": ') ?? 'null');
 
-export function DetailAction({ step, open, onToggle, ref }: { step: Step; open: boolean; onToggle: () => void; ref: React.Ref<HTMLButtonElement> }) {
+function DetailAction({ step, open, onToggle, ref }: { step: Step; open: boolean; onToggle: () => void; ref: React.Ref<HTMLButtonElement> }) {
   const info = stepInfo(step);
   return (
     <button ref={ref} type="button" data-detail-action={step} aria-expanded={open} aria-controls={`about-detail-${step}`} onClick={onToggle}
@@ -86,10 +86,10 @@ export function DetailAction({ step, open, onToggle, ref }: { step: Step; open: 
 }
 
 type SheetOf = { k: string; title: string; cover: Cover };
-export const stepSheet = (n: Step): SheetOf => ({ k: String(n), title: stepInfo(n).sheet ?? '', cover: stepInfo(n).cover });
-export const CAVEATS_SHEET: SheetOf = { k: 'caveats', title: 'Caveats', cover: 'whole' };
+const stepSheet = (n: Step): SheetOf => ({ k: String(n), title: stepInfo(n).sheet ?? '', cover: stepInfo(n).cover });
+const CAVEATS_SHEET: SheetOf = { k: 'caveats', title: 'Caveats', cover: 'whole' };
 
-export function Sheet({ of: { k, title, cover }, side, note, onClose, children }: { of: SheetOf; side: Side; note?: string; onClose: () => void; children: React.ReactNode }) {
+function Sheet({ of: { k, title, cover }, side, note, onClose, children }: { of: SheetOf; side: Side; note?: string; onClose: () => void; children: React.ReactNode }) {
   const reduce = useReducedMotion();
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => { ref.current?.focus({ preventScroll: true }); }, []);
