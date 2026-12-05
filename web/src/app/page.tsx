@@ -17,7 +17,7 @@ import { TableBigBlind } from "@/lib/amounts";
 import UsageIndicator, { useUsage } from "@/components/UsageIndicator";
 import StatsSections from "@/components/StatsScreens";
 import { LiveCtx, useLiveValue } from "@/components/about/live";
-import { ModelDrawer } from "@/lib/drawer";
+import { ModelDrawer, loadDrawer, onDrawerLoaded } from "@/lib/drawer";
 import { closeModel, forgetModel, useModelView } from "@/lib/modelView";
 import StickyBar, { PhoneBar } from "@/components/StickyBar";
 import StatsButton from "@/components/StatsButton";
@@ -46,7 +46,6 @@ import { SLIDE_EASE, SLIDE_GAP, SLIDE_MS, UNIT_BOXES, type UnitBox, clipOf, push
 import { BLUE, EASE, MUTED, SHADOW, TEXT } from "@/lib/tokens";
 import { stakesText } from "@/lib/format";
 import StatusRow from "@/components/StatusRow";
-import { useDrawerLoader } from "@/lib/useDrawerLoader";
 import { usePagedInput } from "@/lib/usePagedInput";
 
 function fitStage(phone: string, box: typeof stageBox, scale: typeof stageScale, column: typeof pageColumn, f: typeof FIT) {
@@ -204,7 +203,30 @@ export default function Home() {
     top();
     if (document.readyState !== "complete") window.addEventListener("load", top, { once: true });
   }, []);
-  const { drawerEver, drawerFailed } = useDrawerLoader(drawerSlug);
+  const [drawerEver, setDrawerEver] = useState(false);
+  const [drawerFailed, setDrawerFailed] = useState(false);
+  useEffect(() => {
+    if (!drawerSlug || drawerEver) return;
+    let live = true;
+    loadDrawer().then(() => { if (live) { setDrawerFailed(false); setDrawerEver(true); } }, () => { if (live) { setDrawerFailed(true); closeModel(); } });
+    return () => { live = false; };
+  }, [drawerSlug, drawerEver]);
+  useEffect(() => onDrawerLoaded(() => setDrawerFailed(false)), []);
+  useEffect(() => {
+    if (!drawerFailed) return;
+    const clear = () => setDrawerFailed(false);
+    const t = setTimeout(clear, 6000);
+    addEventListener('pointerdown', clear, { capture: true, passive: true });
+    addEventListener('keydown', clear, { capture: true, passive: true });
+    return () => { clearTimeout(t); removeEventListener('pointerdown', clear, { capture: true }); removeEventListener('keydown', clear, { capture: true }); };
+  }, [drawerFailed]);
+  useEffect(() => {
+    const near = (e: Event) => { if (e.target instanceof Element && e.target.closest('[data-model]')) { loadDrawer().catch(() => {}); off(); } };
+    const off = () => { removeEventListener('pointerover', near, true); removeEventListener('touchstart', near, true); };
+    addEventListener('pointerover', near, { capture: true, passive: true });
+    addEventListener('touchstart', near, { capture: true, passive: true });
+    return off;
+  }, []);
 
   const screen = useScreen();
 
