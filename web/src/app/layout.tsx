@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
-import { API_URL } from "@/lib/api";
+import { API_URL, SITE_URL } from "@/lib/api";
 import { PICTURE_SCRIPT } from "@/lib/layout";
 import { SIZE_VARS } from "@/lib/sizes";
 import { TAGLINE } from "@/lib/copy";
@@ -10,9 +10,10 @@ const title = "No-LLMit";
 const description = TAGLINE;
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://no-llmit.com"),
+  metadataBase: SITE_URL,
   title,
   description,
+  alternates: { canonical: "/" },
   openGraph: { title, description, type: "website", siteName: title },
   twitter: { card: "summary_large_image", title, description },
 };
