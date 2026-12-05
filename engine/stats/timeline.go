@@ -151,7 +151,7 @@ func (b *Builder) seriesRows(events []event, step, ref int, emit func(e, d int))
 	if len(events) == 0 {
 		return
 	}
-	chips := b.scaleTo(ref)
+	chips := b.chipsToBlind(ref)
 	total, sent, cur := 0.0, 0, -1
 	flush := func() {
 		if d := int(math.Round(total)) - sent; d != 0 {
