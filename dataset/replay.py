@@ -19,6 +19,8 @@ class Replay:
     folded: set
     anomaly: bool
     problems: list
+    small: int | None
+    returns: list[tuple[str, int, int]]
 
 
 def played(applied, amount, street_in, top):
@@ -46,6 +48,7 @@ def replay(h):
     returned = {s: 0 for s in order}
     blind = {s: 0 for s in order}
     folded, history, rows, problems = set(), [], [], []
+    returns: list[tuple[str, int, int]] = []
     hid = h["hand_id"]
 
     def put(s, chips):
@@ -61,6 +64,7 @@ def replay(h):
             s = next(s for s in order if street_in[s] == top)
             put(s, second - top)
             returned[s] += top - second
+            returns.append((street, s, top - second))
 
     small = next((s for s in order if pos[s] == "SB"), None)
     if small is None:
@@ -128,6 +132,15 @@ def replay(h):
         rows.append({**state, "played_action": action, "chips_added": added, "street_total": street_in[s],
                      "is_all_in": all_in})
     close_street()
+    live = [s for s in order if s not in folded]
+    if len(live) == 1:
+        covered = total_in[live[0]] + returned[live[0]]
+        for s in order:
+            extra = total_in[s] - covered
+            if extra > 0:
+                put(s, -extra)
+                returned[s] += extra
+                returns.append((street, s, extra))
 
     net = {int(k): v for k, v in h["result"]["net"].items()}
     for k in net:
@@ -137,7 +150,8 @@ def replay(h):
     anomaly = any(net.get(s, 0) + contributed[s] < 0 for s in order)
     if anomaly:
         contributed = {s: total_in[s] + returned[s] for s in order}
-    return Replay(rows=rows, contributed=contributed, blind=blind, folded=folded, anomaly=anomaly, problems=problems)
+    return Replay(rows=rows, contributed=contributed, blind=blind, folded=folded, anomaly=anomaly, problems=problems,
+                  small=small, returns=returns)
 
 
 def agrees(parsed, applied):
