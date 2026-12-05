@@ -108,7 +108,7 @@ test('/robots.txt allows every crawler and names the sitemap, /sitemap.xml lists
   expect([...(await sitemap.text()).matchAll(/<loc>([^<]*)<\/loc>/g)].map(m => m[1])).toEqual(['https://no-llmit.com/']);
   await routeToFrozenEngine(page);
   await page.goto('/');
-  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://no-llmit.com/');
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://no-llmit.com');
   await page.goto('/no-such-page');
   await expect.poll(() => address(page)).toBe('/');
 });
