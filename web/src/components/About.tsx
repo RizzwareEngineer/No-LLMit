@@ -9,7 +9,7 @@ import { pageTo } from '@/components/Section';
 import { Tabs } from '@/components/ui';
 import { DONATION } from '@/lib/copy';
 import { EXAMPLE_REPLY, EXAMPLE_USER_PROMPT, SYSTEM_PROMPT } from '@/lib/systemPrompt';
-import { CAVEATS, DATASET_DATE, Fact, HANDS_A_DAY, LABEL, OwnerLine, RULE, Waitlist } from '@/components/about/content';
+import { CAVEATS, DATASET_DATE, Fact, HANDS_A_DAY, LABEL, RULE, Waitlist } from '@/components/about/content';
 import { LiveTable, useLive, type Mark } from '@/components/about/live';
 import WhyReplay, { type WhySlot } from '@/components/about/why';
 import { DatasetView, useDataLog } from '@/components/about/dataset';
@@ -497,12 +497,10 @@ export default function About({ heading = 'h2', room = ABOUT_ROOM }: { heading?:
         <section {...panel('next')} className={`[grid-area:1/1] flex flex-col md:justify-center md:items-center min-h-0 min-w-0 ${fade(tab === 'next')}`}>
           <div className={`w-full flex flex-col divide-y divide-[rgba(55,53,47,0.16)] md:w-fit md:max-w-full md:grid md:grid-cols-[repeat(3,max-content)] md:divide-y-0 md:divide-x ${tab === 'next' ? 'motion-safe:animate-[fade-in_var(--fade-ms)_ease-out]' : ''}`}>
             <Column id="donations" title="Donations" action={<DonateButton />}>
-              <p className="md:whitespace-nowrap"><OwnerLine line={DONATION[0]} /></p>
-              <p className="md:whitespace-nowrap">{DONATION[1]}</p>
-              {DONATION.slice(2).map(line => <p key={line} className="md:whitespace-nowrap" style={{ color: MUTED }}>{line}</p>)}
+              <p className="md:max-w-[360px]">{DONATION}</p>
             </Column>
             <Column id="dataset" title="Open-source dataset" action={<Waitlist />}>
-              <p className="font-bold md:whitespace-nowrap">Every hand history joins a free, open-source dataset on {DATASET_DATE}.</p>
+              <p className="font-bold md:whitespace-nowrap">Every hand history joins a free, open-source dataset {DATASET_DATE}.</p>
               <p className="md:whitespace-nowrap" style={{ color: MUTED }}>Parquet on Hugging Face, CC BY 4.0, updated every night.</p>
             </Column>
             <Column id="play" title={<>Play vs. <span className="normal-case">LLMs</span></>} action={<PlaySoonButton />}>
