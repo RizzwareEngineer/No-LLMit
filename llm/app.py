@@ -97,7 +97,7 @@ def decide_turn(request: DecisionRequest):
         logging.INFO if ok else logging.WARNING,
         "decide player=%s seat=%d position=%s status=%s action=%s amount=%s attempts=%d latency_ms=%d tokens_in=%s tokens_out=%s"
         + ("" if ok else " error=%r"),
-        request.player_name, request.seat + 1, request.position, response.status, response.action, response.amount,
+        request.player_name, request.seat, request.position, response.status, response.action, response.amount,
         len(response.attempts), latency_ms, response.tokens_in, response.tokens_out,
         *(() if ok else (response.error,)),
     )
