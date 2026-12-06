@@ -5,7 +5,7 @@ import { motion, useReducedMotion } from 'motion/react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import LLMLogo from '@/components/LLMLogo';
 import { netColor } from '@/lib/stats';
-import { RULE, Waitlist } from '@/components/about/content';
+import { RULE } from '@/components/about/content';
 import { useLive } from '@/components/about/live';
 import { FULL_ROW_COLUMNS } from '@/lib/aboutTurn';
 import {
@@ -176,7 +176,6 @@ export function DatasetView({ log, lit, hands, names, onRow }: { log: ReturnType
         </p>
         </div>
       </div>
-      <div className="mt-auto pt-s3 shrink-0"><Waitlist /></div>
     </div>
   );
 }

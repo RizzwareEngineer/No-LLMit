@@ -110,7 +110,7 @@ test('the About marks measure the table only while About is on screen, and the d
   expect(statsFetches).toEqual([]);
 });
 
-test('the dataset waitlist in Next counts sign-ups, refuses an address that is not one without sending it, and takes a real one while Next stays open, and the waitlist in How at step 3 still refuses an address that is not one', async ({ page }) => {
+test('the dataset waitlist in Next counts sign-ups, refuses an address that is not one without sending it, and takes a real one while Next stays open, and How at step 3 has no waitlist form', async ({ page }) => {
   const posts: string[] = [];
   page.on('request', r => { if (r.method() === 'POST' && r.url().endsWith('/api/waitlist')) posts.push(r.postData() ?? ''); });
   await routeToStatsEngine(page);
@@ -133,9 +133,6 @@ test('the dataset waitlist in Next counts sign-ups, refuses an address that is n
 
   await about(page).getByRole('tab', { name: 'How', exact: true }).click(IN_VIEW);
   await toStep(page, 3);
-  const how = frame(page).getByRole('form', { name: 'Dataset waitlist' });
-  await how.getByRole('textbox', { name: 'Email', exact: true }).fill('not an email');
-  await how.getByRole('button', { name: 'Join the dataset waitlist' }).click(IN_VIEW);
-  await expect(how.locator('[data-waitlist-said]')).toHaveText('That doesn’t look like an email.');
-  expect(posts).toHaveLength(1);
+  await expect(about(page)).toHaveAttribute('data-step-focus', '3');
+  await expect(frame(page).getByRole('form', { name: 'Dataset waitlist' })).toHaveCount(0);
 });
