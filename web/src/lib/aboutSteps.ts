@@ -26,8 +26,6 @@ export function detailAfter(open: Step | null, e: DetailEvent): Step | null {
 export type Side = 'left' | 'right';
 export const sheetSide = (seatX: number | null, frameW: number): Side => (seatX !== null && frameW > 0 && seatX < frameW / 2 ? 'right' : 'left');
 
-export const WAITLIST_STEP: Step = 3;
-
 export const STEP_MS = 10_000;
 export const nextStep = (s: Step): Step => ((s % STEPS.length) + 1) as Step;
 
