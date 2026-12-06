@@ -213,30 +213,15 @@ test.describe('phone', () => {
   test.use({ viewport, contextOptions: { screen }, userAgent, isMobile, hasTouch, deviceScaleFactor: 1 });
   const tabBar = (page: Page) => page.locator('nav[data-tab-bar]');
 
-  for (const [name, url] of [['landing', '/'], ['a', '/a']] as const) {
-    test(`phone ${name}`, async ({ page }) => {
-      const snapshot = await steadySnapshot();
-      await steady(page);
-      await routeFrozen(page);
-      await page.goto(url);
-      await expect(tabBar(page)).toBeVisible();
-      await expect(page.locator(`${LIVE} [data-caption]`)).toBeVisible();
-      await expect.poll(() => readTable(page)).toEqual(expectedTable(snapshot.tables[DEFAULT_TABLE]));
-      await capture(page, `phone-${name}`, PHONE_PARTS);
-    });
-  }
-
-  test('phone a stats', async ({ page }) => {
+  test('phone landing', async ({ page }) => {
+    const snapshot = await steadySnapshot();
     await steady(page);
-    await routeToStatsEngine(page);
-    await page.goto('/a');
+    await routeFrozen(page);
+    await page.goto('/');
     await expect(tabBar(page)).toBeVisible();
-    await expect(page.locator('[data-mac-overview]')).toBeAttached();
-    await tabBar(page).getByRole('button', { name: 'Stats', exact: true }).click();
-    await expect(page.locator('[data-mac-overview]')).toBeVisible();
-    await expect(page.locator('[data-mac-overview]')).toBeInViewport();
-    await settled(page);
-    await capture(page, 'phone-a-stats', { ...PHONE_PARTS, overview: '[data-mac-overview]' });
+    await expect(page.locator(`${LIVE} [data-caption]`)).toBeVisible();
+    await expect.poll(() => readTable(page)).toEqual(expectedTable(snapshot.tables[DEFAULT_TABLE]));
+    await capture(page, 'phone-landing', PHONE_PARTS);
   });
 
   test('phone about', async ({ page }) => {
