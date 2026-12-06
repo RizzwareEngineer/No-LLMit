@@ -16,8 +16,6 @@ import { CONTROL } from '@/lib/controls';
 import { SPACE } from '@/lib/spacing';
 import { BLUE, EASE_CURVE, MUTED } from '@/lib/tokens';
 
-export const WAITLIST_INPUT = 'about-dataset-waitlist';
-
 export function useDataLog() {
   const { tables, log: kept } = useLive();
   const [log, setLog] = useState(EMPTY_LOG);
@@ -178,7 +176,7 @@ export function DatasetView({ log, lit, hands, names, onRow }: { log: ReturnType
         </p>
         </div>
       </div>
-      <div className="mt-auto pt-s3 shrink-0"><Waitlist id={WAITLIST_INPUT} /></div>
+      <div className="mt-auto pt-s3 shrink-0"><Waitlist /></div>
     </div>
   );
 }

@@ -1,5 +1,3 @@
-import { WAITLIST_STEP, type Step } from './aboutSteps';
-
 export type View = 'how' | 'why' | 'next';
 
 export const VIEWS: readonly { id: View; label: string }[] = [
@@ -21,7 +19,3 @@ export function viewAfterKey(now: View, key: string): View | null {
     default: return null;
   }
 }
-
-export type Jump = { view: View; step: Step; focus: 'waitlist-email' };
-
-export const waitlistJump = (): Jump => ({ view: 'how', step: WAITLIST_STEP, focus: 'waitlist-email' });

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useInView } from 'motion/react';
 import { PILL } from '@/lib/controls';
 import { joinWaitlist, waitlistCount } from '@/lib/waitlist';
@@ -43,7 +43,8 @@ const SAID: Partial<Record<Status, string>> = {
   invalid: 'That doesn’t look like an email.',
   failed: 'Couldn’t join right now, try again.',
 };
-export function Waitlist({ label = 'Join the dataset waitlist', id = 'about-waitlist-email' }: { label?: string; id?: string }) {
+export function Waitlist({ label = 'Join the dataset waitlist' }: { label?: string }) {
+  const id = useId();
   const ref = useRef<HTMLFormElement>(null);
   const seen = useInView(ref, { once: true, margin: '0px 0px 300px 0px' });
   const [count, setCount] = useState<number | null>(null);
