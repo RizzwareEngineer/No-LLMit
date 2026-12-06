@@ -110,17 +110,13 @@ test('the About marks measure the table only while About is on screen, and the d
   expect(statsFetches).toEqual([]);
 });
 
-test('the waitlist link in Next opens How at step 3 with the email field focused, and the dataset waitlist counts sign-ups, refuses an address that is not one without sending it, and takes a real one', async ({ page }) => {
+test('the dataset waitlist in Next counts sign-ups, refuses an address that is not one without sending it, and takes a real one while Next stays open, and How at step 3 has no waitlist form', async ({ page }) => {
   const posts: string[] = [];
   page.on('request', r => { if (r.method() === 'POST' && r.url().endsWith('/api/waitlist')) posts.push(r.postData() ?? ''); });
   await routeToStatsEngine(page);
   await openAboutTab(page, 'Next');
-  await about(page).locator('[data-view-panel="next"]').getByRole('link', { name: 'Join the dataset waitlist' }).click(IN_VIEW);
-  await expect(about(page).getByRole('tab', { name: 'How', exact: true })).toHaveAttribute('aria-selected', 'true');
-  await expect(about(page)).toHaveAttribute('data-step-focus', '3');
-  const form = frame(page).getByRole('form', { name: 'Dataset waitlist' });
+  const form = about(page).locator('[data-view-panel="next"]').getByRole('form', { name: 'Dataset waitlist' });
   const email = form.getByRole('textbox', { name: 'Email', exact: true });
-  await expect(email).toBeFocused();
   await expect(form.locator('[data-waitlist-count]')).toHaveText('Be the first on the waitlist.');
   await email.fill('not an email');
   await form.getByRole('button', { name: 'Join the dataset waitlist' }).click(IN_VIEW);
@@ -133,4 +129,10 @@ test('the waitlist link in Next opens How at step 3 with the email field focused
   await expect(email).not.toHaveAttribute('aria-invalid', 'true');
   await expect(form.locator('[data-waitlist-count]')).toHaveText('1 on the waitlist');
   expect(posts.map(p => JSON.parse(p))).toEqual([{ email: 'viewer@example.com' }]);
+  await expect(about(page).getByRole('tab', { name: 'Next', exact: true })).toHaveAttribute('aria-selected', 'true');
+
+  await about(page).getByRole('tab', { name: 'How', exact: true }).click(IN_VIEW);
+  await toStep(page, 3);
+  await expect(about(page)).toHaveAttribute('data-step-focus', '3');
+  await expect(frame(page).getByRole('form', { name: 'Dataset waitlist' })).toHaveCount(0);
 });

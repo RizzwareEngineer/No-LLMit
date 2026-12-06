@@ -95,3 +95,20 @@ test('old ?t= and ?tables=1 links open their view once and the address becomes /
   }
   expect(errors).toEqual([]);
 });
+
+test('/robots.txt allows every crawler and names the sitemap, /sitemap.xml lists the home page, the home page names / as canonical, and an unknown path still lands on /', async ({ page, request }) => {
+  const robots = await request.get('/robots.txt', { maxRedirects: 0 });
+  expect(robots.status()).toBe(200);
+  const robotsText = await robots.text();
+  expect(robotsText).toMatch(/^User-Agent: \*$/m);
+  expect(robotsText).toMatch(/^Allow: \/$/m);
+  expect(robotsText).toMatch(/^Sitemap: https:\/\/no-llmit\.com\/sitemap\.xml$/m);
+  const sitemap = await request.get('/sitemap.xml', { maxRedirects: 0 });
+  expect(sitemap.status()).toBe(200);
+  expect([...(await sitemap.text()).matchAll(/<loc>([^<]*)<\/loc>/g)].map(m => m[1])).toEqual(['https://no-llmit.com/']);
+  await routeToFrozenEngine(page);
+  await page.goto('/');
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://no-llmit.com');
+  await page.goto('/no-such-page');
+  await expect.poll(() => address(page)).toBe('/');
+});

@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowRight, Eye, X } from '@phosphor-icons/react';
+import { Eye, X } from '@phosphor-icons/react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import PlaySoonButton from '@/components/PlaySoonButton';
@@ -9,18 +9,18 @@ import { pageTo } from '@/components/Section';
 import { Tabs } from '@/components/ui';
 import { DONATION } from '@/lib/copy';
 import { EXAMPLE_REPLY, EXAMPLE_USER_PROMPT, SYSTEM_PROMPT } from '@/lib/systemPrompt';
-import { CAVEATS, DATASET_DATE, Fact, HANDS_A_DAY, LABEL, OwnerLine, RULE } from '@/components/about/content';
+import { CAVEATS, DATASET_DATE, Fact, HANDS_A_DAY, LABEL, RULE, Waitlist } from '@/components/about/content';
 import { LiveTable, useLive, type Mark } from '@/components/about/live';
 import WhyReplay, { type WhySlot } from '@/components/about/why';
-import { DatasetView, WAITLIST_INPUT, useDataLog } from '@/components/about/dataset';
+import { DatasetView, useDataLog } from '@/components/about/dataset';
 import { StatsView } from '@/components/about/statsView';
 import { promptMarks, promptPartAt, replyMarks, seat, type PromptHot } from '@/components/about/promptMarks';
 import { SLIDE_MS, TABLE_CHROME, WHY_GROW, slideFrames, slideOf, type Slide } from '@/lib/whyReplay';
 import { NO_TURNS, aboutTurns, exampleDecision, exampleRow, promptShown, replySegs, replyShown, rowGroups, type AboutDecision, type ReplyPart } from '@/lib/aboutTurn';
 import { SECTION_LABEL, newestOn, promptSections, rowLabel, type DataRow } from '@/lib/aboutData';
 import { NO_SPOT, everySeat } from '@/lib/aboutSpot';
-import { LOOP_START, STEPS, STEP_MS, WAITLIST_STEP, detailAfter, loopAfter, loopRuns, loopShows, sheetSide, stepInfo, type Cover, type DetailEvent, type LoopEvent, type Side, type Step } from '@/lib/aboutSteps';
-import { DEFAULT_VIEW, VIEWS, viewAfterKey, waitlistJump, type View } from '@/lib/aboutViews';
+import { LOOP_START, STEPS, STEP_MS, detailAfter, loopAfter, loopRuns, loopShows, sheetSide, stepInfo, type Cover, type DetailEvent, type LoopEvent, type Side, type Step } from '@/lib/aboutSteps';
+import { DEFAULT_VIEW, VIEWS, viewAfterKey, type View } from '@/lib/aboutViews';
 import { CONTROL, PILL } from '@/lib/controls';
 import { SPACE } from '@/lib/spacing';
 import { BAR_H } from '@/lib/stageFit';
@@ -156,10 +156,10 @@ function useShown(el: React.RefObject<HTMLElement | null>) {
 
 function Column({ id, title, action, children }: { id: string; title: React.ReactNode; action: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section aria-labelledby={`next-${id}`} className="flex flex-col items-start gap-s3 min-w-0 py-s6 text-body leading-normal md:text-small md:py-0 md:px-s8 md:first:pl-0 md:last:pr-0">
+    <section aria-labelledby={`next-${id}`} className="flex flex-col items-start gap-s3 min-w-0 py-s6 text-body leading-normal md:grid md:grid-rows-subgrid md:row-span-3 md:text-small md:py-0 md:px-s8 md:first:pl-0 md:last:pr-0">
       <h3 id={`next-${id}`} className={LABEL} style={{ color: MUTED }}>{title}</h3>
       <div className="flex flex-col min-w-0">{children}</div>
-      <div className="flex items-center md:mt-auto md:h-ctl">{action}</div>
+      <div className="flex items-center">{action}</div>
     </section>
   );
 }
@@ -322,27 +322,6 @@ export default function About({ heading = 'h2', room = ABOUT_ROOM }: { heading?:
     if (v === 'how') return;
     setCaveats(false);
     setDetail(null);
-  };
-  const [jumps, setJumps] = useState(0);
-  const focused = useRef(0);
-  useEffect(() => {
-    if (!jumps || focused.current === jumps || tab !== 'how' || view !== WAITLIST_STEP) return;
-    let raf = 0, tries = 0;
-    const attempt = () => {
-      const input = document.getElementById(WAITLIST_INPUT);
-      input?.focus({ preventScroll: true });
-      if (input && document.activeElement === input) focused.current = jumps;
-      else if (++tries < 600) raf = requestAnimationFrame(attempt);
-    };
-    attempt();
-    return () => cancelAnimationFrame(raf);
-  }, [jumps, tab, view]);
-  const toWaitlist = () => {
-    const j = waitlistJump();
-    choose(j.view);
-    steer({ kind: 'pin', step: j.step });
-    setCaveats(false);
-    setJumps(n => n + 1);
   };
 
   const spot = view === 1 ? everySeat(gameState) : NO_SPOT;
@@ -518,17 +497,9 @@ export default function About({ heading = 'h2', room = ABOUT_ROOM }: { heading?:
         <section {...panel('next')} className={`[grid-area:1/1] flex flex-col md:justify-center md:items-center min-h-0 min-w-0 ${fade(tab === 'next')}`}>
           <div className={`w-full flex flex-col divide-y divide-[rgba(55,53,47,0.16)] md:w-fit md:max-w-full md:grid md:grid-cols-[repeat(3,max-content)] md:divide-y-0 md:divide-x ${tab === 'next' ? 'motion-safe:animate-[fade-in_var(--fade-ms)_ease-out]' : ''}`}>
             <Column id="donations" title="Donations" action={<DonateButton />}>
-              <p className="md:whitespace-nowrap"><OwnerLine line={DONATION[0]} /></p>
-              <p className="md:whitespace-nowrap">{DONATION[1]}</p>
-              {DONATION.slice(2).map(line => <p key={line} className="w-0 min-w-full" style={{ color: MUTED }}>{line}</p>)}
+              <p className="md:max-w-[360px]">{DONATION}</p>
             </Column>
-            <Column id="dataset" title="Open-source dataset" action={
-              <a href={`#${WAITLIST_INPUT}`} onClick={e => { e.preventDefault(); toWaitlist(); }}
-                className="inline-flex items-center gap-s1 text-body font-semibold whitespace-nowrap rounded-sm hover:underline outline-none focus-visible:[outline:2px_solid_rgb(35,131,226)]" style={{ color: BLUE }}>
-                Join the dataset waitlist
-                <ArrowRight size={13} weight="bold" aria-hidden />
-              </a>
-            }>
+            <Column id="dataset" title="Open-source dataset" action={<Waitlist />}>
               <p className="font-bold md:whitespace-nowrap">Every hand history joins a free, open-source dataset {DATASET_DATE}.</p>
               <p className="md:whitespace-nowrap" style={{ color: MUTED }}>Parquet on Hugging Face, CC BY 4.0, updated every night.</p>
             </Column>

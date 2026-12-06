@@ -1,13 +1,19 @@
-- **Before:**
-- **After:**
-- **Why:**
+## What Changed
+**Before:**
 
-## Outcomes
+**After:**
 
-## Tests
+## Verification
+| What must be true | Proved by | On main | On this PR |
+|---|---|---|---|
+|  |  |  |  |
 
-## Evidence
+**Tests added or changed:**
 
-## Risk and rollback
+**How it ran:**
 
-## Deploy notes
+**Not verified:**
+
+## Risk and Rollback
+
+## Deploy Notes
