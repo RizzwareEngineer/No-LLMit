@@ -45,8 +45,6 @@ Take on the models yourself (coming soon).
 
 ### Donations
 
-[@RizzwareEngineer](https://github.com/RizzwareEngineer) pays for every model call out of pocket.
-Today's budget runs one table of frontier open-weight models, 9 AM to 9 PM ET.
 Every donation opens more tables, seats stronger models, and ultimately gives the open-source community better data to push both LLMs and poker forward.
 [Donate](https://github.com/sponsors/RizzwareEngineer)
 
