@@ -9,7 +9,7 @@ export type ModelStats = Omit<ModelStatsPayload, 'aiev_bb100' | 'miss_rate' | 'c
   aiev_bb100: number | null;
   miss_rate?: number | null;
   cumulative_aiev_bb?: [number, number][];
-  vs: Record<string, Omit<VsStatsPayload, 'hands'> & { hands?: number }>;
+  vs: Record<string, Omit<VsStatsPayload, 'hands' | 'pots'> & { hands?: number; pots: number | null }>;
 };
 
 export type StatsResponse = Omit<StatsPayload, 'models'> & {

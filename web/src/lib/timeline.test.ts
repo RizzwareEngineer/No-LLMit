@@ -64,6 +64,7 @@ describe('the replay timeline', () => {
     expect('B' in at(2)[0].vs).toBe(false);
     expect(at(39)[0].vs.B.net_chips).toBe(40);
     expect(at(39)[0].vs.B.hands).toBe(7);
+    expect(at(39)[0].vs.B.pots, 'the timeline holds no pot counts, so pots is unknown').toBeNull();
     expect(at(40)[1].vs.A.net_chips, 'running pair sums both ways, with hands together').toBe(-25);
     const live = model({ name: 'A', cumulative_bb: [[50, 9]], three_bet: 0.1, aiev_bb100: 7, bb100_ci: [1, 2] });
     const [row] = profilesAt(tl, [live], 0).shown;
@@ -88,8 +89,8 @@ describe('the replay timeline of one table', () => {
   it('counts only the hands, pairs and chips of that table, as of the hand, and a table it does not know yet as empty', () => {
     const [a, b, c] = matchupsAt(tl, rows, 25, { key: '1-2-200bb', bigBlind: 10 });
     expect([a.hands, b.hands, c.hands]).toEqual([15, 15, 5]);
-    expect(a.vs.B).toEqual({ pots: 0, net_chips: 100, hands: 15 });
-    expect(a.vs.C).toEqual({ pots: 0, net_chips: 0, hands: 5 });
+    expect(a.vs.B, 'the timeline holds no pot counts, so pots is unknown').toEqual({ pots: null, net_chips: 100, hands: 15 });
+    expect(a.vs.C).toEqual({ pots: null, net_chips: 0, hands: 5 });
     expect([a.bb100, b.bb100]).toEqual([(100 / 10 / 15) * 100, (-100 / 10 / 15) * 100]);
     const [a5] = matchupsAt(tl, rows, 40, { key: '5-10-200bb', bigBlind: 10 });
     expect([a5.hands, a5.vs.C.net_chips, a5.vs.B.hands, a5.net_chips]).toEqual([20, 60, 10, 60]);

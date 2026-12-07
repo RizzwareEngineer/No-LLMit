@@ -59,7 +59,7 @@ function Opponents({ m }: { m: ModelStats }) {
                 {name}
               </button>
             </th>
-            <td className="text-right p-s2">{grouped(v.pots)}</td>
+            <td className="text-right p-s2">{v.pots === null ? DASH : grouped(v.pots)}</td>
             <td className="text-right p-s2 font-bold" style={{ color: netColor(v.net_chips) }}>{chips(v.net_chips)}</td>
           </tr>
         ))}
