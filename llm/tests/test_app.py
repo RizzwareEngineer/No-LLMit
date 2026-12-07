@@ -23,6 +23,14 @@ def test_prompt_render_is_the_prompt_decide_sends(client):
     assert rendered["prompt"].startswith("Blinds 5/10")
 
 
+def test_decide_log_line_carries_the_request_seat(client, caplog):
+    request = preflop_request()
+    with caplog.at_level("INFO", logger=app.logger.name):
+        client.post("/decide", json=request.model_dump())
+    [line] = [r.getMessage() for r in caplog.records if r.getMessage().startswith("decide ")]
+    assert f" seat={request.seat} " in line
+
+
 class FakeResponse:
     def __init__(self, body):
         self.body = body

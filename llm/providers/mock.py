@@ -17,7 +17,7 @@ def complete(request: DecisionRequest, messages: list[dict], timeout: float) -> 
     action = _rng.choices(*zip(*legal, strict=False))[0] if legal else "FOLD"
 
     amount = 0
-    if action in ("BET", "RAISE"):
+    if sizing is not None and action in ("BET", "RAISE"):
         low, high = sizing.min, sizing.max
         amount = _rng.randint(low, min(high, low * 3))
 

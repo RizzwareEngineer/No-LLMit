@@ -290,13 +290,22 @@ func TestWaitlistDailyLimit(t *testing.T) {
 	}
 	l := newWaitlistLimiter(2)
 	now := time.Date(2026, 11, 9, 23, 59, 0, 0, time.UTC)
-	if !l.allow("", now) || !l.allow("", now) || l.allow("", now) {
-		t.Error("two rows a day: the third attempt should be refused")
+	type attempt struct {
+		at   time.Time
+		want bool
 	}
+	check := func(rule string, attempts ...attempt) {
+		for i, a := range attempts {
+			if got := l.allow("", a.at); got != a.want {
+				t.Errorf("%s: attempt %d at %s allowed %v, want %v", rule, i+1, a.at.Format(time.TimeOnly), got, a.want)
+			}
+		}
+	}
+	check("two rows a day: the third attempt should be refused",
+		attempt{now, true}, attempt{now, true}, attempt{now, false})
 	l.release()
-	if !l.allow("", now) || l.allow("", now) || !l.allow("", now.Add(2*time.Minute)) {
-		t.Error("a released row can be taken again; the limit holds until midnight UTC and resets after it")
-	}
+	check("a released row can be taken again; the limit holds until midnight UTC and resets after it",
+		attempt{now, true}, attempt{now, false}, attempt{now.Add(2 * time.Minute), true})
 }
 
 type slowList struct{ *memoryWaitlist }
