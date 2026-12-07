@@ -247,7 +247,18 @@ describe("the stream's messages reduced to the tables on screen", () => {
     expect(won.buttonDetermination).toEqual({ cards: [], winnerIdx: 3, winnerName: 'D', isComplete: true });
   });
 
-  it('applies the events after a snapshot on top of it', () => {
+  it('keeps the last hand and its turn under a notice, and applies the events after a snapshot on top of it', () => {
+    const closed = { kind: 'closed', message: 'The table is closed.', reopensAt: '2026-12-08T09:00:00Z' };
+    const done = state(7, { street: 'complete', communityCards: ['Ah', '6c', '9d', 'Jc', 'Tc'], winners: [{ playerIdx: 2, amount: 120, handDesc: 'Pair of jacks', handType: 'Pair' }] });
+    const opened = applyMessage({}, snap({ state: done, notice: closed, turn: actionTurn(5), turnApplied: true }), 1000)[T];
+    expect([opened.notice, opened.gameState, opened.display!.phase, opened.display!.playerName, opened.display!.action]).toEqual([closed, done, 'revealed', 'B', 'RAISE']);
+    let live = applyMessage({}, msg({ table: T, type: 'game_state', payload: done }), 0);
+    live = applyMessage(live, msg({ table: T, ...thinkingTurn(5, 2, 45000, 0) }), 1000);
+    live = applyMessage(live, msg({ table: T, ...actionTurn(5) }), 3000);
+    const before = live[T];
+    live = applyMessage(live, msg({ table: T, type: 'table_notice', payload: closed }), 4000);
+    expect([live[T].gameState, live[T].display, live[T].clock], 'a notice keeps the hand, the turn and the stopped clock on screen').toEqual([before.gameState, before.display, { ...before.clock, running: false, stoppedAt: 3000 }]);
+
     let t = applyMessage({}, snap({ state: state(7, { nextHandInMs: 3000 }), notice: { kind: 'cap', message: 'cap' } }), 1000);
     expect(t[T].dealAt).toBe(4000);
     t = applyMessage(t, msg({ table: T, type: 'hand_start', payload: {} }), 2000);

@@ -595,11 +595,11 @@ export default function Home() {
               </SeatNameScope.Provider>
             </div>
 
-            {desk && <div data-reasoning className={`mt-s3 w-full max-md:hidden ${tableNotice ? 'invisible' : ''}`} suppressHydrationWarning>
+            {desk && <div data-reasoning className={`mt-s3 w-full max-md:hidden ${noHand ? 'invisible' : ''}`} suppressHydrationWarning>
               <ReasoningPanel
                 displayState={displayState}
                 clock={clock}
-                blank={players.length === 0 || !!tableNotice}
+                blank={players.length === 0 || noHand}
                 street={players.length ? street : undefined}
                 turnKey={turnKey}
                 whole={reasonWhole}

@@ -247,7 +247,7 @@ function PokerTable({
       nextDealAt={notice ? null : nextDealAt}
       buttonDetermination={buttonDetermination}
       notice={notice}
-      deck={deck}
+      deck={notice ? null : deck}
       blank={blank}
       fillIn={!switched}
       view={view}

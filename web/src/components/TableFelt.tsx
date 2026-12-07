@@ -87,7 +87,7 @@ function RunOutPill() {
   );
 }
 
-function TableNoticeCard({ notice, className = '' }: { notice: TableNoticePayload; className?: string }) {
+function TableNotice({ notice, compact }: { notice: TableNoticePayload; compact: boolean }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const interval = setInterval(() => setNow(Date.now()), 30_000);
@@ -96,24 +96,19 @@ function TableNoticeCard({ notice, className = '' }: { notice: TableNoticePayloa
 
   const reopens = notice.reopensAt ? new Date(notice.reopensAt) : null;
   const headline = notice.kind === 'closed' ? 'Table closed.' : notice.message;
+  const detail = reopens
+    ? `Reopens at ${formatLocalTime(reopens)} your time (in ${formatDuration(reopens.getTime() - now)}).`
+    : headline !== notice.message ? notice.message : '';
+  if (compact) return (
+    <div role="status" data-lod-text className="flex flex-col items-center gap-s1 bg-white px-s4 py-s3 rounded text-center max-w-[360px]" style={{ boxShadow: SHADOW, color: TEXT }}>
+      <div className="flex items-center gap-s2 text-body font-bold"><Moon size={14} weight="bold" aria-hidden />{headline}</div>
+      {detail && <div className="text-body">{detail}</div>}
+    </div>
+  );
   return (
-    <div
-      role="status"
-      data-lod-text
-      className={`flex flex-col items-center gap-s1 bg-white px-s4 py-s3 rounded text-center max-w-[360px] ${className}`}
-      style={{ boxShadow: SHADOW, color: TEXT }}
-    >
-      <div className="flex items-center gap-s2 text-body font-bold">
-        <Moon size={14} weight="bold" aria-hidden />
-        {headline}
-      </div>
-      {(reopens || headline !== notice.message) && (
-        <div className="text-body">
-          {reopens
-            ? <>Reopens at {formatLocalTime(reopens)} your time (in {formatDuration(reopens.getTime() - now)}).</>
-            : notice.message}
-        </div>
-      )}
+    <div role="status" data-lod-text className="flex flex-col items-center bg-white px-s4 py-s1 rounded max-w-full text-small leading-4 text-center" style={{ boxShadow: SHADOW, color: TEXT }}>
+      <span className="flex items-center gap-s2 font-bold"><Moon size={14} weight="bold" aria-hidden className="shrink-0" />{headline}</span>
+      {detail && <span>{detail}</span>}
     </div>
   );
 }
@@ -241,8 +236,8 @@ export default function TableFelt({
       </div>
 
       <div data-felt-cards className={`flex items-center ${compact ? 'relative z-10 mt-s1 h-[42px] gap-s1' : 'gap-s2 min-h-[70px]'}`}>
-        {notice ? (
-          <TableNoticeCard notice={notice} className={compact ? '' : '-my-s3'} />
+        {notice && compact ? (
+          <TableNotice notice={notice} compact />
         ) : showButtonDetermination ? (
           <div className="flex flex-col items-center gap-s2">
             <div className={`flex gap-s1 justify-center${plain ? ' flex-wrap' : ''}`}>
@@ -284,7 +279,8 @@ export default function TableFelt({
         </div>
       ) : (
       <div className="h-[32px] flex items-center">
-      {nextDealAt === null && runOut && <RunOutPill />}
+      {notice && <TableNotice notice={notice} compact={false} />}
+      {!notice && nextDealAt === null && runOut && <RunOutPill />}
       {nextDealAt !== null && (
         <div ref={el => { countBox.current = el; }} data-lod-text
           className="flex items-center gap-s2 bg-white px-s4 py-s2 rounded"
