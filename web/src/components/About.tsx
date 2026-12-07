@@ -7,9 +7,8 @@ import PlaySoonButton from '@/components/PlaySoonButton';
 import DonateButton from '@/components/DonateButton';
 import { pageTo } from '@/components/Section';
 import { Tabs } from '@/components/ui';
-import { DONATION } from '@/lib/copy';
 import { EXAMPLE_REPLY, EXAMPLE_USER_PROMPT, SYSTEM_PROMPT } from '@/lib/systemPrompt';
-import { CAVEATS, DATASET_DATE, Fact, HANDS_A_DAY, LABEL, RULE, Waitlist } from '@/components/about/content';
+import { CAVEATS, DATASET_DATE, DonationLines, Fact, HANDS_A_DAY, LABEL, RULE, Waitlist } from '@/components/about/content';
 import { LiveTable, useLive, type Mark } from '@/components/about/live';
 import WhyReplay, { type WhySlot } from '@/components/about/why';
 import { DatasetView, useDataLog } from '@/components/about/dataset';
@@ -497,7 +496,7 @@ export default function About({ heading = 'h2', room = ABOUT_ROOM }: { heading?:
         <section {...panel('next')} className={`[grid-area:1/1] flex flex-col md:justify-center md:items-center min-h-0 min-w-0 ${fade(tab === 'next')}`}>
           <div className={`w-full flex flex-col divide-y divide-[rgba(55,53,47,0.16)] md:w-fit md:max-w-full md:grid md:grid-cols-[repeat(3,max-content)] md:divide-y-0 md:divide-x ${tab === 'next' ? 'motion-safe:animate-[fade-in_var(--fade-ms)_ease-out]' : ''}`}>
             <Column id="donations" title="Donations" action={<DonateButton />}>
-              <p className="md:max-w-[360px]">{DONATION}</p>
+              <DonationLines lastAsWide />
             </Column>
             <Column id="dataset" title="Open-source dataset" action={<Waitlist />}>
               <p className="font-bold md:whitespace-nowrap">Every hand history joins a free, open-source dataset {DATASET_DATE}.</p>
