@@ -65,6 +65,7 @@ export const WHY_MS = {
   result: 2000,
 } as const;
 export const liftMs = () => WHY_MS.out + WHY_MS.big + WHY_MS.back;
+export const WHY_SWITCH_MS = { back: 200, out: 200, in: 250 } as const;
 
 export type Box = { x: number; y: number; w: number; h: number };
 export type Lift = { dx: number; dy: number; scale: number };
