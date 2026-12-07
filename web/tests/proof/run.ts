@@ -4,7 +4,7 @@ import { devices, expect, test, type BrowserContextOptions, type Page } from '@p
 import type { SnapshotPayload } from '../../src/lib/contract';
 import { stopOf, whyBeats, type WhyHand, type WhyIndexEntry } from '../../src/lib/whyReplay';
 import { ENGINE_URL, STATS_ENGINE_URL } from '../fixture/ports';
-import { DEFAULT_TABLE, cardName, expectedTable, finishedHand, frozenSnapshot, openAbout, openAboutTab, readPnl, readTable, routeToFrozenEngine, routeToStatsEngine, tableName } from '../fixture/table';
+import { DEFAULT_TABLE, cardName, expectedTable, finishedHand, frozenAction, frozenSnapshot, openAbout, openAboutTab, readPnl, readTable, routeToFrozenEngine, routeToStatsEngine, tableName } from '../fixture/table';
 
 const OUT = path.resolve(process.env.PROOF_OUT ?? path.join(__dirname, '..', '..', 'proof-out'));
 const FIXED_TIME = '2026-01-01T12:00:00.000Z';
@@ -173,15 +173,17 @@ async function closeAfterFinishedHand(page: Page) {
   await expect.poll(() => readTable(page)).toEqual(expectedTable(snapshot.tables[DEFAULT_TABLE]));
   const done = finishedHand(snapshot.tables[DEFAULT_TABLE].state);
   await client.push(
-    { seq: 100000, table: DEFAULT_TABLE, type: 'game_state', payload: done },
-    { seq: 100001, table: DEFAULT_TABLE, type: 'table_notice', payload: { kind: 'closed', message: 'The table is closed.', reopensAt: STEADY.reopensAt } },
+    { ...(await frozenAction()), seq: 100000 },
+    { seq: 100001, table: DEFAULT_TABLE, type: 'game_state', payload: done },
+    { seq: 100002, table: DEFAULT_TABLE, type: 'table_notice', payload: { kind: 'closed', message: 'The table is closed.', reopensAt: STEADY.reopensAt } },
   );
   await expect(page.locator(`${LIVE} [data-felt] [role=status]`).first()).toContainText('Table closed.');
-  await expect.poll(() => readTable(page).then(t => t.board)).toEqual(done.communityCards.map(cardName));
+  return done;
 }
 
 test('table closed after a finished hand', async ({ page }) => {
-  await closeAfterFinishedHand(page);
+  const done = await closeAfterFinishedHand(page);
+  await expect.poll(() => readTable(page).then(t => t.board)).toEqual(done.communityCards.map(cardName));
   await capture(page, 'table-closed', PAGE_PARTS);
 });
 

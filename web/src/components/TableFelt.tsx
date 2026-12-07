@@ -100,9 +100,9 @@ function TableNotice({ notice, compact }: { notice: TableNoticePayload; compact:
     ? `Reopens at ${formatLocalTime(reopens)} your time (in ${formatDuration(reopens.getTime() - now)}).`
     : headline !== notice.message ? notice.message : '';
   if (compact) return (
-    <div role="status" className="flex flex-col items-center">
-      <span className="flex items-center gap-s1 font-bold"><Moon size={12} weight="bold" aria-hidden />{headline}</span>
-      {detail && <span>{detail}</span>}
+    <div role="status" data-lod-text className="flex flex-col items-center gap-s1 bg-white px-s4 py-s3 rounded text-center max-w-[360px]" style={{ boxShadow: SHADOW, color: TEXT }}>
+      <div className="flex items-center gap-s2 text-body font-bold"><Moon size={14} weight="bold" aria-hidden />{headline}</div>
+      {detail && <div className="text-body">{detail}</div>}
     </div>
   );
   return (
@@ -236,7 +236,9 @@ export default function TableFelt({
       </div>
 
       <div data-felt-cards className={`flex items-center ${compact ? 'relative z-10 mt-s1 h-[42px] gap-s1' : 'gap-s2 min-h-[70px]'}`}>
-        {showButtonDetermination ? (
+        {notice && compact ? (
+          <TableNotice notice={notice} compact />
+        ) : showButtonDetermination ? (
           <div className="flex flex-col items-center gap-s2">
             <div className={`flex gap-s1 justify-center${plain ? ' flex-wrap' : ''}`}>
               {buttonDetermination.cards.map((bc, i) => (
@@ -271,11 +273,9 @@ export default function TableFelt({
 
       {compact ? (
         <div className="h-[36px] mt-s1 flex flex-col items-center text-small leading-[18px] whitespace-nowrap" style={{ color: TEXT }}>
-          {notice ? <TableNotice notice={notice} compact /> : <>
-            {winners[0]?.handDesc && <span className="max-w-[240px] truncate text-(--win)">{winners[0].handDesc}</span>}
-            {nextDealAt !== null && <span ref={countBox}>Next hand in <span ref={countText} className="font-bold tabular-nums" /></span>}
-            {nextDealAt === null && runOut && <span data-run-out className="max-w-[136px] whitespace-normal text-center font-bold uppercase tracking-wider text-small leading-[14px]">All-in · no more betting</span>}
-          </>}
+          {winners[0]?.handDesc && <span className="max-w-[240px] truncate text-(--win)">{winners[0].handDesc}</span>}
+          {nextDealAt !== null && <span ref={countBox}>Next hand in <span ref={countText} className="font-bold tabular-nums" /></span>}
+          {nextDealAt === null && runOut && <span data-run-out className="max-w-[136px] whitespace-normal text-center font-bold uppercase tracking-wider text-small leading-[14px]">All-in · no more betting</span>}
         </div>
       ) : (
       <div className="h-[32px] flex items-center">
