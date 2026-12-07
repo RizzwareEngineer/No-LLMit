@@ -68,6 +68,7 @@ test('with only 5/10 running, moving between tables keeps the address at /: the 
   expect(await page.evaluate(() => scrollY)).toBe(0);
   expect(address(page)).toBe('/');
   expect(await seen()).toEqual(['/']);
+  await expect(page.locator('#race-panel')).toBeAttached();
   await page.keyboard.press('Escape');
   await expect(overview(page), 'the reload kept 5/10 opened from All tables, so Escape goes back there').toHaveCount(keys.length);
   const fresh = await context.newPage();
@@ -90,6 +91,7 @@ test('old ?t= and ?tables=1 links open their view once and the address becomes /
   await page.goto(`/?t=${DEFAULT_TABLE}`);
   await expect.poll(() => readTable(page)).toEqual(landing);
   await expect.poll(() => address(page)).toBe('/');
+  await expect(page.locator('#race-panel')).toBeAttached();
   await page.keyboard.press('Escape');
   await expect(overview(page), '?t= opened 5/10 as its own view').toHaveCount(Object.keys(snapshot.tables).length);
   for (const old of ['/?t=no-such-table', '/?t=25-50-200bb', '/#stats', '/stats/kimi-k2']) {
