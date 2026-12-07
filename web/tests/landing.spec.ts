@@ -62,3 +62,38 @@ test('the landing is the 5/10 table at 200 BB drawn as the engine has it, stays 
   await expect(desk.locator('[data-chance]')).toHaveCount(0);
   await expect(desk.locator('[data-run-out]')).toHaveCount(0);
 });
+
+const MONITOR_W = 1512;
+const ZOOMED_IN = [{ width: 1260, height: 630 }, { width: 1040, height: 520 }];
+const SCREEN = 'section[data-screen][aria-label="Live table"]';
+
+test('past the point where the table screen is fitted to the window, a browser zoom leaves the d-pad the same size on the monitor as the title beside it, and the d-pad stays centred in the header band left of the title', async ({ page }) => {
+  const snapshot = await frozenSnapshot();
+  await routeToFrozenEngine(page);
+  await page.setViewportSize(ZOOMED_IN[0]);
+  await page.goto('/');
+  await expect.poll(() => readTable(page)).toEqual(expectedTable(snapshot.tables[DEFAULT_TABLE]));
+  await expect(page.locator(`${SCREEN} [data-table-nav]`)).toBeVisible();
+  const read = () => page.locator(SCREEN).evaluate(screen => {
+    const box = (sel: string) => { const r = screen.querySelector(sel)!.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width }; };
+    return {
+      zoom: Number((screen as HTMLElement).style.zoom || 1),
+      dpad: box('[role="group"][aria-label="Neighbour tables"]'),
+      nav: box('[data-table-nav]'),
+      wordmark: box('[data-wordmark]'),
+      title: box('[data-head-title] > :nth-child(2)'),
+      head: box('[data-head-title]'),
+      status: box('[data-head-title] + div'),
+    };
+  });
+  const onMonitor = (width: number, i: number) => width * (MONITOR_W / ZOOMED_IN[i].width);
+  const big = await read();
+  expect(big.zoom, 'the screen is scaled down at the larger window').toBeLessThan(1);
+  await page.setViewportSize(ZOOMED_IN[1]);
+  await expect.poll(() => read().then(m => m.zoom)).toBeLessThan(big.zoom);
+  const small = await read();
+  expect(Math.abs(onMonitor(small.wordmark.width, 1) - onMonitor(big.wordmark.width, 0)), 'the title keeps its size on the monitor').toBeLessThanOrEqual(2);
+  expect(Math.abs(onMonitor(small.dpad.width, 1) - onMonitor(big.dpad.width, 0)), 'the d-pad keeps its size on the monitor').toBeLessThanOrEqual(2);
+  expect(Math.abs((small.dpad.top + small.dpad.bottom) / 2 - (small.head.top + small.status.bottom) / 2), 'the d-pad is centred in the header band').toBeLessThanOrEqual(1);
+  expect(small.nav.right, 'the d-pad and its label stay left of the title').toBeLessThan(small.title.left);
+});
