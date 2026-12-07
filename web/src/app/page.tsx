@@ -613,7 +613,7 @@ export default function Home() {
           </div>
         </div>
 
-        {overviewOn && room && grid && overviewEver && <div ref={overlay} className="absolute z-20" style={{ ...room.overview, ...(showOverview ? null : { visibility: 'hidden', pointerEvents: 'none' }) }} aria-hidden={!showOverview || undefined}>
+        {overviewOn && room && grid && overviewEver && <div ref={overlay} className="absolute z-20" data-hidden={showOverview ? undefined : ''} style={{ ...room.overview, ...(showOverview ? null : { pointerEvents: 'none' }) }} aria-hidden={!showOverview || undefined}>
           <TablesOverview tables={tables} grid={grid} nearW={room.w} onOpen={openTable} onHint={setHintH} />
         </div>}
         {desk && <StatsButton ref={statsButton} onClick={() => pageBy(1)} className="mt-s3 max-md:hidden" data-stats-button />}

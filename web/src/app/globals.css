@@ -351,7 +351,7 @@ html:has([data-screen]) {
 }
 
 html.phone-a #phone-stats { display: none; }
-html[data-overview] .stage-zoom, html[data-overview] .stage-zoom *, .stage-zoom[data-hidden], .stage-zoom[data-hidden] * { visibility: hidden; }
+html[data-overview] .stage-zoom, html[data-overview] .stage-zoom *, [data-hidden], [data-hidden] * { visibility: hidden; }
 @property --lod-t { syntax: '<number>'; inherits: true; initial-value: 1; }
 @property --lod-o { syntax: '<number>'; inherits: true; initial-value: 1; }
 [data-lod="far"] { --lod-t: 0; --lod-o: 0; }
