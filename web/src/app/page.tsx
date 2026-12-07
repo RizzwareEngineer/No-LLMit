@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useMemo, useState, useEffect, useLayoutEffect, useRef } from "react";
-import type { CSSProperties } from "react";
 import { flushSync } from "react-dom";
 import { MotionConfig } from "motion/react";
 import { CircleNotch, Info } from "@phosphor-icons/react";
@@ -37,7 +36,7 @@ import { type Anim, nextAnim, stageKeyOf, targetOf } from "@/lib/overviewMachine
 import TablesOverview, { ZOOM_MS, tableLabel } from "@/components/TablesOverview";
 import { type Dir, byStakesThenDepth, gridOf, neighbourKey, placeOf } from "@/lib/tableGrid";
 import { DPad } from "@/components/TableNav";
-import { DPAD_VARS, dpadOf, dpadOn, dpadTopCss } from "@/lib/dpad";
+import { dpadOf, dpadOn, dpadTop } from "@/lib/dpad";
 import { BAR_H, HEAD, SUBTITLE_LINE, stageScale } from "@/lib/stageFit";
 import { TAGLINE } from "@/lib/copy";
 import { TABLE_W } from "@/lib/sizes";
@@ -68,7 +67,6 @@ function fitStage(phone: string, box: typeof stageBox, scale: typeof stageScale,
   }
   const K = k * kp;
   screen.style.zoom = K !== 1 ? String(K) : '';
-  screen.style.setProperty('--zk', String(K));
   screen.style.minHeight = K !== 1 ? `calc(100svh / ${K})` : '';
   const w = parseFloat(root.style.getPropertyValue('--col-w')) || Math.min(stage.getBoundingClientRect().width, screen.getBoundingClientRect().width);
   root.style.setProperty('--sz', String(Math.floor((k < 1 ? w / kp / 1480 : Math.max(0.85, w / kp / 1480)) * kp * 10000) / 10000));
@@ -129,7 +127,7 @@ function AboutPill() {
 
 const HEAD_BAND = HEAD.title + HEAD.gap + HEAD.status;
 function Corner({ children }: { children: React.ReactNode }) {
-  return <div className="absolute left-0 z-20" style={{ ...DPAD_VARS, top: dpadTopCss(HEAD_BAND) } as CSSProperties}>{children}</div>;
+  return <div className="absolute left-0 z-20" style={{ top: dpadTop(HEAD_BAND) }}>{children}</div>;
 }
 
 export default function Home() {
