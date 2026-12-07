@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useInView } from 'motion/react';
 import { PILL } from '@/lib/controls';
 import { joinWaitlist, waitlistCount } from '@/lib/waitlist';
+import { DONATION, OWNER_HANDLE } from '@/lib/copy';
 import { BLUE, LOSS, MUTED, TEXT } from '@/lib/tokens';
 
 export const RULE = 'rgba(55, 53, 47, 0.16)';
@@ -11,6 +12,22 @@ export const LABEL = 'text-body leading-snug font-semibold uppercase tracking-wi
 export const DATASET_DATE = 'soon';
 export const HANDS_A_DAY = 250;
 export const SPONSORS = 'https://github.com/sponsors/RizzwareEngineer';
+const OWNER = 'https://github.com/RizzwareEngineer';
+
+export function OwnerLine({ line }: { line: string }) {
+  return <><a href={OWNER} target="_blank" rel="noopener noreferrer" className="font-semibold rounded-sm hover:underline outline-none focus-visible:[outline:2px_solid_rgb(35,131,226)]" style={{ color: BLUE }}>{OWNER_HANDLE}</a>{line.slice(OWNER_HANDLE.length)}</>;
+}
+
+export function DonationLines({ lastAsWide = false }: { lastAsWide?: boolean }) {
+  return (
+    <>
+      <p className="md:whitespace-nowrap"><OwnerLine line={DONATION[0]} /></p>
+      <p className="md:whitespace-nowrap">{DONATION[1]}</p>
+      <p className={lastAsWide ? 'w-0 min-w-full' : undefined} style={{ color: MUTED }}>{DONATION[2]}</p>
+    </>
+  );
+}
+
 export function Label({ as: Tag = 'p', className = '', children, ...rest }: { as?: 'p' | 'li' | 'span'; className?: string; children: React.ReactNode } & React.HTMLAttributes<HTMLElement>) {
   return <Tag {...rest} className={`text-body leading-normal ${className}`} style={{ color: MUTED }}>{children}</Tag>;
 }

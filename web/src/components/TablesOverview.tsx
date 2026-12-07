@@ -1,13 +1,15 @@
 'use client';
 
 import { SPACE } from '@/lib/spacing';
-import { memo } from 'react';
+import { memo, useLayoutEffect, useRef } from 'react';
 import Link from 'next/link';
 import PokerTable from '@/components/PokerTable';
 import Fit from '@/components/Fit';
+import DonateButton from '@/components/DonateButton';
+import { DonationLines } from '@/components/about/content';
 import { TableBigBlind } from '@/lib/amounts';
 import type { TableView } from '@/lib/stream';
-import { GY, LABEL_H, TABLE_W, gridOf } from '@/lib/tableGrid';
+import { GY, LABEL_H, TABLE_W, type Grid } from '@/lib/tableGrid';
 import { LOSS, TEXT } from '@/lib/tokens';
 import { stakesText } from '@/lib/format';
 
@@ -83,12 +85,29 @@ function Cell({ t, tw, th, far, onOpen }: { t: KeyedTable; tw: number; th: numbe
   );
 }
 
-export default function TablesOverview({ tables, w, h, nearW, onOpen }: { tables: KeyedTable[]; w: number; h: number; nearW: number; onOpen: (key: string) => void }) {
+function GreyedHint({ onHeight }: { onHeight: (h: number) => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const e = box.current!, read = () => onHeight(e.offsetHeight);
+    read();
+    const ro = new ResizeObserver(read);
+    ro.observe(e);
+    return () => { ro.disconnect(); onHeight(0); };
+  }, [onHeight]);
+  return (
+    <div ref={box} className="flex items-center gap-s6 max-w-full text-small leading-normal" style={{ paddingTop: GY }}>
+      <div className="flex flex-col min-w-0"><DonationLines /></div>
+      <DonateButton />
+    </div>
+  );
+}
+
+export default function TablesOverview({ tables, grid, nearW, onOpen, onHint }: { tables: KeyedTable[]; grid: Grid; nearW: number; onOpen: (key: string) => void; onHint: (h: number) => void }) {
   const byKey = new Map(tables.map(t => [t.key, t]));
-  const { cols, tw, th, gx, rows } = gridOf(tables.map(t => t.key), w, h);
+  const { cols, tw, th, gx, rows } = grid;
   const far = tw < nearW;
   return (
-    <div data-overview className="absolute inset-0 flex items-center justify-center">
+    <div data-overview className="absolute inset-0 flex flex-col items-center justify-center">
       {tw > 0 && (
         <div className="flex flex-col items-center" style={{ width: cols * tw + (cols - 1) * gx, rowGap: GY }}>
           {rows.map((row, r) => (
@@ -101,6 +120,7 @@ export default function TablesOverview({ tables, w, h, nearW, onOpen }: { tables
           ))}
         </div>
       )}
+      {tables.some(t => t.off) && <GreyedHint onHeight={onHint} />}
     </div>
   );
 }

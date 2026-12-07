@@ -256,7 +256,8 @@ export default function Home() {
     ghost.current = null;
   };
   const [room, setRoom] = useState<{ overview: Box; w: number } | null>(null);
-  const grid = useMemo(() => (room ? gridOf(keys, room.overview.width, room.overview.height) : null), [room, keys]);
+  const [hintH, setHintH] = useState(0);
+  const grid = useMemo(() => (room ? gridOf(keys, room.overview.width, room.overview.height, hintH) : null), [room, keys, hintH]);
   const gridRows = grid?.rows ?? null, placeAt = useCallback((k: string) => (gridRows ? placeOf(gridRows, k) : null), [gridRows]);
   const perTable = !overviewOn || (anim?.kind === 'in' || anim?.kind === 'out' ? lit : !(anim ? false : (shown === undefined ? target === null : shown === null)));
   const zoomLod = overviewOn && room && grid?.tw && grid.tw < room.w && (anim?.kind === 'in' || anim?.kind === 'out') ? { k: TABLE_W / grid.tw, morph: true } : null;
@@ -612,8 +613,8 @@ export default function Home() {
           </div>
         </div>
 
-        {overviewOn && room && overviewEver && <div ref={overlay} className="absolute z-20" style={{ ...room.overview, ...(showOverview ? null : { visibility: 'hidden', pointerEvents: 'none' }) }} aria-hidden={!showOverview || undefined}>
-          <TablesOverview tables={tables} w={room.overview.width} h={room.overview.height} nearW={room.w} onOpen={openTable} />
+        {overviewOn && room && grid && overviewEver && <div ref={overlay} className="absolute z-20" style={{ ...room.overview, ...(showOverview ? null : { visibility: 'hidden', pointerEvents: 'none' }) }} aria-hidden={!showOverview || undefined}>
+          <TablesOverview tables={tables} grid={grid} nearW={room.w} onOpen={openTable} onHint={setHintH} />
         </div>}
         {desk && <StatsButton ref={statsButton} onClick={() => pageBy(1)} className="mt-s3 max-md:hidden" data-stats-button />}
 

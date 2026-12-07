@@ -5,9 +5,10 @@ import { Info, Lightning, Warning } from "@phosphor-icons/react";
 import { API_URL } from "@/lib/api";
 import type { UsagePayload } from "@/lib/contract";
 import { useFillIn, useRememberedBox } from "@/lib/boxes";
-import { DONATION } from "@/lib/copy";
+import { USAGE_HINT } from "@/lib/copy";
 import { MUTED, SHADOW, TEXT, TIP_SHADOW, WIN } from "@/lib/tokens";
 import DonateButton from "@/components/DonateButton";
+import { OwnerLine } from "@/components/about/content";
 
 const USAGE_POLL_MS = 30_000;
 
@@ -117,7 +118,8 @@ export default function UsageIndicator({ usage, error, tableKey }: { usage: Usag
           {hintOpen && (
             <div ref={hintBox} id={hintId} role="dialog" aria-label="Who pays for API usage"
               className="absolute z-50 right-0 bottom-full mb-s1 flex flex-col items-start gap-s2 rounded bg-white p-s2 text-left text-small leading-4 font-normal normal-case tracking-normal whitespace-nowrap" style={{ color: TEXT, boxShadow: TIP_SHADOW }}>
-              <span className="block max-w-[240px] whitespace-normal">{DONATION}</span>
+              <span className="block"><OwnerLine line={USAGE_HINT[0]} /></span>
+              <span className="block w-0 min-w-full whitespace-normal">{USAGE_HINT[1]}</span>
               <DonateButton />
             </div>
           )}
