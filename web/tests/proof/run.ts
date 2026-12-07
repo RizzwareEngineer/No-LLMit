@@ -158,10 +158,10 @@ test('all tables', async ({ page }) => {
   await allTables(page).click();
   await expect(overview(page)).toHaveCount(Object.keys(snapshot.tables).length);
   await capture(page, 'all-tables', PAGE_PARTS);
-  await page.getByRole('link', { name: `Table ${tableName('25-50-200bb')}` }).click();
-  await expect.poll(() => readTable(page)).toEqual(expectedTable(snapshot.tables['25-50-200bb']));
+  await page.getByRole('link', { name: `Table ${tableName(DEFAULT_TABLE)}` }).click();
+  await expect.poll(() => readTable(page)).toEqual(expectedTable(snapshot.tables[DEFAULT_TABLE]));
   await expect(page.locator('#phone-stats')).toHaveCSS('opacity', '1');
-  await capture(page, 'table-25-50', PAGE_PARTS);
+  await capture(page, 'table-5-10', PAGE_PARTS);
 });
 
 test('stats overview', async ({ page }) => {

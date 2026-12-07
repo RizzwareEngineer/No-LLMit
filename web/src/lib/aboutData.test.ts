@@ -2,7 +2,7 @@ import { assert, test } from 'vitest';
 import type { GameState, PlayerState, ServerMessage } from './api';
 import { type Tables, applyMessage } from './stream';
 import {
-  type DataRow, type Saw, DASH, EMPTY_LOG, LOG_MAX, NO_REASON, askedOther, bbText, cardText, cardsText, cellText, didOf, moveText, netText, parseReply, reasonOf, sawOf, sawText, tableShape, logDecisions, newestOn, promptSections, rankScale, sectionOf,
+  type DataRow, type Saw, DASH, EMPTY_LOG, LOG_MAX, NO_REASON, askedOther, barStatus, bbText, cardText, cardsText, cellText, didOf, moveText, netText, parseReply, reasonOf, sawOf, sawText, tableShape, logDecisions, newestOn, promptSections, rankScale, sectionOf,
 } from './aboutData';
 import { EXAMPLE_USER_PROMPT } from './systemPrompt';
 
@@ -260,4 +260,11 @@ test('without a prompt, what it saw comes from the table the stream drew', () =>
   st.players[3] = { ...st.players[3], currentBet: 40 };
   const { log } = play([msg(T, 'game_state', st), think(T, 1, 2), act(T, 1, 2, 'FOLD', 0)]);
   assert.strictEqual(cellText(log.rows[0], 'saw'), '10♦ 7♣ · cutoff · flop 5♦ K♥ 10♠ · pot 12 BB · to call 4 BB · stack 150 BB');
+});
+
+test('the bar counts only the tables the engine runs, with one table in the singular', () => {
+  const off = { off: true };
+  assert.strictEqual(barStatus('Live', [off, {}, off, off], 12).text, 'Live · 1 table · 12 watching');
+  assert.strictEqual(barStatus('Live', [{}, {}], undefined).text, 'Live · 2 tables');
+  assert.strictEqual(barStatus('Paused', [{}], undefined).text, 'Paused');
 });

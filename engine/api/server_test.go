@@ -96,9 +96,9 @@ func TestUsageReportsEveryTableBesideTheSharedCount(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]TableCalls{
-		defaultTables[0].key(): {CallsToday: 0},
+		defaultTables[0].key(): {CallsToday: 0, Off: true},
 		defaultTables[1].key(): {CallsToday: 2},
-		defaultTables[2].key(): {CallsToday: 1},
+		defaultTables[2].key(): {CallsToday: 1, Off: true},
 	}
 	if got.Table.CallsToday != 3 || len(got.Tables) != 3 {
 		t.Fatalf("shared %d calls over %d tables, want 3 over 3: %s", got.Table.CallsToday, len(got.Tables), rec.Body.String())

@@ -146,16 +146,18 @@ type TableUsage struct {
 }
 
 type TableCalls struct {
-	CallsToday int `json:"callsToday"`
+	CallsToday int  `json:"callsToday"`
+	Off        bool `json:"off,omitempty"`
 }
 
 func (t *Table) Calls() TableCalls {
+	c := TableCalls{Off: t.cfg.Off}
 	t.floor.mu.Lock()
 	defer t.floor.mu.Unlock()
-	if t.callsDay != t.now().UTC().Format("2006-01-02") {
-		return TableCalls{}
+	if t.callsDay == t.now().UTC().Format("2006-01-02") {
+		c.CallsToday = t.tableCalls[t.cfg.key()]
 	}
-	return TableCalls{CallsToday: t.tableCalls[t.cfg.key()]}
+	return c
 }
 
 func (t *Table) Usage() TableUsage {

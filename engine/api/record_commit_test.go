@@ -11,7 +11,7 @@ func dealtConfigJSON(t *testing.T) (string, map[string]any) {
 	t.Helper()
 	tbl := testTable(t)
 	tbl.gs = game.NewGame(game.GameConfig{PlayerNames: abc, StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}})
-	tbl.cfg = tableConfig{5, 10, 100}
+	tbl.cfg = tableConfig{5, 10, 100, false}
 	if _, err := tbl.dealHand(); err != nil {
 		t.Fatal(err)
 	}

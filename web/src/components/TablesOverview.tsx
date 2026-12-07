@@ -50,21 +50,32 @@ const SmallTable = memo(function SmallTable({ t, width, far = false, named = fal
 });
 
 function Cell({ t, tw, th, far, onOpen }: { t: KeyedTable; tw: number; th: number; far: boolean; onOpen: (key: string) => void }) {
-  const label = tableLabel(t);
+  const label = tableLabel(t), name = `Table ${label.replace(' · ', ', ')}`;
+  const head = (
+    <div className="flex items-center gap-s2 whitespace-nowrap overflow-hidden" style={{ height: LABEL_H - SPACE.s1, marginBottom: SPACE.s1 }}>
+      <span className="text-body leading-5 font-bold tabular-nums" style={{ color: TEXT }}>{label}</span>
+      {t.notice && <span className="text-body leading-5 font-semibold" style={{ color: DOWN }}>{t.notice.kind === 'closed' ? 'Closed' : 'Paused'}</span>}
+    </div>
+  );
+  if (t.off) return (
+    <div role="link" aria-disabled="true" data-overview-cell={t.key} aria-label={name} className="block opacity-40" style={{ width: tw }}>
+      {head}
+      <div className="relative rounded" style={{ width: tw, height: th }}>
+        <SmallTable t={t} width={tw} far={far} named />
+      </div>
+    </div>
+  );
   return (
     <Link
       href="/"
       prefetch={false}
       data-overview-cell={t.key}
-      aria-label={`Table ${label.replace(' · ', ', ')}`}
+      aria-label={name}
       onClick={e => { if (e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) { e.preventDefault(); onOpen(t.key); } }}
       className="group block rounded outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[rgb(31,111,196)]"
       style={{ width: tw }}
     >
-      <div className="flex items-center gap-s2 whitespace-nowrap overflow-hidden" style={{ height: LABEL_H - SPACE.s1, marginBottom: SPACE.s1 }}>
-        <span className="text-body leading-5 font-bold tabular-nums" style={{ color: TEXT }}>{label}</span>
-        {t.notice && <span className="text-body leading-5 font-semibold" style={{ color: DOWN }}>{t.notice.kind === 'closed' ? 'Closed' : 'Paused'}</span>}
-      </div>
+      {head}
       <div className="relative rounded transition-[transform,box-shadow] duration-150 ease-out group-hover:-translate-y-0.5 group-hover:shadow-[0_0_0_2px_rgba(31,111,196,0.6),0_8px_20px_rgba(15,15,15,0.14)] group-focus-visible:-translate-y-0.5 group-focus-visible:shadow-[0_0_0_2px_rgba(31,111,196,0.6),0_8px_20px_rgba(15,15,15,0.14)]" style={{ width: tw, height: th }}>
         <SmallTable t={t} width={tw} far={far} named />
       </div>

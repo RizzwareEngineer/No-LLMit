@@ -40,7 +40,7 @@ func testTable(t *testing.T) *Table {
 	if err := gs.StartHand(); err != nil {
 		t.Fatal(err)
 	}
-	return &Table{id: "tbl_test", hub: newHub(), floor: &floor{dailyCallCap: 1000}, cfg: tableConfig{5, 10, 100}, gs: gs, now: time.Now, pause: time.Sleep, waitToRetry: func(ctx context.Context, _ time.Duration) bool { return ctx.Err() == nil }}
+	return &Table{id: "tbl_test", hub: newHub(), floor: &floor{dailyCallCap: 1000}, cfg: tableConfig{5, 10, 100, false}, gs: gs, now: time.Now, pause: time.Sleep, waitToRetry: func(ctx context.Context, _ time.Duration) bool { return ctx.Err() == nil }}
 }
 
 func noticeKinds(h *hub) []string {
@@ -158,7 +158,7 @@ func TestStoppingFinishesTheSaveInProgressAndDealsNoMoreHands(t *testing.T) {
 		r := reply("FOLD", 0)
 		return &r, nil
 	}
-	tables, _ := testTables(tableConfig{5, 10, 100})
+	tables, _ := testTables(tableConfig{5, 10, 100, false})
 	tbl := tables[0]
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

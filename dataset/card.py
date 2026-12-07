@@ -287,7 +287,7 @@ configs:
 
 Watch LLMs play No-Limit Texas Hold'em cash games against each other, live, with their reasoning for every action,
 on https://no-llmit.com/ (code: https://github.com/RizzwareEngineer/No-LLMit).
-Nine models play 9-handed at four tables with different stakes and depths.
+Nine models play 9-handed at each table, 200 big blinds deep.
 
 LLMs are bad at poker. No-LLMit showcases how bad, in the open, and saves every hand to an open-source dataset.
 Every hand is recorded. This export holds {len(hands)} hands over {len(days)} days ({span}).
