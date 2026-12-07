@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { DEFAULT_TABLE, addressTrail, frozenSnapshot, routeToCrowdEngine, routeToFrozenEngine, routeToStatsEngine, sortedKeys } from './fixture/table';
+import { DEFAULT_TABLE, addressTrail, expectedTable, frozenSnapshot, readTable, routeToCrowdEngine, routeToFrozenEngine, routeToStatsEngine, sortedKeys } from './fixture/table';
 import { CROWD_ENGINE_URL, STATS_ENGINE_URL } from './fixture/ports';
 import { signed } from '../src/lib/format';
 import { ALL_LLMS } from '../src/lib/constants';
@@ -20,7 +20,7 @@ const MATCHUPS_BY_HAND: Record<string, Record<string, string>> = {
 };
 
 const NEVER = 'never sat together';
-type Vs = Record<string, { net_chips: number; hands: number }>;
+type Vs = Record<string, { net_chips: number; hands: number; pots: number }>;
 type Played = { name: string; hands: number; bb100: number; vs?: Vs };
 type Fixture = { seated: string[]; models: Played[]; scope: { big_blind: number }; tables: { key: string; models: Played[] }[] };
 const fixtureOf = async (engine: string) => (await (await fetch(`${engine}/api/stats`)).json()) as Fixture;
@@ -90,6 +90,7 @@ test('with only 5/10 running, the Matchups table picker lists every table in ord
   expect(keys.filter(k => !snapshot.tables[k].off)).toEqual([DEFAULT_TABLE]);
   await routeToFrozenEngine(page);
   await page.goto('/');
+  await expect.poll(() => readTable(page)).toEqual(expectedTable(snapshot.tables[DEFAULT_TABLE]));
   await page.getByRole('region', { name: 'Live table' }).getByRole('button', { name: 'Stats', exact: true }).click();
   await expect(current(page)).toHaveAttribute('data-bar-item', 'stats');
   await expect(page.locator('#race-panel svg').first()).toBeVisible();
@@ -118,13 +119,20 @@ const seatedLineup = (rows: Played[], seated: string[], bigBlind: number) => {
 const stakesOf = (key: string) => key.split('-').slice(0, 2).join('/');
 const current = (page: Page) => page.locator('[data-desk-bar] [aria-current="page"]');
 
+const offRightEdge = (page: Page) => page.evaluate(() => {
+  const host = document.querySelector<HTMLElement>('#pairwise-card .panel-scroll')!;
+  const total = document.querySelector<HTMLElement>('#pairwise-card [data-cell$="|"]')!;
+  const r = host.getBoundingClientRect(), k = r.width / host.offsetWidth;
+  return Math.max(Math.abs(r.left + (host.clientLeft + host.clientWidth) * k - total.getBoundingClientRect().right), (host.scrollWidth - host.clientWidth) * k);
+});
+
 async function wheelOver(page: Page, selector: string) {
   const box = (await page.locator(selector).first().boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.wheel(0, 100);
 }
 
-test('with many models the opened Matchups card ranks each table\'s seated models and All tables by bb/100 among those shown, Profiles lists the 9 seated and every model once with All models, and the wheel pages from Stats and an opened card to About, stops there, and comes back', async ({ page }) => {
+test('with many models the opened Matchups card ranks each table\'s seated models and All tables by bb/100 among those shown and spans the card\'s width up to the Total column at 1440 and 2000 wide, a focused cell of one table shows the pair\'s hands and pots in the tip and the arrow keys move between cells, Profiles lists the 9 seated and every model once with All models, and the wheel pages from Stats and an opened card to About, stops there, and comes back', async ({ page }) => {
   const { models, seated, scope, tables: listed } = await fixtureOf(CROWD_ENGINE_URL);
   const byStakes = [...listed].sort((a, b) => Number(a.key.split('-')[1]) - Number(b.key.split('-')[1]));
   const main = byStakes.find(t => t.key === defaultTableOf(byStakes.map(x => x.key)))!;
@@ -137,6 +145,7 @@ test('with many models the opened Matchups card ranks each table\'s seated model
   expect(retired.length).toBeGreaterThan(0);
   await routeToCrowdEngine(page);
   await page.goto('/');
+  await expect(page.getByRole('group', { name: 'Neighbour tables' }).getByRole('button', { name: 'All tables' })).toBeVisible();
   await page.getByRole('region', { name: 'Live table' }).getByRole('button', { name: 'Stats', exact: true }).click();
   await expect(current(page)).toHaveAttribute('data-bar-item', 'stats');
   await expect(page.locator('#race-panel svg').first()).toBeVisible();
@@ -162,7 +171,24 @@ test('with many models the opened Matchups card ranks each table\'s seated model
     const shown = await shownRows();
     const first = rows.find(p => p.name === shown[0])!;
     await expect(card.locator(`[data-cell="${first.name}|"] .sr-only`)).toHaveText(new RegExp(`^${first.name} ${signed(totalAmong(first, shown, scope.big_blind)).replace(/[+.]/g, '\\$&')} bb/100 `));
+    await expect.poll(() => offRightEdge(page), { message: `${t?.key ?? 'All tables'} at 1440` }).toBeLessThanOrEqual(2);
   }
+  await page.setViewportSize({ width: 2000, height: 1200 });
+  await expect.poll(() => offRightEdge(page), { message: 'All tables at 2000' }).toBeLessThanOrEqual(2);
+  await group.getByRole('button', { name: stakesOf(main.key), exact: true }).click();
+  await expect(card.locator(`[data-mu-table="${main.key}"]`)).toHaveCount(1);
+  await expect(card.locator('[data-mu-table]')).toHaveCount(1);
+  await expect.poll(() => offRightEdge(page), { message: `${main.key} at 2000` }).toBeLessThanOrEqual(2);
+  const order = await shownRows();
+  const vs = main.models.find(m => m.name === order[0])!.vs!;
+  const pal = order.slice(1, -1).find(o => (vs[o]?.hands ?? 0) > 0)!;
+  const { hands, pots } = vs[pal];
+  await card.locator(`td[data-cell="${order[0]}|${pal}"]`).focus();
+  await expect(page.getByRole('tooltip')).toContainText(`${hands.toLocaleString('en-US')} ${hands === 1 ? 'hand' : 'hands'} together`);
+  await expect(page.getByRole('tooltip')).toContainText(`${pots.toLocaleString('en-US')} ${pots === 1 ? 'pot' : 'pots'} both played`);
+  await page.keyboard.press('ArrowRight');
+  await expect(card.locator(`td[data-cell="${order[0]}|${order[order.indexOf(pal) + 1]}"]`)).toBeFocused();
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.keyboard.press('Escape');
   await settled(page);
   await page.locator('#stats-panel').click({ position: { x: 30, y: 20 }, scroll: 'none' });

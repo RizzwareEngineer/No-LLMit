@@ -1,7 +1,14 @@
 ## What Changed
 **Before:**
+- 
 
 **After:**
+- 
+
+<details>
+<summary>Example: </summary>
+
+</details>
 
 ## Verification
 | What must be true | Proved by | On main | On this PR |

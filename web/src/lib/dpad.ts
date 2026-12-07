@@ -19,11 +19,7 @@ export const dpadLabelOf = (targets: readonly { dir: Dir; label: string | null }
   hot === 'centre' ? CENTRE : targets.find(t => t.dir === hot)?.label ?? null;
 export const dpadLabels = (targets: readonly { label: string | null }[]) => [...new Set([CENTRE, ...targets.flatMap(t => (t.label ? [t.label] : []))])];
 
-export const DPAD_BORDER = CONTROL_BORDER;
-export const DPAD_VARS = {
-  '--dpad-cell': `max(${DPAD_CELL}px, ${DPAD_CELL}px / var(--zk, 1))`,
-  '--dpad-box': `calc(3 * var(--dpad-cell) + ${2 * DPAD_BORDER}px)`,
-} as const;
-export const dpadTopCss = (band: number) => `calc((${band}px - var(--dpad-box)) / 2)`;
+export const DPAD_BOX = 3 * DPAD_CELL + 2 * CONTROL_BORDER;
+export const dpadTop = (band: number) => (band - DPAD_BOX) / 2;
 
 export const DPAD_INK = { on: TEXT, off: 'rgba(55, 53, 47, 0.22)' } as const;

@@ -199,12 +199,12 @@ export type AtTable = { key: string; bigBlind: number };
 export function matchupsAt(tl: Timeline, models: ModelStats[], hand: number, at?: AtTable): ModelStats[] {
   const table = at ? tl.tables.indexOf(at.key) : -1;
   if (at && table < 0) return models.map(m => ({ ...m, hands: 0, net_chips: 0, bb100: 0, vs: {} }));
-  const vs = new Map<string, Record<string, { pots: number; net_chips: number; hands: number }>>(models.map(m => [m.name, {}]));
+  const vs = new Map<string, Record<string, { pots: null; net_chips: number; hands: number }>>(models.map(m => [m.name, {}]));
   for (const [i, a] of models.entries()) for (const b of models.slice(i + 1)) {
     const hands = handsTogetherAt(tl, a.name, b.name, hand, table);
     if (!hands) continue;
-    vs.get(a.name)![b.name] = { pots: 0, net_chips: 0, hands };
-    vs.get(b.name)![a.name] = { pots: 0, net_chips: 0, hands };
+    vs.get(a.name)![b.name] = { pots: null, net_chips: 0, hands };
+    vs.get(b.name)![a.name] = { pots: null, net_chips: 0, hands };
   }
   for (const p of at ? tl.tablePairs.filter(p => p.table === table) : tl.pairs) {
     const i = lastAtOrBefore(p.at, hand);

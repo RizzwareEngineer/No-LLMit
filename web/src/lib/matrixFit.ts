@@ -3,21 +3,10 @@ import { TYPE } from './type';
 
 export const MIN_RATIO = 1;
 export const MAX_RATIO = 1.5;
-export const CARD_RATIO = 1.7;
 export const ROW_RATIO = 1.3;
 export const PROFILES_SHARE = 0.5;
 export const AREA = 1.51;
 export const gaps = (n: number) => n + 2;
-
-export type Fill = { cellW: number; cellH: number; ratio: number; width: number; height: number; spareW: number; spareH: number };
-export function fillMatrix({ w, h, n, names, strip, gap = 0, max = MAX_RATIO }: { w: number; h: number; n: number; names: number; strip: number; gap?: number; max?: number }): Fill {
-  const k = Math.max(1, n);
-  const roomW = Math.max(0, w - names), roomH = Math.max(0, h - strip);
-  const cellH = Math.max(0, Math.min((roomH - gap) / k, (roomW - gap) / k / MIN_RATIO));
-  const cellW = Math.max(0, Math.min((roomW - gap) / k, cellH * max));
-  const width = Math.min(roomW, cellW * k + gap), height = Math.min(roomH, cellH * k + gap);
-  return { cellW, cellH, ratio: cellH > 0 ? cellW / cellH : MIN_RATIO, width, height, spareW: roomW - width, spareH: roomH - height };
-}
 
 export const matrixWidth = (room: string, height: string, gap: number) => `min(${room}, (${height} - ${gap}px) * ${MAX_RATIO} + ${gap}px)`;
 export const tileHeight = (room: string, height: string, gap: number) => `min(${height}, (${room} - ${gap}px) / ${MIN_RATIO} + ${gap}px)`;
@@ -30,13 +19,14 @@ export const muRow = (rows: string, blockW: string, side: string, whole: string,
 export const muColumn = (whole: string, row2: string, names: string, chrome: number, under: number, gap: number) =>
   `min(${most(whole)}, ${chrome}px + ${names} + (${row2} - ${under + gap}px) * ${MAX_RATIO} + ${gap}px)`;
 
-export type CardInputs = { w: number; h: number; n: number; names: number; totals: number; strip: number; extraW?: number; extraH?: number; min?: number; max?: number };
-export function cardMatrix({ w, h, n, names, totals, strip, extraW = 0, extraH = 0, min = 0, max = CARD_RATIO }: CardInputs): Fill {
-  const f = fillMatrix({ w: w - extraW, h: h - extraH, n, names: names + totals, strip, gap: gaps(n), max });
-  if (f.cellH >= min || f.cellH === 0) return { ...f, width: f.width + extraW, height: f.height + extraH };
-  const cellH = min, cellW = Math.max(min * MIN_RATIO, f.cellW);
-  const width = cellW * n + gaps(n) + extraW, height = cellH * n + gaps(n) + extraH;
-  return { cellW, cellH, ratio: cellW / cellH, width, height, spareW: Math.max(0, w - names - totals - width), spareH: Math.max(0, h - strip - height) };
+export type CardInputs = { w: number; h: number; n: number; names: number; totals: number; strip: number };
+export function cardMatrix({ w, h, n, names, totals, strip }: CardInputs) {
+  const k = Math.max(1, n), gap = gaps(n);
+  const roomW = Math.max(0, w - names - totals), roomH = Math.max(0, h - strip);
+  const fullW = Math.max(0, (roomW - gap) / k), fullH = Math.max(0, Math.min((roomH - gap) / k, fullW / MIN_RATIO));
+  const cellH = fullH > 0 && fullH < MIN_CELL ? MIN_CELL : fullH, cellW = Math.max(cellH * MIN_RATIO, fullW);
+  const width = cellW * k + gap, height = cellH * k + gap;
+  return { cellW, cellH, width, height, spareH: Math.max(0, roomH - height) };
 }
 
 export const SAMPLE = '+1.5k';
@@ -48,7 +38,5 @@ export function figureStep(cellW: number, cellH: number) {
   const fits = (px: number) => figureEms(SAMPLE) * px * 1.05 + 3 <= cellW && cellH >= px * 3;
   return fits(TYPE.lead) ? TYPE.lead : cellH >= TYPE.body * TILE_LINES ? TYPE.body : TYPE.small;
 }
-export const DETAIL_W = 280;
-export const squareStep = (cell: number) => [TYPE.lead, TYPE.body].find(px => figureEms(SAMPLE) * px * 1.05 + 3 <= cell && cell >= px * TILE_LINES) ?? TYPE.small;
-export const MIN_CELL = Math.ceil(TYPE.small * TILE_LINES);
+const MIN_CELL = Math.ceil(TYPE.small * TILE_LINES);
 export const scaled = (width: number, px: number) => Math.round((width * px) / TYPE.body);
