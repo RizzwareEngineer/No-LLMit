@@ -559,7 +559,7 @@ export default function Home() {
         </div></Fit>}
 
         <div ref={mainRef} {...{ [unitBoxAttr('stage')]: '' }} className="mt-s3 max-md:mt-0 flex md:grid md:place-items-center-safe items-center-safe justify-center-safe w-full md:w-auto md:[&>*]:[grid-area:1/1]" suppressHydrationWarning>
-          <div ref={stageRef} className="stage-zoom flex flex-col w-full md:w-auto" style={hidden ? { visibility: 'hidden' } : undefined} suppressHydrationWarning>
+          <div ref={stageRef} className="stage-zoom flex flex-col w-full md:w-auto" data-hidden={hidden ? '' : undefined} suppressHydrationWarning>
             <div id="table" ref={tableRef} className="flex flex-col md:flex-row gap-s3 items-stretch relative max-md:contents">
               <SeatNameScope.Provider value="live">
               <PokerTable
