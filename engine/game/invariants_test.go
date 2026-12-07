@@ -11,7 +11,7 @@ import (
 const (
 	ruleChipsConserved      = "chips are conserved after every action and every hand, rebuys added"
 	ruleNoNegativeStack     = "no stack is ever negative"
-	rulePotIsContributions  = "the pot equals the sum of every seat's contributions and the side pots add up to it"
+	rulePotIsContributions  = "the pot equals the sum of every seat's contributions and the side pots plus the uncalled chips add up to it"
 	ruleBetWithinHandTotal  = "a seat's bet on the street is never more than it put in this hand"
 	ruleListedAccepted      = "every listed action is accepted at its smallest, largest and a random amount"
 	ruleUnlistedRefused     = "every unlisted action is refused unless it plays exactly as a listed one"
@@ -243,11 +243,15 @@ func checkTable(gs *GameState, chips int, run *invariantRun) {
 	}
 	if !gs.IsHandComplete() && len(live) > 0 {
 		inPots := 0
-		for _, pot := range SplitPots(put, live) {
+		pots, uncalled := SplitPots(put, live)
+		for _, pot := range pots {
 			inPots += pot.Amount
 		}
+		for _, u := range uncalled {
+			inPots += u.Amount
+		}
 		if inPots != sum {
-			run.fail(rulePotIsContributions, "side pots hold %d of %d", inPots, sum)
+			run.fail(rulePotIsContributions, "side pots and uncalled chips hold %d of %d", inPots, sum)
 		}
 	}
 	dealt := map[Card]bool{}

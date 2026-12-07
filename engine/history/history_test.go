@@ -57,9 +57,9 @@ func TestReadHandsReadsSchemaOneAndTwo(t *testing.T) {
 }
 
 func TestReadHandsSkipsASchemaItDoesNotKnow(t *testing.T) {
-	in := `{"schema":2,"hand_id":"a"}` + "\n" + `{"schema":3,"hand_id":"b"}`
+	in := `{"schema":2,"hand_id":"a"}` + "\n" + `{"schema":3,"hand_id":"b"}` + "\n" + `{"schema":4,"hand_id":"c"}`
 	hands, err := ReadHands(strings.NewReader(in))
-	if err != nil || len(hands) != 1 || hands[0].HandID != "a" {
+	if err != nil || len(hands) != 2 || hands[0].HandID != "a" || hands[1].HandID != "b" {
 		t.Errorf("%+v %v", hands, err)
 	}
 }

@@ -43,7 +43,7 @@ func TestSchema2RecordsEachAttemptAndKeepsTheTextsInThePromptRows(t *testing.T) 
 	first := withAttempts(reply("RAISE", 30), attempt(1, "ACTION: RAISE", "", "", &history.AttemptMove{Action: "RAISE", Amount: ptr(30), Reason: "because"}))
 	record, prompts := playTable(t, abc, nil, nil, nil, []client.LLMDecisionResponse{first, retriedCall(), reply("FOLD", 0), reply("FOLD", 0)})
 
-	if record.Schema != 2 {
+	if record.Schema != history.SchemaV3 {
 		t.Errorf("schema %d", record.Schema)
 	}
 	a := record.Actions[1]

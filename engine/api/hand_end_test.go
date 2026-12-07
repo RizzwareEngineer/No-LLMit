@@ -63,7 +63,7 @@ func TestACompletedHandWithNoDecisionIsSaved(t *testing.T) {
 		t.Fatalf("%d decisions asked, %d hands saved", asked, len(saved))
 	}
 	h := saved[0]
-	if len(h.Actions) != 0 || h.Config.PromptVersion != "v1" || h.Config.Provider != "openrouter" || h.Config.StartingStack != 1000 || h.Schema != 2 {
+	if len(h.Actions) != 0 || h.Config.PromptVersion != "v1" || h.Config.Provider != "openrouter" || h.Config.StartingStack != 1000 || h.Schema != history.SchemaV3 {
 		t.Errorf("record %+v", h)
 	}
 	net := 0

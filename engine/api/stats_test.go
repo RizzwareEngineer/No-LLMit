@@ -379,3 +379,16 @@ func (c *statsCache) timelineNow() payload {
 	c.mu.Unlock()
 	return c.timelinePayload(lp, at)
 }
+
+func TestASeatThatCollectsAnUncontestedSidePotHasWonMoneyAtShowdown(t *testing.T) {
+	s := stats.Compute([]history.HandRecord{sidePotHand(t)})
+	wsd := map[string]float64{}
+	for _, m := range s.Models {
+		if m.WSD != nil {
+			wsd[m.Name] = *m.WSD
+		}
+	}
+	if want := map[string]float64{"A": 1, "B": 1}; !reflect.DeepEqual(wsd, want) {
+		t.Errorf("W$SD %v, want %v: A showed down and collected the side pot C folded out of, B won the main pot, C never showed down", wsd, want)
+	}
+}
