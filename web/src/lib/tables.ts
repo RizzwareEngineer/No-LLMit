@@ -1,4 +1,4 @@
-import type { TableView, Tables } from '@/lib/stream';
+import { type TableView, type Tables, runningTables } from '@/lib/stream';
 
 export type KeyedTable = TableView & { key: string };
 
@@ -9,4 +9,7 @@ const withKey = (key: string, t: TableView) => {
   return k;
 };
 
-export const keyedTables = (tables: Tables): KeyedTable[] => Object.entries(tables).map(([key, t]) => withKey(key, t));
+export const keyedTables = (tables: Tables): KeyedTable[] => {
+  const all = Object.entries(tables).map(([key, t]) => withKey(key, t));
+  return runningTables(all).length ? all : [];
+};

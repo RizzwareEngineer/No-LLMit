@@ -34,6 +34,7 @@ export interface TableView {
   dealAt: number | null;
   startingStack?: number;
   pnl?: TablePnL;
+  off?: boolean;
 }
 
 type TablePnL = TablePnLPayload;
@@ -58,9 +59,14 @@ export type Tables = Record<string, TableView>;
 export const EMPTY_TABLE: TableView = { gameState: null, notice: null, display: null, clock: null, buttonDetermination: null, dealAt: null };
 
 export function tableFor<T extends TableView>(tables: readonly (T & { key: string })[], focus: string | null, fallback: string): (T & { key: string }) | null {
-  if (focus !== null) return tables.find(t => t.key === focus) ?? null;
-  return tables.find(t => t.key === fallback) ?? tables[0] ?? null;
+  const focused = focus === null ? undefined : tables.find(t => t.key === focus);
+  if (focused && !focused.off) return focused;
+  if (focus !== null && !focused) return null;
+  const running = runningTables(tables);
+  return running.find(t => t.key === fallback) ?? running[0] ?? null;
 }
+
+export const runningTables = <T extends { off?: boolean }>(tables: readonly T[]) => tables.filter(t => !t.off);
 
 let clockIds = 0;
 
@@ -147,6 +153,7 @@ function fromSnapshot(prev: TableView | undefined, s: SnapshotTable, now: number
     dealAt: dealAt(s.state, now),
     ...(s.startingStack ? { startingStack: s.startingStack } : {}),
     ...(s.stats ? { pnl: s.stats } : {}),
+    ...(s.off ? { off: true } : {}),
     notice: s.notice,
     display: null,
     clock: null,

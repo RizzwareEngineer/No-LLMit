@@ -7,9 +7,9 @@ import { keyedTables } from './tables';
 
 const stateOf = (smallBlind: number, bigBlind: number, more: Partial<GameState> = {}) => ({ handNumber: 1, players: [], stakes: { smallBlind, bigBlind }, ...more }) as unknown as GameState;
 const LINEUP: [string, number, number, number][] = [['1-2-200bb', 1, 2, 400], ['5-10-200bb', 5, 10, 2000], ['25-50-200bb', 25, 50, 10000], ['50-100-100bb', 50, 100, 10000]];
-const snapshotOf = (lineup: typeof LINEUP): ServerMessage => ({
+const snapshotOf = (lineup: typeof LINEUP, off: string[] = []): ServerMessage => ({
   seq: 1, type: 'snapshot',
-  payload: { tables: Object.fromEntries(lineup.map(([key, sb, bb, start]) => [key, { startingStack: start, state: stateOf(sb, bb), turn: null, turnApplied: false, notice: null, buttonCards: [], buttonWinner: null }])) },
+  payload: { tables: Object.fromEntries(lineup.map(([key, sb, bb, start]) => [key, { startingStack: start, state: stateOf(sb, bb), turn: null, turnApplied: false, notice: null, buttonCards: [], buttonWinner: null, ...(off.includes(key) ? { off: true } : {}) }])) },
 }) as ServerMessage;
 
 describe('the order of tables', () => {
@@ -41,6 +41,23 @@ describe('the default table', () => {
 
   it("is none for a focused key the stream does not have yet, never another table's numbers", () => {
     expect(tableFor(tables, '2-4-100bb', DEFAULT_TABLE)).toBeNull();
+  });
+});
+
+describe('a table the engine does not run', () => {
+  const tables = keyedTables(applyMessage({}, snapshotOf(LINEUP, ['1-2-200bb', '25-50-200bb']), 0));
+
+  it('keeps its mark from the snapshot and is never the table shown: a focus on it or a default of it shows the default or first running table', () => {
+    expect(tables.filter(t => t.off).map(t => t.key)).toEqual(['1-2-200bb', '25-50-200bb']);
+    expect(tableFor(tables, '1-2-200bb', DEFAULT_TABLE)?.key).toBe('5-10-200bb');
+    expect(tableFor(tables, null, '25-50-200bb')?.key).toBe('5-10-200bb');
+    expect(tableFor(tables, '50-100-100bb', DEFAULT_TABLE)?.key).toBe('50-100-100bb');
+  });
+
+  it('lists no table at all while only tables the engine does not run are known, as before the first table arrives', () => {
+    const boot = applyMessage({}, snapshotOf(LINEUP.filter(([key]) => key !== '5-10-200bb'), LINEUP.map(([key]) => key)), 0);
+    expect(keyedTables(boot)).toEqual([]);
+    expect(keyedTables(applyMessage(boot, snapshotOf(LINEUP, ['1-2-200bb', '25-50-200bb', '50-100-100bb']), 0)).map(t => t.key)).toEqual(LINEUP.map(([key]) => key));
   });
 });
 

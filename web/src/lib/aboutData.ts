@@ -1,5 +1,5 @@
 import type { GameState } from './api';
-import type { DisplayState } from './stream';
+import { type DisplayState, runningTables } from './stream';
 import type { ModelStats } from './stats';
 import { END_SCREEN } from './statsScreens';
 import { positionOf } from './positions';
@@ -225,10 +225,11 @@ export const promptSections = (prompt: string): { id: PromptSection; text: strin
   prompt.split('\n\n').filter(p => p.trim()).map(text => ({ id: sectionOf(text), text }));
 
 export type BarStatus = { live: boolean; text: string };
-export function barStatus(label: string, tables: number, watching: number | undefined): BarStatus {
+export function barStatus(label: string, tables: readonly { off?: boolean }[], watching: number | undefined): BarStatus {
   const live = label === 'Live';
   const parts = [label];
-  if (live && tables > 0) parts.push(`${tables} ${tables === 1 ? 'table' : 'tables'}`);
+  const running = runningTables(tables).length;
+  if (live && running > 0) parts.push(`${running} ${running === 1 ? 'table' : 'tables'}`);
   if (watching !== undefined) parts.push(`${watching.toLocaleString('en-US')} watching`);
   return { live, text: parts.join(' · ') };
 }

@@ -45,6 +45,8 @@ import { type ViewReason, reasonWholeOf, viewReasonOf } from "@/lib/tableMotion"
 import { SLIDE_EASE, SLIDE_GAP, SLIDE_MS, UNIT_BOXES, type UnitBox, clipOf, pushOf, unitBoxAttr } from "@/lib/stageUnit";
 import { BLUE, EASE, MUTED, SHADOW, TEXT } from "@/lib/tokens";
 import { stakesText } from "@/lib/format";
+import { runningTables } from "@/lib/stream";
+import type { LiveTable } from "@/lib/stats";
 import StatusRow from "@/components/StatusRow";
 import { usePagedInput } from "@/lib/usePagedInput";
 
@@ -154,7 +156,8 @@ export default function Home() {
     epoch,
     retry,
   } = game;
-  const live = useLiveValue(game, stageKey ?? defaultTableOf(tables.map(t => t.key)));
+  const runningKeys = useMemo(() => runningTables(tables).map(t => t.key), [tables]);
+  const live = useLiveValue(game, stageKey ?? defaultTableOf(runningKeys));
   const multiNow = mounted === 'desk' && tables.length > 1;
   if (multiNow !== overviewOn) setOverviewOn(multiNow);
   useEffect(() => {
@@ -188,8 +191,8 @@ export default function Home() {
   const isHandComplete = street === 'complete';
 
   const statsError = !stats && gaveUp ? "can't reach the game server" : null;
-  const statsTablesKey = JSON.stringify(tables.filter(t => t.gameState?.stakes.bigBlind).sort((a, b) => byStakesThenDepth(a.key, b.key)).map(t => ({ key: t.key, label: stakesText(t.gameState?.stakes.smallBlind ?? 0, t.gameState?.stakes.bigBlind ?? 0) })));
-  const statsTables = useMemo(() => JSON.parse(statsTablesKey) as { key: string; label: string }[], [statsTablesKey]);
+  const statsTablesKey = JSON.stringify(tables.filter(t => t.gameState?.stakes.bigBlind).sort((a, b) => byStakesThenDepth(a.key, b.key)).map(t => ({ key: t.key, label: stakesText(t.gameState?.stakes.smallBlind ?? 0, t.gameState?.stakes.bigBlind ?? 0), ...(t.off ? { off: true } : {}) })));
+  const statsTables = useMemo(() => JSON.parse(statsTablesKey) as LiveTable[], [statsTablesKey]);
   const seatStats = useMemo(() => (stats ? Object.fromEntries(stats.models.map(m => [m.name, m])) : undefined), [stats]);
 
   const drawerSlug = useModelView();
@@ -231,8 +234,8 @@ export default function Home() {
   const screen = useScreen();
 
   const keys = useMemo(() => tables.map(t => t.key), [tables]);
-  const defaultKey = defaultTableOf(keys), urlLanding = !focusParam && !switchOn;
-  const target = targetOf(focusParam, keys) ?? (switchOn ? null : defaultKey);
+  const defaultKey = defaultTableOf(runningKeys), urlLanding = !focusParam && !switchOn;
+  const target = targetOf(focusParam, runningKeys) ?? (switchOn ? null : defaultKey);
   const landingView = overviewOn && (anim?.kind === 'in' ? urlLanding : landingMode);
   const reserve = useMemo(() => overviewOn && !landingView ? { hands: tables.map(t => `Hand ${t.gameState?.handNumber || '0'}`), stakes: tables.map(t => stakesText(t.gameState?.stakes.smallBlind ?? 0, t.gameState?.stakes.bigBlind ?? 0)) } : undefined, [overviewOn, landingView, tables]);
   const atRest = !anim, hidden = overviewOn && shown === null && atRest;
@@ -259,7 +262,7 @@ export default function Home() {
   const gridRows = grid?.rows ?? null, placeAt = useCallback((k: string) => (gridRows ? placeOf(gridRows, k) : null), [gridRows]);
   const perTable = !overviewOn || (anim?.kind === 'in' || anim?.kind === 'out' ? lit : !(anim ? false : (shown === undefined ? target === null : shown === null)));
   const zoomLod = overviewOn && room && grid?.tw && grid.tw < room.w && (anim?.kind === 'in' || anim?.kind === 'out') ? { k: TABLE_W / grid.tw, morph: true } : null;
-  useEffect(() => { if (overviewOn && focusParam && keys.length && !keys.includes(focusParam)) clearFocus(); }, [overviewOn, focusParam, keys]);
+  useEffect(() => { if (overviewOn && focusParam && runningKeys.length && !runningKeys.includes(focusParam)) clearFocus(); }, [overviewOn, focusParam, runningKeys]);
   useEffect(() => {
     if (overviewOn) return;
     animId.current++;
@@ -384,7 +387,8 @@ export default function Home() {
   }, [overviewOn, atRest, shown]);
   const neighbour = (d: Dir) => {
     const k = shown && gridRows ? neighbourKey(gridRows, shown, d) : null;
-    return k ? tables.find(t => t.key === k) ?? null : null;
+    const n = k ? tables.find(t => t.key === k) : undefined;
+    return n && !n.off ? n : null;
   };
   const openTable = pushFocus;
   const backToTables = () => { if (target !== null) toAllTables(); };
@@ -508,7 +512,7 @@ export default function Home() {
       <div data-head-title className="w-full max-w-(--col-in) shrink-0 grid grid-cols-[1fr_auto_1fr] items-center gap-x-s4 max-md:hidden" style={{ height: HEAD.title }}>
         <div className="relative self-stretch">
         {navShown && <Corner>
-          <DPad arrows={dpadOf(gridRows, navKey).map(({ dir, key }) => { const n = key ? tables.find(t => t.key === key) : null; return { dir, label: n ? tableLabel(n) : null }; })}
+          <DPad arrows={dpadOf(gridRows, navKey).map(({ dir, key }) => { const n = key ? tables.find(t => t.key === key) : null; return { dir, label: n ? tableLabel(n) : null, off: !n || !!n.off }; })}
             still={!atRest} onGo={goTo} onCentre={centre} centreRef={centreButton} warm={warm} />
         </Corner>}
         </div>
@@ -586,7 +590,7 @@ export default function Home() {
                   <WinningsPanel players={players} />
                 </div>
                 {desk && <div className="mt-s3 shrink-0 max-md:hidden">
-                  <UsageIndicator usage={usage} error={usageError} tableKey={stageKey ?? defaultTableOf(tables.map(t => t.key))} />
+                  <UsageIndicator usage={usage} error={usageError} tableKey={stageKey ?? defaultTableOf(runningKeys)} />
                 </div>}
               </div>
               </SeatNameScope.Provider>
@@ -626,7 +630,7 @@ export default function Home() {
       </TableBigBlind.Provider>
 
       <header aria-label="Table status">
-        {desk && <StickyBar show={!tableInView} slide={scrolled} blank={players.length === 0} label={statusLabel} tables={tables.length} watching={watching} place={barPlace(screen)} go={barGo} />}
+        {desk && <StickyBar show={!tableInView} slide={scrolled} blank={players.length === 0} label={statusLabel} tables={tables} watching={watching} place={barPlace(screen)} go={barGo} />}
         {phone && <PhoneBar show={!(draftA && fill === 'none' && !tall) || !tableInView} blank={players.length === 0} live={isLive} watching={watching} handNumber={handNumber} pot={pot} />}
       </header>
       {phone && <TabBar tab={tab} onTab={onTab} />}

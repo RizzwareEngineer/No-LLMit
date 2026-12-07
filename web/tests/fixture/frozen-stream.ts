@@ -30,8 +30,8 @@ async function everyTableDealt() {
   const waiting = new Set<string>();
   await frames((type, frame) => {
     if (type === 'snapshot') {
-      const tables = (JSON.parse(frame.replace(/^data: /, '')) as { payload: { tables: Record<string, { state: { handNumber: number } }> } }).payload.tables;
-      for (const [key, t] of Object.entries(tables)) if (t.state.handNumber < 1) waiting.add(key);
+      const tables = (JSON.parse(frame.replace(/^data: /, '')) as { payload: { tables: Record<string, { off?: boolean; state: { handNumber: number } }> } }).payload.tables;
+      for (const [key, t] of Object.entries(tables)) if (!t.off && t.state.handNumber < 1) waiting.add(key);
       return waiting.size === 0;
     }
     const table = tableOf(frame);

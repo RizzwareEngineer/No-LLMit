@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { addressTrail, routeToCrowdEngine, routeToStatsEngine } from './fixture/table';
+import { DEFAULT_TABLE, addressTrail, frozenSnapshot, routeToCrowdEngine, routeToFrozenEngine, routeToStatsEngine, sortedKeys } from './fixture/table';
 import { CROWD_ENGINE_URL, STATS_ENGINE_URL } from './fixture/ports';
 import { signed } from '../src/lib/format';
 import { ALL_LLMS } from '../src/lib/constants';
@@ -82,6 +82,25 @@ test('Stats shows the hand-computed figures of the fixture hands in Profiles and
   }
   expect(new URL(page.url()).pathname + new URL(page.url()).search + new URL(page.url()).hash).toBe('/');
   expect(await seen()).toEqual(['/']);
+});
+
+test('with only 5/10 running, the Matchups table picker lists every table in order with All tables last, 5/10 chosen, and the greyed tables cannot be chosen', async ({ page }) => {
+  const snapshot = await frozenSnapshot();
+  const keys = sortedKeys(Object.keys(snapshot.tables));
+  expect(keys.filter(k => !snapshot.tables[k].off)).toEqual([DEFAULT_TABLE]);
+  await routeToFrozenEngine(page);
+  await page.goto('/');
+  await page.getByRole('region', { name: 'Live table' }).getByRole('button', { name: 'Stats', exact: true }).click();
+  await expect(current(page)).toHaveAttribute('data-bar-item', 'stats');
+  await expect(page.locator('#race-panel svg').first()).toBeVisible();
+  await settled(page);
+  await page.locator('#pairwise-panel').click({ position: { x: 30, y: 20 }, scroll: 'none' });
+  await settled(page);
+  const group = page.locator('#pairwise-card').getByRole('group', { name: 'Table' });
+  await expect(group.getByRole('button')).toHaveText([...keys.map(stakesOf), 'All tables']);
+  await expect(group.getByRole('button', { disabled: false })).toHaveText([stakesOf(DEFAULT_TABLE), 'All tables']);
+  await expect(group.getByRole('button', { name: stakesOf(DEFAULT_TABLE), exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator(`#pairwise-card [data-mu-table="${DEFAULT_TABLE}"]`)).toHaveCount(1);
 });
 
 const totalAmong = (m: Played, shown: string[], bigBlind: number) => {

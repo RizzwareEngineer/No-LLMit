@@ -26,7 +26,7 @@ function useFadeIn<T extends HTMLElement>(given?: React.RefObject<T | null>) {
   return ref;
 }
 
-export type DpadArrow = { dir: Dir; label: string | null };
+export type DpadArrow = { dir: Dir; label: string | null; off: boolean };
 export function DPad({ arrows, still, onGo, onCentre, centreRef, warm }: {
   arrows: DpadArrow[]; still: boolean; onGo: (d: Dir) => void; onCentre: () => void; centreRef?: React.RefObject<HTMLButtonElement | null>; warm?: () => void;
 }) {
@@ -40,8 +40,8 @@ export function DPad({ arrows, still, onGo, onCentre, centreRef, warm }: {
   return (
     <div ref={ref} data-table-nav className="flex items-start gap-s2" style={{ ...DPAD_VARS, pointerEvents: still ? 'none' : undefined } as React.CSSProperties}>
       <div role="group" aria-label="Neighbour tables" className="grid shrink-0 border bg-white shadow-sm" style={{ ...NEXT_STYLE, borderRadius: DPAD_RADIUS, width: 'var(--dpad-box)', height: 'var(--dpad-box)', gridTemplateColumns: 'repeat(3, var(--dpad-cell))', gridTemplateRows: 'repeat(3, var(--dpad-cell))' }}>
-        {arrows.map(({ dir, label }) => {
-          const Icon = ICON[dir], off = !label;
+        {arrows.map(({ dir, label, off }) => {
+          const Icon = ICON[dir];
           return (
             <button key={dir} type="button" aria-disabled={off || undefined} aria-label={label ?? noTableName(dir)} title={label ?? undefined}
               onClick={off ? undefined : () => onGo(dir)} {...hover(dir)}

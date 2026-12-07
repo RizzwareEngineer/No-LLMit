@@ -283,9 +283,9 @@ func TestStatsPerTable(t *testing.T) {
 	c := newTestCache(nil)
 	c.hub = newHub()
 	c.tables = []*Table{
-		{cfg: tableConfig{1, 2, 100}, seated: []string{"B", "C", "A"}},
-		{cfg: tableConfig{5, 10, 200}, seated: []string{"A", "B", "C"}},
-		{cfg: tableConfig{5, 10, 100}},
+		{cfg: tableConfig{1, 2, 100, false}, seated: []string{"B", "C", "A"}},
+		{cfg: tableConfig{5, 10, 200, false}, seated: []string{"A", "B", "C"}},
+		{cfg: tableConfig{5, 10, 100, false}},
 	}
 	if code, _ := c.get("/api/stats?table=1-2-100bb"); code != http.StatusServiceUnavailable {
 		t.Errorf("before the first load: %d", code)
@@ -339,7 +339,7 @@ func TestStatsServeEachLiveTablesMatrixFromTheSameRecompute(t *testing.T) {
 	hands[1].TableKey = "1-2-200bb"
 	hands[2].TableKey = "9-18-200bb"
 	c := newTestCache(nil)
-	for _, cfg := range []tableConfig{{1, 2, 200}, {5, 10, 200}} {
+	for _, cfg := range []tableConfig{{1, 2, 200, true}, {5, 10, 200, false}} {
 		c.tables = append(c.tables, &Table{cfg: cfg})
 	}
 	for _, h := range hands {
@@ -347,9 +347,12 @@ func TestStatsServeEachLiveTablesMatrixFromTheSameRecompute(t *testing.T) {
 	}
 	c.recompute()
 	_, s := c.get("/api/stats")
-	got := map[string]int{}
+	got, off := map[string]int{}, map[string]bool{}
 	for _, tb := range s.Tables {
-		got[tb.Key] = tb.Hands
+		got[tb.Key], off[tb.Key] = tb.Hands, tb.Off
+	}
+	if !off["1-2-200bb"] || off["5-10-200bb"] {
+		t.Errorf("tables marked as not running %v, want 1-2-200bb only", off)
 	}
 	byBlinds := 0
 	for _, h := range hands[3:] {

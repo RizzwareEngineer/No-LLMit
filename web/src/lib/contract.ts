@@ -21,6 +21,7 @@ export interface SnapshotPayload {
 }
 
 export interface SnapshotTable {
+  off?: boolean;
   startingStack: number;
   stats?: TablePnLPayload;
   state: GameStatePayload;
@@ -188,6 +189,7 @@ export interface StatsScope {
 
 export interface TableStatsPayload {
   key: string;
+  off?: boolean;
   hands: number;
   models: TableModelStatsPayload[];
 }
@@ -257,6 +259,7 @@ export interface TableUsage {
 
 export interface TableCalls {
   callsToday: number;
+  off?: boolean;
 }
 
 export interface TimelinePayload {

@@ -10,6 +10,7 @@ import { RULE } from '@/components/about/content';
 import { useLive } from '@/components/about/live';
 import { FrameHead } from '@/components/about/dataset';
 import { DASH, rankScale } from '@/lib/aboutData';
+import { runningTables } from '@/lib/stream';
 import { BLUE, MUTED } from '@/lib/tokens';
 
 const ZERO = 'rgba(55, 53, 47, 0.4)';
@@ -62,6 +63,7 @@ function RankAxis({ scale }: { scale: [number, number] }) {
 
 export function StatsView({ acting, seated, onStats }: { acting: string | null; seated: string[]; onStats: () => void }) {
   const { stats, tables } = useLive();
+  const running = runningTables(tables).length;
   const byName = new Map(stats?.models.filter(m => m.hands > 0).map(m => [m.name, m]));
   const names = [...new Set(seated)];
   const known = names.flatMap(n => byName.get(n) ?? []).sort((x, y) => y.bb100 - x.bb100);
@@ -70,7 +72,7 @@ export function StatsView({ acting, seated, onStats }: { acting: string | null; 
   const figures: [string, string][] = [
     ['Hands recorded', stats ? stats.scope.hands.toLocaleString('en-US') : '–'],
     ['Models', stats ? String(stats.models.length) : '–'],
-    ['Tables', tables.length ? String(tables.length) : '–'],
+    ['Tables', running ? String(running) : '–'],
   ];
   return (
     <div className="h-full flex flex-col min-h-0">

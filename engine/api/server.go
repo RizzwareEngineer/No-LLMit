@@ -31,14 +31,14 @@ func (s *Server) Start(ctx context.Context, c Config) error {
 	f, saver := newFloor(c), newSaver()
 	for i, cfg := range c.Tables {
 		s.tables = append(s.tables, NewTable(h, f, cfg, i, saver, stats.Add))
-		log.Printf("Table %s: blinds %d/%d, starting stack %d", cfg.key(), cfg.SmallBlind, cfg.BigBlind, cfg.startingStack())
+		log.Printf("Table %s: blinds %d/%d, starting stack %d, off %t", cfg.key(), cfg.SmallBlind, cfg.BigBlind, cfg.startingStack(), cfg.Off)
 	}
 	stats.tables = s.tables
 	go func() {
 		seated, budget := lineup(saver)
 		f.turnBudget = budget
-		for i, t := range s.tables {
-			t.seated = rotated(seated, i)
+		for _, t := range s.tables {
+			t.seatLineup(seated)
 		}
 		stats.seated = seated
 		go stats.run()
