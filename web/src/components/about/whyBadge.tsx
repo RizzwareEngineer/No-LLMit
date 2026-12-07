@@ -6,9 +6,9 @@ import { motion, useReducedMotion } from 'motion/react';
 import { CONTROL } from '@/lib/controls';
 import { stepAtMost } from '@/lib/type';
 import { SEAT_BADGE, badgeSpot, type Edges } from '@/lib/whyReplay';
-import { TEXT } from '@/lib/tokens';
+import { LOSS, TEXT } from '@/lib/tokens';
 
-export const BLUNDER_RED = 'var(--loss)';
+export const BLUNDER_RED = LOSS;
 export const BADGE = SEAT_BADGE;
 const PILL_H = CONTROL.sm.h;
 const PHONE_BADGE = CONTROL.sm.h;

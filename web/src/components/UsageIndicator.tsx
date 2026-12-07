@@ -6,7 +6,7 @@ import { API_URL } from "@/lib/api";
 import type { UsagePayload } from "@/lib/contract";
 import { useFillIn, useRememberedBox } from "@/lib/boxes";
 import { DONATION } from "@/lib/copy";
-import { MUTED, SHADOW, TEXT, TIP_SHADOW } from "@/lib/tokens";
+import { MUTED, SHADOW, TEXT, TIP_SHADOW, WIN } from "@/lib/tokens";
 import DonateButton from "@/components/DonateButton";
 
 const USAGE_POLL_MS = 30_000;
@@ -93,7 +93,7 @@ export default function UsageIndicator({ usage, error, tableKey }: { usage: Usag
   const usedPct = Math.max(bars[1].share * 100, showSpend && limitUsd ? (usedUsd / limitUsd) * 100 : 0);
   const isLow = usedPct > 50;
   const isCritical = usedPct > 80;
-  const barColor = error ? MUTED : isCritical ? 'rgb(235, 87, 87)' : isLow ? 'rgb(203, 145, 47)' : 'var(--win)';
+  const barColor = error ? MUTED : isCritical ? 'rgb(235, 87, 87)' : isLow ? 'rgb(203, 145, 47)' : WIN;
   const [box, size, attrs] = useRememberedBox<HTMLDivElement>('usage', !!usage);
   useFillIn(box, !!(usage || error));
   const { open: hintOpen, setOpen: setHintOpen, id: hintId, mark: hintMark, box: hintBox } = useHint();

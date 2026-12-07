@@ -8,13 +8,13 @@ import Fit from '@/components/Fit';
 import { TableBigBlind } from '@/lib/amounts';
 import type { TableView } from '@/lib/stream';
 import { GY, LABEL_H, TABLE_W, gridOf } from '@/lib/tableGrid';
-import { TEXT } from '@/lib/tokens';
+import { LOSS, TEXT } from '@/lib/tokens';
 import { stakesText } from '@/lib/format';
 
 
 type KeyedTable = TableView & { key: string };
 
-const DOWN = 'var(--loss)';
+const DOWN = LOSS;
 export const ZOOM_MS = 360;
 
 const stakesOf = (t: TableView) => t.gameState?.stakes ?? { smallBlind: 0, bigBlind: 0 };

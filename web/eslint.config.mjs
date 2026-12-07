@@ -90,9 +90,16 @@ const TOKENS = [
 
 const PALETTE_LITERAL = "rgb\\(55,\\s*53,\\s*47\\)|rgba\\(55,\\s*53,\\s*47,\\s*0?\\.72\\)";
 const PALETTE_MESSAGE = "The ink colours live in lib/tokens.ts: import TEXT or MUTED (TEXT_RGB or MUTED_RGBA where the string itself is read).";
+const WIN_LOSS_NAME = "var\\(--(win|loss)\\)";
+const WIN_LOSS_NAME_MESSAGE = "The win and loss colours live in lib/tokens.ts: import WIN or LOSS from '@/lib/tokens'.";
+const WIN_LOSS_NAMES = [
+  { selector: `Literal[value=/${WIN_LOSS_NAME}/]`, message: WIN_LOSS_NAME_MESSAGE },
+  { selector: `TemplateElement[value.raw=/${WIN_LOSS_NAME}/]`, message: WIN_LOSS_NAME_MESSAGE },
+];
 const PALETTE = [
   { selector: `Literal[value=/${PALETTE_LITERAL}/]`, message: PALETTE_MESSAGE },
   { selector: `TemplateElement[value.raw=/${PALETTE_LITERAL}/]`, message: PALETTE_MESSAGE },
+  ...WIN_LOSS_NAMES,
 ];
 
 const restrict = (...sets) => ["error", ...sets.flat(2)];
@@ -110,7 +117,7 @@ const eslintConfig = defineConfig([
   { files: ["src/lib/copy.ts"], rules: { "no-restricted-syntax": restrict(TYPE_SCALE, NO_ITALIC, SPACING, SOURCE, NO_WIDTH_TEST, TOKENS, PALETTE) } },
   { files: ["src/lib/layout.ts"], rules: { "no-restricted-syntax": restrict(TYPE_SCALE, NO_ITALIC, SPACING, SOURCE, TAGLINE_ONCE, TOKENS, PALETTE) } },
   { files: ["src/lib/tokens.ts"], rules: { "no-restricted-syntax": restrict(TYPE_SCALE, NO_ITALIC, SPACING, SOURCE, NO_WIDTH_TEST, TAGLINE_ONCE) } },
-  { files: ["src/components/LandingFill.tsx", "src/components/PhoneTiles.tsx"], rules: { "no-restricted-syntax": restrict(TYPE_SCALE, NO_ITALIC, SPACING, INLINE_SPACING, SOURCE, NO_WIDTH_TEST, TAGLINE_ONCE) } },
+  { files: ["src/components/LandingFill.tsx", "src/components/PhoneTiles.tsx"], rules: { "no-restricted-syntax": restrict(TYPE_SCALE, NO_ITALIC, SPACING, INLINE_SPACING, SOURCE, NO_WIDTH_TEST, TAGLINE_ONCE, WIN_LOSS_NAMES) } },
   globalIgnores([
     ".next/**",
     "out/**",

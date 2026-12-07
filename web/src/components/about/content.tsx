@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useInView } from 'motion/react';
 import { PILL } from '@/lib/controls';
 import { joinWaitlist, waitlistCount } from '@/lib/waitlist';
-import { BLUE, MUTED, TEXT } from '@/lib/tokens';
+import { BLUE, LOSS, MUTED, TEXT } from '@/lib/tokens';
 
 export const RULE = 'rgba(55, 53, 47, 0.16)';
 export const LABEL = 'text-body leading-snug font-semibold uppercase tracking-wider';
@@ -74,7 +74,7 @@ export function Waitlist({ label = 'Join the dataset waitlist' }: { label?: stri
           placeholder="you@example.com"
           aria-invalid={status === 'invalid' || undefined}
           className="min-w-0 flex-1 h-8 rounded-full px-s3 text-body bg-white border outline-none focus:border-[rgb(35,131,226)]"
-          style={{ borderColor: status === 'invalid' ? 'var(--loss)' : 'rgba(55, 53, 47, 0.2)' }}
+          style={{ borderColor: status === 'invalid' ? LOSS : 'rgba(55, 53, 47, 0.2)' }}
         />
         <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden className="sr-only" />
         <button type="submit" disabled={status === 'pending'} className={`${PILL.md} shrink-0 bg-white hover:bg-[rgba(35,131,226,0.08)] disabled:opacity-60`} style={{ color: BLUE, borderColor: BLUE }}>{label}</button>
