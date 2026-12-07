@@ -11,7 +11,7 @@ import { DASH, MIN_HANDS, MIN_PAIR_HANDS, ModelStats, bb100Among, bb100Of, chips
 import { figureEms, fitFigure } from '@/lib/format';
 import { matchupOrder } from '@/lib/sorting';
 import { modelButton } from '@/lib/modelView';
-import { DETAIL_W, MIN_CELL, cardMatrix, figureStep, gaps, matrixWidth, scaled, squareStep, tileFigures, tileHeight } from '@/lib/matrixFit';
+import { cardMatrix, figureStep, gaps, matrixWidth, scaled, tileFigures, tileHeight } from '@/lib/matrixFit';
 import { SPACE } from '@/lib/spacing';
 import { EASE as GLIDE_EASE, MUTED, MUTED_RGBA, TEXT, TEXT_RGB, TIP_SHADOW } from '@/lib/tokens';
 import { SEATS } from '@/lib/constants';
@@ -118,7 +118,6 @@ const TILE_PX = TYPE.body;
 const PAD = 2.5;
 const TOTAL_TITLE = 'Big blinds won per 100 hands played at the tables chosen.';
 const NEVER_MET = 'never sat together';
-const POINTED = 'Matchup';
 const RANKED = 'Ranked by bb/100';
 const FAINT = 0.4;
 function pairTint(cells: { bb: number | null; hands: number }[]) {
@@ -174,9 +173,9 @@ export default memo(function HeadToHead({
   const namesCol = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState<{ w: number; h: number; names: number; at: number } | null>(null);
   const strip = mini ? STRIP : CARD_STRIP;
-  const matrixAt = (b: NonNullable<typeof box>, at: number) => cardMatrix({ w: single ? b.w - DETAIL_W : b.w, h: b.h, n: models.length, names: (b.names * at) / b.at + NUM_W, totals: scaled(TOTALS, at), strip, min: MIN_CELL, max: single ? 1 : undefined });
+  const matrixAt = (b: NonNullable<typeof box>, at: number) => cardMatrix({ w: b.w, h: b.h, n: models.length, names: (b.names * at) / b.at + NUM_W, totals: scaled(TOTALS, at), strip });
   const base = wide && box ? matrixAt(box, TYPE.body) : null;
-  const step = base ? (single ? squareStep(base.cellW) : figureStep(base.cellW, base.cellH)) : TYPE.body;
+  const step = base ? figureStep(base.cellW, base.cellH) : TYPE.body;
   const sized = base && matrixAt(box!, step);
   const fit = Math.floor((cell - 3) / (figureEms('+1.5k') * 1.05));
   const px = phone ? (fit >= TYPE.small ? stepAtMost(Math.min(TYPE.body, fit)) : Math.max(9, fit)) : mini ? TILE_PX : step;
@@ -260,7 +259,7 @@ export default memo(function HeadToHead({
   const tint = pairTint(pairsOf(sorted, bigBlind));
   const pick = (el: Element, row: string, col: string) => setTip({ row, col, at: el.getBoundingClientRect(), host: outer.current!.closest<HTMLElement>('.card-chrome') ?? outer.current! });
   const show = (e: React.MouseEvent, row: string, col: string) => {
-    if (outer.current!.closest('[data-still]') || (tip?.row === row && tip.col === col) || (single && !row)) return;
+    if (outer.current!.closest('[data-still]') || (tip?.row === row && tip.col === col)) return;
     pick(e.currentTarget, row, col);
   };
   const tipRow = tip && sorted.find(m => m.name === tip.row);
@@ -269,7 +268,6 @@ export default memo(function HeadToHead({
   const lead = leader ? sorted.find(m => m.name === leader) : undefined;
   const bestOf = (row: ModelStats, least: number) => sorted.map(col => ({ col: col.name, ...cellOf(row, col.name) })).filter(c => c.col !== row.name && c.bb !== null && c.hands >= least).sort((a, b) => b.bb! - a.bb!)[0];
   const from = lead && bestOf(lead, MIN_PAIR_HANDS);
-  const shownPair = single && tip?.row ? { row: tip.row, col: tip.col } : null;
   const keyCell = tip?.row ? `${tip.row}|${tip.col}` : '';
   const step1 = (e: React.KeyboardEvent<HTMLElement>, row: string, col: string) => {
     const dir = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[e.key];
@@ -301,25 +299,10 @@ export default memo(function HeadToHead({
     onBlur: (e: React.FocusEvent<HTMLElement>) => { if (!(e.relatedTarget instanceof Element && outer.current?.contains(e.relatedTarget) && e.relatedTarget.matches('td[data-cell]'))) setTip(null); },
     onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => step1(e, row, col),
   });
-  const pairOf = shownPair && sorted.find(m => m.name === shownPair.row) && sorted.find(m => m.name === shownPair.col) ? shownPair : null;
-  const there = pairOf && cellOf(sorted.find(m => m.name === pairOf.row)!, pairOf.col);
-  const back = pairOf && cellOf(sorted.find(m => m.name === pairOf.col)!, pairOf.row);
-  const side = (name: string, bb: number | null, net: number | undefined) => (
-    <div className="flex items-start gap-s3 min-w-0 whitespace-nowrap">
-      <LLMLogo model={name} size={24} />
-      <span translate="no" className="flex-1 min-w-0 truncate text-lead leading-relaxed font-semibold" style={{ color: TEXT }}>{name}</span>
-      {bb === null ? <span className="leading-relaxed" style={{ color: MUTED }}>{DASH}</span> : (
-        <div className="shrink-0 flex flex-col items-end">
-          <span className="text-title leading-snug font-bold" style={{ color: netColor(bb) }}>{signed(bb)} bb/100</span>
-          <span style={{ color: MUTED }}>{chips(net ?? 0)} chips</span>
-        </div>
-      )}
-    </div>
-  );
   const label = 'text-small leading-none font-semibold whitespace-nowrap';
   return (
     <Glide dep={table} off={!single} root={outer}>
-    <div ref={outer} className={`relative flex flex-col ${mini ? 'flex-1 min-h-0' : phone ? 'w-max flex-1' : sized ? 'mx-auto my-auto' : 'w-max mx-auto my-auto'} ${extras ? 'adds' : ''}`} style={sized ? { width: single ? box!.w : box!.w - sized.spareW, height: box!.h - sized.spareH } : undefined}>
+    <div ref={outer} className={`relative flex flex-col ${mini ? 'flex-1 min-h-0' : phone ? 'w-max flex-1' : sized ? 'mx-auto my-auto' : 'w-max mx-auto my-auto'} ${extras ? 'adds' : ''}`} style={sized ? { width: box!.w, height: box!.h - sized.spareH } : undefined}>
       <div className={`flex ${sized ? 'justify-start' : 'justify-center-safe'} tabular-nums ${mini ? 'flex-1 min-h-0' : 'text-body md:text-body'}`} style={{ containerType: mini ? 'size' : undefined, fontSize: px }} onMouseLeave={() => setTip(null)}>
         <div ref={namesCol} className={`shrink-0 flex flex-col ${mini ? '' : `${pin} left-0 z-[2]`}`} style={{ width: namesW, fontSize: px }}>
           <span className={`flex shrink-0 items-end justify-end pr-s1 pb-s1 ${pin && `${pin} top-0 z-[1]`}`} style={{ height: strip }}>
@@ -334,7 +317,7 @@ export default memo(function HeadToHead({
             </Fragment>
           ))}
         </div>
-        <motion.div ref={setSquare} layout layoutDependency={mini} transition={move} className="shrink-0" style={{ width: Mw, height: `calc(${Mh} + ${strip}px)` }} onMouseLeave={single ? () => setTip(null) : undefined}>
+        <motion.div ref={setSquare} layout layoutDependency={mini} transition={move} className="shrink-0" style={{ width: Mw, height: `calc(${Mh} + ${strip}px)` }}>
           <table className="w-full h-full table-fixed border-separate border-spacing-px">
             <caption className="sr-only">Matchups: big blinds each row model won from each column model per 100 hands they were dealt in together, in bb/100 rank order</caption>
             <colgroup><col style={{ width: 0 }} />{sorted.map(m => <col key={m.name} />)}</colgroup>
@@ -413,25 +396,6 @@ export default memo(function HeadToHead({
             );
           })}
         </motion.div>}
-        {single && (
-          <div aria-live="polite" className="add-in flex-1 min-w-0 flex flex-col pl-s8 text-body tabular-nums" style={{ height: `calc(${Mh} + ${strip}px)`, fontSize: TYPE.body }}>
-            <span aria-hidden className="shrink-0" style={{ height: strip }} />
-            <div className="flex-1 min-h-0 flex flex-col justify-center gap-s4 overflow-hidden">
-              {pairOf && there && back && <>
-                <span className={label} style={{ color: MUTED }}>{POINTED}</span>
-                {side(pairOf.row, there.bb, there.v?.net_chips)}
-                {side(pairOf.col, back.bb, back.v?.net_chips)}
-                <div className="flex flex-col gap-s1 whitespace-nowrap border-t pt-s4" style={{ color: MUTED, borderColor: 'rgba(55, 53, 47, 0.09)' }}>
-                  {there.bb === null ? <span>{NEVER_MET.replace(/^n/, 'N')}.</span> : <>
-                    <span><span className="font-bold" style={{ color: TEXT }}>{there.hands.toLocaleString('en-US')}</span> {there.hands === 1 ? 'hand' : 'hands'} together</span>
-                    <span><span className="font-bold" style={{ color: TEXT }}>{(there.v?.pots ?? 0).toLocaleString('en-US')}</span> {there.v?.pots === 1 ? 'pot' : 'pots'} both played</span>
-                    {there.hands < MIN_PAIR_HANDS && <span>Under {MIN_PAIR_HANDS} hands together: mostly luck so far.</span>}
-                  </>}
-                </div>
-              </>}
-            </div>
-          </div>
-        )}
       </div>
       {phone && (
         <ol className="sticky left-0 w-[100cqw] flex-1 mt-s2 grid grid-cols-2 content-evenly gap-x-s2 gap-y-s1 text-small tabular-nums">
@@ -448,7 +412,7 @@ export default memo(function HeadToHead({
           })}
         </ol>
       )}
-      {!single && tip && (tipCell || tipCol >= 0) && createPortal(
+      {tip && (tipCell || tipCol >= 0) && createPortal(
         <div
           ref={tipEl}
           role="tooltip"
@@ -468,6 +432,7 @@ export default memo(function HeadToHead({
                 <span className="font-bold" style={{ color: netColor(tipCell!.bb) }}>{signed(tipCell!.bb)} bb/100</span> against <span className="font-bold">{tip.col}</span>
               </div>
               <div style={{ color: MUTED }}>{plural(tipCell!.hands, 'hand')} together, {chips(tipCell!.v!.net_chips)} chips.</div>
+              {tipCell!.v!.pots !== null && <div style={{ color: MUTED }}>{plural(tipCell!.v!.pots, 'pot')} both played</div>}
               {tipCell!.hands < MIN_PAIR_HANDS && <div style={{ color: MUTED }}>Under {MIN_PAIR_HANDS} hands together: mostly luck so far.</div>}
             </>
           )}
