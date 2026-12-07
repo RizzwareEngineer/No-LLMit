@@ -47,8 +47,9 @@ test('with only 5/10 running, moving between tables keeps the address at /: the 
     const parts = boxes('p, [data-donate]'), cells = boxes('[data-overview-cell]');
     const hint = { left: Math.min(...parts.map(b => b.left)), top: Math.min(...parts.map(b => b.top)), right: Math.max(...parts.map(b => b.right)), bottom: Math.max(...parts.map(b => b.bottom)) };
     const outside = [...cells, hint].filter(b => b.top < o.top - 0.5 || b.bottom > o.bottom + 0.5 || b.left < o.left - 0.5 || b.right > o.right + 0.5).length;
-    return { parts: parts.length, cells: cells.length, covered: cells.filter(c => c.left < hint.right && hint.left < c.right && c.top < hint.bottom && hint.top < c.bottom).length, outside };
-  }), 'the donation text and its Donate button cover no table, and the tables and the hint all fit in All tables').toEqual({ parts: DONATION.length + 1, cells: keys.length, covered: 0, outside: 0 });
+    const who = [document.querySelector('[data-overview]')!.tagName, ...[...document.querySelectorAll('[data-overview] p, [data-overview] [data-donate]')].map(e => { const r = e.getBoundingClientRect(); return `${e.tagName}|${e.closest('[data-overview]')!.tagName}|${(e.parentElement?.className ?? '').toString().slice(0, 40)}|${(e.textContent ?? '').slice(0, 30)}|${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.width)}x${Math.round(r.height)}|${getComputedStyle(e).visibility}`; })];
+    return { parts: parts.length, cells: cells.length, covered: cells.filter(c => c.left < hint.right && hint.left < c.right && c.top < hint.bottom && hint.top < c.bottom).length, outside, who };
+  }), 'the donation text and its Donate button cover no table, and the tables and the hint all fit in All tables').toEqual({ parts: DONATION.length + 1, cells: keys.length, covered: 0, outside: 0, who: [] });
   for (const key of keys) {
     const cell = page.getByRole('link', { name: `Table ${tableName(key)}` });
     if (greyed.includes(key)) await expect(cell, key).toBeDisabled();
