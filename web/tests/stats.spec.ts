@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { DEFAULT_TABLE, addressTrail, frozenSnapshot, routeToCrowdEngine, routeToFrozenEngine, routeToStatsEngine, sortedKeys } from './fixture/table';
+import { DEFAULT_TABLE, addressTrail, expectedTable, frozenSnapshot, readTable, routeToCrowdEngine, routeToFrozenEngine, routeToStatsEngine, sortedKeys } from './fixture/table';
 import { CROWD_ENGINE_URL, STATS_ENGINE_URL } from './fixture/ports';
 import { signed } from '../src/lib/format';
 import { ALL_LLMS } from '../src/lib/constants';
@@ -90,6 +90,7 @@ test('with only 5/10 running, the Matchups table picker lists every table in ord
   expect(keys.filter(k => !snapshot.tables[k].off)).toEqual([DEFAULT_TABLE]);
   await routeToFrozenEngine(page);
   await page.goto('/');
+  await expect.poll(() => readTable(page)).toEqual(expectedTable(snapshot.tables[DEFAULT_TABLE]));
   await page.getByRole('region', { name: 'Live table' }).getByRole('button', { name: 'Stats', exact: true }).click();
   await expect(current(page)).toHaveAttribute('data-bar-item', 'stats');
   await expect(page.locator('#race-panel svg').first()).toBeVisible();
@@ -137,6 +138,7 @@ test('with many models the opened Matchups card ranks each table\'s seated model
   expect(retired.length).toBeGreaterThan(0);
   await routeToCrowdEngine(page);
   await page.goto('/');
+  await expect(page.getByRole('group', { name: 'Neighbour tables' }).getByRole('button', { name: 'All tables' })).toBeVisible();
   await page.getByRole('region', { name: 'Live table' }).getByRole('button', { name: 'Stats', exact: true }).click();
   await expect(current(page)).toHaveAttribute('data-bar-item', 'stats');
   await expect(page.locator('#race-panel svg').first()).toBeVisible();
