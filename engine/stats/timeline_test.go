@@ -173,18 +173,7 @@ func TestTimelineEndsAtTheTotals(t *testing.T) {
 		}
 
 		if n == 900 {
-			body, err := json.Marshal(tl)
-			if err != nil {
-				t.Fatal(err)
-			}
-			var fields map[string]json.RawMessage
-			if err := json.Unmarshal(body, &fields); err != nil {
-				t.Fatal(err)
-			}
-			want := []string{"generated_at", "hand_table_width", "hand_tables", "hands", "lineup_tables", "lineups", "matchups", "models", "profile_step", "profiles", "table_matchups", "table_nets", "tables"}
-			if got := slices.Sorted(maps.Keys(fields)); !slices.Equal(got, want) {
-				t.Errorf("timeline keys %v, want %v", got, want)
-			}
+			requireEveryField(t, tl)
 		}
 
 		if n == 10000 {
@@ -195,6 +184,44 @@ func TestTimelineEndsAtTheTotals(t *testing.T) {
 				t.Errorf("10k hands: profiles %d bytes (max 80 KB), matchups %d bytes (max 200 KB)", len(p), len(m))
 			}
 		}
+	}
+}
+
+func TestAnEmptyTimelineSendsEveryField(t *testing.T) {
+	_, tl := ComputeWithTimeline(nil)
+	requireEveryField(t, tl)
+}
+
+func requireEveryField(t *testing.T, tl Timeline) {
+	t.Helper()
+	body, err := json.Marshal(tl)
+	if err != nil {
+		t.Fatal(err)
+	}
+	requireKeys(t, reflect.TypeFor[Timeline](), body, "")
+}
+
+func requireKeys(t *testing.T, typ reflect.Type, body json.RawMessage, at string) {
+	t.Helper()
+	var got map[string]json.RawMessage
+	if err := json.Unmarshal(body, &got); err != nil {
+		t.Fatalf("%s: %v", at, err)
+	}
+	for i := range typ.NumField() {
+		f := typ.Field(i)
+		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+		raw, ok := got[name]
+		switch {
+		case !ok:
+			t.Errorf("%s%s is missing", at, name)
+		case string(raw) == "null":
+			t.Errorf("%s%s is null", at, name)
+		case f.Type.Kind() == reflect.Struct && !f.Type.Implements(reflect.TypeFor[json.Marshaler]()):
+			requireKeys(t, f.Type, raw, at+name+".")
+		}
+	}
+	if len(got) != typ.NumField() {
+		t.Errorf("%skeys %v, want one per field of %s", at, slices.Sorted(maps.Keys(got)), typ)
 	}
 }
 
