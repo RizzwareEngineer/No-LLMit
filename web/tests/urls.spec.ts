@@ -44,7 +44,7 @@ test('with only 5/10 running, moving between tables keeps the address at /: the 
   await expect.poll(() => page.evaluate(() => {
     const boxes = (s: string) => [...document.querySelectorAll(`[data-overview] ${s}`)].map(e => e.getBoundingClientRect());
     const o = document.querySelector('[data-overview]')!.getBoundingClientRect();
-    const parts = boxes('p, [data-donate]'), cells = boxes('[data-overview-cell]');
+    const parts = [...boxes('p'), ...boxes('[data-donate]')], cells = boxes('[data-overview-cell]');
     const hint = { left: Math.min(...parts.map(b => b.left)), top: Math.min(...parts.map(b => b.top)), right: Math.max(...parts.map(b => b.right)), bottom: Math.max(...parts.map(b => b.bottom)) };
     const outside = [...cells, hint].filter(b => b.top < o.top - 0.5 || b.bottom > o.bottom + 0.5 || b.left < o.left - 0.5 || b.right > o.right + 0.5).length;
     return { parts: parts.length, cells: cells.length, covered: cells.filter(c => c.left < hint.right && hint.left < c.right && c.top < hint.bottom && hint.top < c.bottom).length, outside };
