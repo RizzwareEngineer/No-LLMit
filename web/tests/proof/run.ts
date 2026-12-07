@@ -4,7 +4,7 @@ import { devices, expect, test, type BrowserContextOptions, type Page } from '@p
 import type { SnapshotPayload } from '../../src/lib/contract';
 import { stopOf, whyBeats, type WhyHand, type WhyIndexEntry } from '../../src/lib/whyReplay';
 import { ENGINE_URL, STATS_ENGINE_URL } from '../fixture/ports';
-import { DEFAULT_TABLE, expectedTable, frozenSnapshot, openAbout, openAboutTab, readPnl, readTable, routeToFrozenEngine, routeToStatsEngine, tableName } from '../fixture/table';
+import { DEFAULT_TABLE, cardName, expectedTable, finishedHand, frozenSnapshot, openAbout, openAboutTab, readPnl, readTable, routeToFrozenEngine, routeToStatsEngine, tableName } from '../fixture/table';
 
 const OUT = path.resolve(process.env.PROOF_OUT ?? path.join(__dirname, '..', '..', 'proof-out'));
 const FIXED_TIME = '2026-01-01T12:00:00.000Z';
@@ -54,8 +54,9 @@ async function steady(page: Page) {
 }
 
 async function routeFrozen(page: Page) {
-  await routeToFrozenEngine(page);
+  const client = await routeToFrozenEngine(page);
   await page.route(`${ENGINE_URL}/api/usage`, route => route.continue({ url: `${STATS_ENGINE_URL}/api/usage` }));
+  return client;
 }
 
 async function steadySnapshot(): Promise<SnapshotPayload> {
@@ -164,6 +165,26 @@ test('all tables', async ({ page }) => {
   await capture(page, 'table-5-10', PAGE_PARTS);
 });
 
+async function closeAfterFinishedHand(page: Page) {
+  const snapshot = await steadySnapshot();
+  await steady(page);
+  const client = await routeFrozen(page);
+  await page.goto('/');
+  await expect.poll(() => readTable(page)).toEqual(expectedTable(snapshot.tables[DEFAULT_TABLE]));
+  const done = finishedHand(snapshot.tables[DEFAULT_TABLE].state);
+  await client.push(
+    { seq: 100000, table: DEFAULT_TABLE, type: 'game_state', payload: done },
+    { seq: 100001, table: DEFAULT_TABLE, type: 'table_notice', payload: { kind: 'closed', message: 'The table is closed.', reopensAt: STEADY.reopensAt } },
+  );
+  await expect(page.locator(`${LIVE} [data-felt] [role=status]`).first()).toContainText('Table closed.');
+  await expect.poll(() => readTable(page).then(t => t.board)).toEqual(done.communityCards.map(cardName));
+}
+
+test('table closed after a finished hand', async ({ page }) => {
+  await closeAfterFinishedHand(page);
+  await capture(page, 'table-closed', PAGE_PARTS);
+});
+
 test('stats overview', async ({ page }) => {
   await openStats(page);
   await capture(page, 'stats', { ...PAGE_PARTS, Trends: '#race-panel', Profiles: '#stats-panel', Matchups: '#pairwise-panel' });
@@ -222,6 +243,12 @@ test.describe('phone', () => {
     await expect(page.locator(`${LIVE} [data-caption]`)).toBeVisible();
     await expect.poll(() => readTable(page)).toEqual(expectedTable(snapshot.tables[DEFAULT_TABLE]));
     await capture(page, 'phone-landing', PHONE_PARTS);
+  });
+
+  test('phone table closed after a finished hand', async ({ page }) => {
+    await closeAfterFinishedHand(page);
+    await expect(tabBar(page)).toBeVisible();
+    await capture(page, 'phone-table-closed', PHONE_PARTS);
   });
 
   test('phone about', async ({ page }) => {

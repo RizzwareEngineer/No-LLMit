@@ -120,6 +120,20 @@ export function sortedKeys(keys: string[]) {
 
 export const tableName = (key: string) => { const [sb, bb, depth] = key.split('-'); return `${sb}/${bb}, ${parseInt(depth, 10)} BB`; };
 
+const DECK = [...'23456789TJQKA'].flatMap(rank => [...'shdc'].map(suit => rank + suit));
+export function finishedHand(st: SnapshotTable['state']): SnapshotTable['state'] {
+  const used = new Set([...st.communityCards, ...st.players.flatMap(p => p.holeCards ?? [])]);
+  return {
+    ...st,
+    street: 'complete',
+    currentPlayerIdx: -1,
+    nextHandInMs: 30_000,
+    communityCards: [...st.communityCards, ...DECK.filter(c => !used.has(c))].slice(0, 5),
+    winners: [{ playerIdx: 0, amount: st.pot || 30, handDesc: 'High card', handType: 'High card', eligiblePlayers: st.players.map((_, i) => i), potNumber: 0 }],
+    players: st.players.map(p => ({ ...p, currentBet: 0 })),
+  };
+}
+
 export async function openAbout(page: Page) {
   await page.goto('/');
   await expect(async () => {
