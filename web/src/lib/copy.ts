@@ -9,6 +9,8 @@ export const PLAY_SOON = 'Play vs. LLMs (coming soon)';
 export const DONATE = 'Donate';
 
 export const OWNER_HANDLE = '@RizzwareEngineer';
+export const OWNER = 'https://github.com/RizzwareEngineer';
+export const SPONSORS = 'https://github.com/sponsors/RizzwareEngineer';
 export const DONATION = [
   `${OWNER_HANDLE} pays for every inference call out of pocket.`,
   "Today's budget runs one table of frontier open-weight models, 9 AM to 9 PM ET.",
