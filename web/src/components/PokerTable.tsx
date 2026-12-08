@@ -12,6 +12,7 @@ import { playSound } from "@/lib/sound";
 import { PlayerState, TableNoticePayload } from "@/lib/api";
 import { ModelStats } from "@/lib/stats";
 import { formatAmount, useBigBlind } from "@/lib/amounts";
+import { SAY } from "@/lib/actions";
 import { FELT, LOGO, MIDDLE, POT_TOP, type Spot, css, seatPlace, seatSpots } from "@/lib/phoneTable";
 import { useLayout, useTallTable } from "@/lib/tableSwitches";
 import SeatStats from "@/components/SeatStats";
@@ -112,8 +113,6 @@ function useBoardDeal(cards: string[], key: string, animate: boolean, ended: boo
 }
 
 const LOD = { logo: FAR_LOGO.near / SEAT_LOGO, pot: 20, minText: 11, boardDown: 8, potUp: 6 } as const;
-
-const SAY: Record<string, string> = { FOLD: 'Fold', CHECK: 'Check', CALL: 'Call', RAISE: 'Raise', BET: 'Bet', ALL_IN: 'All-in' };
 
 export default memo(PokerTable);
 

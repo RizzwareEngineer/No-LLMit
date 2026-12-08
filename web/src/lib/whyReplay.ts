@@ -3,6 +3,7 @@ import { stakesText, unitText } from './format';
 import { CARD_FLIGHT, DEAL_STAGGER } from './tableMotion';
 import type { DisplayState } from './stream';
 import { SEATS } from './constants';
+import { SAY } from './actions';
 
 export type WhyApplied = { type: string; amount?: number };
 
@@ -236,7 +237,6 @@ export function scrubKey(key: string, ticks: readonly WhyTick[]): WhyEvent | nul
   return null;
 }
 
-const SAY: Record<string, string> = { ALL_IN: 'All-in', CALL: 'Call', CHECK: 'Check', FOLD: 'Fold', RAISE: 'Raise', BET: 'Bet' };
 export function moveLabel(a: WhyApplied, bb: number | null): string {
   const say = SAY[a.type] ?? a.type;
   return a.amount && a.type !== 'FOLD' && a.type !== 'CHECK' ? `${say} ${unitText(a.amount, bb)}` : say;

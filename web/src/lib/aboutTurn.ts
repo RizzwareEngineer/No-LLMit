@@ -1,6 +1,7 @@
 import type { GameState } from './api';
 import type { DisplayState } from './stream';
 import { DATA_COLS, RETRY, askedOther, parseReply, sawOf, type ColKey, type DataRow } from './aboutData';
+import { actionCode } from './actions';
 
 export type Legal = { type: string; amount?: number; min?: number; max?: number };
 
@@ -83,8 +84,6 @@ export const shortPrompt = (p: string) => {
   const flat = p.replace(/\s+/g, ' ').trim();
   return flat.length > PROMPT_SHOWN ? `${flat.slice(0, PROMPT_SHOWN).trimEnd()}…` : flat;
 };
-const ROW_KINDS: Record<string, string> = { 'ALL-IN': 'ALL_IN' };
-const kind = (t: string) => ROW_KINDS[t] ?? t;
 
 export function exampleRow(prompt: string, reply: string): DataRow {
   const blinds = prompt.match(/\bBlinds (\d[\d,]*)\/(\d[\d,]*)/);
@@ -102,7 +101,7 @@ const TITLE = Object.fromEntries(DATA_COLS.map(c => [c.k, c.label])) as Record<C
 const SIZED = ['BET', 'RAISE'];
 export function datasetWord(action: string | null | undefined, legalKinds: string[] = []): string | null {
   if (!action) return null;
-  const k = action.toUpperCase().replace(/[- ]/g, '_');
+  const k = actionCode(action);
   if (k === 'RAISE' && legalKinds.includes('BET')) return 'bet';
   return (k === 'ALLIN' ? 'ALL_IN' : k).toLowerCase();
 }
@@ -120,7 +119,7 @@ export function rowGroups(r: DataRow, real: boolean): RowGroup[] {
   const bbs = (n: number) => (r.bb > 0 ? Math.round((n / r.bb) * 10) / 10 : n);
   const total = SIZED.includes(r.action) || r.action === 'ALL_IN';
   const legal = legalFromPrompt(r.input);
-  const kinds = legal.map(l => kind(l.type));
+  const kinds = legal.map(l => l.type);
   return [
     { k: 'model', title: TITLE.model, fields: [
       ['player', r.model, real],
