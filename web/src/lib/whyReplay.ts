@@ -4,6 +4,7 @@ import { CARD_FLIGHT, DEAL_STAGGER } from './tableMotion';
 import type { DisplayState } from './stream';
 import { SEATS } from './constants';
 import { SAY } from './actions';
+import type { View } from './aboutViews';
 
 export type WhyApplied = { type: string; amount?: number };
 
@@ -260,10 +261,9 @@ export function sourceLine(h: WhyHand): string {
 export const whyFrames = (h: WhyHand, beat: Beat | undefined) => h.frames.slice(0, beat?.upto ?? 0);
 
 export const SLIDE_MS = 500;
-export type SlideView = 'how' | 'why' | 'next';
 export type Slide = { to: 'how' | 'why'; n: number };
 
-export function slideOf(from: SlideView, to: SlideView, howTable: boolean, reduce: boolean, n: number): Slide | null {
+export function slideOf(from: View, to: View, howTable: boolean, reduce: boolean, n: number): Slide | null {
   if (reduce || !howTable) return null;
   if ((from === 'how' && to === 'why') || (from === 'why' && to === 'how')) return { to, n };
   return null;
