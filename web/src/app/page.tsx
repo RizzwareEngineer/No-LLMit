@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState, useEffect, useLayoutEffect, useRef } from "react";
+import { useCallback, useEffectEvent, useMemo, useState, useEffect, useLayoutEffect, useRef } from "react";
 import { flushSync } from "react-dom";
 import { MotionConfig } from "motion/react";
 import { CircleNotch, Info } from "@phosphor-icons/react";
@@ -197,13 +197,7 @@ export default function Home() {
   const draftA = useDraftA();
   const fill = useFill();
   const tall = useTallTable();
-  useEffect(() => {
-    forgetModel();
-    if (window.location.hash) history.replaceState(history.state, "", window.location.pathname + window.location.search);
-    const top = () => window.scrollTo({ top: 0, behavior: "instant" });
-    top();
-    if (document.readyState !== "complete") window.addEventListener("load", top, { once: true });
-  }, []);
+  useEffect(() => { forgetModel(); }, []);
   const [drawerEver, setDrawerEver] = useState(false);
   const [drawerFailed, setDrawerFailed] = useState(false);
   useEffect(() => {
@@ -393,20 +387,21 @@ export default function Home() {
   const backToTables = () => { if (target !== null) toAllTables(); };
   const goTo = (d: Dir) => { const n = neighbour(d); if (n && atRest && shown === target) stepTo(n.key); };
   const centre = () => { if (landingView) openAll(); else backToTables(); };
-  useEffect(() => {
+  const onTableKey = useEffectEvent((e: KeyboardEvent) => {
     if (!overviewOn || (shown === null && atRest)) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || window.scrollY > 8) return;
-      if (e.target instanceof Element && e.target.closest('input, select, textarea, [contenteditable], dialog')) return;
-      const d = ARROWS[e.key];
-      if (e.key === 'Escape' && !landingView) backToTables();
-      else if (d) goTo(d);
-      else return;
-      e.preventDefault();
-    };
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || window.scrollY > 8) return;
+    if (e.target instanceof Element && e.target.closest('input, select, textarea, [contenteditable], dialog')) return;
+    const d = ARROWS[e.key];
+    if (e.key === 'Escape' && !landingView) backToTables();
+    else if (d) goTo(d);
+    else return;
+    e.preventDefault();
+  });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => onTableKey(e);
     addEventListener('keydown', onKey, true);
     return () => removeEventListener('keydown', onKey, true);
-  });
+  }, []);
   useLayoutEffect(() => {
     const main = mainRef.current, stage = stageRef.current, screen = stage?.closest('section'), btn = statsButton.current;
     if (!overviewOn || !main || !stage || !screen || !btn) return;
