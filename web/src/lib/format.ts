@@ -23,9 +23,13 @@ export function fitFigure(n: number, room: number, px: number, cell = room) {
     ?? forms.reduce((a, b) => (figureEms(b) < figureEms(a) ? b : a));
 }
 
-export function unitText(chips: number, bigBlind: number | null, unit = true) {
+export function unitValue(chips: number, bigBlind: number | null) {
   const value = bigBlind ? chips / bigBlind : chips;
-  const digits = bigBlind && Math.abs(value) < 100 ? 1 : 0;
+  return { value, digits: bigBlind && Math.abs(value) < 100 ? 1 : 0 };
+}
+
+export function unitText(chips: number, bigBlind: number | null, unit = true) {
+  const { value, digits } = unitValue(chips, bigBlind);
   return format(`u${digits}`, { maximumFractionDigits: digits }).format(value) + (unit && bigBlind ? ' BB' : '');
 }
 
