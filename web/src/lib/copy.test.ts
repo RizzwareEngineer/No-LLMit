@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { assert, test } from 'vitest';
 import { STEPS } from './aboutSteps';
-import { DONATION, OWNER_HANDLE, TAGLINE, WHY } from './copy';
+import { DONATE, DONATION, OWNER, OWNER_HANDLE, SPONSORS, TAGLINE, WHY } from './copy';
 
 test('the donation text is the owner\'s three sentences word for word, and every line of the tagline, the why, the donation text and the walkthrough steps is one sentence', () => {
   assert.deepEqual(DONATION, [
@@ -16,6 +16,6 @@ test('the donation text is the owner\'s three sentences word for word, and every
 test('the README says the same donation text, the handle linked, before its Donate link', () => {
   const readme = readFileSync(new URL('../../../README.md', import.meta.url), 'utf8');
   const section = readme.split('## Donations\n')[1].split('\n## ')[0].trim().split('\n');
-  const plain = section.map(l => l.replace(`[${OWNER_HANDLE}](https://github.com/RizzwareEngineer)`, OWNER_HANDLE));
-  assert.deepEqual(plain, [...DONATION, '[Donate](https://github.com/sponsors/RizzwareEngineer)']);
+  const plain = section.map(l => l.replace(`[${OWNER_HANDLE}](${OWNER})`, OWNER_HANDLE));
+  assert.deepEqual(plain, [...DONATION, `[${DONATE}](${SPONSORS})`]);
 });
