@@ -2,7 +2,7 @@
 
 import { Eye, X } from '@phosphor-icons/react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import PlaySoonButton from '@/components/PlaySoonButton';
 import DonateButton from '@/components/DonateButton';
 import { pageTo } from '@/components/Section';
@@ -283,29 +283,6 @@ export default function About({ heading = 'h2', room = ABOUT_ROOM }: { heading?:
     const back = e.step === 3 ? [...(frame.current?.querySelectorAll<HTMLElement>('[data-more], [data-more-link]') ?? [])].find(b => b.offsetParent) : actions.current[e.step];
     if (next === null && e.kind !== 'step') back?.focus({ preventScroll: true });
   };
-  const sendRef = useRef(send);
-  useLayoutEffect(() => { sendRef.current = send; });
-  useEffect(() => {
-    if (detail === null) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented) return;
-      e.preventDefault();
-      sendRef.current({ kind: 'escape', step: detail });
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [detail]);
-  useEffect(() => {
-    if (!caveats) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented) return;
-      e.preventDefault();
-      setCaveats(false);
-      caveatsButton.current?.focus({ preventScroll: true });
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [caveats]);
   const closeCaveats = () => {
     setCaveats(false);
     caveatsButton.current?.focus({ preventScroll: true });
@@ -315,6 +292,21 @@ export default function About({ heading = 'h2', room = ABOUT_ROOM }: { heading?:
     setDetail(null);
     setCaveats(true);
   };
+  const escape = useEffectEvent(() => {
+    if (detail === null) closeCaveats();
+    else send({ kind: 'escape', step: detail });
+  });
+  const covered = detail !== null || caveats;
+  useEffect(() => {
+    if (!covered) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      e.preventDefault();
+      escape();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [covered]);
   const choose = (v: View) => {
     setSlide(s => slideOf(tab, v, onTable, reduceMotion, (s?.n ?? 0) + 1));
     setTab(v);
