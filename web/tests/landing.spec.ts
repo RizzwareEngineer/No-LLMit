@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import type { GameStatePayload, StreamFrame } from '../src/lib/contract';
+import { ENGINE_URL } from './fixture/ports';
 import { DEFAULT_TABLE, expectedTable, frozenSnapshot, readPnl, readTable, routeToFrozenEngine, statusRow } from './fixture/table';
 
 const RUN_OUT = JSON.parse(readFileSync(path.join(__dirname, '..', 'public', 'why', 'hand-71.json'), 'utf8')) as { frames: StreamFrame[] };
@@ -61,6 +62,77 @@ test('the landing is the 5/10 table at 200 BB drawn as the engine has it, stays 
   await expect(desk.locator('[data-all-in]')).toHaveCount(0);
   await expect(desk.locator('[data-chance]')).toHaveCount(0);
   await expect(desk.locator('[data-run-out]')).toHaveCount(0);
+});
+
+const SLOW_LOGO = '/logos/claude.svg';
+const restsOnStats = (page: Page) => page.evaluate(() => new Promise<boolean>(done => {
+  const y = scrollY;
+  setTimeout(() => done(scrollY === y && Math.abs(document.getElementById('stats')!.getBoundingClientRect().top) < 2), 300);
+}));
+
+test('a Stats click made before the page has finished loading is not undone when loading ends', async ({ page }) => {
+  const snapshot = await frozenSnapshot();
+  await routeToFrozenEngine(page);
+  let release!: () => void;
+  const held = new Promise<void>(r => { release = r; });
+  await page.route(`**${SLOW_LOGO}`, async route => { await held; await route.continue(); });
+  await page.addInitScript(src => { Object.assign(window, { slowLogo: Object.assign(new Image(), { src }) }); }, SLOW_LOGO);
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await expect.poll(() => readTable(page)).toEqual(expectedTable(snapshot.tables[DEFAULT_TABLE]));
+  expect(await page.evaluate(() => document.readyState), 'the held logo keeps the load event back').not.toBe('complete');
+  await page.getByRole('region', { name: 'Live table' }).getByRole('button', { name: 'Stats', exact: true }).click();
+  await expect.poll(() => restsOnStats(page)).toBe(true);
+  release();
+  await page.waitForLoadState('load');
+  await expect(page.locator('#stats'), 'the end of loading leaves the page on Stats').toBeInViewport({ ratio: 0.5 });
+});
+
+const STATS_CODE = 'Back to the stats';
+
+test('with Stats not built yet, the first key acts even when it is the gesture that builds Stats: Escape on 5/10 opened by a ?t= link goes to All tables', async ({ page }) => {
+  const snapshot = await frozenSnapshot();
+  await routeToFrozenEngine(page);
+  await page.addInitScript(() => { window.requestIdleCallback = () => 0; });
+  let releaseStats!: () => void;
+  const statsHeld = new Promise<void>(r => { releaseStats = r; });
+  let statsAsked!: (url: string) => void;
+  const statsUrl = new Promise<string>(r => { statsAsked = r; });
+  await page.route(/\/_next\/static\/chunks\/[^?]+\.js(\?|$)/, async route => {
+    const response = await route.fetch();
+    const body = await response.text();
+    if (body.includes(STATS_CODE)) { statsAsked(route.request().url()); await statsHeld; }
+    await route.fulfill({ response, body });
+  });
+  let releaseUsage!: () => void;
+  const usageHeld = new Promise<void>(r => { releaseUsage = r; });
+  await page.route(`${ENGINE_URL}/api/usage`, async route => { await usageHeld; await route.fallback(); });
+  await page.goto(`/?t=${DEFAULT_TABLE}`, { waitUntil: 'domcontentloaded' });
+  await expect.poll(() => readTable(page)).toEqual(expectedTable(snapshot.tables[DEFAULT_TABLE]));
+  await page.evaluate(url => {
+    const script = [...document.scripts].find(s => s.src === url)!;
+    Object.assign(window, { statsRan: new Promise<boolean>(done => script.addEventListener('load', () => done(true), { once: true })) });
+  }, await statsUrl);
+  releaseStats();
+  await page.evaluate(() => (window as unknown as { statsRan: Promise<boolean> }).statsRan);
+  await expect(page.locator('#race-panel'), 'Stats is not built before the key').toHaveCount(0);
+  await page.evaluate(() => {
+    const row = document.querySelector('section[data-screen] [data-status-row]')!;
+    if (row.textContent?.includes('watching')) throw new Error('the usage figures were drawn before the key was ready');
+    Object.assign(window, {
+      pressed: new Promise<boolean>(done => {
+        const mo = new MutationObserver(() => {
+          if (!row.textContent?.includes('watching')) return;
+          mo.disconnect();
+          (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+          done(true);
+        });
+        mo.observe(row, { subtree: true, childList: true, characterData: true });
+      }),
+    });
+  });
+  releaseUsage();
+  await page.evaluate(() => (window as unknown as { pressed: Promise<boolean> }).pressed);
+  await expect(page.getByRole('link', { name: /^Table / }), 'Escape, the first key, went to All tables').toHaveCount(Object.keys(snapshot.tables).length);
 });
 
 const MONITOR_W = 1512;
