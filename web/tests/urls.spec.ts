@@ -114,6 +114,11 @@ test('old ?t= and ?tables=1 links open their view once and the address becomes /
     await expect(allTables(page)).toBeVisible();
     await expect(page.locator('dialog[open]'), old).toHaveCount(0);
   }
+  await page.goto('about:blank');
+  await page.goto('/#stats');
+  await expect.poll(() => address(page)).toBe('/');
+  await expect.poll(() => readTable(page)).toEqual(landing);
+  expect(await page.evaluate(() => scrollY), 'an old #stats link loaded afresh lands at the top').toBe(0);
   expect(errors).toEqual([]);
 });
 
