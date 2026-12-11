@@ -1,0 +1,33 @@
+Agents on David's Mac: read `~/dcstack/rules/coding.md` before you write or review code. In the cloud, your brief carries those rules.
+
+## Project
+A real-time poker benchmark for LLMs: Go engine (`engine/`), Python model service (`llm/`), Next.js site (`web/`), dataset exporter (`dataset/`).
+Live: https://no-llmit.com and the engine https://no-llmit-engine-production.up.railway.app, whose `/api/usage` shows the provider, hours and tables on.
+
+## Commands
+- All checks: `make verify` (runs `scripts/gate.sh`).
+- Screen proof: `make proof OUT=dir`, then `make proof-compare BASE=dir HEAD=dir`.
+- Run on mock models: `scripts/dev.sh [--seed N]`. Stop: `scripts/stop-server.sh PORT`.
+- Check the live app: `scripts/smoke.sh ENGINE_URL SITE_URL`.
+
+## CI
+`.github/workflows/ci.yml`, on pull requests and main. Jobs: `gate` (pull requests only, on the merge with main), `scope`, `proof` (screens at base and head), `tier`.
+`tier` prints the tier in the job summary, from `web/src/lib/tier.ts`: groundbreaking when a path in its lists changes; routine when no screen can change or the proof is identical; else visible.
+Also: `locked-values`, `roster` (models on OpenRouter), `dataset` (nightly export), `health` (engine answers).
+
+## Test the real app
+No verification skill. Run `scripts/dev.sh`. Playwright tests in `web/tests` start their own engine and mock model.
+
+## Deploy
+Every merge to main deploys the site on Vercel. Railway deploys the engine or model service only when `engine/` or `llm/` changes. An engine deploy drops the hand in progress.
+Cloud environment for cloud jobs: none named yet.
+Never without David's yes: production settings of the engine and model service (`TABLES`, `DAILY_CALL_CAP`, `TABLE_OPEN_HOUR`, `TABLE_CLOSE_HOUR`, `LLM_PROVIDER`, `LINEUP`), `supabase/migrations/`, frozen values.
+
+## Frozen values
+Listed in `.github/locked-values.json`. A pull request changing one fails unless the owner adds the label `locks-changed`.
+
+## Big changes
+The groundbreaking list in `tier.ts`, the saved hand record or dataset format, the model roster in `llm/registry.py`.
+
+## Private plans
+They live in `notes/` and are never committed.
