@@ -22,12 +22,13 @@ REASONING_TOKENS = 1024
 
 
 class ProviderError(Exception):
-    """The provider, not the model, failed: network, HTTP error, empty body."""
+    """The provider, not the model, failed: network, HTTP error, no reply in the body."""
 
 
 def complete(request: DecisionRequest, messages: list[dict], timeout: float) -> dict:
     """One chat completion for the seat's model. Raises ProviderError (or requests.Timeout)
-    when no reply came back; a reply that is only reasoning cut short counts as a reply."""
+    when no reply came back; a reply in the body is returned, empty or not, whatever its
+    finish reason."""
     model_id = MODELS[request.player_name]
     try:
         response = requests.post(
@@ -52,12 +53,12 @@ def complete(request: DecisionRequest, messages: list[dict], timeout: float) -> 
         if "error" in body:
             raise ProviderError(f"{model_id}: {body['error'].get('message', body['error'])}")
 
-        choice = (body.get("choices") or [{}])[0]
-        message = choice.get("message") or {}
+        choice = body["choices"][0]
+        message = choice["message"]
         finish_reason = choice.get("finish_reason")
         raw = message.get("content") or ""
-        if not raw.strip() and finish_reason != "length":
-            raise ProviderError(f"{model_id} returned an empty reply")
+        if not isinstance(raw, str):
+            raise ProviderError(f"{model_id}: malformed reply: content is a {type(raw).__name__}")
 
         usage = body.get("usage") or {}
         reasoning = message.get("reasoning")

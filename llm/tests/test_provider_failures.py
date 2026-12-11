@@ -23,8 +23,8 @@ def http_response(status: int, body: dict | None = None, raw: bytes | None = Non
     return response
 
 
-def openrouter_body(content: str, finish_reason: str = "stop") -> dict:
-    return {"model": "microsoft/phi-4", "choices": [{"finish_reason": finish_reason, "message": {"content": content}}], "usage": {}}
+def openrouter_body(content: str, finish_reason: str = "stop", usage: dict | None = None) -> dict:
+    return {"model": "microsoft/phi-4", "choices": [{"finish_reason": finish_reason, "message": {"content": content}}], "usage": usage or {}}
 
 
 class FakeTransport:
@@ -55,12 +55,15 @@ FAILURE_KINDS = [
     pytest.param(lambda: http_response(429, {"error": {"message": "rate limited"}}), "api_error", id="rate limited 429"),
     pytest.param(lambda: http_response(502), "api_error", id="bad gateway 502"),
     pytest.param(lambda: http_response(503), "api_error", id="service unavailable 503"),
-    pytest.param(lambda: http_response(200, openrouter_body("")), "api_error", id="empty reply"),
     pytest.param(lambda: http_response(200, {"error": {"message": "upstream overloaded"}}), "api_error", id="error in a 200 body"),
     pytest.param(lambda: http_response(200, {"error": "rate limited"}), "api_error", id="error string in a 200 body"),
     pytest.param(lambda: http_response(200, raw=b"<html>Bad gateway</html>"), "api_error", id="html body"),
     pytest.param(lambda: http_response(200, raw=b"null"), "api_error", id="null body"),
+    pytest.param(lambda: http_response(200, {}), "api_error", id="no choices"),
+    pytest.param(lambda: http_response(200, {"choices": []}), "api_error", id="empty choices"),
     pytest.param(lambda: http_response(200, {"choices": [None]}), "api_error", id="null choice"),
+    pytest.param(lambda: http_response(200, {"choices": [{"finish_reason": "stop"}]}), "api_error", id="choice without message"),
+    pytest.param(lambda: http_response(200, {"choices": [{"message": None}]}), "api_error", id="null message"),
     pytest.param(lambda: http_response(200, {"choices": [{"message": {"content": ["x"]}}]}), "api_error", id="list content"),
     pytest.param(lambda: requests.ConnectTimeout("connect timed out"), "timeout", id="connect timeout"),
 ]
@@ -101,6 +104,25 @@ def test_a_provider_failure_that_clears_is_followed_by_the_models_move(clock, tr
     assert clock.slept == [decide.BACKOFF[0]]
 
 
+def test_an_empty_reply_is_the_models_miss_with_its_usage_and_gets_the_one_retry(clock, transport_for):
+    empty = http_response(200, openrouter_body("", usage={"prompt_tokens": 100, "completion_tokens": 7, "cost": 0.0625}))
+    good = http_response(200, openrouter_body(GOOD, usage={"prompt_tokens": 130, "completion_tokens": 20, "cost": 0.125}))
+    transport = transport_for(empty, good)
+    out = decide.decide(preflop_request(), openrouter.complete)
+    assert (transport.count, out["status"], out["retried"], out["action"]) == (2, "ok", True, "CALL")
+    first, second = out["attempts"]
+    assert (first["raw"], first["tokens_in"], first["tokens_out"], first["cost_usd"]) == ("", 100, 7, 0.0625)
+    assert (first["problem_code"], second["problem_code"]) == (decide.PROBLEM_NO_ACTION, None)
+    assert out["usage"] == {"prompt_tokens": 230, "completion_tokens": 27, "cost": 0.1875}
+    assert clock.slept == []
+
+
+def test_an_empty_reply_twice_is_unparseable_after_two_calls(clock, transport_for):
+    transport = transport_for(http_response(200, openrouter_body("")), http_response(200, openrouter_body("")))
+    out = decide.decide(preflop_request(), openrouter.complete)
+    assert (transport.count, out["status"], out["retried"], len(out["attempts"])) == (2, "unparseable", True, 2)
+
+
 def test_a_read_timeout_through_the_transport_is_not_retried(clock, transport_for):
     transport = transport_for(requests.ReadTimeout("slow body"), http_response(200, openrouter_body(GOOD)))
     out = decide.decide(preflop_request(), openrouter.complete)
@@ -131,10 +153,12 @@ def test_each_call_is_given_no_more_time_than_the_turn_budget_has_left(clock):
 
 
 @pytest.mark.parametrize("past_the_minimum,status,calls", [
-    pytest.param(0.5, "timeout", 1, id="less than a minimum request left skips the retry"),
+    pytest.param(0.5, "illegal", 1, id="less than a minimum request left skips the retry and keeps the first verdict"),
     pytest.param(-0.5, "ok", 2, id="a minimum request left still allows the retry"),
 ])
 def test_the_retry_for_a_models_miss_needs_a_minimum_request_left_in_the_budget(clock, past_the_minimum, status, calls):
     provider = ScriptedProvider(ILLEGAL, GOOD, clock=clock, seconds_per_call=decide.TURN_BUDGET - decide.MIN_REQUEST + past_the_minimum)
     out = decide.decide(preflop_request(), provider)
-    assert (out["status"], out["retried"], provider.count) == (status, True, calls)
+    sent_retry = calls == 2
+    assert (out["status"], provider.count, len(out["attempts"])) == (status, calls, calls)
+    assert (out["retried"], out["retry_prompt"] is not None) == (sent_retry, sent_retry)
