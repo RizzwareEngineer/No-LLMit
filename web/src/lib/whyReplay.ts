@@ -3,6 +3,8 @@ import { stakesText, unitText } from './format';
 import { CARD_FLIGHT, DEAL_STAGGER } from './tableMotion';
 import type { DisplayState } from './stream';
 import { SEATS } from './constants';
+import { SAY } from './actions';
+import type { View } from './aboutViews';
 
 export type WhyApplied = { type: string; amount?: number };
 
@@ -65,6 +67,7 @@ export const WHY_MS = {
   result: 2000,
 } as const;
 export const liftMs = () => WHY_MS.out + WHY_MS.big + WHY_MS.back;
+export const WHY_SWITCH_MS = { back: 200, out: 200, in: 250 } as const;
 
 export type Box = { x: number; y: number; w: number; h: number };
 export type Lift = { dx: number; dy: number; scale: number };
@@ -235,7 +238,6 @@ export function scrubKey(key: string, ticks: readonly WhyTick[]): WhyEvent | nul
   return null;
 }
 
-const SAY: Record<string, string> = { ALL_IN: 'All-in', CALL: 'Call', CHECK: 'Check', FOLD: 'Fold', RAISE: 'Raise', BET: 'Bet' };
 export function moveLabel(a: WhyApplied, bb: number | null): string {
   const say = SAY[a.type] ?? a.type;
   return a.amount && a.type !== 'FOLD' && a.type !== 'CHECK' ? `${say} ${unitText(a.amount, bb)}` : say;
@@ -259,10 +261,9 @@ export function sourceLine(h: WhyHand): string {
 export const whyFrames = (h: WhyHand, beat: Beat | undefined) => h.frames.slice(0, beat?.upto ?? 0);
 
 export const SLIDE_MS = 500;
-export type SlideView = 'how' | 'why' | 'next';
 export type Slide = { to: 'how' | 'why'; n: number };
 
-export function slideOf(from: SlideView, to: SlideView, howTable: boolean, reduce: boolean, n: number): Slide | null {
+export function slideOf(from: View, to: View, howTable: boolean, reduce: boolean, n: number): Slide | null {
   if (reduce || !howTable) return null;
   if ((from === 'how' && to === 'why') || (from === 'why' && to === 'how')) return { to, n };
   return null;

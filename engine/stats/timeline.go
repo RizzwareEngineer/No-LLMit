@@ -53,10 +53,8 @@ func (b *Builder) Timeline() Timeline {
 	b.settle()
 	n := b.n
 	var tl Timeline
-	if len(b.names) > 0 {
-		tl.Models = append([]string(nil), b.names...)
-		sort.Strings(tl.Models)
-	}
+	tl.Models = append([]string{}, b.names...)
+	sort.Strings(tl.Models)
 	index := make(map[string]int, len(tl.Models))
 	for i, name := range tl.Models {
 		index[name] = i

@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import LLMLogo from "@/components/LLMLogo";
 import TypewriterText from "@/components/TypewriterText";
 import { formatAmount, useBigBlind } from "@/lib/amounts";
+import { actionWord } from "@/lib/actions";
 import { arrivedClock, clockKey, clockMs, type Clock, type DisplayState } from "@/lib/stream";
 import { useSecondsDraw } from "@/hooks/useSecondsDraw";
 import { useFillIn } from "@/lib/boxes";
@@ -63,7 +64,7 @@ export default function ReasoningPanel({
     return 'text-small';
   };
   const reasonFontSize = getReasonFontSize(reason);
-  const spokenAction = action ? `${action.toLowerCase().replace('_', '-')}${amount > 0 ? ` ${formatAmount(amount, bb)}` : ''}` : '';
+  const spokenAction = action ? `${actionWord(action)}${amount > 0 ? ` ${formatAmount(amount, bb)}` : ''}` : '';
   const announcement = showReason && action ? `${playerName}: ${spokenAction}.${reason ? ` ${reason}` : ''}` : '';
 
   return (
@@ -138,7 +139,7 @@ export function Caption({ displayState, blank = false, turnKey, mark, pace }: { 
   const reason = shown ? d.reason?.trim() || null : null;
   const action = shown ? d.action : null, amount = d?.amount ?? 0;
   const expanded = !!reason && open === `${turnKey}|${reason}`;
-  const said = action ? `${action.toLowerCase().replace('_', '-')}${amount > 0 ? ` ${formatAmount(amount, bb)}` : ''}` : '';
+  const said = action ? `${actionWord(action)}${amount > 0 ? ` ${formatAmount(amount, bb)}` : ''}` : '';
   return (
     <button
       ref={ref}

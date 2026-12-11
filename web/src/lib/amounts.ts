@@ -1,5 +1,5 @@
 import { createContext, useContext, useSyncExternalStore } from "react";
-import { unitText, unitTexts } from "@/lib/format";
+import { unitText, unitTexts, unitValue } from "@/lib/format";
 
 const STORAGE_KEY = 'nollmit:amounts';
 let inBB: boolean | null = null;
@@ -36,8 +36,8 @@ export function useBigBlind(): number | null {
 }
 
 export function amountParts(chips: number, bb: number | null) {
-  const value = bb ? chips / bb : chips;
-  return { value, format: { maximumFractionDigits: bb && Math.abs(value) < 100 ? 1 : 0 }, suffix: bb ? ' BB' : '' };
+  const { value, digits } = unitValue(chips, bb);
+  return { value, format: { maximumFractionDigits: digits }, suffix: bb ? ' BB' : '' };
 }
 
 export function formatAmount(chips: number, bb: number | null, unit = true): string {

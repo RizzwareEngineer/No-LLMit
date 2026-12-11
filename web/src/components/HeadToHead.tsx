@@ -13,7 +13,7 @@ import { matchupOrder } from '@/lib/sorting';
 import { modelButton } from '@/lib/modelView';
 import { cardMatrix, figureStep, gaps, matrixWidth, scaled, tileFigures, tileHeight } from '@/lib/matrixFit';
 import { SPACE } from '@/lib/spacing';
-import { EASE as GLIDE_EASE, MUTED, MUTED_RGBA, TEXT, TEXT_RGB, TIP_SHADOW } from '@/lib/tokens';
+import { EASE as GLIDE_EASE, LOSS, MUTED, MUTED_RGBA, TEXT, TEXT_RGB, TIP_SHADOW, WIN } from '@/lib/tokens';
 import { SEATS } from '@/lib/constants';
 
 const Fit = memo(function Fit({ n, room, full, px, at, move, extra }: { n: number; room: number; full: number; px: number; at: boolean; move: typeof GLIDE | typeof NONE; extra: boolean }) {
@@ -123,7 +123,7 @@ const FAINT = 0.4;
 function pairTint(cells: { bb: number | null; hands: number }[]) {
   const bbs = cells.filter(c => c.bb !== null);
   const maxCell = Math.max(1, ...(bbs.some(c => c.hands >= MIN_PAIR_HANDS) ? bbs.filter(c => c.hands >= MIN_PAIR_HANDS) : bbs).map(c => Math.abs(c.bb!)));
-  return (n: number, faint = false) => `color-mix(in srgb, ${n > 0 ? 'var(--win)' : 'var(--loss)'} ${(100 * (0.08 + 0.5 * Math.sqrt(Math.min(1, Math.abs(n) / maxCell))) * (faint ? FAINT : 1)).toFixed(1)}%, transparent)`;
+  return (n: number, faint = false) => `color-mix(in srgb, ${n > 0 ? WIN : LOSS} ${(100 * (0.08 + 0.5 * Math.sqrt(Math.min(1, Math.abs(n) / maxCell))) * (faint ? FAINT : 1)).toFixed(1)}%, transparent)`;
 }
 const TIP_MAX = 480;
 const TIP_M = 8;

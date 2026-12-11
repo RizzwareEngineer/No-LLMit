@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState, useEffect, useLayoutEffect, useRef } from "react";
+import { useCallback, useEffectEvent, useMemo, useState, useEffect, useLayoutEffect, useRef } from "react";
 import { flushSync } from "react-dom";
 import { MotionConfig } from "motion/react";
 import { CircleNotch, Info } from "@phosphor-icons/react";
@@ -197,13 +197,7 @@ export default function Home() {
   const draftA = useDraftA();
   const fill = useFill();
   const tall = useTallTable();
-  useEffect(() => {
-    forgetModel();
-    if (window.location.hash) history.replaceState(history.state, "", window.location.pathname + window.location.search);
-    const top = () => window.scrollTo({ top: 0, behavior: "instant" });
-    top();
-    if (document.readyState !== "complete") window.addEventListener("load", top, { once: true });
-  }, []);
+  useEffect(() => { forgetModel(); }, []);
   const [drawerEver, setDrawerEver] = useState(false);
   const [drawerFailed, setDrawerFailed] = useState(false);
   useEffect(() => {
@@ -256,7 +250,8 @@ export default function Home() {
     ghost.current = null;
   };
   const [room, setRoom] = useState<{ overview: Box; w: number } | null>(null);
-  const grid = useMemo(() => (room ? gridOf(keys, room.overview.width, room.overview.height) : null), [room, keys]);
+  const [hintH, setHintH] = useState(0);
+  const grid = useMemo(() => (room ? gridOf(keys, room.overview.width, room.overview.height, hintH) : null), [room, keys, hintH]);
   const gridRows = grid?.rows ?? null, placeAt = useCallback((k: string) => (gridRows ? placeOf(gridRows, k) : null), [gridRows]);
   const perTable = !overviewOn || (anim?.kind === 'in' || anim?.kind === 'out' ? lit : !(anim ? false : (shown === undefined ? target === null : shown === null)));
   const zoomLod = overviewOn && room && grid?.tw && grid.tw < room.w && (anim?.kind === 'in' || anim?.kind === 'out') ? { k: TABLE_W / grid.tw, morph: true } : null;
@@ -392,20 +387,21 @@ export default function Home() {
   const backToTables = () => { if (target !== null) toAllTables(); };
   const goTo = (d: Dir) => { const n = neighbour(d); if (n && atRest && shown === target) stepTo(n.key); };
   const centre = () => { if (landingView) openAll(); else backToTables(); };
-  useEffect(() => {
+  const onTableKey = useEffectEvent((e: KeyboardEvent) => {
     if (!overviewOn || (shown === null && atRest)) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || window.scrollY > 8) return;
-      if (e.target instanceof Element && e.target.closest('input, select, textarea, [contenteditable], dialog')) return;
-      const d = ARROWS[e.key];
-      if (e.key === 'Escape' && !landingView) backToTables();
-      else if (d) goTo(d);
-      else return;
-      e.preventDefault();
-    };
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || window.scrollY > 8) return;
+    if (e.target instanceof Element && e.target.closest('input, select, textarea, [contenteditable], dialog')) return;
+    const d = ARROWS[e.key];
+    if (e.key === 'Escape' && !landingView) backToTables();
+    else if (d) goTo(d);
+    else return;
+    e.preventDefault();
+  });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => onTableKey(e);
     addEventListener('keydown', onKey, true);
     return () => removeEventListener('keydown', onKey, true);
-  });
+  }, []);
   useLayoutEffect(() => {
     const main = mainRef.current, stage = stageRef.current, screen = stage?.closest('section'), btn = statsButton.current;
     if (!overviewOn || !main || !stage || !screen || !btn) return;
@@ -558,7 +554,7 @@ export default function Home() {
         </div></Fit>}
 
         <div ref={mainRef} {...{ [unitBoxAttr('stage')]: '' }} className="mt-s3 max-md:mt-0 flex md:grid md:place-items-center-safe items-center-safe justify-center-safe w-full md:w-auto md:[&>*]:[grid-area:1/1]" suppressHydrationWarning>
-          <div ref={stageRef} className="stage-zoom flex flex-col w-full md:w-auto" style={hidden ? { visibility: 'hidden' } : undefined} suppressHydrationWarning>
+          <div ref={stageRef} className="stage-zoom flex flex-col w-full md:w-auto" data-hidden={hidden ? '' : undefined} suppressHydrationWarning>
             <div id="table" ref={tableRef} className="flex flex-col md:flex-row gap-s3 items-stretch relative max-md:contents">
               <SeatNameScope.Provider value="live">
               <PokerTable
@@ -594,11 +590,11 @@ export default function Home() {
               </SeatNameScope.Provider>
             </div>
 
-            {desk && <div data-reasoning className={`mt-s3 w-full max-md:hidden ${tableNotice ? 'invisible' : ''}`} suppressHydrationWarning>
+            {desk && <div data-reasoning className={`mt-s3 w-full max-md:hidden ${noHand ? 'invisible' : ''}`} suppressHydrationWarning>
               <ReasoningPanel
                 displayState={displayState}
                 clock={clock}
-                blank={players.length === 0 || !!tableNotice}
+                blank={players.length === 0 || noHand}
                 street={players.length ? street : undefined}
                 turnKey={turnKey}
                 whole={reasonWhole}
@@ -612,8 +608,8 @@ export default function Home() {
           </div>
         </div>
 
-        {overviewOn && room && overviewEver && <div ref={overlay} className="absolute z-20" style={{ ...room.overview, ...(showOverview ? null : { visibility: 'hidden', pointerEvents: 'none' }) }} aria-hidden={!showOverview || undefined}>
-          <TablesOverview tables={tables} w={room.overview.width} h={room.overview.height} nearW={room.w} onOpen={openTable} />
+        {overviewOn && room && grid && overviewEver && <div ref={overlay} className="absolute z-20" data-hidden={showOverview ? undefined : ''} style={{ ...room.overview, ...(showOverview ? null : { pointerEvents: 'none' }) }} aria-hidden={!showOverview || undefined}>
+          <TablesOverview tables={tables} grid={grid} nearW={room.w} onOpen={openTable} onHint={setHintH} />
         </div>}
         {desk && <StatsButton ref={statsButton} onClick={() => pageBy(1)} className="mt-s3 max-md:hidden" data-stats-button />}
 

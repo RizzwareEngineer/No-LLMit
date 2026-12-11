@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { logoFile } from './families';
 import { nameForms } from './names';
 import { seatLabel } from './phoneTable';
 
@@ -29,5 +30,13 @@ describe("a phone seat's label", () => {
   it('tells every roster model apart', () => {
     const labels = roster.map(seatLabel);
     expect(new Set(labels).size, labels.join(', ')).toBe(roster.length);
+  });
+});
+
+describe("a roster model's logo", () => {
+  it('finds a family row and a logo file for every roster model', () => {
+    const pub = dirname(findUp('web/public/logos'));
+    const missing = roster.filter(n => { const f = logoFile(n); return !f || !existsSync(join(pub, f)); });
+    expect(missing, 'each needs a row in web/src/lib/families.ts and its logo in web/public/logos').toEqual([]);
   });
 });

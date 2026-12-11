@@ -16,7 +16,7 @@ import { useFillIn } from "@/lib/boxes";
 import { SEAT_GAP, SEAT_LOGO } from "@/lib/sizes";
 import { arrivedClock, clockKey, clockMs, clockShare, type Clock } from "@/lib/stream";
 import { useSecondsDraw } from "@/hooks/useSecondsDraw";
-import { BLUE, MUTED, SHADOW, TEXT } from "@/lib/tokens";
+import { BLUE, MUTED, SHADOW, TEXT, WIN } from "@/lib/tokens";
 import { positionOf } from "@/lib/positions";
 
 const RING_R = 27, RING_C = 2 * Math.PI * RING_R;
@@ -142,7 +142,7 @@ function Player({ player, active, position, winAmount, winDesc, isThinking = fal
         <div className="absolute flex flex-col items-center pointer-events-auto tabular-nums whitespace-nowrap" style={{ left: ox + tb[0], top: oy + tb[1], width: tb[2] - tb[0] }}>
           <div data-lcp="seat-stack" data-chips={player.stack} className="text-small leading-[14px] font-bold" style={{ color: TEXT }}>{formatAmount(player.stack, bb)}</div>
           {isWinner
-            ? <div data-label data-lcp="seat-label" data-chips={winAmount} className="text-small leading-[14px] font-bold" style={{ color: 'var(--win)' }} aria-label={`won ${formatAmount(winAmount, bb)}, ${winDesc}`}>+{formatAmount(winAmount, bb)}</div>
+            ? <div data-label data-lcp="seat-label" data-chips={winAmount} className="text-small leading-[14px] font-bold" style={{ color: WIN }} aria-label={`won ${formatAmount(winAmount, bb)}, ${winDesc}`}>+{formatAmount(winAmount, bb)}</div>
             : allIn || chance !== undefined
             ? <div data-label data-lcp="seat-label" className="flex items-center gap-s1 text-small leading-[14px] font-bold" style={{ color: TEXT }}>
                 {allIn && <AllInPlate small />}
@@ -196,7 +196,7 @@ function Player({ player, active, position, winAmount, winDesc, isThinking = fal
               <span data-chance={chance ?? ''} title="Chance to win" className="text-body leading-5 font-bold tabular-nums" style={{ color: chance === null ? MUTED : TEXT }}>{chanceText(chance)}</span>
             )}
             {isWinner ? (
-              <div className="flex flex-col max-w-full min-w-0 text-small leading-[14px] break-words" style={{ color: 'var(--win)' }}>
+              <div className="flex flex-col max-w-full min-w-0 text-small leading-[14px] break-words" style={{ color: WIN }}>
                 <span data-chips={winAmount} className="font-bold tabular-nums whitespace-nowrap">+{formatAmount(winAmount, bb)}</span>
                 {winDesc && <span>({winDesc})</span>}
               </div>

@@ -264,7 +264,7 @@ export function findComments(files, read) {
   return found;
 }
 
-export const MARKDOWN_FILES = ['.github/pull_request_template.md', 'README.md', 'dataset/README.md', 'engine/README.md', 'llm/README.md', 'web/README.md'];
+export const MARKDOWN_FILES = ['.github/pull_request_template.md', 'AGENTS.md', 'README.md', 'dataset/README.md', 'engine/README.md', 'llm/README.md', 'web/README.md'];
 
 export function markdownProblems(files) {
   const tracked = files.filter(path => /\.md$/i.test(path));
