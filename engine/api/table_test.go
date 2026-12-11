@@ -261,7 +261,7 @@ func TestAllInRunOutDealsAStreetPerPause(t *testing.T) {
 
 func TestParseTables(t *testing.T) {
 	got, err := parseTables("50/100:100, 1/2:100,5/10:200")
-	if want := []tableConfig{{50, 100, 100}, {1, 2, 100}, {5, 10, 200}}; err != nil || !reflect.DeepEqual(got, want) {
+	if want := []tableConfig{{50, 100, 100, false}, {1, 2, 100, false}, {5, 10, 200, false}}; err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v, %v; want %v", got, err, want)
 	}
 	if k, s := got[0].key(), got[0].startingStack(); k != "50-100-100bb" || s != 10000 {
@@ -272,7 +272,7 @@ func TestParseTables(t *testing.T) {
 			t.Errorf("%q parsed", bad)
 		}
 	}
-	if got, err := parseTables(" 1 / 2 : 100 ,\t5/10:200 "); err != nil || !reflect.DeepEqual(got, []tableConfig{{1, 2, 100}, {5, 10, 200}}) {
+	if got, err := parseTables(" 1 / 2 : 100 ,\t5/10:200 "); err != nil || !reflect.DeepEqual(got, []tableConfig{{1, 2, 100, false}, {5, 10, 200, false}}) {
 		t.Errorf("spaces: got %v, %v", got, err)
 	}
 	if want := []string{"1-2-200bb", "5-10-200bb", "25-50-200bb", "100-200-200bb"}; !reflect.DeepEqual(keys(defaultTables), want) {
@@ -288,13 +288,21 @@ func keys(cs []tableConfig) []string {
 	return out
 }
 
+func allRunning(cfgs []tableConfig) []tableConfig {
+	out := append([]tableConfig{}, cfgs...)
+	for i := range out {
+		out[i].Off = false
+	}
+	return out
+}
+
 func testTables(cfgs ...tableConfig) ([]*Table, *hub) {
 	h, f := newHubFor(len(cfgs)), &floor{dailyCallCap: 1000}
 	f.setPace(1e-6)
 	var out []*Table
 	for i, cfg := range cfgs {
 		tbl := NewTable(h, f, cfg, i, &fakeSaver{}, nil)
-		tbl.seated = rotated([]string{"A", "B", "C"}, i)
+		tbl.seatLineup([]string{"A", "B", "C"})
 		fakeClock(tbl, time.Date(2026, 11, 13, 12, 0, 0, 0, time.UTC))
 		out = append(out, tbl)
 	}
@@ -313,7 +321,7 @@ func TestTablesDealAtOnceAndNeverWaitOnEachOther(t *testing.T) {
 		r := reply("FOLD", 0)
 		return &r, nil
 	}
-	tables, h := testTables(tableConfig{1, 2, 100}, tableConfig{50, 100, 100})
+	tables, h := testTables(tableConfig{1, 2, 100, false}, tableConfig{50, 100, 100, false})
 	saved := make([]chan history.HandRecord, 2)
 	done := make(chan struct{})
 	var wg sync.WaitGroup
@@ -364,6 +372,96 @@ func TestTablesDealAtOnceAndNeverWaitOnEachOther(t *testing.T) {
 		s := snap.tables[tbl.cfg.key()]
 		if s == nil || s.State.Stakes.BigBlind != tbl.cfg.BigBlind || s.State.HandNumber < 1 {
 			t.Errorf("%s: snapshot %+v", tbl.cfg.key(), s)
+		}
+	}
+}
+
+func TestWithTheDefaultTablesOnlyFiveTenDealsCallsTheModelsAndSaves(t *testing.T) {
+	defer func(old func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error)) {
+		askLLM = old
+	}(askLLM)
+	var mu sync.Mutex
+	asked := map[int]int{}
+	askLLM = func(req client.DecisionRequest, _ time.Duration) (*client.LLMDecisionResponse, error) {
+		mu.Lock()
+		asked[req.BigBlind]++
+		mu.Unlock()
+		r := reply("FOLD", 0)
+		return &r, nil
+	}
+	tables, h := testTables(defaultTables...)
+	saved := make(chan string, 64)
+	for _, tbl := range tables {
+		tbl.onSaved = func(r history.HandRecord) {
+			select {
+			case saved <- r.TableKey:
+			default:
+			}
+		}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	var wg sync.WaitGroup
+	for _, tbl := range tables {
+		wg.Add(1)
+		go func() { defer wg.Done(); tbl.Run(ctx) }()
+	}
+	for n := 0; n < 3; n++ {
+		select {
+		case <-saved:
+		case <-time.After(5 * time.Second):
+			cancel()
+			wg.Wait()
+			t.Fatalf("%d hands saved in 5 s, want 3 from 5/10", n)
+		}
+	}
+	cancel()
+	wg.Wait()
+
+	const live = "5-10-200bb"
+	if f := tables[0].floor; len(f.tableCalls) != 1 || f.tableCalls[live] == 0 {
+		t.Errorf("calls counted per table %v, want only %s", f.tableCalls, live)
+	}
+	if len(asked) != 1 || asked[10] == 0 {
+		t.Errorf("model calls by big blind %v, want only 5/10's", asked)
+	}
+	b, err := h.since(0, true).snapshotFrame()
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := string(b)
+	at := -1
+	for _, c := range defaultTables {
+		i := strings.Index(raw, `"`+c.key()+`":{`)
+		if i < at {
+			t.Errorf("%s missing or out of order in %s", c.key(), raw)
+		}
+		at = i
+	}
+	var snap struct {
+		Tables map[string]struct {
+			Off           bool `json:"off"`
+			StartingStack int  `json:"startingStack"`
+			State         struct {
+				HandNumber int               `json:"handNumber"`
+				Players    []json.RawMessage `json:"players"`
+				Stakes     StakesPayload     `json:"stakes"`
+			} `json:"state"`
+		}
+	}
+	if err := json.Unmarshal(parseFrames(t, b)[0].Payload, &snap); err != nil {
+		t.Fatal(err)
+	}
+	for i, c := range defaultTables {
+		s, ok := snap.Tables[c.key()]
+		hands := len(tables[i].saver.(*fakeSaver).saved)
+		if c.key() == live {
+			if !ok || s.Off || s.State.HandNumber < 1 || len(s.State.Players) != 3 || hands == 0 {
+				t.Errorf("%s: in the snapshot %v, off %v, hand #%d, %d seated, %d hands saved; want running, dealing, saving", c.key(), ok, s.Off, s.State.HandNumber, len(s.State.Players), hands)
+			}
+			continue
+		}
+		if !ok || !s.Off || s.State.HandNumber != 0 || len(s.State.Players) != 0 || len(tables[i].seated) != 0 || hands != 0 || s.State.Stakes != (StakesPayload{c.SmallBlind, c.BigBlind}) || s.StartingStack != c.startingStack() {
+			t.Errorf("%s: in the snapshot %v, off %v, hand #%d, %d seated, lineup %v, %d hands saved, stakes %+v, starting stack %d; want not running, its stakes, no hand, nobody seated, nothing saved", c.key(), ok, s.Off, s.State.HandNumber, len(s.State.Players), tables[i].seated, hands, s.State.Stakes, s.StartingStack)
 		}
 	}
 }
@@ -478,7 +576,7 @@ func TestTablesNeverGoPastTheSharedCap(t *testing.T) {
 }
 
 func TestCapStopsAndResumesEveryTable(t *testing.T) {
-	tables, h := testTables(defaultTables...)
+	tables, h := testTables(allRunning(defaultTables)...)
 	for _, tbl := range tables {
 		seat(tbl)
 	}
@@ -519,7 +617,7 @@ func TestCapStopsAndResumesEveryTable(t *testing.T) {
 }
 
 func TestSnapshotHasEveryTable(t *testing.T) {
-	tables, h := testTables(defaultTables...)
+	tables, h := testTables(allRunning(defaultTables)...)
 	for _, tbl := range tables {
 		tbl.startGame()
 	}
@@ -571,7 +669,7 @@ func seat(tbl *Table) {
 }
 
 func TestStreamAwayForOneTablesRingResumesByReplayWithEveryTablePublishing(t *testing.T) {
-	tables, h := testTables(defaultTables...)
+	tables, h := testTables(allRunning(defaultTables)...)
 	for _, tbl := range tables {
 		tbl.startGame()
 	}

@@ -1,8 +1,9 @@
 import type { GameState } from './api';
-import type { DisplayState } from './stream';
+import { type DisplayState, runningTables } from './stream';
 import type { ModelStats } from './stats';
 import { END_SCREEN } from './statsScreens';
 import { positionOf } from './positions';
+import { APPLIED, SAY, actionCode, actionWord } from './actions';
 
 export type Saw = { hole: string[]; position: string; street: string; board: string[]; pot: number; toCall: number; stack: number; sized: 'bet' | 'raise' };
 export type DataRow = {
@@ -71,9 +72,6 @@ export function logDecisions(log: DataLog, tables: readonly LogTable[], max = LO
 
 export const newestOn = (log: DataLog, table: string | null): string | null => log.rows.find(r => r.table === table)?.key ?? null;
 
-export const ACTION_WORD: Record<string, string> = { FOLD: 'fold', CHECK: 'check', CALL: 'call', BET: 'bet', RAISE: 'raise', ALL_IN: 'all-in' };
-export const actionWord = (a: string) => ACTION_WORD[a] ?? a.toLowerCase().replace('_', '-');
-
 export type ColKey = 'model' | 'saw' | 'did' | 'why' | 'result';
 export const DATA_COLS: { k: ColKey; label: string }[] = [
   { k: 'model', label: 'Model' },
@@ -93,7 +91,7 @@ export function parseReply(reply: string): ReplyParsed | null {
   const action = line('ACTION');
   if (!action) return null;
   const amount = parseInt((line('AMOUNT') ?? '0').replace(/[^\d]/g, ''), 10) || 0;
-  return { action: action.toUpperCase().replace(/[- ]/g, '_'), amount, reason: line('REASON') ?? '' };
+  return { action: actionCode(action), amount, reason: line('REASON') ?? '' };
 }
 export const RETRY = '\n\n--- retry ---\n';
 
@@ -138,17 +136,15 @@ export function sawText(s: Saw, bb: number): string {
   ].filter(Boolean).join(' · ');
 }
 
-const MOVE: Record<string, string> = { FOLD: 'Fold', CHECK: 'Check', CALL: 'Call', ALL_IN: 'All-in' };
 export function moveText(action: string, amount: number, bb: number, sized: Saw['sized']): string {
   if (action === 'BET' || action === 'RAISE') {
-    const word = action === 'BET' || sized === 'bet' ? 'Bet' : 'Raise to';
+    const word = action === 'BET' || sized === 'bet' ? SAY.BET : `${SAY.RAISE} to`;
     return amount > 0 ? `${word} ${bbText(amount, bb)}` : word.replace(' to', '');
   }
-  return MOVE[action] ?? actionWord(action);
+  return SAY[action] ?? actionWord(action);
 }
 
 const MISSED: Record<string, string> = { illegal: 'illegal reply', unparseable: 'unreadable reply', timeout: 'no reply', api_error: 'no reply', service_error: 'no reply' };
-const APPLIED: Record<string, string> = { FOLD: 'folded', CHECK: 'checked', CALL: 'called', BET: 'bet', RAISE: 'raised', ALL_IN: 'went all-in' };
 const same = (a: string) => (a === 'BET' ? 'RAISE' : a);
 
 export function askedOther(r: Pick<DataRow, 'reply' | 'status' | 'action' | 'amount' | 'saw'>): ReplyParsed | null {
@@ -225,10 +221,11 @@ export const promptSections = (prompt: string): { id: PromptSection; text: strin
   prompt.split('\n\n').filter(p => p.trim()).map(text => ({ id: sectionOf(text), text }));
 
 export type BarStatus = { live: boolean; text: string };
-export function barStatus(label: string, tables: number, watching: number | undefined): BarStatus {
+export function barStatus(label: string, tables: readonly { off?: boolean }[], watching: number | undefined): BarStatus {
   const live = label === 'Live';
   const parts = [label];
-  if (live && tables > 0) parts.push(`${tables} ${tables === 1 ? 'table' : 'tables'}`);
+  const running = runningTables(tables).length;
+  if (live && running > 0) parts.push(`${running} ${running === 1 ? 'table' : 'tables'}`);
   if (watching !== undefined) parts.push(`${watching.toLocaleString('en-US')} watching`);
   return { live, text: parts.join(' · ') };
 }

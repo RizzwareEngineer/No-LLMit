@@ -19,7 +19,7 @@ export default function SessionProgress({ table, line = false }: { table?: Table
 
   let fill: number | null = null;
   let closes = '';
-  if (now && table?.open && table.timezone && table.openHour !== undefined && table.closeHour !== undefined) {
+  if (now && table?.open && table.timezone) {
     let open = zonedHourToday(table.openHour, table.timezone, new Date(now)).getTime();
     let close = zonedHourToday(table.closeHour, table.timezone, new Date(now)).getTime();
     if (close <= open) {

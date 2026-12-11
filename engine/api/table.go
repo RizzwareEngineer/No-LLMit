@@ -32,6 +32,7 @@ const (
 
 type tableConfig struct {
 	SmallBlind, BigBlind, Depth int
+	Off                         bool
 }
 
 func (c tableConfig) key() string {
@@ -40,7 +41,12 @@ func (c tableConfig) key() string {
 
 func (c tableConfig) startingStack() int { return c.Depth * c.BigBlind }
 
-var defaultTables = []tableConfig{{1, 2, 200}, {5, 10, 200}, {25, 50, 200}, {100, 200, 200}}
+var defaultTables = []tableConfig{
+	{SmallBlind: 1, BigBlind: 2, Depth: 200, Off: true},
+	{SmallBlind: 5, BigBlind: 10, Depth: 200},
+	{SmallBlind: 25, BigBlind: 50, Depth: 200, Off: true},
+	{SmallBlind: 100, BigBlind: 200, Depth: 200, Off: true},
+}
 
 const maxStartingStack = 1_000_000_000
 
@@ -117,6 +123,14 @@ type Table struct {
 func NewTable(h *hub, f *floor, cfg tableConfig, index int, saver handSaver, onSaved func(history.HandRecord)) *Table {
 	idBytes := make([]byte, 8)
 	rand.Read(idBytes)
+	if cfg.Off {
+		h.publish(cfg.key(), &tableSnap{
+			index:         index,
+			Off:           true,
+			StartingStack: cfg.startingStack(),
+			State:         GameStatePayload{Stakes: StakesPayload{cfg.SmallBlind, cfg.BigBlind}, Players: []PlayerStatePayload{}, CommunityCards: []string{}},
+		}, nil)
+	}
 	return &Table{
 		id:          "tbl_" + hex.EncodeToString(idBytes),
 		hub:         h,
@@ -171,6 +185,9 @@ func (t *Table) sleep(d time.Duration) {
 }
 
 func (t *Table) Run(ctx context.Context) {
+	if t.cfg.Off {
+		return
+	}
 	t.startGame()
 	for ctx.Err() == nil {
 		t.playHand(ctx)
@@ -235,6 +252,12 @@ func lineup(saver handSaver) ([]string, time.Duration) {
 }
 
 const lineupWait = 5 * time.Second
+
+func (t *Table) seatLineup(lineup []string) {
+	if !t.cfg.Off {
+		t.seated = rotated(lineup, t.index)
+	}
+}
 
 func rotated(seated []string, n int) []string {
 	n %= len(seated)

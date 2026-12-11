@@ -5,9 +5,9 @@ import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, SquaresFour } from '@phospho
 import { NEXT_STYLE } from '@/components/Section';
 import { EASE, MUTED } from '@/lib/tokens';
 import { type Dir } from '@/lib/tableGrid';
-import { CENTRE, DPAD_INK, DPAD_VARS, type DpadHot, dpadLabelOf, dpadLabels, dpadTopCss, noTableName } from '@/lib/dpad';
+import { CENTRE, DPAD_BOX, DPAD_INK, type DpadHot, dpadLabelOf, dpadLabels, dpadTop, noTableName } from '@/lib/dpad';
 import { HEAD, SUBTITLE_LINE } from '@/lib/stageFit';
-import { DPAD_RADIUS, ICON as CONTROL_ICON } from '@/lib/controls';
+import { DPAD_CELL, DPAD_RADIUS, ICON as CONTROL_ICON } from '@/lib/controls';
 import { prefersReducedMotion } from '@/lib/layout';
 
 const ICON = { left: ArrowLeft, right: ArrowRight, up: ArrowUp, down: ArrowDown };
@@ -26,7 +26,7 @@ function useFadeIn<T extends HTMLElement>(given?: React.RefObject<T | null>) {
   return ref;
 }
 
-export type DpadArrow = { dir: Dir; label: string | null };
+export type DpadArrow = { dir: Dir; label: string | null; off: boolean };
 export function DPad({ arrows, still, onGo, onCentre, centreRef, warm }: {
   arrows: DpadArrow[]; still: boolean; onGo: (d: Dir) => void; onCentre: () => void; centreRef?: React.RefObject<HTMLButtonElement | null>; warm?: () => void;
 }) {
@@ -38,10 +38,10 @@ export function DPad({ arrows, still, onGo, onCentre, centreRef, warm }: {
     onFocus: (e: React.FocusEvent<HTMLElement>) => { if (e.currentTarget.matches(':focus-visible')) setHot(h); }, onBlur: () => setHot(v => (v === h ? null : v)),
   });
   return (
-    <div ref={ref} data-table-nav className="flex items-start gap-s2" style={{ ...DPAD_VARS, pointerEvents: still ? 'none' : undefined } as React.CSSProperties}>
-      <div role="group" aria-label="Neighbour tables" className="grid shrink-0 border bg-white shadow-sm" style={{ ...NEXT_STYLE, borderRadius: DPAD_RADIUS, width: 'var(--dpad-box)', height: 'var(--dpad-box)', gridTemplateColumns: 'repeat(3, var(--dpad-cell))', gridTemplateRows: 'repeat(3, var(--dpad-cell))' }}>
-        {arrows.map(({ dir, label }) => {
-          const Icon = ICON[dir], off = !label;
+    <div ref={ref} data-table-nav className="flex items-start gap-s2" style={{ pointerEvents: still ? 'none' : undefined }}>
+      <div role="group" aria-label="Neighbour tables" className="grid shrink-0 border bg-white shadow-sm" style={{ ...NEXT_STYLE, borderRadius: DPAD_RADIUS, width: DPAD_BOX, height: DPAD_BOX, gridTemplateColumns: `repeat(3, ${DPAD_CELL}px)`, gridTemplateRows: `repeat(3, ${DPAD_CELL}px)` }}>
+        {arrows.map(({ dir, label, off }) => {
+          const Icon = ICON[dir];
           return (
             <button key={dir} type="button" aria-disabled={off || undefined} aria-label={label ?? noTableName(dir)} title={label ?? undefined}
               onClick={off ? undefined : () => onGo(dir)} {...hover(dir)}
@@ -60,7 +60,7 @@ export function DPad({ arrows, still, onGo, onCentre, centreRef, warm }: {
           </span>
         </button>
       </div>
-      <span aria-hidden className="inline-grid text-small font-semibold whitespace-nowrap tabular-nums" style={{ color: MUTED, marginTop: `calc(${(HEAD.title - SUBTITLE_LINE) / 2}px - ${dpadTopCss(HEAD.title + HEAD.gap + HEAD.status)})` }}>
+      <span aria-hidden className="inline-grid text-small font-semibold whitespace-nowrap tabular-nums" style={{ color: MUTED, marginTop: (HEAD.title - SUBTITLE_LINE) / 2 - dpadTop(HEAD.title + HEAD.gap + HEAD.status) }}>
         {dpadLabels(arrows).map(n => <span key={n} style={{ gridArea: '1 / 1', visibility: n === shown ? 'visible' : 'hidden' }}>{n}</span>)}
       </span>
     </div>

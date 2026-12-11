@@ -158,6 +158,8 @@ describe('the lines beside the table', () => {
     expect(pillLabel(featuredOf(HANDS[1]), 10)).toBe('Call 36 BB');
     expect(pillLabel(featuredOf(HANDS[0]), 10)).toBe('Raise 3 BB');
     expect(moveLabel({ type: 'FOLD' }, 10)).toBe('Fold');
+    expect(moveLabel({ type: 'CHECK' }, 10)).toBe('Check');
+    expect(moveLabel({ type: 'BET', amount: 30 }, 10)).toBe('Bet 3 BB');
   });
 
   it('says won, lost or broke even by the net, the loss without its sign', () => {

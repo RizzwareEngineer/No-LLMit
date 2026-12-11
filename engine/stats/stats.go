@@ -20,6 +20,7 @@ type Stats struct {
 
 type Table struct {
 	Key    string       `json:"key"`
+	Off    bool         `json:"off,omitempty"`
 	Hands  int          `json:"hands"`
 	Models []TableModel `json:"models"`
 }

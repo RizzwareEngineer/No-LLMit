@@ -95,6 +95,15 @@ func (c *statsCache) tableKey(h stats.Hand) string {
 	return ""
 }
 
+func (c *statsCache) off(key string) bool {
+	for _, t := range c.tables {
+		if t.cfg.key() == key {
+			return t.cfg.Off
+		}
+	}
+	return false
+}
+
 func (c *statsCache) blinds(hands []stats.Hand) []int {
 	out := stats.Blinds(hands)
 	for _, t := range c.tables {
@@ -133,6 +142,9 @@ func (c *statsCache) recompute() {
 		b.SetEV(i, h)
 	}
 	allStats := b.Stats()
+	for i, tb := range allStats.Tables {
+		allStats.Tables[i].Off = c.off(tb.Key)
+	}
 	pnl := make(map[string][]byte, len(c.tables))
 	for _, t := range c.tables {
 		pnl[t.cfg.key()] = tablePnL(b.TablePnL(t.cfg.key()))

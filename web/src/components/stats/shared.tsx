@@ -9,6 +9,7 @@ import { H, W } from '@/lib/series';
 import { gaps, muColumn, muRow } from '@/lib/matrixFit';
 import { SEATS } from '@/lib/constants';
 import { defaultTableOf } from '@/lib/tableSwitches';
+import { runningTables } from '@/lib/stream';
 import { ALL_TABLES, ModelStats, StatsResponse, type LiveTable, leaderBy, netColor, signedBrief, tableMatchups } from '@/lib/stats';
 import { type AtTable, Timeline, matchupsAt, playedAt, profilesAt, sampleAt, syncAttrs, useReplayHand, useReplaySnap } from '@/lib/timeline';
 import { useTabVisible } from '@/lib/visible';
@@ -54,14 +55,15 @@ export function useTimelineAsk(want: number | undefined, seen: boolean, near: bo
 export function useTableChoice(data: StatsResponse | null, tables: LiveTable[] | undefined) {
   const [want, setWant] = useState<string | null>(null);
   const live = useMemo(() => tables ?? [], [tables]);
-  const main = defaultTableOf(live.map(t => t.key)) ?? ALL_TABLES;
-  const key = want === ALL_TABLES || live.some(t => t.key === want) ? want! : main;
+  const running = runningTables(live);
+  const main = defaultTableOf(running.map(t => t.key)) ?? ALL_TABLES;
+  const key = want === ALL_TABLES || running.some(t => t.key === want) ? want! : main;
   const bigBlind = data?.scope.big_blind ?? 10;
   const lineups = useMemo(() => new Map([ALL_TABLES, ...live.map(t => t.key)].map(k => [k, tableMatchups(data, k)])), [data, live]);
   const ats = useMemo(() => new Map<string, AtTable | undefined>(live.map(t => [t.key, { key: t.key, bigBlind }])), [live, bigBlind]);
   const models = lineups.get(key) ?? [];
   const at = ats.get(key);
-  const options = [...live.map(t => ({ label: t.label, value: t.key })), { label: 'All tables', value: ALL_TABLES }];
+  const options = [...live.map(t => ({ label: t.label, value: t.key, disabled: t.off })), { label: 'All tables', value: ALL_TABLES }];
   const choice = <Segmented label="Table" options={options} value={key} onChange={setWant} />;
   return { key, models, at, choice, main, mainAt: ats.get(main), lineups, ats };
 }

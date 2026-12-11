@@ -3,6 +3,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import SoundToggle, { UnitToggle } from "@/components/SoundToggle";
+import { Held } from "@/components/ui";
 import { useFillIn, useRememberedBox } from "@/lib/boxes";
 import { prefersReducedMotion } from "@/lib/layout";
 import { unitBoxAttr } from "@/lib/stageUnit";
@@ -31,11 +32,6 @@ export default function StatusRow({ className = '', line = false, statusKnown, h
   handNumber: number; stakes: { smallBlind: number; bigBlind: number }; startedAt?: string;
   reserve?: { hands: string[]; stakes: string[] };
 }) {
-  const held = (now: string, all: string[]) => (
-    <span className="inline-grid justify-items-center">
-      {[now, ...all.filter(l => l !== now)].map((l, i) => <span key={i} aria-hidden={i ? true : undefined} style={{ gridArea: '1 / 1', visibility: i ? 'hidden' : undefined }}>{l}</span>)}
-    </span>
-  );
   const labelRef = useRef<HTMLDivElement>(null), handRef = useRef<HTMLDivElement>(null);
   const [midW, setMidW] = useState<number | null>(null);
   useLayoutEffect(() => {
@@ -58,10 +54,10 @@ export default function StatusRow({ className = '', line = false, statusKnown, h
   useFillIn(handRef, handKnown || noHand);
   const [labelBox, labelSize, labelAttrs] = useRememberedBox<HTMLSpanElement>('status-label', statusKnown, 'wh');
   const [handBox, handSize, handAttrs] = useRememberedBox<HTMLSpanElement>(fold && reserve ? 'hand-no-tables' : 'hand-no', handKnown, 'wh');
-  const stakesItem = <span className="text-body" style={{ color: MUTED }}>{reserve ? held(stakesText(stakes.smallBlind, stakes.bigBlind), reserve.stakes) : stakesText(stakes.smallBlind, stakes.bigBlind)}</span>;
+  const stakesItem = <span className="text-body" style={{ color: MUTED }}>{reserve ? <Held now={stakesText(stakes.smallBlind, stakes.bigBlind)} all={reserve.stakes} align="center" /> : stakesText(stakes.smallBlind, stakes.bigBlind)}</span>;
   const perTableItems = noHand ? stakesItem : (
     <>
-      <span ref={handBox} {...handAttrs} className="text-body tabular-nums" style={{ color: MUTED, ...handSize }}>{reserve ? held(`Hand ${handNumber || '0'}`, reserve.hands) : <>Hand {handNumber || '0'}</>}</span>
+      <span ref={handBox} {...handAttrs} className="text-body tabular-nums" style={{ color: MUTED, ...handSize }}>{reserve ? <Held now={`Hand ${handNumber || '0'}`} all={reserve.hands} align="center" /> : <>Hand {handNumber || '0'}</>}</span>
       <div className="h-4 w-px" style={{ background: 'rgba(55, 53, 47, 0.09)' }} />
       {stakesItem}
       <div className="h-4 w-px" style={{ background: 'rgba(55, 53, 47, 0.09)' }} />

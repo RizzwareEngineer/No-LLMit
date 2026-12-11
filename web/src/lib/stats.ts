@@ -9,7 +9,7 @@ export type ModelStats = Omit<ModelStatsPayload, 'aiev_bb100' | 'miss_rate' | 'c
   aiev_bb100: number | null;
   miss_rate?: number | null;
   cumulative_aiev_bb?: [number, number][];
-  vs: Record<string, Omit<VsStatsPayload, 'hands'> & { hands?: number }>;
+  vs: Record<string, Omit<VsStatsPayload, 'hands' | 'pots'> & { hands?: number; pots: number | null }>;
 };
 
 export type StatsResponse = Omit<StatsPayload, 'models'> & {
@@ -77,7 +77,7 @@ export function matchupField(models: ModelStats[], seated: string[] | undefined)
   return seated.map(name => models.find(m => m.name === name) ?? noHandsRow(name));
 }
 
-export type LiveTable = { key: string; label: string };
+export type LiveTable = { key: string; label: string; off?: boolean };
 export const ALL_TABLES = '';
 
 export function tableMatchups(data: Pick<StatsResponse, 'models' | 'tables' | 'seated'> | null, key: string): ModelStats[] {

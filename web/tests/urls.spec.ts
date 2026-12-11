@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { DONATION } from '../src/lib/copy';
 import { DEFAULT_TABLE, addressTrail, expectedTable, frozenSnapshot, readPnl, readTable, routeToFrozenEngine, sortedKeys, tableName } from './fixture/table';
 
 const address = (page: Page) => { const u = new URL(page.url()); return u.pathname + u.search + u.hash; };
@@ -7,15 +8,17 @@ const dpad = (page: Page) => page.getByRole('group', { name: 'Neighbour tables' 
 const allTables = (page: Page) => dpad(page).getByRole('button', { name: 'All tables' });
 const escaped = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-test('moving between tables keeps the address at /: the arrow keys and the d-pad go to a neighbour, All tables opens every table in order, a table opened there is its own, Back and Forward land on the view they left, and a reload keeps the view while a new tab starts on the landing', async ({ page, context }) => {
+test('with only 5/10 running, moving between tables keeps the address at /: the arrow keys and the d-pad never leave 5/10 for a greyed table, All tables shows every table in order with the greyed ones not openable and the donation text with its Donate button beside them, covering none, 5/10 opened there is its own, Back and Forward land on the view they left, and a reload keeps the view while a new tab starts on the landing', async ({ page, context }) => {
   const snapshot = await frozenSnapshot();
   const keys = Object.keys(snapshot.tables);
+  const greyed = keys.filter(k => snapshot.tables[k].off);
+  expect(keys.filter(k => !greyed.includes(k))).toEqual([DEFAULT_TABLE]);
+  expect(greyed).toHaveLength(3);
   const at = (key: string) => expect.poll(() => readTable(page), { message: key }).toEqual(expectedTable(snapshot.tables[key]));
   const sides = async (key: string) => {
     await expect.poll(() => readPnl(page).then(p => [...p.names].sort()), { message: key }).toEqual(snapshot.tables[key].state.players.map(p => p.name).sort());
     await expect(page.locator('#phone-stats'), `${key}: the side panels are seen`).toHaveCSS('opacity', '1');
   };
-  const step = (key: string, to: string) => expect(async () => { await page.keyboard.press(key); await expect.poll(() => readTable(page), { timeout: 2000 }).toEqual(expectedTable(snapshot.tables[to])); }).toPass({ timeout: 15_000 });
   const caption = (key: string) => {
     const st = snapshot.tables[key].state;
     const said = [st.players[st.currentPlayerIdx].name, st.street[0].toUpperCase() + st.street.slice(1)];
@@ -26,26 +29,37 @@ test('moving between tables keeps the address at /: the arrow keys and the d-pad
   await page.goto('/');
   await at(DEFAULT_TABLE);
   const entries = await page.evaluate(() => window.history.length);
-  await step('ArrowLeft', '1-2-200bb');
+  await expect(dpad(page).getByRole('button', { name: tableName('1-2-200bb').replace(', ', ' · '), exact: true })).toBeDisabled();
+  await expect(dpad(page).getByRole('button', { disabled: false })).toHaveAccessibleName('All tables');
+  for (const key of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']) await page.keyboard.press(key);
+  expect(await page.evaluate(() => window.history.length), 'no arrow key went to a greyed table').toBe(entries);
+  await at(DEFAULT_TABLE);
   await allTables(page).click();
   await expect(overview(page)).toHaveCount(keys.length);
   await expect.poll(() => overview(page).evaluateAll(ls => ls.map(l => l.getAttribute('aria-label')))).toEqual(sortedKeys(keys).map(k => `Table ${tableName(k)}`));
+  await expect(page.locator('[data-overview] p').filter({ visible: true }), 'the greyed tables come with the donation text').toHaveText([...DONATION]);
+  const donate = page.locator('[data-overview]').getByRole('link', { name: 'Donate', exact: true });
+  await expect(donate).toBeVisible();
+  await expect(donate).toBeEnabled();
+  await expect.poll(() => page.evaluate(() => {
+    const boxes = (s: string) => [...document.querySelectorAll(`[data-overview] ${s}`)].map(e => e.getBoundingClientRect());
+    const o = document.querySelector('[data-overview]')!.getBoundingClientRect();
+    const parts = [...boxes('p'), ...boxes('[data-donate]')], cells = boxes('[data-overview-cell]');
+    const hint = { left: Math.min(...parts.map(b => b.left)), top: Math.min(...parts.map(b => b.top)), right: Math.max(...parts.map(b => b.right)), bottom: Math.max(...parts.map(b => b.bottom)) };
+    const outside = [...cells, hint].filter(b => b.top < o.top - 0.5 || b.bottom > o.bottom + 0.5 || b.left < o.left - 0.5 || b.right > o.right + 0.5).length;
+    return { parts: parts.length, cells: cells.length, covered: cells.filter(c => c.left < hint.right && hint.left < c.right && c.top < hint.bottom && hint.top < c.bottom).length, outside };
+  }), 'the donation text and its Donate button cover no table, and the tables and the hint all fit in All tables').toEqual({ parts: DONATION.length + 1, cells: keys.length, covered: 0, outside: 0 });
   for (const key of keys) {
-    const logos = page.getByRole('link', { name: `Table ${tableName(key)}` }).getByRole('img', { name: / logo$/ });
+    const cell = page.getByRole('link', { name: `Table ${tableName(key)}` });
+    if (greyed.includes(key)) await expect(cell, key).toBeDisabled();
+    else await expect(cell, key).toBeEnabled();
+    const logos = cell.getByRole('img', { name: / logo$/ });
     expect((await logos.evaluateAll(ls => ls.map(l => l.getAttribute('alt')))).sort(), key).toEqual(snapshot.tables[key].state.players.map(p => `${p.name} logo`).sort());
   }
-  await page.getByRole('link', { name: `Table ${tableName('25-50-200bb')}` }).click();
-  await at('25-50-200bb');
-  await sides('25-50-200bb');
-  await step('ArrowUp', '1-2-200bb');
-  await dpad(page).getByRole('button', { name: '25/50 · 200 BB' }).click();
-  await at('25-50-200bb');
-  await sides('25-50-200bb');
-  await caption('25-50-200bb');
-  await allTables(page).click();
-  await expect(overview(page)).toHaveCount(keys.length);
-  await page.getByRole('link', { name: `Table ${tableName('100-200-200bb')}` }).click();
-  await at('100-200-200bb');
+  await page.getByRole('link', { name: `Table ${tableName(DEFAULT_TABLE)}` }).click();
+  await at(DEFAULT_TABLE);
+  await sides(DEFAULT_TABLE);
+  await caption(DEFAULT_TABLE);
   expect(await page.evaluate(() => window.history.length)).toBeGreaterThan(entries);
   await page.goBack();
   await expect(overview(page)).toHaveCount(keys.length);
@@ -56,17 +70,20 @@ test('moving between tables keeps the address at /: the arrow keys and the d-pad
   await page.goForward();
   await expect(overview(page)).toHaveCount(keys.length);
   await page.goForward();
-  await at('100-200-200bb');
+  await at(DEFAULT_TABLE);
   expect(address(page)).toBe('/');
   expect(await seen()).toEqual(['/']);
   await page.getByRole('region', { name: 'Live table' }).getByRole('button', { name: 'Stats', exact: true }).click();
   await expect(page.locator('#stats')).toBeInViewport({ ratio: 0.5 });
   await page.reload();
-  await at('100-200-200bb');
+  await at(DEFAULT_TABLE);
   await expect(page.locator('[data-desk-table]').first()).toBeInViewport();
   expect(await page.evaluate(() => scrollY)).toBe(0);
   expect(address(page)).toBe('/');
   expect(await seen()).toEqual(['/']);
+  await expect(page.locator('#race-panel')).toBeAttached();
+  await page.keyboard.press('Escape');
+  await expect(overview(page), 'the reload kept 5/10 opened from All tables, so Escape goes back there').toHaveCount(keys.length);
   const fresh = await context.newPage();
   await routeToFrozenEngine(fresh);
   await fresh.goto('/');
@@ -74,25 +91,34 @@ test('moving between tables keeps the address at /: the arrow keys and the d-pad
   await expect(allTables(fresh)).toBeVisible();
 });
 
-test('old ?t= and ?tables=1 links open their view once and the address becomes /, an unknown table or an old hash falls back to the default, and an old path lands on / with the tables', async ({ page }) => {
+test('old ?t= and ?tables=1 links open their view once and the address becomes /, an unknown or greyed table or an old hash falls back to the default, and an old path lands on / with the tables', async ({ page }) => {
   const snapshot = await frozenSnapshot();
   const landing = expectedTable(snapshot.tables[DEFAULT_TABLE]);
+  expect(snapshot.tables['25-50-200bb'].off).toBe(true);
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(e.message));
   await routeToFrozenEngine(page);
   await page.goto('/?tables=1');
   await expect(overview(page)).toHaveCount(Object.keys(snapshot.tables).length);
   await expect.poll(() => address(page)).toBe('/');
-  await page.goto('/?t=25-50-200bb');
-  await expect.poll(() => readTable(page)).toEqual(expectedTable(snapshot.tables['25-50-200bb']));
+  await page.goto(`/?t=${DEFAULT_TABLE}`);
+  await expect.poll(() => readTable(page)).toEqual(landing);
   await expect.poll(() => address(page)).toBe('/');
-  for (const old of ['/?t=no-such-table', '/#stats', '/stats/kimi-k2']) {
+  await expect(page.locator('#race-panel')).toBeAttached();
+  await page.keyboard.press('Escape');
+  await expect(overview(page), '?t= opened 5/10 as its own view').toHaveCount(Object.keys(snapshot.tables).length);
+  for (const old of ['/?t=no-such-table', '/?t=25-50-200bb', '/#stats', '/stats/kimi-k2']) {
     await page.goto(old);
     if (!old.startsWith('/#')) await expect.poll(() => address(page), { message: old }).toBe('/');
     await expect.poll(() => readTable(page), { message: old }).toEqual(landing);
     await expect(allTables(page)).toBeVisible();
     await expect(page.locator('dialog[open]'), old).toHaveCount(0);
   }
+  await page.goto('about:blank');
+  await page.goto('/#stats');
+  await expect.poll(() => address(page)).toBe('/');
+  await expect.poll(() => readTable(page)).toEqual(landing);
+  expect(await page.evaluate(() => scrollY), 'an old #stats link loaded afresh lands at the top').toBe(0);
   expect(errors).toEqual([]);
 });
 

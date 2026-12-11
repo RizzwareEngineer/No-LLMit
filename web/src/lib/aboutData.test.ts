@@ -2,8 +2,9 @@ import { assert, test } from 'vitest';
 import type { GameState, PlayerState, ServerMessage } from './api';
 import { type Tables, applyMessage } from './stream';
 import {
-  type DataRow, type Saw, DASH, EMPTY_LOG, LOG_MAX, NO_REASON, askedOther, bbText, cardText, cardsText, cellText, didOf, moveText, netText, parseReply, reasonOf, sawOf, sawText, tableShape, logDecisions, newestOn, promptSections, rankScale, sectionOf,
+  type DataRow, type Saw, DASH, EMPTY_LOG, LOG_MAX, NO_REASON, askedOther, barStatus, bbText, cardText, cardsText, cellText, didOf, moveText, netText, parseReply, reasonOf, sawOf, sawText, tableShape, logDecisions, newestOn, promptSections, rankScale, sectionOf,
 } from './aboutData';
+import { actionWord } from './actions';
 import { EXAMPLE_USER_PROMPT } from './systemPrompt';
 
 const player = (i: number, o: Partial<PlayerState> = {}): PlayerState => ({ id: `p${i}`, name: `M${i}`, stack: 2000, status: 'active', currentBet: 0, isButton: false, position: '', winnings: 0, ...o });
@@ -158,12 +159,17 @@ test('a size shows only on a bet or a raise; fold, check, call and all-in are th
   assert.deepEqual(didOf(row()), { move: 'Call', note: '' }, 'a clean row has no note');
 });
 
+test('the spoken action word is the lower-case word, all-in hyphenated', () => {
+  assert.deepEqual(['FOLD', 'CHECK', 'CALL', 'BET', 'RAISE', 'ALL_IN', 'SMALL_BLIND'].map(actionWord), ['fold', 'check', 'call', 'bet', 'raise', 'all-in', 'small-blind']);
+});
+
 test('a note follows only when the reply was not played, took a second try, or the engine played another amount', () => {
   const illegal = row({ reply: 'ACTION: raise\nAMOUNT: 5\nREASON: Min.\n\n--- retry ---\nACTION: raise\nAMOUNT: 5\nREASON: Min.', action: 'FOLD', amount: 0, status: 'illegal', retried: true });
   assert.deepEqual(didOf(illegal), { move: 'Fold', note: 'illegal reply, folded' });
   assert.deepEqual(didOf(row({ reply: '', action: 'CHECK', amount: 0, status: 'timeout' })), { move: 'Check', note: 'no reply, checked' });
   assert.strictEqual(didOf(row({ reply: '', action: 'FOLD', amount: 0, status: 'service_error' })).note, 'no reply, folded');
   assert.strictEqual(didOf(row({ reply: 'blah', action: 'FOLD', amount: 0, status: 'unparseable' })).note, 'unreadable reply, folded');
+  assert.deepEqual(['FOLD', 'CHECK', 'CALL', 'BET', 'RAISE', 'ALL_IN'].map(action => didOf(row({ reply: '', action, amount: 0, status: 'timeout' })).note), ['no reply, folded', 'no reply, checked', 'no reply, called', 'no reply, bet', 'no reply, raised', 'no reply, went all-in']);
   const twice = row({ reply: 'nonsense\n\n--- retry ---\nACTION: check\nREASON: Free card.', action: 'CHECK', amount: 0, retried: true });
   assert.deepEqual(didOf(twice), { move: 'Check', note: 'second try' });
   const over = row({ reply: 'ACTION: raise\nAMOUNT: 17770\nREASON: Max pressure.', action: 'ALL_IN', amount: 11300 });
@@ -260,4 +266,11 @@ test('without a prompt, what it saw comes from the table the stream drew', () =>
   st.players[3] = { ...st.players[3], currentBet: 40 };
   const { log } = play([msg(T, 'game_state', st), think(T, 1, 2), act(T, 1, 2, 'FOLD', 0)]);
   assert.strictEqual(cellText(log.rows[0], 'saw'), '10♦ 7♣ · cutoff · flop 5♦ K♥ 10♠ · pot 12 BB · to call 4 BB · stack 150 BB');
+});
+
+test('the bar counts only the tables the engine runs, with one table in the singular', () => {
+  const off = { off: true };
+  assert.strictEqual(barStatus('Live', [off, {}, off, off], 12).text, 'Live · 1 table · 12 watching');
+  assert.strictEqual(barStatus('Live', [{}, {}], undefined).text, 'Live · 2 tables');
+  assert.strictEqual(barStatus('Paused', [{}], undefined).text, 'Paused');
 });

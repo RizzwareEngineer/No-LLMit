@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ModelStats } from './stats';
-import { handsAtTable, handsTogetherAt, lastAtOrBefore, matchupsAt, parse, playedAt, profilesAt } from './timeline';
+import { handsAtTable, handsTogetherAt, lastAtOrBefore, matchupsAt, parse, playedAt, profilesAt, replayable } from './timeline';
 
 const model = (m: Partial<ModelStats>) => m as ModelStats;
 
@@ -47,6 +47,35 @@ describe('lineups kept per table', () => {
   });
 });
 
+describe('the timeline shape check', () => {
+  const whole = { ...base, hands: 2, lineups: [[1, 0, 1]], lineup_tables: [0], hand_tables: '00', hand_table_width: 1 };
+  const read = ['hands', 'models', 'profile_step', 'profiles', 'matchups', 'lineups', 'tables', 'lineup_tables', 'hand_tables', 'hand_table_width', 'table_matchups', 'table_nets'] as const;
+  const shape = 'timeline: unexpected shape';
+
+  it('parses a whole payload', () => {
+    expect(parse(whole).lineups.map(r => [r.from, r.table, r.hands])).toEqual([[1, 0, [1, 2]]]);
+  });
+
+  it.each(read)('throws when %s is missing or null', field => {
+    expect(() => parse(Object.fromEntries(Object.entries(whole).filter(([k]) => k !== field)) as never)).toThrow(shape);
+    expect(() => parse({ ...whole, [field]: null } as never)).toThrow(shape);
+  });
+
+  it.each(['profiles', 'matchups', 'table_matchups', 'table_nets'] as const)('throws when %s has no fields or no rows', field => {
+    expect(() => parse({ ...whole, [field]: { fields: whole[field].fields } } as never)).toThrow(shape);
+    expect(() => parse({ ...whole, [field]: { rows: [] } } as never)).toThrow(shape);
+  });
+
+  it('throws when lineup_tables does not name a table for every lineup', () => {
+    expect(() => parse({ ...whole, lineup_tables: [] })).toThrow(shape);
+  });
+
+  it('parses a timeline with no hands yet, which cannot be replayed', () => {
+    const empty = parse({ ...whole, hands: 0, models: [], lineups: [], lineup_tables: [], hand_tables: '' });
+    expect([replayable(null), replayable(empty), replayable(parse(whole))]).toEqual([false, false, true]);
+  });
+});
+
 describe('the replay timeline', () => {
   it('answers lastAtOrBefore, playedAt, handsTogetherAt, matchupsAt and profilesAt', () => {
     expect([24, 50, 99].map(h => lastAtOrBefore([25, 50, 75], h))).toEqual([-1, 1, 2]);
@@ -55,7 +84,7 @@ describe('the replay timeline', () => {
       hands: 50, models: ['A', 'B'],
       profiles: { fields: ['hand', 'model', 'hands', 'bb100', 'vpip', 'pfr', 'af'], rows: [[25, 0, 25, 10, 0.5, 0.2, 1], [50, 0, 50, 20, 0.5, 0.2, 1], [50, 1, 10, -5, 0.3, 0.1, null]] },
       matchups: { fields: ['hand', 'a', 'b', 'chips'], rows: [[3, 0, 1, 40], [40, 0, 1, -15]] },
-      lineups: [[1, 0], [3, 0, 1], [10, 0], [41, 0, 1]],
+      lineups: [[1, 0], [3, 0, 1], [10, 0], [41, 0, 1]], lineup_tables: [-1, -1, -1, -1],
       hand_tables: '-'.repeat(50), hand_table_width: 1,
     });
     expect([playedAt(tl, 'A', 25), playedAt(tl, 'B', 25), playedAt(tl, 'B', 45)], 'exact on snapshots, linear between').toEqual([25, 0, 8]);
@@ -64,6 +93,7 @@ describe('the replay timeline', () => {
     expect('B' in at(2)[0].vs).toBe(false);
     expect(at(39)[0].vs.B.net_chips).toBe(40);
     expect(at(39)[0].vs.B.hands).toBe(7);
+    expect(at(39)[0].vs.B.pots, 'the timeline holds no pot counts, so pots is unknown').toBeNull();
     expect(at(40)[1].vs.A.net_chips, 'running pair sums both ways, with hands together').toBe(-25);
     const live = model({ name: 'A', cumulative_bb: [[50, 9]], three_bet: 0.1, aiev_bb100: 7, bb100_ci: [1, 2] });
     const [row] = profilesAt(tl, [live], 0).shown;
@@ -88,8 +118,8 @@ describe('the replay timeline of one table', () => {
   it('counts only the hands, pairs and chips of that table, as of the hand, and a table it does not know yet as empty', () => {
     const [a, b, c] = matchupsAt(tl, rows, 25, { key: '1-2-200bb', bigBlind: 10 });
     expect([a.hands, b.hands, c.hands]).toEqual([15, 15, 5]);
-    expect(a.vs.B).toEqual({ pots: 0, net_chips: 100, hands: 15 });
-    expect(a.vs.C).toEqual({ pots: 0, net_chips: 0, hands: 5 });
+    expect(a.vs.B, 'the timeline holds no pot counts, so pots is unknown').toEqual({ pots: null, net_chips: 100, hands: 15 });
+    expect(a.vs.C).toEqual({ pots: null, net_chips: 0, hands: 5 });
     expect([a.bb100, b.bb100]).toEqual([(100 / 10 / 15) * 100, (-100 / 10 / 15) * 100]);
     const [a5] = matchupsAt(tl, rows, 40, { key: '5-10-200bb', bigBlind: 10 });
     expect([a5.hands, a5.vs.C.net_chips, a5.vs.B.hands, a5.net_chips]).toEqual([20, 60, 10, 60]);

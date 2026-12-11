@@ -3,7 +3,7 @@
 import { useEffect, useRef } from 'react';
 import { Pause, Play } from '@phosphor-icons/react';
 import { checkVisible } from '@/lib/visible';
-import { Timeline, pauseReplay, playReplay, resumeReplay, seekReplay, skipReplay, useReplayHand, useReplayHeld } from '@/lib/timeline';
+import { Timeline, pauseReplay, playReplay, replayable, resumeReplay, seekReplay, skipReplay, useReplayHand, useReplayHeld } from '@/lib/timeline';
 import { BLUE, MUTED, TEXT } from '@/lib/tokens';
 
 
@@ -87,7 +87,7 @@ export function StatsReplayBar({ tl, phone = false }: { tl: Timeline | null; pho
     <div className={`shrink-0 ${phone ? 'mb-s2 px-s1' : '-mt-s1 mb-s2'}`}>
       <div ref={bar} data-stats-replay-bar role="group" aria-label="Stats replay" onKeyDown={keys} className={`${ROW} ${replaying ? '' : 'justify-end'}`}>
         {!replaying ? <>
-          <button type="button" data-stats-replay disabled={!tl} onClick={playReplay} className={PILL} style={PILL_STYLE}>
+          <button type="button" data-stats-replay disabled={!replayable(tl)} onClick={playReplay} className={PILL} style={PILL_STYLE}>
             <Play size={14} weight="fill" aria-hidden style={{ color: BLUE }} /> Replay
           </button>
         </> : <>

@@ -27,7 +27,7 @@ type BarProps = {
   slide?: boolean;
   blank?: boolean;
   label: string;
-  tables: number;
+  tables: readonly { off?: boolean }[];
   watching?: number;
   place: BarPlace;
   go: Record<BarPlace, () => void>;

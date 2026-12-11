@@ -4,13 +4,28 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useInView } from 'motion/react';
 import { PILL } from '@/lib/controls';
 import { joinWaitlist, waitlistCount } from '@/lib/waitlist';
-import { BLUE, MUTED, TEXT } from '@/lib/tokens';
+import { DONATION, OWNER, OWNER_HANDLE } from '@/lib/copy';
+import { BLUE, LOSS, MUTED, TEXT } from '@/lib/tokens';
 
 export const RULE = 'rgba(55, 53, 47, 0.16)';
 export const LABEL = 'text-body leading-snug font-semibold uppercase tracking-wider';
 export const DATASET_DATE = 'soon';
 export const HANDS_A_DAY = 250;
-export const SPONSORS = 'https://github.com/sponsors/RizzwareEngineer';
+
+export function OwnerLine({ line }: { line: string }) {
+  return <><a href={OWNER} target="_blank" rel="noopener noreferrer" className="font-semibold rounded-sm hover:underline outline-none focus-visible:[outline:2px_solid_rgb(35,131,226)]" style={{ color: BLUE }}>{OWNER_HANDLE}</a>{line.slice(OWNER_HANDLE.length)}</>;
+}
+
+export function DonationLines({ lastAsWide = false }: { lastAsWide?: boolean }) {
+  return (
+    <>
+      <p className="md:whitespace-nowrap"><OwnerLine line={DONATION[0]} /></p>
+      <p className="md:whitespace-nowrap">{DONATION[1]}</p>
+      <p className={lastAsWide ? 'w-0 min-w-full' : undefined} style={{ color: MUTED }}>{DONATION[2]}</p>
+    </>
+  );
+}
+
 export function Label({ as: Tag = 'p', className = '', children, ...rest }: { as?: 'p' | 'li' | 'span'; className?: string; children: React.ReactNode } & React.HTMLAttributes<HTMLElement>) {
   return <Tag {...rest} className={`text-body leading-normal ${className}`} style={{ color: MUTED }}>{children}</Tag>;
 }
@@ -74,7 +89,7 @@ export function Waitlist({ label = 'Join the dataset waitlist' }: { label?: stri
           placeholder="you@example.com"
           aria-invalid={status === 'invalid' || undefined}
           className="min-w-0 flex-1 h-8 rounded-full px-s3 text-body bg-white border outline-none focus:border-[rgb(35,131,226)]"
-          style={{ borderColor: status === 'invalid' ? 'var(--loss)' : 'rgba(55, 53, 47, 0.2)' }}
+          style={{ borderColor: status === 'invalid' ? LOSS : 'rgba(55, 53, 47, 0.2)' }}
         />
         <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden className="sr-only" />
         <button type="submit" disabled={status === 'pending'} className={`${PILL.md} shrink-0 bg-white hover:bg-[rgba(35,131,226,0.08)] disabled:opacity-60`} style={{ color: BLUE, borderColor: BLUE }}>{label}</button>

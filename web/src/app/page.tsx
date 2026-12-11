@@ -1,7 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState, useEffect, useLayoutEffect, useRef } from "react";
-import type { CSSProperties } from "react";
+import { useCallback, useEffectEvent, useMemo, useState, useEffect, useLayoutEffect, useRef } from "react";
 import { flushSync } from "react-dom";
 import { MotionConfig } from "motion/react";
 import { CircleNotch, Info } from "@phosphor-icons/react";
@@ -37,7 +36,7 @@ import { type Anim, nextAnim, stageKeyOf, targetOf } from "@/lib/overviewMachine
 import TablesOverview, { ZOOM_MS, tableLabel } from "@/components/TablesOverview";
 import { type Dir, byStakesThenDepth, gridOf, neighbourKey, placeOf } from "@/lib/tableGrid";
 import { DPad } from "@/components/TableNav";
-import { DPAD_VARS, dpadOf, dpadOn, dpadTopCss } from "@/lib/dpad";
+import { dpadOf, dpadOn, dpadTop } from "@/lib/dpad";
 import { BAR_H, HEAD, SUBTITLE_LINE, stageScale } from "@/lib/stageFit";
 import { TAGLINE } from "@/lib/copy";
 import { TABLE_W } from "@/lib/sizes";
@@ -45,6 +44,8 @@ import { type ViewReason, reasonWholeOf, viewReasonOf } from "@/lib/tableMotion"
 import { SLIDE_EASE, SLIDE_GAP, SLIDE_MS, UNIT_BOXES, type UnitBox, clipOf, pushOf, unitBoxAttr } from "@/lib/stageUnit";
 import { BLUE, EASE, MUTED, SHADOW, TEXT } from "@/lib/tokens";
 import { stakesText } from "@/lib/format";
+import { runningTables } from "@/lib/stream";
+import type { LiveTable } from "@/lib/stats";
 import StatusRow from "@/components/StatusRow";
 import { usePagedInput } from "@/lib/usePagedInput";
 
@@ -66,7 +67,6 @@ function fitStage(phone: string, box: typeof stageBox, scale: typeof stageScale,
   }
   const K = k * kp;
   screen.style.zoom = K !== 1 ? String(K) : '';
-  screen.style.setProperty('--zk', String(K));
   screen.style.minHeight = K !== 1 ? `calc(100svh / ${K})` : '';
   const w = parseFloat(root.style.getPropertyValue('--col-w')) || Math.min(stage.getBoundingClientRect().width, screen.getBoundingClientRect().width);
   root.style.setProperty('--sz', String(Math.floor((k < 1 ? w / kp / 1480 : Math.max(0.85, w / kp / 1480)) * kp * 10000) / 10000));
@@ -127,7 +127,7 @@ function AboutPill() {
 
 const HEAD_BAND = HEAD.title + HEAD.gap + HEAD.status;
 function Corner({ children }: { children: React.ReactNode }) {
-  return <div className="absolute left-0 z-20" style={{ ...DPAD_VARS, top: dpadTopCss(HEAD_BAND) } as CSSProperties}>{children}</div>;
+  return <div className="absolute left-0 z-20" style={{ top: dpadTop(HEAD_BAND) }}>{children}</div>;
 }
 
 export default function Home() {
@@ -154,7 +154,8 @@ export default function Home() {
     epoch,
     retry,
   } = game;
-  const live = useLiveValue(game, stageKey ?? defaultTableOf(tables.map(t => t.key)));
+  const runningKeys = useMemo(() => runningTables(tables).map(t => t.key), [tables]);
+  const live = useLiveValue(game, stageKey ?? defaultTableOf(runningKeys));
   const multiNow = mounted === 'desk' && tables.length > 1;
   if (multiNow !== overviewOn) setOverviewOn(multiNow);
   useEffect(() => {
@@ -188,21 +189,15 @@ export default function Home() {
   const isHandComplete = street === 'complete';
 
   const statsError = !stats && gaveUp ? "can't reach the game server" : null;
-  const statsTablesKey = JSON.stringify(tables.filter(t => t.gameState?.stakes.bigBlind).sort((a, b) => byStakesThenDepth(a.key, b.key)).map(t => ({ key: t.key, label: stakesText(t.gameState?.stakes.smallBlind ?? 0, t.gameState?.stakes.bigBlind ?? 0) })));
-  const statsTables = useMemo(() => JSON.parse(statsTablesKey) as { key: string; label: string }[], [statsTablesKey]);
+  const statsTablesKey = JSON.stringify(tables.filter(t => t.gameState?.stakes.bigBlind).sort((a, b) => byStakesThenDepth(a.key, b.key)).map(t => ({ key: t.key, label: stakesText(t.gameState?.stakes.smallBlind ?? 0, t.gameState?.stakes.bigBlind ?? 0), ...(t.off ? { off: true } : {}) })));
+  const statsTables = useMemo(() => JSON.parse(statsTablesKey) as LiveTable[], [statsTablesKey]);
   const seatStats = useMemo(() => (stats ? Object.fromEntries(stats.models.map(m => [m.name, m])) : undefined), [stats]);
 
   const drawerSlug = useModelView();
   const draftA = useDraftA();
   const fill = useFill();
   const tall = useTallTable();
-  useEffect(() => {
-    forgetModel();
-    if (window.location.hash) history.replaceState(history.state, "", window.location.pathname + window.location.search);
-    const top = () => window.scrollTo({ top: 0, behavior: "instant" });
-    top();
-    if (document.readyState !== "complete") window.addEventListener("load", top, { once: true });
-  }, []);
+  useEffect(() => { forgetModel(); }, []);
   const [drawerEver, setDrawerEver] = useState(false);
   const [drawerFailed, setDrawerFailed] = useState(false);
   useEffect(() => {
@@ -231,8 +226,8 @@ export default function Home() {
   const screen = useScreen();
 
   const keys = useMemo(() => tables.map(t => t.key), [tables]);
-  const defaultKey = defaultTableOf(keys), urlLanding = !focusParam && !switchOn;
-  const target = targetOf(focusParam, keys) ?? (switchOn ? null : defaultKey);
+  const defaultKey = defaultTableOf(runningKeys), urlLanding = !focusParam && !switchOn;
+  const target = targetOf(focusParam, runningKeys) ?? (switchOn ? null : defaultKey);
   const landingView = overviewOn && (anim?.kind === 'in' ? urlLanding : landingMode);
   const reserve = useMemo(() => overviewOn && !landingView ? { hands: tables.map(t => `Hand ${t.gameState?.handNumber || '0'}`), stakes: tables.map(t => stakesText(t.gameState?.stakes.smallBlind ?? 0, t.gameState?.stakes.bigBlind ?? 0)) } : undefined, [overviewOn, landingView, tables]);
   const atRest = !anim, hidden = overviewOn && shown === null && atRest;
@@ -255,11 +250,12 @@ export default function Home() {
     ghost.current = null;
   };
   const [room, setRoom] = useState<{ overview: Box; w: number } | null>(null);
-  const grid = useMemo(() => (room ? gridOf(keys, room.overview.width, room.overview.height) : null), [room, keys]);
+  const [hintH, setHintH] = useState(0);
+  const grid = useMemo(() => (room ? gridOf(keys, room.overview.width, room.overview.height, hintH) : null), [room, keys, hintH]);
   const gridRows = grid?.rows ?? null, placeAt = useCallback((k: string) => (gridRows ? placeOf(gridRows, k) : null), [gridRows]);
   const perTable = !overviewOn || (anim?.kind === 'in' || anim?.kind === 'out' ? lit : !(anim ? false : (shown === undefined ? target === null : shown === null)));
   const zoomLod = overviewOn && room && grid?.tw && grid.tw < room.w && (anim?.kind === 'in' || anim?.kind === 'out') ? { k: TABLE_W / grid.tw, morph: true } : null;
-  useEffect(() => { if (overviewOn && focusParam && keys.length && !keys.includes(focusParam)) clearFocus(); }, [overviewOn, focusParam, keys]);
+  useEffect(() => { if (overviewOn && focusParam && runningKeys.length && !runningKeys.includes(focusParam)) clearFocus(); }, [overviewOn, focusParam, runningKeys]);
   useEffect(() => {
     if (overviewOn) return;
     animId.current++;
@@ -384,26 +380,28 @@ export default function Home() {
   }, [overviewOn, atRest, shown]);
   const neighbour = (d: Dir) => {
     const k = shown && gridRows ? neighbourKey(gridRows, shown, d) : null;
-    return k ? tables.find(t => t.key === k) ?? null : null;
+    const n = k ? tables.find(t => t.key === k) : undefined;
+    return n && !n.off ? n : null;
   };
   const openTable = pushFocus;
   const backToTables = () => { if (target !== null) toAllTables(); };
   const goTo = (d: Dir) => { const n = neighbour(d); if (n && atRest && shown === target) stepTo(n.key); };
   const centre = () => { if (landingView) openAll(); else backToTables(); };
-  useEffect(() => {
+  const onTableKey = useEffectEvent((e: KeyboardEvent) => {
     if (!overviewOn || (shown === null && atRest)) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || window.scrollY > 8) return;
-      if (e.target instanceof Element && e.target.closest('input, select, textarea, [contenteditable], dialog')) return;
-      const d = ARROWS[e.key];
-      if (e.key === 'Escape' && !landingView) backToTables();
-      else if (d) goTo(d);
-      else return;
-      e.preventDefault();
-    };
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || window.scrollY > 8) return;
+    if (e.target instanceof Element && e.target.closest('input, select, textarea, [contenteditable], dialog')) return;
+    const d = ARROWS[e.key];
+    if (e.key === 'Escape' && !landingView) backToTables();
+    else if (d) goTo(d);
+    else return;
+    e.preventDefault();
+  });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => onTableKey(e);
     addEventListener('keydown', onKey, true);
     return () => removeEventListener('keydown', onKey, true);
-  });
+  }, []);
   useLayoutEffect(() => {
     const main = mainRef.current, stage = stageRef.current, screen = stage?.closest('section'), btn = statsButton.current;
     if (!overviewOn || !main || !stage || !screen || !btn) return;
@@ -508,7 +506,7 @@ export default function Home() {
       <div data-head-title className="w-full max-w-(--col-in) shrink-0 grid grid-cols-[1fr_auto_1fr] items-center gap-x-s4 max-md:hidden" style={{ height: HEAD.title }}>
         <div className="relative self-stretch">
         {navShown && <Corner>
-          <DPad arrows={dpadOf(gridRows, navKey).map(({ dir, key }) => { const n = key ? tables.find(t => t.key === key) : null; return { dir, label: n ? tableLabel(n) : null }; })}
+          <DPad arrows={dpadOf(gridRows, navKey).map(({ dir, key }) => { const n = key ? tables.find(t => t.key === key) : null; return { dir, label: n ? tableLabel(n) : null, off: !n || !!n.off }; })}
             still={!atRest} onGo={goTo} onCentre={centre} centreRef={centreButton} warm={warm} />
         </Corner>}
         </div>
@@ -556,7 +554,7 @@ export default function Home() {
         </div></Fit>}
 
         <div ref={mainRef} {...{ [unitBoxAttr('stage')]: '' }} className="mt-s3 max-md:mt-0 flex md:grid md:place-items-center-safe items-center-safe justify-center-safe w-full md:w-auto md:[&>*]:[grid-area:1/1]" suppressHydrationWarning>
-          <div ref={stageRef} className="stage-zoom flex flex-col w-full md:w-auto" style={hidden ? { visibility: 'hidden' } : undefined} suppressHydrationWarning>
+          <div ref={stageRef} className="stage-zoom flex flex-col w-full md:w-auto" data-hidden={hidden ? '' : undefined} suppressHydrationWarning>
             <div id="table" ref={tableRef} className="flex flex-col md:flex-row gap-s3 items-stretch relative max-md:contents">
               <SeatNameScope.Provider value="live">
               <PokerTable
@@ -586,17 +584,17 @@ export default function Home() {
                   <WinningsPanel players={players} />
                 </div>
                 {desk && <div className="mt-s3 shrink-0 max-md:hidden">
-                  <UsageIndicator usage={usage} error={usageError} tableKey={stageKey ?? defaultTableOf(tables.map(t => t.key))} />
+                  <UsageIndicator usage={usage} error={usageError} tableKey={stageKey ?? defaultTableOf(runningKeys)} />
                 </div>}
               </div>
               </SeatNameScope.Provider>
             </div>
 
-            {desk && <div data-reasoning className={`mt-s3 w-full max-md:hidden ${tableNotice ? 'invisible' : ''}`} suppressHydrationWarning>
+            {desk && <div data-reasoning className={`mt-s3 w-full max-md:hidden ${noHand ? 'invisible' : ''}`} suppressHydrationWarning>
               <ReasoningPanel
                 displayState={displayState}
                 clock={clock}
-                blank={players.length === 0 || !!tableNotice}
+                blank={players.length === 0 || noHand}
                 street={players.length ? street : undefined}
                 turnKey={turnKey}
                 whole={reasonWhole}
@@ -610,8 +608,8 @@ export default function Home() {
           </div>
         </div>
 
-        {overviewOn && room && overviewEver && <div ref={overlay} className="absolute z-20" style={{ ...room.overview, ...(showOverview ? null : { visibility: 'hidden', pointerEvents: 'none' }) }} aria-hidden={!showOverview || undefined}>
-          <TablesOverview tables={tables} w={room.overview.width} h={room.overview.height} nearW={room.w} onOpen={openTable} />
+        {overviewOn && room && grid && overviewEver && <div ref={overlay} className="absolute z-20" data-hidden={showOverview ? undefined : ''} style={{ ...room.overview, ...(showOverview ? null : { pointerEvents: 'none' }) }} aria-hidden={!showOverview || undefined}>
+          <TablesOverview tables={tables} grid={grid} nearW={room.w} onOpen={openTable} onHint={setHintH} />
         </div>}
         {desk && <StatsButton ref={statsButton} onClick={() => pageBy(1)} className="mt-s3 max-md:hidden" data-stats-button />}
 
@@ -626,7 +624,7 @@ export default function Home() {
       </TableBigBlind.Provider>
 
       <header aria-label="Table status">
-        {desk && <StickyBar show={!tableInView} slide={scrolled} blank={players.length === 0} label={statusLabel} tables={tables.length} watching={watching} place={barPlace(screen)} go={barGo} />}
+        {desk && <StickyBar show={!tableInView} slide={scrolled} blank={players.length === 0} label={statusLabel} tables={tables} watching={watching} place={barPlace(screen)} go={barGo} />}
         {phone && <PhoneBar show={!(draftA && fill === 'none' && !tall) || !tableInView} blank={players.length === 0} live={isLive} watching={watching} handNumber={handNumber} pot={pot} />}
       </header>
       {phone && <TabBar tab={tab} onTab={onTab} />}

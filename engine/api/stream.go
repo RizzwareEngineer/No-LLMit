@@ -34,6 +34,7 @@ type frame struct {
 }
 
 type tableSnap struct {
+	Off           bool                 `json:"off,omitempty"`
 	StartingStack int                  `json:"startingStack"`
 	Stats         json.RawMessage      `json:"stats,omitempty"`
 	State         GameStatePayload     `json:"state"`

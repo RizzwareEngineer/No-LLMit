@@ -24,7 +24,7 @@ function widthFor(cols: number, rows: number, w: number, h: number) {
   return Math.floor(Math.min(TABLE_W * 1.6, across, ((down - LABEL_H) / TABLE_H) * TABLE_W));
 }
 
-export function gridOf(keys: readonly string[], w: number, h: number): Grid {
+export function gridOf(keys: readonly string[], w: number, h: number, reserved = 0): Grid {
   const all = sortKeys(keys), n = all.length;
   let best = { cols: 1, rowsN: Math.max(1, n), tw: 0 };
   for (let cols = 1; cols <= Math.max(1, n); cols++) {
@@ -44,7 +44,7 @@ export function gridOf(keys: readonly string[], w: number, h: number): Grid {
     const tw = widthFor(gCols, groups.length, w, h);
     if (tw >= best.tw) { best = { cols: gCols, rowsN: groups.length, tw }; rows = groups; }
   }
-  const tw = Math.max(0, best.tw), th = Math.floor(TABLE_H * tw / TABLE_W);
+  const tw = Math.max(0, widthFor(best.cols, best.rowsN, w, h - reserved)), th = Math.floor(TABLE_H * tw / TABLE_W);
   const gx = best.cols > 1 && tw > 0 ? Math.max(GX, (w - best.cols * tw) / (best.cols - 1)) : GX;
   return { cols: best.cols, tw, th, gx, rows };
 }
