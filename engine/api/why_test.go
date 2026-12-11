@@ -228,7 +228,7 @@ func TestReplayHandFailsLoudly(t *testing.T) {
 		"short":     func(r *history.HandRecord) { r.Actions = r.Actions[:len(r.Actions)-1] },
 		"long":      func(r *history.HandRecord) { r.Actions = append(r.Actions, r.Actions[0]) },
 		"board":     func(r *history.HandRecord) { r.Board = r.Board[:3] },
-		"schema":    func(r *history.HandRecord) { r.Schema = 3 },
+		"schema":    func(r *history.HandRecord) { r.Schema = 4 },
 		"no such n": func(r *history.HandRecord) {},
 		"unknown":   func(r *history.HandRecord) { r.Actions[0].Applied = history.AppliedAction{Type: "SHOVE"} },
 		"raise": func(r *history.HandRecord) {

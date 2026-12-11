@@ -14,7 +14,7 @@ func TestSupabasePageSkipsAHandOfAnUnknownSchemaAndPagesPastIt(t *testing.T) {
 	before := log.Writer()
 	log.SetOutput(&logged)
 	t.Cleanup(func() { log.SetOutput(before) })
-	page := `[{"hand_id":"new","started_at":"2026-12-01T00:00:00Z","doc":{"schema":3,"hand_id":"new"}},` +
+	page := `[{"hand_id":"new","started_at":"2026-12-01T00:00:00Z","doc":{"schema":4,"hand_id":"new"}},` +
 		`{"hand_id":"old","started_at":"2026-12-01T00:00:01Z","doc":{"schema":2,"hand_id":"old"}}]`
 
 	hands, err := collect(func(each eachHand) error {
@@ -27,7 +27,7 @@ func TestSupabasePageSkipsAHandOfAnUnknownSchemaAndPagesPastIt(t *testing.T) {
 	if err != nil || len(hands) != 1 || hands[0].HandID != "old" || hands[0].Schema != history.SchemaV2 {
 		t.Fatalf("passed on %+v, %v; want only the schema 2 hand", hands, err)
 	}
-	if !strings.Contains(logged.String(), "!!! Skipping unreadable hand") || !strings.Contains(logged.String(), "hand new has schema 3") {
+	if !strings.Contains(logged.String(), "!!! Skipping unreadable hand") || !strings.Contains(logged.String(), "hand new has schema 4") {
 		t.Errorf("logged %q, want the skip of hand new", logged.String())
 	}
 }

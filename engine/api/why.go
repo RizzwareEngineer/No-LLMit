@@ -200,8 +200,8 @@ func ReplayHand(rec history.HandRecord, featured int) (WhyHand, error) {
 	fail := func(format string, args ...any) (WhyHand, error) {
 		return WhyHand{}, fmt.Errorf("hand %s: %s", rec.HandID, fmt.Sprintf(format, args...))
 	}
-	if rec.Schema != history.SchemaV1 && rec.Schema != history.SchemaV2 {
-		return fail("record schema %d, not %d or %d", rec.Schema, history.SchemaV1, history.SchemaV2)
+	if rec.Schema < history.SchemaV1 || rec.Schema > history.SchemaV3 {
+		return fail("record schema %d, not %d to %d", rec.Schema, history.SchemaV1, history.SchemaV3)
 	}
 	gs, runOut, err := whyGame(rec)
 	if err != nil {
