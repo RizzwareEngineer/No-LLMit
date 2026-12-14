@@ -119,7 +119,9 @@ def test_token_guards_every_route_but_health(monkeypatch, client):
     assert served == {*GUARDED_ROUTES, ("GET", "/health")}
     body = preflop_request().model_dump()
     for method, path in GUARDED_ROUTES:
-        for headers in ({}, {"Authorization": "Bearer s3cretX"}, {"Authorization": "Bearer s3cre"}, {"Authorization": "Bearer s"}):
+        for headers in ({}, {"Authorization": "Bearer s3cretX"}, {"Authorization": "Bearer s3cre"}, {"Authorization": "Bearer s"},
+                        {"Authorization": "Basic s3cret"}, {"Authorization": "s3cret"}, {"Authorization": "bearer s3cret"},
+                        {"Authorization": "Bearer S3CRET"}, {"Authorization": "x Bearer s3cret"}):
             assert client.request(method, path, json=body, headers=headers).status_code == 401, (method, path, headers)
         assert client.request(method, path, json=body, headers={"Authorization": "Bearer s3cret"}).status_code == 200, (method, path)
 
@@ -155,6 +157,8 @@ def app_loaded_under(monkeypatch, env):
 @pytest.mark.parametrize("env,provider", [
     pytest.param({}, "mock", id="nothing set and no key is mock"),
     pytest.param({"OPENROUTER_API_KEY": "k"}, "openrouter", id="nothing set with a key is openrouter"),
+    pytest.param({"OPENROUTER_API_KEY": ""}, "mock", id="nothing set and an empty key is mock"),
+    pytest.param({"LLM_PROVIDER": "auto", "OPENROUTER_API_KEY": ""}, "mock", id="auto with an empty key is mock"),
     pytest.param({"LLM_PROVIDER": "auto"}, "mock", id="auto without a key is mock"),
     pytest.param({"LLM_PROVIDER": "auto", "OPENROUTER_API_KEY": "k"}, "openrouter", id="auto with a key is openrouter"),
     pytest.param({"LLM_PROVIDER": "mock", "OPENROUTER_API_KEY": "k"}, "mock", id="mock even with a key"),
@@ -178,8 +182,9 @@ def test_health_is_503_in_openrouter_mode_without_a_key(monkeypatch):
     assert response.status_code == 503 and response.json() == {"detail": "OPENROUTER_API_KEY not configured"}
 
 
-def test_openrouter_mode_requests_the_rosters_model_for_the_player(monkeypatch):
+@pytest.mark.parametrize("player,slug", [("Phi-4", "microsoft/phi-4"), ("Gemma 3 12B", "google/gemma-3-12b-it")])
+def test_openrouter_mode_requests_the_rosters_model_for_the_player(monkeypatch, player, slug):
     loaded = app_loaded_under(monkeypatch, {"LLM_PROVIDER": "openrouter", "OPENROUTER_API_KEY": "k"})
     monkeypatch.setattr(loaded, "complete", known_usage_replies())
-    body = TestClient(loaded.app).post("/decide", json=preflop_request(player_name="Phi-4").model_dump()).json()
-    assert (body["provider"], body["model_requested"]) == ("openrouter", "microsoft/phi-4")
+    body = TestClient(loaded.app).post("/decide", json=preflop_request(player_name=player).model_dump()).json()
+    assert (body["provider"], body["model_requested"]) == ("openrouter", slug)

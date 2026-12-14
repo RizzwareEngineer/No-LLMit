@@ -252,7 +252,10 @@ def test_no_reply_makes_the_parser_slow():
                                       with_(FACING, legal_actions=[{"type": "FOLD"}, {"type": "CALL", "amount": 100}]),
                                       with_(FACING, stack=450, legal_actions=[
                                           {"type": "FOLD"}, {"type": "CALL", "amount": 100},
-                                          {"type": "RAISE", "min": 200, "max": 450}, {"type": "ALL-IN", "amount": 450}])])
+                                          {"type": "RAISE", "min": 200, "max": 450}, {"type": "ALL-IN", "amount": 450}]),
+                                      pytest.param(with_(FACING, legal_actions=[
+                                          {"type": "FOLD"}, {"type": "CALL", "amount": 100}, {"type": "RAISE", "min": 200, "max": 200}]),
+                                          id="a raise whose maximum equals its minimum")])
 def test_mock_only_picks_legal_actions(request_):
     random.seed(1)
     outs = [decide.decide(request_, mock.complete) for _ in range(400)]
