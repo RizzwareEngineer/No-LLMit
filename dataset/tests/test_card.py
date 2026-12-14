@@ -30,6 +30,7 @@ def test_the_fingerprint_changes_when_a_column_is_added_or_retyped():
     retyped = {**TABLES, "hands": HANDS.set(3, pa.field("hand_number", pa.int64()))}
     renamed = {**TABLES, "seats": SEATS.set(5, pa.field("name", pa.string()))}
     assert len({base, fingerprint(added), fingerprint(retyped), fingerprint(renamed)}) == 4
+    assert base == "929876b83ab70baa"
 
 
 def test_the_card_carries_the_fingerprint_and_it_can_be_read_back(exported):
