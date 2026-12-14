@@ -2,7 +2,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative } from 'node:path';
+import { dirname, isAbsolute, join, normalize, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const RUNNERS = {
@@ -17,26 +17,69 @@ const CODE = /^(engine|llm|dataset|web\/src|scripts)\//;
 
 const runnerOf = path => Object.keys(RUNNERS).find(r => RUNNERS[r].test(path)) ?? null;
 
-export function selectTests(nameStatusLines) {
+function* nameStatusEntries(nameStatusZ) {
+  const fields = nameStatusZ.split('\0');
+  for (let i = 0; i < fields.length && fields[i];) {
+    const status = fields[i];
+    const pathCount = /^[RC]/.test(status) ? 2 : 1;
+    yield { status, paths: fields.slice(i + 1, i + 1 + pathCount) };
+    i += 1 + pathCount;
+  }
+}
+
+export function selectTests(nameStatusZ) {
   const tests = Object.fromEntries(Object.keys(RUNNERS).map(r => [r, []]));
   const support = [];
   const code = [];
-  for (const line of nameStatusLines) {
-    const [status, ...paths] = line.split('\t');
+  const deleted = [];
+  const otherAdded = [];
+  for (const { status, paths } of nameStatusEntries(nameStatusZ)) {
     if (status === 'R100') continue;
     const path = paths[paths.length - 1];
     const runner = runnerOf(path);
     const kind = runner ? 'test' : SUPPORT.test(path) ? 'support' : CODE.test(path) && !path.endsWith('.md') ? 'code' : null;
-    if (status === 'D' && kind !== 'code') continue;
+    if (status === 'D') {
+      if (kind === 'test') deleted.push(path);
+      if (kind !== 'code') continue;
+    }
     if (kind === 'test') tests[runner].push(path);
     else if (kind === 'support') support.push(path);
     else if (kind === 'code') code.push(path);
+    else if (status !== 'M') otherAdded.push(path);
   }
-  return { tests, support, code };
+  return { tests, support, code, deleted, otherAdded };
+}
+
+const FENCE = /^ {0,3}(`{3,}|~{3,})/;
+
+function visibleLines(body) {
+  const lines = [];
+  let fence = null;
+  let inComment = false;
+  for (let line of body.split('\n')) {
+    if (inComment) {
+      const end = line.indexOf('-->');
+      if (end < 0) continue;
+      inComment = false;
+      line = line.slice(end + 3);
+    } else if (fence) {
+      const close = FENCE.exec(line);
+      if (close && close[1][0] === fence[0] && close[1].length >= fence.length && !line.slice(close[0].length).trim()) fence = null;
+      continue;
+    } else {
+      const open = FENCE.exec(line);
+      if (open) { fence = open[1]; continue; }
+    }
+    line = line.replace(/<!--[\s\S]*?-->/g, '');
+    const open = line.indexOf('<!--');
+    if (open >= 0) { inComment = true; line = line.slice(0, open); }
+    lines.push(line.replace(/\s+$/, ''));
+  }
+  return lines;
 }
 
 export function readPrText(body) {
-  const lines = (body ?? '').split('\n').map(l => l.replace(/\s+$/, ''));
+  const lines = visibleLines(body ?? '');
   const noNewTest = lines.map(l => /^No new test: (\S.*)$/.exec(l)).find(Boolean)?.[1] ?? null;
   const noBehaviourChange = lines.includes('No behaviour change');
   const passesOnOld = lines.map(l => /^Passes on the old code: (\S+): (\S.*)$/.exec(l)).filter(Boolean).map(m => ({ file: m[1], reason: m[2] }));
@@ -46,7 +89,7 @@ export function readPrText(body) {
 export function decide(selection, text) {
   const problems = [];
   const tests = Object.values(selection.tests).flat();
-  if (selection.code.length && !tests.length && !selection.support.length && text.noNewTest === null && !text.noBehaviourChange) {
+  if (selection.code.length && !tests.length && text.noNewTest === null && !text.noBehaviourChange) {
     problems.push(`this pull request changes code (${selection.code.join(', ')}) and adds or changes no test file: add one, or a line "No new test: <reason>" or "No behaviour change" in its text`);
   }
   for (const { file } of text.passesOnOld) {
@@ -59,6 +102,17 @@ export function goTestNames(source) {
   return [...source.matchAll(/^func ((?:Test|Fuzz|Example)([\p{L}\p{N}_]*))\s*\(/gmu)]
     .filter(m => m[1] !== 'TestMain' && !/^\p{Ll}/u.test(m[2]))
     .map(m => m[1]);
+}
+
+const GO_ERROR_AT = /^(\S[^\n]*?\.go):\d+(?::\d+)?: /gm;
+
+export function helpersToBlame(output, engineDir, judged, helpers) {
+  const files = new Set([...output.matchAll(GO_ERROR_AT)].map(m => {
+    const name = m[1];
+    return isAbsolute(name) ? join('engine', relative(engineDir, name)) : normalize(join('engine', name));
+  }));
+  if (!files.size || files.has(judged) || [...files].some(f => !helpers.includes(f))) return [];
+  return helpers.filter(h => files.has(h));
 }
 
 const DOES_NOT_LOAD = /SyntaxError|does not provide an export named|Cannot find module|ERR_MODULE_NOT_FOUND/;
@@ -100,8 +154,9 @@ const LABELS = {
   passes: 'PASSES ON BASE',
   error: 'ERROR OF THE CHECK',
 };
+const labelOf = r => r.verdict === 'fails-helper' ? `FAILS ON BASE (helper does not compile: ${r.helpers.join(', ')})` : LABELS[r.verdict];
 
-export function summary({ base, head, results, allowed, problems, skipped, seconds }) {
+export function summary({ base, head, results, allowed, problems, skipped, seconds, deleted = [], otherAdded = [] }) {
   const out = [
     '## Fail then pass',
     '',
@@ -111,14 +166,16 @@ export function summary({ base, head, results, allowed, problems, skipped, secon
     '',
   ];
   if (skipped) out.push(`Base run skipped: ${skipped}`, '');
-  if (results.length) {
+  if (results.length || deleted.length) {
     out.push('| Test file | On the old code | Time |', '|---|---|---|');
     for (const r of results) {
       const allow = r.verdict === 'passes' && allowed.find(a => a.file === r.file);
-      out.push(`| \`${r.file}\` | ${LABELS[r.verdict]}${allow ? ` (allowed: ${allow.reason})` : ''} | ${r.seconds}s |`);
+      out.push(`| \`${r.file}\` | ${labelOf(r)}${allow ? ` (allowed: ${allow.reason})` : ''} | ${r.seconds}s |`);
     }
+    for (const file of deleted) out.push(`| \`${file}\` | DELETED | - |`);
     out.push('');
   }
+  if (otherAdded.length) out.push(`Added files that are neither code, a test nor a support file: ${otherAdded.map(f => `\`${f}\``).join(', ')}`, '');
   if (problems.length) out.push('Problems:', ...problems.map(p => `- ${p}`), '');
   out.push(`Result: ${problems.length ? 'FAIL' : 'PASS'}, took ${seconds}s`);
   return out.join('\n');
@@ -149,10 +206,10 @@ function baseRun(base, head, selection) {
   const put = path => write(path, blob(head, path));
   const restore = path => write(path, blob(base, path));
   const results = [];
-  const record = (runner, file, step) => {
-    const verdict = step.failedSetup ? 'error' : verdictOf(runner, step.code, step.output);
-    console.log(`--- ${file}: ${LABELS[verdict]} (${step.seconds}s, exit ${step.code})\n${step.output.split('\n').slice(-25).join('\n')}`);
-    results.push({ file, verdict, seconds: step.seconds });
+  const record = (runner, file, step, judged = { verdict: step.failedSetup ? 'error' : verdictOf(runner, step.code, step.output) }) => {
+    const result = { file, ...judged, seconds: step.seconds };
+    console.log(`--- ${file}: ${labelOf(result)} (${step.seconds}s, exit ${step.code})\n${step.output.split('\n').slice(-25).join('\n')}`);
+    results.push(result);
   };
   const setup = (label, step) => {
     console.log(`--- ${label}: exit ${step.code} (${step.seconds}s)`);
@@ -164,11 +221,24 @@ function baseRun(base, head, selection) {
     for (const runner of ['pytest', 'vitest', 'playwright', 'node']) selection.tests[runner].forEach(put);
 
     const named = selection.tests.go.map(file => ({ file, names: goTestNames(blob(head, file)?.toString('utf8') ?? '') }));
-    named.filter(g => !g.names.length).forEach(g => put(g.file));
+    const helpers = named.filter(g => !g.names.length).map(g => g.file);
+    helpers.forEach(put);
+    const engine = join(tree, 'engine');
     for (const { file, names } of named.filter(g => g.names.length)) {
       put(file);
-      const pkg = `./${relative('engine', dirname(file))}`;
-      record('go', file, run('go', ['test', '-count=1', '-run', `^(${names.join('|')})$`, pkg], join(tree, 'engine')));
+      const goTest = () => run('go', ['test', '-count=1', '-run', `^(${names.join('|')})$`, `./${relative('engine', dirname(file))}`], engine);
+      const step = goTest();
+      const blamed = verdictOf('go', step.code, step.output) === 'fails-compile' ? helpersToBlame(step.output, engine, file, helpers) : [];
+      if (blamed.length) {
+        console.log(`--- ${file}: does not compile at the base because of ${blamed.join(', ')}; run again without the helpers`);
+        helpers.forEach(restore);
+        const alone = goTest();
+        helpers.forEach(put);
+        const verdict = verdictOf('go', alone.code, alone.output);
+        record('go', file, alone, verdict === 'fails-compile' ? { verdict: 'fails-helper', helpers: blamed } : { verdict });
+      } else {
+        record('go', file, step);
+      }
       restore(file);
     }
 
@@ -205,14 +275,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (!process.env.BASE_SHA) { console.log('BASE_SHA is not set'); process.exit(2); }
   const head = git(['rev-parse', process.env.HEAD_SHA || 'HEAD']).trim();
   const base = git(['merge-base', process.env.BASE_SHA, head]).trim();
-  const selection = selectTests(git(['diff', '--name-status', '-M', base, head]).split('\n').filter(Boolean));
+  const selection = selectTests(git(['diff', '--name-status', '-z', '-M', base, head]));
   const text = readPrText(process.env.PR_BODY);
   const decision = decide(selection, text);
   const hasTests = Object.values(selection.tests).some(f => f.length);
   const skipped = decision.skipBase ? 'the text holds the line "No behaviour change"' : !hasTests ? 'this pull request adds or changes no test file' : null;
   const results = skipped ? [] : baseRun(base, head, selection);
   const problems = [...decision.problems, ...judge(results, text.passesOnOld).problems];
-  const report = summary({ base, head, results, allowed: text.passesOnOld, problems, skipped, seconds: Math.round((Date.now() - t0) / 1000) });
+  const report = summary({ base, head, results, allowed: text.passesOnOld, problems, skipped, seconds: Math.round((Date.now() - t0) / 1000), deleted: selection.deleted, otherAdded: selection.otherAdded });
   console.log(report);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${report}\n`);
   process.exit(problems.length ? 1 : 0);
