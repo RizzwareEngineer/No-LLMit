@@ -102,18 +102,18 @@ def test_attempt_rows_round_trip(exported):
     assert checked > 0
 
 
-
-def test_an_attempt_keeps_its_provider_retries_and_its_timed_out_flag(tmp_path):
+def test_an_attempt_keeps_its_provider_retries_and_its_timed_out_flag_as_two_separate_facts(tmp_path):
     hands, prompts, system_rows = schema2()
-    first = hands[0]["actions"][0]["attempts"][0]
-    first.update(provider_retries=2, timed_out=True)
+    retried, timed_out = hands[0]["actions"][0], hands[0]["actions"][1]
+    retried["attempts"][0].update(provider_retries=2, timed_out=False)
+    timed_out["attempts"][1].update(provider_retries=0, timed_out=True)
     out = tmp_path / "out"
     export.export(hands, prompts, export.known_systems(str(out), system_rows), str(out))
-    rows = {(a["decision_id"], a["attempt"]): a for a in read(out, "attempts")}
-    row = rows[(hands[0]["actions"][0]["prompt_id"], 1)]
-    assert (row["provider_retries"], row["timed_out"]) == (2, True)
-    others = [r for key, r in rows.items() if key != (hands[0]["actions"][0]["prompt_id"], 1)]
-    assert others and all((r["provider_retries"], r["timed_out"]) == (0, False) for r in others)
+    rows = {(a["decision_id"], a["attempt"]): (a["provider_retries"], a["timed_out"]) for a in read(out, "attempts")}
+    assert rows.pop((retried["prompt_id"], 1)) == (2, False)
+    assert rows.pop((timed_out["prompt_id"], 2)) == (0, True)
+    assert rows and set(rows.values()) == {(0, False)}
+
 
 def test_schema_1_columns_it_cannot_fill_are_null(exported):
     out, hands, prompts = exported

@@ -44,23 +44,32 @@ def test_web_copies_match():
     assert re.fullmatch(r"ACTION: [a-z-]+\nAMOUNT: [\d,]+\nREASON: .+", _web_export("EXAMPLE_REPLY"))
 
 
-def test_the_prompt_version_is_the_first_7_hex_of_the_sha256_of_its_four_files():
-    digest = hashlib.sha256(b"".join((LLM / f).read_bytes() for f in VERSIONED_FILES)).hexdigest()
-    assert re.fullmatch(r"[0-9a-f]{7}", prompt_version)
-    assert prompt_version == digest[:7]
+def copies_of_the_files_in(folder, changed=None):
+    for name in (*VERSIONED_FILES, "registry.py"):
+        copy = folder / name
+        copy.parent.mkdir(parents=True, exist_ok=True)
+        copy.write_bytes((LLM / name).read_bytes() + (b"#" if name == changed else b""))
+    return folder
 
 
-def version_with_one_more_byte_in(monkeypatch, changed):
-    real = Path.read_bytes
-    monkeypatch.setattr(Path, "read_bytes", lambda path: real(path) + (b"#" if path == LLM / changed else b""))
-    spec = importlib.util.spec_from_file_location("prompts_with_a_changed_file", LLM / "prompts.py")
+def version_loaded_from(folder):
+    spec = importlib.util.spec_from_file_location("prompts_in_a_copied_folder", folder / "prompts.py")
     assert spec is not None and spec.loader is not None
     loaded = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(loaded)
     return loaded.prompt_version
 
 
+def test_the_prompt_version_is_the_first_7_hex_of_the_sha256_of_the_bytes_of_its_four_files(tmp_path):
+    folder = copies_of_the_files_in(tmp_path)
+    digest = hashlib.sha256(b"".join((folder / f).read_bytes() for f in VERSIONED_FILES)).hexdigest()
+    version = version_loaded_from(folder)
+    assert re.fullmatch(r"[0-9a-f]{7}", version)
+    assert version == digest[:7]
+
+
 @pytest.mark.parametrize("changed", VERSIONED_FILES)
-def test_a_change_to_any_one_of_the_four_files_changes_the_prompt_version(monkeypatch, changed):
-    assert version_with_one_more_byte_in(monkeypatch, "registry.py") == prompt_version
-    assert version_with_one_more_byte_in(monkeypatch, changed) != prompt_version
+def test_one_more_byte_in_any_one_of_the_four_files_changes_the_prompt_version(tmp_path, changed):
+    unchanged = version_loaded_from(copies_of_the_files_in(tmp_path / "unchanged"))
+    assert version_loaded_from(copies_of_the_files_in(tmp_path / "other_file", changed="registry.py")) == unchanged
+    assert version_loaded_from(copies_of_the_files_in(tmp_path / "changed", changed=changed)) != unchanged
