@@ -58,16 +58,24 @@ func resumeHub(t *testing.T) (*hub, string) {
 	return h, srv.URL
 }
 
-func TestAStreamResumedOutsideTheRingGetsTheSnapshotAndStatsOnlyIfTheyChanged(t *testing.T) {
-	for _, changed := range []bool{false, true} {
+func TestAStreamResumedOutsideTheRingGetsTheSnapshotAndStatsOnlyIfTheyChangedSinceTheLastFrameSeen(t *testing.T) {
+	for _, c := range []struct {
+		name          string
+		statsLastSeen bool
+		changed       bool
+	}{{"stats unchanged while away", false, false}, {"stats changed while away", false, true}, {"stats were the last frame seen", true, false}} {
 		h, url := resumeHub(t)
-		c := dial(t, url, "")
-		c.next()
-		c.next()
+		cl := dial(t, url, "")
+		cl.next()
+		cl.next()
 		h.publish("tbl_a", &tableSnap{}, nil, handStartMsg(2))
-		lastID, _ := c.next()
-		c.resp.Body.Close()
-		if changed {
+		lastID, _ := cl.next()
+		if c.statsLastSeen {
+			h.publish("", nil, []byte(`{"models":[3]}`), ServerMessage{Type: MsgStats, Payload: map[string]any{"changed": []any{}}})
+			lastID, _ = cl.next()
+		}
+		cl.resp.Body.Close()
+		if c.changed {
 			h.publish("", nil, []byte(`{"models":[2]}`), ServerMessage{Type: MsgStats, Payload: map[string]any{"changed": []any{}}})
 		}
 		for i := range len(h.ring) + 5 {
@@ -76,15 +84,19 @@ func TestAStreamResumedOutsideTheRingGetsTheSnapshotAndStatsOnlyIfTheyChanged(t 
 		again := dial(t, url, lastID)
 		id, snap := again.next()
 		if snap.Type != MsgSnapshot || id != "" {
-			t.Fatalf("changed %v: resumed outside the ring with %s (id %q)", changed, snap.Type, id)
+			t.Fatalf("%s: resumed outside the ring with %s (id %q)", c.name, snap.Type, id)
 		}
 		h.publish("tbl_a", &tableSnap{}, nil, handStartMsg(99))
-		_, m := again.next()
-		if changed && (m.Type != MsgStats || string(m.Payload) != `{"models":[2]}`) {
-			t.Errorf("stats changed while away: then %s %s, want the full stats", m.Type, m.Payload)
+		b, err := readBlock(again.r)
+		if err != nil {
+			t.Fatal(err)
 		}
-		if !changed && m.Type != MsgHandStart {
-			t.Errorf("stats unchanged while away: then %s, want the live frame without the full stats", m.Type)
+		m := parseFrames(t, []byte(b))[0]
+		if c.changed && (m.Type != MsgStats || string(m.Payload) != `{"models":[2]}`) {
+			t.Errorf("%s: then %s %s, want the full stats", c.name, m.Type, m.Payload)
+		}
+		if !c.changed && m.Type != MsgHandStart {
+			t.Errorf("%s: then %s %s, want the live frame without the full stats", c.name, m.Type, m.Payload)
 		}
 	}
 }
@@ -143,7 +155,7 @@ func TestNewConnectionsShareOneSnapshotEncodingWithTheirOwnClocks(t *testing.T) 
 	}
 }
 
-func TestAStreamResumedByTheLastEventIdQueryGetsOnlyTheMissedFrames(t *testing.T) {
+func TestAStreamResumedByTheLastEventIdGetsOnlyTheMissedFramesAndNothingWhenItHasTheNewest(t *testing.T) {
 	h, url := resumeHub(t)
 	c := dial(t, url, "")
 	c.next()
@@ -156,8 +168,10 @@ func TestAStreamResumedByTheLastEventIdQueryGetsOnlyTheMissedFrames(t *testing.T
 
 	again := dial(t, url+"?lastEventId="+lastID, "")
 	var got []string
+	var newest string
 	for range 2 {
 		id, m := again.next()
+		newest = id
 		got = append(got, string(m.Type)+":"+strconv.FormatUint(m.Seq, 10))
 		if want := strconv.FormatUint(h.base+m.Seq, 10); id != want {
 			t.Errorf("%s with id %s, want %s", m.Type, id, want)
@@ -180,5 +194,11 @@ func TestAStreamResumedByTheLastEventIdQueryGetsOnlyTheMissedFrames(t *testing.T
 			t.Errorf("lastEventId %s: %s then %s %s, want the snapshot and the full stats", stale, snap.Type, stats.Type, stats.Payload)
 		}
 		c.resp.Body.Close()
+	}
+
+	upToDate := dial(t, url, newest)
+	h.publish("tbl_a", &tableSnap{State: GameStatePayload{HandNumber: 4}}, nil, handStartMsg(4))
+	if _, m := upToDate.next(); m.Type != MsgHandStart || m.Seq != 6 {
+		t.Errorf("resumed at the newest id %s: first %s:%d, want nothing before the next live frame hand_start:6", newest, m.Type, m.Seq)
 	}
 }

@@ -1,11 +1,19 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
+	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"os/exec"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/rizzwareengineer/no-LLMit/engine/client"
 )
 
 func TestUsageRequestsDoNotQueueBehindAFetch(t *testing.T) {
@@ -107,5 +115,57 @@ func TestUsageReportsEveryTableBesideTheSharedCount(t *testing.T) {
 		if got.Tables[k] != w {
 			t.Errorf("%s: %+v, want %+v", k, got.Tables[k], w)
 		}
+	}
+}
+
+const startedWithAServedBudget = "API_TEST_STARTED_WITH_A_SERVED_BUDGET"
+
+func TestTheTurnBudgetTheModelServiceNamesReachesEveryDecideCall(t *testing.T) {
+	if os.Getenv(startedWithAServedBudget) == "" {
+		service := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/models" {
+				w.Write([]byte(`{"provider":"mock","seated":["A","B","C"],"models":[],"turn_budget_s":7}`))
+				return
+			}
+			w.Write([]byte(`{}`))
+		}))
+		defer service.Close()
+		engine := exec.Command(os.Args[0], "-test.run=^"+t.Name()+"$")
+		engine.Env = append(os.Environ(), startedWithAServedBudget+"=1", "LLM_SERVICE_URL="+service.URL, "LLM_SERVICE_TOKEN=",
+			"SUPABASE_URL=", "SUPABASE_SERVICE_KEY=", "HAND_LOG_DIR="+t.TempDir())
+		if out, err := engine.CombinedOutput(); err != nil || !strings.Contains(string(out), "PASS") {
+			t.Fatalf("engine started against a model service serving turn_budget_s 7: %v\n%s", err, out)
+		}
+		return
+	}
+
+	log.SetOutput(io.Discard)
+	budgets := make(chan time.Duration, 100)
+	askLLM = func(_ client.DecisionRequest, budget time.Duration) (*client.LLMDecisionResponse, error) {
+		select {
+		case budgets <- budget:
+		default:
+		}
+		r := reply("FOLD", 0)
+		return &r, nil
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	stopped := make(chan error, 1)
+	go func() {
+		stopped <- (&Server{}).Start(ctx, Config{Tables: []tableConfig{{5, 10, 100, false}}, DailyCallCap: 1000, Pace: 1e-6})
+	}()
+	for call := 1; call <= 5; call++ {
+		select {
+		case budget := <-budgets:
+			if budget != 7*time.Second {
+				t.Errorf("/decide call %d had a turn budget of %v, want the served 7s", call, budget)
+			}
+		case <-time.After(30 * time.Second):
+			t.Fatalf("only %d /decide calls in 30s", call-1)
+		}
+	}
+	cancel()
+	if err := <-stopped; err != nil {
+		t.Fatal(err)
 	}
 }

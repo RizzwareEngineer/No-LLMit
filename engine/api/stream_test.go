@@ -83,7 +83,7 @@ func readFrame(r *bufio.Reader) (string, error) {
 	}
 }
 
-func TestStreamIsAnUncachedEventStreamRefusedPastTheCap(t *testing.T) {
+func TestStreamIsAnUncachedEventStreamRefusedPast6000Streams(t *testing.T) {
 	h := newHub()
 	srv := httptest.NewServer(http.HandlerFunc(h.handleStream))
 	defer srv.Close()
@@ -100,14 +100,24 @@ func TestStreamIsAnUncachedEventStreamRefusedPastTheCap(t *testing.T) {
 		t.Errorf("open streams %d", n)
 	}
 
-	h.open.Store(maxStreams)
+	h.open.Store(6000)
 	full, err := http.Get(srv.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
 	full.Body.Close()
 	if full.StatusCode != http.StatusServiceUnavailable {
-		t.Errorf("at the cap: %d", full.StatusCode)
+		t.Errorf("at the cap of 6000: %d", full.StatusCode)
+	}
+
+	h.open.Store(5999)
+	last, err := http.Get(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	last.Body.Close()
+	if last.StatusCode != http.StatusOK {
+		t.Errorf("the 6000th stream: %d, want 200", last.StatusCode)
 	}
 }
 
@@ -220,15 +230,16 @@ func TestDealingTheProbeHandClearsTheOutageNotice(t *testing.T) {
 	}
 }
 
-func TestStreamCapPerAddress(t *testing.T) {
+func TestStreamCapIs50PerAddress(t *testing.T) {
 	h := newHub()
-	h.addrs["1.2.3.4"] = maxStreamsPerAddr
+	h.addrs["1.2.3.4"] = 50
+	h.addrs["9.9.9.9"] = 49
 	srv := httptest.NewServer(http.HandlerFunc(h.handleStream))
 	defer srv.Close()
 	for _, c := range []struct {
 		addr string
 		want int
-	}{{"1.2.3.4", http.StatusTooManyRequests}, {"5.6.7.8", http.StatusOK}} {
+	}{{"1.2.3.4", http.StatusTooManyRequests}, {"9.9.9.9", http.StatusOK}, {"5.6.7.8", http.StatusOK}} {
 		req, _ := http.NewRequest("GET", srv.URL, nil)
 		req.Header.Set("X-Real-IP", c.addr)
 		resp, err := http.DefaultClient.Do(req)
@@ -244,7 +255,7 @@ func TestStreamCapPerAddress(t *testing.T) {
 		h.addrMu.Lock()
 		defer h.addrMu.Unlock()
 		_, held := h.addrs["5.6.7.8"]
-		return !held && h.addrs["1.2.3.4"] == maxStreamsPerAddr
+		return !held && h.addrs["1.2.3.4"] == 50 && h.addrs["9.9.9.9"] == 49
 	})
 }
 
