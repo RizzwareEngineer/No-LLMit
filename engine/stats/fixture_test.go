@@ -243,21 +243,49 @@ func TestAllInAdjustedBB100ScoresTheTurnAllInByEquity(t *testing.T) {
 		}
 		wantFloat(t, "sum", sum, 0)
 	})
-	t.Run("an all-in EV that arrives after the first hand was added completes the stats", func(t *testing.T) {
-		h := Project(fixtureHands(t)[4])
-		late := h
-		late.ev = nil
-		b := NewBuilder(20)
-		b.Add(late)
-		if !b.Stats().Partial {
-			t.Fatal("not partial before the all-in EV arrived")
+	t.Run("all-in EVs that arrive after their hands complete the stats in any order, the first hand's included", func(t *testing.T) {
+		e := claudeEV / 20
+		for _, c := range []struct {
+			name     string
+			order    []int
+			reversed bool
+		}{{"first hand first", []int{0, 2}, false}, {"last hand first, the folded seat listed first", []int{2, 0}, true}} {
+			fixture := fixtureHands(t)
+			records := []history.HandRecord{fixture[4], fixture[2], againAt(fixture[4], 4)}
+			b := NewBuilder(20)
+			var full []Hand
+			for i, r := range records {
+				if c.reversed {
+					r.Seats = slices.Clone(r.Seats)
+					slices.Reverse(r.Seats)
+				}
+				h := Project(r)
+				full = append(full, h)
+				if i != 1 {
+					h.ev = nil
+				}
+				b.Add(h)
+			}
+			if !b.Stats().Partial {
+				t.Fatalf("%s: not partial before the all-in EVs arrived", c.name)
+			}
+			for _, i := range c.order {
+				b.SetEV(i, full[i])
+			}
+			s := b.Stats()
+			if s.Partial {
+				t.Errorf("%s: still partial after the all-in EVs arrived", c.name)
+			}
+			m := modelsByName(s)[claude]
+			wantFloat(t, c.name, m.AIEVBB100, 100*(2*e+4)/3)
+			want := [][2]float64{{0, 0}, {1, e}, {2, e + 4}, {3, 2*e + 4}}
+			for k, w := range want {
+				if k >= len(m.CumulativeAIEVBB) || m.CumulativeAIEVBB[k][0] != w[0] || !near(m.CumulativeAIEVBB[k][1], w[1]) {
+					t.Errorf("%s: Claude's all-in adjusted curve %v, want %v", c.name, m.CumulativeAIEVBB, want)
+					break
+				}
+			}
 		}
-		b.SetEV(0, h)
-		s := b.Stats()
-		if s.Partial {
-			t.Error("still partial after the all-in EV arrived")
-		}
-		wantFloat(t, claude, modelsByName(s)[claude].AIEVBB100, 100*claudeEV/20)
 	})
 	t.Run("before the all-in is worked out the stats are partial and count it at its result", func(t *testing.T) {
 		hands := fixtureHands(t)
