@@ -25,14 +25,14 @@ func TestCurveDownsampling(t *testing.T) {
 	if len(short) != 4 || short[0] != [2]float64{0, 0} || short[3] != [2]float64{3, -0.5} {
 		t.Errorf("short curve: %v", short)
 	}
-	for _, n := range []int{199, 200, 1000, 1001, 12345} {
+	for n, points := range map[int]int{199: 200, 200: 101, 391: 197, 1000: 168, 1001: 168, 12345: 197} {
 		cum := make([]float64, n)
 		for i := range cum {
 			cum[i] = float64(i + 1)
 		}
 		c := curveOf(cum)
-		if len(c) > maxCurvePoints || c[0] != [2]float64{0, 0} || c[len(c)-1] != [2]float64{float64(n), float64(n)} {
-			t.Errorf("n=%d: %d points, first %v, last %v", n, len(c), c[0], c[len(c)-1])
+		if len(c) != points || c[0] != [2]float64{0, 0} || c[len(c)-1] != [2]float64{float64(n), float64(n)} {
+			t.Errorf("n=%d: %d points, want %d: every hand up to 199, past that the fewest hands per point that keep 200 points or less; first %v, last %v", n, len(c), points, c[0], c[len(c)-1])
 		}
 		for i := 1; i < len(c); i++ {
 			if c[i][0] <= c[i-1][0] || c[i][1] != c[i][0] {

@@ -87,6 +87,7 @@ func TestAStreamResumedOutsideTheRingGetsTheSnapshotAndStatsOnlyIfTheyChangedSin
 			t.Fatalf("%s: resumed outside the ring with %s (id %q)", c.name, snap.Type, id)
 		}
 		h.publish("tbl_a", &tableSnap{}, nil, handStartMsg(99))
+		h.publish("tbl_a", &tableSnap{}, nil, handStartMsg(100))
 		b, err := readBlock(again.r)
 		if err != nil {
 			t.Fatal(err)
@@ -97,6 +98,14 @@ func TestAStreamResumedOutsideTheRingGetsTheSnapshotAndStatsOnlyIfTheyChangedSin
 		}
 		if !c.changed && m.Type != MsgHandStart {
 			t.Errorf("%s: then %s %s, want the live frame without the full stats", c.name, m.Type, m.Payload)
+		}
+		if m.Type == MsgStats {
+			if b, err = readBlock(again.r); err == nil {
+				m = parseFrames(t, []byte(b))[0]
+			}
+		}
+		if id, err := readBlock(again.r); m.Type != MsgHandStart || err != nil || !strings.HasPrefix(id, "id: ") {
+			t.Errorf("%s: the live %s frame %s was followed by %q, %v; want its id", c.name, m.Type, m.Payload, id, err)
 		}
 	}
 }

@@ -285,6 +285,25 @@ func TestALineupRowIsWrittenOnlyWhenThatTablesSeatingChanges(t *testing.T) {
 	}
 }
 
+func TestHandTablesTakeTwoDigitsPast62Tables(t *testing.T) {
+	first := syntheticHands(1)[0]
+	for _, c := range []struct {
+		tables, width int
+		last          string
+	}{{62, 1, "Z"}, {63, 2, "10"}} {
+		hands := make([]history.HandRecord, c.tables)
+		for i := range hands {
+			hands[i] = first
+			hands[i].HandID = fmt.Sprintf("table-%02d", i)
+			hands[i].TableKey = fmt.Sprintf("t%02d", i)
+		}
+		_, tl := ComputeWithTimeline(hands)
+		if tl.HandTableWidth != c.width || len(tl.HandTables) != c.tables*c.width || !strings.HasSuffix(tl.HandTables, c.last) {
+			t.Errorf("%d tables: width %d, hand tables ending %q, want width %d ending %q", c.tables, tl.HandTableWidth, tl.HandTables[max(0, len(tl.HandTables)-4):], c.width, c.last)
+		}
+	}
+}
+
 func TestTimelineLineupsFollowTheRotation(t *testing.T) {
 	hands := syntheticHands(400)
 	for i := range hands {

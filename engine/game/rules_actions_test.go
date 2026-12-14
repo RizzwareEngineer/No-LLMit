@@ -104,6 +104,9 @@ func TestLegalActions(t *testing.T) {
 		{"a big blind all-in for more than the small blind's post still leaves the small blind a call",
 			[]int{1000, 1000, 8, 1000}, []move{foldMove, foldMove},
 			[]ValidAction{fold(), call(5)}},
+		{"heads-up the big blind facing the small blind's all-in may fold or call all-in",
+			[]int{1000, 1000}, []move{allInMove},
+			[]ValidAction{fold(), allIn(1000)}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -154,6 +157,12 @@ func TestActionsPlayedAsAnotherMove(t *testing.T) {
 			t.Errorf("button has %d behind, bet %d; bet to call %d", b.Stack, b.CurrentBet, gs.CurrentBet)
 		}
 	})
+	t.Run("a raise to the whole stack for less than a full raise is played as the all-in", func(t *testing.T) {
+		gs := dealtAndPlayed(t, []int{15, 1000, 1000}, raiseTo(15))
+		if b := gs.Players[0]; b.Status != PlayerAllIn || b.Stack != 0 || b.CurrentBet != 15 || b.LastAction.Type != ActionAllIn || gs.CurrentBet != 15 || gs.MinRaise != 10 {
+			t.Errorf("button %s with %d behind, bet %d, last %v; bet to call %d, minimum raise %d", b.Status, b.Stack, b.CurrentBet, b.LastAction.Type, gs.CurrentBet, gs.MinRaise)
+		}
+	})
 	t.Run("the amount sent with a call is ignored and the call is what is owed", func(t *testing.T) {
 		gs := dealtAndPlayed(t, []int{1000, 1000, 1000}, move{typ: ActionCall, amount: 500})
 		if b := gs.Players[0]; b.Stack != 990 || b.CurrentBet != 10 || gs.CurrentBet != 10 {
@@ -182,6 +191,12 @@ func TestRaiseName(t *testing.T) {
 			}
 		})
 	}
+	t.Run("a sized move that opens a street is recorded as a bet and the next one as a raise", func(t *testing.T) {
+		gs := dealtAndPlayed(t, []int{1000, 1000, 1000}, callMove, callMove, checkMove, streetMove, raiseTo(30), raiseTo(60))
+		if got := []string{gs.Players[1].LastAction.Name(), gs.Players[2].LastAction.Name()}; got[0] != "BET" || got[1] != "RAISE" {
+			t.Errorf("recorded %v, want [BET RAISE]", got)
+		}
+	})
 	t.Run("an all-in that opens the betting is recorded as all-in, not bet", func(t *testing.T) {
 		gs := dealtAndPlayed(t, []int{1000, 1000, 1000}, callMove, callMove, checkMove, streetMove, allInMove)
 		if got := gs.Players[1].LastAction.Name(); got != "ALL-IN" {
