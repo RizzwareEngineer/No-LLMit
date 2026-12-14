@@ -18,6 +18,11 @@ SEATS = [
 BLINDS = [{"seat": 7, "action": "post", "amount": 5}, {"seat": 8, "action": "post", "amount": 10}]
 
 
+def pytest_addoption(parser):
+    parser.addoption("--update-saved-prompts", action="store_true",
+                     help="rewrite tests/saved_prompts from the engine's saved requests instead of comparing with them")
+
+
 def with_(r: DecisionRequest, **over) -> DecisionRequest:
     return DecisionRequest.model_validate({**r.model_dump(), **over})
 
