@@ -1,0 +1,16 @@
+Blinds 5/10.
+
+Opponents:
+Player 4 (SB): 995 (99.5 BB)
+Player 5 (BB): 650 (65 BB)
+Player 6 (UTG): 1,100 (110 BB)
+Player 2 (CO): 1,200 (120 BB)
+Player 3 (BTN): 770 (77 BB)
+
+You are Player 1 (MP), 850 (85 BB), holding 3c 2c.
+
+Preflop: Player 4 (SB) posts 5, Player 5 (BB) posts 10, Player 6 (UTG) folds, Player 1 (MP) raises to 30, Player 2 (CO) folds, Player 3 (BTN) calls 30, Player 4 (SB) folds, Player 5 (BB) calls 20. Pot 95.
+Flop [4s 7d 8d]: Player 5 (BB) checks, Player 1 (MP) bets 40, Player 3 (BTN) folds, Player 5 (BB) raises to 120, Player 1 (MP) calls 80. Pot 335.
+Turn [4s 7d 8d] [Qc]: Player 5 (BB) bets 150. Pot 485.
+
+Legal actions: fold, call 150, raise to 300–850, raise all-in 850.

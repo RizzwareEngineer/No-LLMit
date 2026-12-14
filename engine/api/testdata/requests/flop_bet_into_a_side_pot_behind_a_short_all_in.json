@@ -1,0 +1,113 @@
+{
+  "player_name": "A",
+  "small_blind": 5,
+  "big_blind": 10,
+  "seats": [
+    {
+      "seat": 1,
+      "position": "SB",
+      "stack": 880
+    },
+    {
+      "seat": 2,
+      "position": "BB",
+      "stack": 780
+    },
+    {
+      "seat": 3,
+      "position": "CO",
+      "stack": 0
+    },
+    {
+      "seat": 0,
+      "position": "BTN",
+      "stack": 880
+    }
+  ],
+  "streets": [
+    {
+      "street": "preflop",
+      "board": [],
+      "pot": 0,
+      "actions": [
+        {
+          "seat": 1,
+          "action": "post",
+          "amount": 5
+        },
+        {
+          "seat": 2,
+          "action": "post",
+          "amount": 10
+        },
+        {
+          "seat": 3,
+          "action": "all_in",
+          "amount": 120
+        },
+        {
+          "seat": 0,
+          "action": "call",
+          "amount": 120
+        },
+        {
+          "seat": 1,
+          "action": "call",
+          "amount": 115
+        },
+        {
+          "seat": 2,
+          "action": "call",
+          "amount": 110
+        }
+      ]
+    },
+    {
+      "street": "flop",
+      "board": [
+        "6d",
+        "Tc",
+        "Qd"
+      ],
+      "pot": 480,
+      "actions": [
+        {
+          "seat": 1,
+          "action": "check"
+        },
+        {
+          "seat": 2,
+          "action": "raise",
+          "amount": 100
+        }
+      ]
+    }
+  ],
+  "seat": 0,
+  "position": "BTN",
+  "hole_cards": [
+    "9c",
+    "3d"
+  ],
+  "pot": 580,
+  "to_call": 100,
+  "stack": 880,
+  "legal_actions": [
+    {
+      "type": "FOLD"
+    },
+    {
+      "type": "CALL",
+      "amount": 100
+    },
+    {
+      "type": "RAISE",
+      "min": 200,
+      "max": 880
+    },
+    {
+      "type": "ALL-IN",
+      "amount": 880
+    }
+  ]
+}

@@ -1,0 +1,120 @@
+{
+  "player_name": "F",
+  "small_blind": 5,
+  "big_blind": 10,
+  "seats": [
+    {
+      "seat": 7,
+      "position": "SB",
+      "stack": 1948
+    },
+    {
+      "seat": 8,
+      "position": "BB",
+      "stack": 1980
+    },
+    {
+      "seat": 0,
+      "position": "UTG",
+      "stack": 2057
+    },
+    {
+      "seat": 1,
+      "position": "UTG+1",
+      "stack": 1970
+    },
+    {
+      "seat": 2,
+      "position": "MP",
+      "stack": 1970
+    },
+    {
+      "seat": 3,
+      "position": "MP+1",
+      "stack": 2000
+    },
+    {
+      "seat": 4,
+      "position": "HJ",
+      "stack": 2000
+    },
+    {
+      "seat": 5,
+      "position": "CO",
+      "stack": 1990
+    },
+    {
+      "seat": 6,
+      "position": "BTN",
+      "stack": 1995
+    }
+  ],
+  "streets": [
+    {
+      "street": "preflop",
+      "board": [],
+      "pot": 0,
+      "actions": [
+        {
+          "seat": 7,
+          "action": "post",
+          "amount": 5
+        },
+        {
+          "seat": 8,
+          "action": "post",
+          "amount": 10
+        },
+        {
+          "seat": 0,
+          "action": "fold"
+        },
+        {
+          "seat": 1,
+          "action": "raise",
+          "amount": 30
+        },
+        {
+          "seat": 2,
+          "action": "call",
+          "amount": 30
+        },
+        {
+          "seat": 3,
+          "action": "fold"
+        },
+        {
+          "seat": 4,
+          "action": "fold"
+        }
+      ]
+    }
+  ],
+  "seat": 5,
+  "position": "CO",
+  "hole_cards": [
+    "4h",
+    "Ks"
+  ],
+  "pot": 75,
+  "to_call": 30,
+  "stack": 1990,
+  "legal_actions": [
+    {
+      "type": "FOLD"
+    },
+    {
+      "type": "CALL",
+      "amount": 30
+    },
+    {
+      "type": "RAISE",
+      "min": 50,
+      "max": 1990
+    },
+    {
+      "type": "ALL-IN",
+      "amount": 1990
+    }
+  ]
+}
