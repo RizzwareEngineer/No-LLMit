@@ -82,7 +82,7 @@
       "type": "text",
       "x": 20,
       "y": 68,
-      "width": 961.95,
+      "width": 1105.07,
       "height": 20.0,
       "angle": 0,
       "strokeColor": "#1e1e1e",
@@ -103,13 +103,13 @@
       "updated": 1797120000000,
       "link": null,
       "locked": false,
-      "text": "Deploys: a merge to main builds the site on Vercel; Railway rebuilds the engine or the model service when its folder changes",
+      "text": "Deploys (per AGENTS.md): a merge to main builds the site on Vercel; Railway rebuilds the engine or the model service when its folder changes",
       "fontSize": 16,
       "fontFamily": 5,
       "textAlign": "left",
       "verticalAlign": "top",
       "containerId": null,
-      "originalText": "Deploys: a merge to main builds the site on Vercel; Railway rebuilds the engine or the model service when its folder changes",
+      "originalText": "Deploys (per AGENTS.md): a merge to main builds the site on Vercel; Railway rebuilds the engine or the model service when its folder changes",
       "autoResize": true,
       "lineHeight": 1.25,
       "index": "b02"
@@ -362,9 +362,9 @@
     {
       "id": "web_t",
       "type": "text",
-      "x": 384.095,
+      "x": 372.28499999999997,
       "y": 127.5,
-      "width": 331.81,
+      "width": 355.43,
       "height": 90.0,
       "angle": 0,
       "strokeColor": "#1e1e1e",
@@ -385,13 +385,13 @@
       "updated": 1797120000000,
       "link": null,
       "locked": false,
-      "text": "Web site (Next.js 16, on Vercel)\n- one page (/), sitemap, share image\n- /why: 7 sample hands, from cmd/why\n- its server never calls the engine",
+      "text": "Web site (Next.js 16, on Vercel)\n- one page (/), sitemap, share image\n- /why/*.json: sample hands, by cmd/why\n- its server never calls the engine",
       "fontSize": 18,
       "fontFamily": 5,
       "textAlign": "center",
       "verticalAlign": "middle",
       "containerId": "web",
-      "originalText": "Web site (Next.js 16, on Vercel)\n- one page (/), sitemap, share image\n- /why: 7 sample hands, from cmd/why\n- its server never calls the engine",
+      "originalText": "Web site (Next.js 16, on Vercel)\n- one page (/), sitemap, share image\n- /why/*.json: sample hands, by cmd/why\n- its server never calls the engine",
       "autoResize": true,
       "lineHeight": 1.25,
       "index": "b0A"
@@ -793,7 +793,7 @@
       "x": 740,
       "y": 560,
       "width": 0,
-      "height": 330,
+      "height": 322,
       "angle": 0,
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
@@ -820,7 +820,7 @@
         ],
         [
           0,
-          330
+          322
         ]
       ],
       "lastCommittedPoint": null,
@@ -835,9 +835,9 @@
       "id": "a9t",
       "type": "text",
       "x": 752,
-      "y": 660,
-      "width": 169.82,
-      "height": 60.0,
+      "y": 650,
+      "width": 228.7,
+      "height": 80.0,
       "angle": 0,
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
@@ -857,13 +857,13 @@
       "updated": 1797120000000,
       "link": null,
       "locked": false,
-      "text": "saves hands; loads all\nat start, then new;\nwrites aiev; waitlist",
+      "text": "saves hands (the table waits\nuntil a save succeeds);\nloads all at start, then new;\nwrites aiev; waitlist",
       "fontSize": 16,
       "fontFamily": 5,
       "textAlign": "left",
       "verticalAlign": "top",
       "containerId": null,
-      "originalText": "saves hands; loads all\nat start, then new;\nwrites aiev; waitlist",
+      "originalText": "saves hands (the table waits\nuntil a save succeeds);\nloads all at start, then new;\nwrites aiev; waitlist",
       "autoResize": true,
       "lineHeight": 1.25,
       "index": "b0M"
@@ -871,7 +871,7 @@
     {
       "id": "a11",
       "type": "arrow",
-      "x": 565,
+      "x": 545,
       "y": 560,
       "width": 0,
       "height": 340,
@@ -915,7 +915,7 @@
     {
       "id": "a11t",
       "type": "text",
-      "x": 575,
+      "x": 555,
       "y": 690,
       "width": 96.32,
       "height": 60.0,
@@ -1268,7 +1268,7 @@
       "type": "arrow",
       "x": 1280,
       "y": 160,
-      "width": 180,
+      "width": 185,
       "height": 180,
       "angle": 0,
       "strokeColor": "#1e1e1e",
@@ -1295,11 +1295,11 @@
           0
         ],
         [
-          180,
+          185,
           0
         ],
         [
-          180,
+          185,
           180
         ]
       ],
@@ -1353,7 +1353,7 @@
       "type": "rectangle",
       "x": 900,
       "y": 300,
-      "width": 380,
+      "width": 345,
       "height": 260,
       "angle": 0,
       "strokeColor": "#1e1e1e",
@@ -1386,10 +1386,10 @@
     {
       "id": "llm_t",
       "type": "text",
-      "x": 934.715,
-      "y": 328.75,
+      "x": 917.215,
+      "y": 317.5,
       "width": 310.57,
-      "height": 202.5,
+      "height": 225.0,
       "angle": 0,
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
@@ -1409,13 +1409,13 @@
       "updated": 1797120000000,
       "link": null,
       "locked": false,
-      "text": "Model service (Python, FastAPI,\non Railway)\n- POST /decide: builds the prompt,\n  calls the seat's model\n- 1 retry on a bad or illegal reply;\n  up to 6 requests a turn\n- same prompt rules for every seat;\n  no model name in the prompt\n- mock model: by setting, or no key",
+      "text": "Model service (Python, FastAPI,\non Railway)\n- POST /decide: builds the prompt,\n  calls the seat's model\n- 1 retry on a bad or illegal reply;\n  up to 6 requests a turn\n- same prompt rules for every seat;\n  no model name in the prompt\n- mock model: by setting, or no key\n- bearer token, if one is set",
       "fontSize": 18,
       "fontFamily": 5,
       "textAlign": "center",
       "verticalAlign": "middle",
       "containerId": "llm",
-      "originalText": "Model service (Python, FastAPI,\non Railway)\n- POST /decide: builds the prompt,\n  calls the seat's model\n- 1 retry on a bad or illegal reply;\n  up to 6 requests a turn\n- same prompt rules for every seat;\n  no model name in the prompt\n- mock model: by setting, or no key",
+      "originalText": "Model service (Python, FastAPI,\non Railway)\n- POST /decide: builds the prompt,\n  calls the seat's model\n- 1 retry on a bad or illegal reply;\n  up to 6 requests a turn\n- same prompt rules for every seat;\n  no model name in the prompt\n- mock model: by setting, or no key\n- bearer token, if one is set",
       "autoResize": true,
       "lineHeight": 1.25,
       "index": "b0a"
@@ -1423,9 +1423,9 @@
     {
       "id": "a5",
       "type": "arrow",
-      "x": 1280,
+      "x": 1245,
       "y": 430,
-      "width": 45,
+      "width": 90,
       "height": 0,
       "angle": 0,
       "strokeColor": "#1e1e1e",
@@ -1452,7 +1452,7 @@
           0
         ],
         [
-          45,
+          90,
           0
         ]
       ],
@@ -1467,9 +1467,9 @@
     {
       "id": "a5t",
       "type": "text",
-      "x": 1290,
-      "y": 300,
-      "width": 117.45,
+      "x": 1252,
+      "y": 392,
+      "width": 69.02,
       "height": 35.0,
       "angle": 0,
       "strokeColor": "#1e1e1e",
@@ -1490,13 +1490,13 @@
       "updated": 1797120000000,
       "link": null,
       "locked": false,
-      "text": "chat completions,\nkey spend",
+      "text": "chat calls,\nkey spend",
       "fontSize": 14,
       "fontFamily": 5,
       "textAlign": "left",
       "verticalAlign": "top",
       "containerId": null,
-      "originalText": "chat completions,\nkey spend",
+      "originalText": "chat calls,\nkey spend",
       "autoResize": true,
       "lineHeight": 1.25,
       "index": "b0c"
@@ -1504,9 +1504,9 @@
     {
       "id": "or",
       "type": "diamond",
-      "x": 1325,
+      "x": 1335,
       "y": 340,
-      "width": 270,
+      "width": 260,
       "height": 180,
       "angle": 0,
       "strokeColor": "#1e1e1e",
@@ -1537,7 +1537,7 @@
     {
       "id": "or_t",
       "type": "text",
-      "x": 1402.05,
+      "x": 1407.05,
       "y": 400.0,
       "width": 115.9,
       "height": 60.0,
@@ -1644,76 +1644,6 @@
       "index": "b0g"
     },
     {
-      "id": "hv",
-      "type": "ellipse",
-      "x": 1010,
-      "y": 640,
-      "width": 250,
-      "height": 170,
-      "angle": 0,
-      "strokeColor": "#1e1e1e",
-      "backgroundColor": "#b2f2bb",
-      "fillStyle": "solid",
-      "strokeWidth": 2,
-      "strokeStyle": "solid",
-      "roughness": 1,
-      "opacity": 100,
-      "groupIds": [],
-      "frameId": null,
-      "roundness": null,
-      "seed": 1090340520,
-      "version": 1,
-      "versionNonce": 9920650,
-      "isDeleted": false,
-      "boundElements": [
-        {
-          "type": "text",
-          "id": "hv_t"
-        }
-      ],
-      "updated": 1797120000000,
-      "link": null,
-      "locked": false,
-      "index": "b0h"
-    },
-    {
-      "id": "hv_t",
-      "type": "text",
-      "x": 1066.23,
-      "y": 680.0,
-      "width": 137.54,
-      "height": 90.0,
-      "angle": 0,
-      "strokeColor": "#1e1e1e",
-      "backgroundColor": "transparent",
-      "fillStyle": "solid",
-      "strokeWidth": 2,
-      "strokeStyle": "solid",
-      "roughness": 1,
-      "opacity": 100,
-      "groupIds": [],
-      "frameId": null,
-      "roundness": null,
-      "seed": 1391719672,
-      "version": 1,
-      "versionNonce": 659355471,
-      "isDeleted": false,
-      "boundElements": null,
-      "updated": 1797120000000,
-      "link": null,
-      "locked": false,
-      "text": "hands_voided:\narchive of old\noutage hands,\nno writer today",
-      "fontSize": 18,
-      "fontFamily": 5,
-      "textAlign": "center",
-      "verticalAlign": "middle",
-      "containerId": "hv",
-      "originalText": "hands_voided:\narchive of old\noutage hands,\nno writer today",
-      "autoResize": true,
-      "lineHeight": 1.25,
-      "index": "b0i"
-    },
-    {
       "id": "hf",
       "type": "diamond",
       "x": 1330,
@@ -1722,7 +1652,7 @@
       "height": 180,
       "angle": 0,
       "strokeColor": "#1e1e1e",
-      "backgroundColor": "#ffec99",
+      "backgroundColor": "#b2f2bb",
       "fillStyle": "solid",
       "strokeWidth": 2,
       "strokeStyle": "solid",
@@ -1744,7 +1674,7 @@
       "updated": 1797120000000,
       "link": null,
       "locked": false,
-      "index": "b0j"
+      "index": "b0h"
     },
     {
       "id": "hf_t",
@@ -1781,7 +1711,7 @@
       "originalText": "Hugging Face\n(no upload yet)",
       "autoResize": true,
       "lineHeight": 1.25,
-      "index": "b0k"
+      "index": "b0i"
     },
     {
       "id": "tl",
@@ -1816,7 +1746,7 @@
       "updated": 1797120000000,
       "link": null,
       "locked": false,
-      "index": "b0l"
+      "index": "b0j"
     },
     {
       "id": "tl_t",
@@ -1853,12 +1783,12 @@
       "originalText": "Tools run by hand\n- cmd/why: /why files from a fixture\n- cmd/contract: contract.ts\n  (CI fails when either is stale)\n- dev.sh: local run on the mock model\n- smoke.sh: health, stream, security",
       "autoResize": true,
       "lineHeight": 1.25,
-      "index": "b0m"
+      "index": "b0k"
     },
     {
       "id": "lf",
       "type": "ellipse",
-      "x": 450,
+      "x": 430,
       "y": 900,
       "width": 230,
       "height": 150,
@@ -1886,12 +1816,12 @@
       "updated": 1797120000000,
       "link": null,
       "locked": false,
-      "index": "b0n"
+      "index": "b0l"
     },
     {
       "id": "lf_t",
       "type": "text",
-      "x": 491.955,
+      "x": 471.955,
       "y": 930.0,
       "width": 146.09,
       "height": 90.0,
@@ -1923,14 +1853,14 @@
       "originalText": "Local files:\nhands, prompts,\naiev (when no\nSupabase is set)",
       "autoResize": true,
       "lineHeight": 1.25,
-      "index": "b0o"
+      "index": "b0m"
     },
     {
       "id": "pg",
       "type": "ellipse",
-      "x": 700,
+      "x": 670,
       "y": 860,
-      "width": 280,
+      "width": 370,
       "height": 200,
       "angle": 0,
       "strokeColor": "#1e1e1e",
@@ -1956,14 +1886,14 @@
       "updated": 1797120000000,
       "link": null,
       "locked": false,
-      "index": "b0p"
+      "index": "b0n"
     },
     {
       "id": "pg_t",
       "type": "text",
-      "x": 755.165,
+      "x": 736.94,
       "y": 903.75,
-      "width": 169.67,
+      "width": 236.12,
       "height": 112.5,
       "angle": 0,
       "strokeColor": "#1e1e1e",
@@ -1984,27 +1914,27 @@
       "updated": 1797120000000,
       "link": null,
       "locked": false,
-      "text": "Postgres\n(Supabase)\nhands, prompts and\nreplies, system\nprompts, waitlist",
+      "text": "Postgres (Supabase)\nhands, prompts and replies,\nsystem prompts, waitlist;\nhands_voided: old outage\nhands, no writer today",
       "fontSize": 18,
       "fontFamily": 5,
       "textAlign": "center",
       "verticalAlign": "middle",
       "containerId": "pg",
-      "originalText": "Postgres\n(Supabase)\nhands, prompts and\nreplies, system\nprompts, waitlist",
+      "originalText": "Postgres (Supabase)\nhands, prompts and replies,\nsystem prompts, waitlist;\nhands_voided: old outage\nhands, no writer today",
       "autoResize": true,
       "lineHeight": 1.25,
-      "index": "b0q"
+      "index": "b0o"
     },
     {
       "id": "dx",
       "type": "rectangle",
-      "x": 1030,
+      "x": 1120,
       "y": 890,
-      "width": 310,
+      "width": 300,
       "height": 150,
       "angle": 0,
       "strokeColor": "#1e1e1e",
-      "backgroundColor": "#ffec99",
+      "backgroundColor": "#b2f2bb",
       "fillStyle": "solid",
       "strokeWidth": 2,
       "strokeStyle": "solid",
@@ -2028,12 +1958,12 @@
       "updated": 1797120000000,
       "link": null,
       "locked": false,
-      "index": "b0r"
+      "index": "b0p"
     },
     {
       "id": "dx_t",
       "type": "text",
-      "x": 1061.08,
+      "x": 1146.08,
       "y": 897.5,
       "width": 247.84,
       "height": 135.0,
@@ -2056,23 +1986,23 @@
       "updated": 1797120000000,
       "link": null,
       "locked": false,
-      "text": "Dataset exporter (Python,\nGitHub Actions, nightly)\n- reads 4 Supabase tables\n- runs handev (Go): all-in EV\n- every run skips so far:\n  its secrets are not set",
+      "text": "Dataset exporter (Python,\nGitHub Actions, set nightly)\n- reads 4 Supabase tables\n- runs handev (Go): all-in EV\n- every run skips so far:\n  its secrets are not set",
       "fontSize": 18,
       "fontFamily": 5,
       "textAlign": "center",
       "verticalAlign": "middle",
       "containerId": "dx",
-      "originalText": "Dataset exporter (Python,\nGitHub Actions, nightly)\n- reads 4 Supabase tables\n- runs handev (Go): all-in EV\n- every run skips so far:\n  its secrets are not set",
+      "originalText": "Dataset exporter (Python,\nGitHub Actions, set nightly)\n- reads 4 Supabase tables\n- runs handev (Go): all-in EV\n- every run skips so far:\n  its secrets are not set",
       "autoResize": true,
       "lineHeight": 1.25,
-      "index": "b0s"
+      "index": "b0q"
     },
     {
       "id": "a12",
       "type": "arrow",
-      "x": 1030,
+      "x": 1120,
       "y": 960,
-      "width": 50,
+      "width": 80,
       "height": 0,
       "angle": 0,
       "strokeColor": "#1e1e1e",
@@ -2099,7 +2029,7 @@
           0
         ],
         [
-          -50,
+          -80,
           0
         ]
       ],
@@ -2109,12 +2039,12 @@
       "startArrowhead": null,
       "endArrowhead": "arrow",
       "elbowed": false,
-      "index": "b0t"
+      "index": "b0r"
     },
     {
       "id": "a12t",
       "type": "text",
-      "x": 984,
+      "x": 1058,
       "y": 934,
       "width": 37.42,
       "height": 17.5,
@@ -2146,95 +2076,14 @@
       "originalText": "reads",
       "autoResize": true,
       "lineHeight": 1.25,
-      "index": "b0u"
-    },
-    {
-      "id": "a12b",
-      "type": "arrow",
-      "x": 1135,
-      "y": 890,
-      "width": 0,
-      "height": 80,
-      "angle": 0,
-      "strokeColor": "#1e1e1e",
-      "backgroundColor": "transparent",
-      "fillStyle": "solid",
-      "strokeWidth": 2,
-      "strokeStyle": "solid",
-      "roughness": 1,
-      "opacity": 100,
-      "groupIds": [],
-      "frameId": null,
-      "roundness": null,
-      "seed": 2125037708,
-      "version": 1,
-      "versionNonce": 186024763,
-      "isDeleted": false,
-      "boundElements": null,
-      "updated": 1797120000000,
-      "link": null,
-      "locked": false,
-      "points": [
-        [
-          0,
-          0
-        ],
-        [
-          0,
-          -80
-        ]
-      ],
-      "lastCommittedPoint": null,
-      "startBinding": null,
-      "endBinding": null,
-      "startArrowhead": null,
-      "endArrowhead": "arrow",
-      "elbowed": false,
-      "index": "b0v"
-    },
-    {
-      "id": "a12bt",
-      "type": "text",
-      "x": 1145,
-      "y": 832,
-      "width": 50.36,
-      "height": 35.0,
-      "angle": 0,
-      "strokeColor": "#1e1e1e",
-      "backgroundColor": "transparent",
-      "fillStyle": "solid",
-      "strokeWidth": 2,
-      "strokeStyle": "solid",
-      "roughness": 1,
-      "opacity": 100,
-      "groupIds": [],
-      "frameId": null,
-      "roundness": null,
-      "seed": 1637497891,
-      "version": 1,
-      "versionNonce": 887792911,
-      "isDeleted": false,
-      "boundElements": null,
-      "updated": 1797120000000,
-      "link": null,
-      "locked": false,
-      "text": "counts\nper day",
-      "fontSize": 14,
-      "fontFamily": 5,
-      "textAlign": "left",
-      "verticalAlign": "top",
-      "containerId": null,
-      "originalText": "counts\nper day",
-      "autoResize": true,
-      "lineHeight": 1.25,
-      "index": "b0w"
+      "index": "b0s"
     },
     {
       "id": "a13",
       "type": "arrow",
-      "x": 1290,
+      "x": 1320,
       "y": 890,
-      "width": 172,
+      "width": 142,
       "height": 70,
       "angle": 0,
       "strokeColor": "#1e1e1e",
@@ -2265,11 +2114,11 @@
           -35
         ],
         [
-          172,
+          142,
           -35
         ],
         [
-          172,
+          142,
           -70
         ]
       ],
@@ -2279,12 +2128,12 @@
       "startArrowhead": null,
       "endArrowhead": "arrow",
       "elbowed": false,
-      "index": "b0x"
+      "index": "b0t"
     },
     {
       "id": "a13t",
       "type": "text",
-      "x": 1300,
+      "x": 1330,
       "y": 862,
       "width": 110.12,
       "height": 17.5,
@@ -2316,15 +2165,15 @@
       "originalText": "pull, then upload",
       "autoResize": true,
       "lineHeight": 1.25,
-      "index": "b0y"
+      "index": "b0u"
     },
     {
       "id": "a4b",
       "type": "text",
       "x": 768,
       "y": 398,
-      "width": 88.69,
-      "height": 35.0,
+      "width": 110.33,
+      "height": 52.5,
       "angle": 0,
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
@@ -2344,16 +2193,16 @@
       "updated": 1797120000000,
       "link": null,
       "locked": false,
-      "text": "also /models,\n/usage",
+      "text": "also /models,\n/usage; /prompt\nwhen saving",
       "fontSize": 14,
       "fontFamily": 5,
       "textAlign": "left",
       "verticalAlign": "top",
       "containerId": null,
-      "originalText": "also /models,\n/usage",
+      "originalText": "also /models,\n/usage; /prompt\nwhen saving",
       "autoResize": true,
       "lineHeight": 1.25,
-      "index": "b0z"
+      "index": "b0v"
     }
   ],
   "appState": {
