@@ -60,12 +60,12 @@ func lineDiff(saved, built []byte) string {
 		switch {
 		case i < len(a) && j < len(b) && a[i] == b[j]:
 			i, j = i+1, j+1
-		case j < len(b) && (i == len(a) || common[i][j+1] >= common[i+1][j]):
-			out = append(out, fmt.Sprintf("+%4d %s", j+1, b[j]))
-			j++
-		default:
+		case i < len(a) && (j == len(b) || common[i+1][j] >= common[i][j+1]):
 			out = append(out, fmt.Sprintf("-%4d %s", i+1, a[i]))
 			i++
+		default:
+			out = append(out, fmt.Sprintf("+%4d %s", j+1, b[j]))
+			j++
 		}
 	}
 	return strings.Join(out, "\n")
