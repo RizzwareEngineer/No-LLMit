@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DEFAULT_TABLE, frozenAction, frozenSnapshot, openAbout, openAboutTab, routeToFrozenEngine, routeToStatsEngine } from './fixture/table';
-import { FIXTURE_PORTS } from './fixture/ports';
+import { ENGINE_URL, FIXTURE_PORTS } from './fixture/ports';
 import { moreLabel } from '../src/lib/aboutData';
 import { FULL_ROW_COLUMNS } from '../src/lib/aboutTurn';
 
@@ -110,7 +110,7 @@ test('the About marks measure the table only while About is on screen, and the d
   expect(statsFetches).toEqual([]);
 });
 
-test('the dataset waitlist in Next counts sign-ups, refuses an address that is not one without sending it, and takes a real one while Next stays open, and How at step 3 has no waitlist form', async ({ page }) => {
+test('the dataset waitlist in Next counts sign-ups, refuses an address that is not one without sending it, and takes a real one while Next stays open; a server error shows the failure, a server 400 marks the address invalid, a filled honeypot or a second click while a join is pending sends nothing; every link that opens a new tab has noopener; and How at step 3 has no waitlist form', async ({ page }) => {
   const posts: string[] = [];
   page.on('request', r => { if (r.method() === 'POST' && r.url().endsWith('/api/waitlist')) posts.push(r.postData() ?? ''); });
   await routeToStatsEngine(page);
@@ -130,6 +130,48 @@ test('the dataset waitlist in Next counts sign-ups, refuses an address that is n
   await expect(form.locator('[data-waitlist-count]')).toHaveText('1 on the waitlist');
   expect(posts.map(p => JSON.parse(p))).toEqual([{ email: 'viewer@example.com' }]);
   await expect(about(page).getByRole('tab', { name: 'Next', exact: true })).toHaveAttribute('aria-selected', 'true');
+
+  const newTabRels = await page.locator('a[target="_blank"]').evaluateAll(links => links.map(a => a.getAttribute('rel') ?? ''));
+  expect(newTabRels.length).toBeGreaterThanOrEqual(2);
+  expect(newTabRels.filter(rel => !rel.split(/\s+/).includes('noopener'))).toEqual([]);
+
+  let answer: 'error' | 'refused' | 'ok' | 'held' = 'error';
+  let release!: () => void;
+  const held = new Promise<void>(r => { release = r; });
+  await page.route(`${ENGINE_URL}/api/waitlist`, async route => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    if (answer === 'error') return route.fulfill({ status: 500, json: { error: 'down' } });
+    if (answer === 'refused') return route.fulfill({ status: 400, json: { error: 'invalid email' } });
+    if (answer === 'held') await held;
+    await route.fulfill({ json: { count: 2 } });
+  });
+  const join = form.getByRole('button', { name: 'Join the dataset waitlist' });
+  const said = form.locator('[data-waitlist-said]');
+  await email.fill('second@example.com');
+  await join.click(IN_VIEW);
+  await expect(said).toHaveText('Couldn’t join right now, try again.');
+  await expect(email).not.toHaveAttribute('aria-invalid', 'true');
+  answer = 'refused';
+  await join.click(IN_VIEW);
+  await expect(said).toHaveText('That doesn’t look like an email.');
+  await expect(email).toHaveAttribute('aria-invalid', 'true');
+  expect(posts).toHaveLength(3);
+
+  answer = 'ok';
+  const honeypot = form.locator('input[name="website"]');
+  await honeypot.fill('https://bot.example', { force: true });
+  await join.click(IN_VIEW);
+  await expect(said).toHaveText('You’re on the list.');
+  expect(posts, 'a filled honeypot sends nothing').toHaveLength(3);
+  await honeypot.fill('', { force: true });
+
+  answer = 'held';
+  await join.click(IN_VIEW);
+  await expect.poll(() => posts.length).toBe(4);
+  await join.click({ ...IN_VIEW, force: true });
+  release();
+  await expect(form.locator('[data-waitlist-count]')).toHaveText('2 on the waitlist');
+  expect(posts, 'a second click while a join is pending sends nothing').toHaveLength(4);
 
   await about(page).getByRole('tab', { name: 'How', exact: true }).click(IN_VIEW);
   await toStep(page, 3);

@@ -4,6 +4,10 @@ import { PLAY_MS, REPLAY_IDLE, TIMELINE_EVERY, replayClock, replayFrame, replayH
 const M = PLAY_MS;
 
 describe('the History replay', () => {
+  it('runs for 120 seconds', () => {
+    expect(PLAY_MS).toBe(120_000);
+  });
+
   it('shows now before it is started', () => {
     expect(REPLAY_IDLE).toEqual({ start: null, speed: 1, held: null });
     expect(replayProgress(REPLAY_IDLE, 123_456)).toBe(1);
