@@ -172,14 +172,6 @@ test('the waitlist shows the failure on a server error and marks the address inv
   await expect(email).toHaveAttribute('aria-invalid', 'true');
   expect(posts).toHaveLength(2);
 
-  answer = 'ok';
-  const honeypot = form.locator('input[name="website"]');
-  await honeypot.fill('https://bot.example', { force: true });
-  await join.click(IN_VIEW);
-  await expect(said).toHaveText('You’re on the list.');
-  expect(posts, 'a filled honeypot sends nothing').toHaveLength(2);
-  await honeypot.fill('', { force: true });
-
   answer = 'held';
   await join.click(IN_VIEW);
   await expect.poll(() => posts.length).toBe(3);
@@ -187,4 +179,15 @@ test('the waitlist shows the failure on a server error and marks the address inv
   release();
   await expect(form.locator('[data-waitlist-count]')).toHaveText('6 on the waitlist');
   expect(posts, 'a second click while a join is pending sends nothing').toHaveLength(3);
+
+  answer = 'ok';
+  await email.fill('');
+  await join.click(IN_VIEW);
+  await expect(said).toHaveText('That doesn’t look like an email.');
+  await email.fill('viewer@example.com');
+  const honeypot = form.locator('input[name="website"]');
+  await honeypot.fill('https://bot.example', { force: true });
+  await join.click(IN_VIEW);
+  await expect(said).toHaveText('You’re on the list.');
+  expect(posts, 'a filled honeypot sends nothing').toHaveLength(3);
 });

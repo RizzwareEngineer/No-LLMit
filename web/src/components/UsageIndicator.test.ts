@@ -30,11 +30,12 @@ test('no usage or an error shows question marks and empty bars, and the bars nev
   assert.deepEqual(none.map(b => b.share), [0, 0]);
 });
 
-test('the bars turn red past 80 percent of the daily cap, and are not red at 79 percent', () => {
+test('the bars turn red past 80 percent of the daily cap, and are amber, not red, at exactly 80 percent and at 79 percent', () => {
   const fills = (callsToday: number) => [...renderToStaticMarkup(createElement(UsageIndicator, {
     usage: usage({ table: { callsToday, dailyCallCap: 5000, open: true, openHour: 0, closeHour: 0, spectators: 0 } }), error: false, tableKey: null,
   })).matchAll(/role="meter"[^>]*><div[^>]*background:([^;"]+)/g)].map(m => m[1]);
   assert.deepEqual(fills(4050), ['rgb(235, 87, 87)', 'rgb(235, 87, 87)']);
+  assert.deepEqual(fills(4000), ['rgb(203, 145, 47)', 'rgb(203, 145, 47)']);
   assert.lengthOf(fills(3950), 2);
   assert.notInclude(fills(3950), 'rgb(235, 87, 87)');
 });
