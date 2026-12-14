@@ -149,6 +149,11 @@ def test_the_prompt_endpoint_returns_the_settings():
         "request_timeout_s": decide.REQUEST_TIMEOUT, "retry_limit": 1, "provider_retry_limit": len(decide.BACKOFF),
         "provider_backoff_s": list(decide.BACKOFF), "min_request_s": decide.MIN_REQUEST,
     }
+    assert body["settings"] == {
+        "temperature": 0.7, "max_tokens": 1536, "reasoning_max_tokens": 1024, "turn_budget_s": 45.0,
+        "request_timeout_s": 25.0, "retry_limit": 1, "provider_retry_limit": 2, "provider_backoff_s": [1.0, 2.0],
+        "min_request_s": 3.0,
+    }
 
 
 def test_decide_returns_the_attempts_and_the_requested_model():
