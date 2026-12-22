@@ -36,7 +36,7 @@ type handRecorder struct {
 
 func newHandRecorder(gs *game.GameState, tableID, tableKey string, rebought []int) *handRecorder {
 	r := &handRecorder{record: history.HandRecord{
-		Schema:     history.SchemaV2,
+		Schema:     history.SchemaV3,
 		HandID:     fmt.Sprintf("%s-%06d", tableID, gs.HandNumber),
 		TableID:    tableID,
 		TableKey:   tableKey,
@@ -204,13 +204,13 @@ func (r *handRecorder) finish(gs *game.GameState) (history.HandRecord, []HandPro
 	r.record.EndedAt = time.Now().UTC()
 	r.record.Board = game.CardStrings(gs.CommunityCards)
 
-	wentToShowdown := false
-	r.record.Result = history.HandResult{Pots: []history.PotRecord{}, Showdown: []history.ShowdownRecord{}, Net: map[string]int{}}
+	wentToShowdown := gs.CountActivePlayers() > 1
+	r.record.Result = history.HandResult{Pots: []history.PotRecord{}, Uncalled: []history.UncalledRecord{}, Showdown: []history.ShowdownRecord{}, Net: map[string]int{}}
 	for _, w := range gs.Winners {
-		if w.PotNumber != 0 {
-			wentToShowdown = true
-		}
 		r.record.Result.Pots = append(r.record.Result.Pots, history.PotRecord{Amount: w.Amount, WinnerSeat: w.PlayerIdx, EligibleSeats: w.EligiblePlayers, PotNumber: w.PotNumber})
+	}
+	for _, u := range gs.Uncalled {
+		r.record.Result.Uncalled = append(r.record.Result.Uncalled, history.UncalledRecord{Seat: u.PlayerIdx, Amount: u.Amount})
 	}
 
 	for _, seat := range r.record.Seats {

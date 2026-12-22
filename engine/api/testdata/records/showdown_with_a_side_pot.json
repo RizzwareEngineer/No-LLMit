@@ -1,5 +1,5 @@
 {
-  "schema": 2,
+  "schema": 3,
   "hand_id": "tbl_test-000001",
   "table_id": "tbl_test",
   "table_key": "5-10-100bb",
@@ -739,6 +739,7 @@
         "pot_number": 2
       }
     ],
+    "uncalled": [],
     "showdown": [
       {
         "seat": 0,
