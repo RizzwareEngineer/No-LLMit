@@ -1,4 +1,6 @@
 import { expect, test } from '@playwright/test';
+import type { UsagePayload } from '../src/lib/contract';
+import { ENGINE_URL } from './fixture/ports';
 import { handNumber, statusRow } from './fixture/table';
 
 test('a hand plays to its end, its win is shown, and the next hand begins', async ({ page }) => {
@@ -24,4 +26,18 @@ test('a hand plays to its end, its win is shown, and the next hand begins', asyn
   const watching = Number(/(\d+) watching/.exec(await statusRow(page).innerText())?.[1] ?? -1);
   expect(watching).toBeGreaterThanOrEqual(1);
   expect(hands.map(s => s.hand).every((h, i, all) => i === 0 || h >= all[i - 1])).toBe(true);
+});
+
+test('the status row shows exactly the watcher count the engine reports, zero included, and a new count after the page fetches usage again', async ({ page }) => {
+  let spectators = 0;
+  await page.route(`${ENGINE_URL}/api/usage`, async route => {
+    const response = await route.fetch();
+    const usage = (await response.json()) as UsagePayload;
+    await route.fulfill({ response, json: { ...usage, table: { ...usage.table, spectators } } });
+  });
+  await page.goto('/');
+  await expect(statusRow(page)).toContainText('· 0 watching');
+  spectators = 37;
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(statusRow(page)).toContainText('· 37 watching');
 });

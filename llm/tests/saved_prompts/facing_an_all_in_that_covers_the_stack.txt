@@ -1,0 +1,11 @@
+Blinds 5/10.
+
+Opponents:
+Player 2 (SB): 995 (99.5 BB)
+Player 1 (BTN): 0 (0 BB)
+
+You are Player 3 (BB), 240 (24 BB), holding 3h Jd.
+
+Preflop: Player 2 (SB) posts 5, Player 3 (BB) posts 10, Player 1 (BTN) all-in for 1,000, Player 2 (SB) folds. Pot 1,015.
+
+Legal actions: fold, call all-in 240.

@@ -242,10 +242,10 @@ func waitlistFrom(h http.Handler, addr, email string) int {
 	return rec.Code
 }
 
-func TestWaitlistLimitsEachSender(t *testing.T) {
+func TestWaitlistLimitsEachSenderTo5(t *testing.T) {
 	list := &memoryWaitlist{emails: map[string]bool{}}
 	h := waitlistHandler(list, defaultWaitlistDailyMax)
-	for i := range waitlistPerAddress {
+	for i := range 5 {
 		if code := waitlistFrom(h, "203.0.113.7", fmt.Sprintf("a%d@example.com", i)); code != 201 {
 			t.Errorf("attempt %d: %d", i+1, code)
 		}
@@ -258,7 +258,7 @@ func TestWaitlistLimitsEachSender(t *testing.T) {
 	if code := waitlistFrom(h, "203.0.113.8", "other@example.com"); code != 201 {
 		t.Errorf("another sender: %d", code)
 	}
-	for i := range waitlistPerAddress {
+	for i := range 5 {
 		waitlistFrom(h, fmt.Sprintf("2001:db8:1:2::%x", i+1), fmt.Sprintf("v6-%d@example.com", i))
 	}
 	if code := waitlistFrom(h, "2001:db8:1:2:ffff::9", "v6-more@example.com"); code != 429 {
@@ -267,12 +267,12 @@ func TestWaitlistLimitsEachSender(t *testing.T) {
 	if code := waitlistFrom(h, "2001:db8:1:3::1", "v6-next@example.com"); code != 201 {
 		t.Errorf("the next /64: %d", code)
 	}
-	for i := range waitlistPerAddress + 3 {
+	for i := range 5 + 3 {
 		if code := waitlistFrom(h, "", fmt.Sprintf("local%d@example.com", i)); code != 201 {
 			t.Errorf("local attempt %d: %d", i+1, code)
 		}
 	}
-	if n, _ := list.count(); n != 2*waitlistPerAddress+2+waitlistPerAddress+3 {
+	if n, _ := list.count(); n != 2*5+2+5+3 {
 		t.Errorf("%d addresses stored", n)
 	}
 	if code, out := waitlistCall(t, h, "GET", ""); code != 200 || out["count"] == nil {

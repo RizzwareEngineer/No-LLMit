@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -80,10 +81,10 @@ func TestGetLLMDecisionPostsTheStateAndReadsTheMove(t *testing.T) {
 	}
 }
 
-func TestLLMServiceTokenIsSent(t *testing.T) {
-	var auths []string
+func TestLLMServiceTokenIsSentOnEveryCall(t *testing.T) {
+	var calls []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		auths = append(auths, r.Header.Get("Authorization"))
+		calls = append(calls, r.Method+" "+r.URL.Path+" "+r.Header.Get("Authorization"))
 		if r.URL.Path == "/decide" {
 			w.Write([]byte(`{"action":"FOLD","status":"ok"}`))
 			return
@@ -102,12 +103,29 @@ func TestLLMServiceTokenIsSent(t *testing.T) {
 	if _, err := GetLLMUsage(); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := RenderPrompt(DecisionRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := GetPromptInfo(); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := GetSeated(0); err != nil {
+		t.Fatal(err)
+	}
 	llmServiceToken = ""
 	if _, err := GetLLMUsage(); err != nil {
 		t.Fatal(err)
 	}
-	if len(auths) != 3 || auths[0] != "Bearer s3cret" || auths[1] != "Bearer s3cret" || auths[2] != "" {
-		t.Errorf("Authorization headers sent: %q", auths)
+	want := []string{
+		"POST /decide Bearer s3cret",
+		"GET /usage Bearer s3cret",
+		"POST /prompt Bearer s3cret",
+		"GET /prompt Bearer s3cret",
+		"GET /models Bearer s3cret",
+		"GET /usage ",
+	}
+	if strings.Join(calls, "|") != strings.Join(want, "|") {
+		t.Errorf("calls with their Authorization header:\n got %q\nwant %q", calls, want)
 	}
 }
 

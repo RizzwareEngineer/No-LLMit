@@ -1,0 +1,10 @@
+Blinds 5/10.
+
+Opponents:
+Player 2 (BB): 810 (81 BB)
+
+You are Player 1 (BTN), 1,470 (147 BB), holding 6c Jh.
+
+Preflop: Player 1 (BTN) posts 5, Player 2 (BB) posts 10, Player 1 (BTN) raises to 30, Player 2 (BB) raises to 90. Pot 120.
+
+Legal actions: fold, call 60, raise to 150–1,500, raise all-in 1,500.

@@ -96,7 +96,7 @@ func netSum(r history.HandRecord) int {
 	return sum
 }
 
-func TestHandRecordThroughShowdown(t *testing.T) {
+func TestHandRecordListsTheShowdownOnlyWhenTheHandWentToOne(t *testing.T) {
 	record, prompts := playTable(t, abc, nil, nil, nil, []client.LLMDecisionResponse{
 		reply("RAISE", 30), reply("CALL", 0), reply("CALL", 0),
 		reply("CHECK", 0), reply("RAISE", 40), reply("CALL", 0), reply("FOLD", 0),
@@ -162,6 +162,11 @@ func TestHandRecordThroughShowdown(t *testing.T) {
 	doc, _ := json.Marshal(record)
 	if strings.Contains(string(doc), "Legal actions:") {
 		t.Error("hand record should not contain prompt text")
+	}
+
+	folded, _ := playTable(t, abc, nil, nil, nil, []client.LLMDecisionResponse{reply("RAISE", 30), reply("FOLD", 0), reply("FOLD", 0)})
+	if len(folded.Result.Pots) != 1 || len(folded.Result.Showdown) != 0 {
+		t.Errorf("hand won by folds: pots %+v, showdown %+v; want one pot and no showdown", folded.Result.Pots, folded.Result.Showdown)
 	}
 }
 

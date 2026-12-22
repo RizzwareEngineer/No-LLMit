@@ -122,7 +122,7 @@ test('old ?t= and ?tables=1 links open their view once and the address becomes /
   expect(errors).toEqual([]);
 });
 
-test('/robots.txt allows every crawler and names the sitemap, /sitemap.xml lists the home page, the home page names / as canonical, and an unknown path and the deleted /a still land on /', async ({ page, request }) => {
+test('/robots.txt allows every crawler and names the sitemap, /sitemap.xml lists the home page, the home page names / as canonical, /about, /stats and a path under each redirect to / by their own rules, and an unknown path and the deleted /a still land on /', async ({ page, request }) => {
   const robots = await request.get('/robots.txt', { maxRedirects: 0 });
   expect(robots.status()).toBe(200);
   const robotsText = await robots.text();
@@ -132,6 +132,11 @@ test('/robots.txt allows every crawler and names the sitemap, /sitemap.xml lists
   const sitemap = await request.get('/sitemap.xml', { maxRedirects: 0 });
   expect(sitemap.status()).toBe(200);
   expect([...(await sitemap.text()).matchAll(/<loc>([^<]*)<\/loc>/g)].map(m => m[1])).toEqual(['https://no-llmit.com/']);
+  for (const old of ['/about', '/about/x', '/stats', '/stats/x']) {
+    const moved = await request.get(old, { maxRedirects: 0 });
+    expect([moved.status(), moved.headers().location], old).toEqual([307, '/']);
+    expect(moved.headers()['content-type'] ?? '', `${old} is sent on by its own rule, not by the page for unknown paths`).not.toContain('text/html');
+  }
   await routeToFrozenEngine(page);
   await page.goto('/');
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://no-llmit.com');
