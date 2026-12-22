@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DEFAULT_TABLE, frozenAction, frozenSnapshot, openAbout, openAboutTab, routeToFrozenEngine, routeToStatsEngine } from './fixture/table';
-import { FIXTURE_PORTS } from './fixture/ports';
+import { ENGINE_URL, FIXTURE_PORTS } from './fixture/ports';
 import { moreLabel } from '../src/lib/aboutData';
 import { FULL_ROW_COLUMNS } from '../src/lib/aboutTurn';
 
@@ -135,4 +135,59 @@ test('the dataset waitlist in Next counts sign-ups, refuses an address that is n
   await toStep(page, 3);
   await expect(about(page)).toHaveAttribute('data-step-focus', '3');
   await expect(frame(page).getByRole('form', { name: 'Dataset waitlist' })).toHaveCount(0);
+});
+
+test('the waitlist shows the failure on a server error and marks the address invalid on a server 400, sends nothing for a filled honeypot or a second click while a join is pending, and every link in Next that opens a new tab has noopener', async ({ page }) => {
+  const posts: string[] = [];
+  page.on('request', r => { if (r.method() === 'POST' && r.url().endsWith('/api/waitlist')) posts.push(r.postData() ?? ''); });
+  let answer: 'error' | 'refused' | 'ok' | 'held' = 'error';
+  let release!: () => void;
+  const held = new Promise<void>(r => { release = r; });
+  await routeToStatsEngine(page);
+  await page.route(`${ENGINE_URL}/api/waitlist`, async route => {
+    if (route.request().method() !== 'POST') return route.fulfill({ json: { count: 5 } });
+    if (answer === 'error') return route.fulfill({ status: 500, json: { error: 'down' } });
+    if (answer === 'refused') return route.fulfill({ status: 400, json: { error: 'invalid email' } });
+    if (answer === 'held') await held;
+    await route.fulfill({ json: { count: 6 } });
+  });
+  await openAboutTab(page, 'Next');
+  const form = about(page).locator('[data-view-panel="next"]').getByRole('form', { name: 'Dataset waitlist' });
+  const email = form.getByRole('textbox', { name: 'Email', exact: true });
+  const join = form.getByRole('button', { name: 'Join the dataset waitlist' });
+  const said = form.locator('[data-waitlist-said]');
+  await expect(form.locator('[data-waitlist-count]')).toHaveText('5 on the waitlist');
+
+  const newTabRels = await page.locator('a[target="_blank"]').evaluateAll(links => links.map(a => a.getAttribute('rel') ?? ''));
+  expect(newTabRels.length).toBeGreaterThanOrEqual(2);
+  expect(newTabRels.filter(rel => !rel.split(/\s+/).includes('noopener'))).toEqual([]);
+
+  await email.fill('viewer@example.com');
+  await join.click(IN_VIEW);
+  await expect(said).toHaveText('Couldn’t join right now, try again.');
+  await expect(email).not.toHaveAttribute('aria-invalid', 'true');
+  answer = 'refused';
+  await join.click(IN_VIEW);
+  await expect(said).toHaveText('That doesn’t look like an email.');
+  await expect(email).toHaveAttribute('aria-invalid', 'true');
+  expect(posts).toHaveLength(2);
+
+  answer = 'held';
+  await join.click(IN_VIEW);
+  await expect.poll(() => posts.length).toBe(3);
+  await join.click({ ...IN_VIEW, force: true });
+  release();
+  await expect(form.locator('[data-waitlist-count]')).toHaveText('6 on the waitlist');
+  expect(posts, 'a second click while a join is pending sends nothing').toHaveLength(3);
+
+  answer = 'ok';
+  await email.fill('');
+  await join.click(IN_VIEW);
+  await expect(said).toHaveText('That doesn’t look like an email.');
+  await email.fill('viewer@example.com');
+  const honeypot = form.locator('input[name="website"]');
+  await honeypot.fill('https://bot.example', { force: true });
+  await join.click(IN_VIEW);
+  await expect(said).toHaveText('You’re on the list.');
+  expect(posts, 'a filled honeypot sends nothing').toHaveLength(3);
 });

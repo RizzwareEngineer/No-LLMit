@@ -93,3 +93,12 @@ def test_upload_needs_a_token_except_for_a_dry_run(tmp_path, monkeypatch, capsys
     assert EXPORTED not in printed and WINDOW not in printed
     with pytest.raises(SystemExit):
         upload.main(["--out", str(out)], api=FakeApi())
+    monkeypatch.setenv("HF_REPO", "o/r")
+    api = FakeApi()
+    with pytest.raises(SystemExit, match="Set HF_TOKEN and HF_REPO"):
+        upload.main(["--out", str(out)], api=api)
+    monkeypatch.delenv("HF_REPO")
+    monkeypatch.setenv("HF_TOKEN", "t")
+    with pytest.raises(SystemExit, match="Set HF_TOKEN and HF_REPO"):
+        upload.main(["--out", str(out)], api=api)
+    assert api.calls == []

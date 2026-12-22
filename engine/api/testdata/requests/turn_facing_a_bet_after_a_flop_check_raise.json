@@ -1,0 +1,161 @@
+{
+  "player_name": "A",
+  "small_blind": 5,
+  "big_blind": 10,
+  "seats": [
+    {
+      "seat": 3,
+      "position": "SB",
+      "stack": 995
+    },
+    {
+      "seat": 4,
+      "position": "BB",
+      "stack": 650
+    },
+    {
+      "seat": 5,
+      "position": "UTG",
+      "stack": 1100
+    },
+    {
+      "seat": 0,
+      "position": "MP",
+      "stack": 850
+    },
+    {
+      "seat": 1,
+      "position": "CO",
+      "stack": 1200
+    },
+    {
+      "seat": 2,
+      "position": "BTN",
+      "stack": 770
+    }
+  ],
+  "streets": [
+    {
+      "street": "preflop",
+      "board": [],
+      "pot": 0,
+      "actions": [
+        {
+          "seat": 3,
+          "action": "post",
+          "amount": 5
+        },
+        {
+          "seat": 4,
+          "action": "post",
+          "amount": 10
+        },
+        {
+          "seat": 5,
+          "action": "fold"
+        },
+        {
+          "seat": 0,
+          "action": "raise",
+          "amount": 30
+        },
+        {
+          "seat": 1,
+          "action": "fold"
+        },
+        {
+          "seat": 2,
+          "action": "call",
+          "amount": 30
+        },
+        {
+          "seat": 3,
+          "action": "fold"
+        },
+        {
+          "seat": 4,
+          "action": "call",
+          "amount": 20
+        }
+      ]
+    },
+    {
+      "street": "flop",
+      "board": [
+        "4s",
+        "7d",
+        "8d"
+      ],
+      "pot": 95,
+      "actions": [
+        {
+          "seat": 4,
+          "action": "check"
+        },
+        {
+          "seat": 0,
+          "action": "raise",
+          "amount": 40
+        },
+        {
+          "seat": 2,
+          "action": "fold"
+        },
+        {
+          "seat": 4,
+          "action": "raise",
+          "amount": 120
+        },
+        {
+          "seat": 0,
+          "action": "call",
+          "amount": 80
+        }
+      ]
+    },
+    {
+      "street": "turn",
+      "board": [
+        "4s",
+        "7d",
+        "8d",
+        "Qc"
+      ],
+      "pot": 335,
+      "actions": [
+        {
+          "seat": 4,
+          "action": "raise",
+          "amount": 150
+        }
+      ]
+    }
+  ],
+  "seat": 0,
+  "position": "MP",
+  "hole_cards": [
+    "3c",
+    "2c"
+  ],
+  "pot": 485,
+  "to_call": 150,
+  "stack": 850,
+  "legal_actions": [
+    {
+      "type": "FOLD"
+    },
+    {
+      "type": "CALL",
+      "amount": 150
+    },
+    {
+      "type": "RAISE",
+      "min": 300,
+      "max": 850
+    },
+    {
+      "type": "ALL-IN",
+      "amount": 850
+    }
+  ]
+}

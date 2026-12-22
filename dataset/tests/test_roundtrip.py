@@ -10,7 +10,7 @@ import pytest
 
 import export
 import hh
-from conftest import GENERATED, REPRO, all_sources, jsonl, read, run_export, schema1, systems
+from conftest import GENERATED, REPRO, all_sources, jsonl, read, run_export, schema1, schema2, systems
 from replay import kind
 from rows import PROVIDER_FAILURES, SEP, hand_day, table_buy_in, when, word
 from schema import ATTEMPTS, DAY_TABLES
@@ -100,6 +100,19 @@ def test_attempt_rows_round_trip(exported):
                 assert r["model_served"] == at["model"] and r["upstream_provider"] == at["upstream_provider"]
                 assert r["stated_action"] == word(at["stated_action"], {kind(x["type"]) for x in a["legal_actions"]})
     assert checked > 0
+
+
+def test_an_attempt_keeps_its_provider_retries_and_its_timed_out_flag_as_two_separate_facts(tmp_path):
+    hands, prompts, system_rows = schema2()
+    retried, timed_out = hands[0]["actions"][0], hands[0]["actions"][1]
+    retried["attempts"][0].update(provider_retries=2, timed_out=False)
+    timed_out["attempts"][1].update(provider_retries=0, timed_out=True)
+    out = tmp_path / "out"
+    export.export(hands, prompts, export.known_systems(str(out), system_rows), str(out))
+    rows = {(a["decision_id"], a["attempt"]): (a["provider_retries"], a["timed_out"]) for a in read(out, "attempts")}
+    assert rows.pop((retried["prompt_id"], 1)) == (2, False)
+    assert rows.pop((timed_out["prompt_id"], 2)) == (0, True)
+    assert rows and set(rows.values()) == {(0, False)}
 
 
 def test_schema_1_columns_it_cannot_fill_are_null(exported):

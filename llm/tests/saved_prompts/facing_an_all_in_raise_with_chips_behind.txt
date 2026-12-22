@@ -1,0 +1,11 @@
+Blinds 5/10.
+
+Opponents:
+Player 3 (BB): 990 (99 BB)
+Player 1 (BTN): 0 (0 BB)
+
+You are Player 2 (SB), 995 (99.5 BB), holding 5d Qh.
+
+Preflop: Player 2 (SB) posts 5, Player 3 (BB) posts 10, Player 1 (BTN) all-in for 400. Pot 415.
+
+Legal actions: fold, call 395, raise to 790–1,000, raise all-in 1,000.

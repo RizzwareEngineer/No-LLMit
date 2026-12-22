@@ -85,11 +85,19 @@ def test_only_the_service_role_may_save():
     assert "service_role" in grants and not {"anon", "authenticated", "PUBLIC"} & set(grants)
 
 
-def test_a_hand_moves_to_hands_voided_column_for_column():
+def test_a_hand_and_its_decision_prompts_move_to_the_voided_tables_column_for_column():
+    from conftest import schema2 as fixtures
     fresh(MIGRATIONS)
     psql(f"select public.save_hand(p_hand => {lit(hand('tbl_void', '1-2-100bb'))}, p_prompts => '[]'::jsonb, p_system_prompt => 'S')")
     psql("insert into public.hands_voided select * from public.hands")
     assert psql("select count(*) from public.hands_voided") == "1"
+    hands, prompts, systems = fixtures()
+    save_v2(hands[0], prompts, systems[0]["system_prompt"], systems[0]["settings"])
+    psql("insert into public.decision_prompts_voided select * from public.decision_prompts")
+    rows = "select coalesce(json_agg(to_jsonb(t) order by prompt_id), '[]') from public.{} t"
+    moved, kept = json.loads(psql(rows.format("decision_prompts_voided"))), json.loads(psql(rows.format("decision_prompts")))
+    assert len(moved) == 10 and moved == kept
+    assert any(r["retry_prompt"] for r in moved) and all(r["attempts"] for r in moved)
 
 
 def test_rows_saved_by_save_hand_export_like_the_engine_files(tmp_path):

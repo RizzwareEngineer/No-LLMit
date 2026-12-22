@@ -1,0 +1,17 @@
+Blinds 5/10.
+
+Opponents:
+Player 8 (SB): 1,948 (194.8 BB)
+Player 9 (BB): 1,980 (198 BB)
+Player 1 (UTG): 2,057 (205.7 BB)
+Player 2 (UTG+1): 1,970 (197 BB)
+Player 3 (MP): 1,970 (197 BB)
+Player 4 (MP+1): 2,000 (200 BB)
+Player 5 (HJ): 2,000 (200 BB)
+Player 7 (BTN): 1,995 (199.5 BB)
+
+You are Player 6 (CO), 1,990 (199 BB), holding 4h Ks.
+
+Preflop: Player 8 (SB) posts 5, Player 9 (BB) posts 10, Player 1 (UTG) folds, Player 2 (UTG+1) raises to 30, Player 3 (MP) calls 30, Player 4 (MP+1) folds, Player 5 (HJ) folds. Pot 75.
+
+Legal actions: fold, call 30, raise to 50–1,990, raise all-in 1,990.

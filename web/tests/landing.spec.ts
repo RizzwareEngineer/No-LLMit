@@ -12,12 +12,30 @@ const shove = states.find(s => s.players.some(p => p.winChance != null))!;
 const before = states[states.indexOf(shove) - 1];
 const complete = states.at(-1)!;
 
-test('the landing is the 5/10 table at 200 BB drawn as the engine has it, stays at the top while Stats is built, and shows an all-in run-out with the engine\'s win chances until the hand ends', async ({ page }) => {
+const seatsBySide = (page: Page) => page.locator('section[data-screen] [data-desk-table]').first().evaluate(table => {
+  const edge = table.getBoundingClientRect(), near = (a: number, b: number) => Math.abs(a - b) <= 2;
+  const sides: Record<'top' | 'left' | 'right' | 'bottom', [string, string, string][]> = { top: [], left: [], right: [], bottom: [] };
+  const seats = [...table.querySelectorAll<HTMLElement>('[data-seat]')].map(s => ({ s, r: s.getBoundingClientRect() })).sort((a, b) => a.r.top - b.r.top || a.r.left - b.r.left);
+  for (const { s, r } of seats) {
+    const side = near(r.top, edge.top) ? 'top' : near(r.bottom, edge.bottom) ? 'bottom' : near(r.left, edge.left) ? 'left' : near(r.right, edge.right) ? 'right' : null;
+    const name = s.querySelector('[data-lod-text] > [title]');
+    if (side) sides[side].push([s.dataset.seat!, name?.getAttribute('title') ?? '', name?.firstChild?.nodeType === Node.TEXT_NODE ? name.firstChild.textContent ?? '' : '']);
+  }
+  return sides;
+});
+
+test('the landing is the 5/10 table at 200 BB drawn as the engine has it, each seat named in full on its side of the nine-seat table with the full name drawn where it fits at 1440 wide, stays at the top while Stats is built, and shows an all-in run-out with the engine\'s win chances until the hand ends, where the winning seat shows its win after a plus in the win colour', async ({ page }) => {
   const snapshot = await frozenSnapshot();
   const table = snapshot.tables[DEFAULT_TABLE];
   const client = await routeToFrozenEngine(page);
   await page.goto('/');
   await expect.poll(() => readTable(page)).toEqual(expectedTable(table));
+  await expect.poll(() => seatsBySide(page)).toEqual({
+    top: [['0', 'GPT-OSS 20B', 'GPT-OSS 20B'], ['1', 'Claude Haiku 5.5', 'Claude Haiku'], ['2', 'Gemma 3 12B', 'Gemma 3 12B']],
+    left: [['8', 'Nemotron 3.5 Super', 'Nemotron Super'], ['7', 'Qwen 3.7 Flash', 'Qwen 3.7 Flash']],
+    right: [['3', 'Llama 3.1 8B', 'Llama 3.1 8B'], ['4', 'Mistral Nemo', 'Mistral Nemo']],
+    bottom: [['6', 'Phi-4', 'Phi-4'], ['5', 'DeepSeek V4 Flash', 'DeepSeek V4 Flash']],
+  });
   await expect.poll(() => readPnl(page).then(p => [...p.names].sort())).toEqual(table.state.players.map(p => p.name).sort());
   await expect(statusRow(page)).toContainText('5/10');
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
@@ -59,6 +77,9 @@ test('the landing is the 5/10 table at 200 BB drawn as the engine has it, stays 
   const frames = await page.evaluate(() => (window as unknown as { __frames: { faces: (string | null)[]; chances: Record<string, string> }[] }).__frames.slice());
   for (const f of frames) if (f.faces.some(x => x === 'down')) expect(Object.values(f.chances).every(v => !v.endsWith('%'))).toBe(true);
   await push(complete);
+  const won = desk.locator('[data-seat="4"] span[data-chips="4621"]');
+  await expect(won).toHaveText('+4,621');
+  await expect(won).toHaveCSS('color', 'rgb(15, 123, 108)');
   await expect(desk.locator('[data-all-in]')).toHaveCount(0);
   await expect(desk.locator('[data-chance]')).toHaveCount(0);
   await expect(desk.locator('[data-run-out]')).toHaveCount(0);
