@@ -1,0 +1,72 @@
+{
+  "player_name": "C",
+  "small_blind": 5,
+  "big_blind": 10,
+  "seats": [
+    {
+      "seat": 1,
+      "position": "SB",
+      "stack": 995
+    },
+    {
+      "seat": 2,
+      "position": "BB",
+      "stack": 240
+    },
+    {
+      "seat": 0,
+      "position": "BTN",
+      "stack": 0
+    }
+  ],
+  "streets": [
+    {
+      "street": "preflop",
+      "board": [],
+      "pot": 0,
+      "actions": [
+        {
+          "seat": 1,
+          "action": "post",
+          "amount": 5
+        },
+        {
+          "seat": 2,
+          "action": "post",
+          "amount": 10
+        },
+        {
+          "seat": 0,
+          "action": "all_in",
+          "amount": 1000
+        },
+        {
+          "seat": 1,
+          "action": "fold"
+        }
+      ]
+    }
+  ],
+  "seat": 2,
+  "position": "BB",
+  "hole_cards": [
+    "3h",
+    "Jd"
+  ],
+  "pot": 1015,
+  "to_call": 990,
+  "stack": 240,
+  "legal_actions": [
+    {
+      "type": "FOLD"
+    },
+    {
+      "type": "CALL",
+      "amount": 240
+    },
+    {
+      "type": "ALL-IN",
+      "amount": 250
+    }
+  ]
+}

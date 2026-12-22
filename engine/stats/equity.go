@@ -117,7 +117,7 @@ func workAIEV(h history.HandRecord) map[int]float64 {
 		return out
 	}
 
-	pots := game.SplitPots(contrib, seats)
+	pots, uncalled := game.SplitPots(contrib, seats)
 	for _, p := range pots {
 		for k, seat := range p.EligiblePlayers {
 			p.EligiblePlayers[k] = slices.Index(seats, seat)
@@ -126,6 +126,9 @@ func workAIEV(h history.HandRecord) map[int]float64 {
 	won := expectedWinnings(holes, board, pots)
 	for i, seat := range seats {
 		out[seat] = won[i] - float64(contrib[seat])
+	}
+	for _, u := range uncalled {
+		out[u.PlayerIdx] += float64(u.Amount)
 	}
 	return out
 }

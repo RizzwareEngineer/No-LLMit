@@ -50,6 +50,18 @@ func TestStartHandWithDeckDealsTheGivenOrder(t *testing.T) {
 	if got := CardStrings(gs.CommunityCards); strings.Join(got, " ") != strings.Join(wantBoard, " ") {
 		t.Fatalf("board %v, want %v", got, wantBoard)
 	}
+
+	first := NewGame(GameConfig{PlayerNames: []string{"A", "B", "C"}, StartingStack: 100, Stakes: Stakes{SmallBlind: 1, BigBlind: 2}})
+	first.ButtonIdx = 0
+	if err := first.StartHandWithDeck(order); err != nil {
+		t.Fatal(err)
+	}
+	wantFromSeat1 := map[int][]string{1: {order[0], order[3]}, 2: {order[1], order[4]}, 0: {order[2], order[5]}}
+	for seat, cards := range wantFromSeat1 {
+		if got := CardStrings(first.Players[seat].HoleCards); strings.Join(got, " ") != strings.Join(cards, " ") {
+			t.Errorf("button on seat 0: seat %d got %v, want %v", seat, got, cards)
+		}
+	}
 }
 
 func TestStartHandWithDeckRejectsABadDeck(t *testing.T) {

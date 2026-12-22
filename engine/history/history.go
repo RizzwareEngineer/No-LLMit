@@ -34,6 +34,7 @@ type HandRecord struct {
 const (
 	SchemaV1 = 1
 	SchemaV2 = 2
+	SchemaV3 = 3
 )
 
 const (
@@ -141,6 +142,7 @@ type AppliedAction struct {
 
 type HandResult struct {
 	Pots     []PotRecord      `json:"pots"`
+	Uncalled []UncalledRecord `json:"uncalled"`
 	Showdown []ShowdownRecord `json:"showdown"`
 	Net      map[string]int   `json:"net"`
 }
@@ -150,6 +152,11 @@ type PotRecord struct {
 	WinnerSeat    int   `json:"winner_seat"`
 	EligibleSeats []int `json:"eligible_seats,omitempty"`
 	PotNumber     int   `json:"pot_number,omitempty"`
+}
+
+type UncalledRecord struct {
+	Seat   int `json:"seat"`
+	Amount int `json:"amount"`
 }
 
 type ShowdownRecord struct {
@@ -192,8 +199,8 @@ func ReadHand(b []byte) (HandRecord, error) {
 }
 
 func CheckSchema(h HandRecord) error {
-	if h.Schema > SchemaV2 {
-		return fmt.Errorf("hand %s has schema %d; this engine reads up to %d", h.HandID, h.Schema, SchemaV2)
+	if h.Schema > SchemaV3 {
+		return fmt.Errorf("hand %s has schema %d; this engine reads up to %d", h.HandID, h.Schema, SchemaV3)
 	}
 	return nil
 }

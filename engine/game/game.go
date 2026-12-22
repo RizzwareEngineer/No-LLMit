@@ -36,6 +36,7 @@ type GameState struct {
 	Players            []Player
 	CommunityCards     []Card
 	Pots               []Pot
+	Uncalled           []Uncalled
 	Street             Street
 	ButtonIdx          int
 	CurrentPlayerIdx   int

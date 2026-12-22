@@ -235,6 +235,11 @@ def test_the_service_never_answers_500_for_a_reply(monkeypatch):
     assert (res.status_code, res.json()["status"], res.json()["retried"]) == (200, "service_error", False)
     attempt = res.json()["attempts"][0]
     assert (attempt["problem_code"], attempt["raw"]) == (decide.PROBLEM_PARSER_ERROR, CALL)
+    parses = []
+    monkeypatch.setattr(app, "complete", said(CHECK, CALL))
+    monkeypatch.setattr(decide, "parse_response", lambda text: parsing.parse_response(text) if not parses.append(text) and len(parses) == 1 else 1 / 0)
+    res = client.post("/decide", json=FACING.model_dump())
+    assert (res.json()["status"], res.json()["retried"], res.json()["action"]) == ("service_error", True, None)
 
 
 def test_no_reply_makes_the_parser_slow():
@@ -249,7 +254,13 @@ def test_no_reply_makes_the_parser_slow():
 
 
 @pytest.mark.parametrize("request_", [FACING, OPEN, COVERED, short_raise_request(),
-                                      with_(FACING, legal_actions=[{"type": "FOLD"}, {"type": "CALL", "amount": 100}])])
+                                      with_(FACING, legal_actions=[{"type": "FOLD"}, {"type": "CALL", "amount": 100}]),
+                                      with_(FACING, stack=450, legal_actions=[
+                                          {"type": "FOLD"}, {"type": "CALL", "amount": 100},
+                                          {"type": "RAISE", "min": 200, "max": 450}, {"type": "ALL-IN", "amount": 450}]),
+                                      pytest.param(with_(FACING, legal_actions=[
+                                          {"type": "FOLD"}, {"type": "CALL", "amount": 100}, {"type": "RAISE", "min": 200, "max": 200}]),
+                                          id="a raise whose maximum equals its minimum")])
 def test_mock_only_picks_legal_actions(request_):
     random.seed(1)
     outs = [decide.decide(request_, mock.complete) for _ in range(400)]

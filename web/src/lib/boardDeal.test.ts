@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { boardAt, dealSteps, stepsEnd, streetSteps } from './boardDeal';
+import { boardAt, dealSteps, stepsEnd, streetSteps, streetsBetween } from './boardDeal';
 
 describe('board deal', () => {
+  it('lands the flop as three cards turned together, then one card for the turn and one for the river', () => {
+    expect(streetsBetween(0, 5)).toEqual([[0, 3], [3, 4], [4, 5]]);
+    expect(streetsBetween(3, 5)).toEqual([[3, 4], [4, 5]]);
+    expect(dealSteps(0, 5, 0).filter(s => s.kind === 'flip').map(s => s.slots)).toEqual([[0, 1, 2], [3], [4]]);
+  });
+
   it('never shows a card the engine has not sent, however far the deal of a whole board has run', () => {
     const steps = dealSteps(0, 5, 0);
     for (const sent of [3, 4]) {

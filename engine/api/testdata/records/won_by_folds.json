@@ -1,0 +1,298 @@
+{
+  "schema": 3,
+  "hand_id": "tbl_test-000001",
+  "table_id": "tbl_test",
+  "table_key": "5-10-100bb",
+  "hand_number": 1,
+  "started_at": "2026-12-01T12:00:00Z",
+  "ended_at": "2026-12-01T12:01:00Z",
+  "config": {
+    "small_blind": 5,
+    "big_blind": 10,
+    "starting_stack": 1000,
+    "provider": "test",
+    "prompt_version": "v1",
+    "memory": "none",
+    "engine_commit": "0123abcd"
+  },
+  "button_seat": 0,
+  "seats": [
+    {
+      "seat": 0,
+      "name": "A",
+      "model": "model-A",
+      "model_requested": null,
+      "position": "BTN",
+      "stack_start": 1000,
+      "hole_cards": [
+        "9h",
+        "Jc"
+      ]
+    },
+    {
+      "seat": 1,
+      "name": "B",
+      "model": "model-B",
+      "model_requested": null,
+      "position": "SB",
+      "stack_start": 1000,
+      "hole_cards": [
+        "8d",
+        "3h"
+      ]
+    },
+    {
+      "seat": 2,
+      "name": "C",
+      "model": "model-C",
+      "model_requested": null,
+      "position": "BB",
+      "stack_start": 1000,
+      "hole_cards": [
+        "2c",
+        "7c"
+      ]
+    }
+  ],
+  "blinds": [
+    {
+      "seat": 1,
+      "amount": 5
+    },
+    {
+      "seat": 2,
+      "amount": 10
+    }
+  ],
+  "deck": [
+    "8d",
+    "2c",
+    "9h",
+    "3h",
+    "7c",
+    "Jc",
+    "Qc",
+    "Kd",
+    "8s",
+    "5d",
+    "5s",
+    "2h",
+    "Kh",
+    "9d",
+    "7s",
+    "Qs",
+    "4s",
+    "8h",
+    "4c",
+    "Jh",
+    "7d",
+    "Tc",
+    "3s",
+    "9s",
+    "Td",
+    "As",
+    "Js",
+    "Ah",
+    "4h",
+    "Qh",
+    "4d",
+    "6h",
+    "6d",
+    "Ks",
+    "Qd",
+    "Jd",
+    "5c",
+    "Ad",
+    "3d",
+    "Ts",
+    "6s",
+    "7h",
+    "2s",
+    "2d",
+    "5h",
+    "3c",
+    "8c",
+    "6c",
+    "Kc",
+    "Ac",
+    "Th",
+    "9c"
+  ],
+  "board": [],
+  "actions": [
+    {
+      "n": 1,
+      "street": "preflop",
+      "seat": 0,
+      "player": "A",
+      "pot_before": 15,
+      "to_call": 10,
+      "stack_before": 1000,
+      "legal_actions": [
+        {
+          "type": "FOLD"
+        },
+        {
+          "type": "CALL",
+          "amount": 10
+        },
+        {
+          "type": "RAISE",
+          "min": 20,
+          "max": 1000
+        },
+        {
+          "type": "ALL-IN",
+          "amount": 1000
+        }
+      ],
+      "prompt_id": "tbl_test-000001-01",
+      "parsed": {
+        "action": "RAISE",
+        "amount": 30,
+        "reason": "because"
+      },
+      "status": "ok",
+      "retried": false,
+      "applied": {
+        "type": "RAISE",
+        "amount": 30
+      },
+      "latency_ms": 1500,
+      "tokens_in": 812,
+      "tokens_out": 64,
+      "cost_usd": 0.00042,
+      "prompt_version": "v1",
+      "model": "model-A",
+      "upstream_provider": "upstream-x",
+      "reasoning_tokens": 20,
+      "decided_at": "2026-12-01T12:00:01Z",
+      "model_requested": null,
+      "error": null,
+      "fallback_reason": null,
+      "attempts": []
+    },
+    {
+      "n": 2,
+      "street": "preflop",
+      "seat": 1,
+      "player": "B",
+      "pot_before": 45,
+      "to_call": 25,
+      "stack_before": 995,
+      "legal_actions": [
+        {
+          "type": "FOLD"
+        },
+        {
+          "type": "CALL",
+          "amount": 25
+        },
+        {
+          "type": "RAISE",
+          "min": 50,
+          "max": 1000
+        },
+        {
+          "type": "ALL-IN",
+          "amount": 1000
+        }
+      ],
+      "prompt_id": "tbl_test-000001-02",
+      "parsed": {
+        "action": "FOLD",
+        "amount": 0,
+        "reason": "because"
+      },
+      "status": "ok",
+      "retried": false,
+      "applied": {
+        "type": "FOLD"
+      },
+      "latency_ms": 0,
+      "tokens_in": null,
+      "tokens_out": null,
+      "cost_usd": null,
+      "prompt_version": "v1",
+      "model": "model-B",
+      "decided_at": "2026-12-01T12:00:02Z",
+      "model_requested": null,
+      "error": null,
+      "fallback_reason": null,
+      "attempts": []
+    },
+    {
+      "n": 3,
+      "street": "preflop",
+      "seat": 2,
+      "player": "C",
+      "pot_before": 45,
+      "to_call": 20,
+      "stack_before": 990,
+      "legal_actions": [
+        {
+          "type": "FOLD"
+        },
+        {
+          "type": "CALL",
+          "amount": 20
+        },
+        {
+          "type": "RAISE",
+          "min": 50,
+          "max": 1000
+        },
+        {
+          "type": "ALL-IN",
+          "amount": 1000
+        }
+      ],
+      "prompt_id": "tbl_test-000001-03",
+      "parsed": {
+        "action": "FOLD",
+        "amount": 0,
+        "reason": "because"
+      },
+      "status": "ok",
+      "retried": false,
+      "applied": {
+        "type": "FOLD"
+      },
+      "latency_ms": 0,
+      "tokens_in": null,
+      "tokens_out": null,
+      "cost_usd": null,
+      "prompt_version": "v1",
+      "model": "model-C",
+      "decided_at": "2026-12-01T12:00:03Z",
+      "model_requested": null,
+      "error": null,
+      "fallback_reason": null,
+      "attempts": []
+    }
+  ],
+  "result": {
+    "pots": [
+      {
+        "amount": 25,
+        "winner_seat": 0,
+        "eligible_seats": [
+          0
+        ],
+        "pot_number": 1
+      }
+    ],
+    "uncalled": [
+      {
+        "seat": 0,
+        "amount": 20
+      }
+    ],
+    "showdown": [],
+    "net": {
+      "0": 15,
+      "1": -5,
+      "2": -10
+    }
+  }
+}

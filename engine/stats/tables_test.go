@@ -41,6 +41,27 @@ func TestEachLiveTableGetsItsOwnMatrixOfOnlyItsHands(t *testing.T) {
 		if tb.Hands != n {
 			t.Errorf("%s: %d hands, want %d", tb.Key, tb.Hands, n)
 		}
+		want := map[string][]TableModel{
+			"10-20-200bb": {
+				{Name: gpt, Hands: 3, NetChips: 465, BB100: 1550},
+				{Name: llama, Hands: 3, NetChips: 85, BB100: 850.0 / 3},
+				{Name: claude, Hands: 3, NetChips: -550, BB100: -5500.0 / 3},
+			},
+			"5-10-200bb": {
+				{Name: gpt, Hands: 5, NetChips: 320, BB100: 640},
+				{Name: claude, Hands: 5, NetChips: 80, BB100: 160},
+				{Name: gemma, Hands: 5, NetChips: -400, BB100: -800},
+			},
+		}[tb.Key]
+		for i, w := range want {
+			if i >= len(tb.Models) {
+				t.Errorf("%s: %d rows, want %d", tb.Key, len(tb.Models), len(want))
+				break
+			}
+			if g := tb.Models[i]; g.Name != w.Name || g.Hands != w.Hands || g.NetChips != w.NetChips || !near(g.BB100, w.BB100) {
+				t.Errorf("%s row %d: %s %d hands %d chips %v bb/100, want %s %d hands %d chips %v bb/100", tb.Key, i, g.Name, g.Hands, g.NetChips, g.BB100, w.Name, w.Hands, w.NetChips, w.BB100)
+			}
+		}
 		for _, m := range tb.Models {
 			dealt, net := 0, 0.0
 			for _, h := range hands {
