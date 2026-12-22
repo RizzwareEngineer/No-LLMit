@@ -15,7 +15,7 @@ from schemas import DecisionRequest
 TURN_BUDGET = 45.0
 # One request: a 1024-token think plus the reply at ~50 tok/s on a slow host.
 REQUEST_TIMEOUT = 25.0
-# Pauses before retrying a provider failure (network, 429, 5xx, empty); the last one
+# Pauses before retrying a provider failure (network, 429, 5xx); the last one
 # only happens when the budget still has room for a full request.
 BACKOFF = (1.0, 2.0)
 MIN_REQUEST = 3.0  # not worth asking with less time than this left
@@ -23,6 +23,7 @@ MIN_REQUEST = 3.0  # not worth asking with less time than this left
 SUM_FIELDS = ("prompt_tokens", "completion_tokens", "cost", "reasoning_tokens")
 ATTEMPTS = 2
 CUT_OFF = "the reply was cut off before it finished"
+ERRORED = "the provider ended the reply with an error"
 
 PROBLEM_NO_ACTION = "no_action"
 PROBLEM_ONLY_THE_MOVE = "only_the_move"
@@ -129,7 +130,7 @@ def ask(complete, request: DecisionRequest, messages: list[dict], deadline: floa
     tries = 0
     while True:
         remaining = deadline - time.monotonic()
-        if remaining < MIN_REQUEST:
+        if _too_late(deadline):
             raise requests.Timeout("turn budget used up")
         sent = time.monotonic()
         try:
@@ -147,6 +148,10 @@ def ask(complete, request: DecisionRequest, messages: list[dict], deadline: floa
             continue
         trace["latency_ms"] = _ms_since(sent)
         return reply
+
+
+def _too_late(deadline: float) -> bool:
+    return deadline - time.monotonic() < MIN_REQUEST
 
 
 def _ms_since(sent: float) -> int:
@@ -194,32 +199,33 @@ def decide(request: DecisionRequest, complete) -> dict:
     for n in range(1, ATTEMPTS + 1):
         attempt = new_attempt(n)
         out["attempts"].append(attempt)
-        out.update(action=None, amount=None, reason="")
         try:
             reply = ask(complete, request, messages, deadline, attempt)
         except (requests.Timeout, ProviderError) as e:
             timed_out = isinstance(e, requests.Timeout)
-            out["status"] = "timeout" if timed_out else "api_error"
-            out["error"] = str(e)
-            attempt.update(timed_out=timed_out, error=str(e), problem=str(e),
-                           problem_code=PROBLEM_TIMEOUT if timed_out else PROBLEM_API_ERROR)
+            attempt["timed_out"] = timed_out
+            _no_answer(out, attempt, PROBLEM_TIMEOUT if timed_out else PROBLEM_API_ERROR, str(e))
             break
         raws.append(reply["raw"])
         _merge(out, reply)
         _record_reply(attempt, reply)
+        if reply.get("finish_reason") == "error":
+            _no_answer(out, attempt, PROBLEM_API_ERROR, ERRORED)
+            break
         try:
             parsed = parse_response(reply["raw"])
         except Exception as e:  # our bug, not the model's miss: never a 500, never charged to the model
             log.exception("the parser failed on a reply")
-            out.update(status="service_error", error=f"parser: {e}")
+            out.update(status="service_error", error=f"parser: {e}", action=None, amount=None, reason="")
             attempt.update(problem_code=PROBLEM_PARSER_ERROR, problem=f"parser: {e}", error=f"parser: {e}")
             break
-        # A reply the token limit cut off before the end of its answer (the REASON comes last)
-        # is not an answer: "bet 12" may be half of 120.
-        if reply.get("finish_reason") == "length" and not parsed.get("complete"):
+        # A reply that stopped before the end of its answer (the REASON comes last), for the
+        # token limit or any other reason, is not an answer: "bet 12" may be half of 120.
+        if reply.get("finish_reason") != "stop" and not parsed.get("complete"):
             parsed.update(action="FOLD", amount=0, status="unparseable", problem=CUT_OFF)
         stated = parsed["action"] if parsed["status"] != "unparseable" else None
         code, problem = legality(parsed, request)
+        out.update(action=None, amount=None, reason="")
         if stated is not None:
             amount = None if parsed.get("size_problem") else parsed["amount"]
             attempt.update(stated_action=stated, parsed={"action": parsed["action"], "amount": amount, "reason": parsed["reason"]})
@@ -229,12 +235,20 @@ def decide(request: DecisionRequest, complete) -> dict:
             out["status"] = "ok"
             break
         out["status"] = "unparseable" if parsed["status"] == "unparseable" else "illegal"
-        if n < ATTEMPTS:
-            out["retried"] = True
-            out["retry_prompt"] = render_retry_prompt(problem, request)
-            messages += [{"role": "assistant", "content": reply["raw"]}, {"role": "user", "content": out["retry_prompt"]}]
+        if n == ATTEMPTS or _too_late(deadline):
+            break
+        out["retried"] = True
+        out["retry_prompt"] = render_retry_prompt(problem, request)
+        messages += [{"role": "assistant", "content": reply["raw"]}, {"role": "user", "content": out["retry_prompt"]}]
     out["raw"] = "\n\n--- retry ---\n".join(raws)
     return out
+
+
+def _no_answer(out: dict, attempt: dict, code: str, error: str):
+    if attempt["attempt"] == 1:
+        out["status"] = "timeout" if code == PROBLEM_TIMEOUT else "api_error"
+    out["error"] = error
+    attempt.update(error=error, problem=error, problem_code=code)
 
 
 def _merge(out: dict, reply: dict):

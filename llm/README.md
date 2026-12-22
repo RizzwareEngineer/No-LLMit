@@ -6,7 +6,7 @@ A FastAPI service. The engine calls it for every move. It builds the prompt, ask
 
 - `POST /decide` (`app.py`) takes the game state for one seat. `decide.py` renders the prompts and calls the provider.
 - The reply is parsed (`parsing.py`) and checked against the legal actions. If it is illegal or unreadable, the model gets one retry with a corrective prompt.
-- Provider failures (network, 429, 5xx, empty reply) are retried while the turn budget lasts. The budget is `TURN_BUDGET`, 45 seconds.
+- Provider failures (network, 429, 5xx) are retried while the turn budget lasts. The budget is `TURN_BUDGET`, 45 seconds.
 - If no valid move comes back, the response carries a non-`ok` status and the engine plays its own fallback.
 - The response also carries the reason, latency, tokens and cost.
 - Providers (`providers/`): `openrouter` calls the model behind the seat's name; `mock` picks a random legal action and calls nothing.

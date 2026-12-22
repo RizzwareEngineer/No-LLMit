@@ -127,10 +127,33 @@ def test_an_attempt_never_sent_has_no_latency(monkeypatch):
     assert (out["status"], provider.count) == ("timeout", 0)
 
 
-def test_provider_failure_on_the_retry_is_not_the_models_miss(monkeypatch):
-    out, _ = run(monkeypatch, preflop_request(), "ACTION: CHECK", ProviderError("x"), ProviderError("x"), ProviderError("x"))
-    assert (out["status"], out["retried"], out["action"]) == ("api_error", True, None)
-    assert [a["parsed"] and a["parsed"]["action"] for a in out["attempts"]] == ["CHECK", None]
+ERRORED_CALL = full_reply("ACTION: call\nAMOUNT: 0", "error")
+
+
+@pytest.mark.parametrize("first,retry,status,second", [
+    pytest.param(ILLEGAL, [requests.ReadTimeout("slow")], "illegal", (True, decide.PROBLEM_TIMEOUT, None), id="illegal, the retry times out"),
+    pytest.param(ILLEGAL, [ProviderError("x")] * 3, "illegal", (False, decide.PROBLEM_API_ERROR, None), id="illegal, the provider fails"),
+    pytest.param("hmm", [ProviderError("x")] * 3, "unparseable", (False, decide.PROBLEM_API_ERROR, None), id="unreadable, the provider fails"),
+    pytest.param(ILLEGAL, [ERRORED_CALL], "illegal", (False, decide.PROBLEM_API_ERROR, ERRORED_CALL["raw"]), id="illegal, the retry errors"),
+])
+def test_a_retry_that_brings_no_answer_keeps_the_first_replys_verdict(monkeypatch, first, retry, status, second):
+    out, _ = run(monkeypatch, preflop_request(), first, *retry)
+    one, two = out["attempts"]
+    assert (out["status"], out["retried"], out["action"]) == (status, True, one["stated_action"])
+    assert (two["attempt"], (two["timed_out"], two["problem_code"], two["raw"])) == (2, second)
+
+
+@pytest.mark.parametrize("finish_reason,status,calls,code", [
+    pytest.param("error", "api_error", 1, decide.PROBLEM_API_ERROR, id="errored"),
+    pytest.param("content_filter", "ok", 2, decide.PROBLEM_CUT_OFF, id="stopped by the content filter"),
+    pytest.param(None, "ok", 2, decide.PROBLEM_CUT_OFF, id="no finish reason"),
+])
+def test_an_unfinished_answer_is_never_played_and_its_usage_is_kept(monkeypatch, finish_reason, status, calls, code):
+    out, provider = run(monkeypatch, preflop_request(), full_reply("ACTION: RAISE\nAMOUNT: 30", finish_reason), full_reply(GOOD))
+    first = out["attempts"][0]
+    assert (out["action"], out["amount"]) != ("RAISE", 30)
+    assert (out["status"], provider.count, first["problem_code"]) == (status, calls, code)
+    assert (first["tokens_in"], first["cost_usd"], out["usage"]["prompt_tokens"]) == (100, 0.002, 100 * calls)
 
 
 def test_every_parse_problem_has_a_code():
