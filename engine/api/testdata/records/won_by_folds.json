@@ -1,5 +1,5 @@
 {
-  "schema": 2,
+  "schema": 3,
   "hand_id": "tbl_test-000001",
   "table_id": "tbl_test",
   "table_key": "5-10-100bb",
@@ -274,8 +274,18 @@
   "result": {
     "pots": [
       {
-        "amount": 45,
-        "winner_seat": 0
+        "amount": 25,
+        "winner_seat": 0,
+        "eligible_seats": [
+          0
+        ],
+        "pot_number": 1
+      }
+    ],
+    "uncalled": [
+      {
+        "seat": 0,
+        "amount": 20
       }
     ],
     "showdown": [],
