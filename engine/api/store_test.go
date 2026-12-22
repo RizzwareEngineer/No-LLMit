@@ -58,7 +58,7 @@ func noticeKinds(h *hub) []string {
 	return kinds
 }
 
-func TestFailingSavePausesUntilItSucceeds(t *testing.T) {
+func TestFailingSavePausesUntilItSucceedsWaitingTwiceAsLongEachTryUpToAMinute(t *testing.T) {
 	tbl := testTable(t)
 	saver := &fakeSaver{fails: 3}
 	var notified []string
@@ -91,6 +91,17 @@ func TestFailingSavePausesUntilItSucceeds(t *testing.T) {
 	tbl.saveWithRetry(stopped, savedHand{Record: history.HandRecord{HandID: "h3"}})
 	if down.tries != 1 || len(notified) != 2 {
 		t.Errorf("once the engine stops: %d tries, onSaved %v; want one try and no onSaved", down.tries, notified)
+	}
+
+	var waits []string
+	tbl.waitToRetry = func(ctx context.Context, wait time.Duration) bool {
+		waits = append(waits, wait.String())
+		return ctx.Err() == nil
+	}
+	tbl.saver = &fakeSaver{fails: 8}
+	tbl.saveWithRetry(context.Background(), savedHand{Record: history.HandRecord{HandID: "h4"}})
+	if got, want := strings.Join(waits, ","), "2s,4s,8s,16s,32s,1m0s,1m0s,1m0s"; got != want {
+		t.Errorf("waits between tries %s, want %s", got, want)
 	}
 }
 

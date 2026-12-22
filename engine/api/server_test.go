@@ -1,11 +1,22 @@
 package api
 
 import (
+	"bufio"
+	"context"
 	"encoding/json"
+	"fmt"
+	"io"
+	"log"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"os/exec"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/rizzwareengineer/no-LLMit/engine/client"
 )
 
 func TestUsageRequestsDoNotQueueBehindAFetch(t *testing.T) {
@@ -107,5 +118,88 @@ func TestUsageReportsEveryTableBesideTheSharedCount(t *testing.T) {
 		if got.Tables[k] != w {
 			t.Errorf("%s: %+v, want %+v", k, got.Tables[k], w)
 		}
+	}
+}
+
+const startedWithAServedBudget = "API_TEST_STARTED_WITH_A_SERVED_BUDGET"
+
+func TestTheTurnBudgetTheModelServiceNamesReachesEveryDecideCall(t *testing.T) {
+	if os.Getenv(startedWithAServedBudget) == "" {
+		service := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/models" {
+				w.Write([]byte(`{"provider":"mock","seated":["A","B","C"],"models":[],"turn_budget_s":7}`))
+				return
+			}
+			w.Write([]byte(`{}`))
+		}))
+		defer service.Close()
+		engine := exec.Command(os.Args[0], "-test.run=^"+t.Name()+"$", "-test.v")
+		engine.Env = append(os.Environ(), startedWithAServedBudget+"=1", "LLM_SERVICE_URL="+service.URL, "LLM_SERVICE_TOKEN=",
+			"SUPABASE_URL=", "SUPABASE_SERVICE_KEY=", "HAND_LOG_DIR="+t.TempDir())
+		if out, err := engine.CombinedOutput(); err != nil || !strings.Contains(string(out), "--- PASS: "+t.Name()+" ") {
+			t.Fatalf("engine started against a model service serving turn_budget_s 7: %v\n%s", err, out)
+		}
+		return
+	}
+
+	log.SetOutput(io.Discard)
+	budgets := make(chan time.Duration, 100)
+	askLLM = func(_ client.DecisionRequest, budget time.Duration) (*client.LLMDecisionResponse, error) {
+		select {
+		case budgets <- budget:
+		default:
+		}
+		r := reply("FOLD", 0)
+		return &r, nil
+	}
+	free, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := free.Addr().(*net.TCPAddr).Port
+	free.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	stopped := make(chan error, 1)
+	go func() {
+		stopped <- (&Server{}).Start(ctx, Config{Port: port, Tables: []tableConfig{{5, 10, 100, false}}, DailyCallCap: 1000, Pace: 1e-6})
+	}()
+	viewer := &http.Client{Timeout: 30 * time.Second}
+	var stream *http.Response
+	for start := time.Now(); stream == nil; time.Sleep(10 * time.Millisecond) {
+		if stream, err = viewer.Get(fmt.Sprintf("http://127.0.0.1:%d/stream", port)); err != nil && time.Since(start) > 30*time.Second {
+			t.Fatalf("no stream in 30s: %v", err)
+		}
+	}
+	defer stream.Body.Close()
+	frames := bufio.NewReader(stream.Body)
+	for thinking := false; !thinking; {
+		f, err := readFrame(frames)
+		if err != nil {
+			t.Fatalf("no llm_thinking frame: %v", err)
+		}
+		for _, m := range parseFrames(t, []byte(f)) {
+			if m.Type != MsgLLMThinking || thinking {
+				continue
+			}
+			thinking = true
+			var p LLMThinkingPayload
+			if err := json.Unmarshal(m.Payload, &p); err != nil || p.BudgetMs != 7000 {
+				t.Errorf("llm_thinking frame %s showed a turn budget of %d ms, want the served 7000 (%v)", m.Payload, p.BudgetMs, err)
+			}
+		}
+	}
+	for call := 1; call <= 5; call++ {
+		select {
+		case budget := <-budgets:
+			if budget != 7*time.Second {
+				t.Errorf("/decide call %d had a turn budget of %v, want the served 7s", call, budget)
+			}
+		case <-time.After(30 * time.Second):
+			t.Fatalf("only %d /decide calls in 30s", call-1)
+		}
+	}
+	cancel()
+	if err := <-stopped; err != nil {
+		t.Fatal(err)
 	}
 }

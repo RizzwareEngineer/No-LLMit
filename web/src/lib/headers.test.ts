@@ -15,4 +15,10 @@ describe('the security headers', () => {
     });
     expect(config.poweredByHeader).toBe(false);
   });
+
+  it('keep the Why hands and the logos a day in caches, then check them again', async () => {
+    const rules = (await config.headers?.()) ?? [];
+    const cache = (source: string) => rules.find(r => r.source === source)?.headers;
+    for (const source of ['/why/:path*', '/logos/:path*']) expect(cache(source), source).toEqual([{ key: 'Cache-Control', value: 'public, max-age=86400, must-revalidate' }]);
+  });
 });

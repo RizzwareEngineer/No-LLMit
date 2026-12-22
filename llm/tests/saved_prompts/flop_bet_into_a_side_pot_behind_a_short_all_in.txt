@@ -1,0 +1,13 @@
+Blinds 5/10.
+
+Opponents:
+Player 2 (SB): 880 (88 BB)
+Player 3 (BB): 780 (78 BB)
+Player 4 (CO): 0 (0 BB)
+
+You are Player 1 (BTN), 880 (88 BB), holding 9c 3d.
+
+Preflop: Player 2 (SB) posts 5, Player 3 (BB) posts 10, Player 4 (CO) all-in for 120, Player 1 (BTN) calls 120, Player 2 (SB) calls 115, Player 3 (BB) calls 110. Pot 480.
+Flop [6d Tc Qd]: Player 2 (SB) checks, Player 3 (BB) bets 100. Pot 580.
+
+Legal actions: fold, call 100, raise to 200–880, raise all-in 880.

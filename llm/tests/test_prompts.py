@@ -1,9 +1,16 @@
+import hashlib
+import importlib.util
 import re
 from pathlib import Path
 
+import pytest
+
 from conftest import preflop_request, short_stack_request, turn_request, with_
-from prompts import render_legal_actions, render_user_prompt, system_prompt
+from prompts import prompt_version, render_legal_actions, render_user_prompt, system_prompt
 from registry import MODELS
+
+LLM = Path(__file__).resolve().parents[1]
+VERSIONED_FILES = ("prompts.py", "parsing.py", "decide.py", "providers/openrouter.py")
 
 WEB_PROMPTS = Path(__file__).resolve().parents[2] / "web" / "src" / "lib" / "systemPrompt.ts"
 
@@ -35,3 +42,34 @@ def test_web_copies_match():
     assert _web_export("SYSTEM_PROMPT") == system_prompt
     assert _web_export("EXAMPLE_USER_PROMPT") == render_user_prompt(turn_request())
     assert re.fullmatch(r"ACTION: [a-z-]+\nAMOUNT: [\d,]+\nREASON: .+", _web_export("EXAMPLE_REPLY"))
+
+
+def copies_of_the_files_in(folder, changed=None):
+    for name in (*VERSIONED_FILES, "registry.py"):
+        copy = folder / name
+        copy.parent.mkdir(parents=True, exist_ok=True)
+        copy.write_bytes((LLM / name).read_bytes() + (b"#" if name == changed else b""))
+    return folder
+
+
+def version_loaded_from(folder):
+    spec = importlib.util.spec_from_file_location("prompts_in_a_copied_folder", folder / "prompts.py")
+    assert spec is not None and spec.loader is not None
+    loaded = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(loaded)
+    return loaded.prompt_version
+
+
+def test_the_prompt_version_is_the_first_7_hex_of_the_sha256_of_the_bytes_of_its_four_files(tmp_path):
+    folder = copies_of_the_files_in(tmp_path)
+    digest = hashlib.sha256(b"".join((folder / f).read_bytes() for f in VERSIONED_FILES)).hexdigest()
+    version = version_loaded_from(folder)
+    assert re.fullmatch(r"[0-9a-f]{7}", version)
+    assert version == digest[:7]
+
+
+@pytest.mark.parametrize("changed", VERSIONED_FILES)
+def test_one_more_byte_in_any_one_of_the_four_files_changes_the_prompt_version(tmp_path, changed):
+    unchanged = version_loaded_from(copies_of_the_files_in(tmp_path / "unchanged"))
+    assert version_loaded_from(copies_of_the_files_in(tmp_path / "other_file", changed="registry.py")) == unchanged
+    assert version_loaded_from(copies_of_the_files_in(tmp_path / "changed", changed=changed)) != unchanged

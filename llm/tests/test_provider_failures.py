@@ -150,6 +150,7 @@ def test_each_call_is_given_no_more_time_than_the_turn_budget_has_left(clock):
     decide.decide(preflop_request(), provider)
     remaining_for_second = decide.TURN_BUDGET - 30.0 - decide.BACKOFF[0]
     assert [c["timeout"] for c in provider.calls] == [decide.REQUEST_TIMEOUT, remaining_for_second]
+    assert provider.calls[0]["timeout"] == 25.0
 
 
 @pytest.mark.parametrize("past_the_minimum,status,calls", [

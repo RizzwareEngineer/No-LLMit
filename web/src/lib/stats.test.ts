@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { StatsResponse } from './stats';
-import { type ModelStats, bb100Among, bb100Of, ciHalf, leaderBy, matchupField, ALL_TABLES, tableMatchups, modelSlug, noHandsRow } from './stats';
+import { type ModelStats, bb100Among, bb100Of, chips, ciHalf, leaderBy, netColor, matchupField, ALL_TABLES, tableMatchups, modelSlug, noHandsRow } from './stats';
 
 const model = (m: Partial<ModelStats>) => m as ModelStats;
 const withCi = (bb100_ci: [number, number] | null) => ({ bb100_ci }) as ModelStats;
@@ -19,6 +19,18 @@ describe('the stats figures', () => {
   it("give half the width of bb/100's 95% range as its ± figure", () => {
     expect(ciHalf(withCi([10, 30]))).toBe(10);
     expect(ciHalf(withCi(null))).toBeNull();
+  });
+
+  it('draws a net win in the win colour, a net loss in the loss colour, and break-even muted', () => {
+    expect(netColor(250)).toBe('var(--win)');
+    expect(netColor(-250)).toBe('var(--loss)');
+    expect(netColor(0)).toBe('rgba(55, 53, 47, 0.72)');
+  });
+
+  it('shows chip figures as whole numbers with a sign', () => {
+    expect(chips(1234.5)).toBe('+1,235');
+    expect(chips(-80.4)).toBe('−80');
+    expect(chips(12)).toBe('+12');
   });
 
   it("name a model's drawer by its slug", () => {

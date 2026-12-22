@@ -20,7 +20,7 @@ No verification skill. Run `scripts/dev.sh`. Playwright tests in `web/tests` sta
 
 ## Deploy
 Every merge to main deploys the site on Vercel. Railway deploys the engine or model service only when `engine/` or `llm/` changes. An engine deploy drops the hand in progress.
-Cloud environment for cloud jobs: none named yet.
+Cloud environment for cloud jobs: the one named in Facts about this Mac; its id stays out of this public repo.
 Never without David's yes: production settings of the engine and model service (`TABLES`, `DAILY_CALL_CAP`, `TABLE_OPEN_HOUR`, `TABLE_CLOSE_HOUR`, `LLM_PROVIDER`, `LINEUP`), `supabase/migrations/`, frozen values.
 
 ## Frozen values

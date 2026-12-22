@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   type Arrival, type MotionFrame, type ShownAt, type ShuffleFrame, type ShuffleMemo, type Surface, animationsFor, arrivalOf, firstHandOf,
-  type ViewReason, type Deck, type DeckChange, type DeckTable, NO_DECK, deckAfter, deckNext, deckOf, holeCardsDealt, motionFrame, reasonWholeOf, shownAtOf, shuffleOf, viewReasonOf, winnersKey,
+  type ViewReason, type Deck, type DeckChange, type DeckTable, NO_DECK, dealOrder, deckAfter, deckNext, deckOf, holeCardsDealt, motionFrame, reasonWholeOf, shownAtOf, shuffleOf, viewReasonOf, winnersKey,
 } from './tableMotion';
 
 type Seat = { id: string; stack: number; currentBet: number };
@@ -88,6 +88,11 @@ describe('what a new state on the same table animates', () => {
 });
 
 describe('the hole cards a seat shows', () => {
+  it('are dealt first to the seat after the button, round the table, and last to the button', () => {
+    const table = Array.from({ length: 9 }, (_, i) => ({ isButton: i === 3 }));
+    expect(table.map((_, i) => dealOrder(table, i))).toEqual([5, 6, 7, 8, 0, 1, 2, 3, 4]);
+  });
+
   it('walks a view change, a reconnect and the next hands: the first hand and a hand brought in show as they stand, the next is dealt, never with reduced motion or on a small copy', () => {
     let shownAt: ShownAt<string> = { mounted: 'desk', view: 'a', epoch: 1, hand: 0 }, first = 0;
     const step = (view: string, hand: number, epoch = 1, reduce: boolean | null = false, still = false) => {
