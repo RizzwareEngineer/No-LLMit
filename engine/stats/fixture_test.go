@@ -228,6 +228,14 @@ func TestAllInAdjustedBB100ScoresTheTurnAllInByEquity(t *testing.T) {
 	t.Run("GPT's kings win 2 of the 44 rivers so its river king counts 1/22 of the pot less the 1000 put in", func(t *testing.T) {
 		wantFloat(t, gpt, m[gpt].AIEVBB100, 100*(28+gptEV/20)/8)
 	})
+	t.Run("the all-in EV that the record carries is the one worked out from its cards", func(t *testing.T) {
+		h := fixtureHands(t)[4]
+		for _, ev := range []map[string]float64{h.AIEV, AIEV(h)} {
+			wantFloat(t, claude, ev["0"], claudeEV)
+			wantFloat(t, gpt, ev["1"], gptEV)
+			wantFloat(t, llama, ev["2"], -10)
+		}
+	})
 	t.Run("a model in no all-in has its all-in adjusted bb/100 equal to its bb/100", func(t *testing.T) {
 		wantFloat(t, gemma, m[gemma].AIEVBB100, -800)
 		wantFloat(t, llama, m[llama].AIEVBB100, 850.0/3)

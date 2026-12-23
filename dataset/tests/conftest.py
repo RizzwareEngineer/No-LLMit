@@ -10,10 +10,8 @@ from rows import ENGINE
 
 HERE = Path(__file__).parent
 FIX = HERE / "fixtures"
-GENERATED = FIX / "generated"
-SCHEMA2 = FIX / "schema2"
-REPRO = FIX / "repro_hands.jsonl"
-OLD_VERSIONS = ("d7fd8ae", "f605559", "v1")
+MOCK = FIX / "mock"
+RECORDS = ENGINE / "api" / "testdata" / "records"
 
 
 def jsonl(path):
@@ -37,41 +35,30 @@ def handev(tmp_path_factory):
     os.environ.pop("HANDEV", None)
 
 
-def example():
-    doc = json.loads((FIX / "hand-record-example.json").read_text())
-    return [doc["hand"]], doc["prompts"]
+def saved_record(name):
+    return json.loads((RECORDS / f"{name}.json").read_text())
 
 
-def repro():
-    hands = jsonl(REPRO)
-    prompts = [{"prompt_id": a["prompt_id"], "n": a["n"], "prompt": "P", "raw_reply": "R"}
-               for h in hands for a in h["actions"]]
-    prompts[0]["retry_prompt"] = "F"
-    return hands, prompts
+def scripted():
+    saved = sorted((json.loads(f.read_text()) for f in RECORDS.glob("*.json")), key=lambda r: r["p_hand"]["hand_id"])
+    systems_rows = {r["p_hand"]["config"]["prompt_version"]: {
+        "prompt_version": r["p_hand"]["config"]["prompt_version"], "system_prompt": r["p_system_prompt"],
+        "settings": r["p_settings"]} for r in saved}
+    return [r["p_hand"] for r in saved], [p for r in saved for p in r["p_prompts"]], list(systems_rows.values())
 
 
-def schema1():
-    hands, prompts = [], []
-    for hs, ps in (example(), (jsonl(GENERATED / "hands.jsonl"), jsonl(GENERATED / "prompts.jsonl")), repro()):
-        hands += hs
-        prompts += ps
-    return hands, prompts
-
-
-def schema2():
-    hands = jsonl(SCHEMA2 / "hands.jsonl") + jsonl(SCHEMA2 / "allin_hands.jsonl")
-    prompts = jsonl(SCHEMA2 / "prompts.jsonl") + jsonl(SCHEMA2 / "allin_prompts.jsonl")
-    return hands, prompts, jsonl(SCHEMA2 / "system_prompts.jsonl")
+def mock():
+    return jsonl(MOCK / "hands.jsonl"), jsonl(MOCK / "prompts.jsonl")
 
 
 def systems():
-    return schema2()[2] + [{"prompt_version": v, "system_prompt": f"System prompt {v}", "settings": None}
-                           for v in OLD_VERSIONS]
+    versions = sorted({h["config"]["prompt_version"] for h in mock()[0]} | {"v1"})
+    return scripted()[2] + [{"prompt_version": v, "system_prompt": f"System prompt {v}", "settings": None} for v in versions]
 
 
 def all_sources():
-    h1, p1 = schema1()
-    h2, p2, _ = schema2()
+    h1, p1 = mock()
+    h2, p2, _ = scripted()
     return h1 + h2, p1 + p2, systems()
 
 

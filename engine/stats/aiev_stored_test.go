@@ -42,7 +42,11 @@ func statsOutput(t *testing.T, hands []history.HandRecord) []byte {
 }
 
 func TestStatsOutputIsUnchangedByStoredAllInEV(t *testing.T) {
-	want := statsOutput(t, allTestHands(t))
+	bare := allTestHands(t)
+	for i := range bare {
+		bare[i].AIEV = nil
+	}
+	want := statsOutput(t, bare)
 
 	hands := allTestHands(t)
 	var buf bytes.Buffer
