@@ -22,7 +22,7 @@ const BELOW = 'var(--below)';
 const A = (H / W).toFixed(5);
 const ROOM = `(100svh - var(--spacing-bar) * var(--k, 1) - var(--bar-h, 0px) - ${MARGIN} - ${BELOW})`;
 export const BLOCK = 'h-full w-full md:max-w-(--block-w) mx-auto flex flex-col justify-center';
-export const MU_V = 72 + STRIP;
+const MU_V = 72 + STRIP;
 export const BLOCK_VARS = {
   '--block-w': 'calc(var(--col-w, 1328px) / var(--k, 1))',
   '--p': `var(--prof-w, ${NAMES + MINI_CHROME}px)`,
@@ -89,9 +89,9 @@ function useProfilesAt(tl: Timeline | null, models: ModelStats[]) {
   );
 }
 
-export function SyncedProfiles({ tl, models, seated, mini = false, snap = false, view }: { tl: Timeline | null; models: ModelStats[]; seated?: string[]; mini?: boolean; snap?: boolean; view: [TableView, React.Dispatch<React.SetStateAction<TableView>>] }) {
+export function SyncedProfiles({ tl, models, seated, mini = false, view }: { tl: Timeline | null; models: ModelStats[]; seated?: string[]; mini?: boolean; view: [TableView, React.Dispatch<React.SetStateAction<TableView>>] }) {
   const { shown, pending, hand } = useProfilesAt(tl, models);
-  return <div {...syncAttrs(tl, hand)} className="contents"><StatsTable models={shown} seated={seated} pending={pending} mini={mini} snap={snap} view={view} /></div>;
+  return <div {...syncAttrs(tl, hand)} className="contents"><StatsTable models={shown} seated={seated} pending={pending} mini={mini} view={view} /></div>;
 }
 
 const SLIDE_MS = SLIDE.duration * 1000 + 20;

@@ -193,18 +193,18 @@ test('stats overview', async ({ page }) => {
   await capture(page, 'stats', { ...PAGE_PARTS, Trends: '#race-panel', Profiles: '#stats-panel', Matchups: '#pairwise-panel' });
 });
 
-for (const [name, panel, card, row] of [
-  ['trends', '#race-panel', '#race-panel', '[data-pill]'],
-  ['profiles', '#stats-panel', '#stats-card', 'tbody tr.card-row'],
-  ['matchups', '#pairwise-panel', '#pairwise-card', '[data-row-name]'],
+for (const [name, panel, row] of [
+  ['trends', '#race-panel', '[data-pill]'],
+  ['profiles', '#stats-panel', 'tbody tr.card-row'],
+  ['matchups', '#pairwise-panel', '[data-row-name]'],
 ] as const) {
   test(`${name} card`, async ({ page }) => {
     await openStats(page);
     await page.locator(panel).click(name === 'trends' ? undefined : { position: { x: 30, y: 20 }, scroll: 'none' });
     await settled(page);
-    await expect(page.locator(card)).toBeFocused();
-    await expect(page.locator(`${card} ${row}`).first()).toBeVisible();
-    await capture(page, name, { ...PAGE_PARTS, ...cardParts(card, row) });
+    await expect(page.locator(panel)).toBeFocused();
+    await expect(page.locator(`${panel} ${row}`).first()).toBeVisible();
+    await capture(page, name, { ...PAGE_PARTS, ...cardParts(panel, row) });
   });
 }
 

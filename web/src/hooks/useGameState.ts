@@ -10,13 +10,12 @@ import { keyedTables } from '@/lib/tables';
 
 const OFFLINE_AFTER_MS = 4000;
 
-type Connection = 'connecting' | 'open' | 'down';
+type Connection = 'connecting' | 'open' | 'down' | 'gave_up';
 
 interface UseGameStateReturn {
   gameState: GameState | null;
   dealAt: number | null;
   connection: Connection;
-  gaveUp: boolean;
   tableNotice: TableNoticePayload | null;
   displayState: DisplayState | null;
   clock: Clock | null;
@@ -31,7 +30,6 @@ export function useGameState(focus: string | null = null): UseGameStateReturn {
   const [tables, setTables] = useState<Tables>({});
   const [stats, setStats] = useState<StatsResponse | null>(null);
   const [connection, setConnection] = useState<Connection>('connecting');
-  const [gaveUp, setGaveUp] = useState(false);
   const [epoch, setEpoch] = useState(0);
   const streamRef = useRef<GameStream | null>(null);
 
@@ -75,13 +73,13 @@ export function useGameState(focus: string | null = null): UseGameStateReturn {
       later();
     };
     stream.onStatus = (status) => {
-      setGaveUp(status === 'gave_up');
       if (status === 'open' || status === 'gave_up') {
         if (offlineTimer) clearTimeout(offlineTimer);
         offlineTimer = null;
-        setConnection(status === 'open' ? 'open' : 'down');
-      } else if (!offlineTimer) {
-        offlineTimer = setTimeout(() => setConnection('down'), OFFLINE_AFTER_MS);
+        setConnection(status);
+      } else {
+        setConnection(c => (c === 'gave_up' ? 'down' : c));
+        offlineTimer ??= setTimeout(() => setConnection('down'), OFFLINE_AFTER_MS);
       }
     };
     stream.connect().catch(() => {});
@@ -99,7 +97,6 @@ export function useGameState(focus: string | null = null): UseGameStateReturn {
     gameState: table.gameState,
     dealAt: table.dealAt,
     connection,
-    gaveUp,
     tableNotice: table.notice,
     displayState: table.display,
     clock,
@@ -108,5 +105,5 @@ export function useGameState(focus: string | null = null): UseGameStateReturn {
     tables: all,
     epoch,
     retry,
-  }), [table, clock, connection, gaveUp, stats, all, epoch, retry]);
+  }), [table, clock, connection, stats, all, epoch, retry]);
 }

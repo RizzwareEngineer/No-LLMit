@@ -24,7 +24,7 @@ const GLIDE = { duration: GLIDE_MS / 1000, ease: EASE_CURVE } as const;
 const TWEEN_S = 1;
 const CLOCK_BTN = 'rounded border px-s2 py-px font-semibold hover:bg-[rgba(55,53,47,0.06)]';
 const CLOCK_BTN_STYLE = { borderColor: 'rgba(55, 53, 47, 0.16)', color: TEXT, background: 'white' };
-export const LEGEND_H = 68;
+const LEGEND_H = 68;
 
 type Pts = [number, number][];
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;

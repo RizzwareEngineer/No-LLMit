@@ -54,6 +54,7 @@ func syntheticHands(n int) []history.HandRecord {
 		}
 		if len(in) == 1 {
 			h.Result.Net[strconv.Itoa(in[0])] = 15
+			h.AIEV = AIEV(h)
 			hands[i] = h
 			continue
 		}
@@ -86,6 +87,7 @@ func syntheticHands(n int) []history.HandRecord {
 			}
 			h.Result.Pots = append(h.Result.Pots, history.PotRecord{Amount: share, WinnerSeat: s})
 		}
+		h.AIEV = AIEV(h)
 		hands[i] = h
 	}
 	return hands

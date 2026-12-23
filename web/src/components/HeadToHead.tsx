@@ -4,7 +4,7 @@ import { Component, Fragment, memo, useEffect, useLayoutEffect, useRef, useState
 import { TYPE, stepAtMost } from '@/lib/type';
 import { createPortal } from 'react-dom';
 import { motion } from 'motion/react';
-import { GLIDE, GLIDE_MS, NONE } from '@/components/Section';
+import { GLIDE, GLIDE_MS } from '@/components/Section';
 import LLMLogo from '@/components/LLMLogo';
 import NameForm from '@/components/NameForm';
 import { DASH, MIN_HANDS, MIN_PAIR_HANDS, ModelStats, bb100Among, bb100Of, chips, netColor, plural, signed, useChanges } from '@/lib/stats';
@@ -16,16 +16,15 @@ import { SPACE } from '@/lib/spacing';
 import { EASE as GLIDE_EASE, LOSS, MUTED, MUTED_RGBA, TEXT, TEXT_RGB, TIP_SHADOW, WIN } from '@/lib/tokens';
 import { SEATS } from '@/lib/constants';
 
-const Fit = memo(function Fit({ n, room, full, px, at, move, extra }: { n: number; room: number; full: number; px: number; at: boolean; move: typeof GLIDE | typeof NONE; extra: boolean }) {
-  return <motion.span aria-hidden layout="position" layoutDependency={at} transition={move} className={`inline-block ${extra ? 'add-in' : ''}`}>{fitFigure(n, room, px, full)}</motion.span>;
+const Fit = memo(function Fit({ n, room, full, px, at, extra }: { n: number; room: number; full: number; px: number; at: boolean; extra: boolean }) {
+  return <motion.span aria-hidden layout="position" layoutDependency={at} transition={GLIDE} className={`inline-block ${extra ? 'add-in' : ''}`}>{fitFigure(n, room, px, full)}</motion.span>;
 });
 
 let tileBare = true;
 const bareSubs = new Set<() => void>();
 const setTileBare = (v: boolean) => { if (v === tileBare) return; tileBare = v; bareSubs.forEach(f => f()); };
 const onTileBare = (f: () => void) => { bareSubs.add(f); return () => { bareSubs.delete(f); }; };
-const CARD_HOST = '#pairwise-card .panel-scroll';
-const CARD_NAMES = '#pairwise-card [data-row-name] > [translate=no]';
+const ROW_NAMES = '[data-row-name] > [translate=no]';
 const STILL = '(prefers-reduced-motion: reduce)';
 const CLEAR = 'rgba(0, 0, 0, 0)';
 
@@ -134,7 +133,6 @@ export default memo(function HeadToHead({
   models,
   bigBlind,
   mini = false,
-  snap = false,
   fitTo,
   leader,
   phone = false,
@@ -144,7 +142,6 @@ export default memo(function HeadToHead({
   models: ModelStats[];
   bigBlind: number;
   mini?: boolean;
-  snap?: boolean;
   fitTo?: string[];
   leader?: string | null;
   phone?: boolean;
@@ -213,10 +210,10 @@ export default memo(function HeadToHead({
   }, [square, models.length, mini]);
   const nameWatch = useRef<ResizeObserver | null>(null);
   useLayoutEffect(() => {
-    const host = phone ? null : document.querySelector<HTMLElement>(CARD_HOST);
-    if (!host) return;
+    const matrix = outer.current, host = wide ? square?.closest<HTMLElement>('.panel-scroll') : null;
+    if (!matrix || !host) return;
     const read = () => setBox(b => {
-      const spans = [...document.querySelectorAll<HTMLElement>(CARD_NAMES)];
+      const spans = [...matrix.querySelectorAll<HTMLElement>(ROW_NAMES)];
       if (!spans.length) return b;
       const w = host.clientWidth, h = host.clientHeight - 1;
       const n = Math.ceil(Math.max(...spans.map(e => e.scrollWidth))) + NAME_PAD, at = parseFloat(getComputedStyle(spans[0]).fontSize) || TYPE.body;
@@ -228,10 +225,10 @@ export default memo(function HeadToHead({
     nameWatch.current = ro;
     document.fonts?.ready.then(read);
     return () => { ro.disconnect(); nameWatch.current = null; };
-  }, [phone]);
+  }, [wide, square]);
   useLayoutEffect(() => {
     const ro = nameWatch.current;
-    if (ro) document.querySelectorAll(CARD_NAMES).forEach(e => ro.observe(e));
+    if (ro) outer.current?.querySelectorAll(ROW_NAMES).forEach(e => ro.observe(e));
   });
   const figuresExtra = useSyncExternalStore(onTileBare, () => tileBare, () => true) && !mini;
   useLayoutEffect(() => {
@@ -289,7 +286,6 @@ export default memo(function HeadToHead({
   const slot = { height: `calc(${Mh} / ${n})` };
   const rowH = { height: `calc((${Mh} - ${gaps(n)}px) / ${n})` };
   const pin = mini ? '' : 'sticky bg-white';
-  const move = snap ? NONE : GLIDE;
   const blank = mini && bare;
   const glideBy = (k: string) => (single ? k : undefined);
   const keys = (row: string, col: string) => ({
@@ -310,13 +306,13 @@ export default memo(function HeadToHead({
           {sorted.map((row, i) => (
             <Fragment key={row.name}>
               <button {...modelButton(row.name)} data-row-name tabIndex={mini ? -1 : undefined} style={{ ...slot, color: TEXT }} title={row.name} aria-label={phone ? row.name : undefined} className={`${mini ? 'pointer-events-none' : 'cursor-pointer'} flex items-center justify-end min-w-0 ${mini ? 'pr-s1' : ''} whitespace-nowrap ${mini ? 'text-body font-semibold' : phone ? 'text-body font-bold md:font-semibold md:text-body hover:underline' : 'font-bold md:font-semibold hover:underline'} ${adds(row.name)}`}>
-                <motion.span data-glide={glideBy(`n:${row.name}`)} layout="position" layoutDependency={mini} transition={move} translate="no" className="truncate rounded-sm px-s1" style={{ background: row.name === leader ? HOT : undefined, boxShadow: tip?.row === row.name ? ON : 'none' }}>{phone ? <LLMLogo model={row.name} size={24} /> : row.name}</motion.span>
+                <motion.span data-glide={glideBy(`n:${row.name}`)} layout="position" layoutDependency={mini} transition={GLIDE} translate="no" className="truncate rounded-sm px-s1" style={{ background: row.name === leader ? HOT : undefined, boxShadow: tip?.row === row.name ? ON : 'none' }}>{phone ? <LLMLogo model={row.name} size={24} /> : row.name}</motion.span>
                 {!mini && <span aria-hidden data-n={i + 1} className={`add-in shrink-0 text-right pr-s1 text-small font-semibold ${NUMBER}`} style={{ width: NUM_W, color: MUTED }} />}
               </button>
             </Fragment>
           ))}
         </div>
-        <motion.div ref={setSquare} layout layoutDependency={mini} transition={move} className="shrink-0" style={{ width: Mw, height: `calc(${Mh} + ${strip}px)` }}>
+        <motion.div ref={setSquare} layout layoutDependency={mini} transition={GLIDE} className="shrink-0" style={{ width: Mw, height: `calc(${Mh} + ${strip}px)` }}>
           <table className="w-full h-full table-fixed border-separate border-spacing-px">
             <caption className="sr-only">Matchups: big blinds each row model won from each column model per 100 hands they were dealt in together, in bb/100 rank order</caption>
             <colgroup><col style={{ width: 0 }} />{sorted.map(m => <col key={m.name} />)}</colgroup>
@@ -326,7 +322,7 @@ export default memo(function HeadToHead({
                 {sorted.map((m, i) => (
                   <Fragment key={m.name}>
                     <th scope="col" className={`p-0 font-semibold rounded-sm ${pin && `${pin} top-0 z-[1]`} ${adds(m.name)}`} title={m.name} onMouseMove={mini ? undefined : e => show(e, '', m.name)} style={{ background: m.name === from?.col ? `linear-gradient(${HOT}, ${HOT}) white` : undefined, boxShadow: pin ? `0 0 0 1px white${tip?.col === m.name ? `, ${ON}` : ''}` : undefined }}>
-                      <motion.span layout="position" layoutDependency={mini} transition={move} className="flex items-center justify-center gap-s1">
+                      <motion.span layout="position" layoutDependency={mini} transition={GLIDE} className="flex items-center justify-center gap-s1">
                         <span data-glide={glideBy(`c:${m.name}`)} className="inline-flex"><LLMLogo model={m.name} size={mini ? 16 : n > SEATS ? 20 : 24} /></span>
                         {!mini && <span aria-hidden data-n={i + 1} className={`add-in text-small font-semibold ${NUMBER}`} style={{ color: MUTED }} />}
                       </motion.span>
@@ -367,7 +363,7 @@ export default memo(function HeadToHead({
                             title={blank ? `${row.name} ${signed(bb)} bb/100 vs ${col.name}, ${plural(hands, 'hand')} together` : undefined}
                             onMouseMove={mini ? undefined : e => show(e, row.name, col.name)}
                           >
-                            {!blank && <Fit n={bb} room={room} full={full} px={px} at={mini} move={move} extra={figuresExtra} />}
+                            {!blank && <Fit n={bb} room={room} full={full} px={px} at={mini} extra={figuresExtra} />}
                             <span className="sr-only">{signed(bb)} bb/100 vs {col.name} over {plural(hands, 'hand')} together{v!.pots ? `, ${plural(v!.pots, 'pot')}` : ''}</span>
                           </td>
                         </Fragment>
@@ -379,7 +375,7 @@ export default memo(function HeadToHead({
             </tbody>
           </table>
         </motion.div>
-        {!mini && !phone && <motion.div layout="position" layoutDependency={mini} transition={move} className="add-in shrink-0 flex flex-col font-bold md:font-semibold md:sticky md:right-0 md:bg-white z-[2]" style={{ width: totals }}>
+        {!mini && !phone && <motion.div layout="position" layoutDependency={mini} transition={GLIDE} className="add-in shrink-0 flex flex-col font-bold md:font-semibold md:sticky md:right-0 md:bg-white z-[2]" style={{ width: totals }}>
           <span style={{ height: strip, color: MUTED }} className={`shrink-0 flex items-end pl-s2 pb-s1 text-body leading-none font-semibold ${pin} top-0`} title={TOTAL_TITLE}>Total</span>
           {sorted.map(row => {
             const t = totalOf(row);

@@ -77,3 +77,27 @@ test('the daily cap notice the engine sends and a closed notice show on the felt
   await show({ ...frozen, turn: { ...turn, move: { ...move, reason: '' } } });
   await expect(page.locator('section[data-screen] [aria-live="polite"]').filter({ hasText: said }).first()).toHaveText(said);
 });
+
+test('after ten refused tries the page says it cannot reach the server and offers Retry, Retry takes that message away while it tries again, and the table is live once the stream answers', async ({ page }) => {
+  const client = await routeToFrozenEngine(page);
+  await page.clock.install();
+  await page.goto('/');
+  await expect(statusRow(page)).toContainText('Live');
+  await client.offline(true);
+  const gaveUp = page.getByText('Can\'t reach the game server.');
+  const connecting = page.getByText('Connecting to the game server…');
+  const retry = page.getByRole('button', { name: 'Retry' });
+  await expect.poll(async () => { await page.clock.runFor(30_000); return gaveUp.count(); }, { intervals: [100], timeout: 20_000 }).toBe(1);
+  await expect(statusRow(page)).toContainText('Offline');
+  await expect(connecting).toHaveCount(0);
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+  await retry.click();
+  await expect(gaveUp).toHaveCount(0);
+  await expect(retry).toHaveCount(0);
+  await expect(connecting).toBeVisible();
+  await expect(statusRow(page)).toContainText('Offline');
+  await client.offline(false);
+  await expect.poll(async () => { await page.clock.runFor(1000); return statusRow(page).innerText(); }, { timeout: 20_000 }).toContain('Live');
+  await expect(connecting).toHaveCount(0);
+  await expect(gaveUp).toHaveCount(0);
+});

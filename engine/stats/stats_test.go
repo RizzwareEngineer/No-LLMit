@@ -69,7 +69,7 @@ func TestAIEVWithSidePotTheRecordOmits(t *testing.T) {
 			Net:      map[string]int{"0": 200, "1": 100, "2": -300},
 		},
 	}
-	got := workAIEV(h)
+	got := AIEV(h)
 	want := map[int]float64{0: 362.0/990*300 - 100, 1: 628.0/990*300 + 100, 2: -300}
 	for seat, w := range want {
 		if !near(got[seat], w) {
