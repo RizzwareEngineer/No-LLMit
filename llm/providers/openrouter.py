@@ -29,6 +29,10 @@ class ProviderConnectTimeout(ProviderError, TimeoutError):
     pass
 
 
+def _bearer() -> str:
+    return f"Bearer {os.environ['OPENROUTER_API_KEY'].strip()}"
+
+
 def _request(method: str, url: str, timeout: float, headers: dict, json: dict | None = None) -> httpx.Response:
     async def send() -> httpx.Response:
         steps = httpx.Timeout(None, connect=min(CONNECT_TIMEOUT, timeout))
@@ -39,6 +43,7 @@ def _request(method: str, url: str, timeout: float, headers: dict, json: dict | 
     try:
         return loop.run_until_complete(send())
     finally:
+        loop.run_until_complete(loop.shutdown_asyncgens())
         loop.close()
 
 
@@ -52,7 +57,7 @@ def complete(request: DecisionRequest, messages: list[dict], timeout: float) -> 
             API_URL,
             timeout,
             headers={
-                "Authorization": f"Bearer {os.environ['OPENROUTER_API_KEY']}",
+                "Authorization": _bearer(),
                 "HTTP-Referer": "https://no-llmit.com",
                 "X-Title": "No-LLMit",
             },
@@ -96,7 +101,7 @@ def complete(request: DecisionRequest, messages: list[dict], timeout: float) -> 
     except httpx.ConnectTimeout as e:
         raise ProviderConnectTimeout(f"{model_id}: no connection in time") from e
     except httpx.HTTPError as e:
-        raise ProviderError(f"{model_id}: {e!r}") from e
+        raise ProviderError(f"{model_id}: {type(e).__name__}") from e
     except (ValueError, AttributeError, TypeError, LookupError) as e:  # not JSON, or not OpenRouter's documented shape
         raise ProviderError(f"{model_id}: malformed reply: {e}") from e
 
@@ -109,7 +114,7 @@ def get_spend() -> dict | None:
     Returns None if OpenRouter cannot be reached.
     """
     try:
-        response = _request("GET", KEY_URL, 5, headers={"Authorization": f"Bearer {os.environ['OPENROUTER_API_KEY']}"})
+        response = _request("GET", KEY_URL, 5, headers={"Authorization": _bearer()})
         response.raise_for_status()
         data = response.json()["data"]
         limit = data.get("limit")

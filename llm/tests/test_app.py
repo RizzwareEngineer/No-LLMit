@@ -50,7 +50,8 @@ def openrouter_reply(monkeypatch, content, finish_reason):
     })).install(monkeypatch)
 
 
-def test_openrouter_reply_and_metadata(monkeypatch):
+def test_openrouter_reply_and_metadata(monkeypatch, caplog):
+    caplog.set_level("INFO")
     transport = openrouter_reply(monkeypatch, "ACTION: ALL IN\nAMOUNT: 0", "stop")
     result = openrouter.complete(preflop_request(), [{"role": "user", "content": "x"}], 7)
     assert result["raw"] == "ACTION: ALL IN\nAMOUNT: 0"
@@ -61,6 +62,7 @@ def test_openrouter_reply_and_metadata(monkeypatch):
     assert sent["model"] == "microsoft/phi-4"
     assert (sent["temperature"], sent["max_tokens"], sent["reasoning"]) == (0.7, 1536, {"max_tokens": 1024})
     assert sent["usage"] == {"include": True}
+    assert not [r for r in caplog.records if r.name == "httpx"]
 
 
 def test_openrouter_truncated_think_is_a_reply(monkeypatch):

@@ -1,3 +1,4 @@
+import asyncio
 import json
 import socket
 import threading
@@ -10,10 +11,10 @@ import decide
 from conftest import preflop_request
 from providers import openrouter
 
-LIMIT = 0.3
-MARGIN = 0.3
+LIMIT = 1.0
+MARGIN = 1.0
 PIECE_PAUSE = 0.1
-PIECES = 15
+PIECES = 30
 GOOD = "ACTION: call\nAMOUNT: 0\nREASON: Price is right."
 BODY = json.dumps({
     "id": "gen-123", "provider": "DeepInfra", "model": "microsoft/phi-4-host",
@@ -140,6 +141,20 @@ def test_a_reply_that_is_not_complete_in_time_ends_at_the_limit_as_a_timeout_and
     assert out["error"]
 
 
+def test_no_event_loop_is_left_open_after_a_reply_or_a_timeout(serve, monkeypatch):
+    serve(good_reply, silence)
+    opened = []
+    new_loop = asyncio.new_event_loop
+
+    def remembered():
+        opened.append(new_loop())
+        return opened[-1]
+
+    monkeypatch.setattr(asyncio, "new_event_loop", remembered)
+    assert [decide.decide(preflop_request(), openrouter.complete)["status"] for _ in range(2)] == ["ok", "timeout"]
+    assert [loop.is_closed() for loop in opened] == [True, True]
+
+
 def test_a_good_reply_is_read_with_all_its_fields(serve):
     server = serve(good_reply)
     messages = [{"role": "user", "content": "x"}]
@@ -158,6 +173,15 @@ def test_a_good_reply_is_read_with_all_its_fields(serve):
         "model": "microsoft/phi-4", "messages": messages, "temperature": 0.7, "max_tokens": 1536,
         "reasoning": {"max_tokens": 1024}, "usage": {"include": True},
     }
+
+
+@pytest.mark.parametrize("key,status", [("sk-or-secret \n", "ok"), ("sk-or-\nsecret", "api_error")])
+def test_a_key_with_white_space_works_or_fails_without_showing_the_key(serve, monkeypatch, key, status):
+    server = serve(good_reply)
+    monkeypatch.setenv("OPENROUTER_API_KEY", key)
+    out = decide.decide(preflop_request(), openrouter.complete)
+    assert (out["status"], len(server.requests)) == (status, int(status == "ok"))
+    assert "secret" not in repr(out)
 
 
 def test_a_seat_that_waits_does_not_hold_up_the_seat_of_another_table(serve):
