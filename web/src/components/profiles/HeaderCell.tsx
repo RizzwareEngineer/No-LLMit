@@ -1,10 +1,9 @@
 import { CaretDown, CaretUp, CaretUpDown } from '@phosphor-icons/react';
 import type { Column } from './columns';
 import { Glides } from './look';
+import { type ProfileSort, ariaSortOf } from './sort';
 import { InfoButton, Tip, useTip } from '@/components/ui';
 import { GLIDE } from '@/lib/glide';
-import { type ProfileSort, ariaSortOf } from '@/lib/sorting';
-import { STAT_DEFINITIONS } from '@/lib/stats';
 
 function inTwoLines(label: string) {
   const words = label.split(' '), above = words.length > 1 ? Math.ceil(words.length / 2) : 0;
@@ -36,7 +35,7 @@ export default function HeaderCell({ column, sort, onSort, className }: { column
           <InfoButton tip={tip} label={`What ${column.label} means`} />
         </> : column.label}
       </Glides>
-      {onSort && <Tip tip={tip} className="right-0 top-full mt-s1 w-56 whitespace-normal">{STAT_DEFINITIONS[column.key]}</Tip>}
+      {onSort && <Tip tip={tip} className="right-0 top-full mt-s1 w-56 whitespace-normal">{column.means}</Tip>}
     </th>
   );
 }

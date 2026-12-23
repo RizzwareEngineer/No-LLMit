@@ -8,10 +8,6 @@ export type ModelStats = Omit<ModelStatsPayload, 'aiev_bb100' | 'vs'> & {
   vs: Record<string, Omit<VsStatsPayload, 'pots'> & { pots: number | null }>;
 };
 
-export type ProfileKey =
-  | 'hands' | 'bb100' | 'aiev_bb100' | 'vpip' | 'pfr' | 'three_bet' | 'af' | 'cbet' | 'fold_to_cbet' | 'wtsd' | 'wsd'
-  | 'fold_when_check_free' | 'miss_rate';
-
 export type StatsResponse = Omit<StatsPayload, 'models'> & {
   models: ModelStats[];
 };
@@ -89,19 +85,3 @@ export const pct = (n: number | null) => (n === null ? DASH : `${Math.round(n * 
 
 export const netColor = (n: number) =>
   n > 0 ? WIN : n < 0 ? LOSS : MUTED;
-
-export const STAT_DEFINITIONS: Record<ProfileKey, string> = {
-  hands: 'Hands dealt to this model in the selected range.',
-  bb100: 'Big blinds won per 100 hands. Hover a value for its 95% confidence interval.',
-  aiev_bb100: 'bb/100 with all-in pots credited at the equity each player had when the money went in, which strips out run-out luck.',
-  vpip: 'Voluntarily put money in pot: share of hands where it called or raised preflop (posting blinds does not count).',
-  pfr: 'Preflop raise: share of hands where it raised preflop.',
-  three_bet: 'Share of chances to re-raise a preflop raise where it did.',
-  af: 'Aggression factor: bets and raises divided by calls. 1 is balanced; above 3 is aggressive.',
-  cbet: 'Continuation bet: share of flops where the preflop raiser bet when it had the chance.',
-  fold_to_cbet: 'Share of continuation bets faced that it folded to.',
-  wtsd: 'Went to showdown: share of hands that saw the flop and reached showdown.',
-  wsd: 'Won money at showdown: share of showdowns it won.',
-  fold_when_check_free: 'Share of decisions with a free check where it folded anyway. Always a mistake.',
-  miss_rate: 'Share of decisions where its last answer was illegal or unreadable, so the engine checked or folded for it.',
-};
