@@ -36,9 +36,3 @@ func (f fakeModels) Seated() ([]string, time.Duration, error) {
 	}
 	return f.seated()
 }
-
-func served(tables []*Table, decide decideFunc) {
-	for _, tbl := range tables {
-		tbl.models = fakeModels{decide: decide}
-	}
-}

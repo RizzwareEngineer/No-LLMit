@@ -98,7 +98,7 @@ func TestATurnWhoseCallToTheModelServiceFailedCountsAsTwoCalls(t *testing.T) {
 		return nil, errors.New("LLM service returned status 500")
 	}
 	tbl := testTable(t)
-	tbl.models = fakeModels{decide: decide}
+	tbl.floor.models = fakeModels{decide: decide}
 	tbl.floor.pace, tbl.floor.dailyCallCap = 1e-6, 100
 	if _, err := tbl.dealHand(); err != nil {
 		t.Fatal(err)

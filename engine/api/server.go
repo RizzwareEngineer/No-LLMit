@@ -16,7 +16,6 @@ import (
 type Server struct {
 	models modelService
 	saved  store.Store
-	hub    *hub
 	floor  *floor
 	tables []*Table
 	now    func() time.Time
@@ -33,10 +32,11 @@ func NewServer(models modelService, saved store.Store) *Server {
 const httpShutdownTimeout = 5 * time.Second
 
 func (s *Server) Start(ctx context.Context, c Config) error {
-	s.hub, s.floor = newHub(), newFloor(c)
-	stats := newStatsCache(s.hub, s.saved.Loader)
+	s.floor = newFloor(c, s.models, s.saved.Saver)
+	stats := newStatsCache(s.floor.hub, s.saved.Loader)
+	s.floor.onSaved = stats.Add
 	for i, cfg := range c.Tables {
-		s.tables = append(s.tables, NewTable(s.hub, s.floor, cfg, i, s.models, s.saved.Saver, stats.Add))
+		s.tables = append(s.tables, NewTable(s.floor, cfg, i))
 		stats.tableKeys = append(stats.tableKeys, cfg.key())
 		log.Printf("Table %s: blinds %d/%d, starting stack %d, off %t", cfg.key(), cfg.SmallBlind, cfg.BigBlind, cfg.startingStack(), cfg.Off)
 	}
@@ -108,7 +108,7 @@ type usagePayload struct {
 
 func (s *Server) routes(stats *statsCache, c Config) *http.ServeMux {
 	mux := http.NewServeMux()
-	mux.HandleFunc("/live", handleCORS(s.hub.handleStream))
+	mux.HandleFunc("/live", handleCORS(s.floor.hub.handleStream))
 	mux.HandleFunc("/health", handleHealth)
 	mux.HandleFunc("/api/usage", handleCORS(s.handleUsage))
 	mux.HandleFunc("/api/stats/timeline", handleCORS(stats.handleTimeline))
@@ -122,7 +122,7 @@ func (s *Server) handleUsage(w http.ResponseWriter, r *http.Request) {
 		calls[t.cfg.key()] = t.Calls()
 	}
 	shared := s.floor.usage(s.now())
-	shared.Spectators = int(s.hub.open.Load())
+	shared.Spectators = int(s.floor.hub.open.Load())
 	writeJSON(w, http.StatusOK, usagePayload{Table: shared, Tables: calls, LLM: s.llmUsage()})
 }
 
@@ -136,7 +136,7 @@ func (s *Server) llmUsage() json.RawMessage {
 	if !stale {
 		return last
 	}
-	llm, err := s.models.Usage()
+	llm, err := s.floor.models.Usage()
 	if err != nil {
 		log.Printf("Usage: %v", err)
 	}

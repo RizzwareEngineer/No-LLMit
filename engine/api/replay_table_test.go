@@ -19,15 +19,15 @@ type tableWatch struct {
 }
 
 func (w *tableWatch) look() {
-	switch w.tbl.hub.seq - w.seen {
+	switch w.tbl.floor.hub.seq - w.seen {
 	case 0:
 		return
 	case 1:
 	default:
-		w.t.Errorf("%d rows went by unseen", w.tbl.hub.seq-w.seen-1)
+		w.t.Errorf("%d rows went by unseen", w.tbl.floor.hub.seq-w.seen-1)
 	}
-	w.seen = w.tbl.hub.seq
-	w.rows = append(w.rows, shownRow(w.t, w.tbl.hub, w.tbl.cfg.key()))
+	w.seen = w.tbl.floor.hub.seq
+	w.rows = append(w.rows, shownRow(w.t, w.tbl.floor.hub, w.tbl.cfg.key()))
 }
 
 func withoutTimesPromptsAndReplies(rows []TablePayload) []TablePayload {
@@ -73,7 +73,7 @@ func TestReplayHandGivesTheStatesTheTablePublished(t *testing.T) {
 	tbl := testTable(t)
 	watch := &tableWatch{t: t, tbl: tbl}
 	kept := &keptSaver{}
-	tbl.saver, tbl.floor.pace, tbl.floor.turnBudget = kept, 1e-6, client.DefaultTurnBudget
+	tbl.floor.saver, tbl.floor.pace, tbl.floor.turnBudget = kept, 1e-6, client.DefaultTurnBudget
 	tbl.gs = game.NewGame(game.GameConfig{PlayerNames: abc, StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}, Seed: 3})
 	tbl.pause = func(time.Duration) { watch.look() }
 	var script []client.LLMDecisionResponse
@@ -87,7 +87,7 @@ func TestReplayHandGivesTheStatesTheTablePublished(t *testing.T) {
 		script = script[1:]
 		return &r, nil
 	}
-	tbl.models = fakeModels{decide: decide, render: render}
+	tbl.floor.models = fakeModels{decide: decide, render: render}
 
 	for i, h := range hands {
 		watch.rows, script = nil, h.script

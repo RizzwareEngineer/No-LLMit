@@ -77,7 +77,7 @@ func shownRow(t *testing.T, h *hub, key string) TablePayload {
 
 func watchRows(t *testing.T, tbl *Table) func() []TablePayload {
 	var rows []TablePayload
-	look := func() { rows = append(rows, shownRow(t, tbl.hub, tbl.cfg.key())) }
+	look := func() { rows = append(rows, shownRow(t, tbl.floor.hub, tbl.cfg.key())) }
 	pause, waitToRetry := tbl.pause, tbl.waitToRetry
 	tbl.pause = func(d time.Duration) { look(); pause(d) }
 	tbl.waitToRetry = func(ctx context.Context, d time.Duration) { look(); waitToRetry(ctx, d) }
@@ -142,9 +142,9 @@ func TestTheRowKeepsTheAppliedMoveUntilTheNextHand(t *testing.T) {
 		return &r, nil
 	}
 	tbl := testTable(t)
-	tbl.models = fakeModels{decide: decide}
+	tbl.floor.models = fakeModels{decide: decide}
 	tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", nil)
-	row := func() TablePayload { return shownRow(t, tbl.hub, tbl.cfg.key()) }
+	row := func() TablePayload { return shownRow(t, tbl.floor.hub, tbl.cfg.key()) }
 
 	seat := tbl.gs.CurrentPlayerIdx
 	tbl.playTurn(tbl.waitForBudget())
@@ -201,7 +201,7 @@ func TestShownMoveIsTheAppliedMove(t *testing.T) {
 			return &r, nil
 		}
 		tbl := testTable(t)
-		tbl.models = fakeModels{decide: decide}
+		tbl.floor.models = fakeModels{decide: decide}
 		tbl.floor.pace = 1e-6
 		if err := tbl.gs.ProcessAction(game.Action{Type: game.ActionRaise, Amount: 35, PlayerIdx: tbl.gs.CurrentPlayerIdx}); err != nil {
 			t.Fatal(err)
@@ -209,7 +209,7 @@ func TestShownMoveIsTheAppliedMove(t *testing.T) {
 		tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", nil)
 		seat := tbl.gs.CurrentPlayerIdx
 		tbl.playTurn("")
-		row := shownRow(t, tbl.hub, tbl.cfg.key())
+		row := shownRow(t, tbl.floor.hub, tbl.cfg.key())
 		p := row.Turn.Move
 		if p.Action != c.action || p.Amount != c.amount || p.Reason != c.reason {
 			t.Errorf("%s: shown %s %d %q, want %s %d %q", c.status, p.Action, p.Amount, p.Reason, c.action, c.amount, c.reason)
@@ -239,10 +239,10 @@ func TestTheRowSaysWhenTheTurnBeganAndWhenTheMoveCame(t *testing.T) {
 		r := reply("CALL", 0)
 		return &r, nil
 	}
-	tbl.models = fakeModels{decide: decide}
+	tbl.floor.models = fakeModels{decide: decide}
 	before := time.Now().UnixMilli()
 	tbl.playTurn("")
-	row := shownRow(t, tbl.hub, tbl.cfg.key())
+	row := shownRow(t, tbl.floor.hub, tbl.cfg.key())
 	if began := row.Turn.StartedAt; began < before || began > asked {
 		t.Errorf("the turn began at %d, want %d to %d", began, before, asked)
 	}
@@ -260,8 +260,8 @@ func TestDealingTheProbeHandClearsTheOutageNotice(t *testing.T) {
 	if _, err := tbl.dealHand(); err != nil {
 		t.Fatal(err)
 	}
-	if row := shownRow(t, tbl.hub, tbl.cfg.key()); row.Notice != nil || row.State.HandNumber != tbl.gs.HandNumber || tbl.hub.seq != 1 {
-		t.Errorf("after %d changes hand %d shows the notice %+v, want the new hand in one change with no notice", tbl.hub.seq, row.State.HandNumber, row.Notice)
+	if row := shownRow(t, tbl.floor.hub, tbl.cfg.key()); row.Notice != nil || row.State.HandNumber != tbl.gs.HandNumber || tbl.floor.hub.seq != 1 {
+		t.Errorf("after %d changes hand %d shows the notice %+v, want the new hand in one change with no notice", tbl.floor.hub.seq, row.State.HandNumber, row.Notice)
 	}
 }
 
@@ -316,18 +316,18 @@ func TestTheRowShowsThePromptAsSoonAsItIsKnownAndAfterTheMoveWhatWasSaved(t *tes
 				if req.Seat != rendered.Seat || req.Pot != rendered.Pot {
 					t.Errorf("the prompt was rendered for %+v, the decision asked for %+v", rendered, req)
 				}
-				if turn := shownRow(t, tbl.hub, tbl.cfg.key()).Turn; turn.Prompt != c.preview || turn.Move != nil || turn.Applied {
+				if turn := shownRow(t, tbl.floor.hub, tbl.cfg.key()).Turn; turn.Prompt != c.preview || turn.Move != nil || turn.Applied {
 					t.Errorf("while the model thinks the row shows %+v, want the prompt %q and no move", turn, c.preview)
 				}
 				r := reply("CALL", 0)
 				r.Reason, r.Prompt, r.Attempts = "Ace-king is too strong to fold.", prompt, []client.Attempt{{Raw: ptr(raw)}}
 				return &r, nil
 			}
-			tbl.models = fakeModels{decide: decide, render: render}
+			tbl.floor.models = fakeModels{decide: decide, render: render}
 			tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", nil)
 			tbl.playTurn(tbl.waitForBudget())
 
-			turn := shownRow(t, tbl.hub, tbl.cfg.key()).Turn
+			turn := shownRow(t, tbl.floor.hub, tbl.cfg.key()).Turn
 			saved := tbl.recorder.prompts[len(tbl.recorder.prompts)-1]
 			if turn.Prompt != prompt || !slices.Equal(turn.Move.Replies, []string{raw}) || saved.Prompt != prompt || saved.RawReply != raw {
 				t.Errorf("stream %q / %q, saved %q / %q, want the prompt and the reply whole in both", turn.Prompt, turn.Move.Replies, saved.Prompt, saved.RawReply)

@@ -10,6 +10,7 @@ import (
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
 	"reflect"
 	"runtime"
+	"slices"
 
 	"strings"
 	"sync"
@@ -19,7 +20,7 @@ import (
 )
 
 func TestThePaceSetAtStartStretchesEveryPause(t *testing.T) {
-	if got := newFloor(Config{Pace: 0.2}).paced(time.Second); got != 200*time.Millisecond {
+	if got := newFloor(Config{Pace: 0.2}, nil, nil).paced(time.Second); got != 200*time.Millisecond {
 		t.Errorf("a second at pace 0.2 takes %s", got)
 	}
 }
@@ -211,18 +212,18 @@ func TestRebuyInAVoidedHandIsFlaggedOnTheNextHand(t *testing.T) {
 		return &r, nil
 	}
 	tbl := testTable(t)
-	tbl.models = fakeModels{decide: decide}
-	tbl.saver, tbl.floor.dailyCallCap = &fakeSaver{}, 100
+	tbl.floor.models = fakeModels{decide: decide}
+	tbl.floor.saver, tbl.floor.dailyCallCap = &fakeSaver{}, 100
 	tbl.floor.pace = 1e-6
 	var saved []history.HandRecord
-	tbl.onSaved = func(h history.HandRecord) { saved = append(saved, h) }
+	tbl.floor.onSaved = func(h history.HandRecord) { saved = append(saved, h) }
 	tbl.gs.Players[1].Stack = 0
 
 	tbl.playHand(context.Background())
 	if len(saved) != 0 || tbl.gs.Players[1].Stack != tbl.cfg.startingStack() {
 		t.Fatalf("voided hand: %d saved, B has %d", len(saved), tbl.gs.Players[1].Stack)
 	}
-	if row := shownRow(t, tbl.hub, tbl.cfg.key()); row.State.Winners != nil || row.Notice == nil || row.Notice.Kind != NoticeOutage {
+	if row := shownRow(t, tbl.floor.hub, tbl.cfg.key()); row.State.Winners != nil || row.Notice == nil || row.Notice.Kind != NoticeOutage {
 		t.Errorf("the voided hand shows the winners %+v and the notice %+v, want no winner and the outage", row.State.Winners, row.Notice)
 	}
 	status = "ok"
@@ -276,8 +277,8 @@ func TestAllInRunOutDealsAStreetPerPauseAndEndsWithoutAnother(t *testing.T) {
 		return &r, nil
 	}
 	tbl := testTable(t)
-	tbl.models = fakeModels{decide: decide}
-	tbl.saver, tbl.floor.dailyCallCap = &fakeSaver{}, 100
+	tbl.floor.models = fakeModels{decide: decide}
+	tbl.floor.saver, tbl.floor.dailyCallCap = &fakeSaver{}, 100
 	tbl.floor.pace = 1e-6
 
 	rows := watchRows(t, tbl)
@@ -346,16 +347,15 @@ func allRunning(cfgs []tableConfig) []tableConfig {
 }
 
 func testTables(cfgs ...tableConfig) ([]*Table, *hub) {
-	h, f := newHub(), &floor{dailyCallCap: 1000}
-	f.pace = 1e-6
+	f := newFloor(Config{DailyCallCap: 1000, Pace: 1e-6}, fakeModels{}, &fakeSaver{})
 	var out []*Table
 	for i, cfg := range cfgs {
-		tbl := NewTable(h, f, cfg, i, fakeModels{}, &fakeSaver{}, nil)
+		tbl := NewTable(f, cfg, i)
 		tbl.seatLineup([]string{"A", "B", "C"})
 		fakeClock(tbl, time.Date(2026, 11, 13, 12, 0, 0, 0, time.UTC))
 		out = append(out, tbl)
 	}
-	return out, h
+	return out, f.hub
 }
 
 func TestTablesDealAtOnceAndNeverWaitOnEachOther(t *testing.T) {
@@ -368,18 +368,17 @@ func TestTablesDealAtOnceAndNeverWaitOnEachOther(t *testing.T) {
 		return &r, nil
 	}
 	tables, h := testTables(tableConfig{1, 2, 100, false}, tableConfig{50, 100, 100, false})
-	served(tables, decide)
-	saved := make([]chan history.HandRecord, 2)
+	tables[0].floor.models = fakeModels{decide: decide}
+	saved := []chan history.HandRecord{make(chan history.HandRecord, 10), make(chan history.HandRecord, 10)}
+	tables[0].floor.onSaved = func(r history.HandRecord) {
+		select {
+		case saved[slices.IndexFunc(tables, func(tbl *Table) bool { return tbl.id == r.TableID })] <- r:
+		default:
+		}
+	}
 	done := make(chan struct{})
 	var wg sync.WaitGroup
-	for i, tbl := range tables {
-		saved[i] = make(chan history.HandRecord, 10)
-		tbl.onSaved = func(r history.HandRecord) {
-			select {
-			case saved[i] <- r:
-			default:
-			}
-		}
+	for _, tbl := range tables {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -433,14 +432,12 @@ func TestWithTheDefaultTablesOnlyFiveTenDealsCallsTheModelsAndSaves(t *testing.T
 		return &r, nil
 	}
 	tables, h := testTables(defaultTables...)
-	served(tables, decide)
+	tables[0].floor.models = fakeModels{decide: decide}
 	saved := make(chan string, 64)
-	for _, tbl := range tables {
-		tbl.onSaved = func(r history.HandRecord) {
-			select {
-			case saved <- r.TableKey:
-			default:
-			}
+	tables[0].floor.onSaved = func(r history.HandRecord) {
+		select {
+		case saved <- r.TableKey:
+		default:
 		}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -481,7 +478,12 @@ func TestWithTheDefaultTablesOnlyFiveTenDealsCallsTheModelsAndSaves(t *testing.T
 	shown := received(t, first)[0].Tables
 	for i, c := range defaultTables {
 		s, ok := shown[c.key()]
-		hands := len(tables[i].saver.(*fakeSaver).saved)
+		hands := 0
+		for _, hand := range tables[0].floor.saver.(*fakeSaver).saved {
+			if strings.HasPrefix(hand, tables[i].id+"-") {
+				hands++
+			}
+		}
 		if c.key() == live {
 			if !ok || s.Off || s.State.HandNumber < 1 || len(s.State.Players) != 3 || hands == 0 {
 				t.Errorf("%s: in the first update %v, off %v, hand #%d, %d seated, %d hands saved; want running, dealing, saving", c.key(), ok, s.Off, s.State.HandNumber, len(s.State.Players), hands)
@@ -685,7 +687,7 @@ func TestAFinishedHandSaysWhenTheNextOneIsDealt(t *testing.T) {
 		return &r, nil
 	}
 	tbl := testTable(t)
-	tbl.models = fakeModels{decide: decide}
+	tbl.floor.models = fakeModels{decide: decide}
 	tbl.pause = func(time.Duration) {}
 	tbl.floor.pace = 0.1
 	tbl.gs = game.NewGame(game.GameConfig{PlayerNames: []string{"A", "B", "C"}, StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}})
@@ -708,7 +710,7 @@ func TestAFinishedHandSaysWhenTheNextOneIsDealt(t *testing.T) {
 	}
 	tbl.nextHandAt = time.Now()
 	tbl.publish()
-	if at := shownRow(t, tbl.hub, tbl.cfg.key()).State.NextHandAt; at != 0 {
+	if at := shownRow(t, tbl.floor.hub, tbl.cfg.key()).State.NextHandAt; at != 0 {
 		t.Errorf("a moment that has passed is sent: %d", at)
 	}
 }

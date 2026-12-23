@@ -25,7 +25,7 @@ func (t *Table) saveWithRetry(ctx context.Context, h store.Hand) {
 	failed, skipped := false, false
 	for wait := firstSaveWait; ; wait = min(wait*2, maxSaveWait) {
 		lastTry := ctx.Err() != nil
-		err := t.saver.Save(&h)
+		err := t.floor.saver.Save(&h)
 		if errors.Is(err, store.ErrMockHand) {
 			log.Printf("Hand %s: %v", h.Record.HandID, err)
 			skipped = true
@@ -49,7 +49,7 @@ func (t *Table) saveWithRetry(ctx context.Context, h store.Hand) {
 		log.Printf("Hand %s saved, table resumed", h.Record.HandID)
 		t.setNotice(TableNoticePayload{})
 	}
-	if t.onSaved != nil && !skipped {
-		t.onSaved(h.Record)
+	if t.floor.onSaved != nil && !skipped {
+		t.floor.onSaved(h.Record)
 	}
 }

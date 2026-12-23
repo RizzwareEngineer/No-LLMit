@@ -5,11 +5,19 @@ import (
 	"log"
 	"sync"
 	"time"
+
+	"github.com/rizzwareengineer/no-LLMit/engine/history"
+	"github.com/rizzwareengineer/no-LLMit/engine/store"
 )
 
 const callsPerTurn = 2
 
 type floor struct {
+	hub     *hub
+	models  modelService
+	saver   store.HandSaver
+	onSaved func(history.HandRecord)
+
 	countsMu     sync.Mutex
 	dailyCallCap int
 	calls        int
@@ -36,8 +44,8 @@ func (f *floor) endSave() { f.saves.RUnlock() }
 
 func (f *floor) stopSaves() { f.saves.Lock() }
 
-func newFloor(c Config) *floor {
-	f := &floor{dailyCallCap: c.DailyCallCap, openHour: c.OpenHour, closeHour: c.CloseHour, hoursZone: c.Zone, pace: c.Pace, seed: c.Seed, engineCommit: c.EngineCommit}
+func newFloor(c Config, models modelService, saver store.HandSaver) *floor {
+	f := &floor{hub: newHub(), models: models, saver: saver, dailyCallCap: c.DailyCallCap, openHour: c.OpenHour, closeHour: c.CloseHour, hoursZone: c.Zone, pace: c.Pace, seed: c.Seed, engineCommit: c.EngineCommit}
 	if f.hoursZone != nil {
 		log.Printf("Table hours: %d to %d %s", f.openHour, f.closeHour, f.hoursZone)
 	}

@@ -91,7 +91,7 @@ func TestTheRowHoldsWhatTheLastReplySaidAndTheSavedHandTheLastAnswer(t *testing.
 			}
 			tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", nil)
 			decide := func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
-				if turn := shownRow(t, tbl.hub, tbl.cfg.key()).Turn; !reflect.DeepEqual(turn.LegalActions, legal) || turn.Move != nil {
+				if turn := shownRow(t, tbl.floor.hub, tbl.cfg.key()).Turn; !reflect.DeepEqual(turn.LegalActions, legal) || turn.Move != nil {
 					t.Errorf("while the model thinks the row holds %+v, want the legal moves %+v and no move", turn, legal)
 				}
 				if c.err != nil {
@@ -100,10 +100,10 @@ func TestTheRowHoldsWhatTheLastReplySaidAndTheSavedHandTheLastAnswer(t *testing.
 				r := c.reply
 				return &r, nil
 			}
-			tbl.models = fakeModels{decide: decide}
+			tbl.floor.models = fakeModels{decide: decide}
 			tbl.playTurn("")
 
-			turn := shownRow(t, tbl.hub, tbl.cfg.key()).Turn
+			turn := shownRow(t, tbl.floor.hub, tbl.cfg.key()).Turn
 			saved, prompt := tbl.recorder.record.Actions[0], tbl.recorder.prompts[0]
 			var savedReplies []string
 			for _, a := range prompt.Attempts {
@@ -149,7 +149,7 @@ func TestTheLiveTurnCarriesTheAmountToCallOfTheRequest(t *testing.T) {
 			}
 			tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", nil)
 			sent := func() any {
-				raw, err := json.Marshal(shownRow(t, tbl.hub, tbl.cfg.key()).Turn)
+				raw, err := json.Marshal(shownRow(t, tbl.floor.hub, tbl.cfg.key()).Turn)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -166,7 +166,7 @@ func TestTheLiveTurnCarriesTheAmountToCallOfTheRequest(t *testing.T) {
 				r := reply("FOLD", 0)
 				return &r, nil
 			}
-			tbl.models = fakeModels{decide: decide}
+			tbl.floor.models = fakeModels{decide: decide}
 			tbl.playTurn("")
 			if got, saved := sent(), tbl.recorder.record.Actions[0].ToCall; got != float64(c.want) || saved != c.want {
 				t.Errorf("after the move: live turn %v, saved %d, want %d", got, saved, c.want)

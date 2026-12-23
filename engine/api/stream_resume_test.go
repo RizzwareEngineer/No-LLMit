@@ -199,7 +199,7 @@ func TestAChangeIsPackedOnceForEveryViewerAndTheTablesKeepTheirOrder(t *testing.
 }
 
 func TestTheOldStreamAddressIsGone(t *testing.T) {
-	srv := httptest.NewServer((&Server{hub: newHub()}).routes(newTestCache(nil), Config{}))
+	srv := httptest.NewServer((&Server{floor: &floor{hub: newHub()}}).routes(newTestCache(nil), Config{}))
 	defer srv.Close()
 	for path, want := range map[string]int{"/stream": http.StatusNotFound, "/live": http.StatusOK} {
 		resp, err := http.Get(srv.URL + path)

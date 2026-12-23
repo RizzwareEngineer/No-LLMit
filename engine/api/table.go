@@ -96,7 +96,6 @@ type modelService interface {
 
 type Table struct {
 	gs           *game.GameState
-	hub          *hub
 	buttonCards  []ButtonCardPayload
 	buttonWinner *ButtonWinnerPayload
 	turn         *TurnPayload
@@ -109,10 +108,7 @@ type Table struct {
 	index int
 
 	id          string
-	models      modelService
-	saver       store.HandSaver
 	waitToRetry func(context.Context, time.Duration)
-	onSaved     func(history.HandRecord)
 	recorder    *handRecorder
 	rebought    []int
 	promptInfo  client.PromptInfo
@@ -123,11 +119,11 @@ type Table struct {
 	seated []string
 }
 
-func NewTable(h *hub, f *floor, cfg tableConfig, index int, models modelService, saver store.HandSaver, onSaved func(history.HandRecord)) *Table {
+func NewTable(f *floor, cfg tableConfig, index int) *Table {
 	idBytes := make([]byte, 8)
 	rand.Read(idBytes)
 	if cfg.Off {
-		h.publishTable(cfg.key(), index, TablePayload{
+		f.hub.publishTable(cfg.key(), index, TablePayload{
 			Off:           true,
 			StartingStack: cfg.startingStack(),
 			State:         GameStatePayload{Stakes: StakesPayload{cfg.SmallBlind, cfg.BigBlind}, Players: []PlayerStatePayload{}, CommunityCards: []string{}},
@@ -136,14 +132,10 @@ func NewTable(h *hub, f *floor, cfg tableConfig, index int, models modelService,
 	}
 	return &Table{
 		id:          "tbl_" + hex.EncodeToString(idBytes),
-		hub:         h,
 		floor:       f,
 		cfg:         cfg,
 		index:       index,
-		models:      models,
-		saver:       saver,
 		waitToRetry: waitOrStop,
-		onSaved:     onSaved,
 		now:         time.Now,
 		pause:       time.Sleep,
 	}
@@ -169,7 +161,7 @@ func (t *Table) publish() {
 	if t.gs.IsHandComplete() && time.Now().Before(t.nextHandAt) {
 		row.State.NextHandAt = t.nextHandAt.UnixMilli()
 	}
-	t.hub.publishTable(t.cfg.key(), t.index, row)
+	t.floor.hub.publishTable(t.cfg.key(), t.index, row)
 }
 
 func (t *Table) sleep(d time.Duration) {

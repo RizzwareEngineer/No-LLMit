@@ -26,7 +26,7 @@ func TestUsageRequestsDoNotQueueBehindAFetch(t *testing.T) {
 		<-release
 		return json.RawMessage(`"new"`), nil
 	}
-	s := &Server{models: fakeModels{usage: usage}, usageLLM: json.RawMessage(`"old"`)}
+	s := &Server{floor: &floor{models: fakeModels{usage: usage}}, usageLLM: json.RawMessage(`"old"`)}
 	done := make(chan json.RawMessage)
 	go func() { done <- s.llmUsage() }()
 	waitFor(t, "the fetch to start", func() bool {
@@ -56,12 +56,13 @@ func TestUsageRequestsDoNotQueueBehindAFetch(t *testing.T) {
 
 func TestUsageReportsEveryTableBesideTheSharedCount(t *testing.T) {
 	usage := func() (json.RawMessage, error) { return nil, nil }
-	tables, h := testTables(defaultTables[:3]...)
+	tables, _ := testTables(defaultTables[:3]...)
 	today := tables[0].now().UTC().Format("2006-01-02")
 	tables[1].reserve(today)
 	tables[1].settle(today, true)
 	tables[2].reserve(today)
-	s := &Server{models: fakeModels{usage: usage}, hub: h, floor: tables[0].floor, tables: tables, now: tables[0].now}
+	tables[0].floor.models = fakeModels{usage: usage}
+	s := &Server{floor: tables[0].floor, tables: tables, now: tables[0].now}
 	rec := httptest.NewRecorder()
 	s.handleUsage(rec, httptest.NewRequest(http.MethodGet, "/api/usage", nil))
 	var got struct {
@@ -165,7 +166,7 @@ func TestPagesAreReadWhileATablePlays(t *testing.T) {
 	tables, h := testTables(tableConfig{5, 10, 200, false})
 	tbl := tables[0]
 	tbl.now, tbl.pause = time.Now, func(time.Duration) {}
-	tbl.saver = &fakeSaver{fails: 1}
+	tbl.floor.saver = &fakeSaver{fails: 1}
 	tbl.waitToRetry = func(context.Context, time.Duration) {}
 	decide := func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
 		r := reply("FOLD", 0)
@@ -178,13 +179,13 @@ func TestPagesAreReadWhileATablePlays(t *testing.T) {
 		r.PromptVersion, r.Provider = "v1", "test"
 		return &r, nil
 	}
-	tbl.models = fakeModels{decide: decide, usage: usage}
+	tbl.floor.models = fakeModels{decide: decide, usage: usage}
 	c := newTestCache(func() ([]history.HandRecord, error) { return nil, nil })
 	c.hub, c.tableKeys = h, []string{tbl.cfg.key()}
 	c.recompute()
 	go c.run()
 	saved, runOuts := 0, 0
-	tbl.onSaved = func(r history.HandRecord) {
+	tbl.floor.onSaved = func(r history.HandRecord) {
 		saved++
 		if len(r.Board) == 5 {
 			runOuts++
@@ -203,7 +204,7 @@ func TestPagesAreReadWhileATablePlays(t *testing.T) {
 		}
 	}
 	reads := []func() error{
-		get((&Server{models: tbl.models, hub: h, floor: tbl.floor, tables: tables, now: time.Now}).handleUsage, "/api/usage"),
+		get((&Server{floor: tbl.floor, tables: tables, now: time.Now}).handleUsage, "/api/usage"),
 		get(c.handleTimeline, "/api/stats/timeline"),
 		func() error {
 			if len(received(t, h.since(0, true, false))) != 2 {

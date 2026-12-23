@@ -19,12 +19,15 @@ import (
 )
 
 type fakeSaver struct {
+	mu    sync.Mutex
 	fails int
 	tries int
 	saved []string
 }
 
 func (f *fakeSaver) Save(h *store.Hand) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	if f.tries++; f.tries <= f.fails {
 		return errors.New("database unavailable")
 	}
@@ -37,7 +40,7 @@ func testTable(t *testing.T) *Table {
 	if err := gs.StartHand(); err != nil {
 		t.Fatal(err)
 	}
-	return &Table{id: "tbl_test", models: fakeModels{}, hub: newHub(), floor: &floor{dailyCallCap: 1000}, cfg: tableConfig{5, 10, 100, false}, gs: gs, now: time.Now, pause: time.Sleep, waitToRetry: func(context.Context, time.Duration) {}}
+	return &Table{id: "tbl_test", floor: &floor{hub: newHub(), models: fakeModels{}, dailyCallCap: 1000}, cfg: tableConfig{5, 10, 100, false}, gs: gs, now: time.Now, pause: time.Sleep, waitToRetry: func(context.Context, time.Duration) {}}
 }
 
 func noticeKinds(rows []TablePayload) string {
@@ -58,8 +61,8 @@ func TestFailingSavePausesUntilItSucceedsWaitingTwiceAsLongEachTryUpToAMinute(t 
 	tbl := testTable(t)
 	saver := &fakeSaver{fails: 3}
 	var notified []string
-	tbl.saver = saver
-	tbl.onSaved = func(h history.HandRecord) { notified = append(notified, h.HandID) }
+	tbl.floor.saver = saver
+	tbl.floor.onSaved = func(h history.HandRecord) { notified = append(notified, h.HandID) }
 
 	rows := watchRows(t, tbl)
 	tbl.saveWithRetry(context.Background(), store.Hand{Record: history.HandRecord{HandID: "h1"}, SystemPrompt: "sys"})
@@ -84,7 +87,7 @@ func TestFailingSavePausesUntilItSucceedsWaitingTwiceAsLongEachTryUpToAMinute(t 
 	stopped, cancel := context.WithCancel(context.Background())
 	cancel()
 	down := &fakeSaver{fails: 1000}
-	tbl.saver = down
+	tbl.floor.saver = down
 	tbl.saveWithRetry(stopped, store.Hand{Record: history.HandRecord{HandID: "h3"}})
 	if down.tries != 1 || len(notified) != 2 {
 		t.Errorf("once the engine stops: %d tries, onSaved %v; want one try and no onSaved", down.tries, notified)
@@ -92,7 +95,7 @@ func TestFailingSavePausesUntilItSucceedsWaitingTwiceAsLongEachTryUpToAMinute(t 
 
 	var waits []string
 	tbl.waitToRetry = func(_ context.Context, wait time.Duration) { waits = append(waits, wait.String()) }
-	tbl.saver = &fakeSaver{fails: 8}
+	tbl.floor.saver = &fakeSaver{fails: 8}
 	tbl.saveWithRetry(context.Background(), store.Hand{Record: history.HandRecord{HandID: "h4"}})
 	if got, want := strings.Join(waits, ","), "2s,4s,8s,16s,32s,1m0s,1m0s,1m0s"; got != want {
 		t.Errorf("waits between tries %s, want %s", got, want)
@@ -150,7 +153,7 @@ func TestATryThatBeginsAfterTheStopSignalIsTheLastAndNothingWaitsForIt(t *testin
 				waitOrStop(ctx, wait)
 			}
 			saver, notified := &scriptedSaver{during: c.during(stop)}, 0
-			tbl.saver, tbl.onSaved = saver, func(history.HandRecord) { notified++ }
+			tbl.floor.saver, tbl.floor.onSaved = saver, func(history.HandRecord) { notified++ }
 			start := time.Now()
 			tbl.saveWithRetry(ctx, store.Hand{Record: history.HandRecord{HandID: "h1"}})
 			if took := time.Since(start); saver.tries != len(saver.during) || notified != c.saved || took > firstSaveWait/2 {
@@ -181,13 +184,13 @@ func TestStoppingFinishesTheSaveInProgressAndDealsNoMoreHands(t *testing.T) {
 		return &r, nil
 	}
 	tables, _ := testTables(tableConfig{5, 10, 100, false})
-	served(tables, decide)
+	tables[0].floor.models = fakeModels{decide: decide}
 	tbl := tables[0]
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	saver := &cancellingSaver{cancel: cancel, entered: make(chan struct{}), release: make(chan struct{})}
 	notified := 0
-	tbl.saver, tbl.onSaved = saver, func(history.HandRecord) { notified++ }
+	tbl.floor.saver, tbl.floor.onSaved = saver, func(history.HandRecord) { notified++ }
 
 	ran := make(chan struct{})
 	go func() {
@@ -231,9 +234,9 @@ func TestAHandThatEndsAfterTheStopSignalIsNotSaved(t *testing.T) {
 		return &r, nil
 	}
 	tables, _ := testTables(tableConfig{5, 10, 100, false})
-	served(tables, decide)
+	tables[0].floor.models = fakeModels{decide: decide}
 	tbl, saver, notified := tables[0], &fakeSaver{}, 0
-	tbl.saver, tbl.onSaved = saver, func(history.HandRecord) { notified++ }
+	tbl.floor.saver, tbl.floor.onSaved = saver, func(history.HandRecord) { notified++ }
 	tbl.Run(ctx)
 	if saver.tries != 0 || notified != 0 || tbl.gs.HandNumber != 1 || !tbl.gs.IsHandComplete() {
 		t.Errorf("%d tries to save, onSaved %d times, hand #%d complete %v; want the hand played to its end and not saved", saver.tries, notified, tbl.gs.HandNumber, tbl.gs.IsHandComplete())
@@ -336,9 +339,9 @@ func TestAHandIsSavedWithAllFourPromptFactsOfItsFirstDecisionThatBringsAVersion(
 	})
 	saver, posts := fakeSupabase(t)
 	tables, _ := testTables(tableConfig{5, 10, 100, false})
-	served(tables, decide)
+	tables[0].floor.models = fakeModels{decide: decide}
 	tbl := tables[0]
-	tbl.saver = saver
+	tbl.floor.saver = saver
 	tbl.startGame()
 	tbl.playHand(context.Background())
 	if len(*posts) != 1 || len((*posts)[0].Hand.Actions) < 3 {
@@ -355,9 +358,9 @@ func TestAHandWithoutADecisionIsSavedWithAllFourPromptFactsOfTheTablesLastDecisi
 	})
 	saver, posts := fakeSupabase(t)
 	tables, _ := testTables(tableConfig{5, 10, 100, false})
-	served(tables, decide)
+	tables[0].floor.models = fakeModels{decide: decide}
 	tbl := tables[0]
-	tbl.saver = saver
+	tbl.floor.saver = saver
 	tbl.startGame()
 	tbl.playHand(context.Background())
 	tbl.gs = game.NewGame(game.GameConfig{PlayerNames: []string{"A", "B"}, StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}})
@@ -381,10 +384,10 @@ func TestTwoTablesThatSaveAtTheSameTimeKeepTheirOwnPromptFacts(t *testing.T) {
 	})
 	saver, posts := fakeSupabase(t)
 	tables, _ := testTables(tableConfig{5, 10, 100, false}, tableConfig{25, 50, 100, false})
-	served(tables, decide)
+	tables[0].floor.models = fakeModels{decide: decide}
+	tables[0].floor.saver = saver
 	var wg sync.WaitGroup
 	for _, tbl := range tables {
-		tbl.saver = saver
 		tbl.startGame()
 		wg.Go(func() {
 			for range 5 {
@@ -420,9 +423,9 @@ func TestSaveHandKeepsMockHandsOutOfSupabase(t *testing.T) {
 	} {
 		saver, posts := fakeSupabase(t)
 		tbl := testTable(t)
-		tbl.saver, tbl.promptInfo = saver, c.atTable
+		tbl.floor.saver, tbl.promptInfo = saver, c.atTable
 		saved := 0
-		tbl.onSaved = func(history.HandRecord) { saved++ }
+		tbl.floor.onSaved = func(history.HandRecord) { saved++ }
 		tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", nil)
 		tbl.recorder.promptInfo = c.hand
 		voided := tbl.saveHand(context.Background())
@@ -430,8 +433,8 @@ func TestSaveHandKeepsMockHandsOutOfSupabase(t *testing.T) {
 		for _, b := range *posts {
 			got = append(got, b.promptInfo())
 		}
-		if voided || !reflect.DeepEqual(got, c.want) || saved != len(c.want) || tbl.hub.seq != 0 {
-			t.Errorf("%s: voided %v, sent %+v, onSaved %d times, %d changes on the stream; want %+v and no notice", c.name, voided, got, saved, tbl.hub.seq, c.want)
+		if voided || !reflect.DeepEqual(got, c.want) || saved != len(c.want) || tbl.floor.hub.seq != 0 {
+			t.Errorf("%s: voided %v, sent %+v, onSaved %d times, %d changes on the stream; want %+v and no notice", c.name, voided, got, saved, tbl.floor.hub.seq, c.want)
 		}
 	}
 }

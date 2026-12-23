@@ -97,7 +97,7 @@ func TestATimelineStillLoadingIsNotCached(t *testing.T) {
 }
 
 func TestOnlyTheTimelineIsServedAndItTakesNoTableOption(t *testing.T) {
-	routes := (&Server{hub: newHub()}).routes(scaleCache(mixedHands(t, 40)), Config{})
+	routes := (&Server{floor: &floor{hub: newHub()}}).routes(scaleCache(mixedHands(t, 40)), Config{})
 	get := func(url string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
 		routes.ServeHTTP(w, httptest.NewRequest("GET", url, nil))

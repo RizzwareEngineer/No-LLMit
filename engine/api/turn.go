@@ -17,7 +17,7 @@ func (t *Table) playTurn(day string) {
 	playerName := t.gs.Players[playerIdx].Name
 	validActions := buildLLMValidActions(t.gs)
 	req := buildDecisionRequest(t.gs, validActions)
-	prompt, err := t.models.RenderPrompt(req)
+	prompt, err := t.floor.models.RenderPrompt(req)
 	if err != nil {
 		log.Printf("%s: no prompt for the stream before the reply: %v", t.cfg.key(), err)
 	}
@@ -31,7 +31,7 @@ func (t *Table) playTurn(day string) {
 	}
 	t.publish()
 
-	turn := decideLLMTurn(t.gs, func() (*client.LLMDecisionResponse, error) { return t.models.Decide(req, t.floor.turnBudget) })
+	turn := decideLLMTurn(t.gs, func() (*client.LLMDecisionResponse, error) { return t.floor.models.Decide(req, t.floor.turnBudget) })
 	turn.prompt = prompt
 	decision := turn.decision
 	if decision.PromptVersion != "" {

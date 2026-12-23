@@ -25,14 +25,14 @@ func turnOnService(t *testing.T, status int, decision string) playedTurn {
 	}))
 	defer service.Close()
 	tbl := testTable(t)
-	tbl.models = client.New(service.URL, "")
+	tbl.floor.models = client.New(service.URL, "")
 	tbl.floor.pace = 1e-6
 	tbl.gs = threeHanded(t)
 	tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", nil)
 	seat := tbl.gs.CurrentPlayerIdx
 	tbl.playTurn(tbl.waitForBudget())
 
-	action, row := tbl.recorder.record.Actions[0], *shownRow(t, tbl.hub, tbl.cfg.key()).Turn
+	action, row := tbl.recorder.record.Actions[0], *shownRow(t, tbl.floor.hub, tbl.cfg.key()).Turn
 	if action.Retried != row.Move.Retried {
 		t.Errorf("saved retried %v, live %v", action.Retried, row.Move.Retried)
 	}
