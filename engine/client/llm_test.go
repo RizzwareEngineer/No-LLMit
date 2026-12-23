@@ -2,6 +2,8 @@ package client
 
 import (
 	"encoding/json"
+	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -14,7 +16,7 @@ import (
 func TestGetSeated(t *testing.T) {
 	budget := ``
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/models" || r.URL.Query().Get("session") != "3" {
+		if r.URL.Path != "/models" || r.URL.RawQuery != "" {
 			t.Errorf("unexpected request %s", r.URL)
 		}
 		w.Write([]byte(`{"provider":"mock","seated":["A","B"],"models":[]` + budget + `}`))
@@ -24,7 +26,7 @@ func TestGetSeated(t *testing.T) {
 	defer func() { llmServiceURL = old }()
 
 	llmServiceURL = srv.URL
-	got, b, err := GetSeated(3)
+	got, b, err := GetSeated()
 	if err != nil || len(got) != 2 || got[0] != "A" {
 		t.Fatalf("GetSeated = %v, %v", got, err)
 	}
@@ -32,15 +34,12 @@ func TestGetSeated(t *testing.T) {
 		t.Errorf("no turn_budget_s: budget %v, want the default %v", b, DefaultTurnBudget)
 	}
 	budget = `,"turn_budget_s":60.0`
-	if _, b, err := GetSeated(3); err != nil || b != 60*time.Second || decideTimeout(b) != 65*time.Second {
+	if _, b, err := GetSeated(); err != nil || b != 60*time.Second || decideTimeout(b) != 65*time.Second {
 		t.Errorf("turn_budget_s 60: budget %v, decide timeout %v, %v; want 60s and 65s", b, decideTimeout(b), err)
-	}
-	if d := decideTimeout(10 * time.Minute); d != 120*time.Second {
-		t.Errorf("a 10 minute budget waits %v, want the 120s ceiling", d)
 	}
 
 	srv.Close()
-	if _, _, err := GetSeated(0); err == nil {
+	if _, _, err := GetSeated(); err == nil {
 		t.Fatal("expected an error when the service is down")
 	}
 }
@@ -50,6 +49,9 @@ func TestGetLLMDecisionPostsTheStateAndReadsTheMove(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/decide" || r.Method != http.MethodPost {
 			t.Errorf("unexpected request %s %s", r.Method, r.URL)
+		}
+		if kind := r.Header.Get("Content-Type"); kind != "application/json" {
+			t.Errorf("Content-Type %q, which the service refuses", kind)
 		}
 		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
 			t.Error(err)
@@ -108,7 +110,7 @@ func TestLLMServiceTokenIsSentOnEveryCall(t *testing.T) {
 	if _, err := GetPromptInfo(); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := GetSeated(0); err != nil {
+	if _, _, err := GetSeated(); err != nil {
 		t.Fatal(err)
 	}
 	llmServiceToken = ""
@@ -146,5 +148,46 @@ func TestRenderPromptReadsThePromptAndFailsWhenTheServiceIsDown(t *testing.T) {
 	srv.Close()
 	if _, err := RenderPrompt(DecisionRequest{}); err == nil {
 		t.Error("expected an error when the service is down")
+	}
+}
+
+type answer func(*http.Request) (*http.Response, error)
+
+func (a answer) RoundTrip(r *http.Request) (*http.Response, error) { return a(r) }
+
+func TestAnAnswerThatIsNotADecisionIsAnError(t *testing.T) {
+	old := http.DefaultTransport
+	defer func() { http.DefaultTransport = old }()
+	for _, c := range []struct {
+		status int
+		body   string
+	}{{500, `{"action":"FOLD","status":"ok"}`}, {401, `{"detail":"unauthorized"}`}, {200, `<html>`}, {200, ``}} {
+		http.DefaultTransport = answer(func(*http.Request) (*http.Response, error) {
+			return &http.Response{StatusCode: c.status, Body: io.NopCloser(strings.NewReader(c.body))}, nil
+		})
+		if d, err := GetLLMDecision(DecisionRequest{}, DefaultTurnBudget); d != nil || err == nil {
+			t.Errorf("%d %q: got %+v, %v; want no decision and an error", c.status, c.body, d, err)
+		}
+	}
+}
+
+func TestADecisionGetsTheTurnsTimeAndTheOtherCallsFiveSeconds(t *testing.T) {
+	old := http.DefaultTransport
+	defer func() { http.DefaultTransport = old }()
+	waits := map[string]time.Duration{}
+	http.DefaultTransport = answer(func(r *http.Request) (*http.Response, error) {
+		deadline, _ := r.Context().Deadline()
+		waits[r.Method+" "+r.URL.Path] = time.Until(deadline).Round(time.Second)
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{}`))}, nil
+	})
+	GetLLMDecision(DecisionRequest{}, 45*time.Second)
+	RenderPrompt(DecisionRequest{})
+	GetPromptInfo()
+	GetLLMUsage()
+	GetSeated()
+	want := map[string]time.Duration{"POST /decide": 50 * time.Second, "POST /prompt": 5 * time.Second,
+		"GET /prompt": 5 * time.Second, "GET /usage": 5 * time.Second, "GET /models": 5 * time.Second}
+	if !maps.Equal(waits, want) {
+		t.Errorf("the calls wait %v, want %v", waits, want)
 	}
 }

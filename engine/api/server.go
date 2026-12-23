@@ -34,7 +34,7 @@ func (s *Server) Start(ctx context.Context, c Config) error {
 	}
 	stats.tables = s.tables
 	go func() {
-		seated, budget := lineup(saver)
+		seated, budget := lineup()
 		f.turnBudget = budget
 		for _, t := range s.tables {
 			t.seatLineup(seated)

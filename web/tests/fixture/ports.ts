@@ -1,5 +1,6 @@
 export const FIXTURE_PORTS = {
   model: 5290,
+  crowdModel: 5295,
   engine: 8190,
   statsEngine: 8193,
   frozenStream: 8192,

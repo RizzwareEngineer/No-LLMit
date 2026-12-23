@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { ALL_LLMS } from '../../src/lib/families';
 import { E2E_DIST_DIR, ENGINE_URL, FIXTURE_PORTS, FIXTURE_SEED } from './ports';
 
 const WEB_DIR = path.resolve(__dirname, '../..');
@@ -8,6 +9,14 @@ const ENGINE_BIN = path.join(WORK_DIR, 'engine-bin');
 const LIVE_HANDS_DIR = path.join(WORK_DIR, 'live-hands');
 const STATS_HANDS_DIR = path.join(WORK_DIR, 'stats-hands');
 const CROWD_HANDS_DIR = path.join(WORK_DIR, 'crowd-hands');
+
+const mockModel = (port: number, lineup: string[]) => ({
+  command: `uv run --quiet --python 3.11 --no-project --with-requirements requirements.txt python -m uvicorn app:app --host 127.0.0.1 --port ${port} --log-level warning`,
+  cwd: path.join(REPO_DIR, 'llm'),
+  url: `http://127.0.0.1:${port}/health`,
+  env: { LLM_PROVIDER: 'mock', MOCK_SEED: String(FIXTURE_SEED), LINEUP: lineup.join(',') },
+});
+const liveModel = mockModel(FIXTURE_PORTS.model, [...ALL_LLMS.slice(-1), ...ALL_LLMS.slice(0, 8)]);
 
 const engineEnv = (port: number, handsDir: string, extra: Record<string, string>) => ({
   PORT: String(port),
@@ -26,12 +35,11 @@ type FixtureServer = { name: string; command: string; url: string; cwd?: string;
 
 const servers: FixtureServer[] = [
   {
+    ...liveModel,
     name: 'mock model',
-    command: `node --experimental-strip-types --no-warnings ${path.join(WEB_DIR, 'tests', 'fixture', 'prepare.ts')} ${WEB_DIR} ${ENGINE_BIN} ${LIVE_HANDS_DIR} ${STATS_HANDS_DIR} ${CROWD_HANDS_DIR} && exec uv run --quiet --python 3.11 --no-project --with-requirements requirements.txt python -m uvicorn app:app --host 127.0.0.1 --port ${FIXTURE_PORTS.model} --log-level warning`,
-    cwd: path.join(REPO_DIR, 'llm'),
-    url: `http://127.0.0.1:${FIXTURE_PORTS.model}/health`,
-    env: { LLM_PROVIDER: 'mock', MOCK_SEED: String(FIXTURE_SEED) },
+    command: `node --experimental-strip-types --no-warnings ${path.join(WEB_DIR, 'tests', 'fixture', 'prepare.ts')} ${WEB_DIR} ${ENGINE_BIN} ${LIVE_HANDS_DIR} ${STATS_HANDS_DIR} ${CROWD_HANDS_DIR} && exec ${liveModel.command}`,
   },
+  { name: 'crowd mock model', ...mockModel(FIXTURE_PORTS.crowdModel, ALL_LLMS.slice(7, 16)) },
   {
     name: 'engine',
     command: ENGINE_BIN,
@@ -48,7 +56,7 @@ const servers: FixtureServer[] = [
     name: 'crowd engine',
     command: ENGINE_BIN,
     url: `http://localhost:${FIXTURE_PORTS.crowdEngine}/health`,
-    env: engineEnv(FIXTURE_PORTS.crowdEngine, CROWD_HANDS_DIR, { TABLE_PACE: '0.05', DAILY_CALL_CAP: '1', TABLES: '5/10:200, 10/20:200' }),
+    env: engineEnv(FIXTURE_PORTS.crowdEngine, CROWD_HANDS_DIR, { TABLE_PACE: '0.05', DAILY_CALL_CAP: '1', TABLES: '5/10:200, 10/20:200', LLM_SERVICE_URL: `http://127.0.0.1:${FIXTURE_PORTS.crowdModel}` }),
   },
   {
     name: 'frozen stream',
