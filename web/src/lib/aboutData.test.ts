@@ -196,7 +196,7 @@ test('the user prompt splits into the real prompt\'s sections, in order, text un
   const s = promptSections(EXAMPLE_USER_PROMPT);
   assert.deepEqual(s.map(x => x.id), ['blinds', 'stacks', 'you', 'action', 'legal']);
   assert.strictEqual(s.map(x => x.text).join('\n\n'), EXAMPLE_USER_PROMPT);
-  assert.match(s[2].text, /holding As Kd/);
+  assert.match(s[2].text, /holding As Qd/);
   assert.match(s[3].text, /^Preflop:/);
   assert.strictEqual(sectionOf('Something else'), 'other');
 });
@@ -238,8 +238,8 @@ test('amounts are big blinds with the unit, one decimal at most and thousands se
 });
 
 test('what it saw is read from the prompt it was sent: cards, seat in words, street with the board, pot, the call and the stack', () => {
-  assert.deepEqual(SAW, { hole: ['As', 'Kd'], position: 'UTG+1', street: 'turn', board: ['Qh', '7s', '2c', '9d'], pot: 250, toCall: 100, stack: 1130, sized: 'raise' });
-  assert.strictEqual(sawText(SAW, 10), 'A♠ K♦ · under the gun +1 · turn Q♥ 7♠ 2♣ 9♦ · pot 25 BB · to call 10 BB · stack 113 BB');
+  assert.deepEqual(SAW, { hole: ['As', 'Qd'], position: 'UTG+1', street: 'turn', board: ['Qh', '7s', '2c', '9d'], pot: 250, toCall: 100, stack: 1130, sized: 'raise' });
+  assert.strictEqual(sawText(SAW, 10), 'A♠ Q♦ · under the gun +1 · turn Q♥ 7♠ 2♣ 9♦ · pot 25 BB · to call 10 BB · stack 113 BB');
   const pre = 'Blinds 5/10.\n\nOpponents:\nPlayer 1 (SB): 1,075 (107.5 BB)\n\nYou are Player 3 (BB), 2,000 (200 BB), holding Td 7c.\n\nPreflop: Player 1 (SB) posts 5, Player 3 (BB) posts 10, Player 1 (SB) calls 5. Pot 20.\n\nLegal actions: check, raise to 20–2,000, raise all-in 2,000.';
   const p = sawOf(pre, NO_SAW);
   assert.strictEqual(sawText(p, 10), '10♦ 7♣ · big blind · preflop · pot 2 BB · stack 200 BB', 'nothing to call leaves the call out');
