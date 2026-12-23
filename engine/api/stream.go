@@ -94,7 +94,7 @@ func (h *hub) change(set func()) {
 
 func (h *hub) resumeFrom(lastEventID string) (uint64, bool) {
 	id, err := strconv.ParseUint(strings.TrimSpace(lastEventID), 10, 64)
-	if err != nil || id < h.base {
+	if err != nil {
 		return 0, false
 	}
 	h.mu.RLock()

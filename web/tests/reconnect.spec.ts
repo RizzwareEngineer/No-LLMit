@@ -1,8 +1,16 @@
-import { expect, test } from '@playwright/test';
+import { type Page, expect, test } from '@playwright/test';
 import { applyTables, clockMs, type Tables } from '../src/lib/stream';
-import type { StreamFrame } from '../src/lib/contract';
+import type { StreamFrame, TablePayload } from '../src/lib/contract';
 import { ENGINE_URL } from './fixture/ports';
-import { DEFAULT_TABLE, expectedTable, finishedHand, frozenSnapshot, liveFrames, readTable, routeToFrozenEngine, statusRow } from './fixture/table';
+import { DEFAULT_TABLE, type FrozenClient, chips, expectedTable, finishedHand, frozenSnapshot, liveFrames, readTable, routeToFrozenEngine, statusRow } from './fixture/table';
+
+async function comesBackTo(page: Page, client: FrozenClient, first: StreamFrame) {
+  await client.offline(true);
+  await expect.poll(async () => { await page.clock.runFor(1000); return statusRow(page).innerText(); }).toContain('Offline');
+  await client.first(first);
+  await client.offline(false);
+  await expect.poll(async () => { await page.clock.runFor(250); return statusRow(page).innerText(); }, { timeout: 20_000, intervals: [50] }).toContain('Live');
+}
 
 test('with the stream down the page says Offline and that it is connecting, and once it is back the table is live again', async ({ page }) => {
   const want = expectedTable((await frozenSnapshot()).tables[DEFAULT_TABLE]);
@@ -29,24 +37,49 @@ test('a viewer who drops and comes back in the middle of a turn sees the time th
   await page.clock.install();
   await page.goto('/');
   await expect(statusRow(page)).toContainText('Live');
-  const comesBackTo = async (first: StreamFrame) => {
-    await client.offline(true);
-    await expect.poll(async () => { await page.clock.runFor(1000); return statusRow(page).innerText(); }).toContain('Offline');
-    await client.first(first);
-    await client.offline(false);
-    await expect.poll(async () => { await page.clock.runFor(250); return statusRow(page).innerText(); }, { timeout: 20_000, intervals: [50] }).toContain('Live');
-  };
   const turn = { ...row.turn!, turn: row.turn!.turn + 1, budgetMs: 100_000, startedAt: now + 8000 };
-  await comesBackTo({ now: now + 38_000, all: true, tables: { ...tables, [DEFAULT_TABLE]: { ...row, turn } } });
-  await expect(seconds).toBeVisible();
-  const left = await number(seconds.innerText());
-  expect(left, '30 s of the 100 s have run').toBeLessThanOrEqual(70);
-  expect(left).toBeGreaterThan(60);
-  await comesBackTo({ now: now + 90_000, all: true, tables: { ...tables, [DEFAULT_TABLE]: { ...row, turn: null, state: finishedHand(row.state, now + 80_000) } } });
+  await comesBackTo(page, client, { now: now + 38_000, all: true, tables: { ...tables, [DEFAULT_TABLE]: { ...row, turn } } });
+  await expect.poll(() => number(seconds.innerText()), 'the clock of the turn that began while the viewer was away').toBeGreaterThan(60);
+  expect(await number(seconds.innerText()), '30 s of the 100 s have run').toBeLessThanOrEqual(70);
+  await comesBackTo(page, client, { now: now + 90_000, all: true, tables: { ...tables, [DEFAULT_TABLE]: { ...row, turn: null, state: finishedHand(row.state, now + 80_000) } } });
   await expect(countdown).toBeVisible();
   const wait = await number(countdown.innerText());
   expect(wait, '10 s of the 30 s have run').toBeLessThanOrEqual(20);
   expect(wait).toBeGreaterThan(10);
+});
+
+test('chips that moved while a viewer was away do not fly when the viewer is back, and the next ones do', async ({ page }) => {
+  const { now, tables } = await frozenSnapshot(), row = tables[DEFAULT_TABLE];
+  const bets = (seat: number, state: TablePayload['state']) => ({
+    ...state,
+    players: state.players.map((p, i) => (i === seat ? { ...p, stack: p.stack - 10, currentBet: p.currentBet + 10 } : p)),
+  });
+  const watched = bets(0, row.state), missed = bets(1, watched), next = bets(2, missed);
+  const frame = (at: number, state: TablePayload['state']) => ({ now: now + at, tables: { [DEFAULT_TABLE]: { ...row, state } } });
+  const client = await routeToFrozenEngine(page);
+  await page.addInitScript(() => {
+    const seen = window as unknown as { flights: number };
+    seen.flights = 0;
+    new MutationObserver(changes => {
+      for (const { addedNodes } of changes) for (const node of addedNodes) if (node instanceof HTMLElement && node.dataset.flight) seen.flights++;
+    }).observe(document, { childList: true, subtree: true });
+  });
+  const flightsOnceDrawn = async ({ players }: TablePayload['state']) => {
+    await expect.poll(async () => (await readTable(page)).seats.map(s => s.stack)).toEqual(players.map(p => chips(p.stack)));
+    return page.evaluate(() => new Promise<number>(done => {
+      setTimeout(() => requestAnimationFrame(() => done((window as unknown as { flights: number }).flights)), 200);
+    }));
+  };
+  await page.goto('/');
+  await flightsOnceDrawn(row.state);
+  await client.push(frame(1000, watched));
+  const before = await flightsOnceDrawn(watched);
+  await client.first({ now: now + 2000, all: true, tables: { ...tables, ...frame(2000, missed).tables } });
+  await client.offline(true);
+  await client.offline(false);
+  expect(await flightsOnceDrawn(missed), 'flights for the bet that was missed').toBe(before);
+  await client.push(frame(3000, next));
+  expect(await flightsOnceDrawn(next), 'flights for the next bet').toBe(before + 1);
 });
 
 test('a run of the engine read with gaps ends in the same view as the whole run at every moment that both have seen, the clock included', async () => {

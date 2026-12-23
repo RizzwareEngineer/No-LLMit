@@ -184,6 +184,17 @@ describe('a dropped stream resumes where it left off and ends in the same state 
     expect(reduce(b.got)).toEqual(reference);
   });
 
+  it('asks again for an update that the page failed to apply', () => {
+    const e = engine(), b = firstVisit(e, 14), take = b.s.onMessage!;
+    b.s.onMessage = () => { throw new Error('not applied'); };
+    b.es.deliver(e.live(15));
+    b.s.onMessage = take;
+    b.es.drop();
+    e.published = LAST;
+    expect(asked(reconnect(e).es)).toBe(String(BASE + 14));
+    expect(reduce(b.got)).toEqual(reference);
+  });
+
   it('after an engine restart the old id is refused and the page holds exactly what a fresh visitor gets', () => {
     const NEW = BASE + 5_000_000;
     const changes: Change[] = [table('tbl_c', rowOf(gs(1))), { whole: { generated_at: 'z', seated: [], models: [{ name: 'C', hands: 0 }] }, change: null }, table('tbl_c', rowOf(gs(2)))];

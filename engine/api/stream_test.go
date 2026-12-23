@@ -230,6 +230,35 @@ func TestShownMoveIsTheAppliedMove(t *testing.T) {
 	}
 }
 
+func TestTheRowSaysWhenTheTurnBeganAndWhenTheMoveCame(t *testing.T) {
+	defer func(old func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error)) {
+		askLLM = old
+	}(askLLM)
+	tbl := testTable(t)
+	tbl.setPace(1e-6)
+	tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", nil)
+	var asked, answered int64
+	askLLM = func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
+		asked = time.Now().UnixMilli()
+		time.Sleep(20 * time.Millisecond)
+		answered = time.Now().UnixMilli()
+		r := reply("CALL", 0)
+		return &r, nil
+	}
+	before := time.Now().UnixMilli()
+	tbl.playTurn("")
+	row := shownRow(t, tbl.hub, tbl.cfg.key())
+	if began := row.Turn.StartedAt; began < before || began > asked {
+		t.Errorf("the turn began at %d, want %d to %d", began, before, asked)
+	}
+	if at := row.Turn.Move.At; at < answered || at > time.Now().UnixMilli() {
+		t.Errorf("the move came at %d, want %d or later", at, answered)
+	}
+	if row.State.Pace != 1e-6 {
+		t.Errorf("the row says pace %g, the table plays at 1e-6", row.State.Pace)
+	}
+}
+
 func TestDealingTheProbeHandClearsTheOutageNotice(t *testing.T) {
 	tbl := testTable(t)
 	tbl.notice = TableNoticePayload{Kind: "outage", Message: "down"}
