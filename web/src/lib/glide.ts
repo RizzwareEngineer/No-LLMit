@@ -1,5 +1,5 @@
 import { cubicBezier } from 'motion/react';
-import { EASE_CURVE } from '@/lib/tokens';
+import { EASE_CURVE } from './tokens';
 
 export const GLIDE_MS = 500;
 const glideEase = cubicBezier(...EASE_CURVE);

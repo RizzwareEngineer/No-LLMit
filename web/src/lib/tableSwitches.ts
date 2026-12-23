@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { DESK } from "@/lib/layout";
+import { DESK } from "./layout";
 
 export type View = { t: string | null; tables: boolean };
 export function resolveView(search: string, nav: string, state: unknown): { view: View; legacy: boolean } {
@@ -26,7 +26,7 @@ if (typeof window !== 'undefined') addEventListener('popstate', () => dispatchEv
 const onView = (cb: () => void) => { addEventListener('focuschange', cb); return () => removeEventListener('focuschange', cb); };
 export const DEFAULT_TABLE = '5-10-200bb';
 export const defaultTableOf = (keys: readonly string[]) => (keys.includes(DEFAULT_TABLE) ? DEFAULT_TABLE : keys[0] ?? null);
-export const urlIsLanding = () => { const v = current(); return !v.t && !v.tables; };
+const urlIsLanding = () => { const v = current(); return !v.t && !v.tables; };
 export const useTablesOverview = () => useSyncExternalStore(onView, () => current().tables, () => false);
 export const useFocusParam = () => useSyncExternalStore(onView, () => current().t, () => null);
 const depth = () => (history.state as { tablesDepth?: number } | null)?.tablesDepth ?? 0;

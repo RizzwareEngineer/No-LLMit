@@ -1,6 +1,7 @@
-import type { Mark } from '@/components/about/live';
-import type { ReplyPart } from '@/lib/aboutTurn';
-import type { PromptSection } from '@/lib/aboutData';
+import type { ReplyPart } from './rowGroups';
+import type { PromptSection } from './promptSections';
+
+export type Mark = { sel: string; part: string; look: 'part' | 'spot' };
 
 const mark = (sel: string, part: string): Mark => ({ sel, part, look: 'part' });
 const NAMES = '[data-seat] [data-seat-top] [data-lod-text] > :first-child';
@@ -9,7 +10,7 @@ const STACKS = '[data-seat] [data-seat-top] [data-lod-text] > :nth-child(2)';
 const BETS = '[data-bet]';
 const BOARD = '[data-felt-cards] [role=img]';
 const POT = '[data-lod-pot]';
-export const seat = (i: number) => `[data-seat="${i}"]`;
+const seat = (i: number) => `[data-seat="${i}"]`;
 
 export type PromptHot = 'system' | PromptSection;
 export function promptMarks(k: PromptHot, a: number): Mark[] {

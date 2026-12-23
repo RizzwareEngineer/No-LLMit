@@ -2,9 +2,9 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DEFAULT_TABLE, finishedHand, frozenAction, frozenSnapshot, openAbout, openAboutTab, routeToFrozenEngine, routeToStatsEngine, tableName } from './fixture/table';
 import { frameOf } from './fixture/rows';
 import { ENGINE_URL } from './fixture/ports';
-import { LOG_MAX, replyText } from '../src/lib/aboutData';
-import { STEP_MS, nextStep, type Step } from '../src/lib/aboutSteps';
-import { EXAMPLE_REPLY, SYSTEM_PROMPT } from '../src/lib/systemPrompt';
+import { LOG_MAX, replyText } from '../src/components/about/log';
+import { STEP_MS, nextStep, type Step } from '../src/components/about/steps';
+import { EXAMPLE_REPLY, SYSTEM_PROMPT } from '../src/components/about/systemPrompt';
 
 const words = (s: string) => s.replace(/\s+/g, ' ').trim();
 const about = (page: Page) => page.locator('article[data-about]');

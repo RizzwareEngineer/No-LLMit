@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"compress/gzip"
+	"context"
 	"encoding/json"
 	"log"
 	"net/http"
@@ -19,100 +20,64 @@ import (
 	"github.com/rizzwareengineer/no-LLMit/engine/store"
 )
 
-type payload struct{ json, gz []byte }
-
-func newPayload(v any) payload {
-	b, err := json.Marshal(v)
-	if err != nil {
-		log.Printf("!!! Stats: %v", err)
-		return payload{}
-	}
-	var z bytes.Buffer
-	w := gzip.NewWriter(&z)
-	w.Write(b)
-	w.Close()
-	return payload{b, z.Bytes()}
-}
-
-type batch struct {
-	start   int
-	hands   []stats.Hand
-	rebuild bool
-}
-
-func (c *statsCache) take() batch {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	b := batch{start: c.applied, rebuild: c.rebuild}
-	if b.rebuild {
-		b.start = 0
-	}
-	b.hands = make([]stats.Hand, len(c.hands)-b.start)
-	for i, h := range c.hands[b.start:] {
-		b.hands[i] = c.tag(h)
-	}
-	c.applied, c.rebuild = len(c.hands), false
-	return b
-}
-
-func (c *statsCache) tag(h stats.Hand) stats.Hand {
-	if !slices.Contains(c.tableKeys, h.TableKey.Value()) {
-		h.TableKey = unique.Make("")
-	}
-	return h
-}
-
 func (c *statsCache) recompute() {
-	work := c.take()
-	c.bmu.Lock()
-	b := c.builder
-	if !work.rebuild && b != nil && len(work.hands) == 0 {
-		c.bmu.Unlock()
+	allStats, news := c.count()
+	if !news {
 		return
 	}
-	if work.rebuild || b == nil {
-		b = stats.NewBuilder()
-		c.builder = b
-	}
-	for _, h := range work.hands {
-		b.Add(h)
-	}
-	allStats := b.Stats().Rounded()
-	now := time.Now().UTC()
-	allStats.GeneratedAt = now
-	allStats.Seated = c.seated
-
-	c.mu.Lock()
-	c.gen++
-	c.genAt, c.timeline = now, &timelineBody{}
-	c.mu.Unlock()
-	c.bmu.Unlock()
-
 	full, err := json.Marshal(allStats)
 	if err != nil {
 		log.Printf("!!! Stats: %v", err)
 		return
 	}
-	first := c.rows == nil
-	var ev any = c.changedRows(allStats)
-	if first {
-		ev = json.RawMessage(full)
+	var change any = json.RawMessage(full)
+	if c.sent != nil {
+		change = changeBetween(*c.sent, allStats)
 	}
-	c.hub.publishStats(full, ev)
+	c.sent = &allStats
+	c.hub.publishStats(full, change)
+}
+
+func (c *statsCache) count() (s stats.Stats, news bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.timeline != nil && c.counted == len(c.hands) {
+		return s, false
+	}
+	if c.counted == 0 {
+		c.builder = stats.NewBuilder()
+	}
+	for _, h := range c.hands[c.counted:] {
+		c.builder.Add(h)
+	}
+	c.counted = len(c.hands)
+	c.gen++
+	c.genAt, c.timeline = time.Now().UTC(), sync.OnceValue(c.buildTimeline)
+	s = c.builder.Stats()
+	s.GeneratedAt, s.Seated = c.genAt, c.seated
+	return s, true
 }
 
 type timelineBody struct {
-	once sync.Once
-	tag  string
-	payload
+	tag      string
+	json, gz []byte
 }
 
-func (c *statsCache) build(body *timelineBody) {
-	c.bmu.Lock()
-	tl := c.builder.Timeline()
-	tl.GeneratedAt, body.tag = c.genAt, statsTag(c.gen)
-	c.bmu.Unlock()
-	body.payload = newPayload(tl)
+func (c *statsCache) buildTimeline() timelineBody {
+	c.mu.Lock()
+	tl, tag := c.builder.Timeline(), statsTag(c.gen)
+	tl.GeneratedAt = c.genAt
+	c.mu.Unlock()
+	b, err := json.Marshal(tl)
+	if err != nil {
+		log.Printf("!!! Stats: %v", err)
+		return timelineBody{tag: tag}
+	}
+	var z bytes.Buffer
+	w := gzip.NewWriter(&z)
+	w.Write(b)
+	w.Close()
+	return timelineBody{tag, b, z.Bytes()}
 }
 
 const (
@@ -122,49 +87,43 @@ const (
 )
 
 type statsCache struct {
-	saved     store.HandLoader
-	pollEvery time.Duration
-	minGap    time.Duration
-	dirty     chan struct{}
-	retryWait time.Duration
+	saved store.HandLoader
+	dirty chan struct{}
 
 	mu       sync.Mutex
 	hands    []stats.Hand
 	seen     map[string]bool
-	rebuild  bool
-	applied  int
-	timeline *timelineBody
+	builder  *stats.Builder
+	counted  int
+	timeline func() timelineBody
 	gen      uint64
 	genAt    time.Time
 
-	bmu     sync.Mutex
-	builder *stats.Builder
-
-	rows     map[string]sentRow
-	sentTabs map[string][]byte
-	hub      *hub
+	sent *stats.Stats
+	hub  *hub
 
 	seated    []string
 	tableKeys []string
 }
 
 func newStatsCache(h *hub, saved store.HandLoader, tables []tableConfig) *statsCache {
-	c := &statsCache{hub: h, saved: saved, dirty: make(chan struct{}, 1), pollEvery: statsPollEvery, retryWait: statsRetryEvery, minGap: statsMinGap, seen: map[string]bool{}}
+	c := &statsCache{hub: h, saved: saved, dirty: make(chan struct{}, 1), seen: map[string]bool{}}
 	for _, cfg := range tables {
 		c.tableKeys = append(c.tableKeys, cfg.key())
 	}
 	return c
 }
 
-func (c *statsCache) run(seated []string) {
+func (c *statsCache) run(ctx context.Context, seated []string) {
 	c.seated = seated
-	loadedAt := c.loadUntilItWorks()
-	poll := time.NewTicker(c.pollEvery)
+	loadedAt := c.loadUntilItWorks(ctx)
+	poll := time.NewTicker(statsPollEvery)
 	defer poll.Stop()
-	for {
+	for ctx.Err() == nil {
 		c.recompute()
-		time.Sleep(c.minGap)
+		waitOrStop(ctx, statsMinGap)
 		select {
+		case <-ctx.Done():
 		case <-c.dirty:
 		case <-poll.C:
 			loadedAt = c.loadNew(loadedAt)
@@ -172,9 +131,9 @@ func (c *statsCache) run(seated []string) {
 	}
 }
 
-func (c *statsCache) loadUntilItWorks() time.Time {
-	for {
-		at := time.Now()
+func (c *statsCache) loadUntilItWorks(ctx context.Context) (at time.Time) {
+	for ctx.Err() == nil {
+		at = time.Now()
 		var hands []stats.Hand
 		err := c.saved.LoadAll(func(h history.HandRecord) { hands = append(hands, stats.Project(h)) })
 		if err == nil {
@@ -182,8 +141,9 @@ func (c *statsCache) loadUntilItWorks() time.Time {
 			return at
 		}
 		log.Printf("!!! Stats: loading hands failed: %v", err)
-		time.Sleep(c.retryWait)
+		waitOrStop(ctx, statsRetryEvery)
 	}
+	return at
 }
 
 func (c *statsCache) loadNew(loadedAt time.Time) time.Time {
@@ -211,33 +171,32 @@ func (c *statsCache) add(h history.HandRecord) {
 	projected := stats.Project(h)
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.seen[h.HandID] {
-		return
-	}
-	c.seen[h.HandID] = true
-	i := sort.Search(len(c.hands), func(i int) bool { return c.hands[i].StartedAt.After(h.StartedAt) })
-	if i < len(c.hands) {
-		c.rebuild = true
-	}
-	c.hands = append(c.hands, stats.Hand{})
-	copy(c.hands[i+1:], c.hands[i:])
-	c.hands[i] = projected
+	c.insert(projected)
 }
 
 func (c *statsCache) replace(loaded []stats.Hand) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	old := c.hands
-	c.hands, c.seen, c.rebuild = nil, map[string]bool{}, true
-	for _, src := range [][]stats.Hand{loaded, old} {
-		for _, h := range src {
-			if !c.seen[h.ID] {
-				c.seen[h.ID] = true
-				c.hands = append(c.hands, h)
-			}
-		}
+	meanwhile := c.hands
+	c.hands, c.seen, c.counted = nil, map[string]bool{}, 0
+	for _, h := range slices.Concat(loaded, meanwhile) {
+		c.insert(h)
 	}
-	sort.SliceStable(c.hands, func(i, j int) bool { return c.hands[i].StartedAt.Before(c.hands[j].StartedAt) })
+}
+
+func (c *statsCache) insert(h stats.Hand) {
+	if c.seen[h.ID] {
+		return
+	}
+	c.seen[h.ID] = true
+	if !slices.Contains(c.tableKeys, h.TableKey.Value()) {
+		h.TableKey = unique.Make("")
+	}
+	i := sort.Search(len(c.hands), func(i int) bool { return c.hands[i].StartedAt.After(h.StartedAt) })
+	c.hands = slices.Insert(c.hands, i, h)
+	if i < c.counted {
+		c.counted = 0
+	}
 }
 
 var bootTag = strconv.FormatInt(time.Now().UnixNano(), 36)
@@ -246,9 +205,9 @@ func statsTag(gen uint64) string { return `W/"` + bootTag + "-" + strconv.Format
 
 func (c *statsCache) handleTimeline(w http.ResponseWriter, r *http.Request) {
 	c.mu.Lock()
-	body, tag := c.timeline, statsTag(c.gen)
+	timeline, tag := c.timeline, statsTag(c.gen)
 	c.mu.Unlock()
-	if body == nil {
+	if timeline == nil {
 		http.Error(w, "stats are still loading", http.StatusServiceUnavailable)
 		return
 	}
@@ -260,7 +219,7 @@ func (c *statsCache) handleTimeline(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
-	body.once.Do(func() { c.build(body) })
+	body := timeline()
 	h.Set("ETag", body.tag)
 	h.Set("Content-Type", "application/json")
 	if acceptsGzip(r) {

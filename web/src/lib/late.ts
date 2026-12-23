@@ -1,4 +1,4 @@
-import { createStore } from '@/lib/store';
+import { createStore } from './store';
 
 export function late<T>(load: () => Promise<T>) {
   const { get, set, subscribe } = createStore<T | null>(null);

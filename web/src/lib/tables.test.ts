@@ -1,13 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { frameOf, rowOf } from '../../tests/fixture/rows';
-import type { GameState } from './api';
-import type { StreamFrame } from './contract';
-import { applyTables, tableFor } from './stream';
+import type { GameStatePayload, StreamFrame } from './contract';
+import { applyTables, listed, tableFor } from './stream';
 import { DEFAULT_TABLE, defaultTableOf } from './tableSwitches';
-import { byStakesThenDepth, neighbourKey, placeOf, sortKeys, specOfKey } from './tableGrid';
-import { keyedTables } from './tables';
+import { byStakesThenDepth, sortKeys, specOfKey } from './tables';
 
-const stateOf = (smallBlind: number, bigBlind: number, more: Partial<GameState> = {}) => ({ handNumber: 1, players: [], stakes: { smallBlind, bigBlind }, ...more }) as unknown as GameState;
+const stateOf = (smallBlind: number, bigBlind: number, more: Partial<GameStatePayload> = {}) => ({ handNumber: 1, players: [], stakes: { smallBlind, bigBlind }, ...more }) as unknown as GameStatePayload;
 const LINEUP: [string, number, number, number][] = [['1-2-200bb', 1, 2, 400], ['5-10-200bb', 5, 10, 2000], ['25-50-200bb', 25, 50, 10000], ['50-100-100bb', 50, 100, 10000]];
 const everyTable = (lineup: typeof LINEUP, off: string[] = []): StreamFrame =>
   frameOf(Object.fromEntries(lineup.map(([key, sb, bb, startingStack]) => [key, rowOf(stateOf(sb, bb), { startingStack, ...(off.includes(key) ? { off: true } : {}) })])), 0, { all: true });
@@ -15,12 +13,12 @@ const everyTable = (lineup: typeof LINEUP, off: string[] = []): StreamFrame =>
 describe('the order of tables', () => {
   it("keeps the stream's order however the first update happens to list them, never sorting by key", () => {
     const shuffled = [LINEUP[2], LINEUP[0], LINEUP[3], LINEUP[1]];
-    expect(keyedTables(applyTables({}, everyTable(shuffled), 0)).map(t => t.key)).toEqual(['25-50-200bb', '1-2-200bb', '50-100-100bb', '5-10-200bb']);
+    expect(listed(applyTables({}, everyTable(shuffled), 0)).map(t => t.key)).toEqual(['25-50-200bb', '1-2-200bb', '50-100-100bb', '5-10-200bb']);
   });
 });
 
 describe('the default table', () => {
-  const tables = keyedTables(applyTables({}, everyTable(LINEUP), 0));
+  const tables = listed(applyTables({}, everyTable(LINEUP), 0));
 
   it("is 5-10-200bb where the engine runs it, else the engine's first table, and none without tables", () => {
     expect(defaultTableOf(['1-2-200bb', '5-10-200bb', '25-50-200bb'])).toBe('5-10-200bb');
@@ -45,7 +43,7 @@ describe('the default table', () => {
 });
 
 describe('a table the engine does not run', () => {
-  const tables = keyedTables(applyTables({}, everyTable(LINEUP, ['1-2-200bb', '25-50-200bb']), 0));
+  const tables = listed(applyTables({}, everyTable(LINEUP, ['1-2-200bb', '25-50-200bb']), 0));
 
   it('keeps its mark from the first update and is never the table shown: a focus on it or a default of it shows the default or first running table', () => {
     expect(tables.filter(t => t.off).map(t => t.key)).toEqual(['1-2-200bb', '25-50-200bb']);
@@ -56,8 +54,8 @@ describe('a table the engine does not run', () => {
 
   it('lists no table at all while only tables the engine does not run are known, as before the first table arrives', () => {
     const boot = applyTables({}, everyTable(LINEUP.filter(([key]) => key !== '5-10-200bb'), LINEUP.map(([key]) => key)), 0);
-    expect(keyedTables(boot)).toEqual([]);
-    expect(keyedTables(applyTables(boot, everyTable(LINEUP, ['1-2-200bb', '25-50-200bb', '50-100-100bb']), 0)).map(t => t.key)).toEqual(LINEUP.map(([key]) => key));
+    expect(listed(boot)).toEqual([]);
+    expect(listed(applyTables(boot, everyTable(LINEUP, ['1-2-200bb', '25-50-200bb', '50-100-100bb']), 0)).map(t => t.key)).toEqual(LINEUP.map(([key]) => key));
   });
 });
 
@@ -73,28 +71,5 @@ describe("the overview's order", () => {
     expect(sortKeys(['2-10-100bb', '5-10-100bb', '1-10-500bb'])).toEqual(['1-10-500bb', '2-10-100bb', '5-10-100bb']);
     expect(sortKeys(['odd', '5-10-200bb', 'other'])).toEqual(['5-10-200bb', 'odd', 'other']);
     expect(byStakesThenDepth('odd', 'other')).toBe(0);
-  });
-});
-
-describe("a table's neighbours", () => {
-  const rows = [['a', 'b', 'c'], ['d', 'e']];
-
-  it('are left and right in its own row, and the nearest table across in the row above or below, a short row centred, the left one of two as near', () => {
-    expect([neighbourKey(rows, 'b', 'left'), neighbourKey(rows, 'b', 'right')]).toEqual(['a', 'c']);
-    expect(neighbourKey(rows, 'd', 'right')).toBe('e');
-    expect(placeOf(rows, 'd')).toEqual([0.5, 1]);
-    expect(neighbourKey(rows, 'b', 'down')).toBe('d');
-    expect(neighbourKey(rows, 'c', 'down')).toBe('e');
-    expect(neighbourKey(rows, 'd', 'up')).toBe('a');
-    expect(neighbourKey(rows, 'e', 'up')).toBe('b');
-  });
-
-  it('are none past the ends of a row, past the top or the bottom row, and for a table not on the grid', () => {
-    expect(neighbourKey(rows, 'a', 'left')).toBeNull();
-    expect(neighbourKey(rows, 'c', 'right')).toBeNull();
-    expect(neighbourKey(rows, 'a', 'up')).toBeNull();
-    expect(neighbourKey(rows, 'e', 'down')).toBeNull();
-    expect(neighbourKey(rows, 'zz', 'left')).toBeNull();
-    expect(placeOf(rows, 'zz')).toBeNull();
   });
 });

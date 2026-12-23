@@ -2,23 +2,20 @@
 
 import { ArrowRight } from '@phosphor-icons/react';
 import { motion, useReducedMotion } from 'motion/react';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import LLMLogo from '@/components/LLMLogo';
 import { netColor } from '@/lib/stats';
-import { RULE } from '@/components/about/content';
-import {
-  CARD_RE, DATA_COLS, MORE_HINT, RED_SUITS, cellText, didOf, netText, reasonOf, rowLabel,
-  type ColKey, type DataLog, type DataRow,
-} from '@/lib/aboutData';
-import { CONTROL } from '@/lib/controls';
-import { SPACE } from '@/lib/spacing';
+import { useSize } from '@/lib/useSize';
+import { FrameHead, RULE } from './look';
+import { rowsThatFit } from './rowFit';
+import { CARD_RE, RED_SUITS, cellText, didOf, netText, reasonOf, rowLabel } from './rowWords';
+import { DATA_COLS, type ColKey, type DataLog, type DataRow } from './log';
 import { BLUE, EASE_CURVE, MUTED } from '@/lib/tokens';
 
 const COL_W: Record<ColKey | 'more', string> = {
   model: 'w-px', saw: 'w-[42%]', did: 'w-px', why: 'w-[58%]', result: 'w-px', more: 'w-px',
 };
 const SHRINK: Partial<Record<ColKey, true>> = { saw: true, why: true };
-const ROW_H = 40;
 const PHONE_ROWS = 9;
 const MORE_FADE = 'linear-gradient(to right, black, transparent 92%)';
 const FLASH = 'rgba(35, 131, 226, 0.22)';
@@ -83,10 +80,6 @@ function Cell({ r, k }: { r: DataRow; k: ColKey }) {
   }
 }
 
-export function FrameHead({ children, clear = true }: { children: React.ReactNode; clear?: boolean }) {
-  return <div className={`mb-s1 flex items-center gap-s3 h-8 ${clear ? 'md:pr-[180px] max-md:pr-[150px]' : ''} shrink-0 min-w-0 whitespace-nowrap`}>{children}</div>;
-}
-
 function MoreLink({ onOpen, phone = false }: { onOpen: () => void; phone?: boolean }) {
   return (
     <button type="button" {...{ [phone ? 'data-more-link' : 'data-more']: '' }} title="See more columns of one row" onClick={onOpen}
@@ -99,11 +92,9 @@ function MoreLink({ onOpen, phone = false }: { onOpen: () => void; phone?: boole
 
 export function DatasetView({ log, lit, hands, names, onRow }: { log: DataLog; lit: string | null; hands: number | null; names: string[]; onRow: (r: DataRow | null) => void }) {
   const litRow = log.rows.find(r => r.key === lit);
-  const [room, roomSize] = useSize<HTMLDivElement>();
-  const [foot, footSize] = useSize<HTMLDivElement>();
-  const fits = roomSize.h > 0 ? Math.max(1, Math.floor((roomSize.h - footSize.h - SPACE.s2 - CONTROL.md.h - 2) / ROW_H)) : log.rows.length;
-  const rows = log.rows.slice(0, fits);
-  const rowH = rows.length >= fits && roomSize.h > 0 ? Math.min(ROW_H + SPACE.s2, Math.floor((roomSize.h - footSize.h - SPACE.s2 - CONTROL.md.h - 2) / fits)) : ROW_H;
+  const room = useRef<HTMLDivElement>(null), roomSize = useSize(room);
+  const foot = useRef<HTMLDivElement>(null), footSize = useSize(foot);
+  const { count, rowH } = rowsThatFit(roomSize.height, footSize.height, log.rows.length), rows = log.rows.slice(0, count);
   return (
     <div className="relative h-full flex flex-col min-h-0">
       <FrameHead clear={false}>
@@ -160,25 +151,10 @@ export function DatasetView({ log, lit, hands, names, onRow }: { log: DataLog; l
         <MoreLink phone onOpen={() => onRow(null)} />
         <div ref={foot}>
         <p className="text-body" style={{ color: MUTED }}>
-          <span>{MORE_HINT}</span>
+          <span>Each row also keeps the exact prompt, the raw reply and reasoning, the legal moves, tokens, cost and time.</span>
         </p>
         </div>
       </div>
     </div>
   );
-}
-
-function useSize<T extends HTMLElement>() {
-  const ref = useRef<T>(null);
-  const [size, setSize] = useState({ w: 0, h: 0 });
-  useLayoutEffect(() => {
-    const e = ref.current;
-    if (!e) return;
-    const read = () => setSize(s => (s.w === e.clientWidth && s.h === e.clientHeight ? s : { w: e.clientWidth, h: e.clientHeight }));
-    const ro = new ResizeObserver(read);
-    ro.observe(e);
-    read();
-    return () => ro.disconnect();
-  }, []);
-  return [ref, size] as const;
 }

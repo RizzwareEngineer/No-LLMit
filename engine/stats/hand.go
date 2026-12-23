@@ -7,6 +7,7 @@ import (
 	"time"
 	"unique"
 
+	"github.com/rizzwareengineer/no-LLMit/engine/game"
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
 )
 
@@ -14,15 +15,13 @@ type Hand struct {
 	ID        string
 	StartedAt time.Time
 	TableKey  unique.Handle[string]
-	BigBlind  int
+	blind     int
 	totalPot  int
 	totalWon  float64
 	seats     []seatFacts
 }
 
-func (h *Hand) blind() int { return max(h.BigBlind, 1) }
-
-func (h *Hand) inBlinds(chips float64) float64 { return chips / float64(h.blind()) }
+func (h *Hand) inBlinds(chips float64) float64 { return chips / float64(h.blind) }
 
 func (h *Hand) wonFrom(s, other *seatFacts) float64 {
 	if s.net > 0 == (other.net > 0) || s.net == 0 || other.net == 0 {
@@ -74,7 +73,7 @@ func (f *facts) set(x facts, on bool) {
 }
 
 func Project(h history.HandRecord) Hand {
-	out := Hand{ID: h.HandID, StartedAt: h.StartedAt, TableKey: unique.Make(h.TableKey), BigBlind: h.Config.BigBlind}
+	out := Hand{ID: h.HandID, StartedAt: h.StartedAt, TableKey: unique.Make(h.TableKey), blind: max(h.Config.BigBlind, 1)}
 	out.seats = make([]seatFacts, len(h.Seats))
 	bySeat := make(map[int]*seatFacts, len(h.Seats))
 	for i, s := range h.Seats {
@@ -231,10 +230,5 @@ func putsChipsIn(a *history.ActionRecord) bool {
 }
 
 func checkLegal(a *history.ActionRecord) bool {
-	for _, l := range a.LegalActions {
-		if l.Type == "CHECK" {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(a.LegalActions, func(l game.LLMValidAction) bool { return l.Type == "CHECK" })
 }

@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { TimelinePayload } from '../src/lib/contract';
-import { engineSnapshot, engineStats, routeToFrozenEngine, routeToStatsEngine } from './fixture/table';
+import { engineSnapshot, engineStats, routeToFrozenEngine, routeToStatsEngine, settled } from './fixture/table';
 import { FROZEN_URL, STATS_ENGINE_URL } from './fixture/ports';
-import { PLAY_MS } from '../src/lib/replay';
+import { PLAY_MS } from '../src/components/replay/replay';
 
 const bar = (page: Page) => page.locator('[data-stats-replay-bar]').first();
 const count = (page: Page) => bar(page).locator('[data-replay-count] > :not([aria-hidden]) b').textContent().then(t => Number((t ?? '').replace(/,/g, '')));
@@ -96,7 +96,7 @@ test('with a timeline older than the statistics, Replay asks for it again, and p
   expect(await count(page)).toBe(hands);
   const matchups = page.locator('#pairwise-panel');
   await matchups.click({ position: { x: 30, y: 20 }, scroll: 'none' });
-  await expect(page.locator('.stats-room[data-glide]')).toHaveCount(0);
+  await settled(page);
   await matchups.getByRole('button', { name: 'All tables' }).click();
   await expect(matchups).toContainText(`over ${hands} hands together`);
   await expect.poll(() => page.locator('#stats-panel table tbody tr').evaluateAll(rows => Math.max(...rows.map(r => Number(r.children[1]?.textContent) || 0)))).toBe(hands);

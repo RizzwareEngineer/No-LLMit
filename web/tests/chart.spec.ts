@@ -1,12 +1,12 @@
 import { devices, expect, test, type Page } from '@playwright/test';
 import type { StatsPayload, TimelinePayload } from '../src/lib/contract';
 import { openWeights } from '../src/lib/families';
-import { series } from '../src/lib/series';
+import { series } from '../src/components/trends/series';
 import { signed } from '../src/lib/format';
 import type { ModelStats } from '../src/lib/stats';
-import { onTable, parse, sampleAt } from '../src/lib/timeline';
+import { onTable, parse, sampleAt } from '../src/components/replay/timeline';
 import { CROWD_ENGINE_URL, STATS_ENGINE_URL } from './fixture/ports';
-import { engineStats, routeToCrowdEngine, routeToStatsEngine } from './fixture/table';
+import { engineStats, expectAtRest, routeToCrowdEngine, routeToStatsEngine, settled } from './fixture/table';
 
 const chart = (page: Page) => page.getByRole('group', { name: /^bb\/100 over hands played/ });
 const lines = (page: Page) => chart(page).locator('path[fill="none"]:not([stroke-dasharray])');
@@ -52,7 +52,7 @@ test('a filter of the opened Trends chart changes which lines are drawn, the too
   expect(Math.min(open.length, closed.length)).toBeGreaterThan(0);
   await openTrends(page);
   await page.getByRole('heading', { name: 'Trends' }).click();
-  await expect(page.locator('.stats-room[data-glide]')).toHaveCount(0);
+  await settled(page);
   await expect(legend(page).getByRole('button')).toHaveCount(seated.length);
   await expectLines(page, seated.length);
 
@@ -107,7 +107,7 @@ for (const { range, hands } of [{ range: 'Last 100', hands: [40, 700] }, { range
   test(`a replay with "${range}" draws the lines`, async ({ page }) => {
     await openTrends(page);
     await page.getByRole('heading', { name: 'Trends' }).click();
-    await expect(page.locator('.stats-room[data-glide]')).toHaveCount(0);
+    await settled(page);
     await page.getByRole('group', { name: 'Hands shown' }).getByRole('button', { name: range, exact: true }).click();
     await page.getByRole('button', { name: 'Replay', exact: true }).first().click();
     await page.getByRole('button', { name: 'Pause', exact: true }).first().click();
@@ -124,13 +124,96 @@ test('with fewer than 100 hands, each line ends at the height of its value', asy
   const best = [...models as ModelStats[]].sort((a, b) => b.bb100 - a.bb100).map(m => m.bb100);
   await openTrends(page, routeToStatsEngine);
   await page.getByRole('heading', { name: 'Trends' }).click();
-  await expect(page.locator('.stats-room[data-glide]')).toHaveCount(0);
+  await settled(page);
   await expectLines(page, best.length);
   await expect.poll(async () => {
     const ends = await lines(page).evaluateAll(paths => paths.map(p => Number(p.getAttribute('d')!.split(',').at(-1))));
     const [top, bottom] = [Math.min(...ends), Math.max(...ends)];
     return ends.sort((a, b) => a - b).map(y => Math.round(100 * (bottom - y) / (bottom - top)));
   }).toEqual(best.map(v => Math.round(100 * (v - best.at(-1)!) / (best[0] - best.at(-1)!))));
+});
+
+const resetZoom = (page: Page) => chart(page).getByRole('button', { name: 'Reset zoom' });
+
+async function handsAcross(page: Page, point: (x: number, y: number) => Promise<void> = (x, y) => page.mouse.move(x, y)) {
+  const { x, y, width, height } = (await chart(page).boundingBox())!;
+  const hands: number[] = [];
+  for (const share of [0.002, 0.45, 0.998]) {
+    await point(x + width * share, y + height - 4);
+    await expect(tooltipHand(page)).toBeVisible();
+    hands.push((await readTooltip(page)).hand);
+  }
+  return hands;
+}
+
+async function openedTrends(page: Page) {
+  await openTrends(page);
+  await page.getByRole('heading', { name: 'Trends' }).click();
+  await settled(page);
+  const { x, y, width, height } = (await chart(page).boundingBox())!;
+  return { at: (share: number) => [x + width * share, y + height - 4] as const, width };
+}
+
+async function wheelWithCtrl(page: Page, delta: number, times: number) {
+  await page.keyboard.down('Control');
+  for (let i = 0; i < times; i++) await page.mouse.wheel(0, delta);
+  await page.keyboard.up('Control');
+}
+
+test('Ctrl and the wheel zoom the Trends chart around the pointer, "Reset zoom" and a double click show every hand again, and the wheel without Ctrl moves the page', async ({ page }) => {
+  const { hands } = await crowd();
+  const { at } = await openedTrends(page);
+  await expect.poll(async () => (await handsAcross(page)).at(-1)).toBe(hands);
+  const [first, middle] = await handsAcross(page);
+
+  for (const showAll of [() => resetZoom(page).click(), () => page.mouse.dblclick(...at(0.45))]) {
+    await page.mouse.move(...at(0.45));
+    await wheelWithCtrl(page, -50, 2);
+    await expect(resetZoom(page)).toBeVisible();
+    await expect.poll(async () => { const [from, , to] = await handsAcross(page); return Math.abs((to - from) / (hands - first) - Math.exp(-1)); }).toBeLessThan(0.02);
+    expect(Math.abs((await handsAcross(page))[1] - middle)).toBeLessThan(hands * 0.01);
+    await showAll();
+    await expect(resetZoom(page)).toHaveCount(0);
+    await expect.poll(() => handsAcross(page)).toEqual([first, middle, hands]);
+  }
+
+  const top = await page.evaluate(() => scrollY);
+  await page.mouse.move(...at(0.45));
+  await page.mouse.wheel(0, 300);
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(top);
+  await expect(resetZoom(page)).toHaveCount(0);
+});
+
+test('a drag moves the zoomed hands of the Trends chart and stops at the first and the last hand', async ({ page }) => {
+  const { hands } = await crowd();
+  const { at, width } = await openedTrends(page);
+  await expect.poll(async () => (await handsAcross(page)).at(-1)).toBe(hands);
+  const [first] = await handsAcross(page);
+  await page.mouse.move(...at(0.45));
+  await wheelWithCtrl(page, -50, 2);
+  await expect.poll(async () => { const [from, , to] = await handsAcross(page); return Math.abs((to - from) / (hands - first) - Math.exp(-1)); }).toBeLessThan(0.02);
+  const zoomed = await handsAcross(page), shown = zoomed[2] - zoomed[0];
+  const drag = async (by: number) => {
+    const [x, y] = at(0.45);
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + by, y, { steps: 5 });
+    await expect(tooltipHand(page)).toHaveCount(0);
+    await page.mouse.up();
+  };
+
+  await drag(-width * 0.1);
+  const moved = await handsAcross(page);
+  expect(moved[0]).toBeGreaterThan(zoomed[0] + shown * 0.05);
+  expect(Math.abs(moved[2] - moved[0] - shown)).toBeLessThanOrEqual(1);
+  for (let i = 0; i < 6; i++) await drag(-width * 0.4);
+  const right = await handsAcross(page);
+  expect(right[2]).toBe(hands);
+  expect(Math.abs(right[2] - right[0] - shown)).toBeLessThanOrEqual(1);
+  for (let i = 0; i < 8; i++) await drag(width * 0.4);
+  const left = await handsAcross(page);
+  expect(left[0]).toBe(first);
+  expect(Math.abs(left[2] - left[0] - shown)).toBeLessThanOrEqual(1);
 });
 
 test.describe('on a phone', () => {
@@ -156,5 +239,27 @@ test.describe('on a phone', () => {
     await expect(sheet).toBeHidden();
     await expect(page.getByRole('button', { name: 'Filters · 1', exact: true })).toBeVisible();
     await expectLines(page, played.length);
+  });
+
+  test('two fingers twice as far apart show half of the hands of the Trends chart', async ({ page }) => {
+    await openTrends(page);
+    await chart(page).scrollIntoViewIfNeeded();
+    await expectAtRest(page, 'stats');
+    const legendBelowCard = () => legend(page).evaluate(e => Math.round(e.getBoundingClientRect().bottom - e.parentElement!.getBoundingClientRect().bottom));
+    await expect.poll(legendBelowCard, 'the chart leaves room for its whole legend').toBeLessThanOrEqual(0);
+    const across = () => handsAcross(page, (x, y) => page.touchscreen.tap(x, y));
+    await expect.poll(across).toEqual(await across());
+    const [from, , to] = await across();
+    const { x, y, width, height } = (await chart(page).boundingBox())!;
+    const touch = await page.context().newCDPSession(page);
+    const fingers = (apart: number) => [-1, 1].map((side, id) => ({ id, x: x + width * (0.4 + side * apart), y: y + height / 2 }));
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: fingers(0.1) });
+    for (const apart of [0.101, 0.15, 0.2]) await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: fingers(apart) });
+    await expect(tooltipHand(page)).toHaveCount(0);
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect(resetZoom(page)).toBeVisible();
+    await expect.poll(async () => { const [first, , last] = await across(); return (last - first) / (to - from); }).toBeCloseTo(0.5, 1);
+    await resetZoom(page).tap();
+    await expect.poll(across).toEqual([from, expect.any(Number), to]);
   });
 });

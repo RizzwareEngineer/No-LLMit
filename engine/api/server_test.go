@@ -156,93 +156,90 @@ func TestTheTurnBudgetTheModelServiceNamesReachesEveryDecideCall(t *testing.T) {
 }
 
 func TestPagesAreReadWhileATablePlays(t *testing.T) {
-	usage := func() (json.RawMessage, error) { return json.RawMessage(`{}`), nil }
-	const allInHand, outageHand, hands = 1, 2, 12
+	synctest.Test(t, func(t *testing.T) {
+		usage := func() (json.RawMessage, error) { return json.RawMessage(`{}`), nil }
+		const allInHand, outageHand, hands = 1, 2, 12
 
-	var tbl *Table
-	decide := func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
-		r := reply("FOLD", 0)
-		switch tbl.gs.HandNumber {
-		case allInHand:
-			r = reply("ALL_IN", 0)
-		case outageHand:
-			r.Status = history.StatusAPIError
+		var tbl *Table
+		decide := func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
+			r := reply("FOLD", 0)
+			switch tbl.gs.HandNumber {
+			case allInHand:
+				r = reply("ALL_IN", 0)
+			case outageHand:
+				r.Status = history.StatusAPIError
+			}
+			r.PromptVersion, r.Provider = "v1", "test"
+			return &r, nil
 		}
-		r.PromptVersion, r.Provider = "v1", "test"
-		return &r, nil
-	}
-	saver := &fakeSaver{fails: 1}
-	none := fakeLoader{all: func() ([]history.HandRecord, error) { return nil, nil }}
-	s := NewServer(Config{Tables: []tableConfig{{5, 10, 200, false}}, DailyCallCap: 1000, Pace: 1e-6},
-		fakeModels{decide: decide, usage: usage}, store.Store{Saver: saver, Loader: none})
-	tbl = s.tables[0]
-	tbl.seatLineup([]string{"A", "B", "C"})
-	c, h := s.stats, s.floor.hub
-	c.minGap = 0
-	c.recompute()
-	go c.run(nil)
-	saved, runOuts := 0, 0
-	tbl.floor.onSaved = func(r history.HandRecord) {
-		saved++
-		if len(r.Board) == 5 {
-			runOuts++
+		none := fakeLoader{all: func() ([]history.HandRecord, error) { return nil, nil }}
+		s := NewServer(Config{Tables: []tableConfig{{5, 10, 200, false}}, DailyCallCap: 1000, Pace: 1},
+			fakeModels{decide: decide, usage: usage}, store.Store{Saver: &fakeSaver{fails: 1}, Loader: none})
+		tbl = s.tables[0]
+		tbl.seatLineup([]string{"A", "B", "C"})
+		c, h := s.stats, s.floor.hub
+		c.recompute()
+		go c.run(t.Context(), nil)
+		saved, runOuts := 0, 0
+		tbl.floor.onSaved = func(r history.HandRecord) {
+			saved++
+			if len(r.Board) == 5 {
+				runOuts++
+			}
+			c.Add(r)
 		}
-		c.Add(r)
-	}
 
-	get := func(handle http.HandlerFunc, url string) func() error {
-		return func() error {
-			w := httptest.NewRecorder()
-			handle(w, httptest.NewRequest("GET", url, nil))
-			if w.Code != http.StatusOK {
-				return fmt.Errorf("%s: %d %s", url, w.Code, w.Body)
-			}
-			return nil
-		}
-	}
-	reads := []func() error{
-		get(s.handleUsage, "/api/usage"),
-		get(c.handleTimeline, "/api/stats/timeline"),
-		func() error {
-			if len(received(t, h.since(0, true, false))) != 2 {
-				return errors.New("the first update is not the tables and the statistics")
-			}
-			return nil
-		},
-	}
-	tbl.startGame()
-	played := make(chan struct{})
-	var started, readers sync.WaitGroup
-	for _, read := range reads {
-		started.Add(1)
-		readers.Go(func() {
-			err := read()
-			started.Done()
-			for err == nil {
-				select {
-				case <-played:
-					return
-				default:
-					err = read()
+		get := func(handle http.HandlerFunc, url string) func() error {
+			return func() error {
+				w := httptest.NewRecorder()
+				handle(w, httptest.NewRequest("GET", url, nil))
+				if w.Code != http.StatusOK {
+					return fmt.Errorf("%s: %d %s", url, w.Code, w.Body)
 				}
+				return nil
 			}
-			t.Error(err)
-		})
-	}
-	started.Wait()
-	go func() {
-		defer close(played)
-		for range hands {
-			ctx, stop := context.WithCancel(context.Background())
-			saver.stop = stop
-			tbl.playHand(ctx)
-			stop()
 		}
-	}()
-	readers.Wait()
-	if saved != hands-1 || runOuts != 1 {
-		t.Errorf("%d hands saved, %d with a full board; want %d and the one all-in run-out", saved, runOuts, hands-1)
-	}
+		reads := []func() error{
+			get(s.handleUsage, "/api/usage"),
+			get(c.handleTimeline, "/api/stats/timeline"),
+			func() error {
+				if len(received(t, h.since(0, true, false))) != 2 {
+					return errors.New("the first update is not the tables and the statistics")
+				}
+				return nil
+			},
+		}
+		tbl.startGame()
+		played := make(chan struct{})
+		var started, readers sync.WaitGroup
+		for _, read := range reads {
+			started.Add(1)
+			readers.Go(func() {
+				err := read()
+				started.Done()
+				for err == nil {
+					select {
+					case <-played:
+						return
+					case <-time.After(100 * time.Millisecond):
+						err = read()
+					}
+				}
+				t.Error(err)
+			})
+		}
+		started.Wait()
+		go func() {
+			defer close(played)
+			for range hands {
+				tbl.playHand(context.Background())
+			}
+		}()
+		readers.Wait()
+		if saved != hands-1 || runOuts != 1 {
+			t.Errorf("%d hands saved, %d with a full board; want %d and the one all-in run-out", saved, runOuts, hands-1)
+		}
+	})
 }
 
 func foldingModels() fakeModels {
@@ -382,7 +379,6 @@ func TestASavedHandReachesTheStatisticsAndTheStopWaitsForTheSaveInProgress(t *te
 	saver := &heldSaver{HandSaver: saved.Saver, held: make(chan struct{}), release: make(chan struct{})}
 	saved.Saver = saver
 	s := NewServer(Config{Tables: []tableConfig{{5, 10, 100, false}}, DailyCallCap: 1000, Pace: 1e-6}, foldingModels(), saved)
-	s.stats.minGap = 0
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
 	stopped := make(chan error, 1)
