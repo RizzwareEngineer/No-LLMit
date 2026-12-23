@@ -138,5 +138,5 @@ export const STAT_DEFINITIONS: Record<ProfileKey, string> = {
   wtsd: 'Went to showdown: share of hands that saw the flop and reached showdown.',
   wsd: 'Won money at showdown: share of showdowns it won.',
   fold_when_check_free: 'Share of decisions where it folded although checking was free. Always a mistake.',
-  miss_rate: 'Share of decisions where its own reply was still illegal or unreadable after a retry, so the engine checked or folded for it.',
+  miss_rate: 'Share of decisions where its last answer was illegal or unreadable, so the engine checked or folded for it.',
 };
