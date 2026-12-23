@@ -5,7 +5,7 @@ import type { GameStatePayload, StreamFrame } from '../src/lib/contract';
 import { ENGINE_URL } from './fixture/ports';
 import { DEFAULT_TABLE, expectedTable, frozenSnapshot, readPnl, readTable, routeToFrozenEngine, statusRow } from './fixture/table';
 
-const RUN_OUT = JSON.parse(readFileSync(path.join(__dirname, '..', 'public', 'why', 'hand-71.json'), 'utf8')) as { frames: StreamFrame[] };
+const RUN_OUT = JSON.parse(readFileSync(path.join(__dirname, '..', 'public', 'example-hands.json'), 'utf8')).hands['71'] as { frames: StreamFrame[] };
 const states = RUN_OUT.frames.filter(f => f.type === 'game_state').map(f => f.payload as GameStatePayload);
 const byBoard = (n: number) => states.find(s => s.communityCards.length === n && s.street !== 'complete')!;
 const shove = states.find(s => s.players.some(p => p.winChance != null))!;

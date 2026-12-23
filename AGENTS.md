@@ -8,6 +8,7 @@ Live: https://no-llmit.com and the engine https://no-llmit-engine-production.up.
 - All checks: `make verify` (runs `scripts/gate.sh`).
 - Screen proof: `make proof OUT=dir`, then `make proof-compare BASE=dir HEAD=dir`.
 - Run on mock models: `scripts/dev.sh [--seed N]`. Stop: `scripts/stop-server.sh PORT`.
+- Deal the test hands again (web and dataset, about 8 minutes): `node --experimental-strip-types web/tests/fixture/gen-snapshot.ts`.
 - Check the live app: `scripts/smoke.sh ENGINE_URL SITE_URL`.
 
 ## CI

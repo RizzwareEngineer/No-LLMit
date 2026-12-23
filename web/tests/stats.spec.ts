@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { brotliDecompressSync } from 'node:zlib';
 import { expect, test, type Page } from '@playwright/test';
 import { DEFAULT_TABLE, addressTrail, engineStats, expectedTable, frozenSnapshot, readTable, routeToCrowdEngine, routeToFrozenEngine, routeToStatsEngine, sortedKeys } from './fixture/table';
 import { CROWD_ENGINE_URL, STATS_ENGINE_URL } from './fixture/ports';
@@ -22,7 +25,7 @@ const MATCHUPS_BY_HAND: Record<string, Record<string, string>> = {
 const NEVER = 'never sat together';
 type Vs = Record<string, { net_chips: number; hands: number; pots: number }>;
 type Played = { name: string; hands: number; bb100: number; vs?: Vs };
-type Fixture = { seated: string[]; models: Played[]; scope: { big_blind: number }; tables: { key: string; models: Played[] }[] };
+type Fixture = { seated: string[]; models: Played[]; scope: { big_blind: number; hands: number }; tables: { key: string; hands: number; models: Played[] }[] };
 const fixtureOf = async (engine: string) => (await engineStats(engine)) as Fixture;
 
 const cellText = (raw: string) => raw.replace(/[▲▼]/g, '').replace(/95% range.*$/, '').trim();
@@ -102,6 +105,13 @@ test('with only 5/10 running, the Matchups table picker lists every table in ord
   await expect(group.getByRole('button', { disabled: false })).toHaveText([stakesOf(DEFAULT_TABLE), 'All tables']);
   await expect(group.getByRole('button', { name: stakesOf(DEFAULT_TABLE), exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator(`#pairwise-card [data-mu-table="${DEFAULT_TABLE}"]`)).toHaveCount(1);
+});
+
+test('the crowd engine loaded every hand of the web fixture, half of them at each of its two tables', async () => {
+  const fixture = brotliDecompressSync(readFileSync(path.join(__dirname, 'fixture', 'snapshot.jsonl.br'))).toString('utf8').split('\n').filter(Boolean).length;
+  const { scope, tables } = await fixtureOf(CROWD_ENGINE_URL);
+  expect(scope.hands).toBe(fixture);
+  expect(Object.fromEntries(tables.map(t => [t.key, t.hands]))).toEqual({ '5-10-200bb': fixture / 2, '10-20-200bb': fixture / 2 });
 });
 
 const totalAmong = (m: Played, shown: string[], bigBlind: number) => {

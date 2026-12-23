@@ -13,20 +13,13 @@ import { PlayerState, TableNoticePayload } from "@/lib/api";
 import { ModelStats } from "@/lib/stats";
 import { formatAmount, useBigBlind } from "@/lib/amounts";
 import { SAY } from "@/lib/actions";
-import { FELT, LOGO, MIDDLE, POT_TOP, type Spot, css, seatPlace, seatSpots } from "@/lib/phoneTable";
+import { FELT, LOGO, MIDDLE, POT_TOP, type Spot, SEAT_SPOTS, css, seatPlace } from "@/lib/phoneTable";
 import { useLayout } from "@/lib/tableSwitches";
 import SeatStats from "@/components/SeatStats";
-import { FAR_LOGO, SEAT, SEAT_CELL_CLASS, SEAT_LOGO, SEAT_ROW_CLASS } from "@/lib/sizes";
+import { FAR_LOGO, SEAT_CELL_CLASS, SEAT_LOGO, SEAT_ROW_CLASS, TABLE_W } from "@/lib/sizes";
 import { CARD_FLIGHT, NO_DECK, type Surface, dealStart, deckAfter, deckNext, deckOf, firstHandOf, holeCardsDealt, shownAtOf } from "@/lib/tableMotion";
 import type { ButtonDetermination, Clock, DisplayState } from "@/lib/stream";
 import { SHADOW } from "@/lib/tokens";
-
-interface PlayerLayout {
-  top: number[];
-  left: number[];
-  right: number[];
-  bottom: number[];
-}
 
 interface WinnerInfo {
   amount: number;
@@ -110,6 +103,8 @@ function useBoardDeal(cards: string[], key: string, animate: boolean, ended: boo
   return { ...frame, dealing: frame.slots.slice(0, cards.length).some(s => s !== 'up') || frame.flipping };
 }
 
+const SEATS_AT = { top: [0, 1, 2], left: [8, 7], right: [3, 4], bottom: [6, 5] } as const;
+
 const LOD = { logo: FAR_LOGO.near / SEAT_LOGO, pot: 20, minText: 11, boardDown: 8, potUp: 6 } as const;
 
 export default memo(PokerTable);
@@ -136,7 +131,6 @@ function PokerTable({
   epoch = 0,
   runOut: runOutFlag = false,
 }: PokerTableProps) {
-  const layout = getPlayerLayout(players.length || 9);
   const hidePositions = !!buttonDetermination;
   const shown = (p: PlayerState) => !!p.acted;
 
@@ -214,16 +208,10 @@ function PokerTable({
     />
   );
 
-  const rows = Math.max(layout.left.length, layout.right.length);
   const betsOut = players.reduce((sum, p) => sum + p.currentBet, 0);
-  const edge = (side: FeltBet['side'], seats: number[], n: number) =>
-    seats.map((seat, i) => ({ seat, side, at: (i + 0.5) / n, amount: players[seat]?.currentBet ?? 0 }));
-  const feltBets: FeltBet[] = [
-    ...edge('top', layout.top, layout.top.length),
-    ...edge('bottom', layout.bottom, layout.bottom.length),
-    ...edge('left', layout.left, rows),
-    ...edge('right', layout.right, rows),
-  ];
+  const edge = (side: FeltBet['side']) =>
+    SEATS_AT[side].map((seat, i) => ({ seat, side, at: (i + 0.5) / SEATS_AT[side].length, amount: players[seat]?.currentBet ?? 0 }));
+  const feltBets: FeltBet[] = [...edge('top'), ...edge('bottom'), ...edge('left'), ...edge('right')];
 
   const felt = (compact = false) => (
     <TableFelt
@@ -249,8 +237,6 @@ function PokerTable({
     />
   );
 
-  const numCols = layout.top.length + (layout.left.length > 0 ? 1 : 0) + (layout.right.length > 0 ? 1 : 0);
-  const tableWidth = numCols * SEAT.w;
   const line = '1px solid rgba(55, 53, 47, 0.09)';
 
   const deskTable = () => (
@@ -260,74 +246,58 @@ function PokerTable({
         data-lod={lod ? (lod.morph ? 'morph' : 'far') : undefined}
         data-lod-pot={lod ? 'hide' : undefined}
         className="hidden md:block relative bg-white shrink-0 self-stretch rounded"
-        style={{ width: tableWidth, ...cardStyle, ...(lod ? { '--lod-g': LOD.logo, ...CARD_LOD_VARS, '--lod-bd': `${LOD.boardDown}px`, '--lod-pu': `${LOD.potUp}px` } as CSSProperties : null) }}
+        style={{ width: TABLE_W, ...cardStyle, ...(lod ? { '--lod-g': LOD.logo, ...CARD_LOD_VARS, '--lod-bd': `${LOD.boardDown}px`, '--lod-pu': `${LOD.potUp}px` } as CSSProperties : null) }}
       >
         <table role="presentation" className="table-fixed w-full h-full" style={{ borderCollapse: 'collapse', borderSpacing: 0 }}>
           <tbody>
             <tr>
-              {layout.left.length > 0 && (
-                <td className={SEAT_CELL_CLASS} style={{ borderRight: line, borderBottom: line }} />
-              )}
-              {layout.top.map((idx, i) => (
+              <td className={SEAT_CELL_CLASS} style={{ borderRight: line, borderBottom: line }} />
+              {SEATS_AT.top.map((idx, i) => (
                 <td
                   key={`top-${idx}`}
                   className={SEAT_CELL_CLASS}
-                  style={{ borderBottom: line, borderRight: i < layout.top.length - 1 ? line : undefined }}
+                  style={{ borderBottom: line, borderRight: i < SEATS_AT.top.length - 1 ? line : undefined }}
                 >
                   {seat(idx)}
                 </td>
               ))}
-              {layout.right.length > 0 && (
-                <td className={SEAT_CELL_CLASS} style={{ borderLeft: line, borderBottom: line }} />
-              )}
+              <td className={SEAT_CELL_CLASS} style={{ borderLeft: line, borderBottom: line }} />
             </tr>
 
-            {Array.from({ length: rows }).map((_, rowIdx) => (
+            {SEATS_AT.left.map((idx, rowIdx) => (
               <tr key={`middle-${rowIdx}`}>
-                {layout.left.length > 0 && (
-                  <td className={SEAT_CELL_CLASS} style={{ borderRight: line, borderBottom: line }}>
-                    <div className="flex justify-end h-full">
-                      {layout.left[rowIdx] !== undefined && seat(layout.left[rowIdx])}
-                    </div>
-                  </td>
-                )}
+                <td className={SEAT_CELL_CLASS} style={{ borderRight: line, borderBottom: line }}>
+                  <div className="flex justify-end h-full">{seat(idx)}</div>
+                </td>
 
                 {rowIdx === 0 && (
-                  <td colSpan={layout.top.length} rowSpan={rows} style={{ borderBottom: line }}>
+                  <td colSpan={SEATS_AT.top.length} rowSpan={SEATS_AT.left.length} style={{ borderBottom: line }}>
                     <div className="flex items-center justify-center h-full">{felt()}</div>
                   </td>
                 )}
 
-                {layout.right.length > 0 && (
-                  <td className={SEAT_CELL_CLASS} style={{ borderLeft: line, borderBottom: line }}>
-                    <div className="flex justify-start h-full">
-                      {layout.right[rowIdx] !== undefined && seat(layout.right[rowIdx])}
-                    </div>
-                  </td>
-                )}
+                <td className={SEAT_CELL_CLASS} style={{ borderLeft: line, borderBottom: line }}>
+                  <div className="flex justify-start h-full">{seat(SEATS_AT.right[rowIdx])}</div>
+                </td>
               </tr>
             ))}
 
             <tr>
-              {layout.left.length > 0 && (
-                <td className={SEAT_CELL_CLASS} style={{ borderRight: line }} />
-              )}
-              <td colSpan={layout.top.length} className={`${SEAT_ROW_CLASS} p-0`}>
+              <td className={SEAT_CELL_CLASS} style={{ borderRight: line }} />
+              <td colSpan={SEATS_AT.top.length} className={`${SEAT_ROW_CLASS} p-0`}>
                 <div className="flex h-full">
-                  {layout.bottom.map((playerIdx, i) => (
+                  {SEATS_AT.bottom.map((playerIdx, i) => (
                     <div
                       key={`bottom-${playerIdx}`}
                       className="flex-1"
-                      style={{ borderRight: i < layout.bottom.length - 1 ? line : undefined }}
+                      style={{ borderRight: i < SEATS_AT.bottom.length - 1 ? line : undefined }}
                     >
                       {seat(playerIdx)}
                     </div>
                   ))}
                 </div>
               </td>
-              {layout.right.length > 0 && (
-                <td className={SEAT_CELL_CLASS} style={{ borderLeft: line }} />
-              )}
+              <td className={SEAT_CELL_CLASS} style={{ borderLeft: line }} />
             </tr>
           </tbody>
         </table>
@@ -354,11 +324,11 @@ function PokerTable({
       {mounted !== 'desk' && <div ref={oval} data-oval className="md:hidden relative w-full" style={{ height: 'var(--oval-h)', marginTop: 'calc(var(--phone-slack, 0px) / 2)' }}>
         <div data-felt-oval aria-hidden className="absolute bg-white" style={{ left: FELT.side, right: FELT.side, top: FELT.top, bottom: FELT.bottom, borderRadius: '50%', ...GRID, boxShadow: 'rgba(15, 15, 15, 0.1) 0px 0px 0px 1px, rgba(15, 15, 15, 0.06) 0px 6px 24px' }} />
         <div className="absolute left-1/2 -translate-x-1/2 w-[180px] h-[116px]" style={{ top: css([MIDDLE[0], MIDDLE[1] + POT_TOP]) }}>{felt(true)}</div>
-        {!blank && seatSpots(players.length).map((spot, idx) => (
+        {!blank && SEAT_SPOTS.map((spot, idx) => (
           <BetStack key={idx} seat={idx} amount={players[idx]?.currentBet ?? 0} compact
             style={{ left: css([spot.x[0], spot.x[1] + spot.bet[0]]), top: css([spot.y[0], spot.y[1] + spot.bet[1]]), transform: 'translate(-50%, -50%)' }} />
         ))}
-        {seatSpots(players.length || 9).map((spot, idx) => blank ? (
+        {SEAT_SPOTS.map((spot, idx) => blank ? (
           <div key={idx} data-seat={idx} className="absolute pointer-events-none" style={seatPlace(spot).style}>
             <div className="absolute rounded-full bg-white" style={{ left: seatPlace(spot).logo[0] - LOGO / 2, top: seatPlace(spot).logo[1] - LOGO / 2, width: LOGO, height: LOGO, ...LOGO_RIM }} />
           </div>
@@ -370,19 +340,3 @@ function PokerTable({
     </>
   );
 }
-
-function getPlayerLayout(count: number): PlayerLayout {
-  switch (count) {
-    case 6:
-      return { top: [0, 1], left: [5], right: [2], bottom: [4, 3] };
-    case 7:
-      return { top: [0, 1, 2], left: [6], right: [3], bottom: [5, 4] };
-    case 8:
-      return { top: [0, 1], left: [7, 6], right: [2, 3], bottom: [5, 4] };
-    case 9:
-      return { top: [0, 1, 2], left: [8, 7], right: [3, 4], bottom: [6, 5] };
-    default:
-      return { top: [], left: [], right: [], bottom: [] };
-  }
-}
-
