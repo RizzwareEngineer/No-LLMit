@@ -284,7 +284,7 @@ function gameOf(tables: Tables, key: string): Game {
   const all = keyedTables(tables);
   const table = tableFor(all, key, key) ?? EMPTY_TABLE;
   return {
-    gameState: table.gameState, dealAt: table.dealAt, connection: 'open', gaveUp: false, tableNotice: table.notice, displayState: table.display,
+    gameState: table.gameState, dealAt: table.dealAt, connection: 'open', tableNotice: table.notice, displayState: table.display,
     clock: table.clock, buttonDetermination: table.buttonDetermination, stats: null, tables: all, epoch: 0, retry: () => {},
   };
 }
