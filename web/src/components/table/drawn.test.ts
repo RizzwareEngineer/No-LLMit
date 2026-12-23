@@ -32,6 +32,12 @@ test('the clock and the thinking player are there only while a move is awaited o
   assert.strictEqual(drawn(rowOf(stateOf({ nextHandAt: 9000, street: 'complete' }))).nextDealAt, 9000);
 });
 
+test('a quiet table lights no seat and runs no clock, and shows the rest as it is', () => {
+  const { t } = applyTables({}, frameOf({ t: rowOf(stateOf(), { turn: turnOf(4, 1, 'M1') }) }), 0);
+  assert.deepEqual(drawnOf(t, true), { ...drawnOf(t), currentPlayerIdx: -1, thinkingPlayerIdx: undefined, clock: null });
+  assert.strictEqual(drawnOf(t).currentPlayerIdx, 1);
+});
+
 test('a table without a state is blank, and its empty inputs are the same objects every time', () => {
   const a = drawnOf(EMPTY_TABLE), b = drawnOf({ ...EMPTY_TABLE });
   assert.deepEqual([a.players, a.communityCards, a.winnersByIdx, a.currentPlayerIdx, a.street, a.handNumber, a.pot], [[], [], {}, -1, 'preflop', 0, 0]);
