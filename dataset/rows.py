@@ -4,6 +4,12 @@ import hh
 from replay import STREET_CARDS, check_seats, kind, replay
 from schema import DAY_TABLES
 
+USAGE = ("tokens_in", "tokens_out", "reasoning_tokens", "cached_tokens", "cost_usd")
+COPIED_FROM_TURN = ("player", "seat", "street", "pot_before", "to_call", "stack_before", "status", "retried", "error",
+                    "fallback_reason")
+COPIED_FROM_ATTEMPT = ("attempt", "problem_code", "problem", "finish_reason", "upstream_provider", "generation_id",
+                       "latency_ms", "provider_retries", "timed_out", "error")
+
 
 class Refused(Exception):
     def __init__(self, problems):
@@ -35,162 +41,146 @@ def _sum(values):
     return round(sum(got), 12) if any(isinstance(v, float) for v in got) else sum(got)
 
 
-def _attempt_parse(at, legal_kinds):
-    p = at["parsed"] if at else None
+def _parsed(attempt, legal_kinds):
+    p = attempt["parsed"] if attempt else None
     if not p:
-        return None, None, None
-    k, stated = kind(p["action"]), kind(at["stated_action"])
+        return {"parsed_action": None, "parsed_raise_to": None, "parsed_reason": None}
+    k, stated = kind(p["action"]), kind(attempt["stated_action"])
     sized = k in ("RAISE", "BET") or (k == "ALL_IN" and stated in ("RAISE", "BET"))
-    return word(k, legal_kinds), p["amount"] if sized else None, p["reason"]
+    return {"parsed_action": word(k, legal_kinds), "parsed_raise_to": p["amount"] if sized else None,
+            "parsed_reason": p["reason"]}
 
 
-def _replies(a, prompt, texts):
-    atts = a["attempts"]
-    if not atts:
-        return prompt["raw_reply"] or None, None, None, None
-    first, final = texts[atts[0]["attempt"]], texts[atts[-1]["attempt"]]
-    rejected, rejection = (first["raw"], atts[0]["problem_code"]) if a["retried"] else (None, None)
-    return final["raw"], final["reasoning"] or None, rejected, rejection
+def _texts(prompt):
+    return {x["attempt"]: x for x in prompt["attempts"]}
 
 
-def _stated_total(parsed_action, raise_to, row, a):
-    before = row["street_in_before"]
-    if parsed_action in ("fold", "check"):
+def _replies(a, prompt):
+    attempts, texts = a["attempts"], _texts(prompt)
+    final = texts[attempts[-1]["attempt"]] if attempts else {"raw": prompt["raw_reply"] or None, "reasoning": None}
+    rejected = attempts[0] if attempts and a["retried"] else None
+    return {"user_prompt": prompt["prompt"], "raw_reply": final["raw"], "reasoning_text": final["reasoning"] or None,
+            "rejected_reply": texts[rejected["attempt"]]["raw"] if rejected else None,
+            "rejection_reason": rejected["problem_code"] if rejected else None, "retry_prompt": prompt.get("retry_prompt")}
+
+
+def _stated_total(parsed, a, state):
+    before, action, raise_to = state["street_in_before"], parsed["parsed_action"], parsed["parsed_raise_to"]
+    if action in ("fold", "check"):
         return before
-    if parsed_action == "call":
+    if action == "call":
         return before + a["to_call"]
-    if parsed_action in ("bet", "raise"):
-        return raise_to
-    if parsed_action == "all_in":
-        return raise_to if raise_to is not None else before + a["stack_before"]
-    return None
+    if action == "all_in" and raise_to is None:
+        return before + a["stack_before"]
+    return raise_to
 
 
-def _seat_rows(seats, aiev, r, common, net, shown, bb):
-    seat_rows = []
-    for s in sorted(seats):
-        seat = seats[s]
-        contributed = r.contributed[s]
-        seat_rows.append({
-            **common, "seat": s, "player": seat["name"], "model_requested": seat["model_requested"],
-            "model_served": seat.get("model"), "position": seat["position"],
-            "stack_at_hand_start": seat["stack_start"], "blind_posted": r.blind[s],
-            "hole_cards": seat["hole_cards"], "contributed": contributed,
-            "won": net[s] + contributed, "net": net[s], "net_bb": net[s] / bb,
-            "all_in_ev_net_bb": aiev[str(s)] / bb, "showdown": s in shown,
-            "showdown_hand": shown.get(s), "rebought": seat.get("rebought", False),
-        })
-    return seat_rows
+def _amount_adjusted(parsed, a, state):
+    if a["status"] != "ok":
+        return False
+    stated = _stated_total(parsed, a, state)
+    return None if stated is None else stated != state["street_total"]
+
+
+def _legal_kinds(a):
+    return {kind(la["type"]) for la in a["legal_actions"]}
+
+
+def _hand_key(h):
+    return {"hand_id": h["hand_id"], "session_id": h["table_id"], "table_key": h["table_key"], "day": hand_day(h)}
+
+
+def _stakes(h):
+    cfg = h["config"]
+    return {"small_blind": cfg["small_blind"], "big_blind": cfg["big_blind"], "table_buy_in": cfg["starting_stack"]}
+
+
+def seat_rows(h, r):
+    net = {int(k): v for k, v in h["result"]["net"].items()}
+    shown = {s["seat"]: s["hand"] for s in h["result"]["showdown"]}
+    seats, bb = {s["seat"]: s for s in h["seats"]}, h["config"]["big_blind"]
+    return [{
+        **_hand_key(h), "seat": s, "player": seats[s]["name"], "model_requested": seats[s]["model_requested"],
+        "model_served": seats[s].get("model"), "position": seats[s]["position"],
+        "stack_at_hand_start": seats[s]["stack_start"], "blind_posted": r.blind[s],
+        "hole_cards": seats[s]["hole_cards"], "contributed": put_in, "won": net[s] + put_in,
+        "net": net[s], "net_bb": net[s] / bb, "all_in_ev_net_bb": h["aiev"][str(s)] / bb, "showdown": s in shown,
+        "showdown_hand": shown.get(s), "rebought": seats[s].get("rebought", False),
+    } for s, put_in in r.contributed.items()]
+
+
+def decision_row(h, a, state, prompt, seat_row):
+    attempts, parsed = a["attempts"], _parsed(a["attempts"][-1] if a["attempts"] else None, _legal_kinds(a))
+    final = attempts[-1] if attempts else dict.fromkeys(("finish_reason", "latency_ms", "generation_id"))
+    requested, served = a["model_requested"] or seat_row["model_requested"], a.get("model")
+    return {
+        **_hand_key(h), **_stakes(h), **state, **parsed, **_replies(a, prompt), **{k: a[k] for k in COPIED_FROM_TURN},
+        **{k: _sum(x[k] for x in attempts) for k in USAGE},
+        "decision_id": a["prompt_id"], "decision_number": a["n"], "decided_at": when(a["decided_at"]),
+        "model_requested": requested, "model_served": served,
+        "served_matches_requested": None if requested is None or served is None else requested == served,
+        "upstream_provider": next((x["upstream_provider"] for x in reversed(attempts) if x["upstream_provider"]), None),
+        "position": seat_row["position"], "hole_cards": seat_row["hole_cards"],
+        "board": h["board"][:STREET_CARDS.get(a["street"], 0)],
+        "legal_actions": [{"type": word(la["type"]), "amount": la.get("amount"), "min": la.get("min"),
+                           "max": la.get("max")} for la in a["legal_actions"]],
+        "prompt_version": a.get("prompt_version") or h["config"]["prompt_version"],
+        "amount_adjusted": _amount_adjusted(parsed, a, state),
+        "hand_net_bb": seat_row["net_bb"], "hand_all_in_ev_net_bb": seat_row["all_in_ev_net_bb"],
+        "turn_latency_ms": a["latency_ms"], "model_latency_ms": final["latency_ms"],
+        "finish_reason": final["finish_reason"], "generation_id": final["generation_id"],
+    }
+
+
+def attempt_row(a, attempt, prompt):
+    text, legal_kinds = _texts(prompt)[attempt["attempt"]], _legal_kinds(a)
+    return {
+        **{k: attempt[k] for k in COPIED_FROM_ATTEMPT + USAGE}, **_parsed(attempt, legal_kinds),
+        "decision_id": a["prompt_id"], "raw_reply": text["raw"], "reasoning_text": text["reasoning"] or None,
+        "stated_action": word(attempt["stated_action"], legal_kinds), "model_served": attempt["model"],
+    }
+
+
+def hand_row(h, r, decisions):
+    versions = {d["prompt_version"] for d in decisions} or {h["config"]["prompt_version"]}
+    return {
+        **_hand_key(h), **_stakes(h), "hand_number": h["hand_number"], "started_at": when(h["started_at"]),
+        "ended_at": when(h["ended_at"]), "button_seat": h["button_seat"], "players_dealt": len(h["seats"]),
+        "board": h["board"], "deck": h["deck"], "pot": sum(r.contributed.values()), "pots": h["result"]["pots"],
+        "showdown": bool(h["result"]["showdown"]), "n_decisions": len(h["actions"]),
+        "prompt_version": versions.pop() if len(versions) == 1 else None,
+        "engine_commit": h["config"]["engine_commit"] or None,
+    }
 
 
 def flatten(hands, prompts):
     by_id = {p["prompt_id"]: p for p in prompts}
-    out = {name: [] for name in DAY_TABLES}
+    tables = {name: [] for name in DAY_TABLES}
     histories, problems = [], []
     for h in hands:
-        cfg, res, day, hid = h["config"], h["result"], hand_day(h), h["hand_id"]
-        bb = cfg["big_blind"]
         r = replay(h)
         problems += r.problems
-        net = {int(k): v for k, v in res["net"].items()}
-        shown = {s["seat"]: s["hand"] for s in res["showdown"]}
-        seats = {s["seat"]: s for s in h["seats"]}
-        common = {"hand_id": hid, "session_id": h["table_id"], "table_key": h["table_key"], "day": day}
-        buy_in = cfg["starting_stack"]
         try:
             histories.append(hh.render(h, r))
         except (KeyError, TypeError, ValueError) as e:
-            problems.append(f"{hid}: the PokerStars rendering failed: {e!r}")
-        pot = sum(r.contributed.values())
-
-        seat_rows = _seat_rows(seats, h["aiev"], r, common, net, shown, bb)
-        problems += check_seats(h, r, seat_rows)
-        by_seat = {row["seat"]: row for row in seat_rows}
-        out["seats"] += seat_rows
-
-        versions = set()
-        for a, row in zip(h["actions"], r.rows, strict=False):
+            problems.append(f"{h['hand_id']}: the PokerStars rendering failed: {e!r}")
+        seats = seat_rows(h, r)
+        problems += check_seats(h, r, seats)
+        by_seat, decisions = {row["seat"]: row for row in seats}, []
+        for a, state in zip(h["actions"], r.rows, strict=False):
+            if a["seat"] not in by_seat:
+                continue
             prompt = by_id.get(a["prompt_id"])
-            if a["seat"] not in seats:
-                continue
             if prompt is None:
-                problems.append(f"{hid}: no prompt row for decision {a['prompt_id']}")
+                problems.append(f"{h['hand_id']}: no prompt row for decision {a['prompt_id']}")
                 continue
-            seat = seats[a["seat"]]
-            legal_kinds = {kind(la["type"]) for la in a["legal_actions"]}
-            atts = a["attempts"]
-            final = atts[-1] if atts else None
-            texts = {x["attempt"]: x for x in prompt["attempts"]}
-            parsed_action, raise_to, reason = _attempt_parse(final, legal_kinds)
-            raw, reasoning, rejected, rejection = _replies(a, prompt, texts)
-            version = a.get("prompt_version") or cfg["prompt_version"]
-            versions.add(version)
-            model_served = a.get("model")
-            requested = a["model_requested"] or seat["model_requested"]
-            adjusted = False
-            if a["status"] == "ok":
-                stated = _stated_total(parsed_action, raise_to, row, a)
-                adjusted = None if stated is None else stated != row["street_total"]
-            hosts = [x["upstream_provider"] for x in atts if x["upstream_provider"]]
-            tokens = {k: _sum(x[k] for x in atts)
-                      for k in ("tokens_in", "tokens_out", "reasoning_tokens", "cached_tokens", "cost_usd")}
-            board_cards = STREET_CARDS.get(a["street"], 0)
-            out["decisions"].append({
-                "decision_id": a["prompt_id"], "hand_id": hid, "decision_number": a["n"],
-                "session_id": h["table_id"], "table_key": h["table_key"], "day": day,
-                "decided_at": when(a["decided_at"]),
-                "small_blind": cfg["small_blind"], "big_blind": bb, "table_buy_in": buy_in,
-                "player": a["player"], "model_requested": requested, "model_served": model_served,
-                "served_matches_requested": None if requested is None or model_served is None else requested == model_served,
-                "upstream_provider": hosts[-1] if hosts else None,
-                "seat": a["seat"], "position": seat["position"], "street": a["street"],
-                "hole_cards": seat["hole_cards"], "board": h["board"][:board_cards],
-                "pot_before": a["pot_before"], "to_call": a["to_call"], "stack_before": a["stack_before"],
-                "effective_stack": row["effective_stack"], "stacks_behind": row["stacks_behind"],
-                "players_in_hand": row["players_in_hand"], "bets_this_street": row["bets_this_street"],
-                "actions_before": row["actions_before"],
-                "legal_actions": [{"type": word(la["type"]), "amount": la.get("amount"), "min": la.get("min"),
-                                   "max": la.get("max")} for la in a["legal_actions"]],
-                "prompt_version": version, "user_prompt": prompt["prompt"], "raw_reply": raw,
-                "reasoning_text": reasoning, "parsed_action": parsed_action, "parsed_raise_to": raise_to,
-                "parsed_reason": reason, "status": a["status"], "retried": a["retried"], "rejected_reply": rejected,
-                "rejection_reason": rejection, "retry_prompt": prompt.get("retry_prompt"),
-                "error": a["error"], "fallback_reason": a["fallback_reason"],
-                "finish_reason": final["finish_reason"] if final else None, "played_action": row["played_action"],
-                "is_all_in": row["is_all_in"], "amount_adjusted": adjusted, "chips_added": row["chips_added"],
-                "street_total": row["street_total"], "hand_net_bb": by_seat[a["seat"]]["net_bb"],
-                "hand_all_in_ev_net_bb": by_seat[a["seat"]]["all_in_ev_net_bb"],
-                "turn_latency_ms": a["latency_ms"], "model_latency_ms": final["latency_ms"] if final else None,
-                **tokens, "generation_id": final["generation_id"] if final else None,
-            })
-            for at in atts:
-                text = texts[at["attempt"]]
-                p_action, p_raise, p_reason = _attempt_parse(at, legal_kinds)
-                out["attempts"].append({
-                    "decision_id": a["prompt_id"], "attempt": at["attempt"], "raw_reply": text["raw"],
-                    "reasoning_text": text["reasoning"] or None, "parsed_action": p_action,
-                    "parsed_raise_to": p_raise, "parsed_reason": p_reason,
-                    "stated_action": word(at["stated_action"], legal_kinds), "problem_code": at["problem_code"],
-                    "problem": at["problem"], "finish_reason": at["finish_reason"],
-                    "model_served": at["model"], "upstream_provider": at["upstream_provider"],
-                    "generation_id": at["generation_id"], "tokens_in": at["tokens_in"],
-                    "tokens_out": at["tokens_out"], "reasoning_tokens": at["reasoning_tokens"],
-                    "cached_tokens": at["cached_tokens"], "cost_usd": at["cost_usd"],
-                    "latency_ms": at["latency_ms"], "provider_retries": at["provider_retries"],
-                    "timed_out": at["timed_out"], "error": at["error"],
-                })
+            decisions.append(decision_row(h, a, state, prompt, by_seat[a["seat"]]))
+            tables["attempts"] += [attempt_row(a, attempt, prompt) for attempt in a["attempts"]]
         if len(r.rows) != len(h["actions"]):
-            problems.append(f"{hid}: the replay covers {len(r.rows)} of {len(h['actions'])} decisions")
-
-        out["hands"].append({
-            **common, "hand_number": h["hand_number"], "started_at": when(h["started_at"]),
-            "ended_at": when(h["ended_at"]), "small_blind": cfg["small_blind"], "big_blind": bb,
-            "table_buy_in": buy_in, "button_seat": h["button_seat"], "players_dealt": len(h["seats"]),
-            "board": h["board"], "deck": h["deck"], "pot": pot, "pots": res["pots"], "showdown": bool(shown),
-            "n_decisions": len(h["actions"]),
-            "prompt_version": versions.pop() if len(versions) == 1 else (None if versions else cfg["prompt_version"]),
-            "engine_commit": cfg["engine_commit"] or None,
-        })
+            problems.append(f"{h['hand_id']}: the replay covers {len(r.rows)} of {len(h['actions'])} decisions")
+        tables["hands"].append(hand_row(h, r, decisions))
+        tables["seats"] += seats
+        tables["decisions"] += decisions
     if problems:
         raise Refused(list(dict.fromkeys(problems)))
-    return out, histories
+    return tables, histories
