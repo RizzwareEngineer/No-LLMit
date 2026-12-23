@@ -45,7 +45,7 @@ func statsHands(t *testing.T) []history.HandRecord {
 
 type fakeLoader struct {
 	all func() ([]history.HandRecord, error)
-	new func(since time.Time, each store.EachHand)
+	new func(since time.Time, each store.EachHand) error
 }
 
 func (f fakeLoader) LoadAll(each store.EachHand) error {
@@ -57,10 +57,10 @@ func (f fakeLoader) LoadAll(each store.EachHand) error {
 }
 
 func (f fakeLoader) LoadNew(since time.Time, each store.EachHand) error {
-	if f.new != nil {
-		f.new(since, each)
+	if f.new == nil {
+		return nil
 	}
-	return nil
+	return f.new(since, each)
 }
 
 func newTestCache(load func() ([]history.HandRecord, error)) *statsCache {
@@ -123,7 +123,7 @@ func TestStatsStay503UntilALoadSucceeds(t *testing.T) {
 		return hands, nil
 	})
 	c.retryWait = 200 * time.Millisecond
-	go c.run()
+	go c.run(nil)
 	<-failed
 	c.Add(hands[0])
 	time.Sleep(20 * time.Millisecond)
@@ -174,7 +174,7 @@ func TestStatsPollsOnlyNewHands(t *testing.T) {
 		loads++
 		return hands[:2:2], nil
 	}
-	poll := func(s time.Time, each store.EachHand) {
+	poll := func(s time.Time, each store.EachHand) error {
 		mu.Lock()
 		since = append(since, s)
 		first := len(since) == 1
@@ -183,13 +183,13 @@ func TestStatsPollsOnlyNewHands(t *testing.T) {
 			each(hands[2])
 			each(hands[3])
 		}
+		return nil
 	}
 	c := newTestCache(nil)
 	c.saved = fakeLoader{all: load, new: poll}
 	c.pollEvery = 20 * time.Millisecond
-	c.seated = []string{"A", "B"}
 	start := time.Now()
-	go c.run()
+	go c.run([]string{"A", "B"})
 	waitFor(t, "2 hands", func() bool { _, s := fullStats(t, c); return s.Scope.Hands == 2 })
 	c.Add(hands[3])
 	waitFor(t, "4 hands", func() bool { _, s := fullStats(t, c); return s.Scope.Hands == 4 })

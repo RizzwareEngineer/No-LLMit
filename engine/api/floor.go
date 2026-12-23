@@ -148,20 +148,33 @@ type TableCalls struct {
 	Off        bool `json:"off,omitempty"`
 }
 
-func (f *floor) callsOn(now time.Time, key string) (all, atTable int) {
+func (f *floor) callsOn(day string) int {
 	f.countsMu.Lock()
 	defer f.countsMu.Unlock()
-	if f.callsDay != utcDay(now) {
-		return 0, 0
+	if f.callsDay != day {
+		return 0
 	}
-	return f.calls, f.tableCalls[key]
+	return f.calls
+}
+
+func (f *floor) tableCallsOn(day, key string) int {
+	f.countsMu.Lock()
+	defer f.countsMu.Unlock()
+	if f.callsDay != day {
+		return 0
+	}
+	return f.tableCalls[key]
 }
 
 func utcDay(now time.Time) string { return now.UTC().Format(time.DateOnly) }
 
 func (f *floor) usage(now time.Time) TableUsage {
-	calls, _ := f.callsOn(now, "")
-	u := TableUsage{CallsToday: calls, DailyCallCap: f.dailyCallCap, Open: f.isOpen(now)}
+	u := TableUsage{
+		CallsToday:   f.callsOn(utcDay(now)),
+		DailyCallCap: f.dailyCallCap,
+		Open:         f.isOpen(now),
+		Spectators:   int(f.hub.open.Load()),
+	}
 	if f.hoursZone != nil {
 		u.OpensAt = f.hourOfDay(now, f.openHour).UnixMilli()
 		u.ClosesAt = f.hourOfDay(now, f.closeHour).UnixMilli()
@@ -170,8 +183,7 @@ func (f *floor) usage(now time.Time) TableUsage {
 }
 
 func (t *Table) Calls() TableCalls {
-	_, calls := t.floor.callsOn(t.now(), t.cfg.key())
-	return TableCalls{CallsToday: calls, Off: t.cfg.Off}
+	return TableCalls{CallsToday: t.floor.tableCallsOn(utcDay(t.now()), t.cfg.key()), Off: t.cfg.Off}
 }
 
 func (f *floor) paced(d time.Duration) time.Duration { return time.Duration(float64(d) * f.pace) }

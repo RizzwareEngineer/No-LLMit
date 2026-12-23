@@ -40,7 +40,7 @@ func testTable(t *testing.T) *Table {
 	if err := gs.StartHand(); err != nil {
 		t.Fatal(err)
 	}
-	return &Table{id: "tbl_test", floor: &floor{hub: newHub(), models: fakeModels{}, dailyCallCap: 1000}, cfg: tableConfig{5, 10, 100, false}, gs: gs, now: time.Now, pause: time.Sleep, waitToRetry: func(context.Context, time.Duration) {}}
+	return &Table{id: "tbl_test", floor: &floor{hub: newHub(), models: fakeModels{}, onSaved: func(history.HandRecord) {}, dailyCallCap: 1000}, cfg: tableConfig{5, 10, 100, false}, gs: gs, now: time.Now, pause: time.Sleep, waitToRetry: func(context.Context, time.Duration) {}}
 }
 
 func noticeKinds(rows []TablePayload) string {

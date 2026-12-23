@@ -49,7 +49,7 @@ func (t *Table) saveWithRetry(ctx context.Context, h store.Hand) {
 		log.Printf("Hand %s saved, table resumed", h.Record.HandID)
 		t.setNotice(TableNoticePayload{})
 	}
-	if t.floor.onSaved != nil && !skipped {
+	if !skipped {
 		t.floor.onSaved(h.Record)
 	}
 }

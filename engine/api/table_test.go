@@ -348,6 +348,7 @@ func allRunning(cfgs []tableConfig) []tableConfig {
 
 func testTables(cfgs ...tableConfig) ([]*Table, *hub) {
 	f := newFloor(Config{DailyCallCap: 1000, Pace: 1e-6}, fakeModels{}, &fakeSaver{})
+	f.onSaved = func(history.HandRecord) {}
 	var out []*Table
 	for i, cfg := range cfgs {
 		tbl := NewTable(f, cfg, i)

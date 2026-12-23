@@ -148,11 +148,16 @@ type statsCache struct {
 	tableKeys []string
 }
 
-func newStatsCache(h *hub, saved store.HandLoader) *statsCache {
-	return &statsCache{hub: h, saved: saved, dirty: make(chan struct{}, 1), pollEvery: statsPollEvery, retryWait: statsRetryEvery, minGap: statsMinGap, seen: map[string]bool{}}
+func newStatsCache(h *hub, saved store.HandLoader, tables []tableConfig) *statsCache {
+	c := &statsCache{hub: h, saved: saved, dirty: make(chan struct{}, 1), pollEvery: statsPollEvery, retryWait: statsRetryEvery, minGap: statsMinGap, seen: map[string]bool{}}
+	for _, cfg := range tables {
+		c.tableKeys = append(c.tableKeys, cfg.key())
+	}
+	return c
 }
 
-func (c *statsCache) run() {
+func (c *statsCache) run(seated []string) {
+	c.seated = seated
 	loadedAt := c.loadUntilItWorks()
 	poll := time.NewTicker(c.pollEvery)
 	defer poll.Stop()

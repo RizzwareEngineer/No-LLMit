@@ -176,7 +176,7 @@ func TestPagesAreReadWhileATablePlays(t *testing.T) {
 	c, h := s.stats, s.floor.hub
 	c.minGap = 0
 	c.recompute()
-	go c.run()
+	go c.run(nil)
 	saved, runOuts := 0, 0
 	tbl.floor.onSaved = func(r history.HandRecord) {
 		saved++

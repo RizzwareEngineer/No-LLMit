@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
+	"github.com/rizzwareengineer/no-LLMit/engine/store"
 )
 
 func calculations(t *testing.T, c *statsCache) (n uint64, hands int) {
@@ -20,7 +21,7 @@ func TestTwoHandsWithinTheGapGiveOneCalculation(t *testing.T) {
 	hands := statsHands(t)
 	c := newTestCache(func() ([]history.HandRecord, error) { return hands[:1], nil })
 	c.minGap = 400 * time.Millisecond
-	go c.run()
+	go c.run(nil)
 	waitFor(t, "the load", func() bool { _, n := calculations(t, c); return n == 1 })
 	loaded := time.Now()
 	c.Add(hands[1])
@@ -55,7 +56,7 @@ func TestAFailedFirstLoadIsTriedAgainAndAHandThatCameInMeanwhileCountsOnce(t *te
 		return hands[:3], nil
 	})
 	c.retryWait = time.Millisecond
-	go c.run()
+	go c.run(nil)
 	<-failed
 	c.Add(hands[2])
 	c.Add(hands[3])
@@ -67,5 +68,14 @@ func TestAFailedFirstLoadIsTriedAgainAndAHandThatCameInMeanwhileCountsOnce(t *te
 	time.Sleep(50 * time.Millisecond)
 	if n, over := calculations(t, c); n != 1 || over != 4 {
 		t.Errorf("%d calculations, the last over %d hands; want 1 over 4: three loaded, one of them also dealt meanwhile, and one only dealt", n, over)
+	}
+}
+
+func TestAPollThatFailsLeavesTheMomentOfTheLastLoad(t *testing.T) {
+	c := newTestCache(nil)
+	c.saved = fakeLoader{new: func(time.Time, store.EachHand) error { return errors.New("database down") }}
+	loaded := time.Now().Add(-time.Hour)
+	if at := c.loadNew(loaded); !at.Equal(loaded) {
+		t.Errorf("after a failed poll the next one reads from %v, want still from %v", at, loaded)
 	}
 }

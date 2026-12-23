@@ -31,14 +31,13 @@ func NewServer(c Config, models modelService, saved store.Store) *Server {
 	s := &Server{
 		port:     c.Port,
 		floor:    f,
-		stats:    newStatsCache(f.hub, saved.Loader),
+		stats:    newStatsCache(f.hub, saved.Loader, c.Tables),
 		waitlist: newWaitlist(saved.Waitlist, c.WaitlistDailyMax, c.SiteURL),
 		now:      time.Now,
 	}
 	f.onSaved = s.stats.Add
 	for i, cfg := range c.Tables {
 		s.tables = append(s.tables, NewTable(f, cfg, i))
-		s.stats.tableKeys = append(s.stats.tableKeys, cfg.key())
 		log.Printf("Table %s: blinds %d/%d, starting stack %d, off %t", cfg.key(), cfg.SmallBlind, cfg.BigBlind, cfg.startingStack(), cfg.Off)
 	}
 	return s
@@ -53,8 +52,7 @@ func (s *Server) Start(ctx context.Context) error {
 		for _, t := range s.tables {
 			t.seatLineup(seated)
 		}
-		s.stats.seated = seated
-		go s.stats.run()
+		go s.stats.run(seated)
 		for _, t := range s.tables {
 			go t.Run(ctx)
 		}
@@ -128,9 +126,7 @@ func (s *Server) handleUsage(w http.ResponseWriter, r *http.Request) {
 	for _, t := range s.tables {
 		calls[t.cfg.key()] = t.Calls()
 	}
-	shared := s.floor.usage(s.now())
-	shared.Spectators = int(s.floor.hub.open.Load())
-	writeJSON(w, http.StatusOK, usagePayload{Table: shared, Tables: calls, LLM: s.llmUsage()})
+	writeJSON(w, http.StatusOK, usagePayload{Table: s.floor.usage(s.now()), Tables: calls, LLM: s.llmUsage()})
 }
 
 func (s *Server) llmUsage() json.RawMessage {
