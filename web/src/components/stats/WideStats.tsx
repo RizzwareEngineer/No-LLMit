@@ -15,7 +15,6 @@ import { WIDE, WIDE_VARS } from './sizes';
 import { SyncedMatchups } from './SyncedMatchups';
 import { SyncedProfiles } from './SyncedProfiles';
 import { closeTile, useTiles } from '@/components/paging/tileMoves';
-import { scrollsIn } from '@/components/paging/tiles';
 import { useMatchupsTable } from './useMatchupsTable';
 import { useNameWidths } from './useNameWidths';
 import { type StatsProps, type StatsView, useStatsView } from './useStatsView';
@@ -23,7 +22,7 @@ import { dropEarlyClick, useEscapeCloses, useSmallOutOfSight, useTileMarks, useT
 import { CONTROL, NEXT_BUTTON, PILL_MIN } from '@/lib/controls';
 import { useGate } from '@/components/paging/screenGate';
 import { ALL_TABLES, type LiveTable, matchupField } from '@/lib/stats';
-import { END_SCREEN, type Tile } from '@/components/paging/screenOrder';
+import { END_SCREEN } from '@/components/paging/screenOrder';
 
 export function WideStats(props: StatsProps) {
   const room = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null);
@@ -78,13 +77,8 @@ function TrendsTile({ view }: { view: StatsView }) {
   );
 }
 
-function useRedrawOnceGrown(tile: Tile) {
-  useTiles(s => scrollsIn(s, tile));
-}
-
 function ProfilesTile({ view }: { view: StatsView }) {
   const open = useTiles(s => s.tile === 'stats-table');
-  useRedrawOnceGrown('stats-table');
   return (
     <TileFrame tile="stats-table" view={view} aside={<Leader tl={view.timeline} models={view.field} />}>
       <SyncedProfiles view={view} mini={!open} />
