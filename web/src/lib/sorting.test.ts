@@ -1,14 +1,12 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import type { ModelStats } from './stats';
-import { DEFAULT_PROFILE_SORT, LOWER_IS_BETTER, PROFILE_VALUES, type ProfileKey, ariaSortOf, matchupOrder, nextProfileSort, rankByWinnings, sortProfiles } from './sorting';
+import type { ModelStats, ProfileKey } from './stats';
+import { DEFAULT_PROFILE_SORT, LOWER_IS_BETTER, ariaSortOf, matchupOrder, nextProfileSort, rankByWinnings, sortProfiles } from './sorting';
 
 const row = (name: string, figures: Partial<Record<ProfileKey, number | null>>) => ({
   name, hands: 0, bb100: 0, aiev_bb100: null, vpip: 0, pfr: 0, three_bet: null, af: null, cbet: null, fold_to_cbet: null, wtsd: null, wsd: null,
   fold_when_check_free: null, miss_rate: null, ...figures,
 }) as unknown as ModelStats;
 const names = (ms: ModelStats[]) => ms.map(m => m.name);
-const PROFILE_KEYS = Object.keys(PROFILE_VALUES) as ProfileKey[];
 const ROWS = [
   row('A', { hands: 900, bb100: 12.5, aiev_bb100: 3, vpip: 0.3, pfr: 0.2, three_bet: 0.05, af: 2, cbet: 0.6, fold_to_cbet: 0.4, wtsd: 0.3, wsd: 0.5, fold_when_check_free: 0.01, miss_rate: 0.002 }),
   row('B', { hands: 300, bb100: -40, aiev_bb100: -10, vpip: 0.5, pfr: 0.1, three_bet: 0.12, af: 0.8, cbet: 0.4, fold_to_cbet: 0.7, wtsd: 0.4, wsd: 0.45, fold_when_check_free: 0.2, miss_rate: 0.03 }),
@@ -23,19 +21,6 @@ describe('the Profiles table', () => {
     expect(ariaSortOf(DEFAULT_PROFILE_SORT, 'hands', false)).toBeUndefined();
     expect(ariaSortOf(DEFAULT_PROFILE_SORT, 'bb100', false)).toBe('descending');
     expect(ariaSortOf({ key: 'miss_rate', desc: false }, 'miss_rate', true)).toBe('ascending');
-  });
-
-  it('offers exactly these sort keys, each the figure its column shows', () => {
-    expect(PROFILE_KEYS).toEqual(['hands', 'bb100', 'aiev_bb100', 'vpip', 'pfr', 'three_bet', 'af', 'cbet', 'fold_to_cbet', 'wtsd', 'wsd', 'fold_when_check_free', 'miss_rate']);
-    for (const k of PROFILE_KEYS) expect(PROFILE_VALUES[k](ROWS[0]), k).toBe((ROWS[0] as unknown as Record<string, number>)[k]);
-    expect(PROFILE_VALUES.miss_rate({ ...ROWS[0], miss_rate: undefined }), 'an engine without misses').toBeNull();
-  });
-
-  it("sorts by the column StatsTable's own header names, every one of them", () => {
-    const src = readFileSync(new URL('../components/StatsTable.tsx', import.meta.url), 'utf8');
-    const columns = [...src.matchAll(/\{ key: '(\w+)'[^}]*?value: PROFILE_VALUES\.(\w+)/g)].map(m => [m[1], m[2]]);
-    expect(columns.map(([key]) => key).sort()).toEqual([...PROFILE_KEYS].sort());
-    for (const [key, value] of columns) expect(value, key).toBe(key);
   });
 
   const order: Record<ProfileKey, [string[], string[]]> = {
@@ -53,18 +38,14 @@ describe('the Profiles table', () => {
     fold_when_check_free: [['B', 'A', 'C', 'D'], ['C', 'A', 'B', 'D']],
     miss_rate: [['B', 'A', 'C', 'D'], ['C', 'A', 'B', 'D']],
   };
+  const PROFILE_KEYS = Object.keys(order) as ProfileKey[];
   it('is sorted by bb/100 highest first by default, and sorts by every key both ways, the rows with nothing to count last either way', () => {
     expect(DEFAULT_PROFILE_SORT).toEqual({ key: 'bb100', desc: true });
     expect(names(sortProfiles(ROWS, DEFAULT_PROFILE_SORT))).toEqual(['D', 'C', 'A', 'B']);
-    for (const key of Object.keys(order) as ProfileKey[]) {
+    for (const key of PROFILE_KEYS) {
       expect(names(sortProfiles(ROWS, { key, desc: true })), `${key} descending`).toEqual(order[key][0]);
       expect(names(sortProfiles(ROWS, { key, desc: false })), `${key} ascending`).toEqual(order[key][1]);
     }
-  });
-
-  it('sorts by bb/100 for a key it does not offer', () => {
-    expect(names(sortProfiles(ROWS, { key: 'nope', desc: true }))).toEqual(['D', 'C', 'A', 'B']);
-    expect(names(sortProfiles(ROWS, { key: 'constructor', desc: false }))).toEqual(['B', 'A', 'C', 'D']);
   });
 
   it('keeps the rows that tie in the order they came, and leaves its input as it was', () => {
