@@ -17,15 +17,13 @@ type Hand struct {
 	totalPot   int
 	totalWon   float64
 	flop       bool
-	needsEV    bool
-	ev         []float64
 	seats      []seatFacts
 }
 
 type seatFacts struct {
 	name, model, position word
-	seat                  int32
 	net                   int
+	ev                    float64
 	facts                 uint16
 	decisions, missed     uint16
 	freeChecks, freeFolds uint16
@@ -88,46 +86,20 @@ func (s *seatFacts) set(f uint16, on bool) {
 	}
 }
 
-func (h Hand) NeedsEV() bool { return h.needsEV && h.ev == nil }
-
-func (h Hand) aievNet() ([]float64, bool) {
-	if h.needsEV && h.ev != nil {
-		return h.ev, true
-	}
-	out := make([]float64, len(h.seats))
-	for j, s := range h.seats {
-		out[j] = float64(s.net)
-	}
-	return out, !h.needsEV
-}
-
-func (h Hand) aligned(nets map[int]float64) []float64 {
-	out := make([]float64, len(h.seats))
-	for j, s := range h.seats {
-		out[j] = nets[int(s.seat)]
-	}
-	return out
-}
-
-func (h *Hand) SetEV(stored map[string]float64) {
-	if h.needsEV && stored != nil {
-		h.ev = h.aligned(seatNets(stored))
-	}
-}
-
 func clamp16(n int) uint16 { return uint16(min(n, 1<<16-1)) }
 
 func Project(h history.HandRecord) Hand {
 	out := Hand{
 		ID: h.HandID, StartedAt: h.StartedAt, TableKey: wordOf(h.TableKey).String(), SmallBlind: h.Config.SmallBlind, BigBlind: h.Config.BigBlind,
-		flop: len(h.Board) >= 3, needsEV: needsEV(h),
+		flop: len(h.Board) >= 3,
 	}
 	out.seats = make([]seatFacts, len(h.Seats))
 	sh := make(map[int]int, len(h.Seats))
 	type counts struct{ decisions, missed, freeChecks, freeFolds, aggr, calls int }
 	cn := make([]counts, len(h.Seats))
 	for i, s := range h.Seats {
-		out.seats[i] = seatFacts{name: wordOf(s.Name), model: wordOf(s.Model), position: wordOf(s.Position), seat: int32(s.Seat), net: netOf(&h, s.Seat)}
+		net := netOf(&h, s.Seat)
+		out.seats[i] = seatFacts{name: wordOf(s.Name), model: wordOf(s.Model), position: wordOf(s.Position), net: net, ev: float64(net)}
 		sh[s.Seat] = i
 	}
 
@@ -242,8 +214,14 @@ func Project(h history.HandRecord) Hand {
 			out.totalWon += float64(n)
 		}
 	}
-	if out.needsEV && h.AIEV != nil {
-		out.ev = out.aligned(seatNets(h.AIEV))
+	if needsEV(h) {
+		evs := seatNets(h.AIEV)
+		if h.AIEV == nil {
+			evs = workAIEV(h)
+		}
+		for i, s := range h.Seats {
+			out.seats[i].ev = evs[s.Seat]
+		}
 	}
 	return out
 }

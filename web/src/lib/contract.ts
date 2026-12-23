@@ -140,7 +140,6 @@ export interface StatsPayload {
   models: ModelStatsPayload[];
   seated?: string[];
   tables?: TableStatsPayload[];
-  partial: boolean;
 }
 
 export interface StatsChangePayload {
@@ -149,7 +148,6 @@ export interface StatsChangePayload {
   models?: ModelStatsPayload[];
   seated?: string[];
   tables?: TableStatsPayload[];
-  partial: boolean;
   model_names: string[];
   changed: StatsRowChange[];
 }

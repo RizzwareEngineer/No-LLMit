@@ -77,8 +77,8 @@ func TestPerSeatValuesAgreeWithEngineStatsAndTheRecords(t *testing.T) {
 		t.Error("no showdown in the fixtures")
 	}
 	s := stats.Compute(hands)
-	if s.Partial || len(s.Models) != len(sum) {
-		t.Fatalf("partial %v, %d models, %d names", s.Partial, len(s.Models), len(sum))
+	if len(s.Models) != len(sum) {
+		t.Fatalf("%d models, %d names", len(s.Models), len(sum))
 	}
 	adjusted := 0
 	for _, m := range s.Models {

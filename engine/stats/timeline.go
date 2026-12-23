@@ -50,7 +50,6 @@ func windowEnds(step, n int) []int {
 }
 
 func (b *Builder) Timeline() Timeline {
-	b.settle()
 	n := b.n
 	var tl Timeline
 	tl.Models = append([]string{}, b.names...)

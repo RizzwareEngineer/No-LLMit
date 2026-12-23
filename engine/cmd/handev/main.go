@@ -88,7 +88,6 @@ func readHands(r io.Reader) ([]history.HandRecord, error) {
 }
 
 func leaderboard(hands []history.HandRecord) []Leader {
-	stats.WarmAIEV(hands, -1)
 	s := stats.Compute(hands)
 	out := make([]Leader, 0, len(s.Models))
 	for _, m := range s.Models {
@@ -99,7 +98,6 @@ func leaderboard(hands []history.HandRecord) []Leader {
 }
 
 func seatValues(hands []history.HandRecord) ([]SeatValue, error) {
-	stats.WarmAIEV(hands, -1)
 	var out []SeatValue
 	for _, h := range hands {
 		names := map[string]int{}
@@ -110,9 +108,6 @@ func seatValues(hands []history.HandRecord) ([]SeatValue, error) {
 			names[s.Name] = s.Seat
 		}
 		one := stats.Compute([]history.HandRecord{h})
-		if one.Partial {
-			return nil, fmt.Errorf("hand %s: engine/stats has no all-in EV for it", h.HandID)
-		}
 		ev := map[int]float64{}
 		for _, m := range one.Models {
 			curve := m.CumulativeAIEVBB
