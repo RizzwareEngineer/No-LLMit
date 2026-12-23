@@ -40,7 +40,7 @@ class ScriptedProvider:
             raise outcome
         if isinstance(outcome, dict):
             return outcome
-        return {"raw": outcome, "model": "fake", "usage": {}, "finish_reason": "stop"}
+        return {"raw": outcome, "model": "fake", "finish_reason": "stop"}
 
     @property
     def count(self) -> int:

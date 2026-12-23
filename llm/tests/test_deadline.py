@@ -136,9 +136,9 @@ def test_a_reply_that_is_not_complete_in_time_ends_at_the_limit_as_a_timeout_and
     start = time.monotonic()
     out = decide.decide(preflop_request(), openrouter.complete)
     elapsed = time.monotonic() - start
-    assert (out["status"], out["attempts"][0]["timed_out"], len(server.requests)) == ("timeout", True, 1)
+    assert (out.status, out.attempts[0].timed_out, len(server.requests)) == ("timeout", True, 1)
     assert LIMIT <= elapsed < LIMIT + MARGIN
-    assert out["error"]
+    assert out.error
 
 
 def test_no_event_loop_is_left_open_after_a_reply_or_a_timeout(serve, monkeypatch):
@@ -151,7 +151,7 @@ def test_no_event_loop_is_left_open_after_a_reply_or_a_timeout(serve, monkeypatc
         return opened[-1]
 
     monkeypatch.setattr(asyncio, "new_event_loop", remembered)
-    assert [decide.decide(preflop_request(), openrouter.complete)["status"] for _ in range(2)] == ["ok", "timeout"]
+    assert [decide.decide(preflop_request(), openrouter.complete).status for _ in range(2)] == ["ok", "timeout"]
     assert [loop.is_closed() for loop in opened] == [True, True]
 
 
@@ -160,7 +160,7 @@ def test_a_good_reply_is_read_with_all_its_fields(serve):
     messages = [{"role": "user", "content": "x"}]
     reply = openrouter.complete(preflop_request(), messages, 5)
     assert reply == {
-        "raw": GOOD, "model": "microsoft/phi-4-host", "usage": json.loads(BODY)["usage"], "reasoning_tokens": 40,
+        "raw": GOOD, "model": "microsoft/phi-4-host", "tokens_in": 500, "tokens_out": 60, "cost_usd": 0.25, "reasoning_tokens": 40,
         "finish_reason": "stop", "upstream_provider": "DeepInfra", "reasoning": "Thinking é...",
         "generation_id": "gen-123", "cached_tokens": 8,
     }
@@ -180,7 +180,7 @@ def test_a_key_with_white_space_works_or_fails_without_showing_the_key(serve, mo
     server = serve(good_reply)
     monkeypatch.setenv("OPENROUTER_API_KEY", key)
     out = decide.decide(preflop_request(), openrouter.complete)
-    assert (out["status"], len(server.requests)) == (status, int(status == "ok"))
+    assert (out.status, len(server.requests)) == (status, int(status == "ok"))
     assert "secret" not in repr(out)
 
 
@@ -189,7 +189,7 @@ def test_a_seat_that_waits_does_not_hold_up_the_seat_of_another_table(serve):
 
     def timed_turn():
         start = time.monotonic()
-        return decide.decide(preflop_request(), openrouter.complete)["status"], time.monotonic() - start
+        return decide.decide(preflop_request(), openrouter.complete).status, time.monotonic() - start
 
     with ThreadPoolExecutor(2) as seats:
         turns = sorted(turn.result() for turn in [seats.submit(timed_turn), seats.submit(timed_turn)])
@@ -202,7 +202,7 @@ def test_a_tls_handshake_that_stalls_is_a_connection_that_is_tried_again(serve, 
     server = serve(silence, scheme="https")
     monkeypatch.setattr(openrouter, "CONNECT_TIMEOUT", 0.1)
     out = decide.decide(preflop_request(), openrouter.complete)
-    assert (out["status"], out["attempts"][0]["provider_retries"]) == ("timeout", 2)
+    assert (out.status, out.attempts[0].provider_retries) == ("timeout", 2)
     assert (server.connections, server.requests) == (3, [])
 
 
@@ -223,7 +223,7 @@ def test_a_name_lookup_that_stalls_ends_at_the_connection_limit_and_is_tried_aga
     out = decide.decide(preflop_request(), openrouter.complete)
     elapsed = time.monotonic() - start
     answered.set()
-    assert (out["status"], len(lookups)) == ("timeout", 3)
+    assert (out.status, len(lookups)) == ("timeout", 3)
     assert elapsed < 3 * 0.1 + MARGIN
 
 

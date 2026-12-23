@@ -40,14 +40,14 @@ def play(request, reply, name):
 
     def complete(r, messages, timeout):
         calls.append(1)
-        return {"raw": reply if len(calls) == 1 else "(no answer)", "model": "m", "usage": {}, "finish_reason": "stop"}
+        return {"raw": reply if len(calls) == 1 else "(no answer)", "model": "m", "finish_reason": "stop"}
 
     out = decide.decide(request, complete)
-    if out["status"] != "ok" or out["retried"]:
+    if out.status != "ok" or len(out.attempts) > 1:
         return None
-    if out["action"] == "RAISE":
-        return ("ALL_IN",) if out["amount"] == ALL_IN.get(name) else ("RAISE", out["amount"])
-    return ("ALL_IN",) if out["action"] == "CALL" and name == "covered" else (out["action"],)
+    if out.action == "RAISE":
+        return ("ALL_IN",) if out.amount == ALL_IN.get(name) else ("RAISE", out.amount)
+    return ("ALL_IN",) if out.action == "CALL" and name == "covered" else (out.action,)
 
 
 def test_no_reply_is_played_as_another_move():

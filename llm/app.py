@@ -2,6 +2,7 @@ import hmac
 import os
 import time
 import logging
+from collections.abc import Iterable
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 
@@ -75,23 +76,18 @@ def requested_model(player_name: str) -> str | None:
     return registry.MODELS.get(player_name)
 
 
+def total(counts: Iterable[int | None]) -> int | None:
+    named = [count for count in counts if count is not None]
+    return sum(named) if named else None
+
+
 @app.post("/decide", response_model=DecisionResponse)
 def decide_turn(request: DecisionRequest):
     start = time.time()
-    result = decide.decide(request, complete)
-    latency_ms = int((time.time() - start) * 1000)
-    usage = result.pop("usage")
-    response = DecisionResponse(
-        **result,
-        latency_ms=latency_ms,
-        provider=PROVIDER,
-        tokens_in=usage.get("prompt_tokens"),
-        tokens_out=usage.get("completion_tokens"),
-        cost_usd=usage.get("cost"),
-        reasoning_tokens=usage.get("reasoning_tokens"),
-        prompt_version=prompt_version,
-        model_requested=requested_model(request.player_name),
-    )
+    response = decide.decide(request, complete)
+    response.latency_ms = int((time.time() - start) * 1000)
+    response.provider = PROVIDER
+    response.model_requested = requested_model(request.player_name)
 
     ok = response.status == "ok"
     logger.log(
@@ -99,7 +95,8 @@ def decide_turn(request: DecisionRequest):
         "decide player=%s seat=%d position=%s status=%s action=%s amount=%s attempts=%d latency_ms=%d tokens_in=%s tokens_out=%s"
         + ("" if ok else " error=%r"),
         request.player_name, request.seat, request.position, response.status, response.action, response.amount,
-        len(response.attempts), latency_ms, response.tokens_in, response.tokens_out,
+        len(response.attempts), response.latency_ms,
+        total(a.tokens_in for a in response.attempts), total(a.tokens_out for a in response.attempts),
         *(() if ok else (response.error,)),
     )
     return response
