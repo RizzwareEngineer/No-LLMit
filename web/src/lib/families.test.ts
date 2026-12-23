@@ -1,8 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { brotliDecompressSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { family, logoFile, modelColor, openWeights } from './families';
-import * as facts from './families';
+import { MODELS, family, logoFile, modelColor, openWeights } from './families';
 
 const fromWeb = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url));
 
@@ -20,7 +19,7 @@ const savedNames: Record<string, string[]> = {
 describe('a model name in the saved hands', () => {
   it.each(Object.entries(savedNames))('has a row in the model table: %s', (_, names) => {
     expect(names.length).toBeGreaterThan(0);
-    expect([...new Set(names)].filter(n => !Object.hasOwn(facts.MODELS, n))).toEqual([]);
+    expect([...new Set(names)].filter(n => !Object.hasOwn(MODELS, n))).toEqual([]);
   });
 });
 
