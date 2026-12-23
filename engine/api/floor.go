@@ -3,9 +3,7 @@ package api
 import (
 	"context"
 	"log"
-	"math"
 	"sync"
-	"sync/atomic"
 	"time"
 )
 
@@ -18,7 +16,7 @@ type floor struct {
 	held         int
 	callsDay     string
 	tableCalls   map[string]int
-	pace         atomic.Uint64
+	pace         float64
 	turnBudget   time.Duration
 
 	openHour  int
@@ -45,8 +43,7 @@ func (f *floor) waitForSaves() {
 }
 
 func newFloor(c Config) *floor {
-	f := &floor{dailyCallCap: c.DailyCallCap, openHour: c.OpenHour, closeHour: c.CloseHour, hoursZone: c.Zone}
-	f.setPace(c.Pace)
+	f := &floor{dailyCallCap: c.DailyCallCap, openHour: c.OpenHour, closeHour: c.CloseHour, hoursZone: c.Zone, pace: c.Pace}
 	if f.hoursZone != nil {
 		log.Printf("Table hours: %d to %d %s", f.openHour, f.closeHour, f.hoursZone)
 	}
@@ -180,9 +177,7 @@ func (t *Table) Usage() TableUsage {
 	return u
 }
 
-func (f *floor) Pace() float64                       { return math.Float64frombits(f.pace.Load()) }
-func (f *floor) setPace(p float64)                   { f.pace.Store(math.Float64bits(p)) }
-func (f *floor) paced(d time.Duration) time.Duration { return time.Duration(float64(d) * f.Pace()) }
+func (f *floor) paced(d time.Duration) time.Duration { return time.Duration(float64(d) * f.pace) }
 
 func (t *Table) waitForBudget() string {
 	for {

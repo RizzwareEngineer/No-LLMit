@@ -19,11 +19,11 @@ func TestLoadConfig(t *testing.T) {
 	c, err = LoadConfig(from(map[string]string{
 		"PORT": "8094", "TABLES": "5/10:200, 10/20:200", "DAILY_CALL_CAP": "1", "TABLE_PACE": "0.001",
 		"TABLE_OPEN_HOUR": "9", "TABLE_CLOSE_HOUR": "21", "TABLE_TIMEZONE": "America/New_York",
-		"WAITLIST_DAILY_MAX": "0", "DEV_CONTROLS": "1", "SUPABASE_URL": "https://x.supabase.co/", "SUPABASE_SERVICE_KEY": "k",
+		"WAITLIST_DAILY_MAX": "0", "SUPABASE_URL": "https://x.supabase.co/", "SUPABASE_SERVICE_KEY": "k",
 	}))
 	if err != nil || c.Port != 8094 || !reflect.DeepEqual(keys(c.Tables), []string{"5-10-200bb", "10-20-200bb"}) ||
 		c.DailyCallCap != 1 || c.Pace != 0.001 || c.OpenHour != 9 || c.CloseHour != 21 || c.Zone == nil ||
-		c.Zone.String() != "America/New_York" || c.WaitlistDailyMax != 0 || !c.DevControls {
+		c.Zone.String() != "America/New_York" || c.WaitlistDailyMax != 0 {
 		t.Errorf("valid: %+v, %v", c, err)
 	}
 
@@ -33,6 +33,8 @@ func TestLoadConfig(t *testing.T) {
 	}
 	cases := []bad{
 		{map[string]string{"TABLE_OPEN_HOUR": "21", "TABLE_CLOSE_HOUR": "9"}, "TABLE_OPEN_HOUR=21"},
+		{map[string]string{"TABLE_OPEN_HOUR": "9"}, "need a TABLE_TIMEZONE"},
+		{map[string]string{"TABLE_CLOSE_HOUR": "21"}, "need a TABLE_TIMEZONE"},
 		{map[string]string{"SUPABASE_URL": "https://x.supabase.co"}, "SUPABASE_SERVICE_KEY"},
 		{map[string]string{"SUPABASE_SERVICE_KEY": "k"}, "SUPABASE_URL"},
 	}
@@ -45,7 +47,6 @@ func TestLoadConfig(t *testing.T) {
 		{"TABLE_PACE", "0"}, {"TABLE_PACE", "fast"}, {"TABLE_PACE", "Inf"}, {"TABLE_PACE", "NaN"},
 		{"TABLES", "5/10:abc"}, {"TABLES", " "},
 		{"TABLE_TIMEZONE", "Mars/Olympus"},
-		{"DEV_CONTROLS", "true"},
 	} {
 		cases = append(cases, bad{map[string]string{kv[0]: kv[1]}, fmt.Sprintf("%s=%q", kv[0], kv[1])})
 	}

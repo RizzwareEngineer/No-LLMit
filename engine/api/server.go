@@ -7,7 +7,6 @@ import (
 	"log"
 	"net"
 	"net/http"
-	"strconv"
 	"sync"
 	"time"
 
@@ -107,7 +106,6 @@ func (s *Server) routes(h *hub, stats *statsCache, c Config) *http.ServeMux {
 	mux.HandleFunc("/api/usage", handleCORS(s.handleUsage))
 	mux.HandleFunc("/api/stats/timeline", handleCORS(stats.handleTimeline))
 	mux.HandleFunc("/api/waitlist", handleCORS(waitlistHandler(newWaitlist(), c.WaitlistDailyMax)))
-	s.devRoutes(mux, c.DevControls)
 	return mux
 }
 
@@ -139,34 +137,4 @@ func (s *Server) llmUsage() json.RawMessage {
 	s.usageLLM = llm
 	s.usageMu.Unlock()
 	return llm
-}
-
-func (s *Server) devRoutes(mux *http.ServeMux, on bool) {
-	if !on {
-		return
-	}
-	log.Printf("DEV_CONTROLS=1: /dev/pace is open")
-	mux.HandleFunc("/dev/pace", handleCORS(s.handlePace))
-}
-
-func (s *Server) handlePace(w http.ResponseWriter, r *http.Request) {
-	if o := r.Header.Get("Origin"); o != "" && !isLocalOrigin(o) {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
-	}
-	switch r.Method {
-	case http.MethodGet:
-	case http.MethodPost:
-		p, err := strconv.ParseFloat(r.FormValue("pace"), 64)
-		if err != nil || !(p >= 0.1 && p <= 2) {
-			http.Error(w, "pace must be a number from 0.1 to 2", http.StatusBadRequest)
-			return
-		}
-		s.tables[0].setPace(p)
-		log.Printf("Pace set to %g", p)
-	default:
-		http.Error(w, "GET or POST", http.StatusMethodNotAllowed)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]float64{"pace": s.tables[0].Pace()})
 }

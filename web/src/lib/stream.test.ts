@@ -174,9 +174,9 @@ describe('the rows of the stream as the tables on screen', () => {
     let t = go({}, rowOf(state(1), { notice: { kind: 'outage', message: 'down' } }), 100);
     expect(t[T]).toEqual({ ...EMPTY_TABLE, gameState: state(1), notice: { kind: 'outage', message: 'down' } });
     t = go(t, rowOf(state(1), { buttonCards: cards }), 500);
-    expect(t[T].buttonDetermination).toEqual({ cards, winnerIdx: null, winnerName: null, isComplete: false });
+    expect(t[T].buttonDetermination).toEqual({ cards, winnerName: null, isComplete: false });
     t = go(t, rowOf(state(1), { buttonCards: cards, buttonWinner: { playerIdx: 0, playerName: 'A' } }), 600);
-    expect(t[T].buttonDetermination).toEqual({ cards, winnerIdx: 0, winnerName: 'A', isComplete: true });
+    expect(t[T].buttonDetermination).toEqual({ cards, winnerName: 'A', isComplete: true });
     const turn = thinking(1, 2, 800, 30_000);
     t = go(t, rowOf(state(1), { turn }), 800);
     expect(t[T].display).toEqual({ phase: 'thinking', turn: 1, playerIdx: 2, playerName: 'B', reason: null, action: null, amount: 0 });
