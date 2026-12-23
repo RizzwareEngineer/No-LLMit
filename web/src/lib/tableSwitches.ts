@@ -2,52 +2,33 @@ import { useSyncExternalStore } from "react";
 import { DESK, isPhone, onLayoutChange } from "@/lib/layout";
 
 export type View = { t: string | null; tables: boolean };
-export const VIEW_KEY = 'no-llmit:view';
-export function resolveView(search: string, nav: string, state: unknown, stored: string | null): { view: View; legacy: boolean } {
+export function resolveView(search: string, nav: string, state: unknown): { view: View; legacy: boolean } {
   const ok = (v: unknown): v is View => !!v && typeof v === 'object' && typeof (v as View).tables === 'boolean' && ((v as View).t === null || typeof (v as View).t === 'string');
   const q = new URLSearchParams(search), t = q.get('t'), tables = q.get('tables') === '1';
   if (t || tables) return { view: { t: t || null, tables }, legacy: true };
-  if (nav !== 'reload' && nav !== 'back_forward') return { view: { t: null, tables: false }, legacy: false };
-  const held = state && typeof state === 'object' ? (state as { view?: unknown }).view : null;
-  if (ok(held)) return { view: { t: held.t, tables: held.tables }, legacy: false };
-  let saved: unknown = null;
-  try { saved = stored ? JSON.parse(stored) : null; } catch { saved = null; }
-  return { view: ok(saved) ? { t: saved.t, tables: saved.tables } : { t: null, tables: false }, legacy: false };
+  const held = (nav === 'reload' || nav === 'back_forward') && state && typeof state === 'object' ? (state as { view?: unknown }).view : null;
+  return { view: ok(held) ? { t: held.t, tables: held.tables } : { t: null, tables: false }, legacy: false };
 }
-function bootView(resolve: typeof resolveView, key: string, desk: string | null): View {
+function bootView(resolve: typeof resolveView, desk: string | null): View {
   const entry = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
   let nav = 'navigate';
   try { if (entry && new URL(entry.name).pathname === location.pathname) nav = entry.type; } catch { nav = 'navigate'; }
-  let stored: string | null = null;
-  try { stored = sessionStorage.getItem(key); } catch { stored = null; }
-  const r = resolve(location.search, nav, history.state, stored);
+  const r = resolve(location.search, nav, history.state);
   const u = new URL(location.href);
   if (r.legacy) { u.searchParams.delete('t'); u.searchParams.delete('tables'); }
   try { history.scrollRestoration = 'manual'; } catch {}
   history.replaceState(Object.assign({ tablesDepth: 0 }, history.state, { view: r.view, model: null }), '', u.pathname + u.search);
-  try { sessionStorage.setItem(key, JSON.stringify(r.view)); } catch { stored = null; }
   if (desk && r.view.tables && !r.view.t && matchMedia(desk).matches) document.documentElement.setAttribute('data-overview', '');
   return r.view;
 }
-export const OVERVIEW_FIRST = `try{(${bootView})(${resolveView},${JSON.stringify(VIEW_KEY)},${JSON.stringify(DESK)})}catch(e){}`;
-const sameView = (a: View, b: View) => a.t === b.t && a.tables === b.tables;
+export const OVERVIEW_FIRST = `try{(${bootView})(${resolveView},${JSON.stringify(DESK)})}catch(e){}`;
 const heldView = (): View | null => {
   const v = (history.state as { view?: View } | null)?.view;
   return v && typeof v.tables === 'boolean' && (v.t === null || typeof v.t === 'string') ? v : null;
 };
-let view: View | null = null;
-const save = (v: View) => { try { sessionStorage.setItem(VIEW_KEY, JSON.stringify(v)); } catch { return; } };
-const current = (): View => {
-  if (view) return view;
-  view = heldView() ?? bootView(resolveView, VIEW_KEY, null);
-  return view;
-};
+const current = (): View => heldView() ?? bootView(resolveView, null);
 const onPop = () => {
-  const held = heldView();
-  if (!held) { history.replaceState({ tablesDepth: 0, ...history.state, view: current() }, ''); return; }
-  if (view && sameView(view, held)) return;
-  view = held;
-  save(held);
+  if (!heldView()) history.replaceState({ tablesDepth: 0, ...history.state, view: { t: null, tables: false } }, '');
   dispatchEvent(new Event('focuschange'));
 };
 if (typeof window !== 'undefined') addEventListener('popstate', onPop);
@@ -59,8 +40,6 @@ export const useTablesOverview = () => useSyncExternalStore(onView, () => curren
 export const useFocusParam = () => useSyncExternalStore(onView, () => current().t, () => null);
 const depth = () => (history.state as { tablesDepth?: number } | null)?.tablesDepth ?? 0;
 const go = (next: View, push: boolean, extra: object) => {
-  view = next;
-  save(next);
   const state = { ...history.state, ...extra, view: next, model: null };
   if (push) history.pushState(state, ''); else history.replaceState(state, '');
   dispatchEvent(new Event('focuschange'));
