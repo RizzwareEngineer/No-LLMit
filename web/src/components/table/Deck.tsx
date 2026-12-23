@@ -9,7 +9,7 @@ import type { DeckPhase } from "./flights";
 export default function Deck({ phase, size }: { phase: DeckPhase; size: 'phone' | 'desk' }) {
   const spread = Math.round((34 * CARD[size].w) / 44);
   return (
-    <motion.div data-deck={phase} className="relative" style={boxStyle(CARD[size])} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2 }}>
+    <motion.div data-deck={phase} className={`relative ${size === 'phone' ? 'top-s1' : ''}`} style={boxStyle(CARD[size])} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2 }}>
       {Array.from({ length: RIFFLE.cards }, (_, k) => <RiffleCard key={k} k={k} spread={spread} />)}
     </motion.div>
   );

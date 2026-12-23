@@ -24,7 +24,7 @@ export default function FeltFrame({ felt, phone = false, above, below }: { felt:
       <div data-felt-cards className={`flex items-center ${look.cards}`}>
         {phone && notice ? <TableNotice notice={notice} phone />
           : draw?.cards.length ? <ButtonDraw draw={draw} rises={rises} size={size} />
-          : deck ? <div className={phone ? 'relative top-s1' : ''}><Deck phase={deck} size={size} /></div>
+          : deck ? <Deck phase={deck} size={size} />
           : <Board cards={cards} deal={felt.deal} rises={rises} size={size} />}
       </div>
       {below}
