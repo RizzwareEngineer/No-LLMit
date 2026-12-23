@@ -286,16 +286,25 @@ func (t *Table) playStreets() {
 	if streetDue(t.gs) {
 		t.sleep(postActionDelay)
 	}
-	for settled := 0; ; {
-		if settled < 5 && t.settleStreet() && !t.gs.IsHandComplete() {
-			settled++
-			t.sleep(postActionDelay)
-			continue
-		}
-		if t.gs.IsHandComplete() || !t.gs.IsWaitingForAction() {
-			return
-		}
+	playOut(t.gs, t.settleStreet, func() error {
 		t.playTurn(t.waitForBudget())
+		return nil
+	})
+}
+
+func playOut(gs *game.GameState, settleStreet func(), takeTurn func() error) error {
+	for settled := 0; ; {
+		switch {
+		case settled < 5 && streetDue(gs):
+			settleStreet()
+			settled++
+		case gs.IsHandComplete() || !gs.IsWaitingForAction():
+			return nil
+		default:
+			if err := takeTurn(); err != nil {
+				return err
+			}
+		}
 	}
 }
 
@@ -385,13 +394,12 @@ func (t *Table) saveHand(ctx context.Context) (voided bool) {
 	return false
 }
 
-func (t *Table) settleStreet() bool {
-	if !streetDue(t.gs) {
-		return false
-	}
+func (t *Table) settleStreet() {
 	t.advanceStreet()
 	t.publish()
-	return true
+	if !t.gs.IsHandComplete() {
+		t.sleep(postActionDelay)
+	}
 }
 
 func streetDue(gs *game.GameState) bool {

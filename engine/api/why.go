@@ -89,95 +89,123 @@ func checkDecision(gs *game.GameState, p game.Player, idx, turns int, a history.
 	return nil
 }
 
+type replay struct {
+	rec   history.HandRecord
+	gs    *game.GameState
+	rows  []TablePayload
+	turn  *TurnPayload
+	turns int
+	shown map[int]bool
+}
+
 func ReplayHand(rec history.HandRecord) ([]TablePayload, error) {
-	fail := func(format string, args ...any) ([]TablePayload, error) {
-		return nil, fmt.Errorf("hand %s: %s", rec.HandID, fmt.Sprintf(format, args...))
+	r := &replay{rec: rec, shown: map[int]bool{}}
+	if err := r.play(); err != nil {
+		return nil, fmt.Errorf("hand %s: %w", rec.HandID, err)
 	}
-	gs, err := whyGame(rec)
+	return r.rows, nil
+}
+
+func (r *replay) play() error {
+	gs, err := whyGame(r.rec)
 	if err != nil {
-		return fail("%v", err)
+		return err
 	}
+	r.gs = gs
+	r.show()
+	if err := playOut(gs, r.settleStreet, r.takeTurn); err != nil {
+		return err
+	}
+	return r.checkEnd()
+}
 
-	var rows []TablePayload
-	var turn *TurnPayload
-	shown := map[int]bool{}
-	add := func() { rows = append(rows, whyRow(gs, shown, rec.Config.StartingStack, turn)) }
-	add()
+func (r *replay) show() {
+	r.rows = append(r.rows, whyRow(r.gs, r.shown, r.rec.Config.StartingStack, r.turn))
+}
 
-	turns := 0
-	for settled := 0; ; {
-		if settled < 5 && streetDue(gs) {
-			gs.AdvanceStreet()
-			add()
-			settled++
-			continue
-		}
-		if gs.IsHandComplete() || !gs.IsWaitingForAction() {
-			break
-		}
-		if turns >= len(rec.Actions) {
-			return fail("the game asks %s to act after the last recorded decision", gs.Players[gs.CurrentPlayerIdx].Name)
-		}
-		a := rec.Actions[turns]
-		turns++
-		idx := gs.CurrentPlayerIdx
-		p := gs.Players[idx]
-		if err := checkDecision(gs, p, idx, turns, a); err != nil {
-			return fail("%v", err)
-		}
-		thinking := TurnPayload{Turn: turns, PlayerIdx: idx, PlayerName: p.Name, BudgetMs: int(client.DefaultTurnBudget.Milliseconds())}
-		turn = &thinking
-		add()
-		act, ok := whyAction(a.Applied, idx)
-		if !ok {
-			return fail("decision %d: %q is not an action", a.N, a.Applied.Type)
-		}
-		next, err := gs.TryAction(act)
-		if err != nil {
-			return fail("decision %d: the game rejects %s %d: %v", a.N, a.Applied.Type, a.Applied.Amount, err)
-		}
-		applied := appliedAction(next, idx)
-		if applied != a.Applied {
-			return fail("decision %d: the game applied %v, the record says %v", a.N, applied, a.Applied)
-		}
-		said := &MovePayload{Action: applied.Type, Amount: applied.Amount, Status: a.Status, Retried: a.Retried}
-		if a.Status == history.StatusOK && a.Parsed != nil {
-			said.Reason = a.Parsed.Reason
-		}
-		wasAllIn := calledAllIn(a)
-		if wasAllIn {
-			said.Action, said.Amount = a.Parsed.Action, 0
-		}
-		moved := thinking
-		moved.Move = said
-		turn = &moved
-		add()
-		shown[idx] = wasAllIn
-		*gs = *next
-		if streetDueAfterAction(gs) {
-			gs.AdvanceStreet()
-		}
-		played := moved
-		played.Applied = true
-		turn = &played
-		add()
-	}
+func (r *replay) settleStreet() {
+	r.gs.AdvanceStreet()
+	r.show()
+}
 
-	if !gs.IsHandComplete() {
-		return fail("the hand stalls on the %s", gs.Street)
+func (r *replay) takeTurn() error {
+	idx := r.gs.CurrentPlayerIdx
+	p := r.gs.Players[idx]
+	if r.turns >= len(r.rec.Actions) {
+		return fmt.Errorf("the game asks %s to act after the last recorded decision", p.Name)
 	}
-	if turns != len(rec.Actions) {
-		return fail("the hand ends after %d decisions, the record has %d", turns, len(rec.Actions))
+	a := r.rec.Actions[r.turns]
+	r.turns++
+	if err := checkDecision(r.gs, p, idx, r.turns, a); err != nil {
+		return err
 	}
-	if got := game.CardStrings(gs.CommunityCards); !slices.Equal(got, rec.Board) {
-		return fail("the board is %v, the record says %v", got, rec.Board)
+	thinking := TurnPayload{Turn: r.turns, PlayerIdx: idx, PlayerName: p.Name, BudgetMs: int(client.DefaultTurnBudget.Milliseconds())}
+	r.turn = &thinking
+	r.show()
+
+	next, err := playRecorded(r.gs, a, idx)
+	if err != nil {
+		return err
+	}
+	moved := thinking
+	moved.Move = saidMove(a)
+	r.turn = &moved
+	r.show()
+
+	r.shown[idx] = calledAllIn(a)
+	*r.gs = *next
+	if streetDueAfterAction(r.gs) {
+		r.gs.AdvanceStreet()
+	}
+	played := moved
+	played.Applied = true
+	r.turn = &played
+	r.show()
+	return nil
+}
+
+func playRecorded(gs *game.GameState, a history.ActionRecord, idx int) (*game.GameState, error) {
+	act, ok := whyAction(a.Applied, idx)
+	if !ok {
+		return nil, fmt.Errorf("decision %d: %q is not an action", a.N, a.Applied.Type)
+	}
+	next, err := gs.TryAction(act)
+	if err != nil {
+		return nil, fmt.Errorf("decision %d: the game rejects %s %d: %v", a.N, a.Applied.Type, a.Applied.Amount, err)
+	}
+	if applied := appliedAction(next, idx); applied != a.Applied {
+		return nil, fmt.Errorf("decision %d: the game applied %v, the record says %v", a.N, applied, a.Applied)
+	}
+	return next, nil
+}
+
+func saidMove(a history.ActionRecord) *MovePayload {
+	said := &MovePayload{Action: a.Applied.Type, Amount: a.Applied.Amount, Status: a.Status, Retried: a.Retried}
+	if a.Status == history.StatusOK && a.Parsed != nil {
+		said.Reason = a.Parsed.Reason
+	}
+	if calledAllIn(a) {
+		said.Action, said.Amount = a.Parsed.Action, 0
+	}
+	return said
+}
+
+func (r *replay) checkEnd() error {
+	if !r.gs.IsHandComplete() {
+		return fmt.Errorf("the hand stalls on the %s", r.gs.Street)
+	}
+	if r.turns != len(r.rec.Actions) {
+		return fmt.Errorf("the hand ends after %d decisions, the record has %d", r.turns, len(r.rec.Actions))
+	}
+	if got := game.CardStrings(r.gs.CommunityCards); !slices.Equal(got, r.rec.Board) {
+		return fmt.Errorf("the board is %v, the record says %v", got, r.rec.Board)
 	}
 	net := map[int]int{}
-	for _, s := range rec.Seats {
-		net[s.Seat] = gs.Players[s.Seat].Stack - s.StackStart
+	for _, s := range r.rec.Seats {
+		net[s.Seat] = r.gs.Players[s.Seat].Stack - s.StackStart
 	}
-	if !maps.Equal(net, rec.Result.Net) {
-		return fail("the net per seat is %v, the record says %v", net, rec.Result.Net)
+	if !maps.Equal(net, r.rec.Result.Net) {
+		return fmt.Errorf("the net per seat is %v, the record says %v", net, r.rec.Result.Net)
 	}
-	return rows, nil
+	return nil
 }
