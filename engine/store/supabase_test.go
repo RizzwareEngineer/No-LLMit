@@ -97,7 +97,7 @@ func TestLoadSupabaseHandsPagesByStartAndHandIDWithASmallRowCap(t *testing.T) {
 
 	var hands []history.HandRecord
 	since := time.Date(2026, 11, 9, 20, 56, 46, 280093000, time.FixedZone("EST", -5*3600))
-	err := Open(srv.URL, "k", "").Loader.LoadNew(since, func(h history.HandRecord) { hands = append(hands, h) })
+	err := Open(Config{SupabaseURL: srv.URL, SupabaseKey: "k"}).Loader.LoadNew(since, func(h history.HandRecord) { hands = append(hands, h) })
 	if err != nil || len(hands) != total {
 		t.Fatalf("%d hands, %v", len(hands), err)
 	}

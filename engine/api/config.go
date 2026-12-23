@@ -9,14 +9,14 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/rizzwareengineer/no-LLMit/engine/client"
+	"github.com/rizzwareengineer/no-LLMit/engine/store"
 )
 
 type Config struct {
-	LLMServiceURL    string
-	LLMServiceToken  string
-	SupabaseURL      string
-	SupabaseKey      string
-	HandLogDir       string
+	LLM              client.Client
+	Storage          store.Config
 	EngineCommit     string
 	Seed             int64
 	Port             int
@@ -34,11 +34,15 @@ const defaultWaitlistDailyMax = 5000
 
 func LoadConfig(getenv func(string) string) (Config, error) {
 	c := Config{
-		LLMServiceURL:    cmp.Or(getenv("LLM_SERVICE_URL"), "http://localhost:5001"),
-		LLMServiceToken:  getenv("LLM_SERVICE_TOKEN"),
-		SupabaseURL:      strings.TrimRight(getenv("SUPABASE_URL"), "/"),
-		SupabaseKey:      getenv("SUPABASE_SERVICE_KEY"),
-		HandLogDir:       cmp.Or(getenv("HAND_LOG_DIR"), "data"),
+		LLM: client.Client{
+			URL:   cmp.Or(getenv("LLM_SERVICE_URL"), "http://localhost:5001"),
+			Token: getenv("LLM_SERVICE_TOKEN"),
+		},
+		Storage: store.Config{
+			SupabaseURL: strings.TrimRight(getenv("SUPABASE_URL"), "/"),
+			SupabaseKey: getenv("SUPABASE_SERVICE_KEY"),
+			Dir:         cmp.Or(getenv("HAND_LOG_DIR"), "data"),
+		},
 		EngineCommit:     buildCommit(getenv),
 		Port:             8080,
 		Tables:           defaultTables,
@@ -105,7 +109,7 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 	} else if c.OpenHour != 0 || c.CloseHour != 24 {
 		errs = append(errs, fmt.Errorf("TABLE_OPEN_HOUR=%d and TABLE_CLOSE_HOUR=%d need a TABLE_TIMEZONE", c.OpenHour, c.CloseHour))
 	}
-	if (c.SupabaseURL == "") != (c.SupabaseKey == "") {
+	if (c.Storage.SupabaseURL == "") != (c.Storage.SupabaseKey == "") {
 		errs = append(errs, errors.New("SUPABASE_URL and SUPABASE_SERVICE_KEY: set both to save hands to Supabase, or neither to save them to files"))
 	}
 	return c, errors.Join(errs...)

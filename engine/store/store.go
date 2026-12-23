@@ -41,15 +41,17 @@ type Store struct {
 	Waitlist Waitlist
 }
 
-func Open(supabaseURL, supabaseKey, dir string) Store {
-	if supabaseURL == "" {
-		log.Printf("Saving hands to local files in %s/", dir)
-		hands := &files{dir: dir}
+type Config struct{ SupabaseURL, SupabaseKey, Dir string }
+
+func Open(c Config) Store {
+	if c.SupabaseURL == "" {
+		log.Printf("Saving hands to local files in %s/", c.Dir)
+		hands := &files{dir: c.Dir}
 		return Store{hands, hands, &memoryWaitlist{emails: map[string]bool{}}}
 	}
-	log.Printf("Saving hands to Supabase (%s)", supabaseURL)
+	log.Printf("Saving hands to Supabase (%s)", c.SupabaseURL)
 	within := func(timeout time.Duration) supabase {
-		return supabase{url: supabaseURL, key: supabaseKey, http: &http.Client{Timeout: timeout}}
+		return supabase{url: c.SupabaseURL, key: c.SupabaseKey, http: &http.Client{Timeout: timeout}}
 	}
 	hands := supabaseHands{saving: within(15 * time.Second), loading: within(60 * time.Second)}
 	return Store{hands, hands, &supabaseWaitlist{supabase: within(15 * time.Second)}}

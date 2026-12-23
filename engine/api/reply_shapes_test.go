@@ -25,7 +25,7 @@ func turnOnService(t *testing.T, status int, decision string) playedTurn {
 	}))
 	defer service.Close()
 	tbl := testTable(t)
-	tbl.floor.models = client.New(service.URL, "")
+	tbl.floor.models = client.Client{URL: service.URL}
 	tbl.floor.pace = 1e-6
 	tbl.gs = threeHanded(t)
 	tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", nil)

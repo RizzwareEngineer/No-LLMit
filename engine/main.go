@@ -9,7 +9,6 @@ import (
 	_ "time/tzdata"
 
 	"github.com/rizzwareengineer/no-LLMit/engine/api"
-	"github.com/rizzwareengineer/no-LLMit/engine/client"
 	"github.com/rizzwareengineer/no-LLMit/engine/store"
 )
 
@@ -24,9 +23,11 @@ func main() {
 		<-ctx.Done()
 		stop()
 	}()
-	models := client.New(cfg.LLMServiceURL, cfg.LLMServiceToken)
-	saved := store.Open(cfg.SupabaseURL, cfg.SupabaseKey, cfg.HandLogDir)
-	if err := api.NewServer(cfg, models, saved).Start(ctx); err != nil {
+	if err := newServer(cfg).Start(ctx); err != nil {
 		log.Fatalf("Server error: %v", err)
 	}
+}
+
+func newServer(cfg api.Config) *api.Server {
+	return api.NewServer(cfg, cfg.LLM, store.Open(cfg.Storage))
 }

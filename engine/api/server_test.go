@@ -114,7 +114,7 @@ func TestTheTurnBudgetTheModelServiceNamesReachesEveryDecideCall(t *testing.T) {
 	log.SetOutput(io.Discard)
 	budgets := make(chan time.Duration, 100)
 	s := NewServer(Config{Tables: []tableConfig{{5, 10, 100, false}}, DailyCallCap: 1000, Pace: 1e-6},
-		watchedModels{client.New(service.URL, ""), budgets}, store.Open("", "", t.TempDir()))
+		watchedModels{client.Client{URL: service.URL}, budgets}, store.Open(store.Config{Dir: t.TempDir()}))
 	site := httptest.NewServer(s.routes())
 	defer site.Close()
 	stream, err := (&http.Client{Timeout: 30 * time.Second}).Get(site.URL + "/live")

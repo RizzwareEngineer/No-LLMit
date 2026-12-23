@@ -12,9 +12,7 @@ import (
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
 )
 
-type Client struct{ url, token string }
-
-func New(url, token string) Client { return Client{url, token} }
+type Client struct{ URL, Token string }
 
 const (
 	DefaultTurnBudget = 50 * time.Second
@@ -98,15 +96,15 @@ func call[T any](c Client, timeout time.Duration, method, path string, in any) (
 		}
 		body = bytes.NewReader(sent)
 	}
-	req, err := http.NewRequest(method, c.url+path, body)
+	req, err := http.NewRequest(method, c.URL+path, body)
 	if err != nil {
 		return out, err
 	}
 	if in != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	if c.token != "" {
-		req.Header.Set("Authorization", "Bearer "+c.token)
+	if c.Token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.Token)
 	}
 	resp, err := (&http.Client{Timeout: timeout}).Do(req)
 	if err != nil {

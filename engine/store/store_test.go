@@ -65,7 +65,7 @@ func TestWithAnAddressHandsStatisticsAndWaitlistAllGoThereWithTheKey(t *testing.
 	}))
 	defer srv.Close()
 	dir := filepath.Join(t.TempDir(), "data")
-	s := Open(srv.URL, "k", dir)
+	s := Open(Config{SupabaseURL: srv.URL, SupabaseKey: "k", Dir: dir})
 	if ids := useAll(t, s); !slices.Equal(ids, []string{"h9"}) {
 		t.Errorf("read back %v, want the database's h9", ids)
 	}
@@ -83,7 +83,7 @@ func TestWithAnAddressHandsStatisticsAndWaitlistAllGoThereWithTheKey(t *testing.
 
 func TestWithoutAnAddressHandsGoIntoTheFolderAndTheWaitlistStaysInMemory(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "data")
-	s := Open("", "", dir)
+	s := Open(Config{Dir: dir})
 	if hands, err := collect(s.Loader.LoadAll); err != nil || len(hands) != 0 {
 		t.Errorf("before the first hand: %d hands, %v", len(hands), err)
 	}
@@ -101,13 +101,13 @@ func TestWithoutAnAddressHandsGoIntoTheFolderAndTheWaitlistStaysInMemory(t *test
 	if !slices.Equal(files, []string{"hands.jsonl", "prompts.jsonl"}) {
 		t.Errorf("the folder holds %v", files)
 	}
-	if hands, err := collect(Open("", "", dir).Loader.LoadAll); err != nil || len(hands) != 2 || !reflect.DeepEqual(hands[1], handOf("m1", "mock").Record) {
+	if hands, err := collect(Open(Config{Dir: dir}).Loader.LoadAll); err != nil || len(hands) != 2 || !reflect.DeepEqual(hands[1], handOf("m1", "mock").Record) {
 		t.Errorf("a new start reads %+v, %v; want the mock hand too", hands, err)
 	}
 	if hands, err := collect(func(each EachHand) error { return s.Loader.LoadNew(time.Time{}, each) }); err != nil || len(hands) != 0 {
 		t.Errorf("a poll read %d hands from the files, %v; they are read once", len(hands), err)
 	}
-	if n, err := Open("", "", dir).Waitlist.Count(); err != nil || n != 0 {
+	if n, err := Open(Config{Dir: dir}).Waitlist.Count(); err != nil || n != 0 {
 		t.Errorf("a new start counts %d on the waitlist, %v; want the list only in memory", n, err)
 	}
 }
@@ -118,7 +118,7 @@ func TestAFailureNeverShowsTheKey(t *testing.T) {
 	gone := httptest.NewServer(nil)
 	gone.Close()
 	for _, url := range []string{refusing.URL, gone.URL} {
-		s := Open(url, "s3cret-key", "")
+		s := Open(Config{SupabaseURL: url, SupabaseKey: "s3cret-key"})
 		_, added := s.Waitlist.Add("ada@example.com")
 		_, counted := s.Waitlist.Count()
 		for _, err := range []error{s.Saver.Save(handOf("h1", "openrouter")), s.Loader.LoadAll(func(history.HandRecord) {}), added, counted} {

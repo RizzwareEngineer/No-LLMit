@@ -14,7 +14,7 @@ func serve(t *testing.T, path, body string) Client {
 		}
 	}))
 	t.Cleanup(srv.Close)
-	return New(srv.URL, "")
+	return Client{URL: srv.URL}
 }
 
 func TestADecisionWithNoParsedMoveAndItsAttemptsDecode(t *testing.T) {
