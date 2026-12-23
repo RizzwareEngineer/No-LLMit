@@ -19,7 +19,6 @@ type Uncalled struct {
 type Winner struct {
 	PlayerIdx       int
 	Amount          int
-	HandType        HandType
 	HandDesc        string
 	EligiblePlayers []int
 	PotNumber       int

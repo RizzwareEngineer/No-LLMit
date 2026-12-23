@@ -20,21 +20,6 @@ const (
 	RoyalFlush
 )
 
-func (ht HandType) String() string {
-	return []string{
-		"High Card",
-		"One Pair",
-		"Two Pair",
-		"Three of a Kind",
-		"Straight",
-		"Flush",
-		"Full House",
-		"Four of a Kind",
-		"Straight Flush",
-		"Royal Flush",
-	}[ht]
-}
-
 type HandResult struct {
 	HandType HandType
 	HandRank int

@@ -79,7 +79,6 @@ func NewGame(config GameConfig) *GameState {
 }
 
 type ButtonCard struct {
-	PlayerIdx  int
 	PlayerName string
 	Card       string
 }
@@ -94,7 +93,6 @@ func (gs *GameState) DetermineButton() []ButtonCard {
 	for i, p := range gs.Players {
 		card := gs.deck.Deal(1)[0]
 		cards[i] = ButtonCard{
-			PlayerIdx:  i,
 			PlayerName: p.Name,
 			Card:       card.String(),
 		}
@@ -286,7 +284,6 @@ func (gs *GameState) finishHand() {
 		allCards := append([]Card{}, gs.Players[playerIdx].HoleCards...)
 		allCards = append(allCards, gs.CommunityCards...)
 		result := EvaluateHand(allCards)
-		gs.Winners[i].HandType = result.HandType
 		gs.Winners[i].HandDesc = DescribeHand(result)
 	}
 
