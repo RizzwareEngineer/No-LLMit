@@ -4,9 +4,9 @@ import { Activity, useEffect, useLayoutEffect, useMemo, useRef, useState } from 
 import { ArrowDown } from '@phosphor-icons/react';
 import { AboutWideScreen } from '@/components/about/screens';
 import Panel, { GLIDE_MS, NEXT_BUTTON, NEXT_STYLE, OUT, PILL_MIN, StatsZoom, backToOverview, currentScreen, hold, pageBy, pageTo, setScreen, stopPaging } from '@/components/Section';
-import CumulativeChart, { LEGEND_H } from '@/components/CumulativeChart';
+import CumulativeChart from '@/components/CumulativeChart';
 import { MINI_CHROME, TABLE_VIEW, type TableView } from '@/components/StatsTable';
-import HeadToHead, { MatrixFade, NAMES } from '@/components/HeadToHead';
+import HeadToHead, { MatrixFade } from '@/components/HeadToHead';
 import { StatsMessage } from '@/components/StatsPanel';
 import { ALL_TABLES, matchupField, seatedModels } from '@/lib/stats';
 import { remember, remembered } from '@/lib/boxes';
@@ -18,7 +18,7 @@ import { useGate } from '@/lib/screenGate';
 import { prefersReducedMotion } from '@/lib/layout';
 import { CONTROL } from '@/lib/controls';
 import { MUTED } from '@/lib/tokens';
-import { ASIDE, AtHand, BLOCK, Leader, MU_V, SyncedProfiles, WIDE, WIDE_VARS, leaderAt, type StatsProps, useTableChoice, useTimelineAsk } from '@/components/stats/shared';
+import { ASIDE, AtHand, BLOCK, Leader, SyncedProfiles, WIDE, WIDE_VARS, leaderAt, type StatsProps, useTableChoice, useTimelineAsk } from '@/components/stats/shared';
 
 const PANELS: Record<Tile, string> = { race: 'race-panel', 'stats-table': 'stats-panel', pairwise: 'pairwise-panel' };
 
@@ -32,29 +32,7 @@ export function WideStats({ stats: data, error, tables }: StatsProps) {
   useLayoutEffect(() => { open.current = on; }, [on]);
   const ready = !!data;
   const blank = !ready && !error;
-  const [raceFit, setRaceFit] = useState<number>();
   const zoomed = on === 'race';
-  useLayoutEffect(() => {
-    const sec = document.getElementById('race-panel');
-    const tile = sec?.parentElement;
-    if (!sec || !tile) return;
-    const fit = () => {
-      const root = sec.querySelector('.panel-scroll')?.lastElementChild;
-      const kids = root ? [...root.children] as HTMLElement[] : [];
-      const box = kids.reduce<HTMLElement | null>((a, c) => (!a || c.offsetHeight > a.offsetHeight ? c : a), null);
-      const keep = (h: number) => (f: number | undefined) => (f !== undefined && Math.abs(f - h) < 1 ? f : h);
-      const bar = zoomed && root && box ? root.clientHeight - box.offsetHeight : (remembered('race-bar')?.[1] ?? 64 + 8);
-      if (zoomed && root && box) remember('race-bar', 0, bar);
-      setRaceFit(keep(Math.ceil(tile.offsetHeight + bar + LEGEND_H)));
-    };
-    fit();
-    const ro = new ResizeObserver(fit);
-    ro.observe(tile);
-    ro.observe(sec);
-    if (sec.firstElementChild) ro.observe(sec.firstElementChild);
-    [...(sec.querySelector('.panel-scroll')?.lastElementChild?.children ?? [])].forEach(k => ro.observe(k));
-    return () => ro.disconnect();
-  }, [zoomed, ready]);
 
   const room = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -233,18 +211,14 @@ export function WideStats({ stats: data, error, tables }: StatsProps) {
       onClick={e => !(e.target as Element).closest('.card-chrome, [data-stats-replay-bar]') && backToOverview()}
     >
       <div ref={stage} id="stats" data-screen data-back={backOf(on ?? 'stats')} className="relative h-svh snap-start snap-always overflow-clip [overflow-clip-margin:calc(12px*var(--k,1))] lg:[overflow-clip-margin:calc(16px*var(--k,1))]">
-        <div className={`@container ${BLOCK} ${WIDE} max-md:h-auto ${on && on !== 'race' ? '' : 'max-md:min-h-full'} max-md:pb-[var(--bar-h,0px)]`} style={WIDE_VARS}>
+        <div className={`@container ${BLOCK} ${WIDE}`} style={WIDE_VARS}>
           <Activity mode={statsOn ? 'visible' : 'hidden'}>
           <StatsZoom>
           {replayBar}
           <div
             onMouseDownCapture={swallow}
             onClickCapture={swallow}
-            className={`relative grid gap-s3 grid-cols-1 md:h-(--block-h) md:grid-cols-[minmax(0,1fr)_var(--mu-col)] md:grid-rows-[var(--row1)_var(--row2)] ${on ? 'max-md:h-(--focus-h) max-md:overflow-hidden' : ''}`}
-            style={{
-              '--focus-h': on === 'race' && raceFit ? `${raceFit}px` : PHONE_BOX,
-              '--mu-h': `calc(max(${27 * muField.length + 2}px, 100cqw - ${32 + NAMES}px) + ${MU_V}px)`,
-            } as React.CSSProperties}
+            className="relative grid gap-s3 md:h-(--block-h) md:grid-cols-[minmax(0,1fr)_var(--mu-col)] md:grid-rows-[var(--row1)_var(--row2)]"
           >
             <Panel id="race-panel" title="Trends" away={{ y: -1 }} className="row-start-1 md:col-span-2" aside={lead} blank={blank} {...tile('race')}>
               {ready ? (
@@ -268,7 +242,7 @@ export function WideStats({ stats: data, error, tables }: StatsProps) {
               id="pairwise-panel"
               title="Matchups"
               away={{ x: 1 }}
-              className="row-start-3 md:row-start-2 md:col-start-2 max-md:h-(--mu-h)"
+              className="row-start-2 md:col-start-2"
               extra={on === 'pairwise' && <div className={`${ASIDE} added`}>{muAside}</div>}
               blank={blank}
               {...tile('pairwise')}
@@ -293,11 +267,10 @@ const FADE_MS = OUT.duration * 1000;
 const FADE_IN_MS = 380;
 const SETTLE_MS = 50;
 const REPLAY_BAR_H = '28px';
-const PHONE_BOX = 'calc(100svh - var(--spacing-bar) * var(--k, 1) - var(--top) - var(--below) - var(--bar-h, 0px))';
 
 function AboutCue() {
   return (
-    <div className="shrink-0 flex justify-center mt-[calc(var(--cue-gap)*var(--k,1)/var(--sz,1))] max-md:mt-s3">
+    <div className="shrink-0 flex justify-center mt-[calc(var(--cue-gap)*var(--k,1)/var(--sz,1))]">
       <button onClick={() => pageBy(1)} data-pill data-about-next className={`${NEXT_BUTTON} ${PILL_MIN} md:[zoom:calc(var(--k,1)/var(--sz,1))]`} style={NEXT_STYLE}>
         About <ArrowDown size={CONTROL.lg.icon} weight="bold" aria-hidden />
       </button>
