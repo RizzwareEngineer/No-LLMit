@@ -154,7 +154,7 @@ func ConvertGameState(gs *game.GameState) GameStatePayload {
 		CommunityCards:   game.CardStrings(gs.CommunityCards),
 		CurrentPlayerIdx: gs.CurrentPlayerIdx,
 		Players:          players,
-		Winners:          convertWinners(gs.Winners),
+		Winners:          winnersOf(gs.Pots),
 		Stakes: StakesPayload{
 			SmallBlind: gs.Stakes.SmallBlind,
 			BigBlind:   gs.Stakes.BigBlind,
@@ -193,23 +193,21 @@ func winChances(gs *game.GameState) []*int {
 }
 
 func handNet(gs *game.GameState, idx int) *int {
-	if !gs.IsHandComplete() || len(gs.Winners) == 0 {
+	if !gs.IsHandComplete() || len(gs.Pots) == 0 {
 		return nil
 	}
 	net := gs.Players[idx].Stack - gs.Players[idx].HandStartStack
 	return &net
 }
 
-func convertWinners(winners []game.Winner) []WinnerPayload {
-	var result []WinnerPayload
-	for _, w := range winners {
-		result = append(result, WinnerPayload{
-			PlayerIdx: w.PlayerIdx,
-			Amount:    w.Amount,
-			HandDesc:  w.HandDesc,
-		})
+func winnersOf(pots []game.Pot) []WinnerPayload {
+	var winners []WinnerPayload
+	for _, pot := range pots {
+		for _, w := range pot.Winners {
+			winners = append(winners, WinnerPayload(w))
+		}
 	}
-	return result
+	return winners
 }
 
 func ParseActionType(s string) (game.ActionType, bool) {

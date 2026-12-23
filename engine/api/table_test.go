@@ -190,8 +190,8 @@ func TestVoidedHandRestoresStacksAndButton(t *testing.T) {
 	if gs.ButtonIdx != 0 {
 		t.Errorf("button %d, want 0 back", gs.ButtonIdx)
 	}
-	if len(gs.Winners) != 0 {
-		t.Errorf("winners %+v kept, so seats would show chips the hand no longer gave", gs.Winners)
+	if len(gs.Pots) != 0 {
+		t.Errorf("pots %+v kept, so seats would show chips the hand no longer gave", gs.Pots)
 	}
 	shown := ConvertGameState(gs)
 	if shown.Pot != 0 || len(shown.CommunityCards) != 0 || shown.Street != "complete" {

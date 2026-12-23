@@ -98,6 +98,14 @@ func bust(gs *GameState, seats ...int) {
 	}
 }
 
+func winnersOf(gs *GameState) []Winner {
+	var out []Winner
+	for _, pot := range gs.Pots {
+		out = append(out, pot.Winners...)
+	}
+	return out
+}
+
 func bets(gs *GameState) []int {
 	out := make([]int, len(gs.Players))
 	for i, p := range gs.Players {

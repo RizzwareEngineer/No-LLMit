@@ -167,13 +167,12 @@ func (r *handRecorder) finish(gs *game.GameState) (history.HandRecord, []history
 
 	wentToShowdown := gs.CountInHand() > 1
 	r.record.Result = history.HandResult{Pots: []history.PotRecord{}, Uncalled: []history.UncalledRecord{}, Showdown: []history.ShowdownRecord{}, Net: map[int]int{}}
-	for i, w := range gs.Winners {
-		if i == 0 || w.PotNumber != gs.Winners[i-1].PotNumber {
-			r.record.Result.Pots = append(r.record.Result.Pots, history.PotRecord{EligibleSeats: w.EligiblePlayers})
+	for _, pot := range gs.Pots {
+		saved := history.PotRecord{Amount: pot.Amount, EligibleSeats: pot.EligiblePlayers}
+		for _, w := range pot.Winners {
+			saved.WinnerSeats = append(saved.WinnerSeats, w.PlayerIdx)
 		}
-		pot := &r.record.Result.Pots[len(r.record.Result.Pots)-1]
-		pot.Amount += w.Amount
-		pot.WinnerSeats = append(pot.WinnerSeats, w.PlayerIdx)
+		r.record.Result.Pots = append(r.record.Result.Pots, saved)
 	}
 	for _, u := range gs.Uncalled {
 		r.record.Result.Uncalled = append(r.record.Result.Uncalled, history.UncalledRecord{Seat: u.PlayerIdx, Amount: u.Amount})

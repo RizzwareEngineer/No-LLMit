@@ -187,17 +187,10 @@ func playCheckedHand(rng *rand.Rand, gs *GameState, chips int, before []int, run
 	if runOut {
 		run.seen["run-out"]++
 	}
-	if len(gs.CommunityCards) == 5 && len(gs.Winners) > 0 && gs.Winners[0].HandDesc != "others folded" {
+	if winners := winnersOf(gs); len(gs.CommunityCards) == 5 && len(winners) > 0 && winners[0].HandDesc != "others folded" {
 		run.seen["showdown"]++
-		pots := map[int]int{}
-		for _, w := range gs.Winners {
-			pots[w.PotNumber]++
-		}
-		for _, n := range pots {
-			if n > 1 {
-				run.seen["split pot"]++
-				break
-			}
+		if slices.ContainsFunc(gs.Pots, func(p Pot) bool { return len(p.Winners) > 1 }) {
+			run.seen["split pot"]++
 		}
 	}
 	winnings := 0
@@ -210,9 +203,9 @@ func playCheckedHand(rng *rand.Rand, gs *GameState, chips int, before []int, run
 	if winnings != 0 {
 		run.fail(ruleWinningsZeroSum, "winnings add up to %d", winnings)
 	}
-	if len(gs.Winners) == 1 && gs.Winners[0].HandDesc == "others folded" {
+	if winners := winnersOf(gs); len(winners) == 1 && winners[0].HandDesc == "others folded" {
 		run.seen["win by folds"]++
-		won := gs.Winners[0].PlayerIdx
+		won := winners[0].PlayerIdx
 		for i, p := range gs.Players {
 			if lost := before[i] - p.Stack; i != won && lost > before[won] {
 				run.fail(ruleFoldWinCovered, "seat %d lost %d to seat %d, which started with %d", i, lost, won, before[won])

@@ -44,7 +44,6 @@ type GameState struct {
 	MinRaise           int
 	Stakes             Stakes
 	HandNumber         int
-	Winners            []Winner
 	GameStartTime      time.Time
 	deck               *Deck
 	LLMActionsThisHand []LLMAction
@@ -120,7 +119,7 @@ func (gs *GameState) startHand(fixedDeck []Card) error {
 
 func (gs *GameState) ClearHand() {
 	gs.CommunityCards = []Card{}
-	gs.Pots, gs.Uncalled, gs.Winners = []Pot{}, nil, nil
+	gs.Pots, gs.Uncalled = []Pot{}, nil
 	for i, p := range gs.Players {
 		status := PlayerActive
 		if p.Stack == 0 {
@@ -197,22 +196,16 @@ func (gs *GameState) dealStreet(street Street, cards int) {
 }
 
 func (gs *GameState) finishHand() {
-	hands, ranks := make([]HandResult, len(gs.Players)), make([]int, len(gs.Players))
+	ranks, names := make([]int, len(gs.Players)), make([]string, len(gs.Players))
 	for i, p := range gs.Players {
-		hands[i] = EvaluateHand(slices.Concat(p.HoleCards, gs.CommunityCards))
-		ranks[i] = hands[i].HandRank
-	}
-	gs.calculatePots()
-	gs.Winners = gs.awardPots(ranks)
-	wonByFolds := gs.CountInHand() == 1
-	for i := range gs.Winners {
-		w := &gs.Winners[i]
-		w.HandDesc = DescribeHand(hands[w.PlayerIdx])
-		if wonByFolds {
-			w.HandDesc = "others folded"
+		hand := EvaluateHand(slices.Concat(p.HoleCards, gs.CommunityCards))
+		ranks[i], names[i] = hand.HandRank, DescribeHand(hand)
+		if gs.CountInHand() == 1 {
+			names[i] = "others folded"
 		}
 	}
-
+	gs.calculatePots()
+	gs.awardPots(ranks, names)
 	for i := range gs.Players {
 		p := &gs.Players[i]
 		p.Winnings += p.Stack - p.HandStartStack

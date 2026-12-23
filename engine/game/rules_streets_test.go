@@ -108,21 +108,21 @@ func TestShowdown(t *testing.T) {
 	t.Run("the best hand wins the pot and its hand is described", func(t *testing.T) {
 		gs := dealtAndPlayed(t, []int{1000, 1000, 1000}, checkedToTheRiver...)
 		toShowdown(t, gs, "2c 7d 9h Js Kd", "Ah Ad", "3s 4s", "Kh Qc")
-		want := []Winner{{PlayerIdx: 0, Amount: 30, HandDesc: "Pair of Aces", EligiblePlayers: []int{0, 1, 2}, PotNumber: 1}}
-		if !reflect.DeepEqual(gs.Winners, want) || !gs.IsHandComplete() || gs.Players[0].Stack != 1020 {
-			t.Errorf("winners %+v, want %+v; winner has %d (1020)", gs.Winners, want, gs.Players[0].Stack)
+		want := []Pot{{Amount: 30, EligiblePlayers: []int{0, 1, 2}, Winners: []Winner{{PlayerIdx: 0, Amount: 30, HandDesc: "Pair of Aces"}}}}
+		if !reflect.DeepEqual(gs.Pots, want) || !gs.IsHandComplete() || gs.Players[0].Stack != 1020 {
+			t.Errorf("pots %+v, want %+v; winner has %d (1020)", gs.Pots, want, gs.Players[0].Stack)
 		}
 	})
 	t.Run("winners are listed pot by pot, main pot first, each with its own hand", func(t *testing.T) {
 		gs := dealtAndPlayed(t, []int{100, 1000, 1000}, allInMove, raiseTo(300), callMove, streetMove,
 			checkMove, checkMove, streetMove, checkMove, checkMove, streetMove, checkMove, checkMove)
 		toShowdown(t, gs, "2c 7d 9h Js Kd", "Ah Ad", "3s 4s", "Kh Qc")
-		want := []Winner{
-			{PlayerIdx: 0, Amount: 300, HandDesc: "Pair of Aces", EligiblePlayers: []int{0, 1, 2}, PotNumber: 1},
-			{PlayerIdx: 2, Amount: 400, HandDesc: "Pair of Kings", EligiblePlayers: []int{1, 2}, PotNumber: 2},
+		want := []Pot{
+			{Amount: 300, EligiblePlayers: []int{0, 1, 2}, Winners: []Winner{{PlayerIdx: 0, Amount: 300, HandDesc: "Pair of Aces"}}},
+			{Amount: 400, EligiblePlayers: []int{1, 2}, Winners: []Winner{{PlayerIdx: 2, Amount: 400, HandDesc: "Pair of Kings"}}},
 		}
-		if !reflect.DeepEqual(gs.Winners, want) {
-			t.Errorf("winners\n %+v\nwant\n %+v", gs.Winners, want)
+		if !reflect.DeepEqual(gs.Pots, want) {
+			t.Errorf("pots\n %+v\nwant\n %+v", gs.Pots, want)
 		}
 		if got := []int{gs.Players[0].Stack, gs.Players[1].Stack, gs.Players[2].Stack}; !reflect.DeepEqual(got, []int{300, 700, 1100}) {
 			t.Errorf("stacks %v, want [300 700 1100]", got)
@@ -132,8 +132,8 @@ func TestShowdown(t *testing.T) {
 		gs := dealtAndPlayed(t, []int{1000, 1000, 1000}, raiseTo(25), foldMove, callMove, streetMove,
 			checkMove, checkMove, streetMove, checkMove, checkMove, streetMove, checkMove, checkMove)
 		toShowdown(t, gs, "2c 7d 9h Js Kd", "3s 4s", "Ah Ad", "Kh Qc")
-		if len(gs.Winners) != 1 || gs.Winners[0].PlayerIdx != 2 || gs.Winners[0].Amount != 55 {
-			t.Errorf("winners %+v, want seat 2 paid 55", gs.Winners)
+		if w := winnersOf(gs); len(w) != 1 || w[0].PlayerIdx != 2 || w[0].Amount != 55 {
+			t.Errorf("winners %+v, want seat 2 paid 55", w)
 		}
 	})
 }

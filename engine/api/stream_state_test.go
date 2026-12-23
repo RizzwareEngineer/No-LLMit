@@ -174,14 +174,13 @@ func compareStream(gs *game.GameState, c *streamCheck) {
 	if nets != 0 {
 		c.fail(streamRuleHandNet, "hand nets add up to %d", nets)
 	}
-	if len(s.Winners) != len(gs.Winners) {
-		c.fail(streamRuleWinners, "%d winners streamed, engine %d", len(s.Winners), len(gs.Winners))
-		return
-	}
-	for i, w := range gs.Winners {
-		want := WinnerPayload{PlayerIdx: w.PlayerIdx, Amount: w.Amount, HandDesc: w.HandDesc}
-		if !reflect.DeepEqual(s.Winners[i], want) {
-			c.fail(streamRuleWinners, "winner %d streamed %+v, engine %+v", i, s.Winners[i], want)
+	var won []WinnerPayload
+	for _, pot := range gs.Pots {
+		for _, w := range pot.Winners {
+			won = append(won, WinnerPayload{PlayerIdx: w.PlayerIdx, Amount: w.Amount, HandDesc: w.HandDesc})
 		}
+	}
+	if !reflect.DeepEqual(s.Winners, won) {
+		c.fail(streamRuleWinners, "streamed winners %+v, engine %+v", s.Winners, won)
 	}
 }
