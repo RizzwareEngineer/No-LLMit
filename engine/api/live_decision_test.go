@@ -11,56 +11,78 @@ import (
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
 )
 
-func TestTheRowAndTheSavedHandHoldTheSameDecision(t *testing.T) {
+func TestTheRowHoldsWhatTheLastReplySaidAndTheSavedHandTheLastAnswer(t *testing.T) {
 	defer func(old func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error)) {
 		askLLM = old
 	}(askLLM)
 	noText := func(n int) client.Attempt {
 		a := client.Attempt{}
 		a.Attempt, a.TimedOut = n, true
+		a.ProblemCode, a.Problem, a.Error = ptr("timeout"), ptr("no reply"), ptr("no reply")
 		return a
 	}
 	unread := func(n int, raw string) client.Attempt {
 		return attempt(n, raw, "no_action", "no ACTION line was found", nil)
 	}
-	check := &history.AttemptMove{Action: "CHECK", Amount: ptr(0), Reason: "because"}
+	errored := func(n int, raw string) client.Attempt {
+		a := attempt(n, raw, "api_error", "the provider ended the reply with an error", nil)
+		a.FinishReason, a.Error = ptr("error"), a.Problem
+		return a
+	}
+	read := func(action string, amount *int) *history.AttemptMove {
+		return &history.AttemptMove{Action: action, Amount: amount, Reason: "because"}
+	}
+	played := func(n int, raw, action string, amount int) client.Attempt {
+		return attempt(n, raw, "", "", read(action, ptr(amount)))
+	}
 	illegalCheck := func(n int, raw string) client.Attempt {
-		return attempt(n, raw, "check_facing_bet", "there is 195 to call, so check is not legal", check)
+		return attempt(n, raw, "check_facing_bet", "there is 195 to call, so check is not legal", read("CHECK", ptr(0)))
+	}
+	unsizedRaise := func(n int, raw string) client.Attempt {
+		return attempt(n, raw, "no_size", "a bet or raise needs its size on the AMOUNT line", read("RAISE", nil))
 	}
 	parsed := func(action string, amount int) *history.ParsedAction {
 		return &history.ParsedAction{Action: action, Amount: amount, Reason: "because"}
 	}
-	illegal := reply("CHECK", 0)
-	illegal.Status = history.StatusIllegal
+	illegal := func(action string) client.LLMDecisionResponse {
+		r := reply(action, 0)
+		r.Status = history.StatusIllegal
+		return r
+	}
 	legal := []game.LLMValidAction{{Type: "FOLD"}, {Type: "CALL", Amount: 195}, {Type: "ALL-IN", Amount: 200}}
 
 	for _, c := range []struct {
 		name    string
 		reply   client.LLMDecisionResponse
 		err     error
-		parsed  *history.ParsedAction
+		shown   *history.ParsedAction
+		saved   *history.ParsedAction
 		replies []string
 		status  string
 		applied string
 	}{
-		{"a move that was played, a call for the whole stack", withAttempts(reply("CALL", 0), attempt(1, "**ACTION:** call 195", "", "", nil)), nil,
-			parsed("CALL", 0), []string{"**ACTION:** call 195"}, "ok", "ALL_IN"},
-		{"an unreadable reply with a second try", withAttempts(reply("FOLD", 0), unread(1, "hmm"), attempt(2, "ACTION: fold", "", "", nil)), nil,
-			parsed("FOLD", 0), []string{"hmm", "ACTION: fold"}, "ok", "FOLD"},
+		{"a move that was played, a call for the whole stack", withAttempts(reply("CALL", 0), played(1, "**ACTION:** call 195", "CALL", 0)), nil,
+			parsed("CALL", 0), parsed("CALL", 0), []string{"**ACTION:** call 195"}, "ok", "ALL_IN"},
+		{"an unreadable reply with a second try", withAttempts(reply("FOLD", 0), unread(1, "hmm"), played(2, "ACTION: fold", "FOLD", 0)), nil,
+			parsed("FOLD", 0), parsed("FOLD", 0), []string{"hmm", "ACTION: fold"}, "ok", "FOLD"},
 		{"an unreadable reply after an illegal one", withAttempts(client.LLMDecisionResponse{Status: history.StatusUnparseable}, illegalCheck(1, "ACTION: check"), unread(2, "hmm")), nil,
-			nil, []string{"ACTION: check", "hmm"}, "unparseable", "FOLD"},
-		{"an illegal reply", withAttempts(illegal, illegalCheck(1, "ACTION: check"), illegalCheck(2, "action: Check")), nil,
-			parsed("CHECK", 0), []string{"ACTION: check", "action: Check"}, "illegal", "FOLD"},
-		{"a time-out on the second try", withAttempts(illegal, illegalCheck(1, "ACTION: check"), noText(2)), nil,
-			parsed("CHECK", 0), []string{"ACTION: check"}, "illegal", "FOLD"},
+			nil, nil, []string{"ACTION: check", "hmm"}, "unparseable", "FOLD"},
+		{"an illegal reply", withAttempts(illegal("CHECK"), illegalCheck(1, "ACTION: check"), illegalCheck(2, "action: Check")), nil,
+			parsed("CHECK", 0), parsed("CHECK", 0), []string{"ACTION: check", "action: Check"}, "illegal", "FOLD"},
+		{"a time-out on the second try", withAttempts(illegal("CHECK"), illegalCheck(1, "ACTION: check"), noText(2)), nil,
+			nil, parsed("CHECK", 0), []string{"ACTION: check"}, "illegal", "FOLD"},
+		{"a provider error in the text of the second try", withAttempts(illegal("CHECK"), illegalCheck(1, "ACTION: check"), errored(2, "ACTION: fo")), nil,
+			nil, parsed("CHECK", 0), []string{"ACTION: check", "ACTION: fo"}, "illegal", "FOLD"},
+		{"a raise without a size", withAttempts(illegal("RAISE"), unsizedRaise(1, "ACTION: raise"), unsizedRaise(2, "action: Raise")), nil,
+			parsed("RAISE", 0), parsed("RAISE", 0), []string{"ACTION: raise", "action: Raise"}, "illegal", "FOLD"},
 		{"a time-out on the first try", withAttempts(client.LLMDecisionResponse{Status: history.StatusTimeout}, noText(1)), nil,
-			nil, nil, "timeout", "FOLD"},
-		{"a reply that is empty text", withAttempts(reply("FOLD", 0), unread(1, ""), attempt(2, "ACTION: fold", "", "", nil)), nil,
-			parsed("FOLD", 0), []string{"", "ACTION: fold"}, "ok", "FOLD"},
-		{"a refusal by the engine", withAttempts(reply("RAISE", 400), attempt(1, "ACTION: raise to 400", "", "", nil)), nil,
-			parsed("RAISE", 400), []string{"ACTION: raise to 400"}, "engine_rejected", "FOLD"},
+			nil, nil, nil, "timeout", "FOLD"},
+		{"a reply that is empty text", withAttempts(reply("FOLD", 0), unread(1, ""), played(2, "ACTION: fold", "FOLD", 0)), nil,
+			parsed("FOLD", 0), parsed("FOLD", 0), []string{"", "ACTION: fold"}, "ok", "FOLD"},
+		{"a refusal by the engine", withAttempts(reply("RAISE", 400), played(1, "ACTION: raise to 400", "RAISE", 400)), nil,
+			parsed("RAISE", 400), parsed("RAISE", 400), []string{"ACTION: raise to 400"}, "engine_rejected", "FOLD"},
 		{"a service that did not answer", client.LLMDecisionResponse{}, errors.New("connection refused"),
-			nil, nil, "service_error", "FOLD"},
+			nil, nil, nil, "service_error", "FOLD"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			tbl := testTable(t)
@@ -93,8 +115,8 @@ func TestTheRowAndTheSavedHandHoldTheSameDecision(t *testing.T) {
 			if !reflect.DeepEqual(turn.LegalActions, legal) || !reflect.DeepEqual(saved.LegalActions, legal) {
 				t.Errorf("legal moves: row %+v, saved %+v, want %+v", turn.LegalActions, saved.LegalActions, legal)
 			}
-			if !reflect.DeepEqual(turn.Move.Parsed, c.parsed) || !reflect.DeepEqual(saved.Parsed, c.parsed) {
-				t.Errorf("parsed move: row %+v, saved %+v, want %+v", turn.Move.Parsed, saved.Parsed, c.parsed)
+			if !reflect.DeepEqual(turn.Move.Parsed, c.shown) || !reflect.DeepEqual(saved.Parsed, c.saved) {
+				t.Errorf("parsed move: row %+v, saved %+v, want %+v and %+v", turn.Move.Parsed, saved.Parsed, c.shown, c.saved)
 			}
 			if !reflect.DeepEqual(turn.Move.Replies, c.replies) || !reflect.DeepEqual(savedReplies, c.replies) {
 				t.Errorf("replies: row %q, saved %q, want %q", turn.Move.Replies, savedReplies, c.replies)
