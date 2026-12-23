@@ -132,6 +132,25 @@ def test_a_service_error_leaves_the_reply_the_move_and_the_tokens_unknown_not_ze
     assert not [x for x in read(out, "attempts") if x["decision_id"] == failed["prompt_id"]]
 
 
+@pytest.mark.parametrize("code", ["timeout", "api_error"])
+def test_a_hand_is_exported_when_the_second_call_brought_no_answer_and_the_first_reply_was_illegal(tmp_path, code):
+    saved = saved_record("a_second_try_and_an_unreadable_reply")
+    a, p = saved["p_hand"]["actions"][2], saved["p_prompts"][2]
+    move = {"action": "CHECK", "amount": 0, "reason": "free card"}
+    a.update(status="illegal", parsed=move, error="no answer")
+    first, second = a["attempts"]
+    first.update(parsed=move, stated_action="CHECK", problem_code="check_facing_bet", problem="there is a bet to call")
+    second.update(problem_code=code, problem="no answer", error="no answer", timed_out=code == "timeout")
+    p["attempts"][1].update(raw=None, reasoning=None)
+    out = tmp_path / "out"
+    export.export([saved["p_hand"]], saved["p_prompts"], export.known_systems(str(out), systems()), str(out))
+    r = by(read(out, "decisions"), "decision_id")[a["prompt_id"]]
+    assert (r["status"], r["parsed_action"], r["raw_reply"], r["played_action"]) == ("illegal", None, None, "fold")
+    assert (r["rejected_reply"], r["rejection_reason"]) == (p["attempts"][0]["raw"], "check_facing_bet")
+    read_first, read_second = [x for x in read(out, "attempts") if x["decision_id"] == a["prompt_id"]]
+    assert (read_first["parsed_action"], read_second["parsed_action"], read_second["problem_code"]) == ("check", None, code)
+
+
 def test_a_call_that_never_named_a_model_or_a_host_leaves_both_unknown(tmp_path):
     saved = saved_record("won_by_folds_after_a_service_error")
     h = saved["p_hand"]
