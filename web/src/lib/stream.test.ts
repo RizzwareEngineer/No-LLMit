@@ -190,8 +190,6 @@ describe("the stream's messages reduced to the tables on screen", () => {
   it('builds one table from a sequence of live messages', () => {
     let t = applyMessage({}, msg({ table: T, type: 'game_state', payload: state(1, { nextHandInMs: 0 }) }), 100);
     expect(t[T]).toEqual({ ...EMPTY_TABLE, gameState: state(1, { nextHandInMs: 0 }), dealAt: null });
-    t = applyMessage(t, msg({ table: T, type: 'table_stats', payload: { hands: 3, models: [] } }), 200);
-    expect(t[T].pnl).toEqual({ hands: 3, models: [] });
     t = applyMessage(t, msg({ table: T, type: 'table_notice', payload: { kind: 'outage', message: 'down' } }), 300);
     expect(t[T].notice).toEqual({ kind: 'outage', message: 'down' });
     t = applyMessage(t, msg({ table: T, type: 'button_card', payload: { playerIdx: 0, playerName: 'A', card: 'Ah' } }), 400);
@@ -211,7 +209,6 @@ describe("the stream's messages reduced to the tables on screen", () => {
     expect(t[T].display!.phase).toBe('revealed');
     expect(t[T].clock!.stoppedAt, 'a stopped clock stays where it stopped').toBe(2800);
     expect(t[T].dealAt, 'the deal: its arrival plus nextHandInMs').toBe(9000);
-    expect(t[T].pnl, 'table_stats survive the hand').toEqual({ hands: 3, models: [] });
   });
 
   it('reveals nothing and keeps the display when a game_state comes while a seat is thinking', () => {
@@ -232,14 +229,21 @@ describe("the stream's messages reduced to the tables on screen", () => {
     expect(fresh.new, 'a table not seen starts from the empty table').toEqual({ ...EMPTY_TABLE, notice: { kind: 'closed', message: 'closed' } });
   });
 
-  it("takes a snapshot's depth, profit and loss, and button draw, and leaves out what it does not carry", () => {
-    const t = applyMessage({}, snap({ startingStack: 2000, stats: { hands: 9, models: [] }, buttonCards: [{ playerIdx: 1, playerName: 'B', card: '2c' }], buttonWinner: { playerIdx: 1, playerName: 'B' } }), 0)[T];
+  it('drops the table_stats and the snapshot stats an older engine still sends, and keeps the very tables it held', () => {
+    const old = { hands: 3, models: [{ name: 'A', hands: 3, net_chips: 5, bb100: 1 }] };
+    const held = applyMessage({}, snap({}), 0);
+    const tableStats = (table: string) => msg({ table, type: 'table_stats' as ServerMessage['type'], payload: old });
+    expect(applyMessage(held, tableStats(T), 100)).toBe(held);
+    expect(applyMessage(held, tableStats('unseen'), 100)).toBe(held);
+    expect(applyMessage({}, snap({ stats: old }), 0)).toEqual(held);
+  });
+
+  it("takes a snapshot's depth and button draw, and leaves out what it does not carry", () => {
+    const t = applyMessage({}, snap({ startingStack: 2000, buttonCards: [{ playerIdx: 1, playerName: 'B', card: '2c' }], buttonWinner: { playerIdx: 1, playerName: 'B' } }), 0)[T];
     expect(t.startingStack).toBe(2000);
-    expect(t.pnl).toEqual({ hands: 9, models: [] });
     expect(t.buttonDetermination).toEqual({ cards: [{ playerIdx: 1, playerName: 'B', card: '2c' }], winnerIdx: 1, winnerName: 'B', isComplete: true });
     const bare = applyMessage({}, snap({}), 0)[T];
     expect('startingStack' in bare).toBe(false);
-    expect('pnl' in bare).toBe(false);
     expect(bare.buttonDetermination).toBeNull();
     const drawing = applyMessage({}, snap({ buttonCards: [{ playerIdx: 1, playerName: 'B', card: '2c' }] }), 0)[T];
     expect(drawing.buttonDetermination).toEqual({ cards: [{ playerIdx: 1, playerName: 'B', card: '2c' }], winnerIdx: null, winnerName: null, isComplete: false });

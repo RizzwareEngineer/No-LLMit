@@ -114,7 +114,7 @@ func TestNewConnectionsShareOneSnapshotEncodingWithTheirOwnClocks(t *testing.T) 
 	h := newHubFor(2)
 	thinking := ServerMessage{Type: MsgLLMThinking, Payload: LLMThinkingPayload{Turn: 2, BudgetMs: 45000, startedAt: time.Now().Add(-20 * time.Second)}}
 	h.publish("tbl_a", &tableSnap{index: 0, State: GameStatePayload{HandNumber: 4, Players: []PlayerStatePayload{{Name: "A"}}}, Turn: &thinking, nextHandAt: time.Now().Add(9 * time.Second)}, nil, handStartMsg(4))
-	h.publish("tbl_b", &tableSnap{index: 1, State: GameStatePayload{HandNumber: 7}, nextHandAt: time.Now().Add(-time.Second)}, []byte(`{"hands":3,"models":[]}`), handStartMsg(7))
+	h.publish("tbl_b", &tableSnap{index: 1, State: GameStatePayload{HandNumber: 7}, Notice: &TableNoticePayload{Kind: NoticeCap, Message: "cap"}, nextHandAt: time.Now().Add(-time.Second)}, nil, handStartMsg(7))
 
 	read := func() map[string]tableSnap {
 		b, err := h.since(0, true).snapshotFrame()
@@ -131,12 +131,12 @@ func TestNewConnectionsShareOneSnapshotEncodingWithTheirOwnClocks(t *testing.T) 
 		out := map[string]tableSnap{}
 		for k, raw := range m.Payload.Tables {
 			var s struct {
-				State GameStatePayload
-				Turn  *struct{ Payload LLMThinkingPayload }
-				Stats json.RawMessage
+				State  GameStatePayload
+				Turn   *struct{ Payload LLMThinkingPayload }
+				Notice *TableNoticePayload
 			}
 			json.Unmarshal(raw, &s)
-			ts := tableSnap{State: s.State, Stats: s.Stats}
+			ts := tableSnap{State: s.State, Notice: s.Notice}
 			if s.Turn != nil {
 				ts.Turn = &ServerMessage{Payload: s.Turn.Payload}
 			}
@@ -155,7 +155,7 @@ func TestNewConnectionsShareOneSnapshotEncodingWithTheirOwnClocks(t *testing.T) 
 	if e, next := a.Turn.Payload.(LLMThinkingPayload).ElapsedMs, a.State.NextHandInMs; e < 20000 || next <= 8000 || next > 9000 {
 		t.Errorf("elapsed %d, want at least 20000; next hand in %d, want just under 9000", e, next)
 	}
-	if b := first["tbl_b"]; b.State.NextHandInMs != 0 || b.State.HandNumber != 7 || string(b.Stats) != `{"hands":3,"models":[]}` {
+	if b := first["tbl_b"]; b.State.NextHandInMs != 0 || b.State.HandNumber != 7 || b.Notice == nil || *b.Notice != (TableNoticePayload{Kind: NoticeCap, Message: "cap"}) {
 		t.Errorf("tbl_b %+v", b)
 	}
 	h.publish("tbl_b", &tableSnap{index: 1, State: GameStatePayload{HandNumber: 8}}, nil, handStartMsg(8))

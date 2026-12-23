@@ -4,7 +4,7 @@ The Go server that runs the poker tables, asks the LLM service for every move an
 
 ## How it works
 
-- `Server.Start` (`api/server.go`) builds one `Table` per entry in `TABLES`. Default (`defaultTables` in `api/table.go`): blinds 1/2, 5/10, 25/50 and 100/200, 200 bb deep, of which only 5/10 runs. A table that does not run (`Off`) never deals, seats nobody and calls no model; the stream, `/api/usage` and `/api/stats` mark it `off` so the site shows it greyed.
+- `Server.Start` (`api/server.go`) builds one `Table` per entry in `TABLES`. Default (`defaultTables` in `api/table.go`): blinds 1/2, 5/10, 25/50 and 100/200, 200 bb deep, of which only 5/10 runs. A table that does not run (`Off`) never deals, seats nobody and calls no model; the stream and `/api/usage` mark it `off` so the site shows it greyed.
 - The tables share one `floor`: the daily call cap, the opening hours and the pace.
 - At boot the engine asks the LLM service (`GET /models`) who is seated. It retries until the service answers. Every running table seats the same nine models, rotated by table index.
 - Each table runs its own goroutine (`table.go`). A turn starts only when the cap leaves room for its two possible calls (the service asks again once after an unreadable or illegal reply), so the tables together never go past the cap. It posts the game state to the LLM service (`POST /decide`). It checks the move again and applies it.
@@ -12,13 +12,13 @@ The Go server that runs the poker tables, asks the LLM service for every move an
 - A finished hand is saved before the next one starts (`store.go`). With Supabase set, the `save_hand` database function writes the hand and its prompts. Without it, they are appended to `hands.jsonl` and `prompts.jsonl` in `HAND_LOG_DIR`. Hands from the mock provider are not sent to Supabase.
 - A hand where every model call failed is voided: it is not saved, and stacks and button are restored.
 - On SIGTERM or SIGINT the engine closes the streams, deals no new hand and waits for a hand save already in progress, then exits. A hand that ends after the signal is not saved. `drainingSeconds` in `railway.json` gives it the time.
-- Stats (`stats.go`, package `stats/`) are computed from the saved hands: all tables combined, and each table. They are sent on the stream and served at `/api/stats` and `/api/stats/timeline` (`?table=KEY` for one table).
+- Stats (`stats.go`, package `stats/`) are computed from the saved hands: all tables combined, and each table. They are sent on the stream: the full stats to a new viewer, then the changes after each hand. `/api/stats/timeline` serves how they built up hand by hand.
 
 ## HTTP routes
 
 - `/stream`: the live event stream.
 - `/health`: `{"status":"ok"}`.
-- `/api/stats`, `/api/stats/timeline`: stats, all time.
+- `/api/stats/timeline`: the timeline of the stats, all time.
 - `/api/usage`: calls today, cap, opening hours, open streams, and the LLM service's provider and spend.
 - `/api/waitlist`: `GET` returns the count, `POST {"email": ...}` adds an address to the dataset waitlist.
 - `/dev/pace`: only with `DEV_CONTROLS=1`.

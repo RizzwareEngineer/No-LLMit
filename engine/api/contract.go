@@ -38,7 +38,6 @@ var streamPayloads = map[MessageType]string{
 	MsgTableNotice:  "TableNoticePayload",
 	MsgSnapshot:     "SnapshotPayload",
 	MsgStats:        "StatsPayload | StatsChangePayload",
-	MsgTableStats:   "TablePnLPayload",
 }
 
 type frameUnion struct {
@@ -65,8 +64,6 @@ var contractRoots = []contractType{
 	{"LLMActionPayload", reflect.TypeOf(LLMActionPayload{})},
 	{"ButtonCardPayload", reflect.TypeOf(ButtonCardPayload{})},
 	{"ButtonWinnerPayload", reflect.TypeOf(ButtonWinnerPayload{})},
-	{"TablePnLPayload", reflect.TypeOf(tablePnLPayload{})},
-	{"TablePnLRow", reflect.TypeOf(pnlRow{})},
 	{"StatsPayload", reflect.TypeOf(stats.Stats{})},
 	{"StatsChangePayload", reflect.TypeOf(statsChange{})},
 	{"StatsRowChange", reflect.TypeOf(rowChange{})},
@@ -86,7 +83,6 @@ var contractRoots = []contractType{
 }
 
 var contractFieldTypes = map[string]string{
-	"SnapshotTable.stats":        "TablePnLPayload",
 	"SnapshotTable.turn":         "TurnMessage | null",
 	"StatsChangePayload.changed": "StatsRowChange[]",
 	"UsagePayload.llm":           "{ provider: string; spend: { used_usd: number | null; limit_usd: number | null } | null }",

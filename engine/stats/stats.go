@@ -19,7 +19,6 @@ type Stats struct {
 
 type Table struct {
 	Key    string       `json:"key"`
-	Off    bool         `json:"off,omitempty"`
 	Hands  int          `json:"hands"`
 	Models []TableModel `json:"models"`
 }
@@ -194,8 +193,6 @@ type tableAcc struct {
 
 type tableAccs struct {
 	hands  int
-	blinds map[int]int
-	ref    int
 	models map[string]*tableAcc
 }
 
@@ -317,13 +314,12 @@ func (b *Builder) Add(h Hand) {
 	tid := -1
 	if h.TableKey != "" {
 		if b.tables[h.TableKey] == nil {
-			b.tables[h.TableKey] = &tableAccs{models: map[string]*tableAcc{}, blinds: map[int]int{}}
+			b.tables[h.TableKey] = &tableAccs{models: map[string]*tableAcc{}}
 			b.tids[h.TableKey] = len(b.tkeys)
 			b.tkeys = append(b.tkeys, h.TableKey)
 		}
 		at = b.tables[h.TableKey]
 		at.hands++
-		at.ref = countBlind(at.blinds, at.ref, bb)
 		tid = b.tids[h.TableKey]
 	}
 
@@ -522,30 +518,12 @@ func (b *Builder) Stats() Stats {
 	return out
 }
 
-func (b *Builder) TablePnL(key string) (hands int, models []TableModel) {
-	t := b.tables[key]
-	if t == nil {
-		return 0, []TableModel{}
-	}
-	return t.hands, b.tableModels(t, t.ref, false)
-}
-
-func (b *Builder) tableModels(t *tableAccs, ref int, withVs bool) []TableModel {
+func (b *Builder) tableModels(t *tableAccs) []TableModel {
 	out := make([]TableModel, 0, len(t.models))
 	for name, a := range t.models {
-		m := TableModel{Name: name, Hands: a.hands, NetChips: b.chipsInt(a.net, ref)}
-		switch {
-		case a.hands == 0:
-		case withVs:
-			m.BB100 = 100 * a.bbSum / float64(a.hands)
-		default:
-			m.BB100 = 100 * (a.bbSum / float64(a.hands))
-		}
-		if withVs {
-			m.Vs = map[string]Vs{}
-			for o, v := range a.vs {
-				m.Vs[o] = Vs{Pots: v.pots, NetChips: b.chipsInt(v.net, ref), Hands: v.hands}
-			}
+		m := TableModel{Name: name, Hands: a.hands, NetChips: b.chipsInt(a.net, b.ref), BB100: 100 * a.bbSum / float64(a.hands), Vs: map[string]Vs{}}
+		for o, v := range a.vs {
+			m.Vs[o] = Vs{Pots: v.pots, NetChips: b.chipsInt(v.net, b.ref), Hands: v.hands}
 		}
 		out = append(out, m)
 	}
@@ -561,7 +539,7 @@ func (b *Builder) tableModels(t *tableAccs, ref int, withVs bool) []TableModel {
 func (b *Builder) tableResults() []Table {
 	var out []Table
 	for key, t := range b.tables {
-		out = append(out, Table{Key: key, Hands: t.hands, Models: b.tableModels(t, b.ref, true)})
+		out = append(out, Table{Key: key, Hands: t.hands, Models: b.tableModels(t)})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Key < out[j].Key })
 	return out

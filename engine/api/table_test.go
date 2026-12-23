@@ -608,9 +608,8 @@ func TestSnapshotHasEveryTable(t *testing.T) {
 	for _, tbl := range tables {
 		tbl.startGame()
 	}
-	for n := 1; n <= 3; n++ {
-		b := []byte(fmt.Sprintf(`{"hands":%d,"models":[]}`, n))
-		h.publish("5-10-200bb", nil, b, ServerMessage{Type: MsgTableStats, Payload: json.RawMessage(b)})
+	for _, kind := range []NoticeKind{NoticeCap, NoticeOutage, NoticeSaving} {
+		tables[1].setNotice(TableNoticePayload{Kind: kind})
 	}
 	b, err := h.since(0, true).snapshotFrame()
 	if err != nil {
@@ -633,11 +632,11 @@ func TestSnapshotHasEveryTable(t *testing.T) {
 			t.Errorf("%s: %+v", c.key(), s)
 		}
 	}
-	if got := string(snap.Tables["5-10-200bb"].Stats); got != `{"hands":3,"models":[]}` {
-		t.Errorf("5/10 table_stats in the snapshot: %s, want the latest of three", got)
+	if got := snap.Tables["5-10-200bb"].Notice; got == nil || got.Kind != NoticeSaving {
+		t.Errorf("5/10 notice in the snapshot: %+v, want the latest of three", got)
 	}
-	if s := snap.Tables["1-2-200bb"]; s.Stats != nil || s.State.Players[0].Name != "A" || snap.Tables["5-10-200bb"].State.Players[0].Name != "B" {
-		t.Errorf("1/2: stats %s, seats rotated per table: %s then %s", s.Stats, s.State.Players[0].Name, snap.Tables["5-10-200bb"].State.Players[0].Name)
+	if s := snap.Tables["1-2-200bb"]; s.Notice != nil || s.State.Players[0].Name != "A" || snap.Tables["5-10-200bb"].State.Players[0].Name != "B" {
+		t.Errorf("1/2: notice %+v, seats rotated per table: %s then %s", s.Notice, s.State.Players[0].Name, snap.Tables["5-10-200bb"].State.Players[0].Name)
 	}
 	if _, err := tables[3].dealHand(); err != nil {
 		t.Fatal(err)
