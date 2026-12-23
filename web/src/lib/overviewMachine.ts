@@ -4,7 +4,7 @@ export type Phase = 'grow' | 'fill' | 'hold' | 'empty' | 'shrink' | 'leave' | 'p
 export type Move = { phase: Phase; from: string | null; to: string | null };
 export type Way = { shown: string | null | undefined; move: Move | null; landing: boolean; ready: boolean };
 export type Wish = { on: boolean; target: string | null; landing: boolean };
-export type WayEvent = ({ kind: 'wish' } & Wish) | { kind: 'done' | 'land' | 'warm' };
+type WayEvent = ({ kind: 'wish' } & Wish) | { kind: 'done' | 'land' | 'warm' };
 
 export const NO_OVERVIEW: Way = { shown: undefined, move: null, landing: false, ready: false };
 

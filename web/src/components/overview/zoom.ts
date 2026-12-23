@@ -4,7 +4,7 @@ import { EASE } from '@/lib/tokens';
 
 type FromTo = readonly [number, number];
 type Scene = { duration: number; easing: string; size?: FromTo; text?: FromTo; raised?: boolean; leaving?: boolean; overview: FromTo };
-export type ZoomPhase = Exclude<Phase, 'leave' | 'push'>;
+type ZoomPhase = Exclude<Phase, 'leave' | 'push'>;
 
 const SCENES: Record<ZoomPhase, Scene> = {
   grow: { duration: ZOOM_MS, easing: EASE, size: [0, 1], text: [0, 0], raised: true, overview: [1, 0] },
