@@ -79,10 +79,9 @@ var contractRoots = []contractType{
 }
 
 var contractFieldTypes = map[string]string{
-	"StreamFrame.stats":          "StatsPayload | StatsChangePayload",
-	"StatsChangePayload.changed": "StatsRowChange[]",
-	"UsagePayload.llm":           "{ provider: string; spend: { used_usd: number | null; limit_usd: number | null } | null }",
-	"ProfileRows.rows":           "(number | null)[][]",
+	"StreamFrame.stats": "StatsPayload | StatsChangePayload",
+	"UsagePayload.llm":  "{ provider: string; spend: { used_usd: number | null; limit_usd: number | null } | null }",
+	"ProfileRows.rows":  "(number | null)[][]",
 }
 
 var contractStringUnions = map[reflect.Type]string{

@@ -72,8 +72,8 @@ func TestPercentsSumTo100AndKeepALiveDrawAboveZero(t *testing.T) {
 		{[]float64{1, 1, 1, 1, 1, 1}, []int{17, 17, 17, 17, 16, 16}},
 	}
 	for _, c := range cases {
-		if got := Percents(c.in); !reflect.DeepEqual(got, c.want) {
-			t.Errorf("Percents(%v) = %v, want %v", c.in, got, c.want)
+		if got := percents(c.in); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("percents(%v) = %v, want %v", c.in, got, c.want)
 		}
 	}
 }
