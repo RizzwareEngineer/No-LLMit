@@ -100,7 +100,7 @@ func TestATurnWhoseCallToTheModelServiceFailedCountsAsTwoCalls(t *testing.T) {
 	tbl := testTable(t)
 	tbl.floor.models = fakeModels{decide: decide}
 	tbl.floor.pace, tbl.floor.dailyCallCap = 1e-6, 100
-	if _, err := tbl.dealHand(); err != nil {
+	if err := tbl.dealHand(); err != nil {
 		t.Fatal(err)
 	}
 	day := tbl.waitForBudget()

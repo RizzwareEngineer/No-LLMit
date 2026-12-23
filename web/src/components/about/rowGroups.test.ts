@@ -14,7 +14,7 @@ const PROMPT = 'Blinds 5/10.\n\nYou are Player 3 (UTG), 2,000 (200 BB), holding 
 const REPLY = 'ACTION: raise\nAMOUNT: 30\nREASON: Ace-king opens from early position.';
 const state = (handNumber: number) => stateOf({ handNumber, players: stateOf().players.map((p, i) => ({ ...p, currentBet: [5, 10][i] ?? 0 })) });
 const raised = moveOf('RAISE', 30, 'Ace-king opens from early position.', { replies: [REPLY], parsed: { action: 'RAISE', amount: 30, reason: 'Ace-king opens from early position.' } });
-const LEGAL = [{ type: 'FOLD' }, { type: 'CALL', amount: 10 }, { type: 'RAISE', min: 20, max: 2000 }, { type: 'ALL-IN', amount: 2000 }];
+const LEGAL = [{ type: 'FOLD' }, { type: 'CALL', amount: 10 }, { type: 'RAISE', min: 20, max: 2000 }, { type: 'ALL_IN', amount: 2000 }];
 
 function logged(rows: TablePayload[]): DataRow {
   let tables: Tables = {}, log = EMPTY_LOG;
@@ -117,7 +117,7 @@ test('a raise that can only be the all-in keeps its size, and a first bet is cal
     const row = values(decided(moveOf(action, amount, 'Jam.', { replies: ['ACTION: raise'], parsed: { action, amount, reason: 'Jam.' }, status: 'ok' }), { legalActions }));
     return [row.parsed_action, row.parsed_raise_to];
   };
-  assert.deepEqual(parsedOf('ALL_IN', 300, [{ type: 'FOLD' }, { type: 'CALL', amount: 200 }, { type: 'ALL-IN', amount: 300 }]), ['all_in', 300]);
+  assert.deepEqual(parsedOf('ALL_IN', 300, [{ type: 'FOLD' }, { type: 'CALL', amount: 200 }, { type: 'ALL_IN', amount: 300 }]), ['all_in', 300]);
   assert.deepEqual(parsedOf('RAISE', 60, [{ type: 'CHECK' }, { type: 'BET', min: 10, max: 2000 }]), ['bet', 60]);
 });
 
@@ -157,7 +157,7 @@ test('the example reads as its own prompt and reply', () => {
 });
 
 test('action words are the exporter\'s: lower case, all_in, and a raise with nothing to call is a bet', () => {
-  assert.deepEqual(['FOLD', 'ALL-IN', 'ALL_IN', 'RAISE', 'CALL'].map(a => datasetWord(a)), ['fold', 'all_in', 'all_in', 'raise', 'call']);
+  assert.deepEqual(['FOLD', 'ALL_IN', 'RAISE', 'CALL'].map(a => datasetWord(a)), ['fold', 'all_in', 'raise', 'call']);
   assert.equal(datasetWord('RAISE', ['FOLD', 'CHECK', 'BET']), 'bet');
   assert.equal(datasetWord(null), null);
 });

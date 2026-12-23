@@ -133,7 +133,7 @@ func TestReplayHandShowsAnAllInThatPlayedAsACall(t *testing.T) {
 		t.Fatalf("the move says %+v", said)
 	}
 	for _, row := range rows[i+1:] {
-		if p := row.State.Players[a.Seat]; p.LastAction != "ALL-IN" || p.LastAmount != 0 || p.Status != "active" {
+		if p := row.State.Players[a.Seat]; p.LastAction != "ALL_IN" || p.LastAmount != 0 || p.Status != "active" {
 			t.Fatalf("the seat shows %+v", p)
 		}
 	}
@@ -157,7 +157,7 @@ func TestReplayHandShowsTheAllInOnlyWhileTheCallIsTheSeatsLastMove(t *testing.T)
 		got, was := row.State.Players[seat], plain[i].State.Players[seat]
 		if i > from && i <= until && was.LastAction == "CALL" {
 			marked++
-			was.LastAction, was.LastAmount = "ALL-IN", 0
+			was.LastAction, was.LastAmount = "ALL_IN", 0
 		}
 		if got.LastAction != was.LastAction || got.LastAmount != was.LastAmount {
 			t.Fatalf("row %d shows %s %d, want %s %d", i, got.LastAction, got.LastAmount, was.LastAction, was.LastAmount)

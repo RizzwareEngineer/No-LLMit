@@ -51,7 +51,7 @@ var contractRoots = []contractType{
 	{"TablePayload", reflect.TypeOf(TablePayload{})},
 	{"TurnPayload", reflect.TypeOf(TurnPayload{})},
 	{"MovePayload", reflect.TypeOf(MovePayload{})},
-	{"LegalAction", reflect.TypeOf(game.LLMValidAction{})},
+	{"LegalAction", reflect.TypeOf(game.LegalAction{})},
 	{"ParsedAction", reflect.TypeOf(history.ParsedAction{})},
 	{"GameStatePayload", reflect.TypeOf(GameStatePayload{})},
 	{"PlayerStatePayload", reflect.TypeOf(PlayerStatePayload{})},

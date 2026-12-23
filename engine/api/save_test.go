@@ -426,7 +426,7 @@ func TestSaveHandKeepsMockHandsOutOfSupabase(t *testing.T) {
 		tbl.floor.saver, tbl.promptInfo = saver, c.atTable
 		saved := 0
 		tbl.floor.onSaved = func(history.HandRecord) { saved++ }
-		tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", nil)
+		tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", 0, "", nil)
 		tbl.recorder.promptInfo = c.hand
 		voided := tbl.saveHand(context.Background())
 		var got []client.PromptInfo

@@ -24,7 +24,7 @@ func blindsAllInHand(t *testing.T) history.HandRecord {
 	if err := gs.StartHand(); err != nil {
 		t.Fatal(err)
 	}
-	rec := newHandRecorder(gs, "tbl_blinds", "", nil)
+	rec := newHandRecorder(gs, "tbl_blinds", "", 0, "", nil)
 	for !gs.IsHandComplete() {
 		gs.AdvanceStreet()
 	}

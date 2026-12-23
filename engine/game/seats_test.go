@@ -20,7 +20,7 @@ func TestNextSeat(t *testing.T) {
 		{"past folded seats", []PlayerStatus{in, folded, folded, in}, 0, Player.canAct, 3},
 		{"past folded seats and round the end", []PlayerStatus{folded, in, in, folded}, 2, Player.canAct, 1},
 		{"past an all-in seat when it has to act", []PlayerStatus{in, allIn, in}, 0, Player.canAct, 2},
-		{"an all-in seat is still in the hand", []PlayerStatus{in, allIn, in}, 0, Player.inHand, 1},
+		{"an all-in seat is still in the hand", []PlayerStatus{in, allIn, in}, 0, Player.InHand, 1},
 		{"back to the same seat when no other is left", []PlayerStatus{folded, in, allIn}, 1, Player.canAct, 1},
 		{"nobody left", []PlayerStatus{folded, allIn, folded}, 1, Player.canAct, -1},
 	}
@@ -40,6 +40,7 @@ func TestNextSeat(t *testing.T) {
 		if small, big := gs.blindSeats(); small != 2 || big != 4 || gs.CurrentPlayerIdx != 0 {
 			t.Errorf("blinds at %d and %d, seat %d acts first, want 2, 4 and 0", small, big, gs.CurrentPlayerIdx)
 		}
+		play(t, gs, foldMove, foldMove, streetMove)
 		gs.ButtonIdx = 4
 		gs.Players[0].Stack = 0
 		if err := gs.StartHand(); err != nil {

@@ -13,7 +13,7 @@ import (
 func whyRow(gs *game.GameState, shown map[int]bool, startingStack int, turn *TurnPayload) TablePayload {
 	p := ConvertGameState(gs)
 	for seat, allIn := range shown {
-		if allIn && gs.Players[seat].LastAction != nil {
+		if allIn && gs.Players[seat].LastMove.Name != "" {
 			p.Players[seat].LastAction = game.ActionAllIn.String()
 			p.Players[seat].LastAmount = 0
 		}
@@ -79,8 +79,8 @@ func checkDecision(gs *game.GameState, p game.Player, idx, turns int, a history.
 		return fmt.Errorf("decision %d: %s sits there, the record says %s", a.N, p.Name, a.Player)
 	case a.Street != gs.Street.String():
 		return fmt.Errorf("decision %d: the game is on the %s, the record on the %s", a.N, gs.Street, a.Street)
-	case a.ToCall != amountToCall(gs, p):
-		return fmt.Errorf("decision %d: %d to call, the record says %d", a.N, amountToCall(gs, p), a.ToCall)
+	case a.ToCall != gs.ToCall(p):
+		return fmt.Errorf("decision %d: %d to call, the record says %d", a.N, gs.ToCall(p), a.ToCall)
 	case a.StackBefore != p.Stack:
 		return fmt.Errorf("decision %d: stack %d, the record says %d", a.N, p.Stack, a.StackBefore)
 	case a.PotBefore != gs.PotTotal():
@@ -154,7 +154,7 @@ func (r *replay) takeTurn() error {
 
 	r.shown[idx] = calledAllIn(a)
 	*r.gs = *next
-	if streetDueAfterAction(r.gs) {
+	if streetFollowsAtOnce(r.gs) {
 		r.gs.AdvanceStreet()
 	}
 	played := moved
@@ -191,9 +191,6 @@ func saidMove(a history.ActionRecord) *MovePayload {
 }
 
 func (r *replay) checkEnd() error {
-	if !r.gs.IsHandComplete() {
-		return fmt.Errorf("the hand stalls on the %s", r.gs.Street)
-	}
 	if r.turns != len(r.rec.Actions) {
 		return fmt.Errorf("the hand ends after %d decisions, the record has %d", r.turns, len(r.rec.Actions))
 	}

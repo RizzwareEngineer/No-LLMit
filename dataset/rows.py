@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 
 import hh
 from checks import check_net_seats, check_seats
-from replay import STREET_CARDS, kind, replay
+from replay import STREET_CARDS, replay
 from schema import DAY_TABLES
 
 USAGE = ("tokens_in", "tokens_out", "reasoning_tokens", "cached_tokens", "cost_usd")
@@ -27,7 +27,6 @@ def hand_day(hand) -> str:
 
 
 def word(k, legal_kinds=()):
-    k = kind(k)
     if not k:
         return None
     if k == "RAISE" and "BET" in legal_kinds:
@@ -46,7 +45,7 @@ def _parsed(attempt, legal_kinds):
     p = attempt["parsed"] if attempt else None
     if not p:
         return {"parsed_action": None, "parsed_raise_to": None, "parsed_reason": None}
-    k, stated = kind(p["action"]), kind(attempt["stated_action"])
+    k, stated = p["action"], attempt["stated_action"]
     sized = k in ("RAISE", "BET") or (k == "ALL_IN" and stated in ("RAISE", "BET"))
     return {"parsed_action": word(k, legal_kinds), "parsed_raise_to": p["amount"] if sized else None,
             "parsed_reason": p["reason"]}
@@ -58,7 +57,7 @@ def _texts(prompt):
 
 def _replies(a, prompt):
     attempts, texts = a["attempts"], _texts(prompt)
-    final = texts[attempts[-1]["attempt"]] if attempts else {"raw": prompt["raw_reply"] or None, "reasoning": None}
+    final = texts[attempts[-1]["attempt"]] if attempts else {"raw": None, "reasoning": None}
     rejected = attempts[0] if attempts and a["retried"] else None
     return {"user_prompt": prompt["prompt"], "raw_reply": final["raw"], "reasoning_text": final["reasoning"] or None,
             "rejected_reply": texts[rejected["attempt"]]["raw"] if rejected else None,
@@ -79,7 +78,7 @@ def _amount_adjusted(parsed, a, state):
 
 
 def _legal_kinds(a):
-    return {kind(la["type"]) for la in a["legal_actions"]}
+    return {la["type"] for la in a["legal_actions"]}
 
 
 def _of_the_hand(h):

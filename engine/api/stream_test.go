@@ -143,7 +143,7 @@ func TestTheRowKeepsTheAppliedMoveUntilTheNextHand(t *testing.T) {
 	}
 	tbl := testTable(t)
 	tbl.floor.models = fakeModels{decide: decide}
-	tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", nil)
+	tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", 0, "", nil)
 	row := func() TablePayload { return shownRow(t, tbl.floor.hub, tbl.cfg.key()) }
 
 	seat := tbl.gs.CurrentPlayerIdx
@@ -158,7 +158,7 @@ func TestTheRowKeepsTheAppliedMoveUntilTheNextHand(t *testing.T) {
 	if tbl.floor.calls != 2 {
 		t.Errorf("a retried turn counted %d calls, want 2", tbl.floor.calls)
 	}
-	tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", nil)
+	tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", 0, "", nil)
 	tbl.playTurn("")
 	if p := row().Turn; p.Turn != 2 {
 		t.Errorf("second turn numbered %d", p.Turn)
@@ -167,7 +167,7 @@ func TestTheRowKeepsTheAppliedMoveUntilTheNextHand(t *testing.T) {
 		t.Errorf("the state does not show the fold: %+v", s.State.Players[seat])
 	}
 
-	if _, err := tbl.dealHand(); err != nil {
+	if err := tbl.dealHand(); err != nil {
 		t.Fatal(err)
 	}
 	if s := row(); s.Turn != nil || tbl.turns != 0 {
@@ -186,7 +186,7 @@ func TestShownMoveIsTheAppliedMove(t *testing.T) {
 		amount                       int
 	}{
 		{&call, nil, "CALL", "CALL", "because", "ok", 30},
-		{&allIn, nil, "ALL_IN", "ALL-IN", "because", "ok", 1000},
+		{&allIn, nil, "ALL_IN", "ALL_IN", "because", "ok", 1000},
 		{&client.LLMDecisionResponse{Action: "RAISE", Amount: 40, Status: "ok"}, nil, "FOLD", "FOLD", "", "engine_rejected", 0},
 		{&client.LLMDecisionResponse{Action: "RAISE", Amount: 80, Status: "timeout"}, nil, "FOLD", "FOLD", "", "timeout", 0},
 		{&illegal, nil, "FOLD", "FOLD", "", "illegal", 0},
@@ -206,7 +206,7 @@ func TestShownMoveIsTheAppliedMove(t *testing.T) {
 		if err := tbl.gs.ProcessAction(game.Action{Type: game.ActionRaise, Amount: 35, PlayerIdx: tbl.gs.CurrentPlayerIdx}); err != nil {
 			t.Fatal(err)
 		}
-		tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", nil)
+		tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", 0, "", nil)
 		seat := tbl.gs.CurrentPlayerIdx
 		tbl.playTurn("")
 		row := shownRow(t, tbl.floor.hub, tbl.cfg.key())
@@ -230,7 +230,7 @@ func TestShownMoveIsTheAppliedMove(t *testing.T) {
 func TestTheRowSaysWhenTheTurnBeganAndWhenTheMoveCame(t *testing.T) {
 	tbl := testTable(t)
 	tbl.floor.pace = 1e-6
-	tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", nil)
+	tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", 0, "", nil)
 	var asked, answered int64
 	decide := func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
 		asked = time.Now().UnixMilli()
@@ -257,7 +257,7 @@ func TestTheRowSaysWhenTheTurnBeganAndWhenTheMoveCame(t *testing.T) {
 func TestDealingTheProbeHandClearsTheOutageNotice(t *testing.T) {
 	tbl := testTable(t)
 	tbl.notice = TableNoticePayload{Kind: "outage", Message: "down"}
-	if _, err := tbl.dealHand(); err != nil {
+	if err := tbl.dealHand(); err != nil {
 		t.Fatal(err)
 	}
 	if row := shownRow(t, tbl.floor.hub, tbl.cfg.key()); row.Notice != nil || row.State.HandNumber != tbl.gs.HandNumber || tbl.floor.hub.seq != 1 {
@@ -324,7 +324,7 @@ func TestTheRowShowsThePromptAsSoonAsItIsKnownAndAfterTheMoveWhatWasSaved(t *tes
 				return &r, nil
 			}
 			tbl.floor.models = fakeModels{decide: decide, render: render}
-			tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", nil)
+			tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", 0, "", nil)
 			tbl.playTurn(tbl.waitForBudget())
 
 			turn := shownRow(t, tbl.floor.hub, tbl.cfg.key()).Turn
