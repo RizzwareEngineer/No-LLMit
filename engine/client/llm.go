@@ -69,17 +69,14 @@ type LLMDecisionResponse struct {
 	Action    string `json:"action"`
 	Amount    int    `json:"amount"`
 	Reason    string `json:"reason"`
-	Raw       string `json:"raw"`
 	LatencyMs int    `json:"latency_ms"`
 
 	Status      string `json:"status"`
-	Retried     bool   `json:"retried"`
 	Error       string `json:"error"`
 	Prompt      string `json:"prompt"`
 	RetryPrompt string `json:"retry_prompt"`
 
 	Provider       string `json:"provider"`
-	Model          string `json:"model"`
 	PromptVersion  string `json:"prompt_version"`
 	ModelRequested string `json:"model_requested"`
 
@@ -88,8 +85,9 @@ type LLMDecisionResponse struct {
 
 type Attempt struct {
 	history.AttemptRecord
-	Raw       *string `json:"raw"`
-	Reasoning *string `json:"reasoning"`
+	RetryPrompt string  `json:"retry_prompt"`
+	Raw         *string `json:"raw"`
+	Reasoning   *string `json:"reasoning"`
 }
 
 func GetLLMDecision(req DecisionRequest, budget time.Duration) (*LLMDecisionResponse, error) {

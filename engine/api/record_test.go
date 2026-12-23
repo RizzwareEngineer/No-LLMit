@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -43,7 +44,8 @@ func playTable(t *testing.T, names []string, stacks []int, holes [][]string, boa
 		reply := script[0]
 		script = script[1:]
 		idx := gs.CurrentPlayerIdx
-		reply.Provider, reply.PromptVersion, reply.Model = "test", "v1", "model-"+gs.Players[idx].Name
+		reply.Provider, reply.PromptVersion = "test", "v1"
+		reply.Attempts = answeredBy("model-"+gs.Players[idx].Name, reply.Attempts)
 		reply.Prompt = fmt.Sprintf("You are Player %d (%s).\n\nLegal actions:\n- FOLD", idx+1, gs.PositionName(idx))
 		return &reply, nil
 	}
@@ -83,7 +85,18 @@ func mustCards(t *testing.T, ss []string) []game.Card {
 }
 
 func reply(action string, amount int) client.LLMDecisionResponse {
-	return client.LLMDecisionResponse{Action: action, Amount: amount, Reason: "because", Raw: "ACTION: " + action, Status: "ok"}
+	return client.LLMDecisionResponse{Action: action, Amount: amount, Reason: "because", Status: "ok",
+		Attempts: []client.Attempt{attempt(1, "ACTION: "+action, "", "", nil)}}
+}
+
+func answeredBy(model string, attempts []client.Attempt) []client.Attempt {
+	named := slices.Clone(attempts)
+	for i := range named {
+		if named[i].Raw != nil {
+			named[i].Model = &model
+		}
+	}
+	return named
 }
 
 func netSum(r history.HandRecord) int {
@@ -170,7 +183,11 @@ func TestHandRecordListsTheShowdownOnlyWhenTheHandWentToOne(t *testing.T) {
 
 func missed(status, action string, amount int) client.LLMDecisionResponse {
 	r := reply(action, amount)
-	r.Status, r.Retried, r.Raw = status, true, "ACTION: "+action+"\n\n--- retry ---\nACTION: "+action
-	r.RetryPrompt = "Your reply was invalid: ..."
+	r.Status, r.Attempts = status, append(r.Attempts, askedAgain("Your reply was invalid: ...", attempt(2, "ACTION: "+action, "", "", nil)))
 	return r
+}
+
+func askedAgain(question string, second client.Attempt) client.Attempt {
+	second.RetryPrompt = question
+	return second
 }

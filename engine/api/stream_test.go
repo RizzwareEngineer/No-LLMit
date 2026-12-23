@@ -141,8 +141,7 @@ func TestTheRowKeepsTheAppliedMoveUntilTheNextHand(t *testing.T) {
 		askLLM = old
 	}(askLLM)
 	askLLM = func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
-		r := reply("FOLD", 0)
-		r.Retried = true
+		r := missed("ok", "FOLD", 0)
 		return &r, nil
 	}
 	tbl := testTable(t)
@@ -184,6 +183,7 @@ func TestShownMoveIsTheAppliedMove(t *testing.T) {
 	}(askLLM)
 	call := reply("CALL", 999)
 	allIn := reply("ALL_IN", 0)
+	illegal := missed("illegal", "RAISE", 5)
 	for _, c := range []struct {
 		reply                        *client.LLMDecisionResponse
 		err                          error
@@ -194,7 +194,7 @@ func TestShownMoveIsTheAppliedMove(t *testing.T) {
 		{&allIn, nil, "ALL_IN", "ALL-IN", "because", "ok", 1000},
 		{&client.LLMDecisionResponse{Action: "RAISE", Amount: 40, Status: "ok"}, nil, "FOLD", "FOLD", "", "engine_rejected", 0},
 		{&client.LLMDecisionResponse{Action: "RAISE", Amount: 80, Status: "timeout"}, nil, "FOLD", "FOLD", "", "timeout", 0},
-		{&client.LLMDecisionResponse{Action: "RAISE", Amount: 5, Reason: "min-raise", Status: "illegal", Retried: true}, nil, "FOLD", "FOLD", "", "illegal", 0},
+		{&illegal, nil, "FOLD", "FOLD", "", "illegal", 0},
 		{&client.LLMDecisionResponse{Action: "CALL"}, nil, "FOLD", "FOLD", "", "service_error", 0},
 		{nil, errors.New("connection refused"), "FOLD", "FOLD", "", "service_error", 0},
 	} {

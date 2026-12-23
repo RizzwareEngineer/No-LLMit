@@ -48,9 +48,7 @@ func move(action string, amount int) client.LLMDecisionResponse {
 }
 
 func secondTry(final client.LLMDecisionResponse, first, second client.Attempt) client.LLMDecisionResponse {
-	r := withAttempts(final, first, second)
-	r.Retried, r.RetryPrompt, r.Raw = true, "That reply wasn't legal: "+*first.Problem, *first.Raw+"\n\n--- retry ---\n"+*second.Raw
-	return r
+	return withAttempts(final, first, askedAgain("That reply wasn't legal: "+*first.Problem, second))
 }
 
 func timedOut() client.LLMDecisionResponse {
@@ -82,7 +80,7 @@ func savedHandOf(t *testing.T, s scriptedHand) rpcBody {
 		if r.Status == history.StatusServiceError {
 			return nil, errors.New(r.Error)
 		}
-		r.Provider, r.PromptVersion, r.Model = "test", "c8afdf7", "model-"+req.PlayerName
+		r.Provider, r.PromptVersion, r.Attempts = "test", "c8afdf7", answeredBy("model-"+req.PlayerName, r.Attempts)
 		return &r, nil
 	}
 	tbl := testTable(t)
