@@ -25,24 +25,16 @@ type floor struct {
 	closeHour int
 	hoursZone *time.Location
 
-	saves sync.WaitGroup
+	saves sync.RWMutex
 }
 
 func (f *floor) beginSave(ctx context.Context) bool {
-	f.countsMu.Lock()
-	defer f.countsMu.Unlock()
-	if ctx.Err() != nil {
-		return false
-	}
-	f.saves.Add(1)
-	return true
+	return ctx.Err() == nil && f.saves.TryRLock()
 }
 
-func (f *floor) waitForSaves() {
-	f.countsMu.Lock()
-	f.countsMu.Unlock()
-	f.saves.Wait()
-}
+func (f *floor) endSave() { f.saves.RUnlock() }
+
+func (f *floor) stopSaves() { f.saves.Lock() }
 
 func newFloor(c Config) *floor {
 	f := &floor{dailyCallCap: c.DailyCallCap, openHour: c.OpenHour, closeHour: c.CloseHour, hoursZone: c.Zone, pace: c.Pace, seed: c.Seed, engineCommit: c.EngineCommit}

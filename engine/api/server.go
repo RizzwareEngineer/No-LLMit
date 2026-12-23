@@ -77,7 +77,7 @@ func (s *Server) Start(ctx context.Context, c Config) error {
 	if err := srv.Shutdown(stopCtx); err != nil {
 		log.Printf("HTTP shutdown: %v", err)
 	}
-	s.floor.waitForSaves()
+	s.floor.stopSaves()
 	log.Printf("Stopped")
 	return nil
 }

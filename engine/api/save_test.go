@@ -201,12 +201,12 @@ func TestStoppingFinishesTheSaveInProgressAndDealsNoMoreHands(t *testing.T) {
 	}
 	waited := make(chan struct{})
 	go func() {
-		tbl.floor.waitForSaves()
+		tbl.floor.stopSaves()
 		close(waited)
 	}()
 	select {
 	case <-waited:
-		t.Fatal("waitForSaves returned while a save was still running")
+		t.Fatal("the stop returned while a save was still running")
 	case <-time.After(100 * time.Millisecond):
 	}
 	close(saver.release)
@@ -238,7 +238,38 @@ func TestAHandThatEndsAfterTheStopSignalIsNotSaved(t *testing.T) {
 	if saver.tries != 0 || notified != 0 || tbl.gs.HandNumber != 1 || !tbl.gs.IsHandComplete() {
 		t.Errorf("%d tries to save, onSaved %d times, hand #%d complete %v; want the hand played to its end and not saved", saver.tries, notified, tbl.gs.HandNumber, tbl.gs.IsHandComplete())
 	}
-	tbl.floor.waitForSaves()
+}
+
+func TestNoSaveBeginsOnceTheSavesHaveStopped(t *testing.T) {
+	f := &floor{}
+	for range 2 {
+		if !f.beginSave(context.Background()) {
+			t.Fatal("two tables could not save at the same time")
+		}
+	}
+	stopped := make(chan struct{})
+	go func() {
+		f.stopSaves()
+		close(stopped)
+	}()
+	waitFor(t, "the stop to refuse a new save", func() bool {
+		began := f.beginSave(context.Background())
+		if began {
+			f.endSave()
+		}
+		return !began
+	})
+	f.endSave()
+	select {
+	case <-stopped:
+		t.Fatal("the stop did not wait for the second save")
+	case <-time.After(50 * time.Millisecond):
+	}
+	f.endSave()
+	<-stopped
+	if f.beginSave(context.Background()) {
+		t.Error("a save began after the stop")
+	}
 }
 
 type rpcBody struct {

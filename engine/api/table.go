@@ -380,7 +380,7 @@ func (t *Table) saveHand(ctx context.Context) (voided bool) {
 		log.Printf("!!! Hand #%d not saved: the engine is stopping", t.gs.HandNumber)
 		return false
 	}
-	defer t.floor.saves.Done()
+	defer t.floor.endSave()
 	t.saveWithRetry(ctx, store.Hand{Record: record, Prompts: prompts, SystemPrompt: info.SystemPrompt, Settings: info.Settings})
 	return false
 }
