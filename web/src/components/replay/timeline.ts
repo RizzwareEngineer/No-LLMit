@@ -1,5 +1,5 @@
 import type { FiveColumnRows, FourColumnRows, ProfileRows, TimelinePayload } from '@/lib/contract';
-import { type ModelStats, bb100Of } from '@/lib/stats';
+import { type ModelStats, bb100Of, noHandsRow } from '@/lib/stats';
 
 type Profile = Pick<ModelStats, 'hands' | 'bb100' | 'vpip' | 'pfr' | 'af'>;
 type Running = { at: number[]; sum: number[] };
@@ -108,12 +108,12 @@ export function playedAt(tl: Timeline, name: string, hand: number) {
   return h0 + ((h1 - h0) * (hand - s0)) / (s1 - s0);
 }
 
-const NOT_IN_TIMELINE = { bb100_ci: null, aiev_bb100: null, three_bet: null, cbet: null, fold_to_cbet: null, wtsd: null, wsd: null, fold_when_check_free: null, miss_rate: null };
+const replayedRow = (m: ModelStats, known: Partial<ModelStats>): ModelStats => ({ ...noHandsRow(m.name), model: m.model, ...known });
 export function profilesAt(tl: Timeline, models: ModelStats[], i: number) {
   const snap = tl.profiles[i];
   const shown = models.flatMap(m => {
     const r = snap?.get(m.name);
-    return r ? [{ ...m, ...NOT_IN_TIMELINE, ...r }] : [];
+    return r ? [replayedRow(m, r)] : [];
   });
   return { shown, pending: models.filter(m => !snap?.has(m.name)).map(m => m.name) };
 }
@@ -191,5 +191,5 @@ export function matchupsAt(tl: Timeline, models: ModelStats[], hand: number, at?
     if (there) there.net_chips += net;
     if (back) back.net_chips -= net;
   }
-  return models.map(m => ({ ...m, ...resultAt(tl, m, hand, at), vs: vs.get(m.name)! }));
+  return models.map(m => replayedRow(m, { ...resultAt(tl, m, hand, at), vs: vs.get(m.name)! }));
 }
