@@ -402,3 +402,18 @@ test('a size change while a tile is open, then Escape, stays on the statistics',
   expect(await page.locator('#stats').evaluate(e => Math.abs(e.getBoundingClientRect().top))).toBeLessThan(1);
   await expect(current(page)).toHaveAttribute('data-bar-item', 'stats');
 });
+
+test('in a browser without the scrollend event, About is the current screen after a tile was opened and closed, and Stats goes back', async ({ page }) => {
+  await page.addInitScript(() => window.addEventListener('scrollend', e => e.stopImmediatePropagation(), true));
+  await routeToCrowdEngine(page);
+  await page.goto('/');
+  await showStats(page);
+  await openTile(page, '#stats-panel');
+  await closeTile(page);
+  await page.locator('#about').evaluate(e => window.scrollTo({ top: e.getBoundingClientRect().top + window.scrollY, behavior: 'instant' }));
+  await expect(current(page)).toHaveAttribute('data-bar-item', 'about');
+  await expect(page.locator('#stats')).toHaveAttribute('inert', '');
+  await page.locator('[data-desk-bar] [data-bar-item="stats"]').click();
+  await expect(page.locator('#stats-panel')).toBeInViewport({ ratio: 1 });
+  await expect(current(page)).toHaveAttribute('data-bar-item', 'stats');
+});

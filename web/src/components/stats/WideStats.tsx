@@ -146,6 +146,7 @@ export function WideStats({ stats: data, error, tables }: StatsProps) {
       }
       mark('data-glide', false);
       stopPaging();
+      target = null;
       hold(0);
     };
     const back = () => { if (isTile(currentScreen())) move(null); };
