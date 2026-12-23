@@ -585,44 +585,49 @@ func TestTablesNeverGoPastTheSharedCap(t *testing.T) {
 }
 
 func TestCapStopsAndResumesEveryTable(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		tables, _ := testTables(allRunning(defaultTables)...)
-		for _, tbl := range tables {
-			seat(tbl)
+	for _, day := range []string{"2026-11-14", "2027-03-14", "2027-03-15", "2027-11-07", "2027-11-08"} {
+		midnight, err := time.Parse(time.DateOnly, day)
+		if err != nil {
+			t.Fatal(err)
 		}
-		time.Sleep(time.Until(time.Date(2026, 11, 13, 23, 59, 0, 0, time.UTC)))
-		f := tables[0].floor
-		f.dailyCallCap, f.calls, f.callsDay = 8, 7, "2026-11-13"
+		synctest.Test(t, func(t *testing.T) {
+			tables, _ := testTables(allRunning(defaultTables)...)
+			for _, tbl := range tables {
+				seat(tbl)
+			}
+			time.Sleep(time.Until(midnight.Add(-5 * time.Second)))
+			f := tables[0].floor
+			f.dailyCallCap, f.calls, f.callsDay = 8, 7, utcDay(time.Now())
 
-		seen := watchRows(t, f.hub)
-		var wg sync.WaitGroup
-		resumed := make([]time.Time, len(tables))
-		days := make([]string, len(tables))
-		for i, tbl := range tables {
-			wg.Add(1)
-			go func() { defer wg.Done(); days[i] = tbl.waitForBudget(); resumed[i] = time.Now() }()
-		}
-		wg.Wait()
-		midnight := time.Date(2026, 11, 14, 0, 0, 0, 0, time.UTC)
-		for i, tbl := range tables {
-			key := tbl.cfg.key()
-			if rows := seen(tbl); noticeKinds(rows) != "cap," || rows[0].Notice.ReopensAt != "2026-11-14T00:00:00Z" || days[i] != "2026-11-14" {
-				t.Errorf("%s: notices %q, the first %+v, budget day %q; want cap reopening at midnight UTC, then cleared", key, noticeKinds(rows), rows[0].Notice, days[i])
+			seen := watchRows(t, f.hub)
+			var wg sync.WaitGroup
+			resumed := make([]time.Time, len(tables))
+			days := make([]string, len(tables))
+			for i, tbl := range tables {
+				wg.Add(1)
+				go func() { defer wg.Done(); days[i] = tbl.waitForBudget(); resumed[i] = time.Now() }()
 			}
-			if !resumed[i].Equal(midnight) {
-				t.Errorf("%s resumed at %v, want at the first poll after midnight, %v, with every other table", key, resumed[i], midnight)
+			wg.Wait()
+			for i, tbl := range tables {
+				key := tbl.cfg.key()
+				if rows := seen(tbl); noticeKinds(rows) != "cap," || rows[0].Notice.ReopensAt != day+"T00:00:00Z" || days[i] != day {
+					t.Errorf("%s: notices %q, the first %+v, budget day %q; want cap reopening at midnight UTC, then cleared", key, noticeKinds(rows), rows[0].Notice, days[i])
+				}
+				if !resumed[i].Equal(midnight.Add(5 * time.Second)) {
+					t.Errorf("%s resumed at %v, want 10 s after it stopped, 5 s into %s, with every other table", key, resumed[i], day)
+				}
 			}
-		}
-		if f.calls != 4 || f.held != 4 || f.callsDay != "2026-11-14" {
-			t.Errorf("%d calls and %d held on %s, want the four turns' 4 and 4 on 2026-11-14", f.calls, f.held, f.callsDay)
-		}
-		for i, tbl := range tables {
-			f.settle(days[i], tbl.cfg.key(), 2)
-		}
-		if _, ok := f.reserve(""); f.calls != 8 || ok {
-			t.Errorf("%d calls after four retried turns; another turn could start past the cap of 8", f.calls)
-		}
-	})
+			if f.calls != 4 || f.held != 4 || f.callsDay != day {
+				t.Errorf("%d calls and %d held on %s, want the four turns' 4 and 4 on %s", f.calls, f.held, f.callsDay, day)
+			}
+			for i, tbl := range tables {
+				f.settle(days[i], tbl.cfg.key(), 2)
+			}
+			if _, ok := f.reserve(""); f.calls != 8 || ok {
+				t.Errorf("%d calls after four retried turns; another turn could start past the cap of 8", f.calls)
+			}
+		})
+	}
 }
 
 func TestTheFirstUpdateHasEveryTable(t *testing.T) {

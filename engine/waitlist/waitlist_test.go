@@ -318,8 +318,8 @@ func TestWaitlistLimitsEachSenderTo5(t *testing.T) {
 
 func TestWaitlistDailyLimit(t *testing.T) {
 	h := New(emptyWaitlist(), 2, "https://no-llmit.com")
-	for i, want := range []int{201, 201, 201, 429, 429} {
-		email := []string{"a@example.com", "a@example.com", "b@example.com", "c@example.com", "a@example.com"}[i]
+	for i, want := range []int{201, 201, 400, 201, 429, 429} {
+		email := []string{"a@example.com", "a@example.com", "junk", "b@example.com", "c@example.com", "a@example.com"}[i]
 		if code := waitlistFrom(h, fmt.Sprintf("203.0.113.%d", i), email); code != want {
 			t.Errorf("request %d (%s): %d, want %d", i+1, email, code, want)
 		}
