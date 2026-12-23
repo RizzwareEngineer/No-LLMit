@@ -211,6 +211,17 @@ func TestWaitlistSupabaseDownFromTheStart(t *testing.T) {
 	}
 }
 
+func TestASignUpThatIsNotStoredGivesItsPlaceBack(t *testing.T) {
+	srv := httptest.NewServer(&fakePostgREST{down: true})
+	defer srv.Close()
+	h := New(store.Open(store.Config{SupabaseURL: srv.URL, SupabaseKey: "k"}).Waitlist, 1, "https://no-llmit.com")
+	for i := range 2 {
+		if code := waitlistFrom(h, "203.0.113.7", "ada@example.com"); code != 503 {
+			t.Errorf("sign-up %d while the storage is down: %d, want 503", i+1, code)
+		}
+	}
+}
+
 func TestTheLogNamesNoAddress(t *testing.T) {
 	defer log.SetOutput(log.Writer())
 	var said strings.Builder

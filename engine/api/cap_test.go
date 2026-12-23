@@ -130,6 +130,31 @@ func TestATurnWhoseCallToTheModelServiceFailedCountsAsTwoCalls(t *testing.T) {
 	}
 }
 
+func TestAnAnswerWithoutAttemptsCountsAsOneCallAndTheRestStaysSetAsideWhileTheTurnThinks(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		tbl := testTable(t)
+		tbl.floor.models = fakeModels{decide: func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
+			return &client.LLMDecisionResponse{}, nil
+		}}
+		tbl.floor.pace, tbl.floor.lineup.CallsPerTurn, tbl.floor.dailyCallCap = 1, 5, 100
+		if _, err := tbl.dealHand(); err != nil {
+			t.Fatal(err)
+		}
+		day := tbl.waitForBudget()
+		go tbl.playTurn(day)
+		time.Sleep(tbl.floor.paced(thinkingDuration) - time.Millisecond)
+		synctest.Wait()
+		if f := tbl.floor; f.calls != 1 || f.held != 4 {
+			t.Errorf("while the turn thinks: %d calls, %d held; want 1 and 4", f.calls, f.held)
+		}
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		if f := tbl.floor; f.calls != 1 || f.held != 0 {
+			t.Errorf("after the turn: %d calls, %d held; want 1 and 0", f.calls, f.held)
+		}
+	})
+}
+
 func TestNoTurnStartsThatCouldGoOverTheDailyLimitHoweverManyCallsATurnTakes(t *testing.T) {
 	const limit = 23
 	for _, most := range []int{1, 2, 5} {

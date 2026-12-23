@@ -620,6 +620,9 @@ func TestCapStopsAndResumesEveryTable(t *testing.T) {
 			if f.calls != 4 || f.held != 4 || f.callsDay != day {
 				t.Errorf("%d calls and %d held on %s, want the four turns' 4 and 4 on %s", f.calls, f.held, f.callsDay, day)
 			}
+			if _, ok := f.reserve(""); ok {
+				t.Error("a fifth turn started")
+			}
 			for i, tbl := range tables {
 				f.settle(days[i], tbl.cfg.key(), 2)
 			}

@@ -203,7 +203,7 @@ func lineup(models modelService) client.Lineup {
 			err = fmt.Errorf("only %d seated", len(l.Seated))
 		}
 		if err == nil {
-			log.Printf("Lineup: %v", l.Seated)
+			log.Printf("Lineup: %v, %d calls and %v per turn", l.Seated, l.CallsPerTurn, l.TurnBudget)
 			return l
 		}
 		if i%12 == 0 {
