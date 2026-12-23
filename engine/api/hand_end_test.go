@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -13,63 +12,21 @@ import (
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
 )
 
-func TestAStalledHandGivesBackItsChipsAndTheButton(t *testing.T) {
-	tbl := testTable(t)
-	saver := &fakeSaver{}
-	tbl.saver = saver
-	tbl.gs = game.NewGame(game.GameConfig{PlayerNames: []string{"A", "B", "C", "D"}, StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}})
-	tbl.gs.HandNumber, tbl.gs.ButtonIdx = 4, 2
-	start, err := tbl.dealHand()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := tbl.gs.ProcessAction(game.Action{Type: game.ActionRaise, Amount: 40, PlayerIdx: tbl.gs.CurrentPlayerIdx}); err != nil {
-		t.Fatal(err)
-	}
-	tbl.gs.CurrentPlayerIdx = -1
-	if tbl.gs.IsHandComplete() || tbl.gs.NeedToAdvanceStreet() {
-		t.Fatal("the hand is not stalled")
-	}
-
-	asked := askLLM
-	defer func() { askLLM = asked }()
-	askLLM = func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
-		t.Error("a model was asked in a hand with nobody to act")
-		return nil, errors.New("nobody to act")
-	}
-
-	tbl.playStreets()
-	tbl.endHand(context.Background(), start)
-	for i, p := range tbl.gs.Players {
-		if p.Stack != start.stacks[i] || p.Winnings != 0 || p.TotalBetThisHand != 0 {
-			t.Errorf("%s has %d (winnings %d, in pot %d), want %d back", p.Name, p.Stack, p.Winnings, p.TotalBetThisHand, start.stacks[i])
-		}
-	}
-	if tbl.gs.ButtonIdx != 2 || tbl.recorder != nil || len(saver.saved) != 0 {
-		t.Errorf("button %d, recorder %v, saved %v", tbl.gs.ButtonIdx, tbl.recorder, saver.saved)
-	}
-	if row := shownRow(t, tbl.hub, tbl.cfg.key()); row.State.Players[0].Stack != start.stacks[0] || row.State.Pot != 0 {
-		t.Errorf("the table still shows %+v", row.State)
-	}
-}
-
 func TestACompletedHandWithNoDecisionIsSaved(t *testing.T) {
 	tbl := testTable(t)
 	saver := &fakeSaver{}
 	var saved []history.HandRecord
-	tbl.saver, tbl.onSaved = saver, func(h history.HandRecord) { saved = append(saved, h) }
+	tbl.floor.saver, tbl.floor.onSaved = saver, func(h history.HandRecord) { saved = append(saved, h) }
 	tbl.promptInfo = promptA
 	tbl.gs = game.NewGame(game.GameConfig{PlayerNames: []string{"A", "B"}, StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}})
 	tbl.gs.Players[0].Stack, tbl.gs.Players[1].Stack = 3, 7
 	asked := 0
-	defer func(old func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error)) {
-		askLLM = old
-	}(askLLM)
-	askLLM = func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
+	decide := func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
 		asked++
 		r := reply("FOLD", 0)
 		return &r, nil
 	}
+	tbl.floor.models = fakeModels{decide: decide}
 
 	tbl.playHand(context.Background())
 	if asked != 0 || len(saved) != 1 {
@@ -96,13 +53,13 @@ func TestAHandAllInFromTheBlindsPausesBeforeEveryStreet(t *testing.T) {
 	tbl := testTable(t)
 	tbl.gs = game.NewGame(game.GameConfig{PlayerNames: []string{"A", "B"}, StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}})
 	tbl.gs.Players[0].Stack, tbl.gs.Players[1].Stack = 3, 7
-	if _, err := tbl.dealHand(); err != nil {
+	if err := tbl.dealHand(); err != nil {
 		t.Fatal(err)
 	}
 	var paused []game.Street
 	tbl.pause = func(d time.Duration) {
-		if d != tbl.paced(postActionDelay) {
-			t.Errorf("a pause of %v on %s, want %v", d, tbl.gs.Street, tbl.paced(postActionDelay))
+		if d != tbl.floor.paced(postActionDelay) {
+			t.Errorf("a pause of %v on %s, want %v", d, tbl.gs.Street, tbl.floor.paced(postActionDelay))
 		}
 		paused = append(paused, tbl.gs.Street)
 	}
@@ -112,25 +69,48 @@ func TestAHandAllInFromTheBlindsPausesBeforeEveryStreet(t *testing.T) {
 	}
 }
 
+func TestTheLastAllInOnTheRiverEndsTheHandWithoutAnotherPause(t *testing.T) {
+	tbl := testTable(t)
+	tbl.floor.pace = 1e-6
+	tbl.floor.models = fakeModels{decide: func(req client.DecisionRequest, _ time.Duration) (*client.LLMDecisionResponse, error) {
+		r := reply(req.LegalActions[1].Type, 0)
+		if len(req.Streets) == 4 {
+			r = reply(req.LegalActions[len(req.LegalActions)-1].Type, 0)
+		}
+		return &r, nil
+	}}
+	if err := tbl.dealHand(); err != nil {
+		t.Fatal(err)
+	}
+	allIn := 0
+	tbl.pause = func(time.Duration) {
+		if tbl.gs.IsStreetDue() {
+			t.Errorf("a pause on the %s with nobody left to act", tbl.gs.Street)
+		}
+		allIn = tbl.gs.CountInHand() - tbl.gs.CountAbleToAct()
+	}
+	tbl.playStreets()
+	if board := len(tbl.gs.CommunityCards); board != 5 || allIn < 2 {
+		t.Errorf("%d cards on the board and %d players all-in, want 5 and at least 2", board, allIn)
+	}
+}
+
 func TestAFallbackMovePausesForTheShortestReadingTime(t *testing.T) {
-	defer func(ask func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error), render func(client.DecisionRequest) (string, error)) {
-		askLLM, renderPrompt = ask, render
-	}(askLLM, renderPrompt)
-	renderPrompt = func(client.DecisionRequest) (string, error) { return "", nil }
 	unread, rejected := reply("FOLD", 0), reply("CHECK", 0)
 	unread.Status = history.StatusIllegal
 	for name, r := range map[string]client.LLMDecisionResponse{"an illegal reply": unread, "a move the engine rejects": rejected} {
 		r.Reason = strings.Repeat("because ", 100)
-		askLLM = func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) { return &r, nil }
+		decide := func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) { return &r, nil }
 		tbl := testTable(t)
+		tbl.floor.models = fakeModels{decide: decide}
 		tbl.floor.pace = 1e-3
-		if _, err := tbl.dealHand(); err != nil {
+		if err := tbl.dealHand(); err != nil {
 			t.Fatal(err)
 		}
 		var paused []time.Duration
 		tbl.pause = func(d time.Duration) { paused = append(paused, d) }
 		tbl.playTurn("2026-11-13")
-		if want := []time.Duration{tbl.paced(minReasoning), tbl.paced(postActionDelay)}; !slices.Equal(paused, want) {
+		if want := []time.Duration{tbl.floor.paced(minReasoning), tbl.floor.paced(postActionDelay)}; !slices.Equal(paused, want) {
 			t.Errorf("%s: paused %v, want %v", name, paused, want)
 		}
 	}

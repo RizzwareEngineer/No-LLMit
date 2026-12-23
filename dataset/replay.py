@@ -3,10 +3,6 @@ from dataclasses import dataclass
 STREET_CARDS = {"preflop": 0, "flop": 3, "turn": 4, "river": 5}
 
 
-def kind(action):
-    return (action or "").upper().replace("-", "_")
-
-
 def played(applied, amount, street_in, top):
     if applied in ("FOLD", "CHECK"):
         return 0, applied.lower()
@@ -115,7 +111,7 @@ class Replay:
             top = max(top, self.big_blind)
         self.compare(a, seat, top)
         seen = self.seen_by(seat)
-        applied, amount = kind(a["applied"]["type"]), a["applied"].get("amount") or 0
+        applied, amount = a["applied"]["type"], a["applied"].get("amount") or 0
         added, action = played(applied, amount, seat.street_in, top)
         if action is None:
             self.problems.append(f"{pid}: unknown applied action {a['applied']['type']!r}")

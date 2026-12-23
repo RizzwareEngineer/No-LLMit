@@ -10,6 +10,7 @@ import (
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
 	"reflect"
 	"runtime"
+	"slices"
 
 	"strings"
 	"sync"
@@ -19,7 +20,7 @@ import (
 )
 
 func TestThePaceSetAtStartStretchesEveryPause(t *testing.T) {
-	if got := newFloor(Config{Pace: 0.2}).paced(time.Second); got != 200*time.Millisecond {
+	if got := newFloor(Config{Pace: 0.2}, nil, nil).paced(time.Second); got != 200*time.Millisecond {
 		t.Errorf("a second at pace 0.2 takes %s", got)
 	}
 }
@@ -85,9 +86,9 @@ func TestUsageSendsTheMomentsTheTableOpensAndClosesToday(t *testing.T) {
 			return moment
 		}
 		tbl := testTable(t)
-		tbl.openHour, tbl.closeHour, tbl.hoursZone = c.openHour, c.closeHour, c.zone
+		tbl.floor.openHour, tbl.floor.closeHour, tbl.floor.hoursZone = c.openHour, c.closeHour, c.zone
 		fakeClock(tbl, at(c.now))
-		body, err := json.Marshal(tbl.Usage())
+		body, err := json.Marshal(tbl.floor.usage(tbl.now()))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -111,19 +112,19 @@ func TestUsageSendsTheMomentsTheTableOpensAndClosesToday(t *testing.T) {
 	}
 }
 
-func TestSeatedPlayersWaitsForAStartingService(t *testing.T) {
+func TestTheLineupWaitsForAStartingService(t *testing.T) {
 	want, calls := []string{"A", "B", "C"}, 0
-	late := func() ([]string, error) {
+	late := func() ([]string, time.Duration, error) {
 		switch calls++; {
 		case calls <= 10:
-			return nil, errors.New("LLM service not reachable")
+			return nil, 0, errors.New("LLM service not reachable")
 		case calls <= 20:
-			return nil, nil
+			return nil, 0, nil
 		}
-		return want, nil
+		return want, 7 * time.Second, nil
 	}
-	if got := seatedPlayers(late, 0); !reflect.DeepEqual(got, want) || calls != 21 {
-		t.Errorf("got %v after %d calls", got, calls)
+	if got, turnBudget := lineup(fakeModels{seated: late}, 0); !reflect.DeepEqual(got, want) || turnBudget != 7*time.Second || calls != 21 {
+		t.Errorf("got %v and a turn budget of %v after %d calls", got, turnBudget, calls)
 	}
 }
 
@@ -161,7 +162,7 @@ func TestVoidedHandRestoresStacksAndButton(t *testing.T) {
 	gs := game.NewGame(game.GameConfig{PlayerNames: []string{"A", "B", "C", "D"}, StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}})
 	gs.ButtonIdx = 0
 	gs.Players[3].Stack = 7
-	start := startOf(gs)
+	start := []int{1000, 1000, 1000, 7}
 	if err := gs.StartHand(); err != nil {
 		t.Fatal(err)
 	}
@@ -173,24 +174,24 @@ func TestVoidedHandRestoresStacksAndButton(t *testing.T) {
 		if err := gs.ProcessAction(game.Action{Type: typ, PlayerIdx: gs.CurrentPlayerIdx}); err != nil {
 			t.Fatal(err)
 		}
-		if gs.NeedToAdvanceStreet() {
+		if gs.IsStreetDue() {
 			gs.AdvanceStreet()
 		}
 	}
-	for gs.NeedToAdvanceStreet() {
+	for gs.IsStreetDue() {
 		gs.AdvanceStreet()
 	}
-	start.restore(gs)
+	gs.TakeBackHand()
 	for i, p := range gs.Players {
-		if p.Stack != start.stacks[i] || p.Winnings != 0 {
-			t.Errorf("%s has %d and winnings %d, want %d and 0 back", p.Name, p.Stack, p.Winnings, start.stacks[i])
+		if p.Stack != start[i] || p.Winnings != 0 {
+			t.Errorf("%s has %d and winnings %d, want %d and 0 back", p.Name, p.Stack, p.Winnings, start[i])
 		}
 	}
 	if gs.ButtonIdx != 0 {
 		t.Errorf("button %d, want 0 back", gs.ButtonIdx)
 	}
-	if len(gs.Winners) != 0 {
-		t.Errorf("winners %+v kept, so seats would show chips the hand no longer gave", gs.Winners)
+	if len(gs.Pots) != 0 {
+		t.Errorf("pots %+v kept, so seats would show chips the hand no longer gave", gs.Pots)
 	}
 	shown := ConvertGameState(gs)
 	if shown.Pot != 0 || len(shown.CommunityCards) != 0 || shown.Street != "complete" {
@@ -204,33 +205,36 @@ func TestVoidedHandRestoresStacksAndButton(t *testing.T) {
 }
 
 func TestRebuyInAVoidedHandIsFlaggedOnTheNextHand(t *testing.T) {
-	defer func(old func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error)) {
-		askLLM = old
-	}(askLLM)
 	status := "api_error"
-	askLLM = func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
+	decide := func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
 		r := reply("FOLD", 0)
 		r.Status = status
 		return &r, nil
 	}
 	tbl := testTable(t)
-	tbl.saver, tbl.dailyCallCap = &fakeSaver{}, 100
-	tbl.pace = 1e-6
+	tbl.floor.models = fakeModels{decide: decide}
+	tbl.floor.saver, tbl.floor.dailyCallCap = &fakeSaver{}, 100
+	tbl.floor.pace = 1e-6
 	var saved []history.HandRecord
-	tbl.onSaved = func(h history.HandRecord) { saved = append(saved, h) }
+	tbl.floor.onSaved = func(h history.HandRecord) { saved = append(saved, h) }
 	tbl.gs.Players[1].Stack = 0
+	button, number := tbl.gs.ButtonIdx, tbl.gs.HandNumber
 
 	tbl.playHand(context.Background())
 	if len(saved) != 0 || tbl.gs.Players[1].Stack != tbl.cfg.startingStack() {
 		t.Fatalf("voided hand: %d saved, B has %d", len(saved), tbl.gs.Players[1].Stack)
 	}
-	if row := shownRow(t, tbl.hub, tbl.cfg.key()); row.State.Winners != nil || row.Notice == nil || row.Notice.Kind != NoticeOutage {
+	if row := shownRow(t, tbl.floor.hub, tbl.cfg.key()); row.State.Winners != nil || row.Notice == nil || row.Notice.Kind != NoticeOutage {
 		t.Errorf("the voided hand shows the winners %+v and the notice %+v, want no winner and the outage", row.State.Winners, row.Notice)
 	}
 	status = "ok"
 	tbl.playHand(context.Background())
-	if len(saved) != 1 || !saved[0].Seats[1].Rebought {
-		t.Errorf("next hand: %d saved, seats %+v", len(saved), saved)
+	if len(saved) != 1 || !saved[0].Seats[1].Rebought || saved[0].ButtonSeat != button || saved[0].HandNumber != number+2 {
+		t.Errorf("next hand: saved %+v, want hand %d with B rebought and the button still on seat %d", saved, number+2, button)
+	}
+	tbl.playHand(context.Background())
+	if len(saved) != 2 || saved[1].Seats[1].Rebought {
+		t.Errorf("the hand after it: saved %+v, want B no longer marked as rebought", saved)
 	}
 }
 
@@ -247,14 +251,14 @@ func TestClosedTableWaitsForOpenHours(t *testing.T) {
 		t.Fatal(err)
 	}
 	tbl := testTable(t)
-	tbl.openHour, tbl.closeHour, tbl.hoursZone = 9, 21, ny
+	tbl.floor.openHour, tbl.floor.closeHour, tbl.floor.hoursZone = 9, 21, ny
 	now := fakeClock(tbl, time.Date(2026, 11, 13, 22, 30, 0, 0, ny))
 	var seen TableNoticePayload
 	var open bool
 	pause := tbl.pause
 	tbl.pause = func(d time.Duration) {
 		if seen.Kind == "" {
-			seen, open = tbl.notice, tbl.Usage().Open
+			seen, open = tbl.notice, tbl.floor.usage(tbl.now()).Open
 		}
 		pause(d)
 	}
@@ -273,16 +277,14 @@ func TestClosedTableWaitsForOpenHours(t *testing.T) {
 }
 
 func TestAllInRunOutDealsAStreetPerPauseAndEndsWithoutAnother(t *testing.T) {
-	defer func(old func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error)) {
-		askLLM = old
-	}(askLLM)
-	askLLM = func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
+	decide := func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
 		r := reply("ALL_IN", 0)
 		return &r, nil
 	}
 	tbl := testTable(t)
-	tbl.saver, tbl.dailyCallCap = &fakeSaver{}, 100
-	tbl.pace = 1e-6
+	tbl.floor.models = fakeModels{decide: decide}
+	tbl.floor.saver, tbl.floor.dailyCallCap = &fakeSaver{}, 100
+	tbl.floor.pace = 1e-6
 
 	rows := watchRows(t, tbl)
 	tbl.playHand(context.Background())
@@ -350,24 +352,21 @@ func allRunning(cfgs []tableConfig) []tableConfig {
 }
 
 func testTables(cfgs ...tableConfig) ([]*Table, *hub) {
-	h, f := newHub(), &floor{dailyCallCap: 1000}
-	f.pace = 1e-6
+	f := newFloor(Config{DailyCallCap: 1000, Pace: 1e-6}, fakeModels{}, &fakeSaver{})
+	f.onSaved = func(history.HandRecord) {}
 	var out []*Table
 	for i, cfg := range cfgs {
-		tbl := NewTable(h, f, cfg, i, &fakeSaver{}, nil)
+		tbl := NewTable(f, cfg, i)
 		tbl.seatLineup([]string{"A", "B", "C"})
 		fakeClock(tbl, time.Date(2026, 11, 13, 12, 0, 0, 0, time.UTC))
 		out = append(out, tbl)
 	}
-	return out, h
+	return out, f.hub
 }
 
 func TestTablesDealAtOnceAndNeverWaitOnEachOther(t *testing.T) {
-	defer func(old func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error)) {
-		askLLM = old
-	}(askLLM)
 	release := make(chan struct{})
-	askLLM = func(req client.DecisionRequest, _ time.Duration) (*client.LLMDecisionResponse, error) {
+	decide := func(req client.DecisionRequest, _ time.Duration) (*client.LLMDecisionResponse, error) {
 		if req.BigBlind == 100 {
 			<-release
 		}
@@ -375,17 +374,17 @@ func TestTablesDealAtOnceAndNeverWaitOnEachOther(t *testing.T) {
 		return &r, nil
 	}
 	tables, h := testTables(tableConfig{1, 2, 100, false}, tableConfig{50, 100, 100, false})
-	saved := make([]chan history.HandRecord, 2)
+	tables[0].floor.models = fakeModels{decide: decide}
+	saved := []chan history.HandRecord{make(chan history.HandRecord, 10), make(chan history.HandRecord, 10)}
+	tables[0].floor.onSaved = func(r history.HandRecord) {
+		select {
+		case saved[slices.IndexFunc(tables, func(tbl *Table) bool { return tbl.id == r.TableID })] <- r:
+		default:
+		}
+	}
 	done := make(chan struct{})
 	var wg sync.WaitGroup
-	for i, tbl := range tables {
-		saved[i] = make(chan history.HandRecord, 10)
-		tbl.onSaved = func(r history.HandRecord) {
-			select {
-			case saved[i] <- r:
-			default:
-			}
-		}
+	for _, tbl := range tables {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -429,12 +428,9 @@ func TestTablesDealAtOnceAndNeverWaitOnEachOther(t *testing.T) {
 }
 
 func TestWithTheDefaultTablesOnlyFiveTenDealsCallsTheModelsAndSaves(t *testing.T) {
-	defer func(old func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error)) {
-		askLLM = old
-	}(askLLM)
 	var mu sync.Mutex
 	asked := map[int]int{}
-	askLLM = func(req client.DecisionRequest, _ time.Duration) (*client.LLMDecisionResponse, error) {
+	decide := func(req client.DecisionRequest, _ time.Duration) (*client.LLMDecisionResponse, error) {
 		mu.Lock()
 		asked[req.BigBlind]++
 		mu.Unlock()
@@ -442,13 +438,12 @@ func TestWithTheDefaultTablesOnlyFiveTenDealsCallsTheModelsAndSaves(t *testing.T
 		return &r, nil
 	}
 	tables, h := testTables(defaultTables...)
+	tables[0].floor.models = fakeModels{decide: decide}
 	saved := make(chan string, 64)
-	for _, tbl := range tables {
-		tbl.onSaved = func(r history.HandRecord) {
-			select {
-			case saved <- r.TableKey:
-			default:
-			}
+	tables[0].floor.onSaved = func(r history.HandRecord) {
+		select {
+		case saved <- r.TableKey:
+		default:
 		}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -489,7 +484,12 @@ func TestWithTheDefaultTablesOnlyFiveTenDealsCallsTheModelsAndSaves(t *testing.T
 	shown := received(t, first)[0].Tables
 	for i, c := range defaultTables {
 		s, ok := shown[c.key()]
-		hands := len(tables[i].saver.(*fakeSaver).saved)
+		hands := 0
+		for _, hand := range tables[0].floor.saver.(*fakeSaver).saved {
+			if strings.HasPrefix(hand, tables[i].id+"-") {
+				hands++
+			}
+		}
 		if c.key() == live {
 			if !ok || s.Off || s.State.HandNumber < 1 || len(s.State.Players) != 3 || hands == 0 {
 				t.Errorf("%s: in the first update %v, off %v, hand #%d, %d seated, %d hands saved; want running, dealing, saving", c.key(), ok, s.Off, s.State.HandNumber, len(s.State.Players), hands)
@@ -557,7 +557,7 @@ func onClock(tables []*Table, at time.Time) *sharedClock {
 func TestTablesNeverGoPastTheSharedCap(t *testing.T) {
 	for _, retried := range []bool{true, false} {
 		tables, _ := testTables(defaultTables...)
-		tables[0].dailyCallCap = 9
+		tables[0].floor.dailyCallCap = 9
 		f := tables[0].floor
 		var wg sync.WaitGroup
 		var mu sync.Mutex
@@ -671,7 +671,7 @@ func TestTheFirstUpdateHasEveryTable(t *testing.T) {
 	if s := shown["1-2-200bb"]; s.Notice != nil || s.State.Players[0].Name != "A" || shown["5-10-200bb"].State.Players[0].Name != "B" {
 		t.Errorf("1/2: notice %+v, seats rotated per table: %s then %s", s.Notice, s.State.Players[0].Name, shown["5-10-200bb"].State.Players[0].Name)
 	}
-	if _, err := tables[3].dealHand(); err != nil {
+	if err := tables[3].dealHand(); err != nil {
 		t.Fatal(err)
 	}
 	if raw := plainOf(h.since(0, true, false)); !strings.Contains(raw, `"buttonCards":[]`) {
@@ -688,18 +688,16 @@ func seat(tbl *Table) {
 }
 
 func TestAFinishedHandSaysWhenTheNextOneIsDealt(t *testing.T) {
-	defer func(old func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error)) {
-		askLLM = old
-	}(askLLM)
-	askLLM = func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
+	decide := func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
 		r := reply("FOLD", 0)
 		return &r, nil
 	}
 	tbl := testTable(t)
+	tbl.floor.models = fakeModels{decide: decide}
 	tbl.pause = func(time.Duration) {}
-	tbl.pace = 0.1
+	tbl.floor.pace = 0.1
 	tbl.gs = game.NewGame(game.GameConfig{PlayerNames: []string{"A", "B", "C"}, StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}})
-	if _, err := tbl.dealHand(); err != nil {
+	if err := tbl.dealHand(); err != nil {
 		t.Fatal(err)
 	}
 	rows := watchRows(t, tbl)
@@ -718,7 +716,7 @@ func TestAFinishedHandSaysWhenTheNextOneIsDealt(t *testing.T) {
 	}
 	tbl.nextHandAt = time.Now()
 	tbl.publish()
-	if at := shownRow(t, tbl.hub, tbl.cfg.key()).State.NextHandAt; at != 0 {
+	if at := shownRow(t, tbl.floor.hub, tbl.cfg.key()).State.NextHandAt; at != 0 {
 		t.Errorf("a moment that has passed is sent: %d", at)
 	}
 }

@@ -26,7 +26,7 @@ func againAt(h history.HandRecord, n int) history.HandRecord {
 
 func TestEachLiveTableGetsItsOwnMatrixOfOnlyItsHands(t *testing.T) {
 	hands := fixtureHands(t)
-	s := Compute(hands)
+	s := compute(hands)
 	if len(s.Tables) != 2 || s.Tables[0].Key != "10-20-200bb" || s.Tables[1].Key != "5-10-200bb" {
 		t.Fatalf("tables %+v", s.Tables)
 	}
@@ -57,7 +57,7 @@ func TestEachLiveTableGetsItsOwnMatrixOfOnlyItsHands(t *testing.T) {
 				t.Errorf("%s: %d rows, want %d", tb.Key, len(tb.Models), len(want))
 				break
 			}
-			if g := tb.Models[i]; g.Name != w.Name || g.Hands != w.Hands || g.NetChips != w.NetChips || !near(g.BB100, w.BB100) {
+			if g := tb.Models[i]; g.Name != w.Name || g.Hands != w.Hands || g.NetChips != w.NetChips || g.BB100 != round(w.BB100, exactPlaces) {
 				t.Errorf("%s row %d: %s %d hands %d chips %v bb/100, want %s %d hands %d chips %v bb/100", tb.Key, i, g.Name, g.Hands, g.NetChips, g.BB100, w.Name, w.Hands, w.NetChips, w.BB100)
 			}
 		}
@@ -81,7 +81,7 @@ func TestEachLiveTableGetsItsOwnMatrixOfOnlyItsHands(t *testing.T) {
 func TestPerTableCellsSumToTheAllTablesCell(t *testing.T) {
 	hands := fixtureHands(t)
 	hands = append(hands, againAt(hands[0], 0), againAt(hands[2], 2), againAt(hands[5], 5))
-	s := Compute(hands)
+	s := compute(hands)
 	for _, m := range s.Models {
 		hands, net := 0, 0
 		for _, tb := range s.Tables {
@@ -120,7 +120,7 @@ func TestHandsWithoutALiveTableCountOnlyInAllTables(t *testing.T) {
 			hands[i].TableKey = ""
 		}
 	}
-	s := Compute(hands)
+	s := compute(hands)
 	if len(s.Tables) != 1 || s.Tables[0].Key != "5-10-200bb" || s.Scope.Hands != 8 {
 		t.Errorf("tables %+v over %d hands", s.Tables, s.Scope.Hands)
 	}
@@ -129,7 +129,7 @@ func TestHandsWithoutALiveTableCountOnlyInAllTables(t *testing.T) {
 func TestTheTimelineRebuildsEachTablesMatrixAtTheLastHand(t *testing.T) {
 	hands := fixtureHands(t)
 	hands = append(hands, againAt(hands[1], 1), againAt(hands[6], 6))
-	s, tl := ComputeWithTimeline(hands)
+	s, tl := computeWithTimeline(hands)
 	if !reflect.DeepEqual(tl.Tables, []string{"10-20-200bb", "5-10-200bb"}) || len(tl.LineupTables) != len(tl.Lineups) {
 		t.Fatalf("tables %v, %d lineup tables for %d lineups", tl.Tables, len(tl.LineupTables), len(tl.Lineups))
 	}

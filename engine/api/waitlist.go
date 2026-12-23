@@ -1,91 +1,80 @@
 package api
 
 import (
-	"cmp"
-	"context"
 	"encoding/json"
-	"fmt"
 	"log"
 	"mime"
 	"net/http"
 	"net/mail"
 	"net/netip"
 	"net/url"
-	"os"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/rizzwareengineer/no-LLMit/engine/store"
 )
 
 const (
-	waitlistCountTTL     = 30 * time.Second
-	waitlistCountTimeout = 5 * time.Second
 	waitlistPerAddress   = 5
 	waitlistMaxAddresses = 10000
+	waitlistBodyWait     = 5 * time.Second
 )
 
-var waitlistBodyWait = 5 * time.Second
-
-type waitlistStore interface {
-	add(email string) (added bool, err error)
-	count() (int, error)
+type waitlist struct {
+	rows     store.Waitlist
+	limit    *waitlistLimiter
+	site     string
+	bodyWait time.Duration
 }
 
-func newWaitlist() waitlistStore {
-	if base, key := supabaseEnv(); base != "" {
-		return &supabaseWaitlist{url: base, key: key, http: &http.Client{Timeout: 15 * time.Second}}
-	}
-	return &memoryWaitlist{emails: map[string]bool{}}
+func newWaitlist(rows store.Waitlist, dailyMax int, site string) *waitlist {
+	return &waitlist{rows: rows, limit: newWaitlistLimiter(dailyMax), site: site, bodyWait: waitlistBodyWait}
 }
 
-func waitlistHandler(store waitlistStore, dailyMax int) http.HandlerFunc {
-	limit := newWaitlistLimiter(dailyMax)
-	site := strings.TrimSuffix(cmp.Or(os.Getenv("SITE_URL"), "https://no-llmit.com"), "/")
-	return func(w http.ResponseWriter, r *http.Request) {
-		status, out := http.StatusOK, map[string]any{}
-		switch r.Method {
-		case http.MethodGet:
-		case http.MethodPost:
-			if post(w, r, store, limit, site) {
-				return
-			}
-			status = http.StatusCreated
-		default:
-			w.Header().Set("Allow", "GET, POST")
-			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
+func (l *waitlist) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	status, out := http.StatusOK, map[string]any{}
+	switch r.Method {
+	case http.MethodGet:
+	case http.MethodPost:
+		if l.post(w, r) {
 			return
 		}
-		n, err := store.count()
-		switch {
-		case err == nil:
-			out["count"] = n
-		case r.Method == http.MethodGet:
-			log.Printf("Waitlist: %v", err)
-			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "unavailable"})
-			return
-		default:
-			log.Printf("Waitlist: stored, but %v", err)
-		}
-		writeJSON(w, status, out)
+		status = http.StatusCreated
+	default:
+		w.Header().Set("Allow", "GET, POST")
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
+		return
 	}
+	n, err := l.rows.Count()
+	switch {
+	case err == nil:
+		out["count"] = n
+	case r.Method == http.MethodGet:
+		log.Printf("Waitlist: %v", err)
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "unavailable"})
+		return
+	default:
+		log.Printf("Waitlist: stored, but %v", err)
+	}
+	writeJSON(w, status, out)
 }
 
-func post(w http.ResponseWriter, r *http.Request, store waitlistStore, limit *waitlistLimiter, site string) bool {
+func (l *waitlist) post(w http.ResponseWriter, r *http.Request) bool {
 	if ct, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); ct != "application/json" {
 		writeJSON(w, http.StatusUnsupportedMediaType, map[string]any{"error": "send application/json"})
 		return true
 	}
-	if o := r.Header.Get("Origin"); o != "" && o != site && !isLocalOrigin(o) {
+	if o := r.Header.Get("Origin"); o != "" && o != l.site && !isLocalOrigin(o) {
 		writeJSON(w, http.StatusForbidden, map[string]any{"error": "forbidden"})
 		return true
 	}
 	var in struct {
 		Email string `json:"email"`
 	}
-	http.NewResponseController(w).SetReadDeadline(time.Now().Add(waitlistBodyWait))
+	http.NewResponseController(w).SetReadDeadline(time.Now().Add(l.bodyWait))
 	decoded := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&in) == nil
-	if !limit.allow(clientAddr(r), time.Now()) {
+	if !l.limit.allow(clientAddr(r), time.Now()) {
 		writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": "too many requests"})
 		return true
 	}
@@ -94,19 +83,19 @@ func post(w http.ResponseWriter, r *http.Request, store waitlistStore, limit *wa
 		email, ok = cleanEmail(in.Email)
 	}
 	if !ok {
-		limit.release()
+		l.limit.release()
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid email"})
 		return true
 	}
-	added, err := store.add(email)
+	added, err := l.rows.Add(email)
 	if err != nil {
-		limit.release()
+		l.limit.release()
 		log.Printf("Waitlist: %v", err)
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "unavailable"})
 		return true
 	}
 	if !added {
-		limit.release()
+		l.limit.release()
 	}
 	return false
 }
@@ -219,101 +208,4 @@ func isHostName(h string) bool {
 		}
 	}
 	return strings.ContainsAny(labels[len(labels)-1], "abcdefghijklmnopqrstuvwxyz")
-}
-
-type memoryWaitlist struct {
-	mu     sync.Mutex
-	emails map[string]bool
-}
-
-func (m *memoryWaitlist) add(email string) (bool, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.emails[email] {
-		return false, nil
-	}
-	m.emails[email] = true
-	return true, nil
-}
-
-func (m *memoryWaitlist) count() (int, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return len(m.emails), nil
-}
-
-type supabaseWaitlist struct {
-	url  string
-	key  string
-	http *http.Client
-
-	mu        sync.Mutex
-	cached    int
-	counted   bool
-	cachedErr error
-	cachedAt  time.Time
-	failedAt  time.Time
-}
-
-func (s *supabaseWaitlist) add(email string) (bool, error) {
-	body, _ := json.Marshal(map[string]string{"email": email})
-	resp, err := supabaseDo(context.Background(), s.http, s.key, "POST", s.url+"/rest/v1/dataset_waitlist", body, "return=minimal")
-	if err != nil {
-		return false, err
-	}
-	resp.Body.Close()
-	switch resp.StatusCode {
-	case http.StatusCreated:
-		s.mu.Lock()
-		s.cached++
-		s.cachedAt = time.Time{}
-		s.mu.Unlock()
-		return true, nil
-	case http.StatusConflict:
-		return false, nil
-	default:
-		return false, fmt.Errorf("insert: status %d", resp.StatusCode)
-	}
-}
-
-func (s *supabaseWaitlist) count() (int, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if time.Since(s.cachedAt) < waitlistCountTTL || time.Since(s.failedAt) < waitlistCountTTL {
-		return s.cached, s.cachedErr
-	}
-	n, err := s.fetchCount()
-	switch {
-	case err == nil:
-		s.cached, s.counted, s.cachedErr, s.cachedAt, s.failedAt = n, true, nil, time.Now(), time.Time{}
-	case s.counted:
-		log.Printf("Waitlist: serving the last total: %v", err)
-		s.cachedErr, s.failedAt = nil, time.Now()
-	default:
-		s.cachedErr, s.failedAt = err, time.Now()
-	}
-	return s.cached, s.cachedErr
-}
-
-func (s *supabaseWaitlist) fetchCount() (int, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), waitlistCountTimeout)
-	defer cancel()
-	resp, err := supabaseDo(ctx, s.http, s.key, "GET", s.url+"/rest/v1/dataset_waitlist?select=id&limit=1", nil, "count=exact")
-	if err != nil {
-		return 0, err
-	}
-	resp.Body.Close()
-	if resp.StatusCode >= 300 {
-		return 0, fmt.Errorf("count: status %d", resp.StatusCode)
-	}
-	return contentRangeTotal(resp.Header.Get("Content-Range"))
-}
-
-func contentRangeTotal(h string) (int, error) {
-	_, total, ok := strings.Cut(h, "/")
-	n, err := strconv.Atoi(total)
-	if !ok || err != nil {
-		return 0, fmt.Errorf("no total in Content-Range %q", h)
-	}
-	return n, nil
 }

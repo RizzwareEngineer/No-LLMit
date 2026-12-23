@@ -70,27 +70,27 @@ type BlindRecord struct {
 }
 
 type ActionRecord struct {
-	N              int                   `json:"n"`
-	Street         string                `json:"street"`
-	Seat           int                   `json:"seat"`
-	Player         string                `json:"player"`
-	PotBefore      int                   `json:"pot_before"`
-	ToCall         int                   `json:"to_call"`
-	StackBefore    int                   `json:"stack_before"`
-	LegalActions   []game.LLMValidAction `json:"legal_actions"`
-	PromptID       string                `json:"prompt_id"`
-	Parsed         *ParsedAction         `json:"parsed"`
-	Status         string                `json:"status"`
-	Retried        bool                  `json:"retried"`
-	Applied        AppliedAction         `json:"applied"`
-	LatencyMs      *int                  `json:"latency_ms"`
-	PromptVersion  string                `json:"prompt_version,omitempty"`
-	Model          string                `json:"model,omitempty"`
-	DecidedAt      *time.Time            `json:"decided_at"`
-	ModelRequested *string               `json:"model_requested"`
-	Error          *string               `json:"error"`
-	FallbackReason *string               `json:"fallback_reason"`
-	Attempts       []AttemptRecord       `json:"attempts"`
+	N              int                `json:"n"`
+	Street         string             `json:"street"`
+	Seat           int                `json:"seat"`
+	Player         string             `json:"player"`
+	PotBefore      int                `json:"pot_before"`
+	ToCall         int                `json:"to_call"`
+	StackBefore    int                `json:"stack_before"`
+	LegalActions   []game.LegalAction `json:"legal_actions"`
+	PromptID       string             `json:"prompt_id"`
+	Parsed         *ParsedAction      `json:"parsed"`
+	Status         string             `json:"status"`
+	Retried        bool               `json:"retried"`
+	Applied        AppliedAction      `json:"applied"`
+	LatencyMs      *int               `json:"latency_ms"`
+	PromptVersion  string             `json:"prompt_version,omitempty"`
+	Model          string             `json:"model,omitempty"`
+	DecidedAt      *time.Time         `json:"decided_at"`
+	ModelRequested *string            `json:"model_requested"`
+	Error          *string            `json:"error"`
+	FallbackReason *string            `json:"fallback_reason"`
+	Attempts       []AttemptRecord    `json:"attempts"`
 }
 
 type ParsedAction struct {
@@ -153,6 +153,22 @@ type ShowdownRecord struct {
 	Seat      int      `json:"seat"`
 	HoleCards []string `json:"hole_cards"`
 	Hand      string   `json:"hand"`
+}
+
+type HandPrompt struct {
+	PromptID    string          `json:"prompt_id"`
+	N           int             `json:"n"`
+	Prompt      string          `json:"prompt"`
+	RawReply    string          `json:"raw_reply"`
+	RetryPrompt string          `json:"retry_prompt,omitempty"`
+	Attempts    []PromptAttempt `json:"attempts"`
+}
+
+type PromptAttempt struct {
+	Attempt     int     `json:"attempt"`
+	Raw         *string `json:"raw"`
+	Reasoning   *string `json:"reasoning"`
+	RetryPrompt *string `json:"retry_prompt"`
 }
 
 func EachHand(r io.Reader, each func(HandRecord)) error {

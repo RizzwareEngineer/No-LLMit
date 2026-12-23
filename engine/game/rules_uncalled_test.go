@@ -34,8 +34,8 @@ func TestAShortAllInAgainstTheBigBlindAloneReturnsTheBigBlindsUncalledChips(t *t
 	if got[1] != -5 || sum(got) != 0 || min(shove, bb) != -8 || max(shove, bb) != 13 {
 		t.Errorf("nets %v: the small blind loses its 5 and the big blind risks only the 8 the all-in covers", got)
 	}
-	if amount := gs.Winners[0].Amount; len(gs.Winners) != 1 || amount != 21 {
-		t.Errorf("winners %+v, want one winner of the 21 chips contested", gs.Winners)
+	if w := winnersOf(gs); len(w) != 1 || w[0].Amount != 21 {
+		t.Errorf("winners %+v, want one winner of the 21 chips contested", w)
 	}
 	for i, p := range gs.Players {
 		if p.Winnings != got[i] {
@@ -63,9 +63,9 @@ func TestAHandWonByFoldsBeforeTheFlopPaysOnlyTheMatchedChips(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			gs := dealtAndPlayed(t, c.stacks, c.moves...)
 			playOut(t, gs)
-			want := []Winner{{PlayerIdx: c.winner, Amount: c.amount, HandDesc: "others folded", EligiblePlayers: []int{c.winner}, PotNumber: 1}}
-			if !reflect.DeepEqual(gs.Winners, want) || !reflect.DeepEqual(gs.Uncalled, c.uncalled) {
-				t.Errorf("winners %+v uncalled %+v, want %+v and %+v", gs.Winners, gs.Uncalled, want, c.uncalled)
+			want := []Pot{{Amount: c.amount, EligiblePlayers: []int{c.winner}, Winners: []Winner{{PlayerIdx: c.winner, Amount: c.amount, HandDesc: "others folded"}}}}
+			if !reflect.DeepEqual(gs.Pots, want) || !reflect.DeepEqual(gs.Uncalled, c.uncalled) {
+				t.Errorf("pots %+v uncalled %+v, want %+v and %+v", gs.Pots, gs.Uncalled, want, c.uncalled)
 			}
 			for i, p := range gs.Players {
 				if p.Winnings != c.winnings[i] || p.Stack != c.stacks[i]+c.winnings[i] {
@@ -118,9 +118,9 @@ func walkToFoldWins(t *testing.T, gs *GameState, start []int) int {
 		return walkToFoldWins(t, next, start)
 	}
 	wins := 0
-	for _, va := range gs.GetValidActions() {
-		for amount := va.MinAmount; amount <= max(va.MinAmount, va.MaxAmount); amount++ {
-			next, err := gs.TryAction(Action{Type: va.Type, Amount: amount, PlayerIdx: gs.CurrentPlayerIdx})
+	for _, l := range gs.LegalActions() {
+		for amount := smallest(l); amount <= largest(l); amount++ {
+			next, err := gs.TryAction(Action{Type: typeOf(l), Amount: amount, PlayerIdx: gs.CurrentPlayerIdx})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -148,8 +148,8 @@ func checkFoldWin(t *testing.T, gs *GameState, start []int) {
 		}
 		returned += u.Amount
 	}
-	if len(gs.Winners) != 1 || gs.Winners[0].PlayerIdx != won || gs.Winners[0].Amount != total-returned {
-		t.Fatalf("stacks %v: winners %+v, want seat %d winning %d of %d with %d returned", start, gs.Winners, won, total-returned, total, returned)
+	if w := winnersOf(gs); len(w) != 1 || w[0].PlayerIdx != won || w[0].Amount != total-returned {
+		t.Fatalf("stacks %v: winners %+v, want seat %d winning %d of %d with %d returned", start, w, won, total-returned, total, returned)
 	}
 	for i, p := range gs.Players {
 		want := start[i] - p.TotalBetThisHand

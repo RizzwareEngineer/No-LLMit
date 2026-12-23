@@ -35,17 +35,6 @@ func ceilDiv(a, b int) int { return (a + b - 1) / b }
 
 func windowEnd(hand, step, n int) int { return min(ceilDiv(hand, step)*step, n) }
 
-func windowEnds(step, n int) []int {
-	var out []int
-	for e := step; e <= n; e += step {
-		out = append(out, e)
-	}
-	if n%step != 0 {
-		out = append(out, n)
-	}
-	return out
-}
-
 func (b *Builder) Timeline() Timeline {
 	models, modelAt := ranked(b.names)
 	tables, tableAt := ranked(b.tkeys)
@@ -166,23 +155,17 @@ func (b *Builder) profileRows(models []string, step int) [][]any {
 		var preflop preflopCounts
 		var af count
 		k := 0
-		for _, end := range windowEnds(step, b.n) {
+		for start := 0; start < b.n; start += step {
+			end := min(start+step, b.n)
 			for ; k < len(a.at) && int(a.at[k]) < end; k++ {
 				preflop.add(a.plays[k].facts)
 				af.add(a.plays[k].aggr, a.plays[k].calls)
 			}
 			if k > 0 {
-				out = append(out, []any{end, m, k, Round(100*cumMean(a.bbCum[:k]), ExactPlaces), orNull(preflop.vpip.rate()), orNull(preflop.pfr.rate()), orNull(af.rate())})
+				out = append(out, []any{end, m, k, per100(cumMean(a.bbCum[:k])), preflop.vpip.rate(), preflop.pfr.rate(), af.rate()})
 			}
 		}
 	}
 	slices.SortStableFunc(out, func(x, y []any) int { return x[0].(int) - y[0].(int) })
 	return out
-}
-
-func orNull(rate *float64) any {
-	if rate == nil {
-		return nil
-	}
-	return Round(*rate, ratePlaces)
 }

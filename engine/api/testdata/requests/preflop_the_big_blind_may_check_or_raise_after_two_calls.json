@@ -70,7 +70,7 @@
       "max": 1000
     },
     {
-      "type": "ALL-IN",
+      "type": "ALL_IN",
       "amount": 1000
     }
   ]

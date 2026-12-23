@@ -8,6 +8,7 @@ import (
 type Pot struct {
 	Amount          int
 	EligiblePlayers []int
+	Winners         []Winner
 }
 
 type Uncalled struct {
@@ -16,11 +17,9 @@ type Uncalled struct {
 }
 
 type Winner struct {
-	PlayerIdx       int
-	Amount          int
-	HandDesc        string
-	EligiblePlayers []int
-	PotNumber       int
+	PlayerIdx int
+	Amount    int
+	HandDesc  string
 }
 
 func (gs *GameState) calculatePots() {
@@ -28,7 +27,7 @@ func (gs *GameState) calculatePots() {
 	var live []int
 	for i, p := range gs.Players {
 		put[i] = p.TotalBetThisHand
-		if p.inHand() {
+		if p.InHand() {
 			live = append(live, i)
 		}
 	}
@@ -73,6 +72,8 @@ func SplitPots(put map[int]int, live []int) ([]Pot, []Uncalled) {
 	return pots, uncalled
 }
 
+func (gs *GameState) ToCall(p Player) int { return gs.CurrentBet - p.CurrentBet }
+
 func (gs *GameState) PotTotal() int {
 	total := 0
 	for _, p := range gs.Players {
@@ -87,42 +88,22 @@ func (gs *GameState) clearStreetBets() {
 	}
 }
 
-func (gs *GameState) awardPots(ranks []int) []Winner {
-	var winners []Winner
+func (gs *GameState) awardPots(ranks []int, names []string) {
 	for _, u := range gs.Uncalled {
 		gs.Players[u.PlayerIdx].Stack += u.Amount
 	}
-
-	potNumber := 0
-	for _, pot := range gs.Pots {
-		potWinners := BestAmong(pot.EligiblePlayers, ranks, nil)
-		if len(potWinners) == 0 {
-			continue
-		}
-		potNumber++
-
-		fromButton := func(seat int) int { return (seat - gs.ButtonIdx - 1 + len(gs.Players)) % len(gs.Players) }
-		slices.SortFunc(potWinners, func(a, b int) int { return fromButton(a) - fromButton(b) })
-
-		share := pot.Amount / len(potWinners)
-		oddChips := pot.Amount % len(potWinners)
-
-		for i, winnerIdx := range potWinners {
-			amount := share
-			if i < oddChips {
+	fromButton := func(seat int) int { return (seat - gs.ButtonIdx - 1 + len(gs.Players)) % len(gs.Players) }
+	for i := range gs.Pots {
+		pot := &gs.Pots[i]
+		seats := BestAmong(pot.EligiblePlayers, ranks, nil)
+		slices.SortFunc(seats, func(a, b int) int { return fromButton(a) - fromButton(b) })
+		for k, seat := range seats {
+			amount := pot.Amount / len(seats)
+			if k < pot.Amount%len(seats) {
 				amount++
 			}
-
-			gs.Players[winnerIdx].Stack += amount
-
-			winners = append(winners, Winner{
-				PlayerIdx:       winnerIdx,
-				Amount:          amount,
-				EligiblePlayers: pot.EligiblePlayers,
-				PotNumber:       potNumber,
-			})
+			gs.Players[seat].Stack += amount
+			pot.Winners = append(pot.Winners, Winner{PlayerIdx: seat, Amount: amount, HandDesc: names[seat]})
 		}
 	}
-
-	return winners
 }

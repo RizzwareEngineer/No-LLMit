@@ -34,7 +34,7 @@ func TestStartHandWithDeckDealsTheGivenOrder(t *testing.T) {
 			t.Fatal(err)
 		}
 		*gs = *next
-		for !gs.IsHandComplete() && gs.NeedToAdvanceStreet() {
+		for gs.IsStreetDue() {
 			gs.AdvanceStreet()
 		}
 	}

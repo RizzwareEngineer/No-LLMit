@@ -94,3 +94,23 @@ func TestConcurrentTimelineRequestsGetTheHandsTheirTagStandsFor(t *testing.T) {
 		t.Errorf("after the last hand: %d, %d hands, want %d", code, tl.Hands, len(hands))
 	}
 }
+
+func TestATimelineAskedForWhileAHandIsCountedIsBuiltAfterItUnderItsTag(t *testing.T) {
+	hands := mixedHands(t, 41)
+	c := scaleCache(hands[:40])
+	c.mu.Lock()
+	timeline, built := c.timeline, make(chan timelineBody)
+	go func() { built <- timeline() }()
+	c.builder.Add(stats.Project(hands[40]))
+	c.gen++
+	tag := statsTag(c.gen)
+	c.mu.Unlock()
+	body := <-built
+	var tl stats.Timeline
+	if err := json.Unmarshal(body.json, &tl); err != nil {
+		t.Fatal(err)
+	}
+	if tl.Hands != 41 || body.tag != tag {
+		t.Errorf("a timeline of %d hands under tag %s, want the 41 hands under %s", tl.Hands, body.tag, tag)
+	}
+}
