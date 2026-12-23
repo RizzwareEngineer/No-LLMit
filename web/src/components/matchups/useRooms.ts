@@ -24,20 +24,16 @@ export function useCellWidth(matrix: Ref, models: number, opened: boolean) {
   return width;
 }
 
-export function useTileFigures(matrix: Ref, models: number, tile: boolean, tell: (fit: boolean) => void) {
-  const [fit, setFit] = useState(false);
+export function useTileFit(matrix: Ref, models: number, tile: boolean, tell: (fits: boolean) => void) {
   useLayoutEffect(() => {
     if (!tile) return;
     const el = matrix.current!;
     return whileSized(el, () => {
       const cell: HTMLElement & { currentCSSZoom?: number } = firstCell(el), zoom = cell.currentCSSZoom ?? 1;
       const { height, lineHeight } = getComputedStyle(cell);
-      const fits = tileFigures({ cellW: cell.offsetWidth * zoom, cellH: Math.round(parseFloat(height)) * zoom, px: TYPE.body * zoom, line: (parseFloat(lineHeight) || TYPE.body * 1.5) * zoom });
-      setFit(fits);
-      tell(fits);
+      tell(tileFigures({ cellW: cell.offsetWidth * zoom, cellH: Math.round(parseFloat(height)) * zoom, px: TYPE.body * zoom, line: (parseFloat(lineHeight) || TYPE.body * 1.5) * zoom }));
     });
   }, [matrix, models, tile, tell]);
-  return fit;
 }
 
 const sameRoom = (a: CardRoom, b: CardRoom) => a.width === b.width && a.height === b.height && a.names === b.names && a.namesText === b.namesText;

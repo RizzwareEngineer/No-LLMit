@@ -1,6 +1,6 @@
 'use client';
 
-import { Activity, useMemo, useRef } from 'react';
+import { Activity, useMemo, useRef, useState } from 'react';
 import { ArrowDown } from '@phosphor-icons/react';
 import { AboutWideScreen } from '@/components/about/screens';
 import Trends from '@/components/trends/Trends';
@@ -90,17 +90,18 @@ const glidesBetween = (a: string, b: string) => a !== ALL_TABLES && b !== ALL_TA
 
 function MatchupsTile({ view, tables }: { view: StatsView; tables?: LiveTable[] }) {
   const open = useTiles(s => s.tile === 'pairwise');
+  const [figuresFit, setFiguresFit] = useState(false);
   const table = useMatchupsTable(view, tables);
   const { timeline, seated, bigBlind, seatedNames } = view;
   const { models: atMain } = table.lineupOf(table.main);
   const small = useMemo(() => matchupField(atMain, seated), [atMain, seated]);
   return (
     <TileFrame tile="pairwise" view={view} aside={<TableAndLeader tl={timeline} table={table} className="gap-s2 whitespace-nowrap" />}>
-      <MatrixFade value={open ? table.picked : table.main} glides={glidesBetween} tile={!open} render={(key, tileFigures) => {
+      <MatrixFade value={open ? table.picked : table.main} glides={glidesBetween} tile={!open} render={key => {
         const { models, at } = table.lineupOf(key);
         return (
           <SyncedMatchups tl={timeline} models={open ? models : small} at={at} table={key}>
-            {(shown, leader) => <Matchups models={shown} bigBlind={bigBlind} seats={seatedNames} mini={!open} table={key} leader={leader} tileFigures={tileFigures} />}
+            {(shown, leader) => <Matchups models={shown} bigBlind={bigBlind} seats={seatedNames} mini={!open} table={key} leader={leader} figuresFit={figuresFit} onFit={setFiguresFit} />}
           </SyncedMatchups>
         );
       }} />
