@@ -1,4 +1,16 @@
-from pydantic import BaseModel
+from typing import Annotated
+
+from pydantic import BaseModel, BeforeValidator, ConfigDict
+
+
+def refuse_text(value: object) -> object:
+    if isinstance(value, str):
+        raise ValueError("a count or a cost is a number, not text")
+    return value
+
+
+Count = Annotated[int, BeforeValidator(refuse_text)]
+Cost = Annotated[float, BeforeValidator(refuse_text)]
 
 
 class Seat(BaseModel):
@@ -51,6 +63,7 @@ class ParsedMove(BaseModel):
 
 class Attempt(BaseModel):
     attempt: int
+    retry_prompt: str | None = None
     raw: str | None = None
     reasoning: str | None = None
     parsed: ParsedMove | None = None
@@ -61,11 +74,11 @@ class Attempt(BaseModel):
     model: str | None = None
     upstream_provider: str | None = None
     generation_id: str | None = None
-    tokens_in: int | None = None
-    tokens_out: int | None = None
-    reasoning_tokens: int | None = None
+    tokens_in: Count | None = None
+    tokens_out: Count | None = None
+    reasoning_tokens: Count | None = None
     cached_tokens: int | None = None
-    cost_usd: float | None = None
+    cost_usd: Cost | None = None
     latency_ms: int | None = None
     provider_retries: int = 0
     timed_out: bool = False
@@ -73,23 +86,16 @@ class Attempt(BaseModel):
 
 
 class DecisionResponse(BaseModel):
-    action: str | None = None
-    amount: int | None = None
+    model_config = ConfigDict(validate_assignment=True)
+
+    action: str | None
+    amount: int | None
     reason: str
-    raw: str
-    latency_ms: int
-    status: str = "ok"
-    retried: bool = False
-    error: str | None = None
-    prompt: str = ""
-    retry_prompt: str | None = None
+    status: str
+    error: str | None
+    latency_ms: int = 0
+    prompt: str
+    prompt_version: str
     provider: str = ""
-    model: str | None = None
     model_requested: str | None = None
-    tokens_in: int | None = None
-    tokens_out: int | None = None
-    cost_usd: float | None = None
-    prompt_version: str = ""
-    reasoning_tokens: int | None = None
-    upstream_provider: str | None = None
-    attempts: list[Attempt] = []
+    attempts: list[Attempt]

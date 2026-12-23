@@ -7,7 +7,7 @@ import card
 import export
 from schema import DECISIONS, HANDS, SEATS, TABLES, fingerprint
 
-DECIDE = Path(__file__).resolve().parents[2] / "llm" / "decide.py"
+LLM = Path(__file__).resolve().parents[2] / "llm"
 
 
 def text(exported):
@@ -47,8 +47,9 @@ def test_the_card_header_names_every_config_load_dataset_reads(exported):
 
 
 def test_statuses_and_every_problem_code_of_the_model_service_are_explained():
-    codes = re.findall(r'^PROBLEM_\w+ = "(\w+)"$', DECIDE.read_text(), re.M)
-    assert len(codes) >= 20
+    source = (LLM / "parsing.py").read_text() + (LLM / "decide.py").read_text()
+    codes = re.findall(r'\bProblem\("(\w+)", ', source)
+    assert len(codes) == len(re.findall(r"\bProblem\(", source)) and len(set(codes)) >= 19
     assert set(card.PROBLEM_NOTES) == set(codes)
     assert set(card.STATUS_NOTES) == {"ok", "illegal", "unparseable", "timeout", "api_error", "service_error", "engine_rejected"}
 

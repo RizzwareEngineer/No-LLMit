@@ -7,8 +7,6 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
-export const PROMPT_VERSION_INPUTS = ['llm/prompts.py', 'llm/parsing.py', 'llm/decide.py', 'llm/providers/openrouter.py'];
-
 const LANGUAGES = [
   [/(^|\/)(node_modules|vendor)\//, null],
   [/\.go$/, 'go'],
@@ -150,7 +148,7 @@ function allowedComment(language, comment) {
 }
 
 function commentsOf(files, read) {
-  const sources = files.filter(path => languageOf(path) && !PROMPT_VERSION_INPUTS.includes(path)).map(path => {
+  const sources = files.filter(languageOf).map(path => {
     const language = languageOf(path);
     if (language === 'unknown') return { path, language, comments: [{ line: 1, text: 'no reader for this file type' }] };
     try {

@@ -93,7 +93,8 @@ func TestDecideLLMTurnFallsBackOnEveryBadStatus(t *testing.T) {
 	for _, status := range []string{"illegal", "unparseable", "timeout", "api_error"} {
 		gs := threeHanded(t)
 		turn := decideLLMTurn(gs, func() (*client.LLMDecisionResponse, error) {
-			return &client.LLMDecisionResponse{Action: "RAISE", Amount: 15, Status: status, Retried: true}, nil
+			r := missed(status, "RAISE", 15)
+			return &r, nil
 		})
 		if !turn.fallback || turn.applied.Type != "FOLD" || turn.decision.Status != status {
 			t.Errorf("%s: %+v", status, turn)

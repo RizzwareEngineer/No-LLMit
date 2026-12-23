@@ -21,7 +21,7 @@ def complete(request: DecisionRequest, messages: list[dict], timeout: float) -> 
         low, high = sizing.min, sizing.max
         amount = _rng.randint(low, min(high, low * 3))
 
-    return {"raw": f"ACTION: {action}\nAMOUNT: {amount}\nREASON: {REASON}", "model": "mock", "usage": {}}
+    return {"raw": f"ACTION: {action}\nAMOUNT: {amount}\nREASON: {REASON}", "model": "mock"}
 
 
 def get_spend() -> dict | None:

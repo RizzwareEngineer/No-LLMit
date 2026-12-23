@@ -292,6 +292,9 @@ func (t *Table) playHand(ctx context.Context) {
 }
 
 func (t *Table) playStreets() {
+	if streetDue(t.gs) {
+		t.sleep(postActionDelay)
+	}
 	for settled := 0; ; {
 		if settled < 5 && t.settleStreet() && !t.gs.IsHandComplete() {
 			settled++
