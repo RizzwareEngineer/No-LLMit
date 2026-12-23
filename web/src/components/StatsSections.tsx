@@ -79,9 +79,7 @@ function PhoneStats({ stats: data, error, tables }: StatsProps) {
     <div id={id} aria-labelledby={`${id}-title`} className="flex-1 min-h-0 flex flex-col">
     <div className={`${CARD} relative flex-1 ${blank ? '[&>*]:invisible' : ''} ${cls}`} style={{ boxShadow: CARD_SHADOW }}>
       <div className={HEADER}>
-        <div className="flex items-center gap-s1 min-w-0">
-          <h2 id={`${id}-title`} className={TITLE} style={{ color: TEXT }}>{title}</h2>
-        </div>
+        <h2 id={`${id}-title`} className={TITLE} style={{ color: TEXT }}>{title}</h2>
         {aside && <div className={ASIDE}>{aside}</div>}
       </div>
       <div className={`panel-scroll flex-1 min-h-0 min-w-0 flex flex-col [&>*]:shrink-0 overflow-auto ${LAZY_BODY}`}>{body}</div>

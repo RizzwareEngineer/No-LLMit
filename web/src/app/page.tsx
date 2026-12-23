@@ -487,10 +487,6 @@ export default function Home() {
     stats: () => (screen === 'stats' ? undefined : screen === 'race' || screen === 'stats-table' || screen === 'pairwise' ? backToOverview() : pageTo('stats')),
     about: () => pageTo('about'),
   };
-  const statusRow = (hide: string) => (
-    <StatusRow className={hide} statusKnown={statusKnown} handKnown={handKnown} noHand={desk && noHand} perTable={perTable} fold={overviewOn} zooming={anim?.kind === 'in' ? TABLE_IN : anim?.kind === 'out' ? TABLE_OUT : 0} isLive={isLive} label={statusLabel}
-      watching={watching} handNumber={handNumber} stakes={stakes} startedAt={gameState?.gameStartTime} reserve={reserve} />
-  );
   const deskHead = (
     <>
       <div data-head-title className="w-full max-w-(--col-in) shrink-0 grid grid-cols-[1fr_auto_1fr] items-center gap-x-s4 max-md:hidden" style={{ height: HEAD.title }}>
@@ -508,7 +504,8 @@ export default function Home() {
       </div>
       <div className="shrink-0 w-full max-w-(--col-in) grid grid-cols-[1fr_auto_1fr] items-center gap-x-s4 max-md:hidden" style={{ marginTop: HEAD.gap, height: HEAD.status }}>
         <div aria-hidden />
-        {statusRow('')}
+        <StatusRow statusKnown={statusKnown} handKnown={handKnown} noHand={desk && noHand} perTable={perTable} fold={overviewOn} zooming={anim?.kind === 'in' ? TABLE_IN : anim?.kind === 'out' ? TABLE_OUT : 0} isLive={isLive} label={statusLabel}
+          watching={watching} handNumber={handNumber} stakes={stakes} startedAt={gameState?.gameStartTime} reserve={reserve} />
         <div className="flex justify-start min-w-0"><SessionProgress table={usageError ? undefined : usage?.table} /></div>
       </div>
     </>

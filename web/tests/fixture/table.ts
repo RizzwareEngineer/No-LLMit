@@ -137,7 +137,7 @@ export function finishedHand(st: SnapshotTable['state']): SnapshotTable['state']
 export async function openAbout(page: Page) {
   await page.goto('/');
   await expect(async () => {
-    await page.locator('[data-about-pill], [data-about-link]').or(page.locator('[data-tab-bar]').getByRole('button', { name: 'About' })).filter({ visible: true }).first().click({ timeout: 2000 });
+    await page.locator('[data-about-pill]').or(page.locator('[data-tab-bar]').getByRole('button', { name: 'About' })).filter({ visible: true }).first().click({ timeout: 2000 });
     await expect(page.locator('article[data-about]').filter({ visible: true }).first()).toBeInViewport({ timeout: 3000 });
   }).toPass({ timeout: 30_000 });
   await expect.poll(() => page.evaluate(() => new Promise<boolean>(done => { const y = scrollY; setTimeout(() => done(scrollY === y && Math.abs(document.getElementById('about')!.getBoundingClientRect().top) < 2), 300); }))).toBe(true);
