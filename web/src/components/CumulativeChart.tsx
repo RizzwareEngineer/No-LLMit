@@ -423,7 +423,7 @@ export default function CumulativeChart({
   const fs = TYPE.body * u;
   const ts = TYPE.body * u;
   const pillFont = `500 ${ts}px ${face.split('|')[0]}`;
-  const valueOf = (v: number) => (rate ? signed(v, 0) : fmt(v));
+  const valueOf = (v: number) => (rate ? signed(roundAway(v), 0) : fmt(v));
   const ended = [...drawn].filter(([n, p]) => p.length && byName.has(n));
   const rankW = textW(digitsAs(String(ended.length)), pillFont);
   const labelW = Math.max(0, ...ended.map(([n, p]) => labelWidth({ rank: rankW, logo: Math.round(15 * u), name: textW(n, pillFont), value: textW(widestValue([valueOf(p.at(-1)![1])]), pillFont), gaps: PILL_GAPS })));

@@ -79,6 +79,8 @@ func curveTail(prev, next [][2]float64) ([][2]float64, *int) {
 	return next[k:], &k
 }
 
+const exactPlaces = 9
+
 func roundTo(x float64, places int) float64 {
 	p := math.Pow10(places)
 	return math.Round(x*p)/p + 0
@@ -97,16 +99,11 @@ func roundCurve(pts [][2]float64) [][2]float64 {
 	for i, p := range pts {
 		places := 2
 		if i == len(pts)-1 {
-			places = 9
+			places = exactPlaces
 		}
 		out[i] = [2]float64{p[0], roundTo(p[1], places)}
 	}
 	return out
-}
-
-func per100(curve [][2]float64) float64 {
-	end := curve[len(curve)-1]
-	return 100 * (end[1] / end[0])
 }
 
 func roundStats(s stats.Stats) stats.Stats {
@@ -120,6 +117,7 @@ func roundStats(s stats.Stats) stats.Stats {
 }
 
 func roundModel(m stats.Model) stats.Model {
+	m.BB100, m.AIEVBB100 = roundTo(m.BB100, exactPlaces), roundTo(m.AIEVBB100, exactPlaces)
 	if m.BB100CI != nil {
 		m.BB100CI = &[2]float64{roundTo(m.BB100CI[0], 2), roundTo(m.BB100CI[1], 2)}
 	}
@@ -132,7 +130,6 @@ func roundModel(m stats.Model) stats.Model {
 	}
 	m.ByPosition = pos
 	m.CumulativeBB, m.CumulativeAIEVBB = roundCurve(m.CumulativeBB), roundCurve(m.CumulativeAIEVBB)
-	m.BB100, m.AIEVBB100 = per100(m.CumulativeBB), per100(m.CumulativeAIEVBB)
 	return m
 }
 
