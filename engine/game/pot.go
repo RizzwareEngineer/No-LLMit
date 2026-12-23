@@ -28,7 +28,7 @@ func (gs *GameState) calculatePots() {
 	var live []int
 	for i, p := range gs.Players {
 		put[i] = p.TotalBetThisHand
-		if p.Status != PlayerFolded {
+		if p.inHand() {
 			live = append(live, i)
 		}
 	}

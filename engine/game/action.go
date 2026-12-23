@@ -121,23 +121,14 @@ func (gs *GameState) playAllIn(player *Player) (Action, error) {
 }
 
 func (gs *GameState) raiseBetTo(total int) {
-	raise := total - gs.CurrentBet
-	fullRaise := raise >= gs.MinRaise
 	for i := range gs.Players {
-		p := &gs.Players[i]
-		if fullRaise {
-			p.RaiseClosed = false
-		} else if p.canAct() && (p.HasActedThisRound || p.RaiseClosed) {
-			p.RaiseClosed = total-p.CurrentBet < gs.MinRaise
-		}
-		if p.canAct() {
+		if p := &gs.Players[i]; p.canAct() {
+			p.RaiseClosed = (p.HasActedThisRound || p.RaiseClosed) && total-p.CurrentBet < gs.MinRaise
 			p.HasActedThisRound = false
 		}
 	}
+	gs.MinRaise = max(gs.MinRaise, total-gs.CurrentBet)
 	gs.CurrentBet = total
-	if fullRaise {
-		gs.MinRaise = raise
-	}
 }
 
 var (
