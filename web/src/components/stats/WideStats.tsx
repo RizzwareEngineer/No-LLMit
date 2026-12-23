@@ -11,7 +11,7 @@ import { StatsReplayBar } from '@/components/replay/ReplayBar';
 import { pageBy } from '@/components/paging/pageBy';
 import { useCurrentScreen } from '@/components/paging/useCurrentScreen';
 import { Leader, TableAndLeader } from './Leader';
-import { BLOCK, WIDE, WIDE_VARS } from './sizes';
+import { WIDE, WIDE_VARS } from './sizes';
 import { SyncedMatchups } from './SyncedMatchups';
 import { SyncedProfiles } from './SyncedProfiles';
 import { closeTile, useTiles } from '@/components/paging/tileMoves';
@@ -24,8 +24,6 @@ import { CONTROL, NEXT_BUTTON, PILL_MIN } from '@/lib/controls';
 import { useGate } from '@/components/paging/screenGate';
 import { ALL_TABLES, type LiveTable, matchupField } from '@/lib/stats';
 import { END_SCREEN, type Tile } from '@/components/paging/screenOrder';
-
-const ROOM_STYLE = { '--rb': '28px' } as React.CSSProperties;
 
 export function WideStats(props: StatsProps) {
   const room = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null);
@@ -42,18 +40,17 @@ export function WideStats(props: StatsProps) {
     <div
       ref={room}
       className="stats-room relative isolate w-full"
-      style={ROOM_STYLE}
       onClick={e => { if (!(e.target as Element).closest('.card-chrome, [data-stats-replay-bar]')) closeTile(); }}
     >
       <div ref={stage} id="stats" data-screen className="relative h-svh snap-start snap-always overflow-clip [overflow-clip-margin:calc(12px*var(--k,1))] lg:[overflow-clip-margin:calc(16px*var(--k,1))]">
-        <div className={`${BLOCK} ${WIDE}`} style={WIDE_VARS}>
+        <div className={WIDE} style={WIDE_VARS}>
           <Activity mode={near ? 'visible' : 'hidden'}>
             <StatsZoom>
               <StatsReplayBar tl={view.timeline} />
               <div
                 onMouseDownCapture={dropEarlyClick}
                 onClickCapture={dropEarlyClick}
-                className="relative grid gap-s3 md:h-(--block-h) md:grid-cols-[minmax(0,1fr)_var(--mu-col)] md:grid-rows-[var(--row1)_var(--row2)]"
+                className="relative grid gap-s3 h-(--block-h) grid-cols-[minmax(0,1fr)_var(--mu-col)] grid-rows-[var(--row1)_var(--row2)]"
               >
                 <TrendsTile view={view} />
                 <ProfilesTile view={view} />
@@ -120,7 +117,7 @@ function MatchupsTile({ view, tables }: { view: StatsView; tables?: LiveTable[] 
 function AboutCue() {
   return (
     <div className="shrink-0 flex justify-center mt-[calc(var(--cue-gap)*var(--k,1)/var(--sz,1))]">
-      <button onClick={() => pageBy(1)} data-pill data-about-next className={`${NEXT_BUTTON} ${PILL_MIN} md:[zoom:calc(var(--k,1)/var(--sz,1))]`}>
+      <button onClick={() => pageBy(1)} data-pill data-about-next className={`${NEXT_BUTTON} ${PILL_MIN} [zoom:calc(var(--k,1)/var(--sz,1))]`}>
         About <ArrowDown size={CONTROL.lg.icon} weight="bold" aria-hidden />
       </button>
     </div>

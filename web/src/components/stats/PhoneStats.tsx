@@ -8,7 +8,7 @@ import { StatsReplayBar } from '@/components/replay/ReplayBar';
 import { StatsMessage } from './messages';
 import { usePhoneScreen } from '@/components/paging/usePhoneScreen';
 import { Leader, TableAndLeader } from './Leader';
-import { ASIDE, BLOCK_VARS } from './sizes';
+import { ASIDE } from './sizes';
 import { SyncedMatchups } from './SyncedMatchups';
 import { SyncedProfiles } from './SyncedProfiles';
 import { type MatchupsTable, useMatchupsTable } from './useMatchupsTable';
@@ -29,7 +29,7 @@ export function PhoneStats(props: StatsProps) {
   usePhoneScreen(room);
   useRightFade(room, props.stats, table.picked);
   return (
-    <div ref={room} className="stats-room relative w-full" style={{ ...BLOCK_VARS, '--card-m-phone': matrixRoom(Math.max(1, view.muField.length)) } as React.CSSProperties}>
+    <div ref={room} className="stats-room relative w-full" style={{ '--card-m-phone': matrixRoom(Math.max(1, view.muField.length)) } as React.CSSProperties}>
       <section id="race" data-screen aria-label="Trends" className={WINDOW}>
         <div id="stats" aria-hidden className="absolute top-0" />
         <TrendsCard view={view} />

@@ -299,9 +299,6 @@ html:has([data-screen]) {
 .stats-room[data-bare] :is(.add-in, .added) { opacity: 0 !important; }
 .stats-room[data-still] [role=tooltip] { display: none !important; }
 .stats-room[data-still] .hover\:underline { text-decoration-line: none; }
-@variant max-md {
-  .stats-room { --card-m-phone: 420px; }
-}
 
 @property --tab-h { syntax: '<length>'; inherits: true; initial-value: 0px; }
 @property --bar-h { syntax: '<length>'; inherits: true; initial-value: 0px; }
