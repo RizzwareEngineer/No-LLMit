@@ -40,6 +40,7 @@ func TestNextSeat(t *testing.T) {
 		if small, big := gs.blindSeats(); small != 2 || big != 4 || gs.CurrentPlayerIdx != 0 {
 			t.Errorf("blinds at %d and %d, seat %d acts first, want 2, 4 and 0", small, big, gs.CurrentPlayerIdx)
 		}
+		play(t, gs, foldMove, foldMove, streetMove)
 		gs.ButtonIdx = 4
 		gs.Players[0].Stack = 0
 		if err := gs.StartHand(); err != nil {

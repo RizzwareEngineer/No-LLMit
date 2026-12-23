@@ -53,7 +53,7 @@ func TestAHandAllInFromTheBlindsPausesBeforeEveryStreet(t *testing.T) {
 	tbl := testTable(t)
 	tbl.gs = game.NewGame(game.GameConfig{PlayerNames: []string{"A", "B"}, StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}})
 	tbl.gs.Players[0].Stack, tbl.gs.Players[1].Stack = 3, 7
-	if _, err := tbl.dealHand(); err != nil {
+	if err := tbl.dealHand(); err != nil {
 		t.Fatal(err)
 	}
 	var paused []game.Street
@@ -78,7 +78,7 @@ func TestAFallbackMovePausesForTheShortestReadingTime(t *testing.T) {
 		tbl := testTable(t)
 		tbl.floor.models = fakeModels{decide: decide}
 		tbl.floor.pace = 1e-3
-		if _, err := tbl.dealHand(); err != nil {
+		if err := tbl.dealHand(); err != nil {
 			t.Fatal(err)
 		}
 		var paused []time.Duration

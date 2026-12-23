@@ -167,7 +167,7 @@ func TestTheRowKeepsTheAppliedMoveUntilTheNextHand(t *testing.T) {
 		t.Errorf("the state does not show the fold: %+v", s.State.Players[seat])
 	}
 
-	if _, err := tbl.dealHand(); err != nil {
+	if err := tbl.dealHand(); err != nil {
 		t.Fatal(err)
 	}
 	if s := row(); s.Turn != nil || tbl.turns != 0 {
@@ -257,7 +257,7 @@ func TestTheRowSaysWhenTheTurnBeganAndWhenTheMoveCame(t *testing.T) {
 func TestDealingTheProbeHandClearsTheOutageNotice(t *testing.T) {
 	tbl := testTable(t)
 	tbl.notice = TableNoticePayload{Kind: "outage", Message: "down"}
-	if _, err := tbl.dealHand(); err != nil {
+	if err := tbl.dealHand(); err != nil {
 		t.Fatal(err)
 	}
 	if row := shownRow(t, tbl.floor.hub, tbl.cfg.key()); row.Notice != nil || row.State.HandNumber != tbl.gs.HandNumber || tbl.floor.hub.seq != 1 {

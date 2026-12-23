@@ -152,7 +152,10 @@ func playRandomHands(t *testing.T, seed uint64, games int) []history.HandRecord 
 		}
 		for range 40 {
 			rebought := gs.RebuyBrokePlayers(400)
-			before := startOf(gs).stacks
+			before := make([]int, len(gs.Players))
+			for i, p := range gs.Players {
+				before[i] = p.Stack
+			}
 			if err := gs.StartHand(); err != nil {
 				t.Fatal(err)
 			}

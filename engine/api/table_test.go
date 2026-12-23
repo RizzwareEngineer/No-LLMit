@@ -162,7 +162,7 @@ func TestVoidedHandRestoresStacksAndButton(t *testing.T) {
 	gs := game.NewGame(game.GameConfig{PlayerNames: []string{"A", "B", "C", "D"}, StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}})
 	gs.ButtonIdx = 0
 	gs.Players[3].Stack = 7
-	start := startOf(gs)
+	start := []int{1000, 1000, 1000, 7}
 	if err := gs.StartHand(); err != nil {
 		t.Fatal(err)
 	}
@@ -181,10 +181,10 @@ func TestVoidedHandRestoresStacksAndButton(t *testing.T) {
 	for gs.IsStreetDue() {
 		gs.AdvanceStreet()
 	}
-	start.restore(gs)
+	gs.TakeBackHand()
 	for i, p := range gs.Players {
-		if p.Stack != start.stacks[i] || p.Winnings != 0 {
-			t.Errorf("%s has %d and winnings %d, want %d and 0 back", p.Name, p.Stack, p.Winnings, start.stacks[i])
+		if p.Stack != start[i] || p.Winnings != 0 {
+			t.Errorf("%s has %d and winnings %d, want %d and 0 back", p.Name, p.Stack, p.Winnings, start[i])
 		}
 	}
 	if gs.ButtonIdx != 0 {
@@ -218,6 +218,7 @@ func TestRebuyInAVoidedHandIsFlaggedOnTheNextHand(t *testing.T) {
 	var saved []history.HandRecord
 	tbl.floor.onSaved = func(h history.HandRecord) { saved = append(saved, h) }
 	tbl.gs.Players[1].Stack = 0
+	button, number := tbl.gs.ButtonIdx, tbl.gs.HandNumber
 
 	tbl.playHand(context.Background())
 	if len(saved) != 0 || tbl.gs.Players[1].Stack != tbl.cfg.startingStack() {
@@ -228,8 +229,8 @@ func TestRebuyInAVoidedHandIsFlaggedOnTheNextHand(t *testing.T) {
 	}
 	status = "ok"
 	tbl.playHand(context.Background())
-	if len(saved) != 1 || !saved[0].Seats[1].Rebought {
-		t.Errorf("next hand: %d saved, seats %+v", len(saved), saved)
+	if len(saved) != 1 || !saved[0].Seats[1].Rebought || saved[0].ButtonSeat != button || saved[0].HandNumber != number+2 {
+		t.Errorf("next hand: saved %+v, want hand %d with B rebought and the button still on seat %d", saved, number+2, button)
 	}
 }
 
@@ -666,7 +667,7 @@ func TestTheFirstUpdateHasEveryTable(t *testing.T) {
 	if s := shown["1-2-200bb"]; s.Notice != nil || s.State.Players[0].Name != "A" || shown["5-10-200bb"].State.Players[0].Name != "B" {
 		t.Errorf("1/2: notice %+v, seats rotated per table: %s then %s", s.Notice, s.State.Players[0].Name, shown["5-10-200bb"].State.Players[0].Name)
 	}
-	if _, err := tables[3].dealHand(); err != nil {
+	if err := tables[3].dealHand(); err != nil {
 		t.Fatal(err)
 	}
 	if raw := plainOf(h.since(0, true, false)); !strings.Contains(raw, `"buttonCards":[]`) {
@@ -692,7 +693,7 @@ func TestAFinishedHandSaysWhenTheNextOneIsDealt(t *testing.T) {
 	tbl.pause = func(time.Duration) {}
 	tbl.floor.pace = 0.1
 	tbl.gs = game.NewGame(game.GameConfig{PlayerNames: []string{"A", "B", "C"}, StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}})
-	if _, err := tbl.dealHand(); err != nil {
+	if err := tbl.dealHand(); err != nil {
 		t.Fatal(err)
 	}
 	rows := watchRows(t, tbl)

@@ -13,7 +13,7 @@ func dealtConfigJSON(t *testing.T, cfg Config) (string, map[string]any) {
 	tbl.floor = newFloor(cfg, nil, nil)
 	tbl.gs = game.NewGame(game.GameConfig{PlayerNames: abc, StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}})
 	tbl.cfg = tableConfig{5, 10, 100, false}
-	if _, err := tbl.dealHand(); err != nil {
+	if err := tbl.dealHand(); err != nil {
 		t.Fatal(err)
 	}
 	b, err := json.Marshal(tbl.recorder.record)

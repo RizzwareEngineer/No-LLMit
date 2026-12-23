@@ -76,7 +76,7 @@ func TestStreets(t *testing.T) {
 	})
 	t.Run("clearing a hand keeps who the players are, their chips and their winnings", func(t *testing.T) {
 		gs := dealtAndPlayed(t, []int{1000, 1000, 1000}, raiseTo(60), foldMove, foldMove, streetMove)
-		gs.ClearHand()
+		gs.clearHand()
 		want := []Player{
 			{ID: "1", Name: "A", Stack: 1015, HandStartStack: 1015, Winnings: 15, HoleCards: []Card{}},
 			{ID: "2", Name: "B", Stack: 995, HandStartStack: 995, Winnings: -5, HoleCards: []Card{}},

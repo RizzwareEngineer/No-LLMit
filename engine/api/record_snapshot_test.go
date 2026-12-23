@@ -90,9 +90,6 @@ func savedHandOf(t *testing.T, s scriptedHand) rpcBody {
 		tbl.gs.Players[i].Stack = stack
 	}
 	tbl.gs.HandNumber, tbl.gs.ButtonIdx = s.number-1, s.button
-	if s.number > 1 {
-		tbl.gs.ButtonIdx = (s.button + len(s.stacks) - 1) % len(s.stacks)
-	}
 
 	tbl.playHand(context.Background())
 	if len(script) != 0 || len(kept.hands) != 1 {

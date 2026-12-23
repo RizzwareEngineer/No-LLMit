@@ -100,13 +100,14 @@ func (gs *GameState) startHand(fixedDeck []Card) error {
 		return fmt.Errorf("not enough players to start hand (need at least 2, have %d)", n)
 	}
 
+	lastHandCounts := len(gs.Pots) > 0
 	gs.HandNumber++
 	gs.deck.Shuffle()
 	if fixedDeck != nil {
 		gs.deck.cards = fixedDeck
 	}
-	gs.ClearHand()
-	if gs.HandNumber > 1 {
+	gs.clearHand()
+	if lastHandCounts {
 		gs.ButtonIdx = gs.nextSeat(gs.ButtonIdx, Player.inHand)
 	}
 	gs.Street = StreetPreflop
@@ -117,7 +118,16 @@ func (gs *GameState) startHand(fixedDeck []Card) error {
 	return nil
 }
 
-func (gs *GameState) ClearHand() {
+func (gs *GameState) TakeBackHand() {
+	for i := range gs.Players {
+		p := &gs.Players[i]
+		p.Winnings -= p.Stack - p.HandStartStack
+		p.Stack = p.HandStartStack
+	}
+	gs.clearHand()
+}
+
+func (gs *GameState) clearHand() {
 	gs.CommunityCards = []Card{}
 	gs.Pots, gs.Uncalled = []Pot{}, nil
 	for i, p := range gs.Players {
