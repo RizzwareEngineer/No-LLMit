@@ -2,7 +2,7 @@ import { signedBrief } from '@/lib/format';
 import { DASH, type ModelStats, type ProfileKey, pct } from '@/lib/stats';
 
 export type Column = { key: ProfileKey; label: string; text: (m: ModelStats) => string; tile?: boolean; extremes?: boolean };
-export type ColumnGroup = { label: string; columns: Column[] };
+type ColumnGroup = { label: string; columns: Column[] };
 
 export const missPct = (m: ModelStats) => (m.miss_rate === null ? DASH : `${(m.miss_rate * 100).toFixed(1)}%`);
 

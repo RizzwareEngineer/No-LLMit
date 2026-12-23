@@ -5,7 +5,7 @@ import { LOSS, MUTED_RGBA, TEXT_RGB, WIN } from '@/lib/tokens';
 
 export const FAINT = 0.4;
 
-export type Meeting = { bb: number; hands: number; chips: number; pots: number | null; few: boolean };
+type Meeting = { bb: number; hands: number; chips: number; pots: number | null; few: boolean };
 export type Cell = { key: string; row: string; col: string; itself: boolean; met: Meeting | null; spoken: string | null; title?: string; color: string; background: string };
 export type Total = { key: string; bb: number; hands: number; none: boolean; few: boolean; spoken: string; color: string };
 export type MatchupRow = { name: string; joins: boolean; cells: Cell[]; total: Total };
