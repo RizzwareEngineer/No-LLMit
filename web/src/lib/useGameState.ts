@@ -71,7 +71,7 @@ export function useGameState(): UseGameStateReturn {
         offlineTimer ??= setTimeout(() => setConnection('down'), OFFLINE_AFTER_MS);
       }
     };
-    stream.connect().catch(() => {});
+    stream.connect();
     return () => {
       cancelAnimationFrame(frame);
       document.removeEventListener('visibilitychange', back);

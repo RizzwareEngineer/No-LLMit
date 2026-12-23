@@ -40,7 +40,7 @@ describe("the stream client's reconnect loop", () => {
   const start = () => {
     const s = new GameStream(), statuses: string[] = [];
     s.onStatus = st => statuses.push(st);
-    s.connect().catch(() => {});
+    s.connect();
     return { s, statuses };
   };
 
