@@ -28,7 +28,9 @@ import urllib.parse
 import urllib.request
 from collections import Counter, defaultdict
 from datetime import date, datetime, time, timedelta, timezone
+from pathlib import Path
 from time import sleep
+from typing import NamedTuple
 
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -43,6 +45,14 @@ from schema import DAY_TABLES, SETTINGS, fingerprint
 ROWS_PER_REQUEST = 500
 IDS_PER_URL = 50
 GET_ATTEMPTS = 3
+
+
+class Batch(NamedTuple):
+    hands: list
+    prompts: list
+    systems: list
+    voided: dict | None = None
+    window: list = []
 
 
 def _get(base, key, path, params):
@@ -72,35 +82,36 @@ def window_days(day, back):
     return [(day - timedelta(days=i)).isoformat() for i in range(back, -1, -1)]
 
 
-def load_supabase(base, key, day=None, back=0):
-    params = {"select": "doc"}
-    voided_params = {"select": "hand_id,started_at"}
-    if day:
-        start, end = (datetime.combine(d, time(), hh.ET).astimezone(timezone.utc)
-                      for d in (day - timedelta(days=back), day + timedelta(days=1)))
-        params["and"] = voided_params["and"] = f"(started_at.gte.{start.isoformat()},started_at.lt.{end.isoformat()})"
-    hands = [r["doc"] for r in _paged(base, key, "hands", params, "hand_id")]
+def load_supabase(base, key, day, back=0):
+    start, end = (datetime.combine(d, time(), hh.ET).astimezone(timezone.utc).isoformat()
+                  for d in (day - timedelta(days=back), day + timedelta(days=1)))
+    window = {"and": f"(started_at.gte.{start},started_at.lt.{end})"}
+    hands = [r["doc"] for r in _paged(base, key, "hands", {"select": "doc", **window}, "hand_id")]
     prompts = []
-    ids = [h["hand_id"] for h in hands]
-    for i in range(0, len(ids), IDS_PER_URL):
-        chunk = ",".join(f'"{x}"' for x in ids[i:i + IDS_PER_URL])
+    for i in range(0, len(hands), IDS_PER_URL):
+        ids = ",".join(f'"{h["hand_id"]}"' for h in hands[i:i + IDS_PER_URL])
         prompts += _paged(base, key, "decision_prompts",
-                          {"select": "prompt_id,n,prompt,raw_reply,retry_prompt,attempts", "hand_id": f"in.({chunk})"},
+                          {"select": "prompt_id,n,prompt,raw_reply,retry_prompt,attempts", "hand_id": f"in.({ids})"},
                           "prompt_id")
     systems = _paged(base, key, "system_prompts", {"select": "prompt_version,system_prompt,settings"}, "prompt_version")
-    voided = None
-    if day:
-        try:
-            rows = _paged(base, key, "hands_voided", voided_params, "hand_id")
-        except urllib.error.HTTPError as e:
-            print(f"voided hands not readable ({e.code}); the card will not count them", file=sys.stderr)
-        else:
-            voided = Counter(hand_day(r) for r in rows)
-            voided = {d: voided.get(d, 0) for d in window_days(day, back)}
-    return hands, prompts, systems, voided
+    try:
+        rows = _paged(base, key, "hands_voided", {"select": "hand_id,started_at", **window}, "hand_id")
+    except urllib.error.HTTPError as e:
+        print(f"voided hands not readable ({e.code}); the card will not count them", file=sys.stderr)
+        return hands, prompts, systems, None
+    voided = Counter(hand_day(r) for r in rows)
+    return hands, prompts, systems, {d: voided[d] for d in window_days(day, back)}
 
 
-def export(hands, prompts, systems, out, seen=None, allow_empty_system_prompt=False, window=None):
+def write_day(path, hands, tables, histories):
+    path.mkdir(parents=True, exist_ok=True)
+    (path / folder.RECORDS).write_text("".join(json.dumps(h, separators=(",", ":")) + "\n" for h in hands))
+    for name, schema in DAY_TABLES.items():
+        pq.write_table(pa.Table.from_pylist(tables[name], schema=schema), path / folder.table_file(name), compression="zstd")
+    (path / folder.HISTORIES).write_text("".join(text + "\n\n\n" for text in histories))
+
+
+def export(hands, prompts, systems, out, seen=None, allow_empty_system_prompt=False, window=()):
     seen = set() if seen is None else seen
     by_id = {p["prompt_id"]: p for p in prompts}
     problems = check(hands, by_id, systems, seen, allow_empty_system_prompt)
@@ -112,31 +123,22 @@ def export(hands, prompts, systems, out, seen=None, allow_empty_system_prompt=Fa
     day_of = {h["hand_id"]: hand_day(h) for h in hands}
     for p in prompts:
         prompts_by_day[day_of.get(p["prompt_id"].rsplit("-", 1)[0])].append(p)
-    tables, histories = {}, {}
+    flat = {}
     for day, day_hands in sorted(days.items()):
         day_hands.sort(key=hh.start_order)
         try:
-            tables[day], histories[day] = flatten(day_hands, prompts_by_day[day])
+            flat[day] = flatten(day_hands, prompts_by_day[day])
         except Refused as e:
             problems += [f"day {day}: {p}" for p in e.problems]
     if problems:
         raise Refused(problems)
 
     os.makedirs(out, exist_ok=True)
-    for day in window or []:
-        if day not in days:
-            shutil.rmtree(os.path.join(out, folder.day_folder(day)), ignore_errors=True)
-    for day, day_hands in sorted(days.items()):
-        d = os.path.join(out, folder.day_folder(day))
-        os.makedirs(d, exist_ok=True)
-        with open(os.path.join(d, folder.RECORDS), "w") as f:
-            f.writelines(json.dumps(h, separators=(",", ":")) + "\n" for h in day_hands)
-        for name, schema in DAY_TABLES.items():
-            pq.write_table(pa.Table.from_pylist(tables[day][name], schema=schema), os.path.join(d, folder.table_file(name)),
-                           compression="zstd")
-        with open(os.path.join(d, folder.HISTORIES), "w") as f:
-            f.writelines(text + "\n\n\n" for text in histories[day])
-    return sorted(days)
+    for day in set(window) - set(days):
+        shutil.rmtree(Path(out, folder.day_folder(day)), ignore_errors=True)
+    for day, (tables, histories) in flat.items():
+        write_day(Path(out, folder.day_folder(day)), days[day], tables, histories)
+    return list(flat)
 
 
 def known_systems(out, systems):
@@ -168,6 +170,47 @@ def voided_rows(out, voided):
     return [{"day": d, "voided_hands": n} for d, n in sorted(known.items())]
 
 
+def from_files(paths):
+    hands, prompts, *systems = map(folder.read_jsonl, paths)
+    yield Batch(hands, prompts, systems[0] if systems else [])
+
+
+def from_supabase(day, back):
+    base, key = os.environ.get("SUPABASE_URL"), os.environ.get("SUPABASE_SERVICE_KEY")
+    if not base or not key:
+        sys.exit("Set SUPABASE_URL and SUPABASE_SERVICE_KEY, or pass --from-jsonl.")
+    base = base.rstrip("/")
+    today = datetime.now(hh.ET).date()
+    if day:
+        last = today - timedelta(days=1) if day == "yesterday" else date.fromisoformat(day)
+        loads = [(last, back)]
+    else:
+        first = _get(base, key, "hands", {"select": "started_at", "order": "started_at", "limit": 1})
+        start = when(first[0]["started_at"]).astimezone(hh.ET).date() if first else today
+        loads = [(start + timedelta(days=i), 0) for i in range((today - start).days + 1)]
+    for last, back in loads:
+        yield Batch(*load_supabase(base, key, last, back), window_days(last, back))
+
+
+def export_all(batches, out, allow_empty_system_prompt):
+    seen, systems, voided, exported, window = set(), [], {}, set(), set()
+    n_hands = n_prompts = 0
+    for batch in batches:
+        systems += batch.systems
+        voided |= batch.voided or {}
+        days = export(batch.hands, batch.prompts, known_systems(out, systems), out, seen, allow_empty_system_prompt, batch.window)
+        exported.update(days)
+        window.update(days, batch.window)
+        n_hands += len(batch.hands)
+        n_prompts += len(batch.prompts)
+    folder.write_prompt_versions(out, prompt_version_rows(out, systems))
+    folder.write_voided(out, voided_rows(out, voided))
+    card.write_card(out, os.environ.get("HF_REPO"))
+    folder.write_days(out, folder.EXPORTED, sorted(exported))
+    folder.write_days(out, folder.WINDOW, sorted(window))
+    print(f"{n_hands} hands, {n_prompts} prompts -> {out} ({', '.join(sorted(exported)) or 'no days'})")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=HELP, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out")
@@ -186,50 +229,14 @@ def main(argv=None):
     if args.from_jsonl and len(args.from_jsonl) not in (2, 3):
         ap.error("--from-jsonl takes HANDS PROMPTS [SYSTEM_PROMPTS]")
 
-    seen, days, window, all_systems, voided = set(), [], [], [], {}
-    n_hands = n_prompts = 0
+    batches = from_files(args.from_jsonl) if args.from_jsonl else from_supabase(args.day, args.back)
     try:
-        if args.from_jsonl:
-            hands, prompts, systems = [*map(folder.read_jsonl, args.from_jsonl), []][:3]
-            all_systems += systems
-            known = known_systems(args.out, systems)
-            n_hands, n_prompts = len(hands), len(prompts)
-            days = export(hands, prompts, known, args.out, seen, args.allow_empty_system_prompt)
-            window = days
-        else:
-            base, key = os.environ.get("SUPABASE_URL"), os.environ.get("SUPABASE_SERVICE_KEY")
-            if not base or not key:
-                sys.exit("Set SUPABASE_URL and SUPABASE_SERVICE_KEY, or pass --from-jsonl.")
-            base = base.rstrip("/")
-            today = datetime.now(hh.ET).date()
-            if args.day:
-                day = today - timedelta(days=1) if args.day == "yesterday" else date.fromisoformat(args.day)
-                loads = [(day, args.back)]
-            else:
-                first = _get(base, key, "hands", {"select": "started_at", "order": "started_at", "limit": 1})
-                start = when(first[0]["started_at"]).astimezone(hh.ET).date() if first else today
-                loads = [(start + timedelta(days=i), 0) for i in range((today - start).days + 1)]
-            for day, back in loads:
-                hands, prompts, systems, day_voided = load_supabase(base, key, day, back)
-                all_systems += systems
-                voided.update(day_voided or {})
-                span = window_days(day, back)
-                n_hands, n_prompts = n_hands + len(hands), n_prompts + len(prompts)
-                days += export(hands, prompts, known_systems(args.out, all_systems), args.out, seen,
-                               args.allow_empty_system_prompt, span)
-                window += span
+        export_all(batches, args.out, args.allow_empty_system_prompt)
     except Refused as e:
         print(f"export refused: {len(e.problems)} problem(s); nothing more was written", file=sys.stderr)
         for p in e.problems:
             print(f"  {p}", file=sys.stderr)
         sys.exit(2)
-    days = sorted(set(days))
-    folder.write_prompt_versions(args.out, prompt_version_rows(args.out, all_systems))
-    folder.write_voided(args.out, voided_rows(args.out, voided))
-    card.write_card(args.out, os.environ.get("HF_REPO"))
-    folder.write_days(args.out, folder.EXPORTED, days)
-    folder.write_days(args.out, folder.WINDOW, sorted(set(window)))
-    print(f"{n_hands} hands, {n_prompts} prompts -> {args.out} ({', '.join(days) or 'no days'})")
 
 
 if __name__ == "__main__":
