@@ -4,7 +4,7 @@ from pathlib import Path
 import pyarrow as pa
 
 import card
-import export
+import folder
 from schema import DECISIONS, HANDS, SEATS, TABLES, fingerprint
 
 REPO = Path(__file__).resolve().parents[2]
@@ -64,7 +64,7 @@ def test_tags_and_voided_hands_are_listed(tmp_path, exported):
     import shutil
     out = tmp_path / "out"
     shutil.copytree(exported[0], out)
-    (out / export.TAGS).write_text("v2026.11\nv2026.12\n")
+    (out / folder.TAGS).write_text("v2026.11\nv2026.12\n")
     (out / "voided_per_day.jsonl").write_text('{"day": "2026-11-02", "voided_hands": 3}\n{"day": "2026-11-03", "voided_hands": 0}\n')
     t = card.write_card(str(out), repo="someone/hands")
     assert "- `v2026.11`: https://huggingface.co/datasets/someone/hands/tree/v2026.11" in t and "`v2026.12`" in t

@@ -9,6 +9,7 @@ import pyarrow.parquet as pq
 import pytest
 
 import export
+import folder
 import hh
 from conftest import all_sources, jsonl, mock, read, run_export, saved_record, scripted, systems
 from replay import kind
@@ -308,12 +309,12 @@ def test_an_older_prompt_version_survives_a_pull_and_the_next_export(tmp_path, e
     for f in {f for pattern in PULLED for f in published.glob(pattern)}:
         (out / f.relative_to(published)).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(f, out / f.relative_to(published))
-    before = by(export.read_prompt_versions(published), "prompt_version")
+    before = by(folder.read_prompt_versions(published), "prompt_version")
     new = {"prompt_version": "new", "system_prompt": "S", "settings": {"temperature": 0.3}}
     hand = {**HEADS_UP, "config": {**HEADS_UP["config"], "prompt_version": "new"}}
     hand["actions"] = [{**a, "prompt_version": "new"} for a in hand["actions"]]
     run_export(tmp_path, [hand], HEADS_UP_PROMPTS, [new], out=out)
-    after = by(export.read_prompt_versions(out), "prompt_version")
+    after = by(folder.read_prompt_versions(out), "prompt_version")
     assert (after["new"]["system_prompt"], after["new"]["temperature"], after["new"]["hands"]) == ("S", 0.3, 1)
     assert before["c8afdf7"]["max_tokens"] == 1536
     assert {v: after[v] for v in before} == before
@@ -539,7 +540,7 @@ def test_the_export_runs_twice_into_one_folder_and_gives_the_same_tables(tmp_pat
     first = {n: read(out, n) for n in DAY_TABLES}
     run_export(tmp_path, hs, ps, sy, out=out)
     assert {n: read(out, n) for n in DAY_TABLES} == first
-    assert len(export.read_prompt_versions(out)) == 3
+    assert len(folder.read_prompt_versions(out)) == 3
 
 
 HEADS_UP = {

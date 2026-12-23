@@ -1,8 +1,7 @@
-import os
 import re
 from datetime import date
 
-import export
+import folder
 from schema import TABLES, fingerprint
 
 REPO_PLACEHOLDER = "OWNER/NAME"
@@ -217,8 +216,8 @@ def published_fingerprint(text):
 
 def write_card(out, repo):
     repo = repo or REPO_PLACEHOLDER
-    hands = export._read_all(out, "hands", ["hand_id", "day"])
-    seats = export._read_all(out, "seats", ["day", "player", "model_served"])
+    hands = folder.read_table(out, "hands", ["day"])
+    seats = folder.read_table(out, "seats", ["day", "player", "model_served"])
     days = sorted({h["day"] for h in hands})
     span = f"{days[0]} to {days[-1]}" if days else "no days yet"
 
@@ -231,13 +230,13 @@ def write_card(out, repo):
         first_last[k] = (min(lo, s["day"]), max(hi, s["day"]))
     lineup = "\n".join(f"| {n} | `{m}` | {lo} | {hi} |" for (n, m), (lo, hi) in sorted(first_last.items()))
 
-    versions = export.read_prompt_versions(out)
+    versions = folder.read_prompt_versions(out)
     version_rows = "\n".join(
         f"| `{v['prompt_version']}` | {v['first_day'] or '-'} | {v['last_day'] or '-'} | {v['hands']} | "
         f"{'-' if v['temperature'] is None else v['temperature']} | {'-' if v['max_tokens'] is None else v['max_tokens']} | "
         f"{'-' if v['retry_limit'] is None else v['retry_limit']} |" for v in versions)
 
-    voided = export._read_jsonl_if_exists(os.path.join(out, "voided_per_day.jsonl"))
+    voided = folder.read_voided(out)
     voided_rows = "\n".join(f"| {v['day']} | {v['voided_hands']} |" for v in voided if v["voided_hands"])
     counted = len(voided)
     if voided_rows:
@@ -248,7 +247,7 @@ def write_card(out, repo):
     else:
         voided_text = "No day's voided hands could be counted yet."
 
-    tags = export._lines(os.path.join(out, export.TAGS))
+    tags = folder.read_words(out, folder.TAGS)
     tag_text = ("\n".join(f"- `{t}`: https://huggingface.co/datasets/{repo}/tree/{t}" for t in sorted(tags))
                 if tags else "- No tag yet; the first one is made at the start of the next month.")
 
@@ -430,7 +429,6 @@ CC BY 4.0. Model replies are the output of the listed models, used under their p
 }}
 ```
 """
-    with open(os.path.join(out, "README.md"), "w") as f:
-        f.write(card)
+    folder.write_card(out, card)
     return card
 

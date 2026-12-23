@@ -17,9 +17,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import card
-from export import EXPORTED, PROMPT_VERSIONS_FILE, TAGS, WINDOW, _lines
+import folder
+from folder import EXPORTED, TAGS, WINDOW
 
-PULLED = ["day=*/hands.parquet", "day=*/seats.parquet", PROMPT_VERSIONS_FILE, "voided_per_day.jsonl"]
+PULLED = [folder.every_day("hands"), folder.every_day("seats"), folder.PROMPT_VERSIONS_FILE, folder.VOIDED_FILE]
 LOCAL = (".cache", ".huggingface", EXPORTED, WINDOW, TAGS)
 
 
@@ -29,8 +30,7 @@ def files_to_upload(out):
 
 
 def days_to_delete(remote_files, window, exported):
-    remote = {f.split("/", 1)[0][4:] for f in remote_files if f.startswith("day=") and "/" in f}
-    return sorted(d for d in remote if d in set(window) and d not in set(exported))
+    return sorted(d for d in set(window) - set(exported) if any(f.startswith(f"{folder.day_folder(d)}/") for f in remote_files))
 
 
 def month_tag(now=None):
@@ -47,7 +47,7 @@ def tag_month(api, repo, out, now=None):
                        tag_message=f"The dataset as it was before the first nightly update of {tag[1:]}")
         tags = sorted(tags + [tag])
     os.makedirs(out, exist_ok=True)
-    Path(out, TAGS).write_text("".join(t + "\n" for t in tags))
+    folder.write_tags(out, tags)
     return tags
 
 
@@ -56,18 +56,18 @@ def published_fingerprint(repo, token):
     from huggingface_hub.errors import EntryNotFoundError, RepositoryNotFoundError, RevisionNotFoundError
 
     try:
-        path = hf_hub_download(repo, "README.md", repo_type="dataset", token=token)
+        path = hf_hub_download(repo, folder.CARD, repo_type="dataset", token=token)
     except (EntryNotFoundError, RepositoryNotFoundError, RevisionNotFoundError):
         return ""
-    return card.published_fingerprint(Path(path).read_text())
+    return card.published_fingerprint(folder.read_card(path))
 
 
 def upload(api, repo, out):
     out = Path(out)
-    exported, window = _lines(out / EXPORTED), _lines(out / WINDOW)
+    exported, window = folder.read_words(out, EXPORTED), folder.read_words(out, WINDOW)
     remote = api.list_repo_files(repo, repo_type="dataset")
     gone = days_to_delete(remote, window, exported)
-    patterns = [f"day={d}/*" for d in gone]
+    patterns = [f"{folder.day_folder(d)}/*" for d in gone]
     message = f"Export {', '.join(exported)}" if exported else "Update dataset card"
     if gone:
         message += f"; remove {', '.join(gone)} (no hands left)"
@@ -93,7 +93,7 @@ def main(argv=None, api=None):
         size = sum(os.path.getsize(os.path.join(args.out, f)) for f in files)
         print(f"Would upload {len(files)} files ({size / 1e6:.1f} MB) to {repo or '<HF_REPO unset>'}:")
         print("\n".join(f"  {f}" for f in files))
-        window = _lines(Path(args.out, WINDOW))
+        window = folder.read_words(args.out, WINDOW)
         print(f"Would delete remote day folders inside {len(window)} exported day(s) that now have no hands")
         return
     if not token or not repo:

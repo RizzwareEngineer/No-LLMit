@@ -19,7 +19,6 @@ and check_seats().
 """
 
 import argparse
-import glob
 import json
 import os
 import shutil
@@ -29,41 +28,21 @@ import urllib.parse
 import urllib.request
 from collections import Counter, defaultdict
 from datetime import date, datetime, time, timedelta, timezone
-from pathlib import Path
 from time import sleep
 
 import pyarrow as pa
 import pyarrow.parquet as pq
 
+import card
+import folder
 import hh
 from replay import check
 from rows import Refused, flatten, hand_day, when
-from schema import DAY_TABLES, PROMPT_VERSIONS, fingerprint
+from schema import DAY_TABLES, SETTINGS, fingerprint
 
 ROWS_PER_REQUEST = 500
 IDS_PER_URL = 50
 GET_ATTEMPTS = 3
-EXPORTED = ".exported-days"
-WINDOW = ".export-window"
-TAGS = ".hf-tags"
-PROMPT_VERSIONS_FILE = "prompt_versions.parquet"
-
-
-def _read_jsonl(path):
-    with open(path) as f:
-        return [json.loads(line) for line in f if line.strip()]
-
-
-def _read_jsonl_if_exists(path):
-    return _read_jsonl(path) if os.path.exists(path) else []
-
-
-def _lines(path):
-    return Path(path).read_text().split() if Path(path).exists() else []
-
-
-def load_jsonl(hands_path, prompts_path, systems_path=None):
-    return _read_jsonl(hands_path), _read_jsonl(prompts_path), _read_jsonl(systems_path) if systems_path else []
 
 
 def _get(base, key, path, params):
@@ -146,73 +125,47 @@ def export(hands, prompts, systems, out, seen=None, allow_empty_system_prompt=Fa
     os.makedirs(out, exist_ok=True)
     for day in window or []:
         if day not in days:
-            shutil.rmtree(os.path.join(out, f"day={day}"), ignore_errors=True)
+            shutil.rmtree(os.path.join(out, folder.day_folder(day)), ignore_errors=True)
     for day, day_hands in sorted(days.items()):
-        d = os.path.join(out, f"day={day}")
+        d = os.path.join(out, folder.day_folder(day))
         os.makedirs(d, exist_ok=True)
-        with open(os.path.join(d, "hands.jsonl"), "w") as f:
+        with open(os.path.join(d, folder.RECORDS), "w") as f:
             f.writelines(json.dumps(h, separators=(",", ":")) + "\n" for h in day_hands)
         for name, schema in DAY_TABLES.items():
-            pq.write_table(pa.Table.from_pylist(tables[day][name], schema=schema), os.path.join(d, f"{name}.parquet"),
+            pq.write_table(pa.Table.from_pylist(tables[day][name], schema=schema), os.path.join(d, folder.table_file(name)),
                            compression="zstd")
-        with open(os.path.join(d, "pokerstars.txt"), "w") as f:
+        with open(os.path.join(d, folder.HISTORIES), "w") as f:
             f.write(hh.hands_to_text(day_hands))
     return sorted(days)
 
 
-def _read_all(out, name, columns):
-    files = sorted(glob.glob(os.path.join(out, "day=*", f"{name}.parquet")))
-    return pa.concat_tables([pq.read_table(f, columns=columns) for f in files]).to_pylist() if files else []
-
-
-def read_prompt_versions(out):
-    path = os.path.join(out, PROMPT_VERSIONS_FILE)
-    return pq.read_table(path).to_pylist() if os.path.exists(path) else []
-
-
 def known_systems(out, systems):
-    known = {row["prompt_version"]: row for row in read_prompt_versions(out)}
+    known = {row["prompt_version"]: row for row in folder.read_prompt_versions(out)}
     for s in systems:
         old = known.get(s["prompt_version"], {})
         settings = s.get("settings") or {}
         known[s["prompt_version"]] = {
             "prompt_version": s["prompt_version"],
             "system_prompt": s.get("system_prompt") or old.get("system_prompt") or "",
-            **{k: settings.get(k, old.get(k)) for k in ("temperature", "max_tokens", "reasoning_max_tokens",
-                                                       "turn_budget_s", "retry_limit")},
+            **{k: settings.get(k, old.get(k)) for k in SETTINGS},
         }
     return known
 
 
-def write_prompt_versions(out, systems):
-    known = known_systems(out, systems)
-    hands = _read_all(out, "hands", ["day", "prompt_version"])
-    span = {}
-    for h in hands:
-        v = h["prompt_version"]
-        if v is None:
-            continue
-        lo, hi, n = span.get(v, (h["day"], h["day"], 0))
-        span[v] = (min(lo, h["day"]), max(hi, h["day"]), n + 1)
-    rows = []
-    for v in sorted(set(known) | set(span)):
-        k = known.get(v, {})
-        lo, hi, n = span.get(v, (None, None, 0))
-        rows.append({"prompt_version": v, "system_prompt": k.get("system_prompt") or None,
-                     **{c: k.get(c) for c in ("temperature", "max_tokens", "reasoning_max_tokens", "turn_budget_s",
-                                              "retry_limit")},
-                     "first_day": lo, "last_day": hi, "hands": n})
-    pq.write_table(pa.Table.from_pylist(rows, schema=PROMPT_VERSIONS), os.path.join(out, PROMPT_VERSIONS_FILE))
-    return rows
+def prompt_version_rows(out, systems):
+    known, days = known_systems(out, systems), defaultdict(list)
+    for h in folder.read_table(out, "hands", ["day", "prompt_version"]):
+        if h["prompt_version"] is not None:
+            days[h["prompt_version"]].append(h["day"])
+    return [{"prompt_version": v, "system_prompt": known.get(v, {}).get("system_prompt") or None,
+             **{k: known.get(v, {}).get(k) for k in SETTINGS},
+             "first_day": min(days[v], default=None), "last_day": max(days[v], default=None), "hands": len(days[v])}
+            for v in sorted({*known, *days})]
 
 
-def write_voided(out, voided):
-    path = os.path.join(out, "voided_per_day.jsonl")
-    known = {r["day"]: r["voided_hands"] for r in _read_jsonl_if_exists(path)}
-    known.update(voided or {})
-    with open(path, "w") as f:
-        f.writelines(json.dumps({"day": d, "voided_hands": n}) + "\n" for d, n in sorted(known.items()))
-    return known
+def voided_rows(out, voided):
+    known = {r["day"]: r["voided_hands"] for r in folder.read_voided(out)} | voided
+    return [{"day": d, "voided_hands": n} for d, n in sorted(known.items())]
 
 
 def main(argv=None):
@@ -237,7 +190,7 @@ def main(argv=None):
     n_hands = n_prompts = 0
     try:
         if args.from_jsonl:
-            hands, prompts, systems = load_jsonl(*args.from_jsonl)
+            hands, prompts, systems = [*map(folder.read_jsonl, args.from_jsonl), []][:3]
             all_systems += systems
             known = known_systems(args.out, systems)
             n_hands, n_prompts = len(hands), len(prompts)
@@ -271,14 +224,11 @@ def main(argv=None):
             print(f"  {p}", file=sys.stderr)
         sys.exit(2)
     days = sorted(set(days))
-    write_prompt_versions(args.out, all_systems)
-    write_voided(args.out, voided)
-    import card
+    folder.write_prompt_versions(args.out, prompt_version_rows(args.out, all_systems))
+    folder.write_voided(args.out, voided_rows(args.out, voided))
     card.write_card(args.out, os.environ.get("HF_REPO"))
-    with open(os.path.join(args.out, EXPORTED), "w") as f:
-        f.write("\n".join(days) + "\n")
-    with open(os.path.join(args.out, WINDOW), "w") as f:
-        f.write("\n".join(sorted(set(window))) + "\n")
+    folder.write_days(args.out, folder.EXPORTED, days)
+    folder.write_days(args.out, folder.WINDOW, sorted(set(window)))
     print(f"{n_hands} hands, {n_prompts} prompts -> {args.out} ({', '.join(days) or 'no days'})")
 
 

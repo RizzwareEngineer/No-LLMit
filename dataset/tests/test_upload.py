@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pytest
 
 import upload
-from export import EXPORTED, TAGS, WINDOW
+from folder import EXPORTED, TAGS, WINDOW
 
 
 class FakeApi:
