@@ -6,7 +6,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { DEFAULT_TABLE, addressTrail, engineSnapshot, engineStats, expectedTable, frozenSnapshot, readTable, routeToCrowdEngine, routeToFrozenEngine, routeToStatsEngine, sortedKeys, tableName } from './fixture/table';
 import { CROWD_ENGINE_URL, STATS_ENGINE_URL } from './fixture/ports';
 import { signed } from '../src/lib/format';
-import { ALL_LLMS } from '../src/lib/constants';
+import { ALL_LLMS } from '../src/lib/families';
 import { STAT_DEFINITIONS, type ProfileKey } from '../src/lib/stats';
 import { defaultTableOf } from '../src/lib/tableSwitches';
 
@@ -236,7 +236,7 @@ test('with many models the opened Matchups card ranks each table\'s seated model
   const main = byStakes.find(t => t.key === defaultTableOf(byStakes.map(x => x.key)))!;
   const tables = [main, ...byStakes.filter(t => t !== main)];
   const played = models.filter(m => m.hands > 0);
-  const retired = played.map(m => m.name).filter(n => !(ALL_LLMS as readonly string[]).includes(n));
+  const retired = played.map(m => m.name).filter(n => !ALL_LLMS.includes(n));
   const everyName = new Set([...seated, ...played.map(m => m.name), ...ALL_LLMS]);
   expect(seated).toHaveLength(9);
   expect(tables.some(t => t.models.some(m => m.hands > 0 && !seated.includes(m.name)))).toBe(true);
