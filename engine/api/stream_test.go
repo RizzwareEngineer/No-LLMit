@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -333,7 +334,7 @@ func TestTheRowShowsThePromptAsSoonAsItIsKnownAndAfterTheMoveWhatWasSaved(t *tes
 					t.Errorf("while the model thinks the row shows %+v, want the prompt %q and no move", turn, c.preview)
 				}
 				r := reply("CALL", 0)
-				r.Reason, r.Prompt, r.Raw = "Ace-king is too strong to fold.", prompt, raw
+				r.Reason, r.Prompt, r.Attempts = "Ace-king is too strong to fold.", prompt, []client.Attempt{{Raw: ptr(raw)}}
 				return &r, nil
 			}
 			tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", nil)
@@ -341,8 +342,8 @@ func TestTheRowShowsThePromptAsSoonAsItIsKnownAndAfterTheMoveWhatWasSaved(t *tes
 
 			turn := shownRow(t, tbl.hub, tbl.cfg.key()).Turn
 			saved := tbl.recorder.prompts[len(tbl.recorder.prompts)-1]
-			if turn.Prompt != prompt || turn.Move.Reply != raw || saved.Prompt != prompt || saved.RawReply != raw {
-				t.Errorf("stream %q / %q, saved %q / %q, want the prompt and the reply whole in both", turn.Prompt, turn.Move.Reply, saved.Prompt, saved.RawReply)
+			if turn.Prompt != prompt || !slices.Equal(turn.Move.Replies, []string{raw}) || saved.Prompt != prompt || saved.RawReply != raw {
+				t.Errorf("stream %q / %q, saved %q / %q, want the prompt and the reply whole in both", turn.Prompt, turn.Move.Replies, saved.Prompt, saved.RawReply)
 			}
 		})
 	}

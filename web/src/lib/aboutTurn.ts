@@ -1,24 +1,6 @@
-import { DATA_COLS, RETRY, askedOther, parseReply, sawOf, type ColKey, type DataRow } from './aboutData';
+import { DATA_COLS, replyText, type ColKey, type DataRow } from './aboutData';
 import { actionCode } from './actions';
-
-export type Legal = { type: string; amount?: number; min?: number; max?: number };
-
-const chips = (s: string) => Number(s.replace(/,/g, ''));
-
-export function legalFromPrompt(prompt: string, streetBet = 0): Legal[] {
-  const line = prompt.match(/^Legal actions: (.*)\.$/m)?.[1];
-  if (!line) return [];
-  return line.split(', ').flatMap((part): Legal[] => {
-    let m: RegExpMatchArray | null;
-    if (part === 'fold') return [{ type: 'FOLD' }];
-    if (part === 'check') return [{ type: 'CHECK' }];
-    if ((m = part.match(/^call all-in ([\d,]+)$/))) return [{ type: 'CALL', amount: chips(m[1]) }, { type: 'ALL-IN', amount: chips(m[1]) + streetBet }];
-    if ((m = part.match(/^call ([\d,]+)$/))) return [{ type: 'CALL', amount: chips(m[1]) }];
-    if ((m = part.match(/^(bet|raise to) ([\d,]+)–([\d,]+)$/))) return [{ type: m[1] === 'bet' ? 'BET' : 'RAISE', min: chips(m[2]), max: chips(m[3]) }];
-    if ((m = part.match(/^(?:(?:bet|raise) )?all-in ([\d,]+)$/))) return [{ type: 'ALL-IN', amount: chips(m[1]) }];
-    return [];
-  });
-}
+import { EXAMPLE_REPLY, EXAMPLE_USER_PROMPT } from './systemPrompt';
 
 export type RowField = [string, unknown, boolean];
 export type RowGroup = { k: ColKey | 'cost' | 'table'; title: string; fields: RowField[] };
@@ -38,17 +20,14 @@ export const shortPrompt = (p: string) => {
   return flat.length > PROMPT_SHOWN ? `${flat.slice(0, PROMPT_SHOWN).trimEnd()}…` : flat;
 };
 
-export function exampleRow(prompt: string, reply: string): DataRow {
-  const blinds = prompt.match(/\bBlinds (\d[\d,]*)\/(\d[\d,]*)/);
-  const sb = blinds ? +blinds[1].replace(/,/g, '') : 0, bb = blinds ? +blinds[2].replace(/,/g, '') : 0;
-  const saw = sawOf(prompt, { hole: [], position: '', street: '', board: [], pot: 0, toCall: 0, stack: 0, sized: 'raise' });
-  const said = parseReply(reply);
-  return {
-    key: 'example', table: '', session: '', hand: 0, turn: 4, seat: 3, street: saw.street, model: 'Player 4', position: saw.position, input: prompt,
-    action: said?.action ?? 'FOLD', amount: said?.action === 'CALL' ? saw.toCall : said?.amount ?? 0, reason: said?.reason ?? '', sb, bb, depth: 200,
-    reply, status: 'ok', retried: false, saw, net: null,
-  };
-}
+const EXAMPLE_REASON = 'Top pair top kicker is well ahead of a turn probe from the small blind; raising folds out worse and only gets action from better.';
+export const EXAMPLE: DataRow = {
+  key: 'example', table: '', session: '', hand: 0, turn: 4, seat: 3, street: 'turn', model: 'Player 4', position: 'UTG+1', input: EXAMPLE_USER_PROMPT,
+  action: 'CALL', amount: 100, reason: EXAMPLE_REASON, sb: 5, bb: 10, depth: 200,
+  legalActions: [{ type: 'FOLD' }, { type: 'CALL', amount: 100 }, { type: 'RAISE', min: 200, max: 1130 }, { type: 'ALL-IN', amount: 1130 }],
+  replies: [EXAMPLE_REPLY], parsed: { action: 'CALL', amount: 0, reason: EXAMPLE_REASON }, status: 'ok', retried: false,
+  saw: { hole: ['As', 'Kd'], position: 'UTG+1', street: 'turn', board: ['Qh', '7s', '2c', '9d'], pot: 250, toCall: 100, stack: 1130, sized: 'raise' }, net: null,
+};
 
 const TITLE = Object.fromEntries(DATA_COLS.map(c => [c.k, c.label])) as Record<ColKey, string>;
 const SIZED = ['BET', 'RAISE'];
@@ -65,14 +44,13 @@ function playedWord(r: DataRow): string {
 }
 
 export function rowGroups(r: DataRow, real: boolean): RowGroup[] {
-  const said = r.reply ? parseReply(r.reply) : null;
-  const read = real && !!r.reply;
+  const said = r.parsed;
+  const reply = replyText(r);
+  const read = real && !!reply;
   const seen = real && !!r.input;
-  const tries = r.reply.split(RETRY);
   const bbs = (n: number) => (r.bb > 0 ? Math.round((n / r.bb) * 10) / 10 : n);
   const total = SIZED.includes(r.action) || r.action === 'ALL_IN';
-  const legal = legalFromPrompt(r.input);
-  const kinds = legal.map(l => l.type);
+  const kinds = r.legalActions.map(l => l.type);
   return [
     { k: 'model', title: TITLE.model, fields: [
       ['player', r.model, real],
@@ -91,25 +69,24 @@ export function rowGroups(r: DataRow, real: boolean): RowGroup[] {
       ['effective_stack', EXAMPLE_ROW.effective_stack, false],
       ['stacks_behind', EXAMPLE_ROW.stacks_behind, false],
       ['actions_before', EXAMPLE_ROW.actions_before, false],
-      ['legal_actions', legal.map(l => ({ type: datasetWord(l.type), amount: l.amount ?? null, min: l.min ?? null, max: l.max ?? null })), seen],
+      ['legal_actions', r.legalActions.map(l => ({ type: datasetWord(l.type), amount: l.amount ?? null, min: l.min ?? null, max: l.max ?? null })), real && r.legalActions.length > 0],
       ['user_prompt', shortPrompt(r.input), seen],
       ['prompt_version', EXAMPLE_ROW.prompt_version, false],
     ] },
     { k: 'did', title: TITLE.did, fields: [
       ['parsed_action', datasetWord(said?.action, kinds), read],
-      ['parsed_raise_to', said && SIZED.includes(said.action) ? said.amount : null, read],
+      ['parsed_raise_to', said && SIZED.includes(said.action) ? said.amount || null : null, read],
       ['played_action', playedWord(r), real],
       ['is_all_in', r.action === 'ALL_IN', real],
       ['chips_added', r.action === 'CALL' ? r.amount : r.action === 'FOLD' || r.action === 'CHECK' ? 0 : 60, real && !total],
       ['street_total', total ? r.amount : 60, real && total],
       ['status', r.status, real],
       ['retried', r.retried, real],
-      ['rejected_reply', r.retried && tries.length > 1 ? tries[0] : null, read],
-      ['amount_adjusted', askedOther(r) !== null, read],
+      ['rejected_reply', r.replies.length > 1 ? r.replies[0] : null, read],
     ] },
     { k: 'why', title: TITLE.why, fields: [
       ['parsed_reason', said?.reason ?? null, read],
-      ['raw_reply', r.reply, read],
+      ['raw_reply', reply, read],
       ['reasoning_text', EXAMPLE_ROW.reasoning, false],
     ] },
     { k: 'result', title: TITLE.result, fields: [
@@ -137,7 +114,7 @@ export function rowGroups(r: DataRow, real: boolean): RowGroup[] {
 }
 
 export const columnCount = (groups: readonly RowGroup[]) => groups.reduce((n, g) => n + g.fields.length, 0);
-export const FULL_ROW_COLUMNS = columnCount(rowGroups(exampleRow('', ''), false));
+export const FULL_ROW_COLUMNS = columnCount(rowGroups(EXAMPLE, false));
 
 export type ReplyPart = 'action' | 'amount' | 'reason';
 export type ReplySeg = { text: string; part?: ReplyPart };

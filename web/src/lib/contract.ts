@@ -25,6 +25,7 @@ export interface TurnPayload {
   playerName: string;
   budgetMs: number;
   startedAt: number;
+  legalActions?: LegalAction[];
   prompt?: string;
   move?: MovePayload | null;
   applied?: boolean;
@@ -35,9 +36,23 @@ export interface MovePayload {
   action: string;
   amount: number;
   reason: string;
-  reply?: string;
+  replies?: string[];
+  parsed?: ParsedAction | null;
   status?: string;
   retried?: boolean;
+}
+
+export interface LegalAction {
+  type: string;
+  amount?: number;
+  min?: number;
+  max?: number;
+}
+
+export interface ParsedAction {
+  action: string;
+  amount: number;
+  reason: string;
 }
 
 export interface GameStatePayload {

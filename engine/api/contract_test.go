@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rizzwareengineer/no-LLMit/engine/game"
+	"github.com/rizzwareengineer/no-LLMit/engine/history"
 	"github.com/rizzwareengineer/no-LLMit/engine/stats"
 )
 
@@ -49,6 +51,8 @@ var contractRoots = []contractType{
 	{"TablePayload", reflect.TypeOf(TablePayload{})},
 	{"TurnPayload", reflect.TypeOf(TurnPayload{})},
 	{"MovePayload", reflect.TypeOf(MovePayload{})},
+	{"LegalAction", reflect.TypeOf(game.LLMValidAction{})},
+	{"ParsedAction", reflect.TypeOf(history.ParsedAction{})},
 	{"GameStatePayload", reflect.TypeOf(GameStatePayload{})},
 	{"PlayerStatePayload", reflect.TypeOf(PlayerStatePayload{})},
 	{"WinnerPayload", reflect.TypeOf(WinnerPayload{})},

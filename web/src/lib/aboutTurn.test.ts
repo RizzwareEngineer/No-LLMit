@@ -3,10 +3,10 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { frameOf, moveOf, rowOf, turnOf } from '../../tests/fixture/rows';
 import type { GameState, PlayerState } from './api';
-import type { TablePayload } from './contract';
+import type { MovePayload, TablePayload, TurnPayload } from './contract';
 import { type Tables, applyTables } from './stream';
-import { datasetWord, exampleRow, legalFromPrompt, rowGroups, shortPrompt, PROMPT_SHOWN } from './aboutTurn';
-import { EMPTY_LOG, logDecisions, type DataRow } from './aboutData';
+import { EXAMPLE, datasetWord, rowGroups, shortPrompt, PROMPT_SHOWN } from './aboutTurn';
+import { EMPTY_LOG, didOf, logDecisions, reasonOf, sawOf, type DataRow } from './aboutData';
 import { EXAMPLE_REPLY, EXAMPLE_USER_PROMPT } from './systemPrompt';
 
 const T = '5-10-200bb';
@@ -18,7 +18,8 @@ const state = (hand = 7): GameState => ({
   players: [player(0, { currentBet: 5 }), player(1, { currentBet: 10 }), player(2), player(3), player(4), player(5), player(6), player(7), player(8)],
   stakes: { smallBlind: 5, bigBlind: 10 }, gameStartTime: '',
 });
-const raised = moveOf('RAISE', 30, 'Ace-king opens from early position.', { reply: REPLY });
+const raised = moveOf('RAISE', 30, 'Ace-king opens from early position.', { replies: [REPLY], parsed: { action: 'RAISE', amount: 30, reason: 'Ace-king opens from early position.' } });
+const LEGAL = [{ type: 'FOLD' }, { type: 'CALL', amount: 10 }, { type: 'RAISE', min: 20, max: 2000 }, { type: 'ALL-IN', amount: 2000 }];
 
 function logged(rows: TablePayload[]): DataRow {
   let tables: Tables = {}, log = EMPTY_LOG;
@@ -35,8 +36,8 @@ test('the full row derives every field it can from the live decision, and greys 
   st.players[2] = { ...st.players[2], position: 'UTG', stack: 1990 };
   const r = logged([
     rowOf(st),
-    rowOf(st, { turn: turnOf(4, 2, 'M2', { prompt: PROMPT }) }),
-    rowOf(st, { turn: turnOf(4, 2, 'M2', { prompt: PROMPT, move: { ...raised, status: 'ok' } }) }),
+    rowOf(st, { turn: turnOf(4, 2, 'M2', { prompt: PROMPT, legalActions: LEGAL }) }),
+    rowOf(st, { turn: turnOf(4, 2, 'M2', { prompt: PROMPT, legalActions: LEGAL, move: { ...raised, status: 'ok' } }) }),
   ]);
   const row = flat(r, true);
   assert.deepEqual(row.decision_number, { v: 4, live: true });
@@ -48,7 +49,7 @@ test('the full row derives every field it can from the live decision, and greys 
   assert.deepEqual([row.to_call, row.stack_before], [{ v: 10, live: true }, { v: 2000, live: true }]);
   assert.deepEqual(row.raw_reply, { v: REPLY, live: true });
   assert.deepEqual([row.parsed_action.v, row.parsed_raise_to.v, row.parsed_reason.v], ['raise', 30, 'Ace-king opens from early position.']);
-  assert.deepEqual([row.played_action.v, row.street_total.v, row.is_all_in.v, row.amount_adjusted.v], ['raise', 30, false, false]);
+  assert.deepEqual([row.played_action.v, row.street_total.v, row.is_all_in.v], ['raise', 30, false]);
   assert.deepEqual([row.status, row.retried, row.rejected_reply], [{ v: 'ok', live: true }, { v: false, live: true }, { v: null, live: true }]);
   assert.deepEqual(row.legal_actions.v, [
     { type: 'fold', amount: null, min: null, max: null }, { type: 'call', amount: 10, min: null, max: null },
@@ -61,14 +62,62 @@ test('the full row derives every field it can from the live decision, and greys 
   for (const k of ['hand_id', 'model_requested', 'turn_latency_ms', 'tokens_in', 'tokens_out', 'cost_usd', 'reasoning_text', 'hand_all_in_ev_net_bb']) assert.strictEqual(row[k].live, false, `${k} is never on the stream: an example, greyed`);
 });
 
+const decided = (move: MovePayload, more: Partial<TurnPayload> = {}) => logged([rowOf(state(3)), rowOf(state(3), { turn: turnOf(1, 2, 'M2', { prompt: PROMPT, legalActions: LEGAL, move, ...more }) })]);
+const values = (r: DataRow) => Object.fromEntries(rowGroups(r, true).flatMap(g => g.fields).map(([k, v]) => [k, v]));
+
 test('a reply the engine did not play shows its status, retry, the rejected try and the fallback it applied', () => {
-  const r = logged([
-    rowOf(state(3)),
-    rowOf(state(3), { turn: turnOf(1, 2, 'M2', { prompt: PROMPT }) }),
-    rowOf(state(3), { turn: turnOf(1, 2, 'M2', { prompt: PROMPT, move: moveOf('FOLD', 0, '', { reply: 'ACTION: raise\nAMOUNT: 7\n\n--- retry ---\nACTION: call\nAMOUNT: 7', status: 'illegal', retried: true }) }) }),
-  ]);
-  const row = Object.fromEntries(rowGroups(r, true).flatMap(g => g.fields).map(([k, v]) => [k, v]));
+  const r = decided(moveOf('FOLD', 0, '', { replies: ['ACTION: raise\nAMOUNT: 7', 'ACTION: call\nAMOUNT: 7'], parsed: { action: 'CALL', amount: 0, reason: '' }, status: 'illegal', retried: true }));
+  const row = values(r);
   assert.deepEqual([row.parsed_action, row.parsed_raise_to, row.status, row.retried, row.played_action, row.chips_added, row.rejected_reply], ['call', null, 'illegal', true, 'fold', 0, 'ACTION: raise\nAMOUNT: 7']);
+  assert.strictEqual(row.raw_reply, 'ACTION: raise\nAMOUNT: 7\n\n--- retry ---\nACTION: call\nAMOUNT: 7');
+});
+
+test('an accepted reply in odd dress shows the move without a note, and its parsed move in the full row', () => {
+  for (const [reply, action, amount, parsed, did, word, raiseTo] of [
+    ['ACTION: raise all-in\nREASON: Jam.', 'ALL_IN', 2000, 0, 'All-in', 'all_in', null],
+    ['ACTION: raise to 300\nREASON: Jam.', 'RAISE', 300, 300, 'Raise to 30 BB', 'raise', 300],
+    ['ACTION: call 100\nREASON: Jam.', 'CALL', 10, 0, 'Call', 'call', null],
+    ['ACTION: raise\nAMOUNT: 300 chips (3x)\nREASON: Jam.', 'RAISE', 300, 300, 'Raise to 30 BB', 'raise', 300],
+    ['**ACTION:** raise\n**AMOUNT:** 300\n**REASON:** Jam.', 'RAISE', 300, 300, 'Raise to 30 BB', 'raise', 300],
+  ] as const) {
+    const r = decided(moveOf(action, amount, 'Jam.', { replies: [reply], parsed: { action, amount: parsed, reason: 'Jam.' }, status: 'ok' }));
+    const row = values(r);
+    assert.deepEqual(didOf(r), { move: did, note: '' }, reply);
+    assert.deepEqual([row.parsed_action, row.parsed_raise_to, row.parsed_reason, row.raw_reply], [word, raiseTo, 'Jam.', reply]);
+  }
+});
+
+test('a decision with two tries shows the first as the rejected one and the reason of the last one that was read', () => {
+  const r = decided(moveOf('CALL', 10, 'Priced in.', { replies: ['ACTION: check\nREASON: Free card.', 'ACTION: call\nREASON: Priced in.'], parsed: { action: 'CALL', amount: 0, reason: 'Priced in.' }, status: 'ok', retried: true }));
+  const row = values(r);
+  assert.deepEqual([row.rejected_reply, row.parsed_action, row.parsed_reason, reasonOf(r)], ['ACTION: check\nREASON: Free card.', 'call', 'Priced in.', 'Priced in.']);
+});
+
+test('after a time-out on the second try the move that was read is not shown as the one that was played', () => {
+  const r = decided(moveOf('FOLD', 0, '', { replies: ['ACTION: check\nREASON: Free card.'], parsed: { action: 'CHECK', amount: 0, reason: 'Free card.' }, status: 'illegal', retried: true }));
+  const row = values(r);
+  assert.deepEqual(didOf(r), { move: 'Fold', note: 'illegal reply, folded' });
+  assert.deepEqual([row.parsed_action, row.played_action, row.status, row.rejected_reply], ['check', 'fold', 'illegal', null]);
+});
+
+test('a raise whose size could not be read has no parsed size', () => {
+  const r = decided(moveOf('FOLD', 0, '', { replies: ['ACTION: raise\nAMOUNT: 3 BB'], parsed: { action: 'RAISE', amount: 0, reason: '' }, status: 'illegal' }));
+  assert.deepEqual([values(r).parsed_action, values(r).parsed_raise_to], ['raise', null]);
+});
+
+test('a decision without a reply or a prompt still shows the legal moves the engine sent', () => {
+  const row = flat(decided(moveOf('FOLD', 0, '', { status: 'service_error' }), { prompt: undefined }), true);
+  assert.strictEqual((row.legal_actions.v as unknown[]).length, 4);
+  assert.deepEqual([row.legal_actions.live, row.user_prompt.live, row.parsed_action, row.raw_reply.live], [true, false, { v: null, live: false }, false]);
+});
+
+test('the example reads as its own prompt and reply', () => {
+  assert.deepEqual(EXAMPLE.saw, sawOf(EXAMPLE_USER_PROMPT, { ...EXAMPLE.saw, hole: [], board: [] }));
+  assert.strictEqual(EXAMPLE_REPLY, `ACTION: call\nAMOUNT: 0\nREASON: ${EXAMPLE.parsed!.reason}`);
+  assert.deepEqual(values(EXAMPLE).legal_actions, [
+    { type: 'fold', amount: null, min: null, max: null }, { type: 'call', amount: 100, min: null, max: null },
+    { type: 'raise', amount: null, min: 200, max: 1130 }, { type: 'all_in', amount: 1130, min: null, max: null },
+  ]);
 });
 
 test('action words are the exporter\'s: lower case, all_in, and a raise with nothing to call is a bet', () => {
@@ -78,20 +127,8 @@ test('action words are the exporter\'s: lower case, all_in, and a raise with not
 });
 
 test('an all-in is played as a call, a bet or a raise as the exporter names it', () => {
-  const ex = exampleRow(EXAMPLE_USER_PROMPT, EXAMPLE_REPLY);
-  const played = (saw: Partial<DataRow['saw']>) => Object.fromEntries(rowGroups({ ...ex, action: 'ALL_IN', saw: { ...ex.saw, ...saw } }, true).flatMap(g => g.fields).map(([k, v]) => [k, v])).played_action;
+  const played = (saw: Partial<DataRow['saw']>) => Object.fromEntries(rowGroups({ ...EXAMPLE, action: 'ALL_IN', saw: { ...EXAMPLE.saw, ...saw } }, true).flatMap(g => g.fields).map(([k, v]) => [k, v])).played_action;
   assert.deepEqual([played({ toCall: 500, stack: 300 }), played({ toCall: 0, stack: 300, sized: 'bet' }), played({ toCall: 100, stack: 300, sized: 'raise' })], ['call', 'bet', 'raise']);
-});
-
-const legalLine = (line: string, streetBet?: number) => legalFromPrompt(`Blinds 5/10.\n\nLegal actions: ${line}.`, streetBet);
-
-test("the legal actions are read from the engine's own line in the prompt", () => {
-  assert.deepEqual(legalLine('fold, check, bet 10–1,930, bet all-in 1,930'), [{ type: 'FOLD' }, { type: 'CHECK' }, { type: 'BET', min: 10, max: 1930 }, { type: 'ALL-IN', amount: 1930 }]);
-  assert.deepEqual(legalLine('fold, call 100, raise to 200–1,130, raise all-in 1,130'), [{ type: 'FOLD' }, { type: 'CALL', amount: 100 }, { type: 'RAISE', min: 200, max: 1130 }, { type: 'ALL-IN', amount: 1130 }]);
-  assert.deepEqual(legalLine('fold, call 100, all-in 150'), [{ type: 'FOLD' }, { type: 'CALL', amount: 100 }, { type: 'ALL-IN', amount: 150 }]);
-  assert.deepEqual(legalLine('fold, call all-in 60', 5), [{ type: 'FOLD' }, { type: 'CALL', amount: 60 }, { type: 'ALL-IN', amount: 65 }], 'call all-in: the call of the whole stack and the all-in to the street total');
-  assert.deepEqual(legalLine('fold, call 50'), [{ type: 'FOLD' }, { type: 'CALL', amount: 50 }], 'raising closed: no raise and no all-in');
-  assert.deepEqual(legalFromPrompt('no legal line here'), []);
 });
 
 test('every field in the full row is a column of the exporter\'s decisions table', () => {
@@ -99,8 +136,7 @@ test('every field in the full row is a column of the exporter\'s decisions table
   const block = py.slice(py.indexOf('DECISIONS = pa.schema(['), py.indexOf('HANDS = pa.schema(['));
   const cols = [...block.matchAll(/\("([a-z_]+)", /g)].map(m => m[1]);
   assert.ok(cols.length > 50);
-  const ex = exampleRow(EXAMPLE_USER_PROMPT, EXAMPLE_REPLY);
-  for (const g of rowGroups(ex, false)) {
+  for (const g of rowGroups(EXAMPLE, false)) {
     for (const [k] of g.fields) assert.ok(cols.includes(k), `${k} is not an exporter column`);
   }
 });

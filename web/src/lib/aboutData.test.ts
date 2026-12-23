@@ -5,7 +5,7 @@ import type { GameState, PlayerState } from './api';
 import type { StreamFrame } from './contract';
 import { type Tables, applyTables } from './stream';
 import {
-  type DataLog, type DataRow, type Saw, DASH, EMPTY_LOG, LOG_MAX, NO_REASON, askedOther, barStatus, bbText, cardText, cardsText, cellText, didOf, moveText, netText, parseReply, reasonOf, sawOf, sawText, tableShape, logDecisions, newestOn, promptOn, promptSections, rankScale, replyOn, sectionOf,
+  type DataLog, type DataRow, type Saw, DASH, EMPTY_LOG, LOG_MAX, NO_REASON, barStatus, bbText, cardText, cardsText, cellText, didOf, moveText, netText, sawOf, sawText, tableShape, logDecisions, newestOn, promptOn, promptSections, rankScale, replyOn, replyText, sectionOf,
 } from './aboutData';
 import { actionWord } from './actions';
 import { EXAMPLE_USER_PROMPT } from './systemPrompt';
@@ -83,9 +83,9 @@ test('rows from every table, at most LOG_MAX kept, enough to fill the tallest fr
 
 const T1 = '5-10-200bb', T2 = '25-50-200bb';
 const answered = (t: string, gs: GameState, turn: number, idx: number, applied = false) => frameOf({ [t]: rowOf(gs, { turn: turnOf(turn, idx, `M${idx}`, {
-  prompt: EXAMPLE_USER_PROMPT, applied, move: moveOf('CALL', 100, 'Ahead.', { reply: `ACTION: call\nAMOUNT: 0\nREASON: Ahead ${turn}.` }),
+  prompt: EXAMPLE_USER_PROMPT, applied, move: moveOf('CALL', 100, 'Ahead.', { replies: [`ACTION: call\nAMOUNT: 0\nREASON: Ahead ${turn}.`] }),
 }) }) });
-const lastReply = (log: DataLog, table: string) => replyOn(log, table)?.reply.split('\n').at(-1);
+const lastReply = (log: DataLog, table: string) => replyOn(log, table)?.replies.at(-1)?.split('\n').at(-1);
 
 function shownAt(frames: StreamFrame[], table = T1) {
   let tables: Tables = {}, log = EMPTY_LOG;
@@ -102,8 +102,8 @@ test('before any decision there is no prompt and no reply; a turn gives its prom
   assert.deepEqual(seen[0], { asked: null, answered: null });
   assert.deepEqual(seen[1], { asked: { seat: 2, model: 'M2', input: EXAMPLE_USER_PROMPT }, answered: null });
   assert.deepEqual(seen[2].asked, seen[1].asked);
-  const { model, seat, action, reason, reply } = seen[2].answered!;
-  assert.deepEqual([model, seat, action, reason, reply.split('\n')[0]], ['M2', 2, 'CALL', 'Ahead.', 'ACTION: call']);
+  const { model, seat, action, reason, replies } = seen[2].answered!;
+  assert.deepEqual([model, seat, action, reason, replies[0].split('\n')[0]], ['M2', 2, 'CALL', 'Ahead.', 'ACTION: call']);
   assert.strictEqual(seen[3].answered, seen[2].answered);
 });
 
@@ -118,6 +118,12 @@ test('the next turn moves the prompt on and keeps the last reply, also over a mo
   const next = EXAMPLE_USER_PROMPT.replace('Player 4', 'Player 5');
   const seen = shownAt([answered(T1, state(7), 1, 2), asks(T1, state(7), 2, 3, next), frameOf({ [T1]: rowOf(state(7), { turn: turnOf(2, 3, 'M3', { prompt: next, move: moveOf('FOLD', 0, '', { status: 'timeout' }) }) }) }), dealt(T1, state(8))]);
   assert.deepEqual(seen.slice(1).map(s => [s.asked?.model, s.asked?.input, s.answered?.model]), Array(3).fill(['M3', next, 'M2']));
+});
+
+test('a reply that is empty text shows as no reply, and one after an empty first try shows with it', () => {
+  const said = (turn: number, replies: string[]) => frameOf({ [T1]: rowOf(state(7), { turn: turnOf(turn, 2, 'M2', { prompt: EXAMPLE_USER_PROMPT, move: moveOf('FOLD', 0, '', { replies }) }) }) });
+  const seen = shownAt([said(1, ['ACTION: fold']), said(2, ['']), said(3, ['', 'ACTION: call'])]);
+  assert.deepEqual(seen.map(s => replyText(s.answered!)), ['ACTION: fold', 'ACTION: fold', '\n\n--- retry ---\nACTION: call']);
 });
 
 test('another table shows its own prompt and reply, never those of the last table', () => {
@@ -197,9 +203,11 @@ test('the user prompt splits into the real prompt\'s sections, in order, text un
 
 const NO_SAW: Saw = { hole: [], position: '', street: '', board: [], pot: 0, toCall: 0, stack: 0, sized: 'raise' };
 const SAW = sawOf(EXAMPLE_USER_PROMPT, NO_SAW);
+const said = (action: string, amount: number, reason = '') => ({ action, amount, reason });
 const row = (o: Partial<DataRow> = {}): DataRow => ({
   key: 'k', table: '5-10-200bb', session: '', hand: 2, turn: 13, seat: 3, street: 'turn', model: 'M1', position: 'UTG+1', input: EXAMPLE_USER_PROMPT,
-  action: 'CALL', amount: 100, reason: 'Ahead.', sb: 5, bb: 10, depth: 200, reply: 'ACTION: call\nAMOUNT: 0\nREASON: Ahead.', status: 'ok', retried: false,
+  action: 'CALL', amount: 100, reason: 'Ahead.', sb: 5, bb: 10, depth: 200,
+  legalActions: [], replies: ['ACTION: call\nAMOUNT: 0\nREASON: Ahead.'], parsed: said('CALL', 0, 'Ahead.'), status: 'ok', retried: false,
   saw: SAW, net: null, ...o,
 });
 
@@ -258,36 +266,22 @@ test('the spoken action word is the lower-case word, all-in hyphenated', () => {
   assert.deepEqual(['FOLD', 'CHECK', 'CALL', 'BET', 'RAISE', 'ALL_IN', 'SMALL_BLIND'].map(actionWord), ['fold', 'check', 'call', 'bet', 'raise', 'all-in', 'small-blind']);
 });
 
-test('a note follows only when the reply was not played, took a second try, or the engine played another amount', () => {
-  const illegal = row({ reply: 'ACTION: raise\nAMOUNT: 5\nREASON: Min.\n\n--- retry ---\nACTION: raise\nAMOUNT: 5\nREASON: Min.', action: 'FOLD', amount: 0, status: 'illegal', retried: true });
-  assert.deepEqual(didOf(illegal), { move: 'Fold', note: 'illegal reply, folded' });
-  assert.deepEqual(didOf(row({ reply: '', action: 'CHECK', amount: 0, status: 'timeout' })), { move: 'Check', note: 'no reply, checked' });
-  assert.strictEqual(didOf(row({ reply: '', action: 'FOLD', amount: 0, status: 'service_error' })).note, 'no reply, folded');
-  assert.strictEqual(didOf(row({ reply: 'blah', action: 'FOLD', amount: 0, status: 'unparseable' })).note, 'unreadable reply, folded');
-  assert.deepEqual(['FOLD', 'CHECK', 'CALL', 'BET', 'RAISE', 'ALL_IN'].map(action => didOf(row({ reply: '', action, amount: 0, status: 'timeout' })).note), ['no reply, folded', 'no reply, checked', 'no reply, called', 'no reply, bet', 'no reply, raised', 'no reply, went all-in']);
-  const twice = row({ reply: 'nonsense\n\n--- retry ---\nACTION: check\nREASON: Free card.', action: 'CHECK', amount: 0, retried: true });
-  assert.deepEqual(didOf(twice), { move: 'Check', note: 'second try' });
-  const over = row({ reply: 'ACTION: raise\nAMOUNT: 17770\nREASON: Max pressure.', action: 'ALL_IN', amount: 11300 });
-  assert.deepEqual(didOf(over), { move: 'All-in', note: 'asked: raise to 1,777 BB' });
-  assert.strictEqual(didOf(row({ reply: 'ACTION: raise\nAMOUNT: 1130\nREASON: Shove.', action: 'ALL_IN', amount: 1130 })).note, '', 'a raise of the whole stack is the all-in it asked for');
-  assert.strictEqual(didOf(row({ reply: 'ACTION: raise\nAMOUNT: 300\nREASON: Value.', action: 'RAISE', amount: 300 })).note, '');
-  assert.strictEqual(didOf(row({ reply: 'ACTION: raise\nAMOUNT: 250\nREASON: Value.', action: 'RAISE', amount: 300 })).note, 'asked: raise to 25 BB');
-  assert.strictEqual(didOf(row({ reply: 'ACTION: call\nAMOUNT: 100\nREASON: Priced.', action: 'CALL', amount: 100 })).note, '', 'a call amount is not a size');
-  assert.strictEqual(askedOther(row({ status: 'illegal', action: 'FOLD', amount: 0 })), null, 'a reply not played says so once');
-  const covered = { ...SAW, toCall: 500, stack: 400 };
-  assert.strictEqual(didOf(row({ reply: 'ACTION: call\nAMOUNT: 0\nREASON: Priced.', action: 'ALL_IN', amount: 400, saw: covered })).note, '', 'a call that covers the stack is the all-in it asked for');
-  assert.strictEqual(didOf(row({ reply: 'ACTION: call\nAMOUNT: 0\nREASON: Priced.', action: 'ALL_IN', amount: 1130 })).note, 'asked: call', 'a call the engine made a shove says so');
-  const both = row({ reply: 'x\n\n--- retry ---\nACTION: raise\nAMOUNT: 99999\nREASON: All of it.', action: 'ALL_IN', amount: 11300, retried: true });
-  assert.strictEqual(didOf(both).note, 'second try · asked: raise to 9,999.9 BB');
+test('a note follows only when the reply was not played or took a second try', () => {
+  const missed = (status: string, action: string) => didOf(row({ replies: [], parsed: null, action, amount: 0, status }));
+  assert.deepEqual(didOf(row({ replies: ['ACTION: raise\nAMOUNT: 5', 'ACTION: raise\nAMOUNT: 5'], parsed: said('RAISE', 5, 'Min.'), action: 'FOLD', amount: 0, status: 'illegal', retried: true })), { move: 'Fold', note: 'illegal reply, folded' });
+  assert.deepEqual(missed('timeout', 'CHECK'), { move: 'Check', note: 'no reply, checked' });
+  assert.strictEqual(missed('service_error', 'FOLD').note, 'no reply, folded');
+  assert.strictEqual(missed('unparseable', 'FOLD').note, 'unreadable reply, folded');
+  assert.deepEqual(['FOLD', 'CHECK', 'CALL', 'BET', 'RAISE', 'ALL_IN'].map(action => missed('timeout', action).note), ['no reply, folded', 'no reply, checked', 'no reply, called', 'no reply, bet', 'no reply, raised', 'no reply, went all-in']);
+  assert.deepEqual(didOf(row({ replies: ['nonsense', 'ACTION: check'], parsed: said('CHECK', 0), action: 'CHECK', amount: 0, retried: true })), { move: 'Check', note: 'second try' });
 });
 
 test('why is the reason line word for word in quotation marks, or a muted note when there is none', () => {
   assert.strictEqual(cellText(row(), 'why'), '“Ahead.”');
   const long = 'Top pair top kicker is well ahead of a turn probe; raising folds out worse.';
-  assert.strictEqual(cellText(row({ reply: `ACTION: call\nAMOUNT: 0\nREASON: ${long}`, reason: '' }), 'why'), `“${long}”`);
-  assert.strictEqual(reasonOf(row({ reply: 'nonsense\n\n--- retry ---\nACTION: check\nREASON: Free card.' })), 'Free card.', 'the try that was played');
-  assert.strictEqual(cellText(row({ reply: '', reason: '' }), 'why'), NO_REASON);
-  assert.strictEqual(cellText(row({ reply: 'ACTION: fold', reason: '' }), 'why'), NO_REASON);
+  assert.strictEqual(cellText(row({ parsed: said('CALL', 0, long), reason: '' }), 'why'), `“${long}”`);
+  assert.strictEqual(cellText(row({ replies: [], parsed: null, reason: '' }), 'why'), NO_REASON);
+  assert.strictEqual(cellText(row({ replies: ['ACTION: fold'], parsed: said('FOLD', 0), reason: '' }), 'why'), NO_REASON);
 });
 
 test('the hand result is the net in big blinds with a sign, and a dash while the hand runs', () => {
@@ -323,19 +317,13 @@ test('a finished hand fills the result of every row of that hand still in view, 
   assert.strictEqual(other.rows[0].net, null, 'a later hand at the table does not fill an earlier one');
 });
 
-test('parseReply reads the last try of a retried reply', () => {
-  assert.deepEqual(parseReply('ACTION: bet\nAMOUNT: 1,500\nREASON: thin value'), { action: 'BET', amount: 1500, reason: 'thin value' });
-  assert.deepEqual(parseReply('nonsense\n\n--- retry ---\nACTION: all-in\nAMOUNT: 0\nREASON: shove'), { action: 'ALL_IN', amount: 0, reason: 'shove' });
-  assert.strictEqual(parseReply('no lines here'), null);
-});
-
 test('a logged row carries the live status and retry of its decision, the seat position and the prompt it was sent, and reads what it saw from that prompt', () => {
   const T = '25-50-200bb';
   const { log } = play([
     think(T, state(3), 1, 2),
-    frameOf({ [T]: rowOf(state(3), { turn: turnOf(1, 2, 'M2', { move: moveOf('FOLD', 0, '', { reply: 'ACTION: raise\nAMOUNT: 1', status: 'illegal', retried: true }) }) }) }),
+    frameOf({ [T]: rowOf(state(3), { turn: turnOf(1, 2, 'M2', { move: moveOf('FOLD', 0, '', { replies: ['ACTION: raise\nAMOUNT: 1'], status: 'illegal', retried: true }) }) }) }),
   ]);
-  assert.deepEqual([log.rows[0].sb, log.rows[0].bb, log.rows[0].depth, log.rows[0].status, log.rows[0].retried, log.rows[0].reply, log.rows[0].seat], [25, 50, 200, 'illegal', true, 'ACTION: raise\nAMOUNT: 1', 2]);
+  assert.deepEqual([log.rows[0].sb, log.rows[0].bb, log.rows[0].depth, log.rows[0].status, log.rows[0].retried, log.rows[0].replies, log.rows[0].seat], [25, 50, 200, 'illegal', true, ['ACTION: raise\nAMOUNT: 1'], 2]);
   assert.strictEqual(cellText(log.rows[0], 'did'), 'Fold · illegal reply, folded');
   const ok = play([think(T, state(3), 1, 2), act(T, state(3), 1, 2, 'CALL', 50)]).log.rows[0];
   assert.deepEqual([ok.status, ok.retried], ['ok', false], 'a move without the fields reads as played');

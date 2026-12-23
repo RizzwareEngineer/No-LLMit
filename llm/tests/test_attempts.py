@@ -60,7 +60,7 @@ def test_a_retried_turn_has_two_attempts_and_the_first_says_why(monkeypatch):
     assert first["problem"] == "there is 10 to call, so check is not legal"
     assert first["parsed"] == {"action": "CHECK", "amount": 0, "reason": "Free card."}
     assert (second["attempt"], second["problem_code"], second["raw"]) == (2, None, GOOD)
-    assert out["retried"] and out["status"] == "ok" and out["action"] == "CALL"
+    assert out["retried"] and (out["status"], out["action"], out["reason"]) == ("ok", "CALL", "Price is right.")
     assert out["raw"] == ILLEGAL + "\n\n--- retry ---\n" + GOOD
     retry = provider.calls[1]["messages"]
     assert retry[2] == {"role": "assistant", "content": ILLEGAL}
