@@ -2,7 +2,7 @@ import BandTable from '@/components/BandTable';
 import { modelColor } from '@/lib/families';
 import { figureEms } from '@/lib/format';
 import { band, series } from '@/lib/series';
-import { type ModelStats, ciHalf, netColor, signed } from '@/lib/stats';
+import { type ModelStats, NO_HANDS, ciHalf, netColor, signed } from '@/lib/stats';
 import { niceTicks, tickText } from '@/lib/ticks';
 import { AXIS, GRID, MUTED, MUTED_RGBA, ZERO_LINE } from '@/lib/tokens';
 import { TYPE } from '@/lib/type';
@@ -12,7 +12,7 @@ const widthOf = (text: string) => figureEms(text) * TYPE.body;
 
 export default function ModelChart({ m }: { m: ModelStats }) {
   const rows = series(m, 'bb').map(([n, v]): [number, number, number] => [n, v, band(m, n)]);
-  if (!rows.length) return <p className="text-body" style={{ color: MUTED }}>No hands played yet.</p>;
+  if (!rows.length) return <p className="text-body" style={{ color: MUTED }}>{NO_HANDS}</p>;
 
   const [x0, x1, last] = [rows[0][0], rows.at(-1)![0], rows.at(-1)![1]];
   const [low, high] = [Math.min(0, ...rows.map(([, v, half]) => v - half)), Math.max(0, ...rows.map(([, v, half]) => v + half))];
