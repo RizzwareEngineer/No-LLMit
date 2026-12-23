@@ -12,13 +12,6 @@ import { DASH, MIN_HANDS, ModelStats, ciHalf, modelSlug, netColor, pct, signed, 
 import { MUTED, TEXT } from '@/lib/tokens';
 import { POSITIONS } from '@/lib/positions';
 
-function findModel(models: ModelStats[], param: string) {
-  let raw = param;
-  try { raw = decodeURIComponent(param); } catch { }
-  const want = modelSlug(raw);
-  return models.find(x => modelSlug(x.name) === want || modelSlug(x.model) === want || x.model.toLowerCase() === raw.toLowerCase());
-}
-
 function Fact({ label, value, color, kpi = false }: { label: string; value: React.ReactNode; color?: string; kpi?: boolean }) {
   return (
     <div>
@@ -38,7 +31,7 @@ function Block({ title, children }: { title: string; children: React.ReactNode }
 }
 
 function Opponents({ m }: { m: ModelStats }) {
-  const rows = Object.entries(m.vs ?? {}).sort((a, b) => b[1].net_chips - a[1].net_chips);
+  const rows = Object.entries(m.vs).sort((a, b) => b[1].net_chips - a[1].net_chips);
   if (rows.length === 0) return <p className="text-body" style={{ color: MUTED }}>No shared pots yet.</p>;
   return (
     <table className="w-full text-body tabular-nums">
@@ -80,7 +73,7 @@ export default function ModelDrawer({
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const m = slug ? findModel(models, slug) : undefined;
+  const m = models.find(x => modelSlug(x.name) === slug);
   const open = !!slug;
 
   useEffect(() => {
@@ -93,7 +86,7 @@ export default function ModelDrawer({
   useEffect(() => { ref.current?.querySelector('[data-scroll]')?.scrollTo({ top: 0 }); }, [slug]);
 
   const rank = (p: string) => (POSITIONS.findIndex(x => x.id === p) + 1 || 99);
-  const positions = m ? Object.entries(m.by_position ?? {}).sort((a, b) => rank(a[0]) - rank(b[0])) : [];
+  const positions = m ? Object.entries(m.by_position).sort((a, b) => rank(a[0]) - rank(b[0])) : [];
 
   return (
     <dialog

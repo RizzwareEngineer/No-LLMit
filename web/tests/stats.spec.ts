@@ -84,6 +84,33 @@ test('Stats shows the hand-computed figures of the fixture hands in Profiles and
   expect(await seen()).toEqual(['/']);
 });
 
+test('a click on a column header of the opened Profiles table sorts it best first and marks that column alone as sorted, a second click turns the order round, and a missing figure stays last both times', async ({ page }) => {
+  await routeToStatsEngine(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Stats', exact: true }).click();
+  await expect(page.locator('#race-panel [data-pill]').first()).toBeVisible({ timeout: 20_000 });
+  await settled(page);
+  await page.locator('#stats-panel').click({ position: { x: 30, y: 20 } });
+  await expect(page.locator('#stats-card')).toBeInViewport();
+  await settled(page);
+  const card = page.locator('#stats-card');
+  const marked = () => card.locator('thead th[aria-sort]:not([aria-sort="none"])').evaluateAll(ths => ths.map(th => [th.querySelector('button')?.textContent, th.getAttribute('aria-sort')]));
+  const column = async (label: string) => (await tableRows(page, 'stats-card')).filter(r => r[1] !== '—').map(r => cellText(r[PROFILE_COLUMNS.indexOf(label)]));
+  await expect.poll(marked).toEqual([['bb/100', 'descending']]);
+  for (const [label, best, bestFirst, turned] of [
+    ['W$SD', 'descending', ['75%', '60%', '0%', '—'], ['0%', '60%', '75%', '—']],
+    ['Misses', 'ascending', ['0.0%', '0.0%', '4.2%', '7.7%'], ['7.7%', '4.2%', '0.0%', '0.0%']],
+  ] as const) {
+    const header = card.getByRole('button', { name: label, exact: true });
+    await header.click();
+    await expect.poll(marked).toEqual([[label, best]]);
+    await expect.poll(() => column(label), `${label}, first click`).toEqual(bestFirst);
+    await header.click();
+    await expect.poll(marked).toEqual([[label, best === 'descending' ? 'ascending' : 'descending']]);
+    await expect.poll(() => column(label), `${label}, second click`).toEqual(turned);
+  }
+});
+
 test('with only 5/10 running, the Matchups table picker lists every table in order with All tables last, 5/10 chosen, and the greyed tables cannot be chosen', async ({ page }) => {
   const snapshot = await frozenSnapshot();
   const keys = sortedKeys(Object.keys(snapshot.tables));

@@ -5,12 +5,14 @@ import { ALL_LLMS } from '@/lib/constants';
 import type { ModelStatsPayload, StatsPayload, VsStatsPayload } from '@/lib/contract';
 import { LOSS, MUTED_RGBA, WIN } from '@/lib/tokens';
 
-export type ModelStats = Omit<ModelStatsPayload, 'aiev_bb100' | 'miss_rate' | 'cumulative_aiev_bb' | 'vs'> & {
+export type ModelStats = Omit<ModelStatsPayload, 'aiev_bb100' | 'vs'> & {
   aiev_bb100: number | null;
-  miss_rate?: number | null;
-  cumulative_aiev_bb?: [number, number][];
-  vs: Record<string, Omit<VsStatsPayload, 'hands' | 'pots'> & { hands?: number; pots: number | null }>;
+  vs: Record<string, Omit<VsStatsPayload, 'pots'> & { pots: number | null }>;
 };
+
+export type ProfileKey =
+  | 'hands' | 'bb100' | 'aiev_bb100' | 'vpip' | 'pfr' | 'three_bet' | 'af' | 'cbet' | 'fold_to_cbet' | 'wtsd' | 'wsd'
+  | 'fold_when_check_free' | 'miss_rate';
 
 export type StatsResponse = Omit<StatsPayload, 'models'> & {
   models: ModelStats[];
@@ -90,7 +92,7 @@ export function tableMatchups(data: Pick<StatsResponse, 'models' | 'tables' | 's
 
 export function bb100Among(m: ModelStats, names: Set<string>, bigBlind: number) {
   let net = 0, hands = 0;
-  for (const [n, v] of Object.entries(m.vs ?? {})) if (names.has(n) && n !== m.name) { net += v.net_chips; hands += v.hands ?? 0; }
+  for (const [n, v] of Object.entries(m.vs)) if (names.has(n) && n !== m.name) { net += v.net_chips; hands += v.hands; }
   return { bb100: bb100Of(net, bigBlind, hands) ?? 0, hands, net };
 }
 
@@ -117,7 +119,7 @@ export const pct = (n: number | null) => (n === null ? DASH : `${Math.round(n * 
 export const netColor = (n: number) =>
   n > 0 ? WIN : n < 0 ? LOSS : MUTED_RGBA;
 
-export const STAT_DEFINITIONS: Record<string, string> = {
+export const STAT_DEFINITIONS: Record<ProfileKey, string> = {
   hands: 'Hands dealt to this model in the selected range.',
   bb100: 'Big blinds won per 100 hands. Hover a value for its 95% confidence interval.',
   aiev_bb100: 'bb/100 with all-in pots credited at the equity each player had when the money went in, which strips out run-out luck.',
