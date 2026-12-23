@@ -10,6 +10,9 @@ import (
 	"log"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
+	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -235,5 +238,158 @@ func TestPagesAreReadWhileATablePlays(t *testing.T) {
 	readers.Wait()
 	if saved != hands-1 || runOuts != 1 {
 		t.Errorf("%d hands saved, %d with a full board; want %d and the one all-in run-out", saved, runOuts, hands-1)
+	}
+}
+
+func foldingModels() fakeModels {
+	return fakeModels{
+		decide: func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
+			r := reply("FOLD", 0)
+			return &r, nil
+		},
+		usage:  func() (json.RawMessage, error) { return json.RawMessage(`{}`), nil },
+		seated: func() ([]string, time.Duration, error) { return []string{"A", "B", "C"}, 7 * time.Second, nil },
+	}
+}
+
+func TestTheSettingsReachTheServer(t *testing.T) {
+	c, err := LoadConfig(from(map[string]string{
+		"DAILY_CALL_CAP": "7", "TABLE_OPEN_HOUR": "9", "TABLE_CLOSE_HOUR": "21", "TABLE_TIMEZONE": "America/New_York",
+		"FIXTURE_SEED": "11", "WAITLIST_DAILY_MAX": "1", "SITE_URL": "https://site.example",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := NewServer(c, foldingModels(), store.Open(store.Config{}))
+	s.now = func() time.Time { return time.Date(2026, 11, 13, 15, 0, 0, 0, time.UTC) }
+	if s.floor.seed != 11 {
+		t.Errorf("seed %d, want 11", s.floor.seed)
+	}
+	site := httptest.NewServer(s.routes())
+	defer site.Close()
+	viewer, err := http.Get(site.URL + "/live")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer viewer.Body.Close()
+
+	resp, err := http.Get(site.URL + "/api/usage")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var got struct{ Table TableUsage }
+	if err := json.NewDecoder(resp.Body).Decode(&got); err != nil {
+		t.Fatal(err)
+	}
+	want := TableUsage{
+		DailyCallCap: 7,
+		Open:         true,
+		OpensAt:      time.Date(2026, 11, 13, 14, 0, 0, 0, time.UTC).UnixMilli(),
+		ClosesAt:     time.Date(2026, 11, 14, 2, 0, 0, 0, time.UTC).UnixMilli(),
+		Spectators:   1,
+	}
+	if got.Table != want {
+		t.Errorf("usage %+v, want %+v", got.Table, want)
+	}
+
+	for _, signUp := range []struct {
+		email string
+		want  int
+	}{{"ada@example.com", http.StatusCreated}, {"bob@example.com", http.StatusTooManyRequests}} {
+		req, err := http.NewRequest("POST", site.URL+"/api/waitlist", strings.NewReader(`{"email":"`+signUp.email+`"}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Origin", "https://site.example")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != signUp.want {
+			t.Errorf("%s signs up from the site: %d, want %d", signUp.email, resp.StatusCode, signUp.want)
+		}
+	}
+}
+
+type heldSaver struct {
+	store.HandSaver
+	tries         int
+	held, release chan struct{}
+}
+
+func (s *heldSaver) Save(h *store.Hand) error {
+	if s.tries++; s.tries == 2 {
+		close(s.held)
+		<-s.release
+	}
+	return s.HandSaver.Save(h)
+}
+
+func TestASavedHandReachesTheStatisticsAndTheStopWaitsForTheSaveInProgress(t *testing.T) {
+	saved := store.Open(store.Config{Dir: t.TempDir()})
+	saver := &heldSaver{HandSaver: saved.Saver, held: make(chan struct{}), release: make(chan struct{})}
+	saved.Saver = saver
+	s := NewServer(Config{Tables: []tableConfig{{5, 10, 100, false}}, DailyCallCap: 1000, Pace: 1e-6}, foldingModels(), saved)
+	s.stats.minGap = 0
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	stopped := make(chan error, 1)
+	go func() { stopped <- s.Start(ctx) }()
+
+	select {
+	case <-saver.held:
+	case <-time.After(5 * time.Second):
+		t.Fatal("no second save in 5 s")
+	}
+	waitFor(t, "one hand in the statistics", func() bool { _, all := fullStats(t, s.stats); return all.Scope.Hands == 1 })
+	if _, all := fullStats(t, s.stats); !slices.Equal(all.Seated, []string{"A", "B", "C"}) || len(all.Tables) != 1 || all.Tables[0].Key != "5-10-100bb" {
+		t.Errorf("seated %v, tables %v; want A, B, C and 5-10-100bb", all.Seated, all.Tables)
+	}
+	stop()
+	select {
+	case err := <-stopped:
+		t.Errorf("Start came back while a hand was being saved: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	close(saver.release)
+	select {
+	case err := <-stopped:
+		if err != nil {
+			t.Error(err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Error("Start did not come back within 3 s of the last save")
+	}
+}
+
+func TestTwoTablesSeatTheLineupOnePlaceApart(t *testing.T) {
+	models := foldingModels()
+	models.decide = func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
+		return nil, errors.New("no reply")
+	}
+	saved := store.Open(store.Config{Dir: t.TempDir()})
+	s := NewServer(Config{Tables: []tableConfig{{5, 10, 100, false}, {10, 20, 100, false}}, DailyCallCap: 1000, Pace: 1e-6}, models, saved)
+	ctx, stop := context.WithCancel(context.Background())
+	stopped := make(chan error, 1)
+	go func() { stopped <- s.Start(ctx) }()
+	seated := func() map[string][]string {
+		out := map[string][]string{}
+		for key, row := range received(t, s.floor.hub.since(0, true, false))[0].Tables {
+			for _, p := range row.State.Players {
+				out[key] = append(out[key], p.Name)
+			}
+		}
+		return out
+	}
+	waitFor(t, "both tables", func() bool { return len(seated()) == 2 })
+	if got, want := seated(), map[string][]string{"5-10-100bb": {"A", "B", "C"}, "10-20-100bb": {"B", "C", "A"}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("seated %v, want %v", got, want)
+	}
+	stop()
+	if err := <-stopped; err != nil {
+		t.Error(err)
 	}
 }
