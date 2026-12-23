@@ -71,21 +71,18 @@ type out struct {
 }
 
 func (o *out) send(wait time.Duration, parts ...segment) error {
-	var b []byte
-	for _, p := range parts {
-		if !o.gz {
-			b = append(b, p.plain...)
-			continue
-		}
-		b = append(b, p.packed...)
-		o.crc = crc32.Update(o.crc, crc32.IEEETable, p.plain)
-		o.n += uint32(len(p.plain))
-	}
-	if o.gz {
-		b = append(b, syncMark...)
-	}
-	if err := o.write(wait, b); err != nil {
+	if err := o.rc.SetWriteDeadline(time.Now().Add(wait)); err != nil {
 		return err
+	}
+	for _, p := range append(parts, segment{packed: syncMark}) {
+		if o.gz {
+			o.crc = crc32.Update(o.crc, crc32.IEEETable, p.plain)
+			o.n += uint32(len(p.plain))
+			p.plain = p.packed
+		}
+		if _, err := o.w.Write(p.plain); err != nil {
+			return err
+		}
 	}
 	return o.rc.Flush()
 }

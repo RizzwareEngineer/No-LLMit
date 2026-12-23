@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -132,6 +133,34 @@ func TestAcceptsGzipParsesQ(t *testing.T) {
 		r.Header.Set("Accept-Encoding", c.accept)
 		if acceptsGzip(r) != c.want {
 			t.Errorf("Accept-Encoding %q: gzip %v", c.accept, !c.want)
+		}
+	}
+}
+
+type keepingWriter struct {
+	deadlineWriter
+	kept [][]byte
+}
+
+func (k *keepingWriter) Write(b []byte) (int, error) {
+	k.kept = append(k.kept, b)
+	return len(b), nil
+}
+
+func TestALargePartIsWrittenFromTheSharedBytes(t *testing.T) {
+	large := []byte(strings.Repeat(`{"name":"m","pnl":-1250},`, 40000))
+	part := deflated(large)
+	for _, c := range []struct {
+		gz     bool
+		shared []byte
+	}{{false, part.plain}, {true, part.packed}} {
+		w := &keepingWriter{deadlineWriter: deadlineWriter{httptest.NewRecorder()}}
+		o := &out{w: w, rc: http.NewResponseController(w), gz: c.gz}
+		if err := o.send(time.Second, stored("data: "), part, stored("\n\n")); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.ContainsFunc(w.kept, func(b []byte) bool { return len(b) == len(c.shared) && &b[0] == &c.shared[0] }) {
+			t.Errorf("gzip %v: the large part reached the response as a copy", c.gz)
 		}
 	}
 }

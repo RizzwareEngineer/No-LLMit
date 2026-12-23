@@ -11,6 +11,7 @@ TEMPERATURE = 0.7
 MAX_TOKENS = 1536
 REASONING_TOKENS = 1024
 CONNECT_TIMEOUT = 10.0
+STORABLE = {0: None, **dict.fromkeys(range(0xD800, 0xE000), "\ufffd")}
 
 
 class ProviderError(Exception):
@@ -39,6 +40,10 @@ def _request(method: str, url: str, timeout: float, headers: dict, json: dict | 
         loop.close()
 
 
+def _storable(fields: dict) -> dict:
+    return {key: value.translate(STORABLE) if isinstance(value, str) else value for key, value in fields.items()}
+
+
 def complete(request: DecisionRequest, messages: list[dict], timeout: float) -> dict:
     model_id = MODELS[request.player_name]
     try:
@@ -62,7 +67,7 @@ def complete(request: DecisionRequest, messages: list[dict], timeout: float) -> 
         )
         if not response.is_success:
             raise ProviderError(f"{model_id}: HTTP {response.status_code} {response.reason_phrase}")
-        body = response.json()
+        body = response.json(object_hook=_storable)
         if "error" in body:
             raise ProviderError(f"{model_id}: {body['error'].get('message', body['error'])}")
 
