@@ -22,7 +22,7 @@ const BELOW = 'var(--below)';
 const A = (H / W).toFixed(5);
 const ROOM = `(100svh - var(--spacing-bar) * var(--k, 1) - var(--bar-h, 0px) - ${MARGIN} - ${BELOW})`;
 export const BLOCK = 'h-full w-full md:max-w-(--block-w) mx-auto flex flex-col justify-center';
-export const MU_V = 72 + STRIP;
+const MU_V = 72 + STRIP;
 export const BLOCK_VARS = {
   '--block-w': 'calc(var(--col-w, 1328px) / var(--k, 1))',
   '--p': `var(--prof-w, ${NAMES + MINI_CHROME}px)`,
