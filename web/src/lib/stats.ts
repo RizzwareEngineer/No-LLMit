@@ -1,7 +1,7 @@
 import { ALL_LLMS } from './families';
 import type { ModelStatsPayload, StatsPayload, VsStatsPayload } from './contract';
 import { signed } from './format';
-import { LOSS, MUTED_RGBA, WIN } from './tokens';
+import { LOSS, MUTED, WIN } from './tokens';
 
 export type ModelStats = Omit<ModelStatsPayload, 'aiev_bb100' | 'vs'> & {
   aiev_bb100: number | null;
@@ -88,7 +88,7 @@ export const plural = (n: number, word: string) => `${n.toLocaleString('en-US')}
 export const pct = (n: number | null) => (n === null ? DASH : `${Math.round(n * 100)}%`);
 
 export const netColor = (n: number) =>
-  n > 0 ? WIN : n < 0 ? LOSS : MUTED_RGBA;
+  n > 0 ? WIN : n < 0 ? LOSS : MUTED;
 
 export const STAT_DEFINITIONS: Record<ProfileKey, string> = {
   hands: 'Hands dealt to this model in the selected range.',

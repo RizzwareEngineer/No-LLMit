@@ -3,7 +3,6 @@ import "./globals.css";
 import { API_URL, SITE_URL } from "@/lib/api";
 import { PICTURE_SCRIPT } from "@/lib/layout";
 import { TAGLINE } from "@/lib/copy";
-import { TEXT } from "@/lib/tokens";
 
 const title = "No-LLMit";
 const description = TAGLINE;
@@ -32,11 +31,8 @@ export default function RootLayout({
     <html lang="en" style={{ background: '#FFFFFF' }} suppressHydrationWarning>
       <head><link rel="preconnect" href={API_URL} crossOrigin="anonymous" /><script dangerouslySetInnerHTML={{ __html: PICTURE_SCRIPT }} /></head>
       <body
-        className="h-full flex flex-col"
-        style={{ 
-          color: TEXT,
-          WebkitFontSmoothing: 'auto'
-        }}
+        className="h-full flex flex-col text-ink"
+        style={{ WebkitFontSmoothing: 'auto' }}
       >
         {children}
       </body>
