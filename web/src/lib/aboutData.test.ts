@@ -31,7 +31,7 @@ function play(frames: StreamFrame[]) {
 const dealt = (t: string, gs: GameState) => frameOf({ [t]: rowOf(gs) });
 const think = (t: string, gs: GameState, turn: number, idx: number) => frameOf({ [t]: rowOf(gs, { turn: turnOf(turn, idx, `M${idx}`) }) });
 const act = (t: string, gs: GameState, turn: number, idx: number, action: string, amount: number, reason = 'why', applied = false) =>
-  frameOf({ [t]: rowOf(gs, { turn: turnOf(turn, idx, `M${idx}`, { move: moveOf(action, amount, reason, { parsed: { action, amount, reason } }), applied }) }) });
+  frameOf({ [t]: rowOf(gs, { turn: turnOf(turn, idx, `M${idx}`, { move: moveOf(action, amount, reason, { replies: [`REASON: ${reason}`], parsed: { action, amount, reason } }), applied }) }) });
 
 test('a decision becomes a row when its reply arrives, newest first, with the fields the engine records', () => {
   const T = '5-10-200bb';

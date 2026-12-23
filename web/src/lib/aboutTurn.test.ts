@@ -6,7 +6,7 @@ import type { GameState, PlayerState } from './api';
 import type { MovePayload, TablePayload, TurnPayload } from './contract';
 import { type Tables, applyTables } from './stream';
 import { EXAMPLE, datasetWord, rowGroups, shortPrompt, PROMPT_SHOWN } from './aboutTurn';
-import { EMPTY_LOG, didOf, logDecisions, reasonOf, sawOf, type DataRow } from './aboutData';
+import { EMPTY_LOG, didOf, logDecisions, reasonOf, replyText, sawOf, type DataRow } from './aboutData';
 import { EXAMPLE_REPLY, EXAMPLE_USER_PROMPT } from './systemPrompt';
 
 const T = '5-10-200bb';
@@ -57,7 +57,7 @@ test('the full row derives every field it can from the live decision, and greys 
   ]);
   assert.strictEqual(row.user_prompt.v, shortPrompt(PROMPT));
   assert.ok((row.user_prompt.v as string).endsWith('…') && (row.user_prompt.v as string).length <= PROMPT_SHOWN + 1);
-  assert.deepEqual(row.hand_net_bb, { v: null, live: false }, 'the hand is still running');
+  assert.deepEqual(row.hand_net_bb, { v: 18, live: false }, 'the hand is still running: an example, greyed');
   assert.deepEqual(flat({ ...r, net: -125 }, true).hand_net_bb, { v: -12.5, live: true });
   for (const k of ['hand_id', 'model_requested', 'turn_latency_ms', 'tokens_in', 'tokens_out', 'cost_usd', 'reasoning_text', 'hand_all_in_ev_net_bb']) assert.strictEqual(row[k].live, false, `${k} is never on the stream: an example, greyed`);
 });
@@ -69,7 +69,7 @@ test('a reply the engine did not play shows its status, retry, the rejected try 
   const r = decided(moveOf('FOLD', 0, '', { replies: ['ACTION: raise\nAMOUNT: 7', 'ACTION: call\nAMOUNT: 7'], parsed: { action: 'CALL', amount: 0, reason: '' }, status: 'illegal', retried: true }));
   const row = values(r);
   assert.deepEqual([row.parsed_action, row.parsed_raise_to, row.status, row.retried, row.played_action, row.chips_added, row.rejected_reply], ['call', null, 'illegal', true, 'fold', 0, 'ACTION: raise\nAMOUNT: 7']);
-  assert.strictEqual(row.raw_reply, 'ACTION: raise\nAMOUNT: 7\n\n--- retry ---\nACTION: call\nAMOUNT: 7');
+  assert.strictEqual(row.raw_reply, 'ACTION: call\nAMOUNT: 7');
 });
 
 test('an accepted reply in odd dress shows the move without a note, and its parsed move in the full row', () => {
@@ -93,11 +93,14 @@ test('a decision with two tries shows the first as the rejected one and the reas
   assert.deepEqual([row.rejected_reply, row.parsed_action, row.parsed_reason, reasonOf(r)], ['ACTION: check\nREASON: Free card.', 'call', 'Priced in.', 'Priced in.']);
 });
 
-test('after a time-out on the second try the move that was read is not shown as the one that was played', () => {
+test('a second try without an answer leaves the parsed columns and the raw reply empty and puts the first reply under rejected_reply, as the dataset does', () => {
   const r = decided(moveOf('FOLD', 0, '', { replies: ['ACTION: check\nREASON: Free card.'], parsed: { action: 'CHECK', amount: 0, reason: 'Free card.' }, status: 'illegal', retried: true }));
   const row = values(r);
   assert.deepEqual(didOf(r), { move: 'Fold', note: 'illegal reply, folded' });
-  assert.deepEqual([row.parsed_action, row.played_action, row.status, row.rejected_reply], ['check', 'fold', 'illegal', null]);
+  assert.deepEqual([row.parsed_action, row.parsed_raise_to, row.parsed_reason, row.raw_reply], [null, null, null, null]);
+  assert.deepEqual([row.rejected_reply, row.retried, row.played_action, row.status], ['ACTION: check\nREASON: Free card.', true, 'fold', 'illegal']);
+  assert.strictEqual(reasonOf(r), '');
+  assert.strictEqual(replyText(r), 'ACTION: check\nREASON: Free card.');
 });
 
 test('a raise whose size could not be read has no parsed size', () => {
@@ -114,10 +117,26 @@ test('a raise that can only be the all-in keeps its size, and a first bet is cal
   assert.deepEqual(parsedOf('RAISE', 60, [{ type: 'CHECK' }, { type: 'BET', min: 10, max: 2000 }]), ['bet', 60]);
 });
 
-test('a decision without a reply or a prompt still shows the legal moves the engine sent', () => {
+test('a decision without a reply or a prompt shows the legal moves the engine sent and empty reply columns, all as its own', () => {
   const row = flat(decided(moveOf('FOLD', 0, '', { status: 'service_error' }), { prompt: undefined }), true);
   assert.strictEqual((row.legal_actions.v as unknown[]).length, 4);
-  assert.deepEqual([row.legal_actions.live, row.user_prompt.live, row.parsed_action, row.raw_reply.live], [true, false, { v: null, live: false }, false]);
+  assert.deepEqual([row.legal_actions.live, row.user_prompt.live, row.parsed_action, row.raw_reply, row.rejected_reply], [true, true, { v: null, live: true }, { v: null, live: true }, { v: null, live: true }]);
+});
+
+test('a grey value is always an example: it is never empty and never depends on the decision', () => {
+  const rows = [
+    decided(raised),
+    decided(moveOf('CALL', 10, 'Priced in.', { replies: [REPLY, REPLY], parsed: { action: 'CALL', amount: 0, reason: 'Priced in.' }, status: 'ok', retried: true })),
+    decided(moveOf('ALL_IN', 2000, 'Jam.', { replies: [REPLY], parsed: { action: 'ALL_IN', amount: 0, reason: 'Jam.' }, status: 'ok' })),
+    decided(moveOf('FOLD', 0, '', { status: 'service_error' }), { prompt: undefined }),
+  ];
+  const seen: Record<string, unknown> = {};
+  for (const [k, v, live] of rows.flatMap(r => rowGroups(r, true)).flatMap(g => g.fields)) {
+    if (live) continue;
+    assert.ok(v !== null && v !== '' && !(Array.isArray(v) && v.length === 0), `${k} is grey and empty`);
+    assert.deepEqual(v, seen[k] ??= v, `${k} is grey and differs between decisions`);
+  }
+  assert.ok(Object.keys(seen).length > 15);
 });
 
 test('the example reads as its own prompt and reply', () => {
