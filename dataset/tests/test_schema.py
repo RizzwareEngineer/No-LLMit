@@ -86,7 +86,7 @@ def test_only_the_service_role_may_save():
 
 
 def test_a_hand_and_its_decision_prompts_move_to_the_voided_tables_column_for_column():
-    from conftest import schema2 as fixtures
+    from conftest import scripted as fixtures
     fresh(MIGRATIONS)
     psql(f"select public.save_hand(p_hand => {lit(hand('tbl_void', '1-2-100bb'))}, p_prompts => '[]'::jsonb, p_system_prompt => 'S')")
     psql("insert into public.hands_voided select * from public.hands")
@@ -102,7 +102,7 @@ def test_a_hand_and_its_decision_prompts_move_to_the_voided_tables_column_for_co
 
 def test_rows_saved_by_save_hand_export_like_the_engine_files(tmp_path):
     import export
-    from conftest import read, schema2 as fixtures
+    from conftest import read, scripted as fixtures
     from schema import DAY_TABLES
     fresh(MIGRATIONS)
     hands, prompts, systems = fixtures()

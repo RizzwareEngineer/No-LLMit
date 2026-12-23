@@ -14,9 +14,9 @@ import (
 
 func generatedHands(tb testing.TB, n int, seed int64) []history.HandRecord {
 	tb.Helper()
-	f, err := os.Open("../../dataset/tests/fixtures/generated/hands.jsonl")
+	f, err := os.Open("../../dataset/tests/fixtures/mock/hands.jsonl")
 	if err != nil {
-		tb.Skip(err)
+		tb.Fatal(err)
 	}
 	base, err := history.ReadHands(f)
 	f.Close()
