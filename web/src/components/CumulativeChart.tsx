@@ -10,6 +10,7 @@ import { roundAway } from '@/lib/format';
 import LLMLogo from '@/components/LLMLogo';
 import { family, modelColor, openWeights } from '@/lib/families';
 import { ModelStats, NO_HANDS, chips, ciHalf, netColor, signed } from '@/lib/stats';
+import { replayHand } from '@/lib/replay';
 import { PLAY_MS, Timeline, crossing, onTable, playedAt, replaySpeed, sampleAt, replayStep, skipReplay, syncAttrs, useReplay } from '@/lib/timeline';
 import { playSound } from '@/lib/sound';
 import { H, RATE_FROM, SCALE_FROM, W, band, fitFrom, robustRange, series, settledFrom, type Metric } from '@/lib/series';
@@ -715,7 +716,7 @@ export default function CumulativeChart({
   const appear = { layout: 'position', transition: GLIDE } as const;
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col" {...syncAttrs(timeline, handNow === null ? null : Math.floor(handNow))}>
+    <div className="flex-1 min-h-0 flex flex-col" {...syncAttrs(timeline, timeline && replayHand(progress, timeline.hands))}>
       {interactive && compact && (
         <div className="mb-s2 flex items-center gap-s3 text-body" style={{ color: MUTED }}>
           <span className="min-w-0 flex-1 truncate">{[rate ? 'bb/100' : 'Chips', filters || 'Seated now, every hand', luck && 'All-in EV'].filter(Boolean).join(' · ')}</span>

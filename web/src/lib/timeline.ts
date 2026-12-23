@@ -135,7 +135,7 @@ export function useTimeline(refreshKey?: number): Timeline | null {
   useEffect(() => {
     if (refreshKey === undefined) return;
     let cancelled = false;
-    fetch(`${API_URL}/api/stats/timeline`)
+    fetch(`${API_URL}/api/stats/timeline`, { cache: 'no-cache' })
       .then(res => { if (!res.ok) throw new Error(`timeline ${res.status}`); return res.json(); })
       .then(j => { if (!cancelled) setTl(parse(j)); })
       .catch(() => {});
@@ -146,7 +146,10 @@ export function useTimeline(refreshKey?: number): Timeline | null {
 
 export const useReplayHand = (tl: Timeline | null) => useReplay(p => (tl ? replayHand(p, tl.hands) : null));
 
-export const useReplaySnap = (tl: Timeline | null) => useReplay(p => (tl && p < 1 ? lastAtOrBefore(tl.snaps, Math.floor(p * tl.hands)) : null));
+export const useReplaySnap = (tl: Timeline | null) => useReplay(p => {
+  const hand = tl && replayHand(p, tl.hands);
+  return hand === null ? null : tl!.snaps[lastAtOrBefore(tl!.snaps, hand)] ?? 0;
+});
 
 export const syncAttrs = (tl: Timeline | null, hand: number | null) => (tl ? { 'data-sync-hand': hand ?? tl.hands } : {});
 export const replayable = (tl: Timeline | null) => !!tl?.hands;
