@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
-	"github.com/rizzwareengineer/no-LLMit/engine/stats"
 )
 
 var (
@@ -19,9 +18,6 @@ func scaleHands(t *testing.T, n int) []history.HandRecord {
 	t.Helper()
 	scaleOnce.Do(func() {
 		scaleBase = playRandomHands(t, 9, 13)
-		for i := range scaleBase {
-			scaleBase[i].AIEV = stats.AIEV(scaleBase[i])
-		}
 	})
 	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	out := make([]history.HandRecord, n)

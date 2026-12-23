@@ -1,13 +1,15 @@
 import { expect, test, type Page } from '@playwright/test';
-import type { StreamFrame, TableUsage, UsagePayload } from '../src/lib/contract';
+import type { TableUsage, UsagePayload } from '../src/lib/contract';
 import { ENGINE_URL } from './fixture/ports';
-import { DEFAULT_TABLE, frozenAction, routeToFrozenEngine, statusRow } from './fixture/table';
+import { frameOf, moveOf } from './fixture/rows';
+import { DEFAULT_TABLE, type Snapshot, frozenSnapshot, routeToFrozenEngine, statusRow } from './fixture/table';
 
 const seconds = (page: Page) => page.locator('.stage-zoom [data-reasoning]').getByText(/^\d+s$/);
 
-function thinking({ payload }: StreamFrame, seq: number, budgetMs: number): StreamFrame {
-  const { playerIdx, playerName } = payload as { playerIdx: number; playerName: string };
-  return { seq, table: DEFAULT_TABLE, type: 'llm_thinking', payload: { turn: seq, playerIdx, playerName, budgetMs, elapsedMs: 0 } };
+function thinking({ tables }: Snapshot, turn: number, budgetMs: number, movedAt?: number) {
+  const row = tables[DEFAULT_TABLE], { playerIdx, playerName } = row.turn!;
+  const move = movedAt === undefined ? null : moveOf('CALL', 10, 'Odds.', { at: movedAt });
+  return frameOf({ [DEFAULT_TABLE]: { ...row, turn: { turn, playerIdx, playerName, budgetMs, startedAt: 0, move } } }, movedAt ?? 0);
 }
 
 function postTaskOnPageClock() {
@@ -30,7 +32,7 @@ for (const [name, scheduler] of [['with scheduler.postTask', postTaskOnPageClock
     await page.goto('/');
     await expect(statusRow(page)).toContainText('Live');
     await page.clock.pauseAt(Date.now() + 60_000);
-    await client.push(thinking(await frozenAction(), 100000, 3000));
+    await client.push(thinking(await frozenSnapshot(), 100000, 3000));
     await expect.poll(async () => { await page.clock.runFor(16); return seconds(page).innerText(); }).toBe('3s');
     for (const left of ['2s', '1s', '0s']) {
       await page.clock.runFor(1000);
@@ -47,16 +49,15 @@ test('a stopped shot clock keeps its number, and a new turn starts a new one', a
   const client = await routeToFrozenEngine(page);
   await page.goto('/');
   await expect(statusRow(page)).toContainText('Live');
-  const action = await frozenAction();
-  const turn = thinking(action, 100000, 500_000);
-  await client.push(turn);
+  const snapshot = await frozenSnapshot();
+  await client.push(thinking(snapshot, 100000, 500_000));
   await expect(seconds(page)).toHaveText(/^4\d\ds$/);
-  await client.push({ ...action, seq: 100001, payload: { ...action.payload as object, turn: 100000 } } as StreamFrame);
+  await client.push(thinking(snapshot, 100000, 500_000, 3000));
   await expect(page.locator('.stage-zoom [data-reasoning]').getByText('Reasoning', { exact: true })).toBeVisible();
   const held = await seconds(page).innerText();
   await page.waitForTimeout(2100);
   await expect(seconds(page)).toHaveText(held);
-  await client.push(thinking(action, 100002, 900_000));
+  await client.push(thinking(snapshot, 100002, 900_000));
   await expect(seconds(page)).toHaveText(/^8\d\ds$/);
   expect(errors).toEqual([]);
 });

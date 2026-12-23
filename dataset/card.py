@@ -85,7 +85,7 @@ HAND_NOTES = {
     "board": "The final community cards (fewer than five when the hand ended before the river).",
     "deck": "The whole shuffled deck, 52 cards in deal order.",
     "pot": "Every chip put in (blinds and moves) less uncalled chips returned; computed from the moves.",
-    "pots": "The pots the engine paid, main pot first: each pot's amount, the seats that could win it and the seats that took a share. Uncalled chips are not in them, so the amounts sum to `pot`.",
+    "pots": "The pots the engine paid, main pot first: each pot's amount, the seats that could win it, and the seats that won it, in seat order from the button's left. They share it equally; chips left over go one each to the first of them. Uncalled chips are not in the pots, so the amounts sum to `pot`.",
     "showdown": "True when two or more players showed their cards at the end.",
     "n_decisions": "Decisions in the hand (rows in `decisions`).",
     "prompt_version": "The prompt version every decision of the hand used; null when they differ. A hand without a decision carries the version in use at the time.",
@@ -110,7 +110,7 @@ SEAT_NOTES = {
     "net_bb": "`net / big_blind`.",
     "all_in_ev_net_bb": "All-in adjusted net in big blinds, as engine/stats computes it for the site's leaderboard (see How to score); equals `net_bb` when no all-in before the river reached showdown.",
     "showdown": "True when the seat showed its cards at the end.",
-    "showdown_hand": "The seat's best five-card hand named by the engine's evaluator, e.g. `two pair, aces and nines`; null when the seat did not show down.",
+    "showdown_hand": "The seat's best five-card hand in the engine's own words, e.g. `Two Pair, Aces and 9s`; null when the seat did not show down.",
     "rebought": "True when the seat was topped back up to the buy-in before this hand after going broke.",
 }
 ATTEMPT_NOTES = {

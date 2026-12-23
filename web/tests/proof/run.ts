@@ -1,15 +1,15 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { devices, expect, test, type BrowserContextOptions, type Page } from '@playwright/test';
-import type { SnapshotPayload } from '../../src/lib/contract';
 import { stopOf, whyBeats, whyHands } from '../../src/lib/whyReplay';
 import { ENGINE_URL, STATS_ENGINE_URL } from '../fixture/ports';
-import { DEFAULT_TABLE, cardName, expectedTable, finishedHand, frozenAction, frozenSnapshot, openAbout, openAboutTab, readPnl, readTable, routeToFrozenEngine, routeToStatsEngine, tableName } from '../fixture/table';
+import { frameOf } from '../fixture/rows';
+import { DEFAULT_TABLE, type Snapshot, cardName, expectedTable, finishedHand, frozenAction, frozenSnapshot, openAbout, openAboutTab, readPnl, readTable, routeToFrozenEngine, routeToStatsEngine, tableName } from '../fixture/table';
 
 const OUT = path.resolve(process.env.PROOF_OUT ?? path.join(__dirname, '..', '..', 'proof-out'));
 const FIXED_TIME = '2026-01-01T12:00:00.000Z';
-const STEADY = { gameStartTime: '2026-01-01T11:56:00Z', generated_at: FIXED_TIME, reopensAt: '2026-01-02T00:00:00Z', elapsedMs: 0 };
-const [FIRST_WHY] = whyHands(JSON.parse(readFileSync(path.join(__dirname, '..', '..', 'public', 'example-hands.json'), 'utf8')));
+const STEADY = { gameStartTime: '2026-01-01T11:56:00Z', generated_at: FIXED_TIME, reopensAt: '2026-01-02T00:00:00Z', now: 0, startedAt: 0, at: 0, nextHandAt: 30_000 };
+const [FIRST_WHY] = whyHands(JSON.parse(readFileSync(path.join(__dirname, '..', '..', 'public', 'why-hands.json'), 'utf8')));
 
 const LIVE = 'section[aria-label="Live table"]';
 const ABOUT = 'article[data-about]';
@@ -38,7 +38,7 @@ function steadyFrames({ fixed, keep }: { fixed: Record<string, unknown>; keep: s
       const raw: unknown = own.get!.call(this);
       if (!(this.target instanceof EventSource) || typeof raw !== 'string') return raw;
       const frame = JSON.parse(raw, (k, v) => (Object.hasOwn(fixed, k) ? fixed[k] : v));
-      if (frame.type === 'snapshot') for (const [key, table] of Object.entries(frame.payload.tables as Record<string, { turn: unknown }>)) if (key !== keep) table.turn = null;
+      for (const [key, table] of Object.entries((frame.tables ?? {}) as Record<string, { turn: unknown }>)) if (key !== keep) table.turn = null;
       return JSON.stringify(frame);
     },
   });
@@ -58,7 +58,7 @@ async function routeFrozen(page: Page) {
   return client;
 }
 
-async function steadySnapshot(): Promise<SnapshotPayload> {
+async function steadySnapshot(): Promise<Snapshot> {
   const snapshot = await frozenSnapshot();
   for (const [key, table] of Object.entries(snapshot.tables)) if (key !== DEFAULT_TABLE) table.turn = null;
   return snapshot;
@@ -170,11 +170,13 @@ async function closeAfterFinishedHand(page: Page) {
   const client = await routeFrozen(page);
   await page.goto('/');
   await expect.poll(() => readTable(page)).toEqual(expectedTable(snapshot.tables[DEFAULT_TABLE]));
-  const done = finishedHand(snapshot.tables[DEFAULT_TABLE].state);
+  const done = finishedHand(snapshot.tables[DEFAULT_TABLE].state, snapshot.now);
+  const moved = await frozenAction(), row = moved.tables[DEFAULT_TABLE];
+  const finished = { ...row, state: done, turn: { ...row.turn!, applied: true } };
   await client.push(
-    { ...(await frozenAction()), seq: 100000 },
-    { seq: 100001, table: DEFAULT_TABLE, type: 'game_state', payload: done },
-    { seq: 100002, table: DEFAULT_TABLE, type: 'table_notice', payload: { kind: 'closed', message: 'The table is closed.', reopensAt: STEADY.reopensAt } },
+    moved,
+    frameOf({ [DEFAULT_TABLE]: finished }),
+    frameOf({ [DEFAULT_TABLE]: { ...finished, notice: { kind: 'closed', message: 'The table is closed.', reopensAt: STEADY.reopensAt } } }),
   );
   await expect(page.locator(`${LIVE} [data-felt] [role=status]`).first()).toContainText('Table closed.');
   return done;
@@ -191,18 +193,18 @@ test('stats overview', async ({ page }) => {
   await capture(page, 'stats', { ...PAGE_PARTS, Trends: '#race-panel', Profiles: '#stats-panel', Matchups: '#pairwise-panel' });
 });
 
-for (const [name, panel, card, row] of [
-  ['trends', '#race-panel', '#race-panel', '[data-pill]'],
-  ['profiles', '#stats-panel', '#stats-card', 'tbody tr.card-row'],
-  ['matchups', '#pairwise-panel', '#pairwise-card', '[data-row-name]'],
+for (const [name, panel, row] of [
+  ['trends', '#race-panel', '[data-pill]'],
+  ['profiles', '#stats-panel', 'tbody tr.card-row'],
+  ['matchups', '#pairwise-panel', '[data-row-name]'],
 ] as const) {
   test(`${name} card`, async ({ page }) => {
     await openStats(page);
     await page.locator(panel).click(name === 'trends' ? undefined : { position: { x: 30, y: 20 }, scroll: 'none' });
     await settled(page);
-    await expect(page.locator(card)).toBeFocused();
-    await expect(page.locator(`${card} ${row}`).first()).toBeVisible();
-    await capture(page, name, { ...PAGE_PARTS, ...cardParts(card, row) });
+    await expect(page.locator(panel)).toBeFocused();
+    await expect(page.locator(`${panel} ${row}`).first()).toBeVisible();
+    await capture(page, name, { ...PAGE_PARTS, ...cardParts(panel, row) });
   });
 }
 

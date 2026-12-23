@@ -5,7 +5,7 @@ import { flushSync } from 'react-dom';
 import { GameStream, GameState, TableNoticePayload } from '@/lib/api';
 import { StatsResponse } from '@/lib/stats';
 import { DEFAULT_TABLE } from '@/lib/tableSwitches';
-import { ButtonDetermination, Clock, DisplayState, EMPTY_TABLE, TableView, Tables, applyMessage, applyStats, arrive, tableFor } from '@/lib/stream';
+import { ButtonDetermination, Clock, DisplayState, EMPTY_TABLE, TableView, Tables, applyStats, applyTables, arrive, tableFor } from '@/lib/stream';
 import { keyedTables } from '@/lib/tables';
 
 const OFFLINE_AFTER_MS = 4000;
@@ -44,16 +44,16 @@ export function useGameState(focus: string | null = null): UseGameStateReturn {
     let offlineTimer: ReturnType<typeof setTimeout> | null = setTimeout(() => setConnection('down'), OFFLINE_AFTER_MS);
     let latest: Tables = {};
     arrive(latest);
-    let frame = 0, moved = false, away = false, snaps = 0;
+    let frame = 0, moved = false, away = false, caughtUp = 0;
     const statsQueue: StatsResponse[] = [];
     const flush = () => {
       frame = 0;
-      const bump = snaps + (away && moved ? 1 : 0);
+      const bump = caughtUp + (away && moved ? 1 : 0);
       away = false;
       if (moved) setTables(latest);
       moved = false;
       if (bump) setEpoch(e => e + bump);
-      snaps = 0;
+      caughtUp = 0;
       if (statsQueue.length) { const q = statsQueue.splice(0); setStats(s => q.reduce<StatsResponse | null>(applyStats, s)); }
     };
     const later = () => {
@@ -62,13 +62,13 @@ export function useGameState(focus: string | null = null): UseGameStateReturn {
     };
     const back = () => { if (!document.hidden && away) { cancelAnimationFrame(frame); flushSync(flush); } };
     document.addEventListener('visibilitychange', back);
-    stream.onMessage = (m, at) => {
-      if (m.type === 'stats') statsQueue.push(m.payload as StatsResponse);
-      else {
-        latest = applyMessage(latest, m, at);
+    stream.onMessage = (m, at, first) => {
+      if (m.stats) statsQueue.push(m.stats as StatsResponse);
+      if (m.all || Object.keys(m.tables ?? {}).length) {
+        latest = applyTables(latest, m, at);
         arrive(latest);
         moved = true;
-        if (m.type === 'snapshot') snaps++;
+        if (first) caughtUp++;
       }
       later();
     };

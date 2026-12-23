@@ -8,7 +8,6 @@ import (
 	"math/rand"
 	"reflect"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -29,7 +28,7 @@ func syntheticHands(n int) []history.HandRecord {
 	for i := range hands {
 		h := history.HandRecord{
 			HandID: fmt.Sprintf("syn-%06d", i), TableID: "syn", Config: history.HandConfig{BigBlind: 10},
-			StartedAt: start.Add(time.Duration(i) * time.Minute), Result: history.HandResult{Net: map[string]int{}},
+			StartedAt: start.Add(time.Duration(i) * time.Minute), Result: history.HandResult{Net: map[int]int{}},
 		}
 		for s, name := range names {
 			h.Seats = append(h.Seats, history.SeatRecord{Seat: s, Name: name, Position: positions[(s+i)%9]})
@@ -49,11 +48,12 @@ func syntheticHands(n int) []history.HandRecord {
 		for s := range names {
 			if !inPot[s] {
 				h.Actions = append(h.Actions, act("preflop", s, "FOLD", 0))
-				h.Result.Net[strconv.Itoa(s)] = -map[int]int{sb: 5, bb: 10}[s]
+				h.Result.Net[s] = -map[int]int{sb: 5, bb: 10}[s]
 			}
 		}
 		if len(in) == 1 {
-			h.Result.Net[strconv.Itoa(in[0])] = 15
+			h.Result.Net[in[0]] = 15
+			h.AIEV = AIEV(h)
 			hands[i] = h
 			continue
 		}
@@ -69,10 +69,10 @@ func syntheticHands(n int) []history.HandRecord {
 		}
 		pot := 0
 		for s := range names {
-			pot -= h.Result.Net[strconv.Itoa(s)]
+			pot -= h.Result.Net[s]
 		}
 		for _, s := range in[len(winners):] {
-			h.Result.Net[strconv.Itoa(s)] = -(30 + bet)
+			h.Result.Net[s] = -(30 + bet)
 			pot += 30 + bet
 		}
 		for _, s := range in {
@@ -80,12 +80,13 @@ func syntheticHands(n int) []history.HandRecord {
 		}
 		share := pot / len(winners)
 		for k, s := range winners {
-			h.Result.Net[strconv.Itoa(s)] = share
+			h.Result.Net[s] = share
 			if k == 0 {
-				h.Result.Net[strconv.Itoa(s)] += pot - share*len(winners)
+				h.Result.Net[s] += pot - share*len(winners)
 			}
-			h.Result.Pots = append(h.Result.Pots, history.PotRecord{Amount: share, WinnerSeat: s})
 		}
+		h.Result.Pots = []history.PotRecord{{Amount: pot, EligibleSeats: in, WinnerSeats: winners}}
+		h.AIEV = AIEV(h)
 		hands[i] = h
 	}
 	return hands

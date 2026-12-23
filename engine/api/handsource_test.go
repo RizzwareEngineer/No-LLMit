@@ -8,30 +8,31 @@ import (
 	"testing"
 )
 
-func TestADatabasePageRefusesEveryOtherSchemaAndKeepsTheHandsBeside(t *testing.T) {
+func TestADatabasePageRefusesUnreadableHandsAndKeepsTheHandsBeside(t *testing.T) {
 	var logged bytes.Buffer
 	before := log.Writer()
 	log.SetOutput(&logged)
 	t.Cleanup(func() { log.SetOutput(before) })
 	var rows []string
 	for i, doc := range []string{
-		`{"schema":3,"hand_id":"first"}`, `{"schema":2,"hand_id":"old"}`, `{"schema":4,"hand_id":"new"}`,
-		`{"schema":"3","hand_id":"text"}`, `{"schema":3.5,"hand_id":"half"}`, `{"schema":3,"hand_id":"kept"}`, `{"hand_id":"bare"}`,
+		`{"schema":4,"hand_id":"first"}`, `{"schema":3,"hand_id":"old"}`, `{"schema":5,"hand_id":"new"}`,
+		`{"schema":"4","hand_id":"text"}`, `{"schema":4.5,"hand_id":"half"}`, `{"schema":4,"hand_id":"kept"}`, `{"hand_id":"bare"}`,
+		`{"schema":4,"hand_id":"partial","seats":[{"seat":0},{"seat":4}],"result":{"net":{"0":0,"4":0}},"aiev":{"0":2.5}}`,
 	} {
 		rows = append(rows, fmt.Sprintf(`{"hand_id":"row %d","started_at":"2026-12-01T00:00:0%dZ","doc":%s}`, i, i, doc))
 	}
 
 	hands, err := collect(func(each eachHand) error {
 		n, lastID, lastAt, err := readHandPage(strings.NewReader("["+strings.Join(rows, ",")+"]"), each)
-		if n != 7 || lastID != "row 6" || lastAt != "2026-12-01T00:00:06Z" {
-			t.Errorf("page read %d rows ending at %s %s, want 7 ending at row 6", n, lastID, lastAt)
+		if n != 8 || lastID != "row 7" || lastAt != "2026-12-01T00:00:07Z" {
+			t.Errorf("page read %d rows ending at %s %s, want 8 ending at row 7", n, lastID, lastAt)
 		}
 		return err
 	})
 	if err != nil || len(hands) != 2 || hands[0].HandID != "first" || hands[1].HandID != "kept" {
-		t.Fatalf("passed on %+v, %v; want only the two hands of schema 3", hands, err)
+		t.Fatalf("passed on %+v, %v; want only the two readable hands", hands, err)
 	}
-	for _, want := range []string{"row 1: hand old has schema 2", "row 2: hand new has schema 4", "row 3: json: cannot unmarshal string", "row 4: json: cannot unmarshal number 3.5", "row 6: hand bare has schema 0"} {
+	for _, want := range []string{"row 1: hand old has schema 3", "row 2: hand new has schema 5", "row 3: json: cannot unmarshal string", "row 4: json: cannot unmarshal number 4.5", "row 6: hand bare has schema 0", "row 7: hand partial has no all-in EV for seat 4"} {
 		if !strings.Contains(logged.String(), "!!! Skipping unreadable hand "+want) {
 			t.Errorf("logged %q, want the skip: %s", logged.String(), want)
 		}

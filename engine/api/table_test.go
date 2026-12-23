@@ -1,7 +1,6 @@
 package api
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -219,16 +218,8 @@ func TestRebuyInAVoidedHandIsFlaggedOnTheNextHand(t *testing.T) {
 	if len(saved) != 0 || tbl.gs.Players[1].Stack != tbl.cfg.startingStack() {
 		t.Fatalf("voided hand: %d saved, B has %d", len(saved), tbl.gs.Players[1].Stack)
 	}
-	var last string
-	for _, f := range tbl.hub.since(0, false).frames {
-		for _, m := range parseFrames(t, f) {
-			if m.Type == MsgGameState {
-				last = string(m.Payload)
-			}
-		}
-	}
-	if strings.Contains(last, `"winners"`) {
-		t.Errorf("the voided hand's last game_state still names winners: %s", last)
+	if row := shownRow(t, tbl.hub, tbl.cfg.key()); row.State.Winners != nil || row.Notice == nil || row.Notice.Kind != NoticeOutage {
+		t.Errorf("the voided hand shows the winners %+v and the notice %+v, want no winner and the outage", row.State.Winners, row.Notice)
 	}
 	status = "ok"
 	tbl.playHand(context.Background())
@@ -261,6 +252,7 @@ func TestClosedTableWaitsForOpenHours(t *testing.T) {
 		}
 		pause(d)
 	}
+	rows := watchRows(t, tbl)
 
 	tbl.waitForOpenHours()
 	if want := "2026-11-14T09:00:00-05:00"; seen.Kind != "closed" || seen.ReopensAt != want || open {
@@ -269,12 +261,12 @@ func TestClosedTableWaitsForOpenHours(t *testing.T) {
 	if opened := time.Date(2026, 11, 14, 9, 0, 0, 0, ny); now.Before(opened) || now.Sub(opened) >= 10*time.Second {
 		t.Errorf("waited until %v, want within 10 s after %v", *now, opened)
 	}
-	if got := noticeKinds(tbl.hub); !reflect.DeepEqual(got, []string{"closed", ""}) || tbl.notice.Kind != "" {
+	if got := noticeKinds(rows()); got != "closed," || tbl.notice.Kind != "" {
 		t.Errorf("notices %q, left %+v; want closed then cleared", got, tbl.notice)
 	}
 }
 
-func TestAllInRunOutDealsAStreetPerPause(t *testing.T) {
+func TestAllInRunOutDealsAStreetPerPauseAndEndsWithoutAnother(t *testing.T) {
 	defer func(old func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error)) {
 		askLLM = old
 	}(askLLM)
@@ -286,32 +278,31 @@ func TestAllInRunOutDealsAStreetPerPause(t *testing.T) {
 	tbl.saver, tbl.dailyCallCap = &fakeSaver{}, 100
 	tbl.setPace(1e-6)
 
+	rows := watchRows(t, tbl)
 	tbl.playHand(context.Background())
 	var streets []string
-	for _, f := range tbl.hub.since(0, false).frames {
-		for _, m := range parseFrames(t, f) {
-			var s GameStatePayload
-			if m.Type != MsgGameState || json.Unmarshal(m.Payload, &s) != nil || !s.RunOut && s.Street != "complete" {
-				continue
+	for _, r := range rows() {
+		s := r.State
+		if !s.RunOut && s.Street != "complete" {
+			continue
+		}
+		street := fmt.Sprintf("%s %d", s.Street, len(s.CommunityCards))
+		streets = append(streets, street)
+		total := 0
+		for i, p := range s.Players {
+			if stillIn := s.RunOut && p.Status != "folded"; stillIn != (p.WinChance != nil) {
+				t.Errorf("%s: seat %d is %s and shows a chance: %t, want %t", street, i, p.Status, p.WinChance != nil, stillIn)
 			}
-			street := fmt.Sprintf("%s %d", s.Street, len(s.CommunityCards))
-			streets = append(streets, street)
-			total := 0
-			for i, p := range s.Players {
-				if stillIn := s.RunOut && p.Status != "folded"; stillIn != (p.WinChance != nil) {
-					t.Errorf("%s: seat %d is %s and shows a chance: %t, want %t", street, i, p.Status, p.WinChance != nil, stillIn)
-				}
-				if p.WinChance != nil {
-					total += *p.WinChance
-				}
+			if p.WinChance != nil {
+				total += *p.WinChance
 			}
-			if s.RunOut && total != 100 {
-				t.Errorf("%s: the chances sum to %d, want 100", street, total)
-			}
+		}
+		if s.RunOut && total != 100 {
+			t.Errorf("%s: the chances sum to %d, want 100", street, total)
 		}
 	}
 	if want := []string{"preflop 0", "flop 3", "turn 4", "river 5", "complete 5"}; !reflect.DeepEqual(streets, want) {
-		t.Errorf("run-out game_states went %q, want %q", streets, want)
+		t.Errorf("at each pause and at the end the table showed %q, want %q", streets, want)
 	}
 }
 
@@ -353,7 +344,7 @@ func allRunning(cfgs []tableConfig) []tableConfig {
 }
 
 func testTables(cfgs ...tableConfig) ([]*Table, *hub) {
-	h, f := newHubFor(len(cfgs)), &floor{dailyCallCap: 1000}
+	h, f := newHub(), &floor{dailyCallCap: 1000}
 	f.setPace(1e-6)
 	var out []*Table
 	for i, cfg := range cfgs {
@@ -423,11 +414,10 @@ func TestTablesDealAtOnceAndNeverWaitOnEachOther(t *testing.T) {
 	if r.TableKey != "50-100-100bb" || r.Config.BigBlind != 100 || r.TableID == tables[0].id {
 		t.Errorf("50/100 hand: key %q, big blind %d, session %s", r.TableKey, r.Config.BigBlind, r.TableID)
 	}
-	snap := h.since(0, true)
 	for _, tbl := range tables {
-		s := snap.tables[tbl.cfg.key()]
-		if s == nil || s.State.Stakes.BigBlind != tbl.cfg.BigBlind || s.State.HandNumber < 1 {
-			t.Errorf("%s: snapshot %+v", tbl.cfg.key(), s)
+		s := shownRow(t, h, tbl.cfg.key())
+		if s.State.Stakes.BigBlind != tbl.cfg.BigBlind || s.State.HandNumber < 1 {
+			t.Errorf("%s: row %+v", tbl.cfg.key(), s)
 		}
 	}
 }
@@ -480,11 +470,8 @@ func TestWithTheDefaultTablesOnlyFiveTenDealsCallsTheModelsAndSaves(t *testing.T
 	if len(asked) != 1 || asked[10] == 0 {
 		t.Errorf("model calls by big blind %v, want only 5/10's", asked)
 	}
-	b, err := h.since(0, true).snapshotFrame()
-	if err != nil {
-		t.Fatal(err)
-	}
-	raw := string(b)
+	first := h.since(0, true, false)
+	raw := plainOf(first)
 	at := -1
 	for _, c := range defaultTables {
 		i := strings.Index(raw, `"`+c.key()+`":{`)
@@ -493,31 +480,18 @@ func TestWithTheDefaultTablesOnlyFiveTenDealsCallsTheModelsAndSaves(t *testing.T
 		}
 		at = i
 	}
-	var snap struct {
-		Tables map[string]struct {
-			Off           bool `json:"off"`
-			StartingStack int  `json:"startingStack"`
-			State         struct {
-				HandNumber int               `json:"handNumber"`
-				Players    []json.RawMessage `json:"players"`
-				Stakes     StakesPayload     `json:"stakes"`
-			} `json:"state"`
-		}
-	}
-	if err := json.Unmarshal(parseFrames(t, b)[0].Payload, &snap); err != nil {
-		t.Fatal(err)
-	}
+	shown := received(t, first)[0].Tables
 	for i, c := range defaultTables {
-		s, ok := snap.Tables[c.key()]
+		s, ok := shown[c.key()]
 		hands := len(tables[i].saver.(*fakeSaver).saved)
 		if c.key() == live {
 			if !ok || s.Off || s.State.HandNumber < 1 || len(s.State.Players) != 3 || hands == 0 {
-				t.Errorf("%s: in the snapshot %v, off %v, hand #%d, %d seated, %d hands saved; want running, dealing, saving", c.key(), ok, s.Off, s.State.HandNumber, len(s.State.Players), hands)
+				t.Errorf("%s: in the first update %v, off %v, hand #%d, %d seated, %d hands saved; want running, dealing, saving", c.key(), ok, s.Off, s.State.HandNumber, len(s.State.Players), hands)
 			}
 			continue
 		}
 		if !ok || !s.Off || s.State.HandNumber != 0 || len(s.State.Players) != 0 || len(tables[i].seated) != 0 || hands != 0 || s.State.Stakes != (StakesPayload{c.SmallBlind, c.BigBlind}) || s.StartingStack != c.startingStack() {
-			t.Errorf("%s: in the snapshot %v, off %v, hand #%d, %d seated, lineup %v, %d hands saved, stakes %+v, starting stack %d; want not running, its stakes, no hand, nobody seated, nothing saved", c.key(), ok, s.Off, s.State.HandNumber, len(s.State.Players), tables[i].seated, hands, s.State.Stakes, s.StartingStack)
+			t.Errorf("%s: in the first update %v, off %v, hand #%d, %d seated, lineup %v, %d hands saved, stakes %+v, starting stack %d; want not running, its stakes, no hand, nobody seated, nothing saved", c.key(), ok, s.Off, s.State.HandNumber, len(s.State.Players), tables[i].seated, hands, s.State.Stakes, s.StartingStack)
 		}
 	}
 }
@@ -574,19 +548,6 @@ func onClock(tables []*Table, at time.Time) *sharedClock {
 	return c
 }
 
-func tableNotices(t *testing.T, h *hub, key string) []TableNoticePayload {
-	var notices []TableNoticePayload
-	for _, f := range h.since(0, false).frames {
-		for _, m := range parseFrames(t, f) {
-			var n TableNoticePayload
-			if m.Table == key && m.Type == MsgTableNotice && json.Unmarshal(m.Payload, &n) == nil {
-				notices = append(notices, n)
-			}
-		}
-	}
-	return notices
-}
-
 func TestTablesNeverGoPastTheSharedCap(t *testing.T) {
 	for _, retried := range []bool{true, false} {
 		tables, _ := testTables(defaultTables...)
@@ -632,7 +593,7 @@ func TestTablesNeverGoPastTheSharedCap(t *testing.T) {
 }
 
 func TestCapStopsAndResumesEveryTable(t *testing.T) {
-	tables, h := testTables(allRunning(defaultTables)...)
+	tables, _ := testTables(allRunning(defaultTables)...)
 	for _, tbl := range tables {
 		seat(tbl)
 	}
@@ -640,6 +601,10 @@ func TestCapStopsAndResumesEveryTable(t *testing.T) {
 	f := tables[0].floor
 	f.dailyCallCap, f.calls, f.callsDay = 8, 7, "2026-11-13"
 
+	seen := make([]func() []TablePayload, len(tables))
+	for i, tbl := range tables {
+		seen[i] = watchRows(t, tbl)
+	}
 	var wg sync.WaitGroup
 	resumed := make([]time.Time, len(tables))
 	days := make([]string, len(tables))
@@ -651,11 +616,8 @@ func TestCapStopsAndResumesEveryTable(t *testing.T) {
 	midnight := time.Date(2026, 11, 14, 0, 0, 0, 0, time.UTC)
 	for i, tbl := range tables {
 		key := tbl.cfg.key()
-		if got := tableNotices(t, h, key); len(got) != 2 || got[0].Kind != "cap" || got[0].ReopensAt != "2026-11-14T00:00:00Z" || got[1].Kind != "" {
-			t.Errorf("%s: notices %+v, want cap reopening at midnight UTC, then cleared", key, got)
-		}
-		if snap := h.since(0, true).tables[key]; snap == nil || snap.Notice != nil || days[i] != "2026-11-14" {
-			t.Errorf("%s: snapshot notice %+v, budget day %q", key, snap.Notice, days[i])
+		if rows := seen[i](); noticeKinds(rows) != "cap," || rows[0].Notice.ReopensAt != "2026-11-14T00:00:00Z" || days[i] != "2026-11-14" {
+			t.Errorf("%s: notices %q, the first %+v, budget day %q; want cap reopening at midnight UTC, then cleared", key, noticeKinds(rows), rows[0].Notice, days[i])
 		}
 		if !resumed[i].Equal(midnight) {
 			t.Errorf("%s resumed at %v, want at the first poll after midnight, %v, with every other table", key, resumed[i], midnight)
@@ -672,7 +634,7 @@ func TestCapStopsAndResumesEveryTable(t *testing.T) {
 	}
 }
 
-func TestSnapshotHasEveryTable(t *testing.T) {
+func TestTheFirstUpdateHasEveryTable(t *testing.T) {
 	tables, h := testTables(allRunning(defaultTables)...)
 	for _, tbl := range tables {
 		tbl.startGame()
@@ -680,11 +642,8 @@ func TestSnapshotHasEveryTable(t *testing.T) {
 	for _, kind := range []NoticeKind{NoticeCap, NoticeOutage, NoticeSaving} {
 		tables[1].setNotice(TableNoticePayload{Kind: kind})
 	}
-	b, err := h.since(0, true).snapshotFrame()
-	if err != nil {
-		t.Fatal(err)
-	}
-	raw := string(b)
+	first := h.since(0, true, false)
+	raw := plainOf(first)
 	at := -1
 	for _, c := range defaultTables {
 		i := strings.Index(raw, `"`+c.key()+`":{`)
@@ -693,25 +652,24 @@ func TestSnapshotHasEveryTable(t *testing.T) {
 		}
 		at = i
 	}
-	var snap struct{ Tables map[string]tableSnap }
-	json.Unmarshal(parseFrames(t, b)[0].Payload, &snap)
+	shown := received(t, first)[0].Tables
 	for _, c := range defaultTables {
-		s := snap.Tables[c.key()]
+		s := shown[c.key()]
 		if s.StartingStack != c.startingStack() || s.State.Stakes != (StakesPayload{c.SmallBlind, c.BigBlind}) || s.State.Players[0].Stack != c.startingStack() {
 			t.Errorf("%s: %+v", c.key(), s)
 		}
 	}
-	if got := snap.Tables["5-10-200bb"].Notice; got == nil || got.Kind != NoticeSaving {
-		t.Errorf("5/10 notice in the snapshot: %+v, want the latest of three", got)
+	if got := shown["5-10-200bb"].Notice; got == nil || got.Kind != NoticeSaving {
+		t.Errorf("5/10 notice in the first update: %+v, want the latest of three", got)
 	}
-	if s := snap.Tables["1-2-200bb"]; s.Notice != nil || s.State.Players[0].Name != "A" || snap.Tables["5-10-200bb"].State.Players[0].Name != "B" {
-		t.Errorf("1/2: notice %+v, seats rotated per table: %s then %s", s.Notice, s.State.Players[0].Name, snap.Tables["5-10-200bb"].State.Players[0].Name)
+	if s := shown["1-2-200bb"]; s.Notice != nil || s.State.Players[0].Name != "A" || shown["5-10-200bb"].State.Players[0].Name != "B" {
+		t.Errorf("1/2: notice %+v, seats rotated per table: %s then %s", s.Notice, s.State.Players[0].Name, shown["5-10-200bb"].State.Players[0].Name)
 	}
 	if _, err := tables[3].dealHand(); err != nil {
 		t.Fatal(err)
 	}
-	if b, _ := h.since(0, true).snapshotFrame(); !strings.Contains(string(b), `"buttonCards":[]`) {
-		t.Errorf("a table dealing its hand sends no empty button cards list: %s", b)
+	if raw := plainOf(h.since(0, true, false)); !strings.Contains(raw, `"buttonCards":[]`) {
+		t.Errorf("a table dealing its hand sends no empty button cards list: %s", raw)
 	}
 }
 
@@ -723,46 +681,38 @@ func seat(tbl *Table) {
 	})
 }
 
-func TestStreamAwayForOneTablesRingResumesByReplayWithEveryTablePublishing(t *testing.T) {
-	tables, h := testTables(allRunning(defaultTables)...)
-	for _, tbl := range tables {
-		tbl.startGame()
+func TestAFinishedHandSaysWhenTheNextOneIsDealt(t *testing.T) {
+	defer func(old func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error)) {
+		askLLM = old
+	}(askLLM)
+	askLLM = func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
+		r := reply("FOLD", 0)
+		return &r, nil
 	}
-	last := h.since(0, true).seq
-	for range ringSize {
-		for _, tbl := range tables {
-			tbl.publish(ServerMessage{Type: MsgGameState})
+	tbl := testTable(t)
+	tbl.pause = func(time.Duration) {}
+	tbl.setPace(0.1)
+	tbl.gs = game.NewGame(game.GameConfig{PlayerNames: []string{"A", "B", "C"}, StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}})
+	if _, err := tbl.dealHand(); err != nil {
+		t.Fatal(err)
+	}
+	rows := watchRows(t, tbl)
+	tbl.playStreets()
+	for _, r := range rows() {
+		want := int64(0)
+		if r.State.Street == "complete" {
+			want = tbl.nextHandAt.UnixMilli()
+		}
+		if r.State.NextHandAt != want {
+			t.Errorf("%s: the next hand is dealt at %d, want %d", r.State.Street, r.State.NextHandAt, want)
 		}
 	}
-	v := h.since(last, false)
-	if v.snap {
-		t.Fatalf("%d frames behind (%d tables x %d): a snapshot, want the frames replayed", v.seq-last, len(tables), ringSize)
+	if left := time.Until(tbl.nextHandAt); left < nextHandDelay/10 || left > (postActionDelay+nextHandDelay)/10 {
+		t.Errorf("the next hand is %v away", left)
 	}
-	if want := int(v.seq - last); len(v.frames) != want || want != len(tables)*ringSize {
-		t.Fatalf("replayed %d frames, want %d (%d tables x %d)", len(v.frames), want, len(tables), ringSize)
-	}
-	next, perTable := last+1, map[string]int{}
-	for _, f := range v.frames {
-		var m struct {
-			Seq   uint64 `json:"seq"`
-			Table string `json:"table"`
-		}
-		if err := json.Unmarshal(bytes.TrimSuffix(bytes.TrimPrefix(f, []byte("data: ")), []byte("\n\n")), &m); err != nil {
-			t.Fatal(err)
-		}
-		if m.Seq != next {
-			t.Fatalf("frame seq %d, want %d: a frame lost or out of order", m.Seq, next)
-		}
-		next++
-		perTable[m.Table]++
-	}
-	for _, tbl := range tables {
-		if n := perTable[tbl.cfg.key()]; n != ringSize {
-			t.Errorf("%s: %d frames replayed, want %d", tbl.cfg.key(), n, ringSize)
-		}
-	}
-	tables[0].publish(ServerMessage{Type: MsgGameState})
-	if v := h.since(last, false); !v.snap {
-		t.Fatalf("%d frames behind a ring of %d: no snapshot", v.seq-last, len(h.ring))
+	tbl.nextHandAt = time.Now()
+	tbl.publish()
+	if at := shownRow(t, tbl.hub, tbl.cfg.key()).State.NextHandAt; at != 0 {
+		t.Errorf("a moment that has passed is sent: %d", at)
 	}
 }

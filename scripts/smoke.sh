@@ -21,11 +21,11 @@ elif grep -q '"open":false' "$TMP/body"; then pass "engine /api/usage" "200, tab
 else fail "engine /api/usage" "200 but no open state: $body"
 fi
 
-curl -sN -m 5 -o "$TMP/stream" -D "$TMP/head" "$ENGINE/stream" || true
+curl -sN -m 5 -o "$TMP/live" -D "$TMP/head" "$ENGINE/live" || true
 ct=$(header Content-Type)
-if [[ "$ct" != text/event-stream* ]]; then fail "engine /stream" "Content-Type '$ct'"
-elif grep -q '"type":"snapshot"' "$TMP/stream"; then pass "engine /stream" "$ct, snapshot within 5 s"
-else fail "engine /stream" "$ct but no snapshot within 5 s: $(head -c 200 "$TMP/stream")"
+if [[ "$ct" != text/event-stream* ]]; then fail "engine /live" "Content-Type '$ct'"
+elif grep -q '"all":true,"tables":{"' "$TMP/live"; then pass "engine /live" "$ct, every table within 5 s"
+else fail "engine /live" "$ct but no tables within 5 s: $(head -c 200 "$TMP/live")"
 fi
 
 c=$(code "$ENGINE/dev/pace")

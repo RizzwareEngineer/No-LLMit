@@ -99,26 +99,26 @@ func TestFixtureScope(t *testing.T) {
 		}
 	})
 
-	t.Run("a hand all-in from the blinds with no decision needs no all-in EV", func(t *testing.T) {
+	t.Run("a hand all-in from the blinds with no decision counts at its net", func(t *testing.T) {
 		h := history.HandRecord{
 			HandID: "blinds-all-in", TableID: "t", Config: history.HandConfig{SmallBlind: 5, BigBlind: 10},
 			Seats:  []history.SeatRecord{{Seat: 0, Name: "A"}, {Seat: 1, Name: "B"}},
 			Blinds: []history.BlindRecord{{Seat: 0, Amount: 5}, {Seat: 1, Amount: 10}},
 			Board:  []string{"2c", "7d", "9h", "Js", "3s"},
 			Result: history.HandResult{
-				Pots:     []history.PotRecord{{Amount: 10, WinnerSeat: 1, PotNumber: 1}},
+				Pots:     []history.PotRecord{{Amount: 10, EligibleSeats: []int{0, 1}, WinnerSeats: []int{1}}},
 				Showdown: []history.ShowdownRecord{{Seat: 0, HoleCards: []string{"4c", "5d"}}, {Seat: 1, HoleCards: []string{"Ah", "Kd"}}},
-				Net:      map[string]int{"0": -5, "1": 5},
+				Net:      map[int]int{0: -5, 1: 5},
 			},
 		}
-		if ev := AIEV(h); ev != nil {
-			t.Errorf("all-in EV %v, want none", ev)
+		if ev := AIEV(h); !reflect.DeepEqual(ev, map[int]float64{0: -5, 1: 5}) {
+			t.Errorf("all-in EV %v, want the net", ev)
 		}
 	})
 
-	t.Run("a hand that ended before any showdown needs no all-in EV", func(t *testing.T) {
-		if ev := AIEV(hands[0]); ev != nil {
-			t.Errorf("all-in EV %v, want none", ev)
+	t.Run("a hand that ended before any showdown counts at its net", func(t *testing.T) {
+		if ev := AIEV(hands[0]); !reflect.DeepEqual(ev, map[int]float64{0: 35, 1: -5, 2: -30}) {
+			t.Errorf("all-in EV %v, want the net", ev)
 		}
 	})
 }
@@ -230,10 +230,10 @@ func TestAllInAdjustedBB100ScoresTheTurnAllInByEquity(t *testing.T) {
 	})
 	t.Run("the all-in EV that the record carries is the one worked out from its cards", func(t *testing.T) {
 		h := fixtureHands(t)[4]
-		for _, ev := range []map[string]float64{h.AIEV, AIEV(h)} {
-			wantFloat(t, claude, ev["0"], claudeEV)
-			wantFloat(t, gpt, ev["1"], gptEV)
-			wantFloat(t, llama, ev["2"], -10)
+		for _, ev := range []map[int]float64{h.AIEV, AIEV(h)} {
+			wantFloat(t, claude, ev[0], claudeEV)
+			wantFloat(t, gpt, ev[1], gptEV)
+			wantFloat(t, llama, ev[2], -10)
 		}
 	})
 	t.Run("a model in no all-in has its all-in adjusted bb/100 equal to its bb/100", func(t *testing.T) {
@@ -354,8 +354,8 @@ func TestProfileFiguresOfTheFixture(t *testing.T) {
 	})
 	t.Run("a hand the model put chips in and broke even on is neither its biggest pot won nor lost", func(t *testing.T) {
 		even := fixtureHands(t)[7]
-		even.Result.Net = map[string]int{"0": 0, "1": 10, "2": -10}
-		even.Result.Pots = []history.PotRecord{{Amount: 150, WinnerSeat: 1}}
+		even.Result.Net = map[int]int{0: 0, 1: 10, 2: -10}
+		even.Result.Pots = []history.PotRecord{{Amount: 150, EligibleSeats: []int{1}, WinnerSeats: []int{1}}}
 		c := modelsByName(Compute([]history.HandRecord{even}))[claude]
 		if c.BiggestPotWon != 0 || c.BiggestPotLost != 0 {
 			t.Errorf("Claude won %d lost %d, want 0 and 0", c.BiggestPotWon, c.BiggestPotLost)

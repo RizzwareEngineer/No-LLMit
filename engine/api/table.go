@@ -92,9 +92,8 @@ type Table struct {
 	hub          *hub
 	buttonCards  []ButtonCardPayload
 	buttonWinner *ButtonWinnerPayload
-	turn         *ServerMessage
+	turn         *TurnPayload
 	turns        int
-	turnApplied  bool
 	nextHandAt   time.Time
 	notice       TableNoticePayload
 
@@ -121,12 +120,12 @@ func NewTable(h *hub, f *floor, cfg tableConfig, index int, saver handSaver, onS
 	idBytes := make([]byte, 8)
 	rand.Read(idBytes)
 	if cfg.Off {
-		h.publish(cfg.key(), &tableSnap{
-			index:         index,
+		h.publishTable(cfg.key(), index, TablePayload{
 			Off:           true,
 			StartingStack: cfg.startingStack(),
 			State:         GameStatePayload{Stakes: StakesPayload{cfg.SmallBlind, cfg.BigBlind}, Players: []PlayerStatePayload{}, CommunityCards: []string{}},
-		}, nil)
+			ButtonCards:   []ButtonCardPayload{},
+		})
 	}
 	return &Table{
 		id:          "tbl_" + hex.EncodeToString(idBytes),
@@ -144,38 +143,26 @@ func NewTable(h *hub, f *floor, cfg tableConfig, index int, saver handSaver, onS
 
 func (t *Table) setNotice(n TableNoticePayload) {
 	t.notice = n
-	t.publish(ServerMessage{Type: MsgTableNotice, Payload: n})
+	t.publish()
 }
 
-func (t *Table) publish(msgs ...ServerMessage) {
-	snap := &tableSnap{
-		index:         t.index,
+func (t *Table) publish() {
+	row := TablePayload{
 		StartingStack: t.cfg.startingStack(),
 		State:         ConvertGameState(t.gs),
 		Turn:          t.turn,
-		TurnApplied:   t.turnApplied,
 		ButtonCards:   append([]ButtonCardPayload{}, t.buttonCards...),
 		ButtonWinner:  t.buttonWinner,
 	}
-	snap.State.Pace = t.Pace()
+	row.State.Pace = t.Pace()
 	if t.notice.Kind != "" {
-		n := t.notice
-		snap.Notice = &n
+		row.Notice = &t.notice
 	}
-	if t.gs.IsHandComplete() {
-		snap.nextHandAt = t.nextHandAt
+	if t.gs.IsHandComplete() && time.Now().Before(t.nextHandAt) {
+		row.State.NextHandAt = t.nextHandAt.UnixMilli()
 	}
-	for i := range msgs {
-		if msgs[i].Type == MsgGameState {
-			state := snap.State
-			state.NextHandInMs = nextHandMs(snap.nextHandAt)
-			msgs[i].Payload = state
-		}
-	}
-	t.hub.publish(t.cfg.key(), snap, nil, msgs...)
+	t.hub.publishTable(t.cfg.key(), t.index, row)
 }
-
-func nextHandMs(at time.Time) int { return max(int(time.Until(at).Milliseconds()), 0) }
 
 func (t *Table) sleep(d time.Duration) {
 	t.pause(t.paced(d))
@@ -200,18 +187,17 @@ func (t *Table) startGame() {
 	})
 	cards := t.gs.DetermineButton()
 	log.Printf("Shared table %s created: %s", t.cfg.key(), t.id)
-	t.publish(ServerMessage{Type: MsgGameState})
+	t.publish()
 
 	for _, bc := range cards {
-		payload := ButtonCardPayload{PlayerIdx: bc.PlayerIdx, PlayerName: bc.PlayerName, Card: bc.Card}
-		t.buttonCards = append(t.buttonCards, payload)
-		t.publish(ServerMessage{Type: MsgButtonCard, Payload: payload})
+		t.buttonCards = append(t.buttonCards, ButtonCardPayload{PlayerIdx: bc.PlayerIdx, PlayerName: bc.PlayerName, Card: bc.Card})
+		t.publish()
 		t.sleep(buttonCardDelay)
 	}
 
 	t.buttonWinner = &ButtonWinnerPayload{PlayerIdx: t.gs.ButtonIdx, PlayerName: t.gs.Players[t.gs.ButtonIdx].Name}
 	log.Printf("%s: button goes to %s", t.cfg.key(), t.buttonWinner.PlayerName)
-	t.publish(ServerMessage{Type: MsgButtonWinner, Payload: *t.buttonWinner})
+	t.publish()
 	t.sleep(buttonWinnerDelay)
 }
 
@@ -282,12 +268,12 @@ func (t *Table) dealHand() (handStart, error) {
 	t.recorder.record.Config.StartingStack = t.cfg.startingStack()
 	t.buttonCards = nil
 	t.buttonWinner = nil
-	t.turn, t.turnApplied, t.turns = nil, false, 0
+	t.turn, t.turns = nil, 0
 	if t.notice.Kind == NoticeOutage {
-		t.setNotice(TableNoticePayload{})
+		t.notice = TableNoticePayload{}
 	}
 	log.Printf("%s: started hand #%d", t.cfg.key(), t.gs.HandNumber)
-	t.publish(ServerMessage{Type: MsgHandStart}, ServerMessage{Type: MsgGameState})
+	t.publish()
 	return start, nil
 }
 
@@ -324,7 +310,7 @@ func (t *Table) endHand(ctx context.Context, start handStart) {
 		log.Printf("Hand #%d stalled on %s with nobody to act; its chips go back and a new hand is dealt", t.gs.HandNumber, t.gs.Street)
 		t.recorder = nil
 		start.restore(t.gs)
-		t.publish(ServerMessage{Type: MsgGameState})
+		t.publish()
 		t.sleep(nextHandDelay)
 		return
 	}
@@ -337,7 +323,7 @@ func (t *Table) endHand(ctx context.Context, start handStart) {
 			Message:   "The models can't be reached, so that hand doesn't count.",
 			ReopensAt: t.nextHandAt.UTC().Format(time.RFC3339),
 		}
-		t.publish(ServerMessage{Type: MsgTableNotice, Payload: t.notice}, ServerMessage{Type: MsgGameState})
+		t.publish()
 		time.Sleep(wait)
 		return
 	}
@@ -413,7 +399,7 @@ func (t *Table) settleStreet() bool {
 		return false
 	}
 	t.advanceStreet()
-	t.publish(ServerMessage{Type: MsgGameState})
+	t.publish()
 	return true
 }
 

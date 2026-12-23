@@ -48,13 +48,28 @@ def test_nets_that_do_not_match_the_chips_put_in_are_refused(tmp_path, capsys, n
     assert error in refused(tmp_path, capsys, hands, prompts, systems)
 
 
-@pytest.mark.parametrize("version, named", [(2, "2"), (4, "4"), (None, "None"), ("3", "'3'"), (3.0, "3.0")])
+@pytest.mark.parametrize("version, named", [(3, "3"), (5, "5"), (None, "None"), ("4", "'4'"), (4.0, "4.0")])
 def test_a_record_of_another_schema_is_refused_by_name_whatever_its_shape(tmp_path, capsys, version, named):
     hands, prompts, systems = source()
     other = {"hand_id": H2} if version is None else {"schema": version, "hand_id": H2}
     hands[hands.index(hand(hands, H2))] = other
     err = refused(tmp_path, capsys, hands, prompts, systems)
-    assert err.splitlines()[1:] == [f"  {H2}: record schema {named}, only 3 is read"]
+    assert err.splitlines()[1:] == [f"  {H2}: record schema {named}, only 4 is read"]
+
+
+@pytest.mark.parametrize("change, error", [
+    (lambda h: h.pop("aiev"), "no all-in EV for seat 0"),
+    (lambda h: h["aiev"].pop("1"), "no all-in EV for seat 1"),
+    (lambda h: h["result"]["net"].pop("1"), "no net for seat 1"),
+    (lambda h: h["result"]["net"].clear(), "no net for seat 0"),
+    (lambda h: h["result"]["showdown"][1].pop("hand"), "seat 1 shows a hand without a name"),
+    (lambda h: h["result"]["showdown"][1].update(hand=""), "seat 1 shows a hand without a name"),
+    (lambda h: h["seats"][2].update(name="A"), "two seats are named 'A'"),
+])
+def test_a_record_without_a_seats_all_in_ev_its_net_a_shown_hands_name_or_its_own_player_is_refused(tmp_path, capsys, change, error):
+    hands, prompts, systems = source()
+    change(hand(hands, ALLIN))
+    assert f"  {ALLIN}: {error}" in refused(tmp_path, capsys, hands, prompts, systems).splitlines()
 
 
 def test_a_payout_that_kept_an_uncalled_bet_is_refused(tmp_path, capsys):
@@ -74,7 +89,7 @@ def test_a_short_all_in_paid_more_than_its_chips_could_win_after_all_fold_is_ref
     for a in h["actions"][3:]:
         a["applied"] = {"type": "FOLD"}
         a["parsed"]["action"] = a["attempts"][0]["parsed"]["action"] = "FOLD"
-    h["result"] = {"pots": [{"amount": 29, "winner_seat": 2, "eligible_seats": [2], "pot_number": 1}], "uncalled": [],
+    h["result"] = {"pots": [{"amount": 29, "eligible_seats": [2], "winner_seats": [2]}], "uncalled": [],
                    "showdown": [], "net": {"0": -10, "1": -5, "2": 25, "3": -10}}
     err = refused(tmp_path, capsys, [h], saved["p_prompts"], source()[2])
     assert f"{h['hand_id']}: seat 2 won 29, more than the 16 its 4 chips could win" in err

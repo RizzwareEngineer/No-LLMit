@@ -13,25 +13,25 @@ import (
 )
 
 type HandRecord struct {
-	Schema     int                `json:"schema"`
-	HandID     string             `json:"hand_id"`
-	TableID    string             `json:"table_id"`
-	TableKey   string             `json:"table_key,omitempty"`
-	HandNumber int                `json:"hand_number"`
-	StartedAt  time.Time          `json:"started_at"`
-	EndedAt    time.Time          `json:"ended_at"`
-	Config     HandConfig         `json:"config"`
-	ButtonSeat int                `json:"button_seat"`
-	Seats      []SeatRecord       `json:"seats"`
-	Blinds     []BlindRecord      `json:"blinds"`
-	Deck       []string           `json:"deck"`
-	Board      []string           `json:"board"`
-	Actions    []ActionRecord     `json:"actions"`
-	Result     HandResult         `json:"result"`
-	AIEV       map[string]float64 `json:"aiev,omitempty"`
+	Schema     int             `json:"schema"`
+	HandID     string          `json:"hand_id"`
+	TableID    string          `json:"table_id"`
+	TableKey   string          `json:"table_key,omitempty"`
+	HandNumber int             `json:"hand_number"`
+	StartedAt  time.Time       `json:"started_at"`
+	EndedAt    time.Time       `json:"ended_at"`
+	Config     HandConfig      `json:"config"`
+	ButtonSeat int             `json:"button_seat"`
+	Seats      []SeatRecord    `json:"seats"`
+	Blinds     []BlindRecord   `json:"blinds"`
+	Deck       []string        `json:"deck"`
+	Board      []string        `json:"board"`
+	Actions    []ActionRecord  `json:"actions"`
+	Result     HandResult      `json:"result"`
+	AIEV       map[int]float64 `json:"aiev"`
 }
 
-const Schema = 3
+const Schema = 4
 
 const (
 	StatusOK             = "ok"
@@ -70,32 +70,27 @@ type BlindRecord struct {
 }
 
 type ActionRecord struct {
-	N                int                   `json:"n"`
-	Street           string                `json:"street"`
-	Seat             int                   `json:"seat"`
-	Player           string                `json:"player"`
-	PotBefore        int                   `json:"pot_before"`
-	ToCall           int                   `json:"to_call"`
-	StackBefore      int                   `json:"stack_before"`
-	LegalActions     []game.LLMValidAction `json:"legal_actions"`
-	PromptID         string                `json:"prompt_id"`
-	Parsed           *ParsedAction         `json:"parsed"`
-	Status           string                `json:"status"`
-	Retried          bool                  `json:"retried"`
-	Applied          AppliedAction         `json:"applied"`
-	LatencyMs        *int                  `json:"latency_ms"`
-	TokensIn         *int                  `json:"tokens_in"`
-	TokensOut        *int                  `json:"tokens_out"`
-	CostUSD          *float64              `json:"cost_usd"`
-	PromptVersion    string                `json:"prompt_version,omitempty"`
-	Model            string                `json:"model,omitempty"`
-	UpstreamProvider string                `json:"upstream_provider,omitempty"`
-	ReasoningTokens  *int                  `json:"reasoning_tokens,omitempty"`
-	DecidedAt        *time.Time            `json:"decided_at"`
-	ModelRequested   *string               `json:"model_requested"`
-	Error            *string               `json:"error"`
-	FallbackReason   *string               `json:"fallback_reason"`
-	Attempts         []AttemptRecord       `json:"attempts"`
+	N              int                   `json:"n"`
+	Street         string                `json:"street"`
+	Seat           int                   `json:"seat"`
+	Player         string                `json:"player"`
+	PotBefore      int                   `json:"pot_before"`
+	ToCall         int                   `json:"to_call"`
+	StackBefore    int                   `json:"stack_before"`
+	LegalActions   []game.LLMValidAction `json:"legal_actions"`
+	PromptID       string                `json:"prompt_id"`
+	Parsed         *ParsedAction         `json:"parsed"`
+	Status         string                `json:"status"`
+	Retried        bool                  `json:"retried"`
+	Applied        AppliedAction         `json:"applied"`
+	LatencyMs      *int                  `json:"latency_ms"`
+	PromptVersion  string                `json:"prompt_version,omitempty"`
+	Model          string                `json:"model,omitempty"`
+	DecidedAt      *time.Time            `json:"decided_at"`
+	ModelRequested *string               `json:"model_requested"`
+	Error          *string               `json:"error"`
+	FallbackReason *string               `json:"fallback_reason"`
+	Attempts       []AttemptRecord       `json:"attempts"`
 }
 
 type ParsedAction struct {
@@ -140,14 +135,13 @@ type HandResult struct {
 	Pots     []PotRecord      `json:"pots"`
 	Uncalled []UncalledRecord `json:"uncalled"`
 	Showdown []ShowdownRecord `json:"showdown"`
-	Net      map[string]int   `json:"net"`
+	Net      map[int]int      `json:"net"`
 }
 
 type PotRecord struct {
 	Amount        int   `json:"amount"`
-	WinnerSeat    int   `json:"winner_seat"`
-	EligibleSeats []int `json:"eligible_seats,omitempty"`
-	PotNumber     int   `json:"pot_number,omitempty"`
+	EligibleSeats []int `json:"eligible_seats"`
+	WinnerSeats   []int `json:"winner_seats"`
 }
 
 type UncalledRecord struct {
@@ -158,6 +152,7 @@ type UncalledRecord struct {
 type ShowdownRecord struct {
 	Seat      int      `json:"seat"`
 	HoleCards []string `json:"hole_cards"`
+	Hand      string   `json:"hand"`
 }
 
 func EachHand(r io.Reader, each func(HandRecord)) error {
@@ -190,6 +185,14 @@ func ReadHand(b []byte) (HandRecord, error) {
 	}
 	if h.Schema != Schema {
 		return HandRecord{}, fmt.Errorf("hand %s has schema %d; this engine reads only %d", h.HandID, h.Schema, Schema)
+	}
+	for _, s := range h.Seats {
+		if _, ok := h.Result.Net[s.Seat]; !ok {
+			return HandRecord{}, fmt.Errorf("hand %s has no net for seat %d", h.HandID, s.Seat)
+		}
+		if _, ok := h.AIEV[s.Seat]; !ok {
+			return HandRecord{}, fmt.Errorf("hand %s has no all-in EV for seat %d", h.HandID, s.Seat)
+		}
 	}
 	return h, nil
 }

@@ -75,7 +75,7 @@ function Player({ player, active, position, winAmount, winDesc, isThinking = fal
     if (!e) return;
     e.setAttribute('stroke-dashoffset', String(RING_C * (1 - (s === null || !ring ? 1 : clockShare(s, ring.budgetMs)))));
     e.setAttribute('stroke', s !== null && s <= 5 ? 'rgb(235, 87, 87)' : BLUE);
-  }, () => !!ring && arrivedClock(ring).running, ring && clockKey(arrivedClock(ring)));
+  }, () => !!ring && arrivedClock(ring).stoppedAt === null, ring && clockKey(arrivedClock(ring)));
   const [fill] = useState(fillIn);
   useFillIn(ref, fill);
 

@@ -24,9 +24,6 @@ func generatedHands(tb testing.TB, n int, seed int64) []history.HandRecord {
 	if err != nil || len(base) == 0 {
 		tb.Fatalf("%d hands, %v", len(base), err)
 	}
-	for i := range base {
-		base[i].AIEV = AIEV(base[i])
-	}
 	rng := rand.New(rand.NewSource(seed))
 	blinds := []int{2, 10, 50, 200}
 	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)

@@ -3,7 +3,6 @@ package stats
 import (
 	"math/rand"
 	"slices"
-	"strconv"
 
 	"github.com/rizzwareengineer/no-LLMit/engine/game"
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
@@ -24,37 +23,12 @@ func needsEV(h history.HandRecord) bool {
 func actualNets(h history.HandRecord) map[int]float64 {
 	out := make(map[int]float64, len(h.Seats))
 	for _, s := range h.Seats {
-		out[s.Seat] = float64(netOf(&h, s.Seat))
+		out[s.Seat] = float64(h.Result.Net[s.Seat])
 	}
 	return out
 }
 
-func AIEV(h history.HandRecord) map[string]float64 {
-	if !needsEV(h) {
-		return nil
-	}
-	return seatKeys(workAIEV(h))
-}
-
-func seatKeys(nets map[int]float64) map[string]float64 {
-	out := make(map[string]float64, len(nets))
-	for seat, v := range nets {
-		out[strconv.Itoa(seat)] = v
-	}
-	return out
-}
-
-func seatNets(stored map[string]float64) map[int]float64 {
-	out := make(map[int]float64, len(stored))
-	for k, v := range stored {
-		if seat, err := strconv.Atoi(k); err == nil {
-			out[seat] = v
-		}
-	}
-	return out
-}
-
-func workAIEV(h history.HandRecord) map[int]float64 {
+func AIEV(h history.HandRecord) map[int]float64 {
 	out := actualNets(h)
 	if !needsEV(h) {
 		return out
@@ -67,7 +41,7 @@ func workAIEV(h history.HandRecord) map[int]float64 {
 		inShowdown[sd.Seat] = true
 	}
 	for seat, c := range contrib {
-		if !inShowdown[seat] && netOf(&h, seat) != -c {
+		if !inShowdown[seat] && h.Result.Net[seat] != -c {
 			return out
 		}
 	}
@@ -223,8 +197,4 @@ func parseCards(ss []string) ([]game.Card, error) {
 		out = append(out, c)
 	}
 	return out, nil
-}
-
-func netOf(h *history.HandRecord, seat int) int {
-	return h.Result.Net[strconv.Itoa(seat)]
 }

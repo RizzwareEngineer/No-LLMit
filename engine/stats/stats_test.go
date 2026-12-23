@@ -64,12 +64,12 @@ func TestAIEVWithSidePotTheRecordOmits(t *testing.T) {
 			act("flop", 1, "BET", 200), act("flop", 2, "FOLD", 0),
 		},
 		Result: history.HandResult{
-			Pots:     []history.PotRecord{{Amount: 300, WinnerSeat: 0, PotNumber: 1}},
+			Pots:     []history.PotRecord{{Amount: 300, EligibleSeats: []int{0, 1}, WinnerSeats: []int{0}}},
 			Showdown: []history.ShowdownRecord{{Seat: 0, HoleCards: []string{"Ah", "2h"}}, {Seat: 1, HoleCards: []string{"Tc", "Js"}}},
-			Net:      map[string]int{"0": 200, "1": 100, "2": -300},
+			Net:      map[int]int{0: 200, 1: 100, 2: -300},
 		},
 	}
-	got := workAIEV(h)
+	got := AIEV(h)
 	want := map[int]float64{0: 362.0/990*300 - 100, 1: 628.0/990*300 + 100, 2: -300}
 	for seat, w := range want {
 		if !near(got[seat], w) {
@@ -91,7 +91,7 @@ func TestMissRateCountsOnlyTheModelsOwnMisses(t *testing.T) {
 		HandID: "misses", TableID: "t", Config: history.HandConfig{BigBlind: 10},
 		Seats:   []history.SeatRecord{{Seat: 0, Name: "A"}, {Seat: 1, Name: "B"}, {Seat: 2, Name: "C"}},
 		Actions: acts,
-		Result:  history.HandResult{Net: map[string]int{"0": 0, "1": 0, "2": 0}},
+		Result:  history.HandResult{Net: map[int]int{0: 0, 1: 0, 2: 0}},
 	}
 	m := map[string]Model{}
 	for _, x := range Compute([]history.HandRecord{h}).Models {
