@@ -45,7 +45,7 @@ func (t *Table) playTurn(day string) {
 		time.Sleep(remaining)
 	}
 
-	t.settle(day, turn.retried())
+	t.settle(day, turn.retried() || turn.serviceErr)
 	reason := t.publishMove(turn)
 
 	reasoning := time.Duration(len(reason))*25*time.Millisecond + 200*time.Millisecond
