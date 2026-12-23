@@ -6,7 +6,6 @@ export const FINE = '(hover: hover) and (pointer: fine)';
 export const DESK = `((${FINE}) or ((min-width: ${DESK_MIN_W}px) and (min-height: ${SHORT_H + 1}px)))`;
 export const PHONE = `not all and ${DESK}`;
 export const isPhone = () => window.matchMedia(PHONE).matches;
-export const isDraftA = () => typeof document !== 'undefined' && document.documentElement.classList.contains('phone-a');
 export const noSub = () => () => {};
 export const prefersReducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 export const onLayoutChange = (cb: () => void) => { const m = window.matchMedia(PHONE); m.addEventListener('change', cb); return () => m.removeEventListener('change', cb); };

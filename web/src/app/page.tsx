@@ -7,10 +7,6 @@ import { CircleNotch, Info } from "@phosphor-icons/react";
 import PokerTable from "@/components/PokerTable";
 import WinningsPanel from "@/components/WinningsPanel";
 import { SeatNameScope } from "@/components/FitName";
-import LandingFill, { useFill } from "@/components/LandingFill";
-import Fit from "@/components/Fit";
-const MAC_TABLE_W = 819;
-const PICTURED_TAP = "[&_button]:relative [&_button]:after:absolute [&_button]:after:-inset-x-1 [&_button]:after:-inset-y-[24px] [&_button]:after:content-['']";
 import ReasoningPanel, { Caption } from "@/components/ReasoningPanel";
 import { TableBigBlind } from "@/lib/amounts";
 import UsageIndicator, { useUsage } from "@/components/UsageIndicator";
@@ -27,11 +23,10 @@ import { isSoundOn, unlockOnFirstGesture } from "@/lib/sound";
 import { useGameState } from "@/hooks/useGameState";
 import { approach } from "@/lib/screenGate";
 import { EARLY_STREAM } from "@/lib/api";
-import { NEXT_BUTTON, NEXT_STYLE, PILL_MIN, backToOverview, pageBy, pageTo, pageToStats, stopPaging, useScreen } from "@/components/Section";
+import { NEXT_BUTTON, NEXT_STYLE, PILL_MIN, backToOverview, pageBy, pageTo, stopPaging, useScreen } from "@/components/Section";
 import { holdBoxes } from "@/lib/boxes";
 import { FIT_ARGS, PICTURE_ARGS, fitPicture, isPhone, pictureK, stageBox, pageColumn, FIT, PHONE, prefersReducedMotion } from "@/lib/layout";
-import { useDraftA } from "@/lib/visible";
-import { OVERVIEW_FIRST, backToTables as toAllTables, clearFocus, defaultTableOf, openAllTables, pushFocus, stepTo, urlIsLanding, useFocusParam, useLayout, useTablesOverview, useTallTable } from "@/lib/tableSwitches";
+import { OVERVIEW_FIRST, backToTables as toAllTables, clearFocus, defaultTableOf, openAllTables, pushFocus, stepTo, urlIsLanding, useFocusParam, useLayout, useTablesOverview } from "@/lib/tableSwitches";
 import { type Anim, nextAnim, stageKeyOf, targetOf } from "@/lib/overviewMachine";
 import TablesOverview, { ZOOM_MS, tableLabel } from "@/components/TablesOverview";
 import { type Dir, byStakesThenDepth, gridOf, neighbourKey, placeOf } from "@/lib/tableGrid";
@@ -194,9 +189,6 @@ export default function Home() {
   const seatStats = useMemo(() => (stats ? Object.fromEntries(stats.models.map(m => [m.name, m])) : undefined), [stats]);
 
   const drawerSlug = useModelView();
-  const draftA = useDraftA();
-  const fill = useFill();
-  const tall = useTallTable();
   useEffect(() => { forgetModel(); }, []);
   const [drawerEver, setDrawerEver] = useState(false);
   const [drawerFailed, setDrawerFailed] = useState(false);
@@ -440,9 +432,9 @@ export default function Home() {
       first = false;
     }, { rootMargin: `-${BAR_H * pictureK()}px 0px 0px 0px` });
     const row = tableRef.current;
-    if (row) [row, ...row.querySelectorAll('[data-oval], [data-a-table]')].forEach(e => io.observe(e));
+    if (row) [row, ...row.querySelectorAll('[data-oval]')].forEach(e => io.observe(e));
     return () => io.disconnect();
-  }, [mounted, tall]);
+  }, [mounted]);
 
   const stageRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -486,9 +478,7 @@ export default function Home() {
     if (t === 'table') { stopPaging(); approach(0); window.scrollTo(isPhone() ? { top: 0, behavior: 'instant' } : { top: 0 }); }
     else if (t === 'about') pageTo('about', isPhone());
     else if (!isPhone() && (screen === 'race' || screen === 'stats-table' || screen === 'pairwise')) backToOverview();
-    else if (isPhone() && tab === 'stats') { if (draftA) backToOverview(); }
-    else if (draftA) pageToStats(true);
-    else pageTo('phone-stats', true);
+    else if (!isPhone() || tab !== 'stats') pageTo('phone-stats', true);
   };
 
   const statusLabel = connection === 'down' ? 'Offline' : tableNotice ? (tableNotice.kind === 'closed' ? 'Closed' : 'Paused') : 'Live';
@@ -497,8 +487,8 @@ export default function Home() {
     stats: () => (screen === 'stats' ? undefined : screen === 'race' || screen === 'stats-table' || screen === 'pairwise' ? backToOverview() : pageTo('stats')),
     about: () => pageTo('about'),
   };
-  const statusRow = (hide: string, line = false) => (
-    <StatusRow className={hide} line={line} statusKnown={statusKnown} handKnown={handKnown} noHand={desk && noHand} perTable={perTable} fold={overviewOn} zooming={anim?.kind === 'in' ? TABLE_IN : anim?.kind === 'out' ? TABLE_OUT : 0} isLive={isLive} label={statusLabel}
+  const statusRow = (hide: string) => (
+    <StatusRow className={hide} statusKnown={statusKnown} handKnown={handKnown} noHand={desk && noHand} perTable={perTable} fold={overviewOn} zooming={anim?.kind === 'in' ? TABLE_IN : anim?.kind === 'out' ? TABLE_OUT : 0} isLive={isLive} label={statusLabel}
       watching={watching} handNumber={handNumber} stakes={stakes} startedAt={gameState?.gameStartTime} reserve={reserve} />
   );
   const deskHead = (
@@ -518,8 +508,8 @@ export default function Home() {
       </div>
       <div className="shrink-0 w-full max-w-(--col-in) grid grid-cols-[1fr_auto_1fr] items-center gap-x-s4 max-md:hidden" style={{ marginTop: HEAD.gap, height: HEAD.status }}>
         <div aria-hidden />
-        {statusRow('', true)}
-        <div className="flex justify-start min-w-0"><SessionProgress line table={usageError ? undefined : usage?.table} /></div>
+        {statusRow('')}
+        <div className="flex justify-start min-w-0"><SessionProgress table={usageError ? undefined : usage?.table} /></div>
       </div>
     </>
   );
@@ -533,25 +523,6 @@ export default function Home() {
       <h1 className="sr-only md:hidden">No-LLMit</h1>
       <section data-screen aria-label="Live table" suppressHydrationWarning className="relative w-full min-h-svh snap-start snap-always max-md:snap-normal md:overflow-clip md:[overflow-clip-margin:var(--spacing-s3)] lg:[overflow-clip-margin:var(--spacing-s4)] max-md:overflow-x-clip flex flex-col items-center-safe justify-center-safe max-md:justify-start pt-s3 max-md:pt-[calc(var(--spacing-s12)+env(safe-area-inset-top))] pb-[calc(var(--spacing-s3)+var(--bar-h))]">
         {desk && deskHead}
-
-        {phone && draftA && fill === 'none' && !tall && <Fit w={MAC_TABLE_W} data-a-head><div className={`flex flex-col items-center pb-s6 ${PICTURED_TAP}`}>
-          <div className="mb-s1 text-center">
-            <p className="text-display font-bold text-balance" style={{ color: TEXT, lineHeight: 1.1 }}>No-LLMit</p>
-            <p className="text-body" style={{ color: MUTED }}>
-              {TAGLINE}{' '}
-              <button
-                type="button" data-about-link
-                onClick={() => pageTo('about', isPhone())}
-                className="underline underline-offset-2 decoration-1 decoration-[rgba(31,111,196,0.4)] cursor-pointer"
-                style={{ color: BLUE }}
-              >
-                ⓘ About
-              </button>
-            </p>
-          </div>
-          {statusRow('')}
-          <div><SessionProgress table={usageError ? undefined : usage?.table} /></div>
-        </div></Fit>}
 
         <div ref={mainRef} {...{ [unitBoxAttr('stage')]: '' }} className="mt-s3 max-md:mt-0 flex md:grid md:place-items-center-safe items-center-safe justify-center-safe w-full md:w-auto md:[&>*]:[grid-area:1/1]" suppressHydrationWarning>
           <div ref={stageRef} className="stage-zoom flex flex-col w-full md:w-auto" data-hidden={hidden ? '' : undefined} suppressHydrationWarning>
@@ -604,7 +575,6 @@ export default function Home() {
             {phone && <div className={`md:hidden mt-s2 w-full`} style={{ marginBottom: 'calc(var(--phone-slack, 0px) / 2 + var(--spacing-s2))' }}>
               <Caption displayState={displayState} blank={players.length === 0} turnKey={turnKey} pace={gameState?.pace} />
             </div>}
-            {phone && draftA && !tall && <LandingFill stats={stats} players={players} />}
           </div>
         </div>
 
@@ -625,7 +595,7 @@ export default function Home() {
 
       <header aria-label="Table status">
         {desk && <StickyBar show={!tableInView} slide={scrolled} blank={players.length === 0} label={statusLabel} tables={tables} watching={watching} place={barPlace(screen)} go={barGo} />}
-        {phone && <PhoneBar show={!(draftA && fill === 'none' && !tall) || !tableInView} blank={players.length === 0} live={isLive} watching={watching} handNumber={handNumber} pot={pot} />}
+        {phone && <PhoneBar blank={players.length === 0} live={isLive} watching={watching} handNumber={handNumber} pot={pot} />}
       </header>
       {phone && <TabBar tab={tab} onTab={onTab} />}
       {drawerEver && ModelDrawer && <ModelDrawer models={stats?.models ?? []} error={statsError} slug={drawerSlug} onClose={closeModel} />}

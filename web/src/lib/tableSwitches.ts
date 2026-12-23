@@ -1,11 +1,11 @@
 import { useSyncExternalStore } from "react";
-import { DESK, isDraftA, isPhone, onLayoutChange } from "@/lib/layout";
+import { DESK, isPhone, onLayoutChange } from "@/lib/layout";
 import { CARD_CLASS, CARD_SIZES } from "@/lib/sizes";
 
 export { CARD_CLASS, CARD_SIZES };
 
 export const cardSizeNow = (): number => (isPhone() ? 0 : 1);
-export const deckSize = (size = cardSizeNow()) => (isDraftA() ? CARD_SIZES[1] : CARD_SIZES[size]);
+export const deckSize = (size = cardSizeNow()) => CARD_SIZES[size];
 
 export const useCardSize = () => useSyncExternalStore(onLayoutChange, cardSizeNow, () => 0);
 
@@ -59,10 +59,7 @@ const onPop = () => {
   dispatchEvent(new Event('focuschange'));
 };
 if (typeof window !== 'undefined') addEventListener('popstate', onPop);
-const query = (k: string) => new URLSearchParams(window.location.search).get(k);
-const noSub = () => () => {};
 const onView = (cb: () => void) => { addEventListener('focuschange', cb); return () => removeEventListener('focuschange', cb); };
-export const useTallTable = () => useSyncExternalStore(noSub, () => query('table') === 'tall', () => false);
 export const DEFAULT_TABLE = '5-10-200bb';
 export const defaultTableOf = (keys: readonly string[]) => (keys.includes(DEFAULT_TABLE) ? DEFAULT_TABLE : keys[0] ?? null);
 export const urlIsLanding = () => { const v = current(); return !v.t && !v.tables; };

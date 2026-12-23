@@ -14,12 +14,10 @@ import { ModelStats } from "@/lib/stats";
 import { formatAmount, useBigBlind } from "@/lib/amounts";
 import { SAY } from "@/lib/actions";
 import { FELT, LOGO, MIDDLE, POT_TOP, type Spot, css, seatPlace, seatSpots } from "@/lib/phoneTable";
-import { useLayout, useTallTable } from "@/lib/tableSwitches";
+import { useLayout } from "@/lib/tableSwitches";
 import SeatStats from "@/components/SeatStats";
-import { useDraftA } from "@/lib/visible";
 import { FAR_LOGO, SEAT, SEAT_CELL_CLASS, SEAT_LOGO, SEAT_ROW_CLASS } from "@/lib/sizes";
 import { CARD_FLIGHT, NO_DECK, type Surface, dealStart, deckAfter, deckNext, deckOf, firstHandOf, holeCardsDealt, shownAtOf } from "@/lib/tableMotion";
-import Fit from "@/components/Fit";
 import type { ButtonDetermination, Clock, DisplayState } from "@/lib/stream";
 import { SHADOW } from "@/lib/tokens";
 
@@ -182,8 +180,6 @@ function PokerTable({
     return () => clearTimeout(t);
   }, [turn.bubble]);
 
-  const draftA = useDraftA();
-  const tall = useTallTable() && draftA;
   const [open, setOpen] = useState<{ seat: number; at: { x: number; y: number } } | null>(null);
   if (mounted === 'desk' && open) setOpen(null);
   const oval = useRef<HTMLDivElement>(null);
@@ -228,16 +224,14 @@ function PokerTable({
     ...edge('left', layout.left, rows),
     ...edge('right', layout.right, rows),
   ];
-  const tallSeats = tallSlots(players.length || 9);
 
-  const felt = (compact = false, tallFelt = false) => (
+  const felt = (compact = false) => (
     <TableFelt
       cards={communityCards}
       pot={pot}
       betsOut={betsOut}
-      bets={compact || tallFelt ? undefined : feltBets}
+      bets={compact ? undefined : feltBets}
       compact={compact}
-      plain={tallFelt}
       winners={Object.entries(winnersByIdx).map(([idx, info]) => ({
         name: players[Number(idx)]?.name || `Player ${idx}`,
         amount: info.amount,
@@ -259,13 +253,13 @@ function PokerTable({
   const tableWidth = numCols * SEAT.w;
   const line = '1px solid rgba(55, 53, 47, 0.09)';
 
-  const deskTable = (cls: string) => (
+  const deskTable = () => (
       <FarContext.Provider value={!!lod}>
       <div
         data-desk-table
         data-lod={lod ? (lod.morph ? 'morph' : 'far') : undefined}
         data-lod-pot={lod ? 'hide' : undefined}
-        className={`${cls} relative bg-white shrink-0 self-stretch rounded`}
+        className="hidden md:block relative bg-white shrink-0 self-stretch rounded"
         style={{ width: tableWidth, ...cardStyle, ...(lod ? { '--lod-g': LOD.logo, ...CARD_LOD_VARS, '--lod-bd': `${LOD.boardDown}px`, '--lod-pu': `${LOD.potUp}px` } as CSSProperties : null) }}
       >
         <table role="presentation" className="table-fixed w-full h-full" style={{ borderCollapse: 'collapse', borderSpacing: 0 }}>
@@ -357,24 +351,7 @@ function PokerTable({
         surface={surface}
         epoch={epoch}
       />}
-      {mounted !== 'desk' && draftA && !tall && <Fit w={tableWidth} data-a-table className="md:hidden">{deskTable('block')}</Fit>}
-      {mounted !== 'desk' && tall && <div data-tall-room className="md:hidden flex flex-col justify-center">
-        <Fit w={TALL.w} contain data-a-table data-tall-table>
-          <div className="relative" style={{ height: TALL.h }}>
-            <svg data-tall-felt aria-hidden className="absolute inset-0" width={TALL.w} height={TALL.h} viewBox={`0 0 ${TALL.w} ${TALL.h}`} style={{ filter: 'drop-shadow(rgba(15, 15, 15, 0.1) 0px 2px 4px)' }}>
-              <clipPath id="tall-felt"><path d={TALL_FELT.edge} /></clipPath>
-              <path d={TALL_FELT.edge} fill="white" stroke="rgba(15, 15, 15, 0.1)" />
-              <path d={TALL_FELT.grid} clipPath="url(#tall-felt)" stroke="rgba(0, 0, 0, 0.03)" fill="none" />
-            </svg>
-            <div className="absolute" style={TALL_MID}>{felt(false, true)}</div>
-            {!blank && tallSeats.map((s, idx) => <BetStack key={idx} seat={idx} amount={players[idx]?.currentBet ?? 0} style={TALL_BET(s)} />)}
-            {tallSeats.map((s, idx) => (
-              <div key={idx} className="absolute rounded bg-white" style={{ left: TALL_SLOTS[s][0], top: TALL_SLOTS[s][1], width: SEAT.w, height: SEAT.h }}>{seat(idx)}</div>
-            ))}
-          </div>
-        </Fit>
-      </div>}
-      {mounted !== 'desk' && !draftA && <div ref={oval} data-oval className="md:hidden relative w-full" style={{ height: 'var(--oval-h)', marginTop: 'calc(var(--phone-slack, 0px) / 2)' }}>
+      {mounted !== 'desk' && <div ref={oval} data-oval className="md:hidden relative w-full" style={{ height: 'var(--oval-h)', marginTop: 'calc(var(--phone-slack, 0px) / 2)' }}>
         <div data-felt-oval aria-hidden className="absolute bg-white" style={{ left: FELT.side, right: FELT.side, top: FELT.top, bottom: FELT.bottom, borderRadius: '50%', ...GRID, boxShadow: 'rgba(15, 15, 15, 0.1) 0px 0px 0px 1px, rgba(15, 15, 15, 0.06) 0px 6px 24px' }} />
         <div className="absolute left-1/2 -translate-x-1/2 w-[180px] h-[116px]" style={{ top: css([MIDDLE[0], MIDDLE[1] + POT_TOP]) }}>{felt(true)}</div>
         {!blank && seatSpots(players.length).map((spot, idx) => (
@@ -389,40 +366,10 @@ function PokerTable({
         {open && players[open.seat] && <SeatStats name={players[open.seat].name} stats={stats?.[players[open.seat].name]} at={open.at} onClose={closeStats} />}
       </div>}
 
-      {mounted !== 'phone' && deskTable('hidden md:block')}
+      {mounted !== 'phone' && deskTable()}
     </>
   );
 }
-
-const TALL = { w: 760, h: 960, top: 64, bottom: 896, a: 170, b: 250, r: 40 };
-const TALL_SLOTS = [[280, 0], [520, 208], [540, 416], [560, 624], [403, 832], [157, 832], [0, 624], [20, 416], [40, 208]];
-const TALL_FILL: Record<number, number[]> = { 6: [0, 1, 3, 4, 6, 8], 7: [0, 1, 3, 4, 5, 6, 8], 8: [0, 1, 2, 3, 4, 5, 6, 8] };
-const tallSlots = (count: number) => TALL_FILL[count] ?? TALL_SLOTS.map((_, i) => i).slice(0, count);
-const TALL_MID = { left: 220, top: 290, width: 320, height: 280 };
-const TALL_BET = (slot: number) => {
-  const [x, y] = TALL_SLOTS[slot];
-  return slot === 0 ? { left: x + 100, top: y + 150, transform: 'translate(-50%, -50%)' }
-    : slot === 4 || slot === 5 ? { left: x + 100, top: y - 24, transform: 'translate(-50%, -50%)' }
-    : slot < 4 ? { right: TALL.w - x + 12, top: y + 104, transform: 'translateY(-50%)' }
-    : { left: x + 212, top: y + 104, transform: 'translateY(-50%)' };
-};
-const TALL_FELT = (() => {
-  const { w, top, bottom, a, b, r } = TALL, c = w / 2, far = bottom - b * (bottom - top) / (b - a);
-  const pts = [[c - b, bottom], [c - a, top], [c + a, top], [c + b, bottom]], radii = [r, r * a / b, r * a / b, r];
-  const at = (p: number[], q: number[], d: number) => { const l = Math.hypot(q[0] - p[0], q[1] - p[1]); return [p[0] + (q[0] - p[0]) * d / l, p[1] + (q[1] - p[1]) * d / l]; };
-  const f = (n: number) => +n.toFixed(2);
-  const edge = pts.map((p, i) => {
-    const s = at(p, pts[(i + 3) % 4], radii[i]), e = at(p, pts[(i + 1) % 4], radii[i]);
-    return `${i ? 'L' : 'M'}${f(s[0])} ${f(s[1])}Q${p[0]} ${p[1]} ${f(e[0])} ${f(e[1])}`;
-  }).join('') + 'Z';
-  let grid = '';
-  for (let k = -Math.ceil(b / 20); k <= Math.ceil(b / 20); k++) {
-    const x = (y: number) => f(c + 20 * k * (y - far) / (bottom - far));
-    grid += `M${x(top)} ${top}L${x(bottom)} ${bottom}`;
-  }
-  for (let y = bottom; y > top; y -= 15 * (y - far) / (bottom - far)) grid += `M0 ${f(y)}H${w}`;
-  return { edge, grid };
-})();
 
 function getPlayerLayout(count: number): PlayerLayout {
   switch (count) {
