@@ -225,7 +225,9 @@ func fakeSupabase(t *testing.T) (*supabaseSaver, *[]rpcBody) {
 			return
 		}
 		var b rpcBody
-		if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
+		body := json.NewDecoder(r.Body)
+		body.DisallowUnknownFields()
+		if err := body.Decode(&b); err != nil {
 			t.Errorf("save_hand body: %v", err)
 		}
 		got = append(got, b)
@@ -298,7 +300,7 @@ func TestASaveWaitsUntilTheSystemPromptCanBeFetched(t *testing.T) {
 	saver, posts := fakeSupabase(t)
 	tbl := testTable(t)
 	tbl.saver = saver
-	h := savedHand{Record: history.HandRecord{HandID: "h1", Config: history.HandConfig{PromptVersion: "v1", Provider: "openrouter"}}}
+	h := savedHand{Record: history.HandRecord{Schema: history.Schema, HandID: "h1", Config: history.HandConfig{PromptVersion: "v1", Provider: "openrouter"}}}
 	tbl.saveWithRetry(context.Background(), h)
 	if *calls != 3 || len(*posts) != 1 || (*posts)[0].SystemPrompt != promptV1.SystemPrompt {
 		t.Fatalf("%d fetches, saves %+v", *calls, *posts)
@@ -306,7 +308,7 @@ func TestASaveWaitsUntilTheSystemPromptCanBeFetched(t *testing.T) {
 	if got := strings.Join(noticeKinds(tbl.hub), ","); got != "saving," {
 		t.Errorf("notices %q, want saving then cleared", got)
 	}
-	tbl.saveWithRetry(context.Background(), savedHand{Record: history.HandRecord{HandID: "h2", Config: history.HandConfig{PromptVersion: "v1"}}})
+	tbl.saveWithRetry(context.Background(), savedHand{Record: history.HandRecord{Schema: history.Schema, HandID: "h2", Config: history.HandConfig{PromptVersion: "v1"}}})
 	if *calls != 3 || (*posts)[1].SystemPrompt != promptV1.SystemPrompt {
 		t.Errorf("the known prompt was fetched again (%d fetches) or not sent: %q", *calls, (*posts)[1].SystemPrompt)
 	}
@@ -317,7 +319,7 @@ func TestAHandOfAnOlderPromptVersionIsSentWithoutAPromptForTheDatabaseToCheck(t 
 	saver, posts := fakeSupabase(t)
 	tbl := testTable(t)
 	tbl.saver = saver
-	tbl.saveWithRetry(context.Background(), savedHand{Record: history.HandRecord{HandID: "h1", Config: history.HandConfig{PromptVersion: "v1"}}})
+	tbl.saveWithRetry(context.Background(), savedHand{Record: history.HandRecord{Schema: history.Schema, HandID: "h1", Config: history.HandConfig{PromptVersion: "v1"}}})
 	if len(*posts) != 1 || (*posts)[0].SystemPrompt != "" || (*posts)[0].Hand.Config.PromptVersion != "v1" {
 		t.Errorf("saves %+v: a hand never takes another version's prompt", *posts)
 	}
@@ -333,7 +335,7 @@ func TestFileSaverKeepsEachTablesHandsWhole(t *testing.T) {
 			defer wg.Done()
 			for n := 1; n <= 5; n++ {
 				id := fmt.Sprintf("tbl_%d-%06d", table, n)
-				h := savedHand{Record: history.HandRecord{HandID: id, TableID: fmt.Sprintf("tbl_%d", table)}}
+				h := savedHand{Record: history.HandRecord{Schema: history.Schema, HandID: id, TableID: fmt.Sprintf("tbl_%d", table)}}
 				for p := 1; p <= 3; p++ {
 					h.Prompts = append(h.Prompts, HandPrompt{PromptID: fmt.Sprintf("%s-%02d", id, p), Prompt: big})
 				}
@@ -380,7 +382,7 @@ func TestFileSaverKeepsEachTablesHandsWhole(t *testing.T) {
 
 func TestFileSaverRetryKeepsTheHandOnceWithAllItsPrompts(t *testing.T) {
 	s := &fileSaver{dir: t.TempDir()}
-	h := savedHand{Record: history.HandRecord{HandID: "h1"}, Prompts: []HandPrompt{{PromptID: "h1-01"}, {PromptID: "h1-02"}}}
+	h := savedHand{Record: history.HandRecord{Schema: history.Schema, HandID: "h1"}, Prompts: []HandPrompt{{PromptID: "h1-01"}, {PromptID: "h1-02"}}}
 	hands, prompts := filepath.Join(s.dir, "hands.jsonl"), filepath.Join(s.dir, "prompts.jsonl")
 	if err := os.Mkdir(prompts, 0o755); err != nil {
 		t.Fatal(err)

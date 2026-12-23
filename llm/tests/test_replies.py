@@ -248,9 +248,9 @@ def test_no_reply_makes_the_parser_slow():
                "ACTION:" * 2_800, "REASON:" * 2_800, "*" * 19_000, "\r\n" * 9_000, "ACTION: raise to " + "1," * 140,
                "ACTION: all in" + " for" * 70, "AMOUNT: " + "(1,130) " * 30 + "\nACTION: raise", "x" * 100_000]
     for reply in replies:
-        start = time.perf_counter()
+        start = time.process_time()
         parsing.parse_response(reply)
-        assert time.perf_counter() - start < 0.1, reply[:30]
+        assert time.process_time() - start < 0.1, reply[:30]
 
 
 @pytest.mark.parametrize("request_", [FACING, OPEN, COVERED, short_raise_request(),

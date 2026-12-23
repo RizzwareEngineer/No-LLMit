@@ -1,15 +1,15 @@
-import copy
-
 import pyarrow.parquet as pq
 import pytest
 
 import export
-from conftest import run_export, schema1, schema2
-from replay import check, check_seats, replay
+from conftest import run_export, saved_record, scripted
+from replay import check_seats, replay
 from rows import Refused
 
 H1 = "tbl_5c4e2a7f91d03b68-000001"
 H2 = "tbl_5c4e2a7f91d03b68-000002"
+ALLIN = "tbl_5c4e2a7f91d03b68-000003"
+LAST_DAY = "tbl_5c4e2a7f91d03b68-000005"
 
 
 def refused(tmp_path, capsys, hands, prompts, systems, *flags):
@@ -24,8 +24,7 @@ def refused(tmp_path, capsys, hands, prompts, systems, *flags):
 
 
 def source():
-    hands, prompts, systems = schema2()
-    return copy.deepcopy(hands), copy.deepcopy(prompts), copy.deepcopy(systems)
+    return scripted()
 
 
 def hand(hands, hid):
@@ -49,6 +48,38 @@ def test_nets_that_do_not_match_the_chips_put_in_are_refused(tmp_path, capsys, n
     assert error in refused(tmp_path, capsys, hands, prompts, systems)
 
 
+@pytest.mark.parametrize("version, named", [(2, "2"), (4, "4"), (None, "None"), ("3", "'3'"), (3.0, "3.0")])
+def test_a_record_of_another_schema_is_refused_by_name_whatever_its_shape(tmp_path, capsys, version, named):
+    hands, prompts, systems = source()
+    other = {"hand_id": H2} if version is None else {"schema": version, "hand_id": H2}
+    hands[hands.index(hand(hands, H2))] = other
+    err = refused(tmp_path, capsys, hands, prompts, systems)
+    assert err.splitlines()[1:] == [f"  {H2}: record schema {named}, only 3 is read"]
+
+
+def test_a_payout_that_kept_an_uncalled_bet_is_refused(tmp_path, capsys):
+    hands, prompts, systems = source()
+    h = hand(hands, ALLIN)
+    assert h["result"]["uncalled"] == [{"seat": 2, "amount": 300}]
+    h["result"]["net"] = {"0": -700, "1": 1700, "2": -1000}
+    err = refused(tmp_path, capsys, hands, prompts, systems)
+    assert f"{ALLIN}: seat 2 lost 1000, more than the 700 it put in" in err
+    assert f"{ALLIN}: seat 1 won 2000, more than the 900 its 300 chips could win" in err
+
+
+def test_a_short_all_in_paid_more_than_its_chips_could_win_after_all_fold_is_refused(tmp_path, capsys):
+    saved = saved_record("a_split_side_pot_with_an_odd_chip_after_a_timeout")
+    h = saved["p_hand"]
+    h["board"], h["actions"] = h["board"][:3], h["actions"][:5]
+    for a in h["actions"][3:]:
+        a["applied"] = {"type": "FOLD"}
+        a["parsed"]["action"] = a["attempts"][0]["parsed"]["action"] = "FOLD"
+    h["result"] = {"pots": [{"amount": 29, "winner_seat": 2, "eligible_seats": [2], "pot_number": 1}], "uncalled": [],
+                   "showdown": [], "net": {"0": -10, "1": -5, "2": 25, "3": -10}}
+    err = refused(tmp_path, capsys, [h], saved["p_prompts"], source()[2])
+    assert f"{h['hand_id']}: seat 2 won 29, more than the 16 its 4 chips could win" in err
+
+
 def test_seat_rows_must_carry_result_net(monkeypatch):
     hands, prompts, _ = source()
     h = hand(hands, H2)
@@ -57,26 +88,18 @@ def test_seat_rows_must_carry_result_net(monkeypatch):
     assert check_seats(h, r, rows) == [f"{H2}: seat 1 net 14 differs from result.net 15"]
 
 
-def test_an_ok_schema_2_decision_whose_parsed_and_applied_moves_disagree_is_refused(tmp_path, capsys):
+def test_an_ok_decision_whose_parsed_and_applied_moves_disagree_is_refused(tmp_path, capsys):
     hands, prompts, systems = source()
     hand(hands, H1)["actions"][0]["parsed"]["amount"] = 35
     err = refused(tmp_path, capsys, hands, prompts, systems)
     assert f"{H1}-01: status ok but parsed" in err and "disagree" in err
 
 
-def test_a_schema_2_decision_whose_parsed_is_not_its_final_attempts_is_refused(tmp_path, capsys):
+def test_a_decision_whose_parsed_is_not_its_last_answers_is_refused(tmp_path, capsys):
     hands, prompts, systems = source()
     hand(hands, H2)["actions"][2]["attempts"][-1]["parsed"]["action"] = "CALL"
     err = refused(tmp_path, capsys, hands, prompts, systems)
-    assert f"{H2}-03: parsed" in err and "is not the final attempt's parsed" in err
-
-
-def test_schema_1_records_are_not_held_to_the_agreement_rule(tmp_path):
-    hands, prompts = schema1()
-    hands, prompts = copy.deepcopy(hands), copy.deepcopy(prompts)
-    gen = next(h for h in hands if h["hand_id"] == "tbl_gen001-000001")
-    gen["actions"][1]["parsed"]["action"] = "FOLD"
-    assert check([gen], {p["prompt_id"]: p for p in prompts}, {}, set(), allow_empty_system_prompt=True) == []
+    assert f"{H2}-03: parsed" in err and "is not the last answer's parsed" in err
 
 
 def test_a_hand_id_seen_again_in_a_later_load_is_refused(tmp_path):
@@ -108,10 +131,6 @@ def test_a_record_the_replay_cannot_follow_is_refused(tmp_path, capsys):
 
 def test_a_bad_day_stops_the_whole_export_and_names_the_day(tmp_path, capsys):
     hands, prompts, systems = source()
-    old, old_prompts = schema1()
-    hands += copy.deepcopy(old)
-    prompts += copy.deepcopy(old_prompts)
-    systems += [{"prompt_version": v, "system_prompt": "S"} for v in ("d7fd8ae", "f605559", "v1")]
-    hand(hands, "tbl_gen001-000005")["actions"][2]["to_call"] = 11
+    hand(hands, LAST_DAY)["actions"][2]["to_call"] = 11
     err = refused(tmp_path, capsys, hands, prompts, systems)
-    assert "day 2026-11-02: tbl_gen001-000005-03: the replay has 32 to call, the record 11" in err
+    assert f"day 2026-12-03: {LAST_DAY}-03: the replay has 30 to call, the record 11" in err

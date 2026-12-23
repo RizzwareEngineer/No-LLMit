@@ -58,25 +58,20 @@ func readHandPage(r io.Reader, each eachHand) (n int, lastID, lastAt string, err
 	}
 	for dec.More() {
 		var row struct {
-			HandID    string             `json:"hand_id"`
-			StartedAt string             `json:"started_at"`
-			Doc       history.HandRecord `json:"doc"`
+			HandID    string          `json:"hand_id"`
+			StartedAt string          `json:"started_at"`
+			Doc       json.RawMessage `json:"doc"`
 		}
 		if err := dec.Decode(&row); err != nil {
 			return n, lastID, lastAt, err
 		}
-		if row.HandID == "" {
-			row.HandID = row.Doc.HandID
-		}
-		if row.StartedAt == "" {
-			row.StartedAt = row.Doc.StartedAt.UTC().Format(time.RFC3339Nano)
-		}
 		n, lastID, lastAt = n+1, row.HandID, row.StartedAt
-		if err := history.CheckSchema(row.Doc); err != nil {
-			log.Printf("!!! Skipping unreadable hand: %v", err)
+		h, err := history.ReadHand(row.Doc)
+		if err != nil {
+			log.Printf("!!! Skipping unreadable hand %s: %v", row.HandID, err)
 			continue
 		}
-		each(row.Doc)
+		each(h)
 	}
 	return n, lastID, lastAt, nil
 }

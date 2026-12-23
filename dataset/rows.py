@@ -1,6 +1,5 @@
 import json
 import os
-import re
 import shutil
 import subprocess
 import tempfile
@@ -12,10 +11,7 @@ import hh
 from replay import STREET_CARDS, check_seats, kind, replay
 from schema import DAY_TABLES
 
-SEP = "\n\n--- retry ---\n"
-PROVIDER_FAILURES = ("timeout", "api_error", "service_error")
 ENGINE = Path(__file__).resolve().parent.parent / "engine"
-TABLE_KEY = re.compile(r"^(\d+)-(\d+)-(\d+)bb$")
 
 
 class Refused(Exception):
@@ -39,18 +35,6 @@ def word(k, legal_kinds=()):
     if k == "RAISE" and "BET" in legal_kinds:
         return "bet"
     return k.lower()
-
-
-def table_buy_in(h):
-    stack = h["config"].get("starting_stack")
-    if isinstance(stack, int) and stack > 0:
-        return stack
-    m = TABLE_KEY.match(h.get("table_key") or "")
-    return int(m.group(2)) * int(m.group(3)) if m else None
-
-
-def _blank(v):
-    return v if v not in ("", None) else None
 
 
 def _sum(values):
@@ -89,52 +73,31 @@ def _run_handev(hands):
 
 def _pots(result):
     pots = {}
-    for p in result.get("pots") or []:
-        k = p.get("pot_number", 0)
+    for p in result["pots"]:
+        k = p["pot_number"]
         if k not in pots:
-            pots[k] = {"amount": 0, "eligible_seats": p.get("eligible_seats") or None, "winner_seats": []}
+            pots[k] = {"amount": 0, "eligible_seats": p["eligible_seats"], "winner_seats": []}
         pots[k]["amount"] += p["amount"]
         pots[k]["winner_seats"].append(p["winner_seat"])
     return list(pots.values())
 
 
 def _attempt_parse(at, legal_kinds):
-    p = at.get("parsed") if at else None
+    p = at["parsed"] if at else None
     if not p:
         return None, None, None
-    k, stated = kind(p.get("action")), kind(at.get("stated_action"))
+    k, stated = kind(p["action"]), kind(at["stated_action"])
     sized = k in ("RAISE", "BET") or (k == "ALL_IN" and stated in ("RAISE", "BET"))
-    return word(k, legal_kinds), p.get("amount") if sized else None, p.get("reason")
+    return word(k, legal_kinds), p["amount"] if sized else None, p["reason"]
 
 
-def _v1_parse(a, legal_kinds):
-    p = a.get("parsed") or {}
-    retried = a.get("retried") or False
-    if a["status"] == "unparseable" or (a["status"] in PROVIDER_FAILURES and not retried) or not kind(p.get("action")):
-        return None, None, None
-    k = kind(p.get("action"))
-    return word(k, legal_kinds), (p.get("amount") or None) if k in ("RAISE", "BET") else None, p.get("reason")
-
-
-def _replies(h, a, prompt):
-    retried = a.get("retried") or False
-    if h.get("schema", 1) >= 2:
-        atts = a.get("attempts") or []
-        texts = {x.get("attempt"): x for x in prompt.get("attempts") or []}
-        if atts:
-            final = texts.get(atts[-1]["attempt"])
-            raw = final.get("raw") if final else _blank(prompt.get("raw_reply"))
-            reasoning = final.get("reasoning") if final else None
-            first = texts.get(atts[0]["attempt"])
-            rejected = first.get("raw") if retried and first and len(atts) > 1 else None
-            reason = atts[0].get("problem_code") if retried and len(atts) > 1 else None
-        else:
-            raw, reasoning, rejected, reason = _blank(prompt.get("raw_reply")), None, None, None
-        return raw, reasoning, rejected, reason
-    parts = (prompt.get("raw_reply") or "").split(SEP)
-    if retried:
-        return (parts[1] if len(parts) > 1 else None), None, parts[0], None
-    return _blank(prompt.get("raw_reply")), None, None, None
+def _replies(a, prompt, texts):
+    atts = a["attempts"]
+    if not atts:
+        return prompt["raw_reply"] or None, None, None, None
+    first, final = texts[atts[0]["attempt"]], texts[atts[-1]["attempt"]]
+    rejected, rejection = (first["raw"], atts[0]["problem_code"]) if a["retried"] else (None, None)
+    return final["raw"], final["reasoning"] or None, rejected, rejection
 
 
 def _stated_total(parsed_action, raise_to, row, a):
@@ -160,13 +123,13 @@ def _seat_rows(hid, seats, ev, r, common, net, shown, bb):
             v = {"all_in_ev_net_bb": None, "showdown_hand": None}
         contributed = r.contributed[s]
         seat_rows.append({
-            **common, "seat": s, "player": seat["name"], "model_requested": _blank(seat.get("model_requested")),
-            "model_served": _blank(seat.get("model")), "position": seat["position"],
+            **common, "seat": s, "player": seat["name"], "model_requested": seat["model_requested"],
+            "model_served": seat.get("model"), "position": seat["position"],
             "stack_at_hand_start": seat["stack_start"], "blind_posted": r.blind[s],
             "hole_cards": seat["hole_cards"], "contributed": contributed,
             "won": net.get(s, 0) + contributed, "net": net.get(s, 0), "net_bb": net.get(s, 0) / bb,
             "all_in_ev_net_bb": v["all_in_ev_net_bb"], "showdown": s in shown,
-            "showdown_hand": v["showdown_hand"], "rebought": bool(seat.get("rebought", False)),
+            "showdown_hand": v["showdown_hand"], "rebought": seat.get("rebought", False),
         })
     return seat_rows, problems
 
@@ -178,20 +141,18 @@ def flatten(hands, prompts, ev=None):
     problems = []
     for h in hands:
         cfg, res, day, hid = h["config"], h["result"], hand_day(h), h["hand_id"]
-        schema = h.get("schema", 1)
         bb = cfg["big_blind"]
         r = replay(h)
         problems += r.problems
         net = {int(k): v for k, v in res["net"].items()}
         shown = {s["seat"] for s in res["showdown"]}
         seats = {s["seat"]: s for s in h["seats"]}
-        common = {"hand_id": hid, "session_id": h["table_id"], "table_key": h.get("table_key"), "day": day}
-        buy_in = table_buy_in(h)
+        common = {"hand_id": hid, "session_id": h["table_id"], "table_key": h["table_key"], "day": day}
+        buy_in = cfg["starting_stack"]
         try:
             hh.render(h, r)
         except (KeyError, TypeError, ValueError) as e:
             problems.append(f"{hid}: the PokerStars rendering failed: {e!r}")
-        note = hh.payout_note(r)
         pot = sum(r.contributed.values())
 
         seat_rows, seat_problems = _seat_rows(hid, seats, ev, r, common, net, shown, bb)
@@ -210,41 +171,34 @@ def flatten(hands, prompts, ev=None):
                 continue
             seat = seats[a["seat"]]
             legal_kinds = {kind(la["type"]) for la in a["legal_actions"]}
-            atts = (a.get("attempts") or []) if schema >= 2 else []
+            atts = a["attempts"]
             final = atts[-1] if atts else None
-            if schema >= 2:
-                parsed_action, raise_to, reason = _attempt_parse(final, legal_kinds)
-            else:
-                parsed_action, raise_to, reason = _v1_parse(a, legal_kinds)
-            raw, reasoning, rejected, rejection = _replies(h, a, prompt)
-            retried = a.get("retried") or False
+            texts = {x["attempt"]: x for x in prompt["attempts"]}
+            parsed_action, raise_to, reason = _attempt_parse(final, legal_kinds)
+            raw, reasoning, rejected, rejection = _replies(a, prompt, texts)
             version = a.get("prompt_version") or cfg["prompt_version"]
             versions.add(version)
-            model_served = _blank(a.get("model")) if schema >= 2 else (_blank(a.get("model")) or _blank(seat.get("model")))
-            requested = _blank(a.get("model_requested")) or _blank(seat.get("model_requested"))
+            model_served = a.get("model")
+            requested = a["model_requested"] or seat["model_requested"]
             adjusted = False
             if a["status"] == "ok":
                 stated = _stated_total(parsed_action, raise_to, row, a)
                 adjusted = None if stated is None else stated != row["street_total"]
             if atts:
-                tokens = {k: _sum(x.get(k) for x in atts)
+                tokens = {k: _sum(x[k] for x in atts)
                           for k in ("tokens_in", "tokens_out", "reasoning_tokens", "cached_tokens", "cost_usd")}
             else:
-                tokens = {"tokens_in": a.get("tokens_in"), "tokens_out": a.get("tokens_out"),
-                          "reasoning_tokens": a.get("reasoning_tokens"), "cached_tokens": None, "cost_usd": a.get("cost_usd")}
-            latency = a.get("latency_ms")
-            if schema < 2 and a["status"] == "service_error":
-                latency = None
-            decided = a.get("decided_at")
+                tokens = {"tokens_in": a["tokens_in"], "tokens_out": a["tokens_out"],
+                          "reasoning_tokens": a.get("reasoning_tokens"), "cached_tokens": None, "cost_usd": a["cost_usd"]}
             board_cards = STREET_CARDS.get(a["street"], 0)
             out["decisions"].append({
                 "decision_id": a["prompt_id"], "hand_id": hid, "decision_number": a["n"],
-                "session_id": h["table_id"], "table_key": h.get("table_key"), "day": day,
-                "decided_at": when(decided) if decided else None,
+                "session_id": h["table_id"], "table_key": h["table_key"], "day": day,
+                "decided_at": when(a["decided_at"]),
                 "small_blind": cfg["small_blind"], "big_blind": bb, "table_buy_in": buy_in,
                 "player": a["player"], "model_requested": requested, "model_served": model_served,
                 "served_matches_requested": None if requested is None or model_served is None else requested == model_served,
-                "upstream_provider": _blank(a.get("upstream_provider")) or _blank((final or {}).get("upstream_provider")),
+                "upstream_provider": a.get("upstream_provider"),
                 "seat": a["seat"], "position": seat["position"], "street": a["street"],
                 "hole_cards": seat["hole_cards"], "board": h["board"][:board_cards],
                 "pot_before": a["pot_before"], "to_call": a["to_call"], "stack_before": a["stack_before"],
@@ -254,33 +208,32 @@ def flatten(hands, prompts, ev=None):
                 "legal_actions": [{"type": word(la["type"]), "amount": la.get("amount"), "min": la.get("min"),
                                    "max": la.get("max")} for la in a["legal_actions"]],
                 "prompt_version": version, "user_prompt": prompt["prompt"], "raw_reply": raw,
-                "reasoning_text": _blank(reasoning), "parsed_action": parsed_action, "parsed_raise_to": raise_to,
-                "parsed_reason": reason, "status": a["status"], "retried": retried, "rejected_reply": rejected,
-                "rejection_reason": rejection, "retry_prompt": _blank(prompt.get("retry_prompt")),
-                "error": _blank(a.get("error")), "fallback_reason": _blank(a.get("fallback_reason")),
-                "finish_reason": (final or {}).get("finish_reason"), "played_action": row["played_action"],
+                "reasoning_text": reasoning, "parsed_action": parsed_action, "parsed_raise_to": raise_to,
+                "parsed_reason": reason, "status": a["status"], "retried": a["retried"], "rejected_reply": rejected,
+                "rejection_reason": rejection, "retry_prompt": prompt.get("retry_prompt"),
+                "error": a["error"], "fallback_reason": a["fallback_reason"],
+                "finish_reason": final["finish_reason"] if final else None, "played_action": row["played_action"],
                 "is_all_in": row["is_all_in"], "amount_adjusted": adjusted, "chips_added": row["chips_added"],
                 "street_total": row["street_total"], "hand_net_bb": by_seat[a["seat"]]["net_bb"],
                 "hand_all_in_ev_net_bb": by_seat[a["seat"]]["all_in_ev_net_bb"],
-                "turn_latency_ms": latency, "model_latency_ms": (final or {}).get("latency_ms"),
-                **tokens, "generation_id": (final or {}).get("generation_id"),
+                "turn_latency_ms": a["latency_ms"], "model_latency_ms": final["latency_ms"] if final else None,
+                **tokens, "generation_id": final["generation_id"] if final else None,
             })
-            texts = {x.get("attempt"): x for x in prompt.get("attempts") or []}
             for at in atts:
-                text = texts.get(at["attempt"], {})
+                text = texts[at["attempt"]]
                 p_action, p_raise, p_reason = _attempt_parse(at, legal_kinds)
                 out["attempts"].append({
-                    "decision_id": a["prompt_id"], "attempt": at["attempt"], "raw_reply": text.get("raw"),
-                    "reasoning_text": _blank(text.get("reasoning")), "parsed_action": p_action,
+                    "decision_id": a["prompt_id"], "attempt": at["attempt"], "raw_reply": text["raw"],
+                    "reasoning_text": text["reasoning"] or None, "parsed_action": p_action,
                     "parsed_raise_to": p_raise, "parsed_reason": p_reason,
-                    "stated_action": word(at.get("stated_action"), legal_kinds), "problem_code": at.get("problem_code"),
-                    "problem": at.get("problem"), "finish_reason": at.get("finish_reason"),
-                    "model_served": at.get("model"), "upstream_provider": at.get("upstream_provider"),
-                    "generation_id": at.get("generation_id"), "tokens_in": at.get("tokens_in"),
-                    "tokens_out": at.get("tokens_out"), "reasoning_tokens": at.get("reasoning_tokens"),
-                    "cached_tokens": at.get("cached_tokens"), "cost_usd": at.get("cost_usd"),
-                    "latency_ms": at.get("latency_ms"), "provider_retries": at.get("provider_retries") or 0,
-                    "timed_out": bool(at.get("timed_out")), "error": at.get("error"),
+                    "stated_action": word(at["stated_action"], legal_kinds), "problem_code": at["problem_code"],
+                    "problem": at["problem"], "finish_reason": at["finish_reason"],
+                    "model_served": at["model"], "upstream_provider": at["upstream_provider"],
+                    "generation_id": at["generation_id"], "tokens_in": at["tokens_in"],
+                    "tokens_out": at["tokens_out"], "reasoning_tokens": at["reasoning_tokens"],
+                    "cached_tokens": at["cached_tokens"], "cost_usd": at["cost_usd"],
+                    "latency_ms": at["latency_ms"], "provider_retries": at["provider_retries"],
+                    "timed_out": at["timed_out"], "error": at["error"],
                 })
         if len(r.rows) != len(h["actions"]):
             problems.append(f"{hid}: the replay covers {len(r.rows)} of {len(h['actions'])} decisions")
@@ -292,7 +245,7 @@ def flatten(hands, prompts, ev=None):
             "board": h["board"], "deck": h["deck"], "pot": pot, "pots": _pots(res), "showdown": bool(shown),
             "n_decisions": len(h["actions"]),
             "prompt_version": versions.pop() if len(versions) == 1 else (None if versions else cfg["prompt_version"]),
-            "record_schema": schema, "engine_commit": _blank(cfg.get("engine_commit")), "payout_anomaly": note,
+            "engine_commit": cfg["engine_commit"] or None,
         })
     if problems:
         raise Refused(list(dict.fromkeys(problems)))
