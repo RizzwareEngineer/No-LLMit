@@ -1,9 +1,6 @@
 package game
 
-import (
-	"math/rand"
-	"time"
-)
+import "math/rand"
 
 type Deck struct {
 	cards []Card
@@ -13,7 +10,7 @@ type Deck struct {
 
 func NewDeck(seed int64) *Deck {
 	if seed == 0 {
-		seed = time.Now().UnixNano()
+		seed = rand.Int63()
 	}
 	d := &Deck{
 		cards: make([]Card, 52),
