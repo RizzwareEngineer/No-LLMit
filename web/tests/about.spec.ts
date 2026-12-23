@@ -1,9 +1,11 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { DEFAULT_TABLE, frozenAction, frozenSnapshot, openAbout, openAboutTab, routeToFrozenEngine, routeToStatsEngine } from './fixture/table';
+import { DEFAULT_TABLE, finishedHand, frozenAction, frozenSnapshot, openAbout, openAboutTab, routeToFrozenEngine, routeToStatsEngine, tableName } from './fixture/table';
+import { frameOf } from './fixture/rows';
 import { ENGINE_URL, FIXTURE_PORTS } from './fixture/ports';
 import { LOG_MAX, moreLabel } from '../src/lib/aboutData';
 import { STEP_MS, nextStep, type Step } from '../src/lib/aboutSteps';
 import { FULL_ROW_COLUMNS } from '../src/lib/aboutTurn';
+import { EXAMPLE_REPLY } from '../src/lib/systemPrompt';
 
 const words = (s: string) => s.replace(/\s+/g, ' ').trim();
 const about = (page: Page) => page.locator('article[data-about]');
@@ -23,10 +25,11 @@ const rowMore = (page: Page, n: number) => frame(page).locator('tbody tr').nth(n
 test('the About marks measure the table only while About is on screen, and the detail panels show the system prompt the model service sends, and the user prompt, the reply and the row of the decision on the table as the stream sent them', async ({ page, request }) => {
   const served = await (await request.get(`http://127.0.0.1:${FIXTURE_PORTS.model}/prompt`)).json() as { system_prompt: string };
   const snapshot = await frozenSnapshot();
-  const turn = snapshot.tables[DEFAULT_TABLE].turn!.payload as { prompt: string; playerName: string; playerIdx: number };
+  const turn = snapshot.tables[DEFAULT_TABLE].turn!;
   const seated = snapshot.tables[DEFAULT_TABLE].state.players.filter(p => p.name).length;
   const act = await frozenAction();
-  const answer = act.payload as { reply: string; playerName: string; turn: number };
+  const { turn: decision, playerName, move } = act.tables[DEFAULT_TABLE].turn!;
+  const answer = { reply: move!.reply!, playerName, turn: decision };
   const statsFetches: string[] = [];
   page.on('request', r => { if (/\/api\/stats(\?|$)/.test(r.url())) statsFetches.push(r.url()); });
   const client = await routeToFrozenEngine(page);
@@ -56,8 +59,7 @@ test('the About marks measure the table only while About is on screen, and the d
   await expect(live).toBeInViewport();
   await expect.poll(() => readsIn(300), 'on screen: the marks follow the table').toBeGreaterThan(0);
   await expect(frame(page).locator('[data-spot-seat]')).toHaveCount(seated);
-  await expect(frame(page).locator('[data-spot-seat]:not([data-light="even"])')).toHaveCount(0);
-  await expect(frame(page).locator('[data-mark]')).toHaveCount(0);
+  await expect(frame(page).locator('[data-mark-part]')).toHaveCount(0);
 
   const caveatsOpener = about(page).locator('[data-region="steps"] [data-caveats]');
   const caveats = frame(page).locator('[data-detail="caveats"]');
@@ -74,7 +76,7 @@ test('the About marks measure the table only while About is on screen, and the d
   const prompts = sheet(page, 1);
   await expect(prompts.locator('[data-detail-note]')).toHaveText(`sent to ${turn.playerName}`);
   await expect.poll(async () => words(await prompts.locator('[data-prompt="system"] [data-prompt-text]').innerText())).toBe(words(served.system_prompt));
-  await expect.poll(async () => words((await prompts.locator('[data-prompt="user"] [data-prompt-section] p').allInnerTexts()).join(' '))).toBe(words(turn.prompt));
+  await expect.poll(async () => words((await prompts.locator('[data-prompt="user"] [data-prompt-section] p').allInnerTexts()).join(' '))).toBe(words(turn.prompt!));
   await hoverInSheet(prompts.locator('[data-prompt-section="you"]'));
   await expect(prompts.locator('[data-prompt-section="you"]')).toHaveAttribute('data-lit', 'true');
   await expect(frame(page).locator('[data-mark-part="you"]').first()).toBeAttached();
@@ -200,30 +202,29 @@ test('the waitlist shows the failure on a server error and marks the address inv
 test('closing the row panel, opened from its button or from a row, gives the focus back to the button that opens it, and a newer decision never changes or closes the row it shows', async ({ page }) => {
   const client = await routeToFrozenEngine(page);
   const act = await frozenAction();
-  const { prompt } = (await frozenSnapshot()).tables[DEFAULT_TABLE].turn!.payload as { prompt: string };
-  const payload = { ...(act.payload as { turn: number }), prompt };
+  const row = act.tables[DEFAULT_TABLE], shown = row.turn!;
   const decide = async (turn: number) => {
-    await client.push({ ...act, payload: { ...payload, turn } });
+    await client.push({ ...act, tables: { [DEFAULT_TABLE]: { ...row, turn: { ...shown, turn } } } });
     await expect(frame(page).locator('[data-lit-label]')).toHaveText(new RegExp(`decision ${turn}$`));
   };
   await openAbout(page);
   await toStep(page, 3);
-  await decide(payload.turn);
+  await decide(shown.turn);
   await cue(page).click(IN_VIEW);
   await sheet(page, 3).getByRole('button', { name: 'Close one row of the dataset' }).click(IN_VIEW);
   await expect(anySheet(page)).toHaveCount(0);
   await expect(cue(page)).toBeFocused();
 
-  await decide(payload.turn + 1);
+  await decide(shown.turn + 1);
   const note = sheet(page, 3).locator('[data-detail-note]');
   await rowMore(page, 1).dispatchEvent('click');
-  await expect(note).toHaveText(new RegExp(`decision ${payload.turn}$`));
+  await expect(note).toHaveText(new RegExp(`decision ${shown.turn}$`));
   await rowMore(page, 0).dispatchEvent('click');
-  await expect(note).toHaveText(new RegExp(`decision ${payload.turn + 1}$`));
+  await expect(note).toHaveText(new RegExp(`decision ${shown.turn + 1}$`));
   await rowMore(page, 1).dispatchEvent('click');
-  await expect(note).toHaveText(new RegExp(`decision ${payload.turn}$`));
-  for (let i = 2; i <= LOG_MAX + 1; i++) await decide(payload.turn + i);
-  await expect(note).toHaveText(new RegExp(`decision ${payload.turn}$`));
+  await expect(note).toHaveText(new RegExp(`decision ${shown.turn}$`));
+  for (let i = 2; i <= LOG_MAX + 1; i++) await decide(shown.turn + i);
+  await expect(note).toHaveText(new RegExp(`decision ${shown.turn}$`));
   await page.keyboard.press('Escape');
   await expect(anySheet(page)).toHaveCount(0);
   await expect(cue(page)).toBeFocused();
@@ -324,4 +325,72 @@ test('the steps go on by themselves while About is on the screen, and not after 
   const away = await step();
   await page.clock.runFor(2 * STEP_MS);
   expect(await step(), 'off the screen the steps stand still').toBe(away);
+});
+
+async function runningOut() {
+  const row = (await frozenSnapshot()).tables[DEFAULT_TABLE], { state } = row;
+  const players = state.players.map((p, i) => ({ ...p, currentBet: 0, status: i < 2 ? 'all-in' : 'folded', stack: i < 2 ? 0 : p.stack }));
+  return frameOf({ [DEFAULT_TABLE]: { ...row, turn: null, state: { ...state, players, currentPlayerIdx: -1, runOut: true } } });
+}
+
+async function expectRunOut(table: Locator) {
+  await expect(table.locator('[data-run-out]')).toHaveText('All-in · no more betting');
+  await expect(table.locator('[data-chance]')).toHaveText(['—', '—']);
+}
+
+test('a small table announces an all-in with no more betting before the win chances arrive', async ({ page }) => {
+  const client = await routeToFrozenEngine(page);
+  await page.goto('/');
+  await page.getByRole('group', { name: 'Neighbour tables' }).getByRole('button', { name: 'All tables' }).click();
+  const small = page.getByRole('link', { name: `Table ${tableName(DEFAULT_TABLE)}` });
+  await expect(small).toBeVisible();
+  await expect(small.locator('[data-run-out]')).toHaveCount(0);
+  await client.push(await runningOut());
+  await expectRunOut(small);
+});
+
+test('the table on About shows an all-in with no more betting before the win chances arrive', async ({ page }) => {
+  const client = await routeToFrozenEngine(page);
+  await openAbout(page);
+  await toStep(page, 1);
+  await expect(frame(page).locator('[data-live-table] [data-seat]').first()).toBeVisible();
+  await client.push(await runningOut());
+  await expectRunOut(frame(page).locator('[data-live-table]'));
+});
+
+test('About shows an example until a reply arrives, and after a hidden tab missed several decisions it shows the prompt, the reply and the row of the last one', async ({ page }) => {
+  const client = await routeToFrozenEngine(page);
+  const act = await frozenAction(), row = act.tables[DEFAULT_TABLE], turn = row.turn!;
+  await openAbout(page);
+  await toStep(page, 2);
+  await action(page, 2).click(IN_VIEW);
+  await expect(sheet(page, 2).locator('[data-detail-note]')).toHaveText('an example');
+  await expect(sheet(page, 2).locator('[data-prompt="reply"] [data-prompt-text]')).toHaveText(EXAMPLE_REPLY);
+  const setHidden = (hidden: boolean) => page.evaluate(h => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => h });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, hidden);
+  await setHidden(true);
+  const missed = [1, 2, 3].flatMap(n => [false, true].map(applied => frameOf({ [DEFAULT_TABLE]: { ...row, turn: { ...turn, turn: turn.turn + n, applied, move: { ...turn.move!, reply: `ACTION: fold\nREASON: Missed ${n}.` } } } })));
+  await client.push(...missed);
+  await page.waitForTimeout(300);
+  await setHidden(false);
+  await expect(sheet(page, 2).locator('[data-prompt="reply"] [data-prompt-text]')).toHaveText(/Missed 3\.$/);
+  await toStep(page, 3);
+  await expect(frame(page).locator('[data-lit-label]')).toHaveText(new RegExp(`decision ${turn.turn + 3}$`));
+});
+
+test('somebody who joins just after a hand has ended sees its last decision on About: the prompt, the reply and the row', async ({ page }) => {
+  const client = await routeToFrozenEngine(page);
+  const snapshot = await frozenSnapshot(), row = (await frozenAction()).tables[DEFAULT_TABLE], turn = row.turn!;
+  await client.first({ ...snapshot, all: true, tables: { ...snapshot.tables, [DEFAULT_TABLE]: { ...row, turn: { ...turn, applied: true }, state: finishedHand(row.state, snapshot.now) } } });
+  await openAbout(page);
+  await toStep(page, 1);
+  await action(page, 1).click(IN_VIEW);
+  await expect(sheet(page, 1).locator('[data-detail-note]')).toHaveText(`sent to ${turn.playerName}`);
+  await toStep(page, 2);
+  await action(page, 2).click(IN_VIEW);
+  await expect(sheet(page, 2).locator('[data-detail-note]')).toHaveText(`from ${turn.playerName}`);
+  await toStep(page, 3);
+  await expect(frame(page).locator('[data-lit-label]')).toHaveText(new RegExp(`decision ${turn.turn}$`));
 });

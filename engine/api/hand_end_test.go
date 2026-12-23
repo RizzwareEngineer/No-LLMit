@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -28,6 +29,14 @@ func TestAStalledHandGivesBackItsChipsAndTheButton(t *testing.T) {
 		t.Fatal("the hand is not stalled")
 	}
 
+	asked := askLLM
+	defer func() { askLLM = asked }()
+	askLLM = func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
+		t.Error("a model was asked in a hand with nobody to act")
+		return nil, errors.New("nobody to act")
+	}
+
+	tbl.playStreets()
 	tbl.endHand(context.Background(), start)
 	for i, p := range tbl.gs.Players {
 		if p.Stack != start.stacks[i] || p.Winnings != 0 || p.TotalBetThisHand != 0 {
@@ -36,6 +45,9 @@ func TestAStalledHandGivesBackItsChipsAndTheButton(t *testing.T) {
 	}
 	if tbl.gs.ButtonIdx != 2 || tbl.recorder != nil || len(saver.saved) != 0 {
 		t.Errorf("button %d, recorder %v, saved %v", tbl.gs.ButtonIdx, tbl.recorder, saver.saved)
+	}
+	if row := shownRow(t, tbl.hub, tbl.cfg.key()); row.State.Players[0].Stack != start.stacks[0] || row.State.Pot != 0 {
+		t.Errorf("the table still shows %+v", row.State)
 	}
 }
 

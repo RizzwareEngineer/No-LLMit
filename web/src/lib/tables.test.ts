@@ -1,26 +1,26 @@
 import { describe, expect, it } from 'vitest';
-import type { GameState, ServerMessage } from './api';
-import { applyMessage, tableFor } from './stream';
+import { frameOf, rowOf } from '../../tests/fixture/rows';
+import type { GameState } from './api';
+import type { StreamFrame } from './contract';
+import { applyTables, tableFor } from './stream';
 import { DEFAULT_TABLE, defaultTableOf } from './tableSwitches';
 import { byStakesThenDepth, neighbourKey, placeOf, sortKeys, specOfKey } from './tableGrid';
 import { keyedTables } from './tables';
 
 const stateOf = (smallBlind: number, bigBlind: number, more: Partial<GameState> = {}) => ({ handNumber: 1, players: [], stakes: { smallBlind, bigBlind }, ...more }) as unknown as GameState;
 const LINEUP: [string, number, number, number][] = [['1-2-200bb', 1, 2, 400], ['5-10-200bb', 5, 10, 2000], ['25-50-200bb', 25, 50, 10000], ['50-100-100bb', 50, 100, 10000]];
-const snapshotOf = (lineup: typeof LINEUP, off: string[] = []): ServerMessage => ({
-  seq: 1, type: 'snapshot',
-  payload: { tables: Object.fromEntries(lineup.map(([key, sb, bb, start]) => [key, { startingStack: start, state: stateOf(sb, bb), turn: null, turnApplied: false, notice: null, buttonCards: [], buttonWinner: null, ...(off.includes(key) ? { off: true } : {}) }])) },
-}) as ServerMessage;
+const everyTable = (lineup: typeof LINEUP, off: string[] = []): StreamFrame =>
+  frameOf(Object.fromEntries(lineup.map(([key, sb, bb, startingStack]) => [key, rowOf(stateOf(sb, bb), { startingStack, ...(off.includes(key) ? { off: true } : {}) })])), 0, { all: true });
 
 describe('the order of tables', () => {
-  it("keeps the stream's order however the snapshot happens to list them, never sorting by key", () => {
+  it("keeps the stream's order however the first update happens to list them, never sorting by key", () => {
     const shuffled = [LINEUP[2], LINEUP[0], LINEUP[3], LINEUP[1]];
-    expect(keyedTables(applyMessage({}, snapshotOf(shuffled), 0)).map(t => t.key)).toEqual(['25-50-200bb', '1-2-200bb', '50-100-100bb', '5-10-200bb']);
+    expect(keyedTables(applyTables({}, everyTable(shuffled), 0)).map(t => t.key)).toEqual(['25-50-200bb', '1-2-200bb', '50-100-100bb', '5-10-200bb']);
   });
 });
 
 describe('the default table', () => {
-  const tables = keyedTables(applyMessage({}, snapshotOf(LINEUP), 0));
+  const tables = keyedTables(applyTables({}, everyTable(LINEUP), 0));
 
   it("is 5-10-200bb where the engine runs it, else the engine's first table, and none without tables", () => {
     expect(defaultTableOf(['1-2-200bb', '5-10-200bb', '25-50-200bb'])).toBe('5-10-200bb');
@@ -45,9 +45,9 @@ describe('the default table', () => {
 });
 
 describe('a table the engine does not run', () => {
-  const tables = keyedTables(applyMessage({}, snapshotOf(LINEUP, ['1-2-200bb', '25-50-200bb']), 0));
+  const tables = keyedTables(applyTables({}, everyTable(LINEUP, ['1-2-200bb', '25-50-200bb']), 0));
 
-  it('keeps its mark from the snapshot and is never the table shown: a focus on it or a default of it shows the default or first running table', () => {
+  it('keeps its mark from the first update and is never the table shown: a focus on it or a default of it shows the default or first running table', () => {
     expect(tables.filter(t => t.off).map(t => t.key)).toEqual(['1-2-200bb', '25-50-200bb']);
     expect(tableFor(tables, '1-2-200bb', DEFAULT_TABLE)?.key).toBe('5-10-200bb');
     expect(tableFor(tables, null, '25-50-200bb')?.key).toBe('5-10-200bb');
@@ -55,9 +55,9 @@ describe('a table the engine does not run', () => {
   });
 
   it('lists no table at all while only tables the engine does not run are known, as before the first table arrives', () => {
-    const boot = applyMessage({}, snapshotOf(LINEUP.filter(([key]) => key !== '5-10-200bb'), LINEUP.map(([key]) => key)), 0);
+    const boot = applyTables({}, everyTable(LINEUP.filter(([key]) => key !== '5-10-200bb'), LINEUP.map(([key]) => key)), 0);
     expect(keyedTables(boot)).toEqual([]);
-    expect(keyedTables(applyMessage(boot, snapshotOf(LINEUP, ['1-2-200bb', '25-50-200bb', '50-100-100bb']), 0)).map(t => t.key)).toEqual(LINEUP.map(([key]) => key));
+    expect(keyedTables(applyTables(boot, everyTable(LINEUP, ['1-2-200bb', '25-50-200bb', '50-100-100bb']), 0)).map(t => t.key)).toEqual(LINEUP.map(([key]) => key));
   });
 });
 

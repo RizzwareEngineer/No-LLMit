@@ -6,23 +6,14 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import LLMLogo from '@/components/LLMLogo';
 import { netColor } from '@/lib/stats';
 import { RULE } from '@/components/about/content';
-import { useLive } from '@/components/about/live';
 import { FULL_ROW_COLUMNS } from '@/lib/aboutTurn';
 import {
-  CARD_RE, DATA_COLS, EMPTY_LOG, MORE_HINT, RED_SUITS, cellText, didOf, logDecisions, moreLabel, netText, reasonOf, rowLabel,
-  type ColKey, type DataRow,
+  CARD_RE, DATA_COLS, MORE_HINT, RED_SUITS, cellText, didOf, moreLabel, netText, reasonOf, rowLabel,
+  type ColKey, type DataLog, type DataRow,
 } from '@/lib/aboutData';
 import { CONTROL } from '@/lib/controls';
 import { SPACE } from '@/lib/spacing';
 import { BLUE, EASE_CURVE, MUTED } from '@/lib/tokens';
-
-export function useDataLog() {
-  const { tables, log: kept } = useLive();
-  const [log, setLog] = useState(EMPTY_LOG);
-  const next = kept ?? logDecisions(log, tables.map(t => ({ key: t.key, gameState: t.gameState, display: t.display, startingStack: t.startingStack })));
-  if (!kept && next !== log) setLog(next);
-  return next;
-}
 
 const COL_W: Record<ColKey | 'more', string> = {
   model: 'w-px', saw: 'w-[42%]', did: 'w-px', why: 'w-[58%]', result: 'w-px', more: 'w-px',
@@ -109,7 +100,7 @@ function MoreLink({ onOpen, phone = false }: { onOpen: () => void; phone?: boole
   );
 }
 
-export function DatasetView({ log, lit, hands, names, onRow }: { log: ReturnType<typeof useDataLog>; lit: string | null; hands: number | null; names: string[]; onRow: (r: DataRow | null) => void }) {
+export function DatasetView({ log, lit, hands, names, onRow }: { log: DataLog; lit: string | null; hands: number | null; names: string[]; onRow: (r: DataRow | null) => void }) {
   const litRow = log.rows.find(r => r.key === lit);
   const [room, roomSize] = useSize<HTMLDivElement>();
   const [foot, footSize] = useSize<HTMLDivElement>();

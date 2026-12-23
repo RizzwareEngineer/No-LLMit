@@ -34,14 +34,9 @@ type example struct {
 	N      int    `json:"n,omitempty"`
 }
 
-type hand struct {
-	StartingStack int               `json:"startingStack"`
-	Frames        []json.RawMessage `json:"frames"`
-}
-
 type examples struct {
-	Picks []example       `json:"picks"`
-	Hands map[string]hand `json:"hands"`
+	Picks []example                     `json:"picks"`
+	Hands map[string][]api.TablePayload `json:"hands"`
 }
 
 func generate(records []history.HandRecord, list []pick) ([]byte, error) {
@@ -49,7 +44,7 @@ func generate(records []history.HandRecord, list []pick) ([]byte, error) {
 	for _, r := range records {
 		byID[r.HandID] = r
 	}
-	out := examples{Hands: map[string]hand{}}
+	out := examples{Hands: map[string][]api.TablePayload{}}
 	picked := map[string]example{}
 	for _, p := range list {
 		r, ok := byID[p.HandID]
@@ -66,12 +61,12 @@ func generate(records []history.HandRecord, list []pick) ([]byte, error) {
 		if r.Config.StartingStack == 0 {
 			return nil, fmt.Errorf("hand %s has no starting stack", p.HandID)
 		}
-		frames, err := api.ReplayHand(r)
+		rows, err := api.ReplayHand(r)
 		if err != nil {
 			return nil, err
 		}
 		number := strconv.Itoa(r.HandNumber)
-		out.Hands[number] = hand{StartingStack: r.Config.StartingStack, Frames: frames}
+		out.Hands[number] = rows
 		picked[player] = example{Player: player, Hand: number, N: p.N}
 	}
 	for _, s := range records[0].Seats {
@@ -105,7 +100,7 @@ func readRecords(path string) ([]history.HandRecord, error) {
 
 func main() {
 	in := flag.String("in", "history/testdata/why_hands.jsonl", "the hand records")
-	out := flag.String("out", "../web/public/example-hands.json", "the file to write")
+	out := flag.String("out", "../web/public/why-hands.json", "the file to write")
 	flag.Parse()
 	records, err := readRecords(*in)
 	if err != nil {

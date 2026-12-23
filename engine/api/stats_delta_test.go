@@ -42,19 +42,6 @@ func (h *heldStats) apply(t *testing.T, raw json.RawMessage) (ev statsChange, ro
 	return ev, rows
 }
 
-func lastStatsPayload(t *testing.T, c *statsCache, since uint64) json.RawMessage {
-	t.Helper()
-	var last json.RawMessage
-	for _, f := range c.hub.since(since, false).frames {
-		for _, m := range parseFrames(t, f) {
-			if m.Type == MsgStats {
-				last = m.Payload
-			}
-		}
-	}
-	return last
-}
-
 func TestTheHandEndStatsMessageCarriesChangesThatRebuildTheRoundedFullStats(t *testing.T) {
 	t.Parallel()
 	hands := mixedHands(t, 320)
@@ -76,10 +63,10 @@ func TestTheHandEndStatsMessageCarriesChangesThatRebuildTheRoundedFullStats(t *t
 	tails, wholes, ref := 0, 0, s.Scope.BigBlind
 	for k, h := range hands[150:] {
 		h.StartedAt = h.StartedAt.Add(time.Hour)
-		seq := c.hub.since(0, true).seq
+		seq := c.hub.seq
 		c.add(h)
 		c.recompute()
-		raw := lastStatsPayload(t, c, seq)
+		raw := received(t, c.hub.since(seq, false, true))[0].Stats
 		ev, rows := held.apply(t, raw)
 		_, now := fullStats(t, c)
 		for _, m := range now.Models {

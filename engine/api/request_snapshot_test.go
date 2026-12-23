@@ -13,7 +13,7 @@ import (
 	"github.com/rizzwareengineer/no-LLMit/engine/game"
 )
 
-var updateSaved = flag.Bool("update", false, "rewrite the saved requests and hand records under testdata from the engine's code instead of comparing with them")
+var updateSaved = flag.Bool("update", false, "rewrite the saved requests, hand records and web contract from the engine's code instead of comparing with them")
 
 func matchesSaved(t *testing.T, path string, v any) {
 	t.Helper()

@@ -18,7 +18,6 @@ type Config struct {
 	CloseHour        int
 	Zone             *time.Location
 	WaitlistDailyMax int
-	DevControls      bool
 }
 
 const defaultWaitlistDailyMax = 5000
@@ -79,16 +78,11 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		} else {
 			c.Zone = zone
 		}
+	} else if c.OpenHour != 0 || c.CloseHour != 24 {
+		errs = append(errs, fmt.Errorf("TABLE_OPEN_HOUR=%d and TABLE_CLOSE_HOUR=%d need a TABLE_TIMEZONE", c.OpenHour, c.CloseHour))
 	}
 	if (strings.TrimRight(getenv("SUPABASE_URL"), "/") == "") != (getenv("SUPABASE_SERVICE_KEY") == "") {
 		errs = append(errs, errors.New("SUPABASE_URL and SUPABASE_SERVICE_KEY: set both to save hands to Supabase, or neither to save them to files"))
-	}
-	switch v := getenv("DEV_CONTROLS"); v {
-	case "", "0":
-	case "1":
-		c.DevControls = true
-	default:
-		bad("DEV_CONTROLS", v, "want 1 or 0")
 	}
 	return c, errors.Join(errs...)
 }
