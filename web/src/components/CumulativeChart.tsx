@@ -427,9 +427,9 @@ export default function CumulativeChart({
   const valueOf = (v: number) => (rate ? signed(roundAway(v), 0) : fmt(v));
   const ended = [...drawn].filter(([n, p]) => p.length && byName.has(n));
   const rankW = textW(digitsAs(String(ended.length)), pillFont);
-  const labelW = Math.max(0, ...ended.map(([n, p]) => labelWidth({ rank: rankW, logo: Math.round(15 * u), name: textW(n, pillFont), value: textW(widestValue([valueOf(p.at(-1)![1])]), pillFont), gaps: PILL_GAPS })));
-  const [pillH, pillRoom] = [PILL_H * u, compact ? Math.min(PILL_ROOM, Math.round(lw * 0.3)) : labelRoom([labelW], PILL_GAP + PILL_SLACK, PILL_ROOM * u)];
+  const labelWs = ended.map(([n, p]) => labelWidth({ rank: rankW, logo: Math.round(15 * u), name: compact ? 0 : textW(n, pillFont), value: textW(widestValue([valueOf(p.at(-1)![1])]), pillFont), gaps: PILL_GAPS }));
   const right = compact ? 12 : 0;
+  const [pillH, pillRoom] = [PILL_H * u, Math.max(compact ? Math.min(PILL_ROOM, Math.round(lw * 0.3)) : 0, labelRoom(labelWs, PILL_GAP + PILL_SLACK - right, PILL_ROOM * u))];
   const left = 10 + ts * 0.62 * (compact ? 7 : 8);
   const padTop = ts + 14;
   const padBottom = ts + 10 + ts + 8;
