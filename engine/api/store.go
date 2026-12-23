@@ -222,27 +222,25 @@ func (s *fileSaver) save(h *savedHand) error {
 	if err := os.MkdirAll(s.dir, 0o755); err != nil {
 		return err
 	}
-	if err := appendJSONLine(filepath.Join(s.dir, "hands.jsonl"), h.Record); err != nil {
+	if err := appendJSONLines(filepath.Join(s.dir, "prompts.jsonl"), h.Prompts); err != nil {
 		return err
 	}
-	for _, p := range h.Prompts {
-		if err := appendJSONLine(filepath.Join(s.dir, "prompts.jsonl"), p); err != nil {
-			return err
-		}
-	}
-	return nil
+	return appendJSONLines(filepath.Join(s.dir, "hands.jsonl"), []history.HandRecord{h.Record})
 }
 
-func appendJSONLine(path string, v any) error {
-	line, err := json.Marshal(v)
-	if err != nil {
-		return err
+func appendJSONLines[T any](path string, rows []T) error {
+	var lines bytes.Buffer
+	enc := json.NewEncoder(&lines)
+	for _, row := range rows {
+		if err := enc.Encode(row); err != nil {
+			return err
+		}
 	}
 	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 	if err != nil {
 		return err
 	}
 	defer f.Close()
-	_, err = f.Write(append(line, '\n'))
+	_, err = f.Write(lines.Bytes())
 	return err
 }
