@@ -19,7 +19,6 @@ export interface MotionFrame {
   ids: string[];
   stacks: Record<string, number>;
   bets: Record<string, number>;
-  board: number;
   winners: string;
   allIn: string[];
 }
@@ -27,20 +26,19 @@ export interface MotionFrame {
 export type Animations =
   | { kind: 'none' }
   | { kind: 'adopt' }
-  | { kind: 'events'; newHand: boolean; deal: boolean; boardCard: boolean; chipsOut: string[]; pushes: string[]; betsToPot: string[]; showdown: boolean };
+  | { kind: 'events'; newHand: boolean; deal: boolean; chipsOut: string[]; pushes: string[]; betsToPot: string[]; showdown: boolean };
 
 export const PUSH = { duration: 0.75, chips: 6, rise: 2.5 } as const;
 
 export const winnersKey = (hand: number, winnerIdxs: readonly number[]) => (winnerIdxs.length ? `${hand}:${winnerIdxs.join(',')}` : '');
 
-export function motionFrame(view: string | null | undefined, hand: number, players: readonly (Pick<PlayerState, 'id' | 'stack' | 'currentBet'> & Partial<Pick<PlayerState, 'status'>>)[], board: number, winners: string): MotionFrame {
+export function motionFrame(view: string | null | undefined, hand: number, players: readonly (Pick<PlayerState, 'id' | 'stack' | 'currentBet'> & Partial<Pick<PlayerState, 'status'>>)[], winners: string): MotionFrame {
   return {
     view,
     hand,
     ids: players.map(p => p.id),
     stacks: Object.fromEntries(players.map(p => [p.id, p.stack])),
     bets: Object.fromEntries(players.map(p => [p.id, p.currentBet])),
-    board,
     winners,
     allIn: players.filter(p => p.status === 'all-in').map(p => p.id),
   };
@@ -56,7 +54,6 @@ export function animationsFor(prev: MotionFrame | null, next: MotionFrame, arriv
     kind: 'events',
     newHand,
     deal: newHand && prev.hand > 0,
-    boardCard: !newHand && next.board > prev.board,
     chipsOut: chipsOut.filter(id => !pushed(prev, next, id)),
     pushes: chipsOut.filter(id => pushed(prev, next, id)),
     betsToPot: streetClosed ? next.ids.filter(id => (prev.bets[id] ?? 0) > 0) : [],

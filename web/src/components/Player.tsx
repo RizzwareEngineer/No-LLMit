@@ -11,9 +11,8 @@ import { motion } from "motion/react";
 import { PlayerState } from "@/lib/api";
 import { formatAmount, useBigBlind } from "@/lib/amounts";
 import { openModel } from "@/lib/modelView";
-import { CARD_CLASS, useCardSize } from "@/lib/tableSwitches";
 import { useFillIn } from "@/lib/boxes";
-import { SEAT_GAP, SEAT_LOGO } from "@/lib/sizes";
+import { CARD_CLASS, SEAT_GAP, SEAT_LOGO } from "@/lib/sizes";
 import { arrivedClock, clockKey, clockMs, clockShare, type Clock } from "@/lib/stream";
 import { useSecondsDraw } from "@/hooks/useSecondsDraw";
 import { BLUE, MUTED, SHADOW, TEXT, WIN } from "@/lib/tokens";
@@ -32,7 +31,6 @@ interface PlayerProps {
   seatIdx?: number;
   handNumber?: number;
   dealDelays?: number[];
-  compact?: boolean;
   spot?: Spot;
   ring?: Clock | null;
   bubble?: string;
@@ -62,13 +60,13 @@ const sameProps = (a: PlayerProps, b: PlayerProps) => (Object.keys({ ...a, ...b 
 
 export default memo(Player, sameProps);
 
-function Player({ player, active, position, winAmount, winDesc, isThinking = false, showAction = true, seatIdx, handNumber = 0, dealDelays, compact = false, spot, ring, bubble, onOpen, fillIn = true, allIn = false, chance }: PlayerProps) {
+function Player({ player, active, position, winAmount, winDesc, isThinking = false, showAction = true, seatIdx, handNumber = 0, dealDelays, spot, ring, bubble, onOpen, fillIn = true, allIn = false, chance }: PlayerProps) {
   const bb = useBigBlind();
   const cards = player.holeCards || [];
   const positionColor = position ? positionOf(position)?.tone ?? 'bg-gray-600 text-white' : '';
   const folded = player.status === 'folded';
   const isWinner = winAmount !== undefined && winAmount > 0;
-  const cardClass = CARD_CLASS[useCardSize()];
+  const cardClass = CARD_CLASS[spot ? 0 : 1];
   const seatBg = isWinner ? 'rgb(237, 253, 244)' : '#ffffff';
   const ref = useRef<HTMLDivElement>(null);
   const arc = useRef<SVGCircleElement>(null);
@@ -116,7 +114,7 @@ function Player({ player, active, position, winAmount, winDesc, isThinking = fal
   const seatBox = `overflow-hidden relative ${active ? "border-animation" : ""} h-full w-full flex flex-col ${dim} transition-colors rounded`;
   const seatStyle = { boxShadow: SHADOW, background: seatBg };
 
-  if (compact && spot) {
+  if (spot) {
     const place = seatPlace(spot), [ox, oy] = place.logo, logo = logoFile(player.name);
     const c = spot.cards, R = RING_R, C = RING_C, tb = TEXT_BOX, say = bubbleAt(spot);
     return (
@@ -170,17 +168,14 @@ function Player({ player, active, position, winAmount, winDesc, isThinking = fal
       style={seatStyle}
     >
       <div 
-        className="relative flex-1 flex flex-col overflow-hidden transition-colors"
-        style={{ background: 'inherit' }}
-        onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = 'rgba(55, 53, 47, 0.03)'; }}
-        onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'inherit'; }}
+        className="relative flex-1 flex flex-col overflow-hidden transition-colors bg-inherit hover:bg-[rgba(55,53,47,0.03)]"
       >
         <SeatStack stack={player.stack} name={player.name} />
         <div data-seat-top className="flex items-start justify-between min-w-0 p-s3 pb-0" style={{ columnGap: SEAT_GAP.badge }}>
           <div className="flex items-center min-w-0" style={{ columnGap: SEAT_GAP.logo }}>
             <LLMLogo model={player.name} size={SEAT_LOGO} lodGrow />
             <div data-lod-text className="flex flex-col min-w-0 leading-[16.5px]">
-              <FitName name={player.name} linked={!compact} className="text-small font-bold" style={{ color: TEXT }} />
+              <FitName name={player.name} linked className="text-small font-bold" style={{ color: TEXT }} />
               <div className="relative">
                 <div data-chips={player.stack} className="w-fit text-small tabular-nums whitespace-nowrap" style={{ color: MUTED }}>{formatAmount(player.stack, bb)}</div>
                 <SeatChips stack={player.stack} name={player.name} text={formatAmount(player.stack, bb)} />

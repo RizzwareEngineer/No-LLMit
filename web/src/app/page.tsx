@@ -34,7 +34,6 @@ import { DPad } from "@/components/TableNav";
 import { dpadOf, dpadOn, dpadTop } from "@/lib/dpad";
 import { BAR_H, HEAD, SUBTITLE_LINE, stageScale } from "@/lib/stageFit";
 import { TAGLINE } from "@/lib/copy";
-import { TABLE_W } from "@/lib/sizes";
 import { type ViewReason, reasonWholeOf, viewReasonOf } from "@/lib/tableMotion";
 import { SLIDE_EASE, SLIDE_GAP, SLIDE_MS, UNIT_BOXES, type UnitBox, clipOf, pushOf, unitBoxAttr } from "@/lib/stageUnit";
 import { BLUE, EASE, MUTED, SHADOW, TEXT } from "@/lib/tokens";
@@ -246,7 +245,7 @@ export default function Home() {
   const grid = useMemo(() => (room ? gridOf(keys, room.overview.width, room.overview.height, hintH) : null), [room, keys, hintH]);
   const gridRows = grid?.rows ?? null, placeAt = useCallback((k: string) => (gridRows ? placeOf(gridRows, k) : null), [gridRows]);
   const perTable = !overviewOn || (anim?.kind === 'in' || anim?.kind === 'out' ? lit : !(anim ? false : (shown === undefined ? target === null : shown === null)));
-  const zoomLod = overviewOn && room && grid?.tw && grid.tw < room.w && (anim?.kind === 'in' || anim?.kind === 'out') ? { k: TABLE_W / grid.tw, morph: true } : null;
+  const zoomLod = overviewOn && room && grid?.tw && grid.tw < room.w && (anim?.kind === 'in' || anim?.kind === 'out') ? 'morph' : undefined;
   useEffect(() => { if (overviewOn && focusParam && runningKeys.length && !runningKeys.includes(focusParam)) clearFocus(); }, [overviewOn, focusParam, runningKeys]);
   useEffect(() => {
     if (overviewOn) return;
@@ -592,7 +591,7 @@ export default function Home() {
 
       <header aria-label="Table status">
         {desk && <StickyBar show={!tableInView} slide={scrolled} blank={players.length === 0} label={statusLabel} tables={tables} watching={watching} place={barPlace(screen)} go={barGo} />}
-        {phone && <PhoneBar blank={players.length === 0} live={isLive} watching={watching} handNumber={handNumber} pot={pot} />}
+        {phone && <PhoneBar blank={players.length === 0} live={isLive} watching={watching} handNumber={handNumber} />}
       </header>
       {phone && <TabBar tab={tab} onTab={onTab} />}
       {drawerEver && ModelDrawer && <ModelDrawer models={stats?.models ?? []} error={statsError} slug={drawerSlug} onClose={closeModel} />}
