@@ -145,7 +145,7 @@ func TestHandNames(t *testing.T) {
 }
 
 func TestAHandIDSeenTwiceIsAnError(t *testing.T) {
-	line := `{"schema":2,"hand_id":"h1","table_id":"t","config":{"big_blind":10}}`
+	line := `{"schema":3,"hand_id":"h1","table_id":"t","config":{"big_blind":10}}`
 	if _, err := readHands(strings.NewReader(line + "\n" + line + "\n")); err == nil || !strings.Contains(err.Error(), "appears twice") {
 		t.Errorf("err %v", err)
 	}

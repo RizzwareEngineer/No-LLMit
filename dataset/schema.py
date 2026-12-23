@@ -39,8 +39,7 @@ HANDS = pa.schema([
     ("big_blind", pa.int32()), ("table_buy_in", pa.int64()), ("button_seat", pa.int8()),
     ("players_dealt", pa.int8()), ("board", CARDS), ("deck", CARDS), ("pot", pa.int64()),
     ("pots", pa.list_(POT)), ("showdown", pa.bool_()), ("n_decisions", pa.int16()),
-    ("prompt_version", pa.string()), ("record_schema", pa.int16()), ("engine_commit", pa.string()),
-    ("payout_anomaly", pa.string()),
+    ("prompt_version", pa.string()), ("engine_commit", pa.string()),
 ])
 SEATS = pa.schema([
     ("hand_id", pa.string()), ("session_id", pa.string()), ("table_key", pa.string()), ("day", pa.string()),

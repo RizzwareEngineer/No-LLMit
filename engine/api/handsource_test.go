@@ -2,32 +2,38 @@ package api
 
 import (
 	"bytes"
+	"fmt"
 	"log"
 	"strings"
 	"testing"
-
-	"github.com/rizzwareengineer/no-LLMit/engine/history"
 )
 
-func TestSupabasePageSkipsAHandOfAnUnknownSchemaAndPagesPastIt(t *testing.T) {
+func TestADatabasePageRefusesEveryOtherSchemaAndKeepsTheHandsBeside(t *testing.T) {
 	var logged bytes.Buffer
 	before := log.Writer()
 	log.SetOutput(&logged)
 	t.Cleanup(func() { log.SetOutput(before) })
-	page := `[{"hand_id":"new","started_at":"2026-12-01T00:00:00Z","doc":{"schema":4,"hand_id":"new"}},` +
-		`{"hand_id":"old","started_at":"2026-12-01T00:00:01Z","doc":{"schema":2,"hand_id":"old"}}]`
+	var rows []string
+	for i, doc := range []string{
+		`{"schema":3,"hand_id":"first"}`, `{"schema":2,"hand_id":"old"}`, `{"schema":4,"hand_id":"new"}`,
+		`{"schema":3,"hand_id":"kept"}`, `{"hand_id":"bare"}`,
+	} {
+		rows = append(rows, fmt.Sprintf(`{"started_at":"2026-12-01T00:00:0%dZ","doc":%s}`, i, doc))
+	}
 
 	hands, err := collect(func(each eachHand) error {
-		n, lastID, lastAt, err := readHandPage(strings.NewReader(page), each)
-		if n != 2 || lastID != "old" || lastAt != "2026-12-01T00:00:01Z" {
-			t.Errorf("page read %d rows ending at %s %s, want 2 ending at old", n, lastID, lastAt)
+		n, lastID, lastAt, err := readHandPage(strings.NewReader("["+strings.Join(rows, ",")+"]"), each)
+		if n != 5 || lastID != "bare" || lastAt != "2026-12-01T00:00:04Z" {
+			t.Errorf("page read %d rows ending at %s %s, want 5 ending at bare", n, lastID, lastAt)
 		}
 		return err
 	})
-	if err != nil || len(hands) != 1 || hands[0].HandID != "old" || hands[0].Schema != history.SchemaV2 {
-		t.Fatalf("passed on %+v, %v; want only the schema 2 hand", hands, err)
+	if err != nil || len(hands) != 2 || hands[0].HandID != "first" || hands[1].HandID != "kept" {
+		t.Fatalf("passed on %+v, %v; want only the two hands of schema 3", hands, err)
 	}
-	if !strings.Contains(logged.String(), "!!! Skipping unreadable hand") || !strings.Contains(logged.String(), "hand new has schema 4") {
-		t.Errorf("logged %q, want the skip of hand new", logged.String())
+	for _, want := range []string{"hand old has schema 2", "hand new has schema 4", "hand bare has schema 0"} {
+		if !strings.Contains(logged.String(), "!!! Skipping unreadable hand: "+want) {
+			t.Errorf("logged %q, want the skip: %s", logged.String(), want)
+		}
 	}
 }

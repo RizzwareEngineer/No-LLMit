@@ -8,7 +8,7 @@ Writes, per day (America/New_York date the hand started):
   out/day=YYYY-MM-DD/decisions.parquet  one row per decision (the main table)
   out/day=YYYY-MM-DD/hands.parquet      one row per hand
   out/day=YYYY-MM-DD/seats.parquet      one row per player dealt into a hand
-  out/day=YYYY-MM-DD/attempts.parquet   one row per model call (empty for record schema 1)
+  out/day=YYYY-MM-DD/attempts.parquet   one row per model call
   out/day=YYYY-MM-DD/hands.jsonl        the raw hand records
   out/day=YYYY-MM-DD/pokerstars.txt     PokerStars-format hand histories
 and for the whole output dir:
@@ -124,16 +124,16 @@ def load_supabase(base, key, day=None, back=0):
 
 def export(hands, prompts, systems, out, seen=None, allow_empty_system_prompt=False, window=None):
     seen = set() if seen is None else seen
+    by_id = {p["prompt_id"]: p for p in prompts}
+    problems = check(hands, by_id, systems, seen, allow_empty_system_prompt)
+    if problems:
+        raise Refused(problems)
     days, prompts_by_day = defaultdict(list), defaultdict(list)
     for h in hands:
         days[hand_day(h)].append(h)
     day_of = {h["hand_id"]: hand_day(h) for h in hands}
     for p in prompts:
         prompts_by_day[day_of.get(p["prompt_id"].rsplit("-", 1)[0])].append(p)
-    by_id = {p["prompt_id"]: p for p in prompts}
-    problems = check(hands, by_id, systems, seen, allow_empty_system_prompt)
-    if problems:
-        raise Refused(problems)
     tables = {}
     for day, day_hands in sorted(days.items()):
         day_hands.sort(key=hh.start_order)
@@ -220,7 +220,7 @@ def main(argv=None):
     ap.add_argument("--day", help="YYYY-MM-DD or 'yesterday' (ET); Supabase only, default every day, one day at a time")
     ap.add_argument("--back", type=int, default=0, help="also re-export this many days before --day")
     ap.add_argument("--allow-empty-system-prompt", action="store_true",
-                    help="export old prompt versions whose system prompt was never saved")
+                    help="export prompt versions that come without a system prompt, such as the engine's local files")
     ap.add_argument("--fingerprint", action="store_true", help="print the schema fingerprint and exit")
     args = ap.parse_args(argv)
     if args.fingerprint:

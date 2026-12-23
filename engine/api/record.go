@@ -36,7 +36,7 @@ type handRecorder struct {
 
 func newHandRecorder(gs *game.GameState, tableID, tableKey string, rebought []int) *handRecorder {
 	r := &handRecorder{record: history.HandRecord{
-		Schema:     history.SchemaV3,
+		Schema:     history.Schema,
 		HandID:     fmt.Sprintf("%s-%06d", tableID, gs.HandNumber),
 		TableID:    tableID,
 		TableKey:   tableKey,

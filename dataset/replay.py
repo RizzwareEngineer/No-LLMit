@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 
+RECORD_SCHEMA = 3
 STREET_CARDS = {"preflop": 0, "flop": 3, "turn": 4, "river": 5}
 
 
@@ -17,7 +18,6 @@ class Replay:
     contributed: dict
     blind: dict
     folded: set
-    anomaly: bool
     problems: list
     small: int | None
     returns: list[tuple[str, int, int]]
@@ -45,7 +45,6 @@ def replay(h):
     stack = {s: seats[s]["stack_start"] for s in order}
     street_in = {s: 0 for s in order}
     total_in = {s: 0 for s in order}
-    returned = {s: 0 for s in order}
     blind = {s: 0 for s in order}
     folded, history, rows, problems = set(), [], [], []
     returns: list[tuple[str, int, int]] = []
@@ -63,13 +62,12 @@ def replay(h):
         if top > second:
             s = next(s for s in order if street_in[s] == top)
             put(s, second - top)
-            returned[s] += top - second
             returns.append((street, s, top - second))
 
     small = next((s for s in order if pos[s] == "SB"), None)
     if small is None:
         small = next((s for s in order if pos[s] == "BTN"), None)
-    blinds = sorted(h.get("blinds") or [], key=lambda b: b["seat"] != small)
+    blinds = sorted(h["blinds"], key=lambda b: b["seat"] != small)
     for b in blinds:
         s = b["seat"]
         if s not in seats or b["amount"] < 0 or b["amount"] > stack[s]:
@@ -132,34 +130,19 @@ def replay(h):
         rows.append({**state, "played_action": action, "chips_added": added, "street_total": street_in[s],
                      "is_all_in": all_in})
     close_street()
-    live = [s for s in order if s not in folded]
-    if len(live) == 1:
-        covered = total_in[live[0]] + returned[live[0]]
-        for s in order:
-            extra = total_in[s] - covered
-            if extra > 0:
-                put(s, -extra)
-                returned[s] += extra
-                returns.append((street, s, extra))
-
-    net = {int(k): v for k, v in h["result"]["net"].items()}
-    for k in net:
-        if k not in seats:
+    for k in h["result"]["net"]:
+        if int(k) not in seats:
             problems.append(f"{hid}: result.net names seat {k}, which was not dealt in")
-    contributed = dict(total_in)
-    anomaly = any(net.get(s, 0) + contributed[s] < 0 for s in order)
-    if anomaly:
-        contributed = {s: total_in[s] + returned[s] for s in order}
-    return Replay(rows=rows, contributed=contributed, blind=blind, folded=folded, anomaly=anomaly, problems=problems,
-                  small=small, returns=returns)
+    return Replay(rows=rows, contributed=total_in, blind=blind, folded=folded, problems=problems, small=small,
+                  returns=returns)
 
 
 def agrees(parsed, applied):
     if not parsed:
         return False
-    p, t, amount = kind(parsed.get("action")), kind(applied["type"]), applied.get("amount") or 0
+    p, t, amount = kind(parsed["action"]), kind(applied["type"]), applied.get("amount", 0)
     if p == "RAISE":
-        return t in ("RAISE", "BET", "ALL_IN") and amount == parsed.get("amount")
+        return t in ("RAISE", "BET", "ALL_IN") and amount == parsed["amount"]
     if p == "CALL":
         return t in ("CALL", "ALL_IN")
     if p in ("FOLD", "CHECK", "ALL_IN"):
@@ -175,7 +158,7 @@ def system_text(systems, version):
 def same_move(a, b):
     if a is None or b is None:
         return a is None and b is None
-    return (a.get("action"), a.get("amount") or 0, a.get("reason") or "") == (b.get("action"), b.get("amount") or 0, b.get("reason") or "")
+    return (a["action"], a["amount"] or 0, a["reason"]) == (b["action"], b["amount"] or 0, b["reason"])
 
 
 def check(hands, prompts_by_id, systems, seen, allow_empty_system_prompt=False):
@@ -185,17 +168,20 @@ def check(hands, prompts_by_id, systems, seen, allow_empty_system_prompt=False):
         if hid in seen:
             problems.append(f"{hid}: hand id appears twice")
         seen.add(hid)
+        if h.get("schema") != RECORD_SCHEMA:
+            problems.append(f"{hid}: record schema {h.get('schema', 'missing')}, only {RECORD_SCHEMA} is read")
+            continue
         net = h["result"]["net"]
         if sum(net.values()) != 0:
             problems.append(f"{hid}: nets sum to {sum(net.values())}, not zero")
         for a in h["actions"]:
             if a["prompt_id"] not in prompts_by_id:
                 problems.append(f"{hid}: no prompt row for decision {a['prompt_id']}")
-            if h.get("schema", 1) >= 2 and a["status"] == "ok" and not agrees(a.get("parsed"), a["applied"]):
-                problems.append(f"{a['prompt_id']}: status ok but parsed {a.get('parsed')} and applied {a['applied']} disagree")
-            final = (a.get("attempts") or [None])[-1]
-            if h.get("schema", 1) >= 2 and final is not None and not same_move(a.get("parsed"), final.get("parsed")):
-                problems.append(f"{a['prompt_id']}: parsed {a.get('parsed')} is not the final attempt's parsed {final.get('parsed')}")
+            if a["status"] == "ok" and not agrees(a["parsed"], a["applied"]):
+                problems.append(f"{a['prompt_id']}: status ok but parsed {a['parsed']} and applied {a['applied']} disagree")
+            final = a["attempts"][-1] if a["attempts"] else None
+            if final is not None and not same_move(a["parsed"], final["parsed"]):
+                problems.append(f"{a['prompt_id']}: parsed {a['parsed']} is not the final attempt's parsed {final['parsed']}")
             version = a.get("prompt_version") or h["config"]["prompt_version"]
             if not allow_empty_system_prompt and not system_text(systems, version):
                 empty.setdefault(version, a["prompt_id"])
@@ -214,6 +200,9 @@ def check_seats(h, r, seat_rows):
             problems.append(f"{h['hand_id']}: seat {s} net {row['net']} differs from result.net {net.get(s, 0)}")
         if row["won"] < 0:
             problems.append(f"{h['hand_id']}: seat {s} lost {-row['net']}, more than the {row['contributed']} it put in")
+        most = sum(min(chips, row["contributed"]) for chips in r.contributed.values())
+        if row["won"] > most:
+            problems.append(f"{h['hand_id']}: seat {s} won {row['won']}, more than the {most} its {row['contributed']} chips could win")
         if s in r.folded and row["won"] != 0:
             problems.append(f"{h['hand_id']}: seat {s} folded but result.net gives it {row['net']} for {row['contributed']} put in")
     return problems

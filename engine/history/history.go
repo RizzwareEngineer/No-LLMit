@@ -31,11 +31,7 @@ type HandRecord struct {
 	AIEV       map[string]float64 `json:"aiev,omitempty"`
 }
 
-const (
-	SchemaV1 = 1
-	SchemaV2 = 2
-	SchemaV3 = 3
-)
+const Schema = 3
 
 const (
 	StatusOK             = "ok"
@@ -199,8 +195,8 @@ func ReadHand(b []byte) (HandRecord, error) {
 }
 
 func CheckSchema(h HandRecord) error {
-	if h.Schema > SchemaV3 {
-		return fmt.Errorf("hand %s has schema %d; this engine reads up to %d", h.HandID, h.Schema, SchemaV3)
+	if h.Schema != Schema {
+		return fmt.Errorf("hand %s has schema %d; this engine reads only %d", h.HandID, h.Schema, Schema)
 	}
 	return nil
 }
