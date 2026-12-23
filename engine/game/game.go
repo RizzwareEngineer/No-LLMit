@@ -2,6 +2,7 @@ package game
 
 import (
 	"fmt"
+	"slices"
 	"time"
 )
 
@@ -240,20 +241,20 @@ func (gs *GameState) dealOne() {
 }
 
 func (gs *GameState) finishHand() {
+	hands, ranks := make([]HandResult, len(gs.Players)), make([]int, len(gs.Players))
+	for i, p := range gs.Players {
+		hands[i] = EvaluateHand(slices.Concat(p.HoleCards, gs.CommunityCards))
+		ranks[i] = hands[i].HandRank
+	}
 	gs.calculatePots()
-	gs.Winners = gs.awardPots(gs.CommunityCards, findWinners)
+	gs.Winners = gs.awardPots(ranks)
 	wonByFolds := gs.CountActivePlayers() == 1
-
 	for i := range gs.Winners {
+		w := &gs.Winners[i]
+		w.HandDesc = DescribeHand(hands[w.PlayerIdx])
 		if wonByFolds {
-			gs.Winners[i].HandDesc = "others folded"
-			continue
+			w.HandDesc = "others folded"
 		}
-		playerIdx := gs.Winners[i].PlayerIdx
-		allCards := append([]Card{}, gs.Players[playerIdx].HoleCards...)
-		allCards = append(allCards, gs.CommunityCards...)
-		result := EvaluateHand(allCards)
-		gs.Winners[i].HandDesc = DescribeHand(result)
 	}
 
 	for i := range gs.Players {

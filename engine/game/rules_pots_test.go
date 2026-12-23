@@ -62,13 +62,14 @@ func TestSidePotConstruction(t *testing.T) {
 	})
 }
 
-func winnersAre(byPot ...[]int) func([]Player, []Card, []int) []int {
-	next := 0
-	return func(_ []Player, _ []Card, _ []int) []int {
-		w := byPot[next]
-		next++
-		return append([]int{}, w...)
+func winnersAre(byPot ...[]int) []int {
+	ranks := make([]int, 3)
+	for pot, winners := range byPot {
+		for _, seat := range winners {
+			ranks[seat] = max(ranks[seat], len(byPot)-pot)
+		}
 	}
+	return ranks
 }
 
 func TestPotPayouts(t *testing.T) {
@@ -121,7 +122,7 @@ func TestPotPayouts(t *testing.T) {
 			gs := newTable(1000, 1000, 1000)
 			gs.ButtonIdx = c.button
 			gs.Pots, gs.Uncalled = c.pots, c.uncalled
-			paid := gs.awardPots(nil, winnersAre(c.winners...))
+			paid := gs.awardPots(winnersAre(c.winners...))
 			for i, p := range gs.Players {
 				if got := p.Stack - 1000; got != c.wantGain[i] {
 					t.Errorf("seat %d gained %d, want %d", i, got, c.wantGain[i])

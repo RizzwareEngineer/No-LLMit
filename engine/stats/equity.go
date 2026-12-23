@@ -140,14 +140,7 @@ func expectedWinnings(holes [][]game.Card, board []game.Card, pots []game.Pot) [
 			ranks[i] = game.HandRank(cards[i][:])
 		}
 		for _, p := range pots {
-			best = best[:0]
-			for _, i := range p.EligiblePlayers {
-				if len(best) == 0 || ranks[i] > ranks[best[0]] {
-					best = append(best[:0], i)
-				} else if ranks[i] == ranks[best[0]] {
-					best = append(best, i)
-				}
-			}
+			best = game.BestAmong(p.EligiblePlayers, ranks, best)
 			for _, i := range best {
 				won[i] += float64(p.Amount) / float64(len(best))
 			}
