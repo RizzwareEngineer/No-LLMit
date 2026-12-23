@@ -237,7 +237,8 @@ func (gs *GameState) AdvanceStreet() error {
 	gs.collectBetsIntoPot()
 
 	if gs.CountActivePlayers() == 1 {
-		return gs.finishHandOnePlayerRemains()
+		gs.finishHand()
+		return nil
 	}
 	runOut := gs.CountActiveNonAllInPlayers() <= 1
 
@@ -252,7 +253,8 @@ func (gs *GameState) AdvanceStreet() error {
 		gs.Street = StreetRiver
 		gs.dealOne()
 	case StreetRiver:
-		return gs.resolveShowdown()
+		gs.finishHand()
+		return nil
 	}
 
 	gs.resetBettingRound()
@@ -274,20 +276,16 @@ func (gs *GameState) dealOne() {
 	gs.CommunityCards = append(gs.CommunityCards, gs.deck.Deal(1)[0])
 }
 
-func (gs *GameState) finishHandOnePlayerRemains() error {
-	winner := gs.awardPotToLastPlayer()
-	if winner != nil {
-		gs.Winners = []Winner{*winner}
-	}
-	gs.completeHand()
-	return nil
-}
-
-func (gs *GameState) resolveShowdown() error {
+func (gs *GameState) finishHand() {
 	gs.calculatePots()
 	gs.Winners = gs.awardPots(gs.CommunityCards, findWinners)
+	wonByFolds := gs.CountActivePlayers() == 1
 
 	for i := range gs.Winners {
+		if wonByFolds {
+			gs.Winners[i].HandDesc = "others folded"
+			continue
+		}
 		playerIdx := gs.Winners[i].PlayerIdx
 		allCards := append([]Card{}, gs.Players[playerIdx].HoleCards...)
 		allCards = append(allCards, gs.CommunityCards...)
@@ -296,11 +294,10 @@ func (gs *GameState) resolveShowdown() error {
 		gs.Winners[i].HandDesc = getHandDescription(result)
 	}
 
-	gs.completeHand()
-	return nil
-}
-
-func (gs *GameState) completeHand() {
+	for i := range gs.Players {
+		p := &gs.Players[i]
+		p.Winnings += p.Stack - p.HandStartStack
+	}
 	gs.Street = StreetComplete
 	gs.LLMActionsThisHand = []LLMAction{}
 }
