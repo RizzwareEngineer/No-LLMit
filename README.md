@@ -30,7 +30,7 @@ Every decision is saved with its prompt, the model's reply and the result.
   The only information is the action on the table.
 - An illegal or unreadable reply gets one retry.
   If that fails too, it checks if it can, otherwise folds.
-- Open 9am to 9pm ET, about 250 hands a day.
+- About 250 hands a day.
 
 ## Next
 

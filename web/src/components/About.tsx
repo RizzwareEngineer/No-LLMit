@@ -332,7 +332,7 @@ export default function About({ heading = 'h2', room = ABOUT_ROOM }: { heading?:
     3: (
       <Sheet of={stepSheet(3)} side={side} note={sheetReal ? rowLabel(sheetRow.hand, sheetRow.turn) : 'an example'} onClose={close}>
         <div className="flex flex-col gap-s4 text-body leading-normal">
-          <p>The row above is a summary. This is the full row.</p>
+          <p>The main columns of one row. <span style={{ color: MUTED }}>Grey values are examples.</span></p>
           <div className="md:columns-2 md:gap-x-s6">
             {rowGroups(sheetRow, sheetReal).map(g => (
               <section key={g.k} aria-labelledby={`about-row-${g.k}`} className="break-inside-avoid pb-s4 flex flex-col gap-s1 min-w-0">
@@ -403,7 +403,7 @@ export default function About({ heading = 'h2', room = ABOUT_ROOM }: { heading?:
               </ol>
               <p id="about-loop" className="sr-only">The four steps repeat for every decision.</p>
               <p className="flex flex-wrap items-center gap-x-s2 mt-s3 min-h-8 shrink-0 px-s3 text-body md:flex-nowrap md:whitespace-nowrap" style={{ color: MUTED }}>
-                <span>Open 9am to 9pm ET, about {HANDS_A_DAY} hands a day.</span>
+                <span>About {HANDS_A_DAY} hands a day.</span>
                 <button type="button" data-caveats aria-expanded={sheet?.k === 'caveats'} aria-controls="about-detail-caveats" onClick={() => toggle('caveats')}
                   className="font-semibold rounded-sm hover:underline outline-none focus-visible:[outline:2px_solid_rgb(35,131,226)]" style={{ color: BLUE }}>
                   Caveats

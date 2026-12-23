@@ -1,4 +1,4 @@
-import { DATA_COLS, replyText, type ColKey, type DataRow } from './aboutData';
+import { DATA_COLS, type ColKey, type DataRow } from './aboutData';
 import { actionCode } from './actions';
 import { EXAMPLE_REPLY, EXAMPLE_USER_PROMPT } from './systemPrompt';
 
@@ -12,7 +12,7 @@ export const EXAMPLE_ROW = {
     { street: 'preflop', seat: 0, position: 'SB', action: 'small_blind', street_total: 5, is_all_in: false },
     { street: 'preflop', seat: 1, position: 'BB', action: 'big_blind', street_total: 10, is_all_in: false },
   ], tokens_in: 431, tokens_out: 41, reasoning_tokens: 0, cost_usd: 0.000021, latency_ms: 1840,
-  all_in_ev: null, decision_id: 'tbl_3f9a1c2e7b4d5a60-000042-07', hand_id: 'tbl_3f9a1c2e7b4d5a60-000042', decided_at: '2026-12-07T14:03:22Z',
+  chips: 100, net_bb: 18, decision_id: 'tbl_3f9a1c2e7b4d5a60-000042-07', hand_id: 'tbl_3f9a1c2e7b4d5a60-000042', decided_at: '2026-12-07T14:03:22Z',
 };
 export const PROMPT_SHOWN = 72;
 export const shortPrompt = (p: string) => {
@@ -45,9 +45,7 @@ function playedWord(r: DataRow): string {
 
 export function rowGroups(r: DataRow, real: boolean): RowGroup[] {
   const said = r.parsed;
-  const reply = replyText(r);
-  const read = real && !!reply;
-  const seen = real && !!r.input;
+  const [rejected, reply] = r.retried ? r.replies : [null, ...r.replies];
   const bbs = (n: number) => (r.bb > 0 ? Math.round((n / r.bb) * 10) / 10 : n);
   const total = SIZED.includes(r.action) || r.action === 'ALL_IN';
   const kinds = r.legalActions.map(l => l.type);
@@ -60,8 +58,8 @@ export function rowGroups(r: DataRow, real: boolean): RowGroup[] {
     ] },
     { k: 'saw', title: TITLE.saw, fields: [
       ['street', r.saw.street, real],
-      ['position', r.saw.position, real && r.saw.position !== ''],
-      ['hole_cards', r.saw.hole, real && r.saw.hole.length > 0],
+      ['position', r.saw.position, real],
+      ['hole_cards', r.saw.hole, real],
       ['board', r.saw.board, real],
       ['pot_before', r.saw.pot, real],
       ['to_call', r.saw.toCall, real],
@@ -69,29 +67,29 @@ export function rowGroups(r: DataRow, real: boolean): RowGroup[] {
       ['effective_stack', EXAMPLE_ROW.effective_stack, false],
       ['stacks_behind', EXAMPLE_ROW.stacks_behind, false],
       ['actions_before', EXAMPLE_ROW.actions_before, false],
-      ['legal_actions', r.legalActions.map(l => ({ type: datasetWord(l.type), amount: l.amount ?? null, min: l.min ?? null, max: l.max ?? null })), real && r.legalActions.length > 0],
-      ['user_prompt', shortPrompt(r.input), seen],
+      ['legal_actions', r.legalActions.map(l => ({ type: datasetWord(l.type), amount: l.amount ?? null, min: l.min ?? null, max: l.max ?? null })), real],
+      ['user_prompt', shortPrompt(r.input), real],
       ['prompt_version', EXAMPLE_ROW.prompt_version, false],
     ] },
     { k: 'did', title: TITLE.did, fields: [
-      ['parsed_action', datasetWord(said?.action, kinds), read],
-      ['parsed_raise_to', said?.amount || null, read],
+      ['parsed_action', datasetWord(said?.action, kinds), real],
+      ['parsed_raise_to', said?.amount || null, real],
       ['played_action', playedWord(r), real],
       ['is_all_in', r.action === 'ALL_IN', real],
-      ['chips_added', r.action === 'CALL' ? r.amount : r.action === 'FOLD' || r.action === 'CHECK' ? 0 : 60, real && !total],
-      ['street_total', total ? r.amount : 60, real && total],
+      ['chips_added', r.action === 'CALL' ? r.amount : r.action === 'FOLD' || r.action === 'CHECK' ? 0 : EXAMPLE_ROW.chips, real && !total],
+      ['street_total', total ? r.amount : EXAMPLE_ROW.chips, real && total],
       ['status', r.status, real],
       ['retried', r.retried, real],
-      ['rejected_reply', r.replies.length > 1 ? r.replies[0] : null, read],
+      ['rejected_reply', rejected ?? null, real],
     ] },
     { k: 'why', title: TITLE.why, fields: [
-      ['parsed_reason', said?.reason ?? null, read],
-      ['raw_reply', reply, read],
+      ['parsed_reason', said?.reason ?? null, real],
+      ['raw_reply', reply ?? null, real],
       ['reasoning_text', EXAMPLE_ROW.reasoning, false],
     ] },
     { k: 'result', title: TITLE.result, fields: [
-      ['hand_net_bb', r.net === null ? null : bbs(r.net), real && r.net !== null],
-      ['hand_all_in_ev_net_bb', EXAMPLE_ROW.all_in_ev, false],
+      ['hand_net_bb', r.net === null ? EXAMPLE_ROW.net_bb : bbs(r.net), real && r.net !== null],
+      ['hand_all_in_ev_net_bb', EXAMPLE_ROW.net_bb, false],
     ] },
     { k: 'cost', title: 'Cost', fields: [
       ['tokens_in', EXAMPLE_ROW.tokens_in, false],
@@ -104,9 +102,9 @@ export function rowGroups(r: DataRow, real: boolean): RowGroup[] {
       ['decision_id', EXAMPLE_ROW.decision_id, false],
       ['hand_id', EXAMPLE_ROW.hand_id, false],
       ['decision_number', r.turn, real],
-      ['table_key', r.table, real && r.table !== ''],
-      ['small_blind', r.sb, real && r.bb > 0],
-      ['big_blind', r.bb, real && r.bb > 0],
+      ['table_key', r.table, real],
+      ['small_blind', r.sb, real],
+      ['big_blind', r.bb, real],
       ['table_buy_in', r.depth !== null ? r.depth * r.bb : 2000, real && r.depth !== null],
       ['decided_at', EXAMPLE_ROW.decided_at, false],
     ] },

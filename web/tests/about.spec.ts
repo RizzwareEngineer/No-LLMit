@@ -398,6 +398,23 @@ test('an accepted reply in odd dress has no note on About, and its full row hold
   await expect(sheet(page, 3).locator('[data-row-field="parsed_raise_to"]')).toHaveText('300');
 });
 
+test('a second try without an answer reads on About as the dataset keeps it, and the panel says what its grey values are', async ({ page }) => {
+  const client = await routeToFrozenEngine(page);
+  const row = (await frozenAction()).tables[DEFAULT_TABLE], turn = row.turn!;
+  await openAbout(page);
+  await toStep(page, 3);
+  const move = { ...turn.move!, action: 'FOLD', amount: 0, reason: '', replies: ['ACTION: check\nREASON: Free card.'], parsed: { action: 'CHECK', amount: 0, reason: 'Free card.' }, status: 'illegal', retried: true };
+  await client.push(frameOf({ [DEFAULT_TABLE]: { ...row, turn: { ...turn, turn: turn.turn + 1, move } } }));
+  await expect(frame(page).locator('[data-lit-label]')).toHaveText(new RegExp(`decision ${turn.turn + 1}$`));
+  await expect(frame(page).locator('tr[data-lit] [data-cell="did"]')).toContainText('illegal reply, folded');
+  await expect(frame(page).locator('tr[data-lit] [data-cell="why"]')).toHaveText('no readable reason');
+  await cue(page).click(IN_VIEW);
+  const field = (name: string) => sheet(page, 3).locator(`[data-row-field="${name}"]`);
+  for (const name of ['parsed_action', 'parsed_raise_to', 'parsed_reason', 'raw_reply']) await expect(field(name)).toHaveText('null');
+  await expect(field('rejected_reply')).toHaveText(JSON.stringify(move.replies[0]));
+  await expect(sheet(page, 3)).toContainText('The main columns of one row. Grey values are examples.');
+});
+
 test('somebody who joins just after a hand has ended sees its last decision on About: the prompt, the reply and the row', async ({ page }) => {
   const client = await routeToFrozenEngine(page);
   const snapshot = await frozenSnapshot(), row = (await frozenAction()).tables[DEFAULT_TABLE], turn = row.turn!;
