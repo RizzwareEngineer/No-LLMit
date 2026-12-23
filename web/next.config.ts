@@ -17,7 +17,7 @@ const nextConfig: NextConfig = {
         { key: 'Content-Security-Policy', value: "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'" },
         { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), payment=(), usb=()' },
       ],
-    }, ...['/logos/:path*', '/why/:path*'].map(source => ({
+    }, ...['/logos/:path*', '/example-hands.json'].map(source => ({
       source,
       headers: [{ key: 'Cache-Control', value: 'public, max-age=86400, must-revalidate' }],
     }))];

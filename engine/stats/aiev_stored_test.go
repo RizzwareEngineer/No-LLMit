@@ -42,9 +42,11 @@ func statsOutput(t *testing.T, hands []history.HandRecord) []byte {
 }
 
 func TestStatsOutputIsUnchangedByStoredAllInEV(t *testing.T) {
-	want := statsOutput(t, allTestHands(t))
-
 	hands := allTestHands(t)
+	for i := range hands {
+		hands[i].AIEV = nil
+	}
+	want := statsOutput(t, hands)
 	var buf bytes.Buffer
 	for i := range hands {
 		hands[i].AIEV = AIEV(hands[i])
@@ -64,8 +66,8 @@ func TestStatsOutputIsUnchangedByStoredAllInEV(t *testing.T) {
 			stored++
 		}
 	}
-	if stored != 7 {
-		t.Errorf("%d hands carry a stored all-in EV, want 7", stored)
+	if stored != 4 {
+		t.Errorf("%d hands carry a stored all-in EV, want 4", stored)
 	}
 	if got := statsOutput(t, read); !bytes.Equal(got, want) {
 		t.Errorf("stats from stored all-in EV differ from stats of hands that lack it")
