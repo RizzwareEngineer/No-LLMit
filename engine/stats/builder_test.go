@@ -122,12 +122,17 @@ func TestTheRunningCIAgreesWithTheTwoPassCIToSixSignificantDigits(t *testing.T) 
 		projected[i] = Project(h)
 	}
 	b := NewBuilder()
+	bbs := map[string][]float64{}
 	for _, h := range projected {
 		b.Add(h)
+		for _, s := range h.seats {
+			name := s.name.Value()
+			bbs[name] = append(bbs[name], float64(s.net)/float64(h.BigBlind))
+		}
 	}
 	models := 0
 	for name, a := range b.accs {
-		got, want := b.result(a).BB100CI, twoPassCI(a.bbs, cumMean(a.bbCum))
+		got, want := b.result(a).BB100CI, twoPassCI(bbs[name], cumMean(a.bbCum))
 		if (got == nil) != (want == nil) {
 			t.Fatalf("%s: running %v, two-pass %v", name, got, want)
 		}
