@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ModelStats } from './stats';
-import { type Timeline, crossing, handsAt, lastAtOrBefore, matchupsAt, onTable, parse, playedAt, profilesAt, replayable } from './timeline';
+import { type Timeline, crossing, handsAt, lastAtOrBefore, matchupsAt, onTable, parse, playedAt, profilesAt, replayable, sampleAt } from './timeline';
 
 const model = (m: Partial<ModelStats>) => ({ cumulative_bb: [[0, 0]], ...m }) as ModelStats;
 
@@ -159,5 +159,11 @@ describe('crossing', () => {
 
   it('is nothing when the lines never cross', () => {
     expect(crossing([[0, 0], [10, 1]], [[0, 5], [10, 5]], [0, 10])).toBeNull();
+  });
+});
+
+describe('sampleAt on a sent point', () => {
+  it('returns the point itself, so a half tenth prints as it does elsewhere', () => {
+    expect(sampleAt([[0, -800], [200, 0.05]], [200])).toEqual([0.05]);
   });
 });

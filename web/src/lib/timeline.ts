@@ -175,7 +175,7 @@ export function sampleAt(pts: [number, number][], ns: number[]) {
     if (pts.length < 2) return pts[0]?.[1] ?? 0;
     while (j < pts.length - 2 && pts[j + 1][0] < n) j++;
     const [n0, v0] = pts[j], [n1, v1] = pts[j + 1];
-    return n1 === n0 ? v1 : v0 + Math.min(1, Math.max(0, (n - n0) / (n1 - n0))) * (v1 - v0);
+    return n1 === n0 || n >= n1 ? v1 : v0 + Math.max(0, (n - n0) / (n1 - n0)) * (v1 - v0);
   });
 }
 
