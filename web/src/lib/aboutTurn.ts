@@ -111,9 +111,6 @@ export function rowGroups(r: DataRow, real: boolean): RowGroup[] {
   ];
 }
 
-export const columnCount = (groups: readonly RowGroup[]) => groups.reduce((n, g) => n + g.fields.length, 0);
-export const FULL_ROW_COLUMNS = columnCount(rowGroups(EXAMPLE, false));
-
 export type ReplyPart = 'action' | 'amount' | 'reason';
 export type ReplySeg = { text: string; part?: ReplyPart };
 export const replySegs = (text: string): ReplySeg[][] => text.split('\n').map(l => {

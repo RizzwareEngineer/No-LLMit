@@ -101,3 +101,28 @@ test('after ten refused tries the page says it cannot reach the server and offer
   await expect(connecting).toHaveCount(0);
   await expect(gaveUp).toHaveCount(0);
 });
+
+test('with several winners the box on the table and on a phone name the one who won most, side pots added up, with the hand of that winner, and equal amounts keep the order of the seats', async ({ page }) => {
+  const snapshot = await frozenSnapshot();
+  const client = await routeToFrozenEngine(page);
+  await page.goto('/');
+  await expect.poll(() => readTable(page).then(t => t.seats.length)).toBeGreaterThan(5);
+  const table = snapshot.tables[DEFAULT_TABLE];
+  const done = finishedHand(table.state, snapshot.now);
+  const box = page.locator('section[data-screen] [data-felt] [data-pot]').first();
+  const felt = page.locator('section[data-screen] [data-felt]').first();
+  const won = (playerIdx: number, amount: number) => ({ playerIdx, amount, handDesc: `Hand of seat ${playerIdx}` });
+  const show = (winners: ReturnType<typeof won>[]) => client.push(frameOf({ [DEFAULT_TABLE]: { ...table, state: { ...done, winners } } }, snapshot.now));
+  const names = done.players.map(p => p.name);
+  for (const [width, more] of [[1440, '+2 more'], [390, '+2']] as const) {
+    await page.setViewportSize({ width, height: 844 });
+    await show([won(0, 100), won(5, 300), won(1, 100), won(5, 200)]);
+    await expect(box).toContainText(names[5]);
+    await expect(box).toContainText('+500');
+    await expect(box).toContainText(more);
+    await expect(felt).toContainText('Hand of seat 5');
+    await show([won(3, 401), won(0, 100), won(1, 401)]);
+    await expect(box).toContainText(names[1]);
+    await expect(felt).toContainText('Hand of seat 1');
+  }
+});

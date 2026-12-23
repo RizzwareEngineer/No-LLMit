@@ -97,8 +97,6 @@ export const DATA_COLS: { k: ColKey; label: string }[] = [
   { k: 'why', label: 'Why, in its words' },
   { k: 'result', label: 'Hand result' },
 ];
-export const moreColumns = (fullRow: number) => Math.max(0, fullRow - DATA_COLS.length);
-export const moreLabel = (fullRow: number) => `${moreColumns(fullRow)} more columns`;
 export const MORE_HINT = 'Each row also keeps the exact prompt, the raw reply and reasoning, the legal moves, tokens, cost and time.';
 
 const SUIT: Record<string, string> = { s: '♠', h: '♥', d: '♦', c: '♣' };
