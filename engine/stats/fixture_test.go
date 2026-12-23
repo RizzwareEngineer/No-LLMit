@@ -255,7 +255,7 @@ func TestAllInAdjustedBB100ScoresTheTurnAllInByEquity(t *testing.T) {
 		}{{"seats in order", false}, {"the folded seat listed first", true}} {
 			fixture := fixtureHands(t)
 			records := []history.HandRecord{fixture[4], fixture[2], againAt(fixture[4], 4)}
-			b := NewBuilder(20)
+			b := NewBuilder()
 			for _, r := range records {
 				if c.reversed {
 					r.Seats = slices.Clone(r.Seats)

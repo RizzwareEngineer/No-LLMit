@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { brotliDecompressSync } from 'node:zlib';
 import { expect, test, type Page } from '@playwright/test';
-import { DEFAULT_TABLE, addressTrail, engineStats, expectedTable, frozenSnapshot, readTable, routeToCrowdEngine, routeToFrozenEngine, routeToStatsEngine, sortedKeys } from './fixture/table';
+import { DEFAULT_TABLE, addressTrail, engineSnapshot, engineStats, expectedTable, frozenSnapshot, readTable, routeToCrowdEngine, routeToFrozenEngine, routeToStatsEngine, sortedKeys, tableName } from './fixture/table';
 import { CROWD_ENGINE_URL, STATS_ENGINE_URL } from './fixture/ports';
 import { signed } from '../src/lib/format';
 import { ALL_LLMS } from '../src/lib/constants';
@@ -23,6 +24,7 @@ const MATCHUPS_BY_HAND: Record<string, Record<string, string>> = {
   'Gemma 3 12B': { 'GPT-OSS 20B': '−730.0', 'Llama 3.1 8B': 'never sat together', 'Claude Haiku 5.5': '−70.0' },
 };
 
+const HIGHER_TABLE = '10-20-200bb';
 const NEVER = 'never sat together';
 type Vs = Record<string, { net_chips: number; hands: number; pots: number }>;
 type Played = { name: string; hands: number; bb100: number; vs?: Vs };
@@ -41,11 +43,21 @@ const PROFILE_COLUMNS: [string, ProfileKey][] = [
   ['C-bet', 'cbet'], ['Fold to c-bet', 'fold_to_cbet'], ['WTSD', 'wtsd'], ['W$SD', 'wsd'], ['Fold when check free', 'fold_when_check_free'], ['Misses', 'miss_rate'],
 ];
 
-test('Stats shows the hand-computed figures of the fixture hands in Profiles and Matchups, a model profile opens from Profiles and Back or Escape closes it, every view keeps the address at /, and the About cue goes on to About', async ({ page }) => {
+async function arrowTo(page: Page, arrow: string, to: string, from: string) {
+  await page.keyboard.press(arrow);
+  await expect.poll(async () => isDeepStrictEqual(await readTable(page), expectedTable((await engineSnapshot(STATS_ENGINE_URL)).tables[to])), { message: `${arrow} shows ${to}` }).toBe(true);
+  await expect(page.locator('[data-table-nav]'), `${to} has landed`).not.toHaveCSS('pointer-events', 'none');
+  await expect(page.getByRole('group', { name: 'Neighbour tables' }).getByRole('button', { name: tableName(from).replace(', ', ' · '), exact: true })).toBeEnabled();
+}
+
+test('the right and left arrow keys move between the two tables, Stats shows the hand-computed figures of the fixture hands in Profiles and Matchups, a model profile opens from Profiles and Back or Escape closes it, every view keeps the address at /, and the About cue goes on to About', async ({ page }) => {
   const seen = await addressTrail(page);
   const played = (await fixtureOf(STATS_ENGINE_URL)).models.filter(m => m.hands > 0).map(m => m.name);
   await routeToStatsEngine(page);
   await page.goto('/');
+  await expect(page.getByRole('group', { name: 'Neighbour tables' }).getByRole('button', { name: tableName(HIGHER_TABLE).replace(', ', ' · '), exact: true })).toBeEnabled();
+  await arrowTo(page, 'ArrowRight', HIGHER_TABLE, DEFAULT_TABLE);
+  await arrowTo(page, 'ArrowLeft', DEFAULT_TABLE, HIGHER_TABLE);
   await page.getByRole('button', { name: 'Stats', exact: true }).click();
   await expect(page.locator('#race-panel [data-pill]').first()).toBeVisible({ timeout: 20_000 });
   await page.locator('#race-panel').click();

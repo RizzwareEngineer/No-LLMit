@@ -189,3 +189,65 @@ func abs(x int) int {
 	}
 	return x
 }
+
+func TestMixedBlindsMoveChipsOnlyBetweenModels(t *testing.T) {
+	b := NewBuilder()
+	untabled := 0
+	for _, h := range generatedHands(t, 6000, 9) {
+		if h.TableKey == "" {
+			untabled++
+		}
+		b.Add(Project(h))
+	}
+	if len(b.blinds) != 4 || len(b.tables) != 4 || untabled == 0 {
+		t.Fatalf("%d blinds, %d tables, %d hands at no table", len(b.blinds), len(b.tables), untabled)
+	}
+	type side struct {
+		bbs float64
+		vs  map[string]*vsAcc
+	}
+	scopes := map[string]map[string]side{"all tables": {}}
+	for name, a := range b.accs {
+		scopes["all tables"][name] = side{last(a.bbCum), a.vs}
+	}
+	for key, tb := range b.tables {
+		scopes[key] = map[string]side{}
+		for name, a := range tb.models {
+			scopes[key][name] = side{a.bbs, a.vs}
+		}
+	}
+	for scope, models := range scopes {
+		sum, moved := 0.0, 0.0
+		for name, m := range models {
+			sum += m.bbs * float64(b.ref)
+			for other, v := range m.vs {
+				moved += math.Abs(v.bbs)
+				if back := models[other].vs[name].bbs; back != -v.bbs {
+					t.Errorf("%s: %s wins %v bb from %s, who wins %v bb back", scope, name, v.bbs, other, back)
+				}
+			}
+		}
+		if math.Abs(sum) > 1e-6 || moved == 0 {
+			t.Errorf("%s: before rounding the models' chips add to %v with %v bb moved, want 0 and some", scope, sum, moved)
+		}
+	}
+	s := b.Stats()
+	t.Run("rounded chips add to zero within half a chip for each model", func(t *testing.T) {
+		all := 0
+		for _, m := range s.Models {
+			all += m.NetChips
+		}
+		if 2*abs(all) > len(s.Models) {
+			t.Errorf("all tables: %d models add to %d chips", len(s.Models), all)
+		}
+		for _, tb := range s.Tables {
+			sum := 0
+			for _, m := range tb.Models {
+				sum += m.NetChips
+			}
+			if 2*abs(sum) > len(tb.Models) {
+				t.Errorf("%s: %d models add to %d chips", tb.Key, len(tb.Models), sum)
+			}
+		}
+	})
+}

@@ -6,6 +6,7 @@ import (
 	"math"
 	"math/rand"
 	"os"
+	"reflect"
 	"testing"
 	"time"
 
@@ -49,7 +50,7 @@ func TestABuilderFedHandByHandMatchesOneBuiltAtOnce(t *testing.T) {
 	for i, h := range hands {
 		projected[i] = Project(h)
 	}
-	b := NewBuilder(Blinds(projected)...)
+	b := NewBuilder()
 	for i, h := range projected {
 		b.Add(h)
 		if i%97 == 0 {
@@ -61,6 +62,42 @@ func TestABuilderFedHandByHandMatchesOneBuiltAtOnce(t *testing.T) {
 	want, _ := json.Marshal([]any{s1, t1})
 	if string(got) != string(want) {
 		t.Error("the builder fed hand by hand differs from one built at once")
+	}
+}
+
+func TestChipsFollowTheMostPlayedBlindAsHandsArrive(t *testing.T) {
+	hands := fixtureHands(t)
+	b := NewBuilder()
+	for _, c := range []struct {
+		hand             history.HandRecord
+		blind, net, lost int
+		matchups         [][4]int
+	}{
+		{hands[0], 10, 35, 0, [][4]int{{1, 0, 2, 30}}},
+		{hands[2], 20, 150, 0, [][4]int{{1, 0, 2, 60}, {2, 0, 1, 60}}},
+		{hands[1], 10, 65, 0, [][4]int{{1, 0, 2, 30}, {2, 0, 1, 30}, {3, 1, 2, 390}}},
+		{hands[4], 20, -870, 2010, [][4]int{{1, 0, 2, 60}, {2, 0, 1, 60}, {3, 1, 2, 780}, {4, 0, 1, -1000}}},
+	} {
+		b.Add(Project(c.hand))
+		s := b.Stats()
+		m := modelsByName(s)[claude]
+		if s.Scope.BigBlind != c.blind || m.NetChips != c.net || m.BiggestPotLost != c.lost {
+			t.Errorf("after %d hands: blind %d, Claude nets %d and lost at most %d, want %d, %d and %d", b.n, s.Scope.BigBlind, m.NetChips, m.BiggestPotLost, c.blind, c.net, c.lost)
+		}
+		if got := b.Timeline().Matchups.Rows; !reflect.DeepEqual(got, c.matchups) {
+			t.Errorf("after %d hands: matchups %v, want %v", b.n, got, c.matchups)
+		}
+	}
+}
+
+func TestABigBlindOfZeroOrLessCountsAsOne(t *testing.T) {
+	for _, bb := range []int{0, -10} {
+		h := fixtureHands(t)[0]
+		h.Config.BigBlind = bb
+		s := Compute([]history.HandRecord{h})
+		if m := modelsByName(s)[claude]; s.Scope.BigBlind != 1 || m.NetChips != 35 || m.BB100 != 3500 {
+			t.Errorf("big blind %d: counted at %d, Claude nets %d chips and %v bb/100, want 1, 35 and 3500", bb, s.Scope.BigBlind, m.NetChips, m.BB100)
+		}
 	}
 }
 
@@ -84,7 +121,7 @@ func TestTheRunningCIAgreesWithTheTwoPassCIToSixSignificantDigits(t *testing.T) 
 	for i, h := range hands {
 		projected[i] = Project(h)
 	}
-	b := NewBuilder(Blinds(projected)...)
+	b := NewBuilder()
 	for _, h := range projected {
 		b.Add(h)
 	}
