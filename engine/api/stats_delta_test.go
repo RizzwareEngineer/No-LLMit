@@ -60,8 +60,7 @@ func TestTheHandEndStatsMessageCarriesRoundedChangesThatRebuildTheRows(t *testin
 	hands := mixedHands(t, 320)
 	c := scaleCache(hands[:150])
 	held := &heldStats{models: map[string]stats.Model{}, tables: map[string]stats.Table{}}
-	var s stats.Stats
-	json.Unmarshal(c.all.json, &s)
+	_, s := fullStats(t, c)
 	for _, m := range s.Models {
 		held.models[m.Name] = roundModel(m)
 	}
@@ -76,8 +75,7 @@ func TestTheHandEndStatsMessageCarriesRoundedChangesThatRebuildTheRows(t *testin
 		c.recompute()
 		raw := lastStatsPayload(t, c, seq)
 		ev, rows := held.apply(t, raw)
-		var now stats.Stats
-		json.Unmarshal(c.all.json, &now)
+		_, now := fullStats(t, c)
 		for _, m := range now.Models {
 			if want := roundModel(m); !reflect.DeepEqual(held.models[m.Name], want) {
 				t.Fatalf("hand %d: %s rebuilt from the changes differs from the rounded row", k, m.Name)
@@ -120,11 +118,5 @@ func TestTheHandEndStatsMessageCarriesRoundedChangesThatRebuildTheRows(t *testin
 	}
 	if tails == 0 || wholes == 0 {
 		t.Errorf("%d curve tails and %d whole curves; want both, the stride changes at 200 hands", tails, wholes)
-	}
-	c.hub.mu.RLock()
-	full := parseFrames(t, c.hub.stats)[0]
-	c.hub.mu.RUnlock()
-	if full.Type != MsgStats || string(full.Payload) != string(c.all.json) {
-		t.Error("the stream's full stats differ from GET /api/stats")
 	}
 }

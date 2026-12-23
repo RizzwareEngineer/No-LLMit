@@ -254,7 +254,7 @@ func TestPagesAreReadWhileATablePlays(t *testing.T) {
 	}
 	reads := []func() error{
 		get((&Server{tables: tables}).handleUsage, "/api/usage"),
-		get(c.handle, "/api/stats?table="+tbl.cfg.key()),
+		get(c.handleTimeline, "/api/stats/timeline"),
 		func() error { _, err := h.since(0, true).snapshotFrame(); return err },
 	}
 	tbl.startGame()
