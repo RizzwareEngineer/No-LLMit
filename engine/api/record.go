@@ -113,9 +113,9 @@ func (r *handRecorder) endDecision(turn llmTurn) {
 		latency := d.LatencyMs
 		a.LatencyMs = &latency
 	}
-	a.Retried = d.Retried
+	a.Retried = turn.retried()
 	a.Status = turn.status()
-	a.PromptVersion, a.Model = d.PromptVersion, d.Model
+	a.PromptVersion = d.PromptVersion
 	a.Applied = turn.applied
 	decidedAt := turn.decidedAt.UTC()
 	a.DecidedAt = &decidedAt
@@ -125,15 +125,16 @@ func (r *handRecorder) endDecision(turn llmTurn) {
 	a.Attempts = []history.AttemptRecord{}
 
 	p := &r.prompts[len(r.prompts)-1]
-	p.Prompt, p.RetryPrompt = cmp.Or(d.Prompt, turn.prompt), d.RetryPrompt
-	if len(d.Attempts) == 0 {
-		p.RawReply = d.Raw
-	}
+	p.Prompt = cmp.Or(d.Prompt, turn.prompt)
 	for _, at := range d.Attempts {
 		a.Attempts = append(a.Attempts, at.AttemptRecord)
 		pa := PromptAttempt{Attempt: at.Attempt, Raw: at.Raw, Reasoning: at.Reasoning}
 		if at.Attempt > 1 {
-			pa.RetryPrompt = nonEmpty(d.RetryPrompt)
+			p.RetryPrompt = cmp.Or(at.RetryPrompt, d.RetryPrompt)
+			pa.RetryPrompt = nonEmpty(p.RetryPrompt)
+		}
+		if at.Model != nil {
+			a.Model = *at.Model
 		}
 		p.Attempts = append(p.Attempts, pa)
 		p.RawReply = ""
@@ -151,9 +152,7 @@ func (r *handRecorder) endDecision(turn llmTurn) {
 		if r.record.Seats[i].Seat != a.Seat {
 			continue
 		}
-		if d.Model != "" {
-			r.record.Seats[i].Model = d.Model
-		}
+		r.record.Seats[i].Model = cmp.Or(a.Model, r.record.Seats[i].Model)
 		if a.ModelRequested != nil {
 			r.record.Seats[i].ModelRequested = a.ModelRequested
 		}

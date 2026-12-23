@@ -126,8 +126,8 @@ export function applyStats(held: StatsResponse | null, payload: StatsResponse | 
     const was = byName.get(row.name);
     byName.set(row.name, {
       ...row,
-      ...(row.cumulative_bb ? { cumulative_bb: withTail(was?.cumulative_bb, row.cumulative_bb, cumulative_bb_from) } : {}),
-      ...(row.cumulative_aiev_bb ? { cumulative_aiev_bb: withTail(was?.cumulative_aiev_bb, row.cumulative_aiev_bb, cumulative_aiev_bb_from) } : {}),
+      cumulative_bb: withTail(was?.cumulative_bb, row.cumulative_bb, cumulative_bb_from),
+      cumulative_aiev_bb: withTail(was?.cumulative_aiev_bb, row.cumulative_aiev_bb, cumulative_aiev_bb_from),
     });
   }
   const byKey = new Map((held.tables ?? []).map(t => [t.key, t]));

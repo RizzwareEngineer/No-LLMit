@@ -2,6 +2,7 @@ import { type ModelStats, ciHalf } from '@/lib/stats';
 
 export const RATE_FROM = 20;
 export const SCALE_FROM = 100;
+export const settledFrom = (longest: number, usual: number) => Math.min(usual, longest / 4);
 
 export const W = 1220, H = 470;
 

@@ -130,7 +130,7 @@ func TestSeatedPlayersWaitsForAStartingService(t *testing.T) {
 func TestOutage(t *testing.T) {
 	failed := client.LLMDecisionResponse{Action: "FOLD", Status: "api_error", Error: "401 Unauthorized"}
 	unreachable := client.LLMDecisionResponse{Action: "FOLD", Status: "service_error"}
-	miss := client.LLMDecisionResponse{Action: "FOLD", Status: "unparseable", Raw: "dunno"}
+	miss := client.LLMDecisionResponse{Action: "FOLD", Status: "unparseable", Attempts: []client.Attempt{attempt(1, "dunno", "no_action", "no ACTION line was found", nil)}}
 	for _, c := range []struct {
 		name   string
 		script replies
