@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -325,7 +324,6 @@ func (t *Table) playStreets() {
 		t.mu.Unlock()
 		if dealt && !complete {
 			settled++
-			t.showWinChances()
 			t.sleep(postActionDelay)
 			continue
 		}
@@ -436,22 +434,6 @@ func (t *Table) settleStreet() bool {
 	t.advanceStreet()
 	t.publish(ServerMessage{Type: MsgGameState})
 	return true
-}
-
-func (t *Table) showWinChances() {
-	t.mu.Lock()
-	snap := *t.gs
-	snap.Players = slices.Clone(t.gs.Players)
-	snap.CommunityCards = slices.Clone(t.gs.CommunityCards)
-	t.mu.Unlock()
-	if !WarmWinChances(&snap) {
-		return
-	}
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if t.gs.HandNumber == snap.HandNumber && t.gs.Street == snap.Street && len(t.gs.CommunityCards) == len(snap.CommunityCards) {
-		t.publish(ServerMessage{Type: MsgGameState})
-	}
 }
 
 func streetDue(gs *game.GameState) bool {

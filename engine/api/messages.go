@@ -178,39 +178,24 @@ func RunningOut(gs *game.GameState) bool {
 		gs.CountActivePlayers() >= 2 && gs.CountActiveNonAllInPlayers() <= 1
 }
 
-func chanceInputs(gs *game.GameState) (holes [][]game.Card, seats []int, ok bool) {
+func winChances(gs *game.GameState) []*int {
 	if !RunningOut(gs) {
-		return nil, nil, false
+		return nil
 	}
+	var holes [][]game.Card
+	var seats []int
 	for i, p := range gs.Players {
 		if p.Status != game.PlayerActive && p.Status != game.PlayerAllIn {
 			continue
 		}
 		if len(p.HoleCards) != 2 {
-			return nil, nil, false
+			return nil
 		}
 		holes = append(holes, p.HoleCards)
 		seats = append(seats, i)
 	}
-	return holes, seats, true
-}
-
-func WarmWinChances(gs *game.GameState) bool {
-	holes, _, ok := chanceInputs(gs)
-	if !ok || stats.CachedWinChances(holes, gs.CommunityCards) != nil {
-		return false
-	}
-	stats.WinChances(holes, gs.CommunityCards)
-	return true
-}
-
-func winChances(gs *game.GameState) []*int {
-	holes, seats, ok := chanceInputs(gs)
-	if !ok {
-		return nil
-	}
 	out := make([]*int, len(gs.Players))
-	for k, c := range stats.CachedWinChances(holes, gs.CommunityCards) {
+	for k, c := range stats.WinChances(holes, gs.CommunityCards) {
 		out[seats[k]] = &c
 	}
 	return out
