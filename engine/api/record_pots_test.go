@@ -465,7 +465,7 @@ func TestEverySavedHandPaysOutExactlyTheChipsPutIn(t *testing.T) {
 			if err := gs.StartHand(); err != nil {
 				t.Fatal(err)
 			}
-			rec := newHandRecorder(gs, fmt.Sprintf("tbl_chips%03d", table), "", nil)
+			rec := newHandRecorder(gs, fmt.Sprintf("tbl_chips%03d", table), "", 0, "", nil)
 			playRandomHand(t, rng, gs, rec)
 			record, _ := rec.finish(gs)
 			checkPaidChips(t, record, seen)

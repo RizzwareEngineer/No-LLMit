@@ -35,7 +35,7 @@ func playTable(t *testing.T, names []string, stacks []int, holes [][]string, boa
 			gs.CommunityCards = append(mustCards(t, board[:n]), gs.CommunityCards[n:]...)
 		}
 	}
-	rec := newHandRecorder(gs, "tbl_test", "", nil)
+	rec := newHandRecorder(gs, "tbl_test", "", 0, "", nil)
 
 	ask := func() (*client.LLMDecisionResponse, error) {
 		if len(script) == 0 {

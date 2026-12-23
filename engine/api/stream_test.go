@@ -143,7 +143,7 @@ func TestTheRowKeepsTheAppliedMoveUntilTheNextHand(t *testing.T) {
 	}
 	tbl := testTable(t)
 	tbl.floor.models = fakeModels{decide: decide}
-	tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", nil)
+	tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", 0, "", nil)
 	row := func() TablePayload { return shownRow(t, tbl.floor.hub, tbl.cfg.key()) }
 
 	seat := tbl.gs.CurrentPlayerIdx
@@ -158,7 +158,7 @@ func TestTheRowKeepsTheAppliedMoveUntilTheNextHand(t *testing.T) {
 	if tbl.floor.calls != 2 {
 		t.Errorf("a retried turn counted %d calls, want 2", tbl.floor.calls)
 	}
-	tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", nil)
+	tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", 0, "", nil)
 	tbl.playTurn("")
 	if p := row().Turn; p.Turn != 2 {
 		t.Errorf("second turn numbered %d", p.Turn)
@@ -206,7 +206,7 @@ func TestShownMoveIsTheAppliedMove(t *testing.T) {
 		if err := tbl.gs.ProcessAction(game.Action{Type: game.ActionRaise, Amount: 35, PlayerIdx: tbl.gs.CurrentPlayerIdx}); err != nil {
 			t.Fatal(err)
 		}
-		tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", nil)
+		tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", 0, "", nil)
 		seat := tbl.gs.CurrentPlayerIdx
 		tbl.playTurn("")
 		row := shownRow(t, tbl.floor.hub, tbl.cfg.key())
@@ -230,7 +230,7 @@ func TestShownMoveIsTheAppliedMove(t *testing.T) {
 func TestTheRowSaysWhenTheTurnBeganAndWhenTheMoveCame(t *testing.T) {
 	tbl := testTable(t)
 	tbl.floor.pace = 1e-6
-	tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", nil)
+	tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", 0, "", nil)
 	var asked, answered int64
 	decide := func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
 		asked = time.Now().UnixMilli()
@@ -324,7 +324,7 @@ func TestTheRowShowsThePromptAsSoonAsItIsKnownAndAfterTheMoveWhatWasSaved(t *tes
 				return &r, nil
 			}
 			tbl.floor.models = fakeModels{decide: decide, render: render}
-			tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", nil)
+			tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", 0, "", nil)
 			tbl.playTurn(tbl.waitForBudget())
 
 			turn := shownRow(t, tbl.floor.hub, tbl.cfg.key()).Turn

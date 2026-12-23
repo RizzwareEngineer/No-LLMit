@@ -210,8 +210,6 @@ func fallbackAction(gs *game.GameState, idx int) *game.GameState {
 	return next
 }
 
-func amountToCall(gs *game.GameState, p game.Player) int { return max(gs.CurrentBet-p.CurrentBet, 0) }
-
 func buildDecisionRequest(gs *game.GameState) client.DecisionRequest {
 	idx := gs.CurrentPlayerIdx
 	you := gs.Players[idx]
@@ -223,7 +221,7 @@ func buildDecisionRequest(gs *game.GameState) client.DecisionRequest {
 		Position:     gs.PositionName(idx),
 		HoleCards:    game.CardStrings(you.HoleCards),
 		Pot:          gs.PotTotal(),
-		ToCall:       amountToCall(gs, you),
+		ToCall:       gs.ToCall(you),
 		Stack:        you.Stack,
 		LegalActions: gs.LegalActions(),
 	}

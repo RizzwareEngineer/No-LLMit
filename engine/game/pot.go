@@ -27,7 +27,7 @@ func (gs *GameState) calculatePots() {
 	var live []int
 	for i, p := range gs.Players {
 		put[i] = p.TotalBetThisHand
-		if p.inHand() {
+		if p.InHand() {
 			live = append(live, i)
 		}
 	}
@@ -71,6 +71,8 @@ func SplitPots(put map[int]int, live []int) ([]Pot, []Uncalled) {
 	}
 	return pots, uncalled
 }
+
+func (gs *GameState) ToCall(p Player) int { return gs.CurrentBet - p.CurrentBet }
 
 func (gs *GameState) PotTotal() int {
 	total := 0

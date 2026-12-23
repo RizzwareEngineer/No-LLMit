@@ -236,8 +236,7 @@ func (t *Table) dealHand() error {
 	if err := t.gs.StartHand(); err != nil {
 		return err
 	}
-	t.recorder = newHandRecorder(t.gs, t.id, t.cfg.key(), t.rebought)
-	t.recorder.record.Config.StartingStack, t.recorder.record.Config.EngineCommit = t.cfg.startingStack(), t.floor.engineCommit
+	t.recorder = newHandRecorder(t.gs, t.id, t.cfg.key(), t.cfg.startingStack(), t.floor.engineCommit, t.rebought)
 	t.buttonCards = nil
 	t.buttonWinner = nil
 	t.turn, t.turns = nil, 0

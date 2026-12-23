@@ -108,7 +108,7 @@ func (gs *GameState) startHand(fixedDeck []Card) error {
 	}
 	gs.clearHand()
 	if lastHandCounts {
-		gs.ButtonIdx = gs.nextSeat(gs.ButtonIdx, Player.inHand)
+		gs.ButtonIdx = gs.nextSeat(gs.ButtonIdx, Player.InHand)
 	}
 	gs.Street = StreetPreflop
 	small, big := gs.blindSeats()
@@ -159,17 +159,17 @@ func (gs *GameState) postBlinds(smallSeat, bigSeat int) {
 }
 
 func (gs *GameState) blindSeats() (small, big int) {
-	small = gs.nextSeat(gs.ButtonIdx, Player.inHand)
-	if gs.nextSeat(small, Player.inHand) == gs.ButtonIdx {
+	small = gs.nextSeat(gs.ButtonIdx, Player.InHand)
+	if gs.nextSeat(small, Player.InHand) == gs.ButtonIdx {
 		small = gs.ButtonIdx
 	}
-	return small, gs.nextSeat(small, Player.inHand)
+	return small, gs.nextSeat(small, Player.InHand)
 }
 
 func (gs *GameState) dealHoleCards() {
 	n := len(gs.Players)
 	for i := range 2 * n {
-		if p := &gs.Players[(gs.ButtonIdx+1+i)%n]; p.inHand() {
+		if p := &gs.Players[(gs.ButtonIdx+1+i)%n]; p.InHand() {
 			p.HoleCards = append(p.HoleCards, gs.deck.Deal(1)...)
 		}
 	}

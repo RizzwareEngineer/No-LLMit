@@ -19,7 +19,7 @@ type handRecorder struct {
 	promptInfo client.PromptInfo
 }
 
-func newHandRecorder(gs *game.GameState, tableID, tableKey string, rebought []int) *handRecorder {
+func newHandRecorder(gs *game.GameState, tableID, tableKey string, startingStack int, engineCommit string, rebought []int) *handRecorder {
 	r := &handRecorder{record: history.HandRecord{
 		Schema:     history.Schema,
 		HandID:     fmt.Sprintf("%s-%06d", tableID, gs.HandNumber),
@@ -27,17 +27,13 @@ func newHandRecorder(gs *game.GameState, tableID, tableKey string, rebought []in
 		TableKey:   tableKey,
 		HandNumber: gs.HandNumber,
 		StartedAt:  time.Now().UTC(),
-		Config:     history.HandConfig{SmallBlind: gs.Stakes.SmallBlind, BigBlind: gs.Stakes.BigBlind, Memory: "none"},
+		Config:     history.HandConfig{SmallBlind: gs.Stakes.SmallBlind, BigBlind: gs.Stakes.BigBlind, StartingStack: startingStack, Memory: "none", EngineCommit: engineCommit},
 		ButtonSeat: gs.ButtonIdx,
 		Deck:       gs.DeckOrder(),
 		Board:      []string{},
 		Actions:    []history.ActionRecord{},
 	}}
 
-	isRebought := map[int]bool{}
-	for _, i := range rebought {
-		isRebought[i] = true
-	}
 	for i, p := range gs.Players {
 		if len(p.HoleCards) == 0 {
 			continue
@@ -48,7 +44,7 @@ func newHandRecorder(gs *game.GameState, tableID, tableKey string, rebought []in
 			Position:   gs.PositionName(i),
 			StackStart: p.Stack + p.TotalBetThisHand,
 			HoleCards:  game.CardStrings(p.HoleCards),
-			Rebought:   isRebought[i],
+			Rebought:   slices.Contains(rebought, i),
 		})
 		if p.TotalBetThisHand > 0 {
 			r.record.Blinds = append(r.record.Blinds, history.BlindRecord{Seat: i, Amount: p.TotalBetThisHand})
@@ -67,7 +63,7 @@ func (r *handRecorder) beginDecision(gs *game.GameState) {
 		Seat:         idx,
 		Player:       p.Name,
 		PotBefore:    gs.PotTotal(),
-		ToCall:       amountToCall(gs, p),
+		ToCall:       gs.ToCall(p),
 		StackBefore:  p.Stack,
 		LegalActions: gs.LegalActions(),
 		PromptID:     fmt.Sprintf("%s-%02d", r.record.HandID, n),
@@ -181,7 +177,7 @@ func (r *handRecorder) finish(gs *game.GameState) (history.HandRecord, []history
 	for _, seat := range r.record.Seats {
 		p := gs.Players[seat.Seat]
 		r.record.Result.Net[seat.Seat] = p.Stack - seat.StackStart
-		if wentToShowdown && (p.Status == game.PlayerActive || p.Status == game.PlayerAllIn) {
+		if wentToShowdown && p.InHand() {
 			r.record.Result.Showdown = append(r.record.Result.Showdown, history.ShowdownRecord{
 				Seat:      seat.Seat,
 				HoleCards: seat.HoleCards,

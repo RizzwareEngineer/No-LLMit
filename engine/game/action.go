@@ -18,7 +18,7 @@ func (gs *GameState) LegalActions() []LegalAction {
 		return nil
 	}
 	player := &gs.Players[gs.CurrentPlayerIdx]
-	toCall, allIn := gs.CurrentBet-player.CurrentBet, player.CurrentBet+player.Stack
+	toCall, allIn := gs.ToCall(*player), player.CurrentBet+player.Stack
 	legal := []LegalAction{{Type: ActionFold.String()}}
 	if toCall == 0 {
 		legal = append(legal, LegalAction{Type: ActionCheck.String()})
@@ -61,7 +61,7 @@ func (gs *GameState) record(seat int, name string, amount int) Move {
 }
 
 func (gs *GameState) play(player *Player, action Action) (name string, amount int, err error) {
-	toCall := gs.CurrentBet - player.CurrentBet
+	toCall := gs.ToCall(*player)
 	switch action.Type {
 	case ActionFold:
 		player.Status = PlayerFolded
@@ -180,11 +180,11 @@ func (gs *GameState) isBettingRoundComplete() bool {
 		return false
 	}
 	return !slices.ContainsFunc(gs.Players, func(p Player) bool {
-		return p.inHand() && p.CurrentBet > gs.Players[next].CurrentBet
+		return p.InHand() && p.CurrentBet > gs.Players[next].CurrentBet
 	})
 }
 
-func (gs *GameState) CountInHand() int { return gs.count(Player.inHand) }
+func (gs *GameState) CountInHand() int { return gs.count(Player.InHand) }
 
 func (gs *GameState) CountAbleToAct() int { return gs.count(Player.canAct) }
 

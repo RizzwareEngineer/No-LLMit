@@ -89,7 +89,7 @@ func TestTheRowHoldsWhatTheLastReplySaidAndTheSavedHandTheLastAnswer(t *testing.
 			if err := tbl.gs.ProcessAction(game.Action{Type: game.ActionRaise, Amount: 200, PlayerIdx: 0}); err != nil {
 				t.Fatal(err)
 			}
-			tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", nil)
+			tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", 0, "", nil)
 			decide := func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
 				if turn := shownRow(t, tbl.floor.hub, tbl.cfg.key()).Turn; !reflect.DeepEqual(turn.LegalActions, legal) || turn.Move != nil {
 					t.Errorf("while the model thinks the row holds %+v, want the legal moves %+v and no move", turn, legal)
@@ -147,7 +147,7 @@ func TestTheLiveTurnCarriesTheAmountToCallOfTheRequest(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", nil)
+			tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", 0, "", nil)
 			sent := func() any {
 				raw, err := json.Marshal(shownRow(t, tbl.floor.hub, tbl.cfg.key()).Turn)
 				if err != nil {

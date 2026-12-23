@@ -78,7 +78,7 @@ func TestTheRecordHoldsEachAttemptAndThePromptRowsHoldTheTexts(t *testing.T) {
 
 func TestASeatKeepsTheLastModelThatAnsweredWhenALaterTurnNamesNone(t *testing.T) {
 	gs := threeHanded(t)
-	rec := newHandRecorder(gs, "tbl_test", "", nil)
+	rec := newHandRecorder(gs, "tbl_test", "", 0, "", nil)
 	for _, model := range []*string{ptr("first"), ptr("second"), nil} {
 		rec.beginDecision(gs)
 		turn := decideLLMTurn(gs, func() (*client.LLMDecisionResponse, error) {
@@ -130,7 +130,7 @@ func TestNothingParsedIsANullParsedAndTheFallbackSaysWhy(t *testing.T) {
 
 func TestAServiceErrorKeepsTheRenderedPromptAndHasNoLatency(t *testing.T) {
 	gs := threeHanded(t)
-	rec := newHandRecorder(gs, "tbl_test", "", nil)
+	rec := newHandRecorder(gs, "tbl_test", "", 0, "", nil)
 	rec.beginDecision(gs)
 	turn := decideLLMTurn(gs, func() (*client.LLMDecisionResponse, error) { return nil, errors.New("connection refused") })
 	turn.prompt = "Blinds 5/10 ..."

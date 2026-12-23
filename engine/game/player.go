@@ -55,7 +55,7 @@ type Player struct {
 	HandStartStack    int
 }
 
-func (p Player) inHand() bool { return p.Status != PlayerFolded }
+func (p Player) InHand() bool { return p.Status != PlayerFolded }
 
 func (p Player) canAct() bool { return p.Status == PlayerActive }
 

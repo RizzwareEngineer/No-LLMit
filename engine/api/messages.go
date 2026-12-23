@@ -168,7 +168,7 @@ func winChances(gs *game.GameState) []*int {
 	var holes [][]game.Card
 	var seats []int
 	for i, p := range gs.Players {
-		if p.Status != game.PlayerActive && p.Status != game.PlayerAllIn {
+		if !p.InHand() {
 			continue
 		}
 		if len(p.HoleCards) != 2 {

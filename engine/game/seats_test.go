@@ -20,7 +20,7 @@ func TestNextSeat(t *testing.T) {
 		{"past folded seats", []PlayerStatus{in, folded, folded, in}, 0, Player.canAct, 3},
 		{"past folded seats and round the end", []PlayerStatus{folded, in, in, folded}, 2, Player.canAct, 1},
 		{"past an all-in seat when it has to act", []PlayerStatus{in, allIn, in}, 0, Player.canAct, 2},
-		{"an all-in seat is still in the hand", []PlayerStatus{in, allIn, in}, 0, Player.inHand, 1},
+		{"an all-in seat is still in the hand", []PlayerStatus{in, allIn, in}, 0, Player.InHand, 1},
 		{"back to the same seat when no other is left", []PlayerStatus{folded, in, allIn}, 1, Player.canAct, 1},
 		{"nobody left", []PlayerStatus{folded, allIn, folded}, 1, Player.canAct, -1},
 	}
