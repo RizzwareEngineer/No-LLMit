@@ -12,15 +12,12 @@ import (
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
 )
 
-var askLLM = client.GetLLMDecision
-var renderPrompt = client.RenderPrompt
-
 func (t *Table) playTurn(day string) {
 	playerIdx := t.gs.CurrentPlayerIdx
 	playerName := t.gs.Players[playerIdx].Name
 	validActions := buildLLMValidActions(t.gs)
 	req := buildDecisionRequest(t.gs, validActions)
-	prompt, err := renderPrompt(req)
+	prompt, err := t.models.RenderPrompt(req)
 	if err != nil {
 		log.Printf("%s: no prompt for the stream before the reply: %v", t.cfg.key(), err)
 	}
@@ -34,7 +31,7 @@ func (t *Table) playTurn(day string) {
 	}
 	t.publish()
 
-	turn := decideLLMTurn(t.gs, func() (*client.LLMDecisionResponse, error) { return askLLM(req, t.turnBudget) })
+	turn := decideLLMTurn(t.gs, func() (*client.LLMDecisionResponse, error) { return t.models.Decide(req, t.turnBudget) })
 	turn.prompt = prompt
 	decision := turn.decision
 	if decision.PromptVersion != "" {

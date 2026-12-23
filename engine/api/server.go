@@ -9,17 +9,18 @@ import (
 	"net/http"
 	"sync"
 	"time"
-
-	"github.com/rizzwareengineer/no-LLMit/engine/client"
 )
 
 type Server struct {
+	models modelService
 	tables []*Table
 
 	usageMu  sync.Mutex
 	usageAt  time.Time
 	usageLLM json.RawMessage
 }
+
+func NewServer(models modelService) *Server { return &Server{models: models} }
 
 const httpShutdownTimeout = 5 * time.Second
 
@@ -29,12 +30,12 @@ func (s *Server) Start(ctx context.Context, c Config) error {
 	stats.hub = h
 	f, saver := newFloor(c), newSaver()
 	for i, cfg := range c.Tables {
-		s.tables = append(s.tables, NewTable(h, f, cfg, i, saver, stats.Add))
+		s.tables = append(s.tables, NewTable(h, f, cfg, i, s.models, saver, stats.Add))
 		log.Printf("Table %s: blinds %d/%d, starting stack %d, off %t", cfg.key(), cfg.SmallBlind, cfg.BigBlind, cfg.startingStack(), cfg.Off)
 	}
 	stats.tables = s.tables
 	go func() {
-		seated, budget := lineup()
+		seated, budget := lineup(s.models)
 		f.turnBudget = budget
 		for _, t := range s.tables {
 			t.seatLineup(seated)
@@ -117,8 +118,6 @@ func (s *Server) handleUsage(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, usagePayload{Table: s.tables[0].Usage(), Tables: calls, LLM: s.llmUsage()})
 }
 
-var getLLMUsage = client.GetLLMUsage
-
 func (s *Server) llmUsage() json.RawMessage {
 	s.usageMu.Lock()
 	last, stale := s.usageLLM, time.Since(s.usageAt) >= time.Minute
@@ -129,7 +128,7 @@ func (s *Server) llmUsage() json.RawMessage {
 	if !stale {
 		return last
 	}
-	llm, err := getLLMUsage()
+	llm, err := s.models.Usage()
 	if err != nil {
 		log.Printf("Usage: %v", err)
 	}

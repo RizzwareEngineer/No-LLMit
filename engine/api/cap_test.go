@@ -94,14 +94,11 @@ func TestTheDailyCallCap(t *testing.T) {
 }
 
 func TestATurnWhoseCallToTheModelServiceFailedCountsAsTwoCalls(t *testing.T) {
-	defer func(ask func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error), render func(client.DecisionRequest) (string, error)) {
-		askLLM, renderPrompt = ask, render
-	}(askLLM, renderPrompt)
-	renderPrompt = func(client.DecisionRequest) (string, error) { return "", nil }
-	askLLM = func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
+	decide := func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
 		return nil, errors.New("LLM service returned status 500")
 	}
 	tbl := testTable(t)
+	tbl.models = fakeModels{decide: decide}
 	tbl.floor.pace, tbl.dailyCallCap = 1e-6, 100
 	if _, err := tbl.dealHand(); err != nil {
 		t.Fatal(err)

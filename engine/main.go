@@ -9,6 +9,7 @@ import (
 	_ "time/tzdata"
 
 	"github.com/rizzwareengineer/no-LLMit/engine/api"
+	"github.com/rizzwareengineer/no-LLMit/engine/client"
 )
 
 func main() {
@@ -22,7 +23,7 @@ func main() {
 		<-ctx.Done()
 		stop()
 	}()
-	if err := (&api.Server{}).Start(ctx, cfg); err != nil {
+	if err := api.NewServer(client.New(cfg.LLMServiceURL, cfg.LLMServiceToken)).Start(ctx, cfg); err != nil {
 		log.Fatalf("Server error: %v", err)
 	}
 }

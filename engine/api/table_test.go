@@ -204,16 +204,14 @@ func TestVoidedHandRestoresStacksAndButton(t *testing.T) {
 }
 
 func TestRebuyInAVoidedHandIsFlaggedOnTheNextHand(t *testing.T) {
-	defer func(old func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error)) {
-		askLLM = old
-	}(askLLM)
 	status := "api_error"
-	askLLM = func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
+	decide := func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
 		r := reply("FOLD", 0)
 		r.Status = status
 		return &r, nil
 	}
 	tbl := testTable(t)
+	tbl.models = fakeModels{decide: decide}
 	tbl.saver, tbl.dailyCallCap = &fakeSaver{}, 100
 	tbl.pace = 1e-6
 	var saved []history.HandRecord
@@ -273,14 +271,12 @@ func TestClosedTableWaitsForOpenHours(t *testing.T) {
 }
 
 func TestAllInRunOutDealsAStreetPerPauseAndEndsWithoutAnother(t *testing.T) {
-	defer func(old func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error)) {
-		askLLM = old
-	}(askLLM)
-	askLLM = func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
+	decide := func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
 		r := reply("ALL_IN", 0)
 		return &r, nil
 	}
 	tbl := testTable(t)
+	tbl.models = fakeModels{decide: decide}
 	tbl.saver, tbl.dailyCallCap = &fakeSaver{}, 100
 	tbl.pace = 1e-6
 
@@ -354,7 +350,7 @@ func testTables(cfgs ...tableConfig) ([]*Table, *hub) {
 	f.pace = 1e-6
 	var out []*Table
 	for i, cfg := range cfgs {
-		tbl := NewTable(h, f, cfg, i, &fakeSaver{}, nil)
+		tbl := NewTable(h, f, cfg, i, fakeModels{}, &fakeSaver{}, nil)
 		tbl.seatLineup([]string{"A", "B", "C"})
 		fakeClock(tbl, time.Date(2026, 11, 13, 12, 0, 0, 0, time.UTC))
 		out = append(out, tbl)
@@ -363,11 +359,8 @@ func testTables(cfgs ...tableConfig) ([]*Table, *hub) {
 }
 
 func TestTablesDealAtOnceAndNeverWaitOnEachOther(t *testing.T) {
-	defer func(old func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error)) {
-		askLLM = old
-	}(askLLM)
 	release := make(chan struct{})
-	askLLM = func(req client.DecisionRequest, _ time.Duration) (*client.LLMDecisionResponse, error) {
+	decide := func(req client.DecisionRequest, _ time.Duration) (*client.LLMDecisionResponse, error) {
 		if req.BigBlind == 100 {
 			<-release
 		}
@@ -375,6 +368,7 @@ func TestTablesDealAtOnceAndNeverWaitOnEachOther(t *testing.T) {
 		return &r, nil
 	}
 	tables, h := testTables(tableConfig{1, 2, 100, false}, tableConfig{50, 100, 100, false})
+	served(tables, decide)
 	saved := make([]chan history.HandRecord, 2)
 	done := make(chan struct{})
 	var wg sync.WaitGroup
@@ -429,12 +423,9 @@ func TestTablesDealAtOnceAndNeverWaitOnEachOther(t *testing.T) {
 }
 
 func TestWithTheDefaultTablesOnlyFiveTenDealsCallsTheModelsAndSaves(t *testing.T) {
-	defer func(old func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error)) {
-		askLLM = old
-	}(askLLM)
 	var mu sync.Mutex
 	asked := map[int]int{}
-	askLLM = func(req client.DecisionRequest, _ time.Duration) (*client.LLMDecisionResponse, error) {
+	decide := func(req client.DecisionRequest, _ time.Duration) (*client.LLMDecisionResponse, error) {
 		mu.Lock()
 		asked[req.BigBlind]++
 		mu.Unlock()
@@ -442,6 +433,7 @@ func TestWithTheDefaultTablesOnlyFiveTenDealsCallsTheModelsAndSaves(t *testing.T
 		return &r, nil
 	}
 	tables, h := testTables(defaultTables...)
+	served(tables, decide)
 	saved := make(chan string, 64)
 	for _, tbl := range tables {
 		tbl.onSaved = func(r history.HandRecord) {
@@ -688,14 +680,12 @@ func seat(tbl *Table) {
 }
 
 func TestAFinishedHandSaysWhenTheNextOneIsDealt(t *testing.T) {
-	defer func(old func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error)) {
-		askLLM = old
-	}(askLLM)
-	askLLM = func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
+	decide := func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
 		r := reply("FOLD", 0)
 		return &r, nil
 	}
 	tbl := testTable(t)
+	tbl.models = fakeModels{decide: decide}
 	tbl.pause = func(time.Duration) {}
 	tbl.pace = 0.1
 	tbl.gs = game.NewGame(game.GameConfig{PlayerNames: []string{"A", "B", "C"}, StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}})

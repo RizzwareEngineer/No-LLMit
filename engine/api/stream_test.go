@@ -137,14 +137,12 @@ func TestStreamIsAnUncachedEventStreamRefusedPast6000Streams(t *testing.T) {
 }
 
 func TestTheRowKeepsTheAppliedMoveUntilTheNextHand(t *testing.T) {
-	defer func(old func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error)) {
-		askLLM = old
-	}(askLLM)
-	askLLM = func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
+	decide := func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
 		r := missed("ok", "FOLD", 0)
 		return &r, nil
 	}
 	tbl := testTable(t)
+	tbl.models = fakeModels{decide: decide}
 	tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", nil)
 	row := func() TablePayload { return shownRow(t, tbl.hub, tbl.cfg.key()) }
 
@@ -178,9 +176,6 @@ func TestTheRowKeepsTheAppliedMoveUntilTheNextHand(t *testing.T) {
 }
 
 func TestShownMoveIsTheAppliedMove(t *testing.T) {
-	defer func(old func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error)) {
-		askLLM = old
-	}(askLLM)
 	call := reply("CALL", 999)
 	allIn := reply("ALL_IN", 0)
 	illegal := missed("illegal", "RAISE", 5)
@@ -198,7 +193,7 @@ func TestShownMoveIsTheAppliedMove(t *testing.T) {
 		{&client.LLMDecisionResponse{Action: "CALL"}, nil, "FOLD", "FOLD", "", "service_error", 0},
 		{nil, errors.New("connection refused"), "FOLD", "FOLD", "", "service_error", 0},
 	} {
-		askLLM = func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
+		decide := func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
 			if c.err != nil {
 				return nil, c.err
 			}
@@ -206,6 +201,7 @@ func TestShownMoveIsTheAppliedMove(t *testing.T) {
 			return &r, nil
 		}
 		tbl := testTable(t)
+		tbl.models = fakeModels{decide: decide}
 		tbl.pace = 1e-6
 		if err := tbl.gs.ProcessAction(game.Action{Type: game.ActionRaise, Amount: 35, PlayerIdx: tbl.gs.CurrentPlayerIdx}); err != nil {
 			t.Fatal(err)
@@ -232,20 +228,18 @@ func TestShownMoveIsTheAppliedMove(t *testing.T) {
 }
 
 func TestTheRowSaysWhenTheTurnBeganAndWhenTheMoveCame(t *testing.T) {
-	defer func(old func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error)) {
-		askLLM = old
-	}(askLLM)
 	tbl := testTable(t)
 	tbl.pace = 1e-6
 	tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", nil)
 	var asked, answered int64
-	askLLM = func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
+	decide := func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
 		asked = time.Now().UnixMilli()
 		time.Sleep(20 * time.Millisecond)
 		answered = time.Now().UnixMilli()
 		r := reply("CALL", 0)
 		return &r, nil
 	}
+	tbl.models = fakeModels{decide: decide}
 	before := time.Now().UnixMilli()
 	tbl.playTurn("")
 	row := shownRow(t, tbl.hub, tbl.cfg.key())
@@ -300,15 +294,7 @@ func TestStreamCapIs50PerAddress(t *testing.T) {
 	})
 }
 
-func init() {
-	renderPrompt = func(client.DecisionRequest) (string, error) { return "", errors.New("no LLM service in tests") }
-}
-
 func TestTheRowShowsThePromptAsSoonAsItIsKnownAndAfterTheMoveWhatWasSaved(t *testing.T) {
-	defer func(old func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error)) {
-		askLLM = old
-	}(askLLM)
-	defer func(old func(client.DecisionRequest) (string, error)) { renderPrompt = old }(renderPrompt)
 	const prompt = "Blinds 5/10.\n\nYou are Player 1 (BTN), 1,000 (100 BB), holding Ah Kd."
 	const raw = "ACTION: call\nAMOUNT: 0\nREASON: Ace-king is too strong to fold."
 	for _, c := range []struct{ name, preview string }{
@@ -318,7 +304,7 @@ func TestTheRowShowsThePromptAsSoonAsItIsKnownAndAfterTheMoveWhatWasSaved(t *tes
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			var rendered client.DecisionRequest
-			renderPrompt = func(req client.DecisionRequest) (string, error) {
+			render := func(req client.DecisionRequest) (string, error) {
 				rendered = req
 				if c.preview == "" {
 					return "", errors.New("no LLM service in tests")
@@ -326,7 +312,7 @@ func TestTheRowShowsThePromptAsSoonAsItIsKnownAndAfterTheMoveWhatWasSaved(t *tes
 				return c.preview, nil
 			}
 			tbl := testTable(t)
-			askLLM = func(req client.DecisionRequest, _ time.Duration) (*client.LLMDecisionResponse, error) {
+			decide := func(req client.DecisionRequest, _ time.Duration) (*client.LLMDecisionResponse, error) {
 				if req.Seat != rendered.Seat || req.Pot != rendered.Pot {
 					t.Errorf("the prompt was rendered for %+v, the decision asked for %+v", rendered, req)
 				}
@@ -337,6 +323,7 @@ func TestTheRowShowsThePromptAsSoonAsItIsKnownAndAfterTheMoveWhatWasSaved(t *tes
 				r.Reason, r.Prompt, r.Attempts = "Ace-king is too strong to fold.", prompt, []client.Attempt{{Raw: ptr(raw)}}
 				return &r, nil
 			}
+			tbl.models = fakeModels{decide: decide, render: render}
 			tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", nil)
 			tbl.playTurn(tbl.waitForBudget())
 

@@ -1,23 +1,14 @@
 package api
 
 import (
-	"io"
 	"net/http"
+	"net/http/httptest"
 	"reflect"
-	"strings"
 	"testing"
 
+	"github.com/rizzwareengineer/no-LLMit/engine/client"
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
 )
-
-type serviceStub struct {
-	status int
-	body   string
-}
-
-func (s serviceStub) RoundTrip(r *http.Request) (*http.Response, error) {
-	return &http.Response{StatusCode: s.status, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(s.body)), Request: r}, nil
-}
 
 type playedTurn struct {
 	saved  history.ActionRecord
@@ -29,9 +20,13 @@ type playedTurn struct {
 
 func turnOnService(t *testing.T, status int, decision string) playedTurn {
 	t.Helper()
-	defer func(old http.RoundTripper) { http.DefaultTransport = old }(http.DefaultTransport)
-	http.DefaultTransport = serviceStub{status, decision}
+	service := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(status)
+		w.Write([]byte(decision))
+	}))
+	defer service.Close()
 	tbl := testTable(t)
+	tbl.models = client.New(service.URL, "")
 	tbl.pace = 1e-6
 	tbl.gs = threeHanded(t)
 	tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", nil)

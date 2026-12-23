@@ -11,9 +11,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"os/exec"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -23,13 +20,12 @@ import (
 )
 
 func TestUsageRequestsDoNotQueueBehindAFetch(t *testing.T) {
-	defer func(old func() (json.RawMessage, error)) { getLLMUsage = old }(getLLMUsage)
 	release := make(chan struct{})
-	getLLMUsage = func() (json.RawMessage, error) {
+	usage := func() (json.RawMessage, error) {
 		<-release
 		return json.RawMessage(`"new"`), nil
 	}
-	s := &Server{usageLLM: json.RawMessage(`"old"`)}
+	s := &Server{models: fakeModels{usage: usage}, usageLLM: json.RawMessage(`"old"`)}
 	done := make(chan json.RawMessage)
 	go func() { done <- s.llmUsage() }()
 	waitFor(t, "the fetch to start", func() bool {
@@ -58,14 +54,13 @@ func TestUsageRequestsDoNotQueueBehindAFetch(t *testing.T) {
 }
 
 func TestUsageReportsEveryTableBesideTheSharedCount(t *testing.T) {
-	defer func(old func() (json.RawMessage, error)) { getLLMUsage = old }(getLLMUsage)
-	getLLMUsage = func() (json.RawMessage, error) { return nil, nil }
+	usage := func() (json.RawMessage, error) { return nil, nil }
 	tables, _ := testTables(defaultTables[:3]...)
 	today := tables[0].now().UTC().Format("2006-01-02")
 	tables[1].reserve(today)
 	tables[1].settle(today, true)
 	tables[2].reserve(today)
-	s := &Server{tables: tables}
+	s := &Server{models: fakeModels{usage: usage}, tables: tables}
 	rec := httptest.NewRecorder()
 	s.handleUsage(rec, httptest.NewRequest(http.MethodGet, "/api/usage", nil))
 	var got struct {
@@ -90,37 +85,34 @@ func TestUsageReportsEveryTableBesideTheSharedCount(t *testing.T) {
 	}
 }
 
-const startedWithAServedBudget = "API_TEST_STARTED_WITH_A_SERVED_BUDGET"
+type watchedModels struct {
+	client.Client
+	budgets chan time.Duration
+}
+
+func (w watchedModels) Decide(_ client.DecisionRequest, budget time.Duration) (*client.LLMDecisionResponse, error) {
+	select {
+	case w.budgets <- budget:
+	default:
+	}
+	r := reply("FOLD", 0)
+	return &r, nil
+}
 
 func TestTheTurnBudgetTheModelServiceNamesReachesEveryDecideCall(t *testing.T) {
-	if os.Getenv(startedWithAServedBudget) == "" {
-		service := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path == "/models" {
-				w.Write([]byte(`{"provider":"mock","seated":["A","B","C"],"models":[],"turn_budget_s":7}`))
-				return
-			}
-			w.Write([]byte(`{}`))
-		}))
-		defer service.Close()
-		engine := exec.Command(os.Args[0], "-test.run=^"+t.Name()+"$", "-test.v")
-		engine.Env = append(os.Environ(), startedWithAServedBudget+"=1", "LLM_SERVICE_URL="+service.URL, "LLM_SERVICE_TOKEN=",
-			"SUPABASE_URL=", "SUPABASE_SERVICE_KEY=", "HAND_LOG_DIR="+t.TempDir())
-		if out, err := engine.CombinedOutput(); err != nil || !strings.Contains(string(out), "--- PASS: "+t.Name()+" ") {
-			t.Fatalf("engine started against a model service serving turn_budget_s 7: %v\n%s", err, out)
+	service := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/models" {
+			w.Write([]byte(`{"provider":"mock","seated":["A","B","C"],"models":[],"turn_budget_s":7}`))
+			return
 		}
-		return
-	}
-
+		w.Write([]byte(`{}`))
+	}))
+	defer service.Close()
+	t.Setenv("HAND_LOG_DIR", t.TempDir())
+	t.Setenv("SUPABASE_URL", "")
+	defer log.SetOutput(log.Writer())
 	log.SetOutput(io.Discard)
 	budgets := make(chan time.Duration, 100)
-	askLLM = func(_ client.DecisionRequest, budget time.Duration) (*client.LLMDecisionResponse, error) {
-		select {
-		case budgets <- budget:
-		default:
-		}
-		r := reply("FOLD", 0)
-		return &r, nil
-	}
 	free, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -130,7 +122,7 @@ func TestTheTurnBudgetTheModelServiceNamesReachesEveryDecideCall(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	stopped := make(chan error, 1)
 	go func() {
-		stopped <- (&Server{}).Start(ctx, Config{Port: port, Tables: []tableConfig{{5, 10, 100, false}}, DailyCallCap: 1000, Pace: 1e-6})
+		stopped <- NewServer(watchedModels{client.New(service.URL, ""), budgets}).Start(ctx, Config{Port: port, Tables: []tableConfig{{5, 10, 100, false}}, DailyCallCap: 1000, Pace: 1e-6})
 	}()
 	viewer := &http.Client{Timeout: 30 * time.Second}
 	var stream *http.Response
@@ -167,10 +159,7 @@ func TestTheTurnBudgetTheModelServiceNamesReachesEveryDecideCall(t *testing.T) {
 }
 
 func TestPagesAreReadWhileATablePlays(t *testing.T) {
-	defer func(ask func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error), usage func() (json.RawMessage, error)) {
-		askLLM, getLLMUsage = ask, usage
-	}(askLLM, getLLMUsage)
-	getLLMUsage = func() (json.RawMessage, error) { return json.RawMessage(`{}`), nil }
+	usage := func() (json.RawMessage, error) { return json.RawMessage(`{}`), nil }
 	const allInHand, outageHand, hands = 1, 2, 12
 
 	tables, h := testTables(tableConfig{5, 10, 200, false})
@@ -178,7 +167,7 @@ func TestPagesAreReadWhileATablePlays(t *testing.T) {
 	tbl.now, tbl.pause = time.Now, func(time.Duration) {}
 	tbl.saver = &fakeSaver{fails: 1}
 	tbl.waitToRetry = func(context.Context, time.Duration) {}
-	askLLM = func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
+	decide := func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
 		r := reply("FOLD", 0)
 		switch tbl.gs.HandNumber {
 		case allInHand:
@@ -189,6 +178,7 @@ func TestPagesAreReadWhileATablePlays(t *testing.T) {
 		r.PromptVersion, r.Provider = "v1", "test"
 		return &r, nil
 	}
+	tbl.models = fakeModels{decide: decide, usage: usage}
 	c := newTestCache(func() ([]history.HandRecord, error) { return nil, nil })
 	c.hub, c.tables = h, tables
 	c.recompute()
@@ -213,7 +203,7 @@ func TestPagesAreReadWhileATablePlays(t *testing.T) {
 		}
 	}
 	reads := []func() error{
-		get((&Server{tables: tables}).handleUsage, "/api/usage"),
+		get((&Server{models: tbl.models, tables: tables}).handleUsage, "/api/usage"),
 		get(c.handleTimeline, "/api/stats/timeline"),
 		func() error {
 			if len(received(t, h.since(0, true, false))) != 2 {

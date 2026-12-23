@@ -22,24 +22,22 @@ func TestGetSeated(t *testing.T) {
 		w.Write([]byte(`{"provider":"mock","seated":["A","B"],"models":[]` + budget + `}`))
 	}))
 	defer srv.Close()
-	old := llmServiceURL
-	defer func() { llmServiceURL = old }()
 
-	llmServiceURL = srv.URL
-	got, b, err := GetSeated()
+	c := New(srv.URL, "")
+	got, b, err := c.Seated()
 	if err != nil || len(got) != 2 || got[0] != "A" {
-		t.Fatalf("GetSeated = %v, %v", got, err)
+		t.Fatalf("Seated = %v, %v", got, err)
 	}
 	if b != DefaultTurnBudget {
 		t.Errorf("no turn_budget_s: budget %v, want the default %v", b, DefaultTurnBudget)
 	}
 	budget = `,"turn_budget_s":60.0`
-	if _, b, err := GetSeated(); err != nil || b != 60*time.Second || decideTimeout(b) != 65*time.Second {
+	if _, b, err := c.Seated(); err != nil || b != 60*time.Second || decideTimeout(b) != 65*time.Second {
 		t.Errorf("turn_budget_s 60: budget %v, decide timeout %v, %v; want 60s and 65s", b, decideTimeout(b), err)
 	}
 
 	srv.Close()
-	if _, _, err := GetSeated(); err == nil {
+	if _, _, err := c.Seated(); err == nil {
 		t.Fatal("expected an error when the service is down")
 	}
 }
@@ -61,15 +59,13 @@ func TestGetLLMDecisionPostsTheStateAndReadsTheMove(t *testing.T) {
 			"attempts":[{"attempt":1,"raw":"ACTION: RAISE","model":"m"}]}`))
 	}))
 	defer srv.Close()
-	old := llmServiceURL
-	defer func() { llmServiceURL = old }()
-	llmServiceURL = srv.URL
+	c := New(srv.URL, "")
 
 	req := DecisionRequest{PlayerName: "Phi-4", SmallBlind: 5, BigBlind: 10, Seat: 2, Position: "UTG", HoleCards: []string{"Ks", "4d"},
 		Seats:        []Seat{{Seat: 0, Position: "SB", Stack: 1995}},
 		Streets:      []Street{{Street: "preflop", Actions: []StreetAction{{Seat: 0, Action: "post", Amount: 5}}}},
 		LegalActions: []game.LLMValidAction{{Type: "FOLD"}, {Type: "CALL", Amount: 10}}}
-	d, err := GetLLMDecision(req, DefaultTurnBudget)
+	d, err := c.Decide(req, DefaultTurnBudget)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,25 +89,21 @@ func TestLLMServiceTokenIsSentOnEveryCall(t *testing.T) {
 		w.Write([]byte(`{}`))
 	}))
 	defer srv.Close()
-	oldURL, oldToken := llmServiceURL, llmServiceToken
-	defer func() { llmServiceURL, llmServiceToken = oldURL, oldToken }()
-	llmServiceURL = srv.URL
 
-	llmServiceToken = "s3cret"
-	if _, err := GetLLMDecision(DecisionRequest{}, DefaultTurnBudget); err != nil {
+	c := New(srv.URL, "s3cret")
+	if _, err := c.Decide(DecisionRequest{}, DefaultTurnBudget); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := GetLLMUsage(); err != nil {
+	if _, err := c.Usage(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := RenderPrompt(DecisionRequest{}); err != nil {
+	if _, err := c.RenderPrompt(DecisionRequest{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := GetSeated(); err != nil {
+	if _, _, err := c.Seated(); err != nil {
 		t.Fatal(err)
 	}
-	llmServiceToken = ""
-	if _, err := GetLLMUsage(); err != nil {
+	if _, err := New(srv.URL, "").Usage(); err != nil {
 		t.Fatal(err)
 	}
 	want := []string{
@@ -134,15 +126,13 @@ func TestRenderPromptReadsThePromptAndFailsWhenTheServiceIsDown(t *testing.T) {
 		w.Write([]byte(`{"prompt_version":"v","prompt":"Blinds 5/10."}`))
 	}))
 	defer srv.Close()
-	old := llmServiceURL
-	defer func() { llmServiceURL = old }()
-	llmServiceURL = srv.URL
+	c := New(srv.URL, "")
 
-	if prompt, err := RenderPrompt(DecisionRequest{PlayerName: "Phi-4"}); err != nil || prompt != "Blinds 5/10." {
+	if prompt, err := c.RenderPrompt(DecisionRequest{PlayerName: "Phi-4"}); err != nil || prompt != "Blinds 5/10." {
 		t.Fatalf("RenderPrompt = %q, %v", prompt, err)
 	}
 	srv.Close()
-	if _, err := RenderPrompt(DecisionRequest{}); err == nil {
+	if _, err := c.RenderPrompt(DecisionRequest{}); err == nil {
 		t.Error("expected an error when the service is down")
 	}
 }
@@ -161,7 +151,7 @@ func TestAnAnswerThatIsNotADecisionIsAnError(t *testing.T) {
 		http.DefaultTransport = answer(func(*http.Request) (*http.Response, error) {
 			return &http.Response{StatusCode: c.status, Body: io.NopCloser(strings.NewReader(c.body))}, nil
 		})
-		if d, err := GetLLMDecision(DecisionRequest{}, DefaultTurnBudget); d != nil || err == nil {
+		if d, err := New("http://localhost:5001", "").Decide(DecisionRequest{}, DefaultTurnBudget); d != nil || err == nil {
 			t.Errorf("%d %q: got %+v, %v; want no decision and an error", c.status, c.body, d, err)
 		}
 	}
@@ -176,10 +166,11 @@ func TestADecisionGetsTheTurnsTimeAndTheOtherCallsFiveSeconds(t *testing.T) {
 		waits[r.Method+" "+r.URL.Path] = time.Until(deadline).Round(time.Second)
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{}`))}, nil
 	})
-	GetLLMDecision(DecisionRequest{}, 45*time.Second)
-	RenderPrompt(DecisionRequest{})
-	GetLLMUsage()
-	GetSeated()
+	c := New("http://localhost:5001", "")
+	c.Decide(DecisionRequest{}, 45*time.Second)
+	c.RenderPrompt(DecisionRequest{})
+	c.Usage()
+	c.Seated()
 	want := map[string]time.Duration{"POST /decide": 50 * time.Second, "POST /prompt": 5 * time.Second,
 		"GET /usage": 5 * time.Second, "GET /models": 5 * time.Second}
 	if !maps.Equal(waits, want) {

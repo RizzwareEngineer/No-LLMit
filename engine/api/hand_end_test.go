@@ -31,12 +31,11 @@ func TestAStalledHandGivesBackItsChipsAndTheButton(t *testing.T) {
 		t.Fatal("the hand is not stalled")
 	}
 
-	asked := askLLM
-	defer func() { askLLM = asked }()
-	askLLM = func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
+	decide := func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
 		t.Error("a model was asked in a hand with nobody to act")
 		return nil, errors.New("nobody to act")
 	}
+	tbl.models = fakeModels{decide: decide}
 
 	tbl.playStreets()
 	tbl.endHand(context.Background(), start)
@@ -62,14 +61,12 @@ func TestACompletedHandWithNoDecisionIsSaved(t *testing.T) {
 	tbl.gs = game.NewGame(game.GameConfig{PlayerNames: []string{"A", "B"}, StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}})
 	tbl.gs.Players[0].Stack, tbl.gs.Players[1].Stack = 3, 7
 	asked := 0
-	defer func(old func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error)) {
-		askLLM = old
-	}(askLLM)
-	askLLM = func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
+	decide := func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
 		asked++
 		r := reply("FOLD", 0)
 		return &r, nil
 	}
+	tbl.models = fakeModels{decide: decide}
 
 	tbl.playHand(context.Background())
 	if asked != 0 || len(saved) != 1 {
@@ -113,16 +110,13 @@ func TestAHandAllInFromTheBlindsPausesBeforeEveryStreet(t *testing.T) {
 }
 
 func TestAFallbackMovePausesForTheShortestReadingTime(t *testing.T) {
-	defer func(ask func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error), render func(client.DecisionRequest) (string, error)) {
-		askLLM, renderPrompt = ask, render
-	}(askLLM, renderPrompt)
-	renderPrompt = func(client.DecisionRequest) (string, error) { return "", nil }
 	unread, rejected := reply("FOLD", 0), reply("CHECK", 0)
 	unread.Status = history.StatusIllegal
 	for name, r := range map[string]client.LLMDecisionResponse{"an illegal reply": unread, "a move the engine rejects": rejected} {
 		r.Reason = strings.Repeat("because ", 100)
-		askLLM = func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) { return &r, nil }
+		decide := func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) { return &r, nil }
 		tbl := testTable(t)
+		tbl.models = fakeModels{decide: decide}
 		tbl.floor.pace = 1e-3
 		if _, err := tbl.dealHand(); err != nil {
 			t.Fatal(err)

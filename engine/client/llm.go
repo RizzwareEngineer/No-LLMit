@@ -6,14 +6,15 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
 	"time"
 
 	"github.com/rizzwareengineer/no-LLMit/engine/game"
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
 )
 
-var llmServiceURL = getEnv("LLM_SERVICE_URL", "http://localhost:5001")
+type Client struct{ url, token string }
+
+func New(url, token string) Client { return Client{url, token} }
 
 const (
 	DefaultTurnBudget = 50 * time.Second
@@ -22,13 +23,6 @@ const (
 
 func decideTimeout(budget time.Duration) time.Duration {
 	return budget + 5*time.Second
-}
-
-func getEnv(key, fallback string) string {
-	if val := os.Getenv(key); val != "" {
-		return val
-	}
-	return fallback
 }
 
 type DecisionRequest struct {
@@ -96,9 +90,7 @@ type Attempt struct {
 	Reasoning   *string `json:"reasoning"`
 }
 
-var llmServiceToken = os.Getenv("LLM_SERVICE_TOKEN")
-
-func call[T any](timeout time.Duration, method, path string, in any) (out T, err error) {
+func call[T any](c Client, timeout time.Duration, method, path string, in any) (out T, err error) {
 	var body io.Reader
 	if in != nil {
 		sent, err := json.Marshal(in)
@@ -107,15 +99,15 @@ func call[T any](timeout time.Duration, method, path string, in any) (out T, err
 		}
 		body = bytes.NewReader(sent)
 	}
-	req, err := http.NewRequest(method, llmServiceURL+path, body)
+	req, err := http.NewRequest(method, c.url+path, body)
 	if err != nil {
 		return out, err
 	}
 	if in != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	if llmServiceToken != "" {
-		req.Header.Set("Authorization", "Bearer "+llmServiceToken)
+	if c.token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.token)
 	}
 	resp, err := (&http.Client{Timeout: timeout}).Do(req)
 	if err != nil {
@@ -131,28 +123,28 @@ func call[T any](timeout time.Duration, method, path string, in any) (out T, err
 	return out, nil
 }
 
-func GetLLMDecision(req DecisionRequest, budget time.Duration) (*LLMDecisionResponse, error) {
-	decision, err := call[LLMDecisionResponse](decideTimeout(budget), http.MethodPost, "/decide", req)
+func (c Client) Decide(req DecisionRequest, budget time.Duration) (*LLMDecisionResponse, error) {
+	decision, err := call[LLMDecisionResponse](c, decideTimeout(budget), http.MethodPost, "/decide", req)
 	if err != nil {
 		return nil, err
 	}
 	return &decision, nil
 }
 
-func GetLLMUsage() (json.RawMessage, error) {
-	return call[json.RawMessage](infoTimeout, http.MethodGet, "/usage", nil)
+func (c Client) Usage() (json.RawMessage, error) {
+	return call[json.RawMessage](c, infoTimeout, http.MethodGet, "/usage", nil)
 }
 
-func RenderPrompt(req DecisionRequest) (string, error) {
-	body, err := call[struct{ Prompt string }](infoTimeout, http.MethodPost, "/prompt", req)
+func (c Client) RenderPrompt(req DecisionRequest) (string, error) {
+	body, err := call[struct{ Prompt string }](c, infoTimeout, http.MethodPost, "/prompt", req)
 	return body.Prompt, err
 }
 
-func GetSeated() ([]string, time.Duration, error) {
+func (c Client) Seated() ([]string, time.Duration, error) {
 	body, err := call[struct {
 		Seated      []string `json:"seated"`
 		TurnBudgetS float64  `json:"turn_budget_s"`
-	}](infoTimeout, http.MethodGet, "/models", nil)
+	}](c, infoTimeout, http.MethodGet, "/models", nil)
 	budget := DefaultTurnBudget
 	if err == nil && body.TurnBudgetS > 0 {
 		budget = time.Duration(body.TurnBudgetS * float64(time.Second))

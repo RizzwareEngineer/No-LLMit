@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"log"
 	"os"
@@ -86,6 +87,13 @@ func parseTables(v string) ([]tableConfig, error) {
 
 const defaultDailyCallCap = 5000
 
+type modelService interface {
+	Seated() ([]string, time.Duration, error)
+	RenderPrompt(client.DecisionRequest) (string, error)
+	Decide(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error)
+	Usage() (json.RawMessage, error)
+}
+
 type Table struct {
 	gs           *game.GameState
 	hub          *hub
@@ -101,6 +109,7 @@ type Table struct {
 	index int
 
 	id          string
+	models      modelService
 	saver       handSaver
 	waitToRetry func(context.Context, time.Duration)
 	onSaved     func(history.HandRecord)
@@ -114,7 +123,7 @@ type Table struct {
 	seated []string
 }
 
-func NewTable(h *hub, f *floor, cfg tableConfig, index int, saver handSaver, onSaved func(history.HandRecord)) *Table {
+func NewTable(h *hub, f *floor, cfg tableConfig, index int, models modelService, saver handSaver, onSaved func(history.HandRecord)) *Table {
 	idBytes := make([]byte, 8)
 	rand.Read(idBytes)
 	if cfg.Off {
@@ -131,6 +140,7 @@ func NewTable(h *hub, f *floor, cfg tableConfig, index int, saver handSaver, onS
 		floor:       f,
 		cfg:         cfg,
 		index:       index,
+		models:      models,
 		saver:       saver,
 		waitToRetry: waitOrStop,
 		onSaved:     onSaved,
@@ -204,10 +214,10 @@ func fixtureSeed() int64 {
 	return seed
 }
 
-func lineup() ([]string, time.Duration) {
+func lineup(models modelService) ([]string, time.Duration) {
 	budget := client.DefaultTurnBudget
 	seated := seatedPlayers(func() ([]string, error) {
-		names, b, err := client.GetSeated()
+		names, b, err := models.Seated()
 		budget = b
 		return names, err
 	}, lineupWait)

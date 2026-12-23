@@ -77,11 +77,8 @@ func TestReplayHandGivesTheStatesTheTablePublished(t *testing.T) {
 	tbl.gs = game.NewGame(game.GameConfig{PlayerNames: abc, StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}, Seed: 3})
 	tbl.pause = func(time.Duration) { watch.look() }
 	var script []client.LLMDecisionResponse
-	defer func(ask func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error), render func(client.DecisionRequest) (string, error)) {
-		askLLM, renderPrompt = ask, render
-	}(askLLM, renderPrompt)
-	renderPrompt = func(client.DecisionRequest) (string, error) { watch.look(); return "Blinds 5/10.", nil }
-	askLLM = func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
+	render := func(client.DecisionRequest) (string, error) { watch.look(); return "Blinds 5/10.", nil }
+	decide := func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
 		watch.look()
 		if len(script) == 0 {
 			t.Fatal("script ran out")
@@ -90,6 +87,7 @@ func TestReplayHandGivesTheStatesTheTablePublished(t *testing.T) {
 		script = script[1:]
 		return &r, nil
 	}
+	tbl.models = fakeModels{decide: decide, render: render}
 
 	for i, h := range hands {
 		watch.rows, script = nil, h.script

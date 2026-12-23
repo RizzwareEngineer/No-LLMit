@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"math"
@@ -10,6 +11,8 @@ import (
 )
 
 type Config struct {
+	LLMServiceURL    string
+	LLMServiceToken  string
 	Port             int
 	Tables           []tableConfig
 	DailyCallCap     int
@@ -24,6 +27,8 @@ const defaultWaitlistDailyMax = 5000
 
 func LoadConfig(getenv func(string) string) (Config, error) {
 	c := Config{
+		LLMServiceURL:    cmp.Or(getenv("LLM_SERVICE_URL"), "http://localhost:5001"),
+		LLMServiceToken:  getenv("LLM_SERVICE_TOKEN"),
 		Port:             8080,
 		Tables:           defaultTables,
 		DailyCallCap:     defaultDailyCallCap,

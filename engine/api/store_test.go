@@ -41,7 +41,7 @@ func testTable(t *testing.T) *Table {
 	if err := gs.StartHand(); err != nil {
 		t.Fatal(err)
 	}
-	return &Table{id: "tbl_test", hub: newHub(), floor: &floor{dailyCallCap: 1000}, cfg: tableConfig{5, 10, 100, false}, gs: gs, now: time.Now, pause: time.Sleep, waitToRetry: func(context.Context, time.Duration) {}}
+	return &Table{id: "tbl_test", models: fakeModels{}, hub: newHub(), floor: &floor{dailyCallCap: 1000}, cfg: tableConfig{5, 10, 100, false}, gs: gs, now: time.Now, pause: time.Sleep, waitToRetry: func(context.Context, time.Duration) {}}
 }
 
 func noticeKinds(rows []TablePayload) string {
@@ -184,14 +184,12 @@ func (s *cancellingSaver) save(h *savedHand) error {
 func (s *cancellingSaver) describe() string { return "cancelling" }
 
 func TestStoppingFinishesTheSaveInProgressAndDealsNoMoreHands(t *testing.T) {
-	defer func(old func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error)) {
-		askLLM = old
-	}(askLLM)
-	askLLM = func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
+	decide := func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
 		r := reply("FOLD", 0)
 		return &r, nil
 	}
 	tables, _ := testTables(tableConfig{5, 10, 100, false})
+	served(tables, decide)
 	tbl := tables[0]
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -233,17 +231,15 @@ func TestStoppingFinishesTheSaveInProgressAndDealsNoMoreHands(t *testing.T) {
 }
 
 func TestAHandThatEndsAfterTheStopSignalIsNotSaved(t *testing.T) {
-	defer func(old func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error)) {
-		askLLM = old
-	}(askLLM)
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
-	askLLM = func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
+	decide := func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
 		stop()
 		r := reply("FOLD", 0)
 		return &r, nil
 	}
 	tables, _ := testTables(tableConfig{5, 10, 100, false})
+	served(tables, decide)
 	tbl, saver, notified := tables[0], &fakeSaver{}, 0
 	tbl.saver, tbl.onSaved = saver, func(history.HandRecord) { notified++ }
 	tbl.Run(ctx)
@@ -291,14 +287,10 @@ func (b rpcBody) promptInfo() client.PromptInfo {
 	return client.PromptInfo{PromptVersion: b.Hand.Config.PromptVersion, SystemPrompt: b.SystemPrompt, Provider: b.Hand.Config.Provider, Settings: b.Settings}
 }
 
-func decidedWith(t *testing.T, infoOf func(req client.DecisionRequest, call int) *client.PromptInfo) {
-	t.Helper()
-	oldAsk, oldRender := askLLM, renderPrompt
-	t.Cleanup(func() { askLLM, renderPrompt = oldAsk, oldRender })
-	renderPrompt = func(client.DecisionRequest) (string, error) { return "", nil }
+func decidedWith(infoOf func(req client.DecisionRequest, call int) *client.PromptInfo) decideFunc {
 	var mu sync.Mutex
 	calls := map[int]int{}
-	askLLM = func(req client.DecisionRequest, _ time.Duration) (*client.LLMDecisionResponse, error) {
+	return func(req client.DecisionRequest, _ time.Duration) (*client.LLMDecisionResponse, error) {
 		mu.Lock()
 		defer mu.Unlock()
 		calls[req.SmallBlind]++
@@ -316,11 +308,12 @@ func decidedWith(t *testing.T, infoOf func(req client.DecisionRequest, call int)
 }
 
 func TestAHandIsSavedWithAllFourPromptFactsOfItsFirstDecisionThatBringsAVersion(t *testing.T) {
-	decidedWith(t, func(_ client.DecisionRequest, call int) *client.PromptInfo {
+	decide := decidedWith(func(_ client.DecisionRequest, call int) *client.PromptInfo {
 		return []*client.PromptInfo{nil, &promptA, &promptB}[min(call, 3)-1]
 	})
 	saver, posts := fakeSupabase(t)
 	tables, _ := testTables(tableConfig{5, 10, 100, false})
+	served(tables, decide)
 	tbl := tables[0]
 	tbl.saver = saver
 	tbl.startGame()
@@ -334,11 +327,12 @@ func TestAHandIsSavedWithAllFourPromptFactsOfItsFirstDecisionThatBringsAVersion(
 }
 
 func TestAHandWithoutADecisionIsSavedWithAllFourPromptFactsOfTheTablesLastDecision(t *testing.T) {
-	decidedWith(t, func(_ client.DecisionRequest, call int) *client.PromptInfo {
+	decide := decidedWith(func(_ client.DecisionRequest, call int) *client.PromptInfo {
 		return []*client.PromptInfo{&promptA, &promptB, nil}[min(call, 3)-1]
 	})
 	saver, posts := fakeSupabase(t)
 	tables, _ := testTables(tableConfig{5, 10, 100, false})
+	served(tables, decide)
 	tbl := tables[0]
 	tbl.saver = saver
 	tbl.startGame()
@@ -358,12 +352,13 @@ func TestAHandWithoutADecisionIsSavedWithAllFourPromptFactsOfTheTablesLastDecisi
 
 func TestTwoTablesThatSaveAtTheSameTimeKeepTheirOwnPromptFacts(t *testing.T) {
 	infos := map[int]client.PromptInfo{5: promptA, 25: promptB}
-	decidedWith(t, func(req client.DecisionRequest, _ int) *client.PromptInfo {
+	decide := decidedWith(func(req client.DecisionRequest, _ int) *client.PromptInfo {
 		info := infos[req.SmallBlind]
 		return &info
 	})
 	saver, posts := fakeSupabase(t)
 	tables, _ := testTables(tableConfig{5, 10, 100, false}, tableConfig{25, 50, 100, false})
+	served(tables, decide)
 	var wg sync.WaitGroup
 	for _, tbl := range tables {
 		tbl.saver = saver
