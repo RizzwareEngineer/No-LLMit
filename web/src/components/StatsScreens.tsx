@@ -41,14 +41,14 @@ function useStatsMount(hold: React.RefObject<HTMLDivElement | null>): [boolean, 
     if (hold.current) io.observe(hold.current);
     const gestures = ['keydown', 'wheel', 'touchstart'] as const;
     const pointers = ['pointerover', 'pointerdown', 'focusin'] as const;
-    gestures.forEach(g => window.addEventListener(g, soon, { passive: true, capture: true }));
-    pointers.forEach(g => window.addEventListener(g, near, { passive: true, capture: true }));
+    const listeners = new AbortController(), before = { passive: true, capture: true, signal: listeners.signal };
+    gestures.forEach(g => window.addEventListener(g, soon, before));
+    pointers.forEach(g => window.addEventListener(g, near, before));
     return () => {
       live = false;
       if (byIdle) window.cancelIdleCallback(idle); else clearTimeout(idle);
       io.disconnect();
-      gestures.forEach(g => window.removeEventListener(g, soon, { capture: true }));
-      pointers.forEach(g => window.removeEventListener(g, near, { capture: true }));
+      listeners.abort();
     };
   }, [on, hold]);
   return [on, failed];

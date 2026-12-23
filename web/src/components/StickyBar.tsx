@@ -11,7 +11,8 @@ import { useFillIn } from '@/lib/boxes';
 import { PILL } from '@/lib/controls';
 import { grouped } from '@/lib/format';
 import { prefersReducedMotion } from '@/lib/layout';
-import { backToOverview, pageTo, useScreen } from '@/lib/paging';
+import { closeTile } from '@/components/stats/tileMoves';
+import { pageTo, useScreen } from '@/lib/paging';
 import { approach } from '@/lib/screenGate';
 import { BLUE, EASE_CURVE, MUTED, TEXT } from '@/lib/tokens';
 
@@ -27,7 +28,7 @@ const HERE_STYLE = { color: BLUE, borderColor: BLUE, background: 'rgba(35, 131, 
 function goTo(item: BarPlace, screen: string) {
   if (item === 'table') { approach(0); window.scrollTo({ top: 0 }); }
   else if (item === 'about' || barPlace(screen) !== 'stats') pageTo(item);
-  else if (screen !== 'stats') backToOverview();
+  else if (screen !== 'stats') closeTile();
 }
 
 function useWordmarkFlight(show: boolean) {

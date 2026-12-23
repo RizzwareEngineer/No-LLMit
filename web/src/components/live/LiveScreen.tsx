@@ -16,7 +16,7 @@ import WinningsPanel from '@/components/WinningsPanel';
 import type { useGameState } from '@/hooks/useGameState';
 import type { useLayout } from '@/lib/layout';
 import { type Way, hasOverview, onlyOverview, overviewSeen, reopens, zoomOf } from '@/lib/overviewMachine';
-import { pageBy } from '@/lib/paging';
+import { pageBy } from '@/components/paging/pageBy';
 import { unitBoxAttr } from '@/lib/stageUnit';
 import type { TableView } from '@/lib/stream';
 import { tableProps } from '@/lib/tableProps';
