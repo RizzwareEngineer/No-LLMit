@@ -108,6 +108,27 @@ test('a Stats click made before the page has finished loading is not undone when
   await expect(page.locator('#stats'), 'the end of loading leaves the page on Stats').toBeInViewport({ ratio: 0.5 });
 });
 
+test('a Stats click made after Stats is drawn and before the first size change, with reduced motion requested, is not undone', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await routeToFrozenEngine(page);
+  await page.addInitScript(() => {
+    const order: string[] = [];
+    Object.assign(window, { order });
+    new MutationObserver((_, drawn) => {
+      const room = document.querySelector('#race-panel')?.closest('.stats-room');
+      if (!room) return;
+      drawn.disconnect();
+      new ResizeObserver((_, size) => { size.disconnect(); order.push('size change'); }).observe(room);
+      order.push('drawn');
+      document.querySelector<HTMLElement>('[data-stats-button]')!.click();
+      order.push(Math.abs(document.getElementById('stats')!.getBoundingClientRect().top) < 2 ? 'on Stats' : 'not on Stats');
+    }).observe(document, { subtree: true, childList: true });
+  });
+  await page.goto('/');
+  await expect.poll(() => page.evaluate(() => (window as unknown as { order: string[] }).order)).toEqual(['drawn', 'on Stats', 'size change']);
+  expect(await restsOnStats(page), 'the page rests on Stats').toBe(true);
+});
+
 const STATS_CODE = 'Back to the stats';
 
 test('with Stats not built yet, the first key acts even when it is the gesture that builds Stats: Escape on 5/10 opened by a ?t= link goes to All tables', async ({ page }) => {
