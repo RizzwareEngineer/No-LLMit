@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"time"
@@ -16,6 +17,8 @@ type Config struct {
 	SupabaseURL      string
 	SupabaseKey      string
 	HandLogDir       string
+	EngineCommit     string
+	Seed             int64
 	Port             int
 	Tables           []tableConfig
 	DailyCallCap     int
@@ -24,6 +27,7 @@ type Config struct {
 	CloseHour        int
 	Zone             *time.Location
 	WaitlistDailyMax int
+	SiteURL          string
 }
 
 const defaultWaitlistDailyMax = 5000
@@ -35,6 +39,7 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		SupabaseURL:      strings.TrimRight(getenv("SUPABASE_URL"), "/"),
 		SupabaseKey:      getenv("SUPABASE_SERVICE_KEY"),
 		HandLogDir:       cmp.Or(getenv("HAND_LOG_DIR"), "data"),
+		EngineCommit:     buildCommit(getenv),
 		Port:             8080,
 		Tables:           defaultTables,
 		DailyCallCap:     defaultDailyCallCap,
@@ -42,6 +47,7 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		OpenHour:         0,
 		CloseHour:        24,
 		WaitlistDailyMax: defaultWaitlistDailyMax,
+		SiteURL:          strings.TrimSuffix(cmp.Or(getenv("SITE_URL"), "https://no-llmit.com"), "/"),
 	}
 	var errs []error
 	bad := func(key, v, want string) { errs = append(errs, fmt.Errorf("%s=%q: %s", key, v, want)) }
@@ -74,6 +80,13 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 			c.Pace = p
 		}
 	}
+	if v := getenv("FIXTURE_SEED"); v != "" {
+		seed, err := strconv.ParseInt(v, 10, 64)
+		if err != nil {
+			bad("FIXTURE_SEED", v, "want a whole number")
+		}
+		c.Seed = seed
+	}
 	if v := getenv("TABLES"); v != "" {
 		tables, err := parseTables(v)
 		if err != nil {
@@ -96,4 +109,24 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		errs = append(errs, errors.New("SUPABASE_URL and SUPABASE_SERVICE_KEY: set both to save hands to Supabase, or neither to save them to files"))
 	}
 	return c, errors.Join(errs...)
+}
+
+var engineCommit string
+
+func buildCommit(getenv func(string) string) string {
+	if v := cmp.Or(engineCommit, getenv("ENGINE_COMMIT"), getenv("RAILWAY_GIT_COMMIT_SHA")); v != "" {
+		return v
+	}
+	return vcsRevision()
+}
+
+func vcsRevision() string {
+	if info, ok := debug.ReadBuildInfo(); ok {
+		for _, s := range info.Settings {
+			if s.Key == "vcs.revision" {
+				return s.Value
+			}
+		}
+	}
+	return ""
 }

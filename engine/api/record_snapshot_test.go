@@ -61,8 +61,6 @@ func timedOut() client.LLMDecisionResponse {
 
 func savedHandOf(t *testing.T, s scriptedHand) rpcBody {
 	t.Helper()
-	defer func(old string) { engineCommit = old }(engineCommit)
-	engineCommit = "0123abcd"
 	render := func(req client.DecisionRequest) (string, error) {
 		return fmt.Sprintf("You are Player %d (%s). Pot %d, %d to call.", req.Seat+1, req.Position, req.Pot, req.ToCall), nil
 	}
@@ -85,7 +83,7 @@ func savedHandOf(t *testing.T, s scriptedHand) rpcBody {
 	tbl.models = fakeModels{decide: decide, render: render}
 	kept := &keptSaver{}
 	tbl.id, tbl.saver, tbl.dailyCallCap = "tbl_5c4e2a7f91d03b68", kept, 100
-	tbl.pace = 1e-6
+	tbl.pace, tbl.floor.engineCommit = 1e-6, "0123abcd"
 	fakeClock(tbl, s.startedAt)
 	tbl.gs = game.NewGame(game.GameConfig{PlayerNames: []string{"A", "B", "C", "D", "E", "F", "G"}[:len(s.stacks)], StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}, Seed: s.seed})
 	for i, stack := range s.stacks {

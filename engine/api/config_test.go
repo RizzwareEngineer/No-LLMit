@@ -2,6 +2,7 @@ package api
 
 import (
 	"fmt"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -11,7 +12,7 @@ func from(env map[string]string) func(string) string { return func(k string) str
 
 func TestLoadConfig(t *testing.T) {
 	c, err := LoadConfig(from(nil))
-	want := Config{LLMServiceURL: "http://localhost:5001", HandLogDir: "data", Port: 8080, Tables: defaultTables, DailyCallCap: 5000, Pace: 0.6, OpenHour: 0, CloseHour: 24, WaitlistDailyMax: 5000}
+	want := Config{LLMServiceURL: "http://localhost:5001", HandLogDir: "data", SiteURL: "https://no-llmit.com", EngineCommit: vcsRevision(), Port: 8080, Tables: defaultTables, DailyCallCap: 5000, Pace: 0.6, OpenHour: 0, CloseHour: 24, WaitlistDailyMax: 5000}
 	if err != nil || !reflect.DeepEqual(c, want) {
 		t.Errorf("unset: %+v, %v; want %+v", c, err, want)
 	}
@@ -45,6 +46,7 @@ func TestLoadConfig(t *testing.T) {
 		{"TABLE_OPEN_HOUR", "9am"}, {"TABLE_OPEN_HOUR", "24"},
 		{"TABLE_CLOSE_HOUR", "0"}, {"TABLE_CLOSE_HOUR", "25"},
 		{"TABLE_PACE", "0"}, {"TABLE_PACE", "fast"}, {"TABLE_PACE", "Inf"}, {"TABLE_PACE", "NaN"},
+		{"FIXTURE_SEED", "seven"}, {"FIXTURE_SEED", "7.5"}, {"FIXTURE_SEED", "9223372036854775808"},
 		{"TABLES", "5/10:abc"}, {"TABLES", " "},
 		{"TABLE_TIMEZONE", "Mars/Olympus"},
 	} {
@@ -66,6 +68,8 @@ func TestAnAddressOrAFolderIsReadAsItIsSetOrTakesItsDefault(t *testing.T) {
 		{"LLM_SERVICE_URL", func(c Config) string { return c.LLMServiceURL }, map[string]string{"": "http://localhost:5001", "http://llm:5001": "http://llm:5001"}},
 		{"LLM_SERVICE_TOKEN", func(c Config) string { return c.LLMServiceToken }, map[string]string{"": "", "s3cret": "s3cret"}},
 		{"HAND_LOG_DIR", func(c Config) string { return c.HandLogDir }, map[string]string{"": "data", "/var/hands": "/var/hands"}},
+		{"SITE_URL", func(c Config) string { return c.SiteURL }, map[string]string{"": "https://no-llmit.com", "https://site.example": "https://site.example", "https://site.example/": "https://site.example"}},
+		{"FIXTURE_SEED", func(c Config) string { return fmt.Sprint(c.Seed) }, map[string]string{"": "0", "7": "7", "-7": "-7", "9223372036854775807": "9223372036854775807"}},
 	} {
 		for set, want := range c.want {
 			got, err := LoadConfig(from(map[string]string{c.key: set}))
@@ -87,5 +91,22 @@ func TestTheTwoSupabaseSettingsLoseOnlyTheSlashesAtTheEndOfTheAddress(t *testing
 		if got := [2]string{c.SupabaseURL, c.SupabaseKey}; err != nil || got != want {
 			t.Errorf("%q reads as %q, %v; want %q", set, got, err, want)
 		}
+	}
+}
+
+func TestTheREADMEListsEveryVariableThatIsRead(t *testing.T) {
+	readme, err := os.ReadFile("../README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := 0
+	if _, err := LoadConfig(func(key string) string {
+		read++
+		if !strings.Contains(string(readme), "`"+key+"`") {
+			t.Errorf("the README does not name %s", key)
+		}
+		return ""
+	}); err != nil || read == 0 {
+		t.Errorf("%d variables read, %v", read, err)
 	}
 }

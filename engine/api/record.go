@@ -3,8 +3,6 @@ package api
 import (
 	"cmp"
 	"fmt"
-	"os"
-	"runtime/debug"
 	"slices"
 	"time"
 
@@ -29,7 +27,7 @@ func newHandRecorder(gs *game.GameState, tableID, tableKey string, rebought []in
 		TableKey:   tableKey,
 		HandNumber: gs.HandNumber,
 		StartedAt:  time.Now().UTC(),
-		Config:     history.HandConfig{SmallBlind: gs.Stakes.SmallBlind, BigBlind: gs.Stakes.BigBlind, Memory: "none", EngineCommit: buildCommit()},
+		Config:     history.HandConfig{SmallBlind: gs.Stakes.SmallBlind, BigBlind: gs.Stakes.BigBlind, Memory: "none"},
 		ButtonSeat: gs.ButtonIdx,
 		Deck:       gs.DeckOrder(),
 		Board:      []string{},
@@ -142,22 +140,6 @@ func (r *handRecorder) endDecision(turn llmTurn) {
 			r.record.Seats[i].ModelRequested = a.ModelRequested
 		}
 	}
-}
-
-var engineCommit string
-
-func buildCommit() string {
-	if v := cmp.Or(engineCommit, os.Getenv("ENGINE_COMMIT"), os.Getenv("RAILWAY_GIT_COMMIT_SHA")); v != "" {
-		return v
-	}
-	if info, ok := debug.ReadBuildInfo(); ok {
-		for _, s := range info.Settings {
-			if s.Key == "vcs.revision" {
-				return s.Value
-			}
-		}
-	}
-	return ""
 }
 
 func nonEmpty(s string) *string {

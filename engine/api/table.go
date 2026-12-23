@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
-	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -192,7 +191,7 @@ func (t *Table) startGame() {
 		PlayerNames:   t.seated,
 		StartingStack: t.cfg.startingStack(),
 		Stakes:        game.Stakes{SmallBlind: t.cfg.SmallBlind, BigBlind: t.cfg.BigBlind},
-		Seed:          fixtureSeed(),
+		Seed:          t.floor.seed,
 	})
 	cards := t.gs.DetermineButton()
 	log.Printf("Shared table %s created: %s", t.cfg.key(), t.id)
@@ -208,11 +207,6 @@ func (t *Table) startGame() {
 	log.Printf("%s: button goes to %s", t.cfg.key(), t.buttonWinner.PlayerName)
 	t.publish()
 	t.sleep(buttonWinnerDelay)
-}
-
-func fixtureSeed() int64 {
-	seed, _ := strconv.ParseInt(os.Getenv("FIXTURE_SEED"), 10, 64)
-	return seed
 }
 
 func lineup(models modelService) ([]string, time.Duration) {
@@ -262,7 +256,7 @@ func (t *Table) dealHand() (handStart, error) {
 		return start, err
 	}
 	t.recorder = newHandRecorder(t.gs, t.id, t.cfg.key(), t.rebought)
-	t.recorder.record.Config.StartingStack = t.cfg.startingStack()
+	t.recorder.record.Config.StartingStack, t.recorder.record.Config.EngineCommit = t.cfg.startingStack(), t.floor.engineCommit
 	t.buttonCards = nil
 	t.buttonWinner = nil
 	t.turn, t.turns = nil, 0

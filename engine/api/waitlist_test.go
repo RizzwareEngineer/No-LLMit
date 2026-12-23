@@ -32,7 +32,7 @@ func waitlistCall(t *testing.T, h http.Handler, method, body string) (int, map[s
 }
 
 func TestWaitlistInMemory(t *testing.T) {
-	h := waitlistHandler(emptyWaitlist(), defaultWaitlistDailyMax)
+	h := newWaitlist(emptyWaitlist(), defaultWaitlistDailyMax, "https://no-llmit.com")
 	if code, out := waitlistCall(t, h, "GET", ""); code != 200 || out["count"] != 0.0 {
 		t.Errorf("GET empty: %d %v", code, out)
 	}
@@ -53,7 +53,7 @@ func TestWaitlistInMemory(t *testing.T) {
 }
 
 func TestWaitlistRejectsBadInput(t *testing.T) {
-	h := waitlistHandler(emptyWaitlist(), defaultWaitlistDailyMax)
+	h := newWaitlist(emptyWaitlist(), defaultWaitlistDailyMax, "https://no-llmit.com")
 	bad := []string{"ada", strings.Repeat("a", 243) + "@example.com"}
 	for _, email := range bad {
 		body, _ := json.Marshal(map[string]string{"email": email})
@@ -146,7 +146,7 @@ func TestWaitlistSupabase(t *testing.T) {
 
 func waitlistThroughTheCountsLife(t *testing.T, fake *fakePostgREST) {
 	const remembered = 30 * time.Second
-	h := waitlistHandler(store.Open("https://x.supabase.co", "k", ""), defaultWaitlistDailyMax)
+	h := newWaitlist(store.Open("https://x.supabase.co", "k", ""), defaultWaitlistDailyMax, "https://no-llmit.com")
 
 	if code, out := waitlistCall(t, h, "GET", ""); code != 200 || out["count"] != 0.0 {
 		t.Errorf(`GET empty ("*/0"): %d %v`, code, out)
@@ -198,7 +198,7 @@ func TestWaitlistSupabaseDownFromTheStart(t *testing.T) {
 	fake := &fakePostgREST{emails: map[string]bool{}, down: true}
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
-	h := waitlistHandler(store.Open(srv.URL, "k", ""), defaultWaitlistDailyMax)
+	h := newWaitlist(store.Open(srv.URL, "k", ""), defaultWaitlistDailyMax, "https://no-llmit.com")
 	for range 3 {
 		if code, out := waitlistCall(t, h, "GET", ""); code != 503 || out["error"] != "unavailable" {
 			t.Errorf("GET: %d %v", code, out)
@@ -213,7 +213,7 @@ func TestWaitlistStoredSignUpWithoutCount(t *testing.T) {
 	fake := &fakePostgREST{emails: map[string]bool{}, countDown: true}
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
-	h := waitlistHandler(store.Open(srv.URL, "k", ""), defaultWaitlistDailyMax)
+	h := newWaitlist(store.Open(srv.URL, "k", ""), defaultWaitlistDailyMax, "https://no-llmit.com")
 	if code, out := waitlistCall(t, h, "POST", `{"email": "ada@example.com"}`); code != 201 || out["count"] != nil || out["error"] != nil {
 		t.Errorf("POST new, count failing: %d %v", code, out)
 	}
@@ -229,7 +229,7 @@ func TestWaitlistCountsOnceUnderABurst(t *testing.T) {
 	fake := &fakePostgREST{emails: map[string]bool{"ada@example.com": true}}
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
-	h := waitlistHandler(store.Open(srv.URL, "k", ""), defaultWaitlistDailyMax)
+	h := newWaitlist(store.Open(srv.URL, "k", ""), defaultWaitlistDailyMax, "https://no-llmit.com")
 	var wg sync.WaitGroup
 	for range 50 {
 		wg.Add(1)
@@ -261,7 +261,7 @@ func waitlistFrom(h http.Handler, addr, email string) int {
 
 func TestWaitlistLimitsEachSenderTo5(t *testing.T) {
 	list := emptyWaitlist()
-	h := waitlistHandler(list, defaultWaitlistDailyMax)
+	h := newWaitlist(list, defaultWaitlistDailyMax, "https://no-llmit.com")
 	for i := range 5 {
 		if code := waitlistFrom(h, "203.0.113.7", fmt.Sprintf("a%d@example.com", i)); code != 201 {
 			t.Errorf("attempt %d: %d", i+1, code)
@@ -298,7 +298,7 @@ func TestWaitlistLimitsEachSenderTo5(t *testing.T) {
 }
 
 func TestWaitlistDailyLimit(t *testing.T) {
-	h := waitlistHandler(emptyWaitlist(), 2)
+	h := newWaitlist(emptyWaitlist(), 2, "https://no-llmit.com")
 	for i, want := range []int{201, 201, 201, 429, 429} {
 		email := []string{"a@example.com", "a@example.com", "b@example.com", "c@example.com", "a@example.com"}[i]
 		if code := waitlistFrom(h, fmt.Sprintf("203.0.113.%d", i), email); code != want {
@@ -334,7 +334,7 @@ func (s slowList) Add(email string) (bool, error) {
 
 func TestWaitlistDailyLimitHoldsUnderABurst(t *testing.T) {
 	list := emptyWaitlist()
-	h := waitlistHandler(slowList{list}, 50)
+	h := newWaitlist(slowList{list}, 50, "https://no-llmit.com")
 	var wg sync.WaitGroup
 	for i := range 400 {
 		wg.Add(1)
@@ -350,9 +350,12 @@ func TestWaitlistDailyLimitHoldsUnderABurst(t *testing.T) {
 }
 
 func TestWaitlistRefusesOtherSites(t *testing.T) {
-	t.Setenv("SITE_URL", "https://site.example/")
+	c, err := LoadConfig(from(map[string]string{"SITE_URL": "https://site.example/"}))
+	if err != nil {
+		t.Fatal(err)
+	}
 	list := emptyWaitlist()
-	h := waitlistHandler(list, 1)
+	h := newWaitlist(list, 1, c.SiteURL)
 	post := func(ct, origin, email string) int {
 		req := httptest.NewRequest("POST", "/api/waitlist", strings.NewReader(`{"email": "`+email+`"}`))
 		if ct != "" {
@@ -393,9 +396,9 @@ func TestWaitlistRefusesOtherSites(t *testing.T) {
 }
 
 func TestWaitlistSlowBodyHoldsNoRow(t *testing.T) {
-	defer func(d time.Duration) { waitlistBodyWait = d }(waitlistBodyWait)
-	waitlistBodyWait = 300 * time.Millisecond
-	srv := httptest.NewServer(waitlistHandler(emptyWaitlist(), 1))
+	h := newWaitlist(emptyWaitlist(), 1, "https://no-llmit.com")
+	h.bodyWait = 300 * time.Millisecond
+	srv := httptest.NewServer(h)
 	defer srv.Close()
 	conn, err := net.Dial("tcp", srv.Listener.Addr().String())
 	if err != nil {

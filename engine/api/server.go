@@ -111,7 +111,7 @@ func (s *Server) routes(h *hub, stats *statsCache, c Config) *http.ServeMux {
 	mux.HandleFunc("/health", handleHealth)
 	mux.HandleFunc("/api/usage", handleCORS(s.handleUsage))
 	mux.HandleFunc("/api/stats/timeline", handleCORS(stats.handleTimeline))
-	mux.HandleFunc("/api/waitlist", handleCORS(waitlistHandler(s.saved, c.WaitlistDailyMax)))
+	mux.HandleFunc("/api/waitlist", handleCORS(newWaitlist(s.saved, c.WaitlistDailyMax, c.SiteURL).ServeHTTP))
 	return mux
 }
 

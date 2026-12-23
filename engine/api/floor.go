@@ -18,6 +18,8 @@ type floor struct {
 	tableCalls   map[string]int
 	pace         float64
 	turnBudget   time.Duration
+	seed         int64
+	engineCommit string
 
 	openHour  int
 	closeHour int
@@ -43,7 +45,7 @@ func (f *floor) waitForSaves() {
 }
 
 func newFloor(c Config) *floor {
-	f := &floor{dailyCallCap: c.DailyCallCap, openHour: c.OpenHour, closeHour: c.CloseHour, hoursZone: c.Zone, pace: c.Pace}
+	f := &floor{dailyCallCap: c.DailyCallCap, openHour: c.OpenHour, closeHour: c.CloseHour, hoursZone: c.Zone, pace: c.Pace, seed: c.Seed, engineCommit: c.EngineCommit}
 	if f.hoursZone != nil {
 		log.Printf("Table hours: %d to %d %s", f.openHour, f.closeHour, f.hoursZone)
 	}

@@ -36,6 +36,8 @@ See `.env.example`. The engine reads the process environment, not that file, onc
 - `TABLE_OPEN_HOUR`, `TABLE_CLOSE_HOUR`, `TABLE_TIMEZONE`: daily opening hours. The open hour is 0 to 23 (default 0), the close hour 1 to 24 (default 24), and the open hour must be before the close hour. The timezone is a name such as `America/Los_Angeles`. Other hours than 0 to 24 need a timezone: without one the engine does not start.
 - `WAITLIST_DAILY_MAX`: new waitlist rows per UTC day, 0 or more. Default 5000.
 - `SITE_URL`: the site origin the waitlist accepts requests from. Default `https://no-llmit.com`.
+- `ENGINE_COMMIT`, `RAILWAY_GIT_COMMIT_SHA`: the commit saved with each hand. The one built in with the Docker image comes first, then these two in this order, then the one Go notes when it builds in a git checkout.
+- `FIXTURE_SEED`: a whole number that fixes the button draw and every deck, for tests. Unset or 0 means random.
 
 ## Run and test
 

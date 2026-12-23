@@ -1,7 +1,6 @@
 package api
 
 import (
-	"cmp"
 	"encoding/json"
 	"log"
 	"mime"
@@ -9,7 +8,6 @@ import (
 	"net/mail"
 	"net/netip"
 	"net/url"
-	"os"
 	"strings"
 	"sync"
 	"time"
@@ -20,57 +18,63 @@ import (
 const (
 	waitlistPerAddress   = 5
 	waitlistMaxAddresses = 10000
+	waitlistBodyWait     = 5 * time.Second
 )
 
-var waitlistBodyWait = 5 * time.Second
-
-func waitlistHandler(rows store.Waitlist, dailyMax int) http.HandlerFunc {
-	limit := newWaitlistLimiter(dailyMax)
-	site := strings.TrimSuffix(cmp.Or(os.Getenv("SITE_URL"), "https://no-llmit.com"), "/")
-	return func(w http.ResponseWriter, r *http.Request) {
-		status, out := http.StatusOK, map[string]any{}
-		switch r.Method {
-		case http.MethodGet:
-		case http.MethodPost:
-			if post(w, r, rows, limit, site) {
-				return
-			}
-			status = http.StatusCreated
-		default:
-			w.Header().Set("Allow", "GET, POST")
-			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
-			return
-		}
-		n, err := rows.Count()
-		switch {
-		case err == nil:
-			out["count"] = n
-		case r.Method == http.MethodGet:
-			log.Printf("Waitlist: %v", err)
-			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "unavailable"})
-			return
-		default:
-			log.Printf("Waitlist: stored, but %v", err)
-		}
-		writeJSON(w, status, out)
-	}
+type waitlist struct {
+	rows     store.Waitlist
+	limit    *waitlistLimiter
+	site     string
+	bodyWait time.Duration
 }
 
-func post(w http.ResponseWriter, r *http.Request, rows store.Waitlist, limit *waitlistLimiter, site string) bool {
+func newWaitlist(rows store.Waitlist, dailyMax int, site string) *waitlist {
+	return &waitlist{rows: rows, limit: newWaitlistLimiter(dailyMax), site: site, bodyWait: waitlistBodyWait}
+}
+
+func (l *waitlist) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	status, out := http.StatusOK, map[string]any{}
+	switch r.Method {
+	case http.MethodGet:
+	case http.MethodPost:
+		if l.post(w, r) {
+			return
+		}
+		status = http.StatusCreated
+	default:
+		w.Header().Set("Allow", "GET, POST")
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
+		return
+	}
+	n, err := l.rows.Count()
+	switch {
+	case err == nil:
+		out["count"] = n
+	case r.Method == http.MethodGet:
+		log.Printf("Waitlist: %v", err)
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "unavailable"})
+		return
+	default:
+		log.Printf("Waitlist: stored, but %v", err)
+	}
+	writeJSON(w, status, out)
+}
+
+func (l *waitlist) post(w http.ResponseWriter, r *http.Request) bool {
 	if ct, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); ct != "application/json" {
 		writeJSON(w, http.StatusUnsupportedMediaType, map[string]any{"error": "send application/json"})
 		return true
 	}
-	if o := r.Header.Get("Origin"); o != "" && o != site && !isLocalOrigin(o) {
+	if o := r.Header.Get("Origin"); o != "" && o != l.site && !isLocalOrigin(o) {
 		writeJSON(w, http.StatusForbidden, map[string]any{"error": "forbidden"})
 		return true
 	}
 	var in struct {
 		Email string `json:"email"`
 	}
-	http.NewResponseController(w).SetReadDeadline(time.Now().Add(waitlistBodyWait))
+	http.NewResponseController(w).SetReadDeadline(time.Now().Add(l.bodyWait))
 	decoded := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&in) == nil
-	if !limit.allow(clientAddr(r), time.Now()) {
+	if !l.limit.allow(clientAddr(r), time.Now()) {
 		writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": "too many requests"})
 		return true
 	}
@@ -79,19 +83,19 @@ func post(w http.ResponseWriter, r *http.Request, rows store.Waitlist, limit *wa
 		email, ok = cleanEmail(in.Email)
 	}
 	if !ok {
-		limit.release()
+		l.limit.release()
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid email"})
 		return true
 	}
-	added, err := rows.Add(email)
+	added, err := l.rows.Add(email)
 	if err != nil {
-		limit.release()
+		l.limit.release()
 		log.Printf("Waitlist: %v", err)
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "unavailable"})
 		return true
 	}
 	if !added {
-		limit.release()
+		l.limit.release()
 	}
 	return false
 }
