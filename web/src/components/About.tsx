@@ -437,7 +437,7 @@ export default function About({ heading = 'h2', room = ABOUT_ROOM }: { heading?:
           <WhyReplay shown={tab === 'why'} on={tab === 'why' && slide === null} instant={slide !== null} late={slide?.to === 'why'} slot={slot} warm={whyWarm || onScreen} />
         </section>
         <section {...panel('next')} className={`[grid-area:1/1] flex flex-col md:justify-center md:items-center min-h-0 min-w-0 ${fade(tab === 'next')}`}>
-          <div className={`w-full flex flex-col divide-y divide-[rgba(55,53,47,0.16)] md:w-fit md:max-w-full md:grid md:grid-cols-[repeat(3,auto)] md:divide-y-0 md:divide-x ${tab === 'next' ? 'motion-safe:animate-[fade-in_var(--fade-ms)_ease-out]' : ''}`}>
+          <div className={`w-full flex flex-col divide-y divide-[rgba(55,53,47,0.16)] md:w-fit md:max-w-full md:grid md:grid-cols-[auto_1fr_auto] md:divide-y-0 md:divide-x ${tab === 'next' ? 'motion-safe:animate-[fade-in_var(--fade-ms)_ease-out]' : ''}`}>
             <Column id="donations" title="Donations" action={<DonateButton />}>
               <DonationLines inColumn />
             </Column>

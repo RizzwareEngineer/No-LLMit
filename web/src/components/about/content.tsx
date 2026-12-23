@@ -86,15 +86,15 @@ export function Waitlist() {
           autoComplete="email"
           placeholder="you@example.com"
           aria-invalid={status === 'invalid' || undefined}
-          className="min-w-[160px] max-md:min-w-[192px] flex-1 h-8 rounded-full px-s3 text-body max-md:text-lead bg-white border outline-none focus:border-[rgb(35,131,226)]"
+          className="min-w-[160px] max-md:min-w-[192px] flex-1 md:w-full h-8 rounded-full px-s3 text-body max-md:text-lead bg-white border outline-none focus:border-[rgb(35,131,226)]"
           style={{ borderColor: status === 'invalid' ? LOSS : 'rgba(55, 53, 47, 0.2)' }}
         />
         <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden className="sr-only" />
         <button type="submit" disabled={status === 'pending'} className={`${PILL.md} shrink-0 bg-white hover:bg-[rgba(35,131,226,0.08)] disabled:opacity-60`} style={{ color: BLUE, borderColor: BLUE }}>Join the dataset waitlist</button>
       </div>
-      <div className="flex items-center justify-between gap-s2 h-5 text-body whitespace-nowrap max-md:max-[432px]:flex-col-reverse max-md:max-[432px]:justify-end max-md:max-[432px]:items-start max-md:max-[432px]:h-10">
+      <div className="flex items-center justify-between gap-s2 max-md:max-[432px]:gap-0 h-5 text-body whitespace-nowrap max-md:max-[432px]:flex-col-reverse max-md:max-[432px]:justify-end max-md:max-[432px]:items-start max-md:max-[432px]:h-10 max-md:max-[432px]:leading-5">
         <span aria-live="polite" data-waitlist-said className="truncate" style={{ color: status === 'joined' ? TEXT : MUTED }}>{said || ''}</span>
-        <span data-waitlist-count className={`text-body leading-normal shrink-0 tabular-nums ${count === null ? 'invisible' : ''}`} style={{ color: MUTED }}>{count ? `${count.toLocaleString('en-US')} on the waitlist` : 'Be the first on the waitlist.'}</span>
+        <span data-waitlist-count className={`text-body leading-normal max-md:max-[432px]:leading-5 shrink-0 tabular-nums ${count === null ? 'invisible' : ''}`} style={{ color: MUTED }}>{count ? `${count.toLocaleString('en-US')} on the waitlist` : 'Be the first on the waitlist.'}</span>
       </div>
     </form>
   );
