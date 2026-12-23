@@ -24,12 +24,12 @@ type Frame = React.RefObject<HTMLDivElement | null>;
 function Raised({ frame, seat }: { frame: Frame; seat: number }) {
   const at = useMeasured(frame, (el, place) => {
     const card = seatCard(el, seat), b = card && place(card.getBoundingClientRect());
-    return b && { left: Math.round(b.x), top: Math.round(b.y), width: Math.round(b.w), height: Math.round(b.h) };
+    return b && { seat, box: { left: Math.round(b.x), top: Math.round(b.y), width: Math.round(b.w), height: Math.round(b.h) } };
   }, true);
-  if (!at) return null;
+  if (at?.seat !== seat) return null;
   return (
     <div aria-hidden className="pointer-events-none absolute inset-0 z-20">
-      <div className="absolute rounded" style={{ ...at, boxShadow: RAISED }} />
+      <div className="absolute rounded" style={{ ...at.box, boxShadow: RAISED }} />
     </div>
   );
 }
