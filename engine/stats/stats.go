@@ -433,7 +433,10 @@ func cumMean(cum []float64) float64 { return last(cum) / float64(len(cum)) }
 
 func curveOf(cum []float64) [][2]float64 {
 	n := len(cum)
-	step := max(1, ceilDiv(n-1, maxCurvePoints-2))
+	step := 1
+	if n >= maxCurvePoints {
+		step = ceilDiv(n, maxCurvePoints-2)
+	}
 	out := make([][2]float64, 1, n/step+2)
 	for i := step - 1; i < n-1; i += step {
 		out = append(out, [2]float64{float64(i + 1), round(cum[i], curvePlaces)})

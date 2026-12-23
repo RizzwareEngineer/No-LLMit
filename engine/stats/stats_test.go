@@ -25,7 +25,7 @@ func TestCurveDownsampling(t *testing.T) {
 	if len(short) != 4 || short[0] != [2]float64{0, 0} || short[3] != [2]float64{3, -0.5} {
 		t.Errorf("short curve: %v", short)
 	}
-	for n, points := range map[int]int{199: 200, 200: 101, 391: 197, 1000: 168, 1001: 168, 12345: 197} {
+	for n, points := range map[int]int{199: 200, 200: 101, 391: 197, 396: 199, 397: 134, 1000: 168, 1001: 168, 12345: 197} {
 		cum := make([]float64, n)
 		for i := range cum {
 			cum[i] = float64(i + 1)
