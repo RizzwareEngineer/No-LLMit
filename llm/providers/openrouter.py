@@ -1,6 +1,5 @@
 import asyncio
 import os
-from typing import Any
 
 import httpx
 
@@ -41,14 +40,8 @@ def _request(method: str, url: str, timeout: float, headers: dict, json: dict | 
         loop.close()
 
 
-def _storable(value: Any) -> Any:
-    if isinstance(value, str):
-        return value.translate(STORABLE)
-    if isinstance(value, list):
-        return [_storable(item) for item in value]
-    if isinstance(value, dict):
-        return {key: _storable(item) for key, item in value.items()}
-    return value
+def _storable(fields: dict) -> dict:
+    return {key: value.translate(STORABLE) if isinstance(value, str) else value for key, value in fields.items()}
 
 
 def complete(request: DecisionRequest, messages: list[dict], timeout: float) -> dict:
@@ -74,7 +67,7 @@ def complete(request: DecisionRequest, messages: list[dict], timeout: float) -> 
         )
         if not response.is_success:
             raise ProviderError(f"{model_id}: HTTP {response.status_code} {response.reason_phrase}")
-        body = _storable(response.json())
+        body = response.json(object_hook=_storable)
         if "error" in body:
             raise ProviderError(f"{model_id}: {body['error'].get('message', body['error'])}")
 

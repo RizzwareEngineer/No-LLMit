@@ -158,6 +158,8 @@ def answer_with(content: str, **message) -> dict:
                  id="a reply of only NUL is an empty reply"),
     pytest.param([answer_with(ILLEGAL + "\ud83d"), answer_with(GOOD)], "CALL", [{"raw": ILLEGAL + "\ufffd"}, {"raw": GOOD}],
                  id="half a pair in a reply that is sent back with the retry"),
+    pytest.param([answer_with(f" \n{GOOD} \\u0000 \x01 \ufeff \ud800 \udfff \ue000 \n ")], "CALL",
+                 [{"raw": f" \n{GOOD} \\u0000 \x01 \ufeff \ufffd \ufffd \ue000 \n "}], id="every other character stays"),
 ])
 def test_every_text_of_the_providers_answer_can_be_saved(clock, transport_for, monkeypatch, answers, action, saved):
     transport = transport_for(*[http_response(200, answer) for answer in answers])
@@ -167,4 +169,4 @@ def test_every_text_of_the_providers_answer_can_be_saved(clock, transport_for, m
     body = response.json()
     assert body["action"] == action
     assert [{field: attempt[field] for field in want} for attempt, want in zip(body["attempts"], saved, strict=True)] == saved
-    assert b"\\u0000" not in json.dumps(body, ensure_ascii=False).encode()
+    assert b"\\u0000" not in json.dumps(body, ensure_ascii=False).encode().replace(rb"\\", b"")
