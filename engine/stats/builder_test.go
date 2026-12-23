@@ -133,12 +133,12 @@ func TestTheRunningCIAgreesWithTheTwoPassCIToSixSignificantDigits(t *testing.T) 
 		b.Add(h)
 		for _, s := range h.seats {
 			name := s.name.Value()
-			bbs[name] = append(bbs[name], float64(s.net)/float64(h.BigBlind))
+			bbs[name] = append(bbs[name], float64(s.net)/float64(h.blind))
 		}
 	}
 	models := 0
 	for name, a := range b.accs {
-		got, want := b.result(a).BB100CI, twoPassCI(bbs[name], cumMean(a.bbCum))
+		got, want := b.result(name, a).BB100CI, twoPassCI(bbs[name], cumMean(a.bbCum))
 		if (got == nil) != (want == nil) {
 			t.Fatalf("%s: running %v, two-pass %v", name, got, want)
 		}

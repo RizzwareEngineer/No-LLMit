@@ -15,17 +15,13 @@ type heldStats struct {
 	tables map[string]stats.Table
 }
 
-func (h *heldStats) apply(t *testing.T, raw json.RawMessage) (ev statsChange, rows []rowChange) {
+func (h *heldStats) apply(t *testing.T, raw json.RawMessage) statsChange {
 	t.Helper()
+	var ev statsChange
 	if err := json.Unmarshal(raw, &ev); err != nil {
 		t.Fatal(err)
 	}
-	for _, b := range ev.Changed {
-		var r rowChange
-		if err := json.Unmarshal(b, &r); err != nil {
-			t.Fatal(err)
-		}
-		rows = append(rows, r)
+	for _, r := range ev.Changed {
 		was := h.models[r.Name]
 		m := r.Model
 		if r.BBFrom != nil {
@@ -39,7 +35,7 @@ func (h *heldStats) apply(t *testing.T, raw json.RawMessage) (ev statsChange, ro
 	for _, tb := range ev.Tables {
 		h.tables[tb.Key] = tb
 	}
-	return ev, rows
+	return ev
 }
 
 func TestTheHandEndStatsMessageCarriesChangesThatRebuildTheRoundedFullStats(t *testing.T) {
@@ -61,7 +57,7 @@ func TestTheHandEndStatsMessageCarriesChangesThatRebuildTheRoundedFullStats(t *t
 		c.add(h)
 		c.recompute()
 		raw := received(t, c.hub.since(seq, false, true))[0].Stats
-		ev, rows := held.apply(t, raw)
+		ev := held.apply(t, raw)
 		_, now := fullStats(t, c)
 		for _, m := range now.Models {
 			if !reflect.DeepEqual(held.models[m.Name], m) {
@@ -82,7 +78,7 @@ func TestTheHandEndStatsMessageCarriesChangesThatRebuildTheRoundedFullStats(t *t
 		for _, p := range h.Seats {
 			seated[p.Name] = true
 		}
-		for _, r := range rows {
+		for _, r := range ev.Changed {
 			if sameBlind && !seated[r.Name] {
 				t.Fatalf("hand %d sent %s, who did not play it", k, r.Name)
 			}

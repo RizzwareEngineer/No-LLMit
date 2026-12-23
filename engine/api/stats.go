@@ -30,12 +30,12 @@ func (c *statsCache) recompute() {
 		log.Printf("!!! Stats: %v", err)
 		return
 	}
-	first := c.rows == nil
-	var ev any = c.changedRows(allStats)
-	if first {
-		ev = json.RawMessage(full)
+	var change any = json.RawMessage(full)
+	if c.sent != nil {
+		change = changeBetween(*c.sent, allStats)
 	}
-	c.hub.publishStats(full, ev)
+	c.sent = &allStats
+	c.hub.publishStats(full, change)
 }
 
 func (c *statsCache) count() (s stats.Stats, news bool) {
@@ -99,9 +99,8 @@ type statsCache struct {
 	gen      uint64
 	genAt    time.Time
 
-	rows     map[string]sentRow
-	sentTabs map[string][]byte
-	hub      *hub
+	sent *stats.Stats
+	hub  *hub
 
 	seated    []string
 	tableKeys []string

@@ -86,7 +86,7 @@ func TestAModelsSentFiguresPrintTheTenthOfTheExactSum(t *testing.T) {
 		total := make([]float64, hands)
 		total[hands-1] = bbs
 		b := NewBuilder()
-		sent := b.result(&acc{bbCum: total, aievCum: total, spread: running{n: hands}, pos: map[string]*posAcc{"BTN": {hands: hands, bbs: bbs}}})
+		sent := b.result("", &acc{bbCum: total, aievCum: total, spread: running{n: hands}, pos: map[string]*posAcc{"BTN": {hands: hands, bbs: bbs}}})
 		table := b.tableModels(&tableAccs{models: map[string]*tableAcc{"": {hands: hands, bbs: bbs}}})[0]
 		end, aiev := sent.CumulativeBB[len(sent.CumulativeBB)-1], sent.CumulativeAIEVBB[len(sent.CumulativeAIEVBB)-1]
 		for where, got := range map[string]float64{"bb/100": sent.BB100, "all-in EV bb/100": sent.AIEVBB100, "chart": end[1] / end[0] * 100, "all-in EV chart": aiev[1] / aiev[0] * 100,

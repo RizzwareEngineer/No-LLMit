@@ -113,7 +113,7 @@ type event struct {
 
 type acc struct {
 	id                  int
-	name, model         string
+	model               string
 	bbCum, aievCum      []float64
 	at                  []int32
 	plays               []play
@@ -268,7 +268,7 @@ func NewBuilder() *Builder {
 
 func (b *Builder) Add(h Hand) {
 	b.n++
-	b.addBlind(h.blind())
+	b.addBlind(h.blind)
 	ids := make([]int, len(h.seats))
 	for j := range h.seats {
 		s := &h.seats[j]
@@ -301,7 +301,7 @@ func (b *Builder) model(s *seatFacts) *acc {
 	name := s.name.Value()
 	a := b.accs[name]
 	if a == nil {
-		a = &acc{id: len(b.names), name: name, pos: map[string]*posAcc{}, vs: rivals{}}
+		a = &acc{id: len(b.names), pos: map[string]*posAcc{}, vs: rivals{}}
 		b.accs[name] = a
 		b.names = append(b.names, name)
 	}
@@ -375,8 +375,8 @@ func (b *Builder) chips(bbs float64) int { return int(math.Round(bbs * float64(b
 
 func (b *Builder) Stats() Stats {
 	out := Stats{Scope: Scope{BigBlind: b.ref, Hands: b.n}, Models: make([]Model, 0, len(b.accs)), Tables: b.tableResults()}
-	for _, a := range b.accs {
-		out.Models = append(out.Models, b.result(a))
+	for name, a := range b.accs {
+		out.Models = append(out.Models, b.result(name, a))
 	}
 	slices.SortFunc(out.Models, func(x, y Model) int { return mostChipsFirst(x.NetChips, y.NetChips, x.Name, y.Name) })
 	return out
@@ -412,10 +412,10 @@ func (b *Builder) vsResults(r rivals) map[string]Vs {
 	return out
 }
 
-func (b *Builder) result(a *acc) Model {
+func (b *Builder) result(name string, a *acc) Model {
 	mean := cumMean(a.bbCum)
 	m := Model{
-		Name: a.name, Model: a.model, Hands: len(a.bbCum),
+		Name: name, Model: a.model, Hands: len(a.bbCum),
 		NetChips: b.chips(last(a.bbCum)), BB100: per100(mean), BB100CI: a.spread.ci95(mean), AIEVBB100: per100(cumMean(a.aievCum)),
 		VPIP: a.preflop.vpip.rate(), PFR: a.preflop.pfr.rate(), AF: a.af.rate(), ThreeBet: a.threeBet.rate(),
 		CBet: a.cbet.rate(), FoldToCBet: a.ftc.rate(), WTSD: a.wtsd.rate(), WSD: a.wsd.rate(),
@@ -423,24 +423,17 @@ func (b *Builder) result(a *acc) Model {
 		BiggestPotWon: b.chips(a.potWon), BiggestPotLost: b.chips(a.potLost),
 		ByPosition: map[string]Position{}, CumulativeBB: curveOf(a.bbCum), CumulativeAIEVBB: curveOf(a.aievCum), Vs: b.vsResults(a.vs),
 	}
-	for name, p := range a.pos {
-		m.ByPosition[name] = Position{Hands: p.hands, VPIP: p.preflop.vpip.rate(), PFR: p.preflop.pfr.rate(), BB100: round(100*p.bbs/float64(p.hands), exactPlaces)}
+	for position, p := range a.pos {
+		m.ByPosition[position] = Position{Hands: p.hands, VPIP: p.preflop.vpip.rate(), PFR: p.preflop.pfr.rate(), BB100: round(100*p.bbs/float64(p.hands), exactPlaces)}
 	}
 	return m
 }
 
 func cumMean(cum []float64) float64 { return last(cum) / float64(len(cum)) }
 
-func curveStep(n int) int {
-	if n+1 > maxCurvePoints {
-		return (n + maxCurvePoints - 3) / (maxCurvePoints - 2)
-	}
-	return 1
-}
-
 func curveOf(cum []float64) [][2]float64 {
 	n := len(cum)
-	step := curveStep(n)
+	step := max(1, ceilDiv(n-1, maxCurvePoints-2))
 	out := make([][2]float64, 1, n/step+2)
 	for i := step - 1; i < n-1; i += step {
 		out = append(out, [2]float64{float64(i + 1), round(cum[i], curvePlaces)})
