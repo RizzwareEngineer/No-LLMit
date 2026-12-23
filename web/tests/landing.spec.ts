@@ -108,7 +108,7 @@ test('a Stats click made before the page has finished loading is not undone when
   await expect(page.locator('#stats'), 'the end of loading leaves the page on Stats').toBeInViewport({ ratio: 0.5 });
 });
 
-const STATS_CODE = 'Back to the stats';
+const STATS_CODE = 'Stats replay';
 
 test('with Stats not built yet, the first key acts even when it is the gesture that builds Stats: Escape on 5/10 opened by a ?t= link goes to All tables', async ({ page }) => {
   const snapshot = await frozenSnapshot();

@@ -1,8 +1,8 @@
 'use client'
 
-import { useLayoutEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
-export default function Fit({ w, contain = false, children, className = '', ...rest }: { w: number; contain?: boolean; children: ReactNode } & HTMLAttributes<HTMLDivElement>) {
+export default function Fit({ w, contain = false, children }: { w: number; contain?: boolean; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null), inner = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState<{ z: number; h: number; x: number } | null>(null);
   useLayoutEffect(() => {
@@ -20,7 +20,7 @@ export default function Fit({ w, contain = false, children, className = '', ...r
     return () => ro.disconnect();
   }, [w, contain]);
   return (
-    <div ref={box} {...rest} className={`w-full ${className}`} style={fit ? { height: fit.h * fit.z } : { height: 0, overflow: 'hidden' }}>
+    <div ref={box} className="w-full" style={fit ? { height: fit.h * fit.z } : { height: 0, overflow: 'hidden' }}>
       <div ref={inner} style={{ width: w, transform: fit ? `${fit.x ? `translateX(${fit.x}px) ` : ''}scale(${fit.z})` : undefined, transformOrigin: '0 0', WebkitTextSizeAdjust: '100%', textSizeAdjust: '100%' }}>{children}</div>
     </div>
   );

@@ -65,7 +65,7 @@ export function useTableChoice(data: StatsResponse | null, tables: LiveTable[] |
   const at = ats.get(key);
   const options = [...live.map(t => ({ label: t.label, value: t.key, disabled: t.off })), { label: 'All tables', value: ALL_TABLES }];
   const choice = <Segmented label="Table" options={options} value={key} onChange={setWant} />;
-  return { key, models, at, choice, main, mainAt: ats.get(main), lineups, ats };
+  return { key, models, at, choice, main, lineups, ats };
 }
 
 export function AtHand({ tl, models, at, children }: { tl: Timeline | null; models: ModelStats[]; at?: AtTable; children: (models: ModelStats[], hand: number | null) => React.ReactNode }) {
