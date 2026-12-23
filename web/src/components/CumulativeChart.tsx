@@ -601,7 +601,7 @@ export default function CumulativeChart({
     if (!tip) return;
     const tw = tip.offsetWidth;
     const want = crossX + 12 + tw <= lw - right ? crossX + 12 : crossX - 12 - tw;
-    tip.style.left = `${Math.max(left, Math.min(want, lw - tw - 4))}px`;
+    tip.style.left = `${Math.max(0, Math.min(Math.max(left, want), lw - tw - 4))}px`;
   });
 
   const [k0, k1] = [Math.ceil(Math.max(from, X0)), Math.floor(Math.min(lastHand, X1))];
@@ -885,8 +885,9 @@ export default function CumulativeChart({
               <div
                 ref={tipRef}
                 aria-hidden
-                className="absolute z-10 pointer-events-none rounded bg-white tabular-nums"
+                className="absolute z-10 w-max pointer-events-none rounded bg-white tabular-nums"
                 style={{
+                  maxWidth: lw,
                   fontSize: fs, padding: `${8 * u}px ${10 * u}px`,
                   top: padTop,
                   left: Math.min(crossX + 12, lw - 4),
@@ -897,7 +898,7 @@ export default function CumulativeChart({
                 {readout.map(({ m, v }) => (
                   <div key={m.name} className={`flex items-center gap-s2 whitespace-nowrap ${m === hot ? 'font-bold' : ''}`} style={{ color: TEXT, lineHeight: `${20 * u}px` }}>
                     <span aria-hidden className="inline-block w-2.5 h-2.5 rounded-full" style={{ background: modelColor(m.name) }} />
-                    <span className="flex-1 min-w-0">{m.name}</span>
+                    <span className="flex-1 min-w-0 truncate">{m.name}</span>
                     <span className="pl-s4" style={{ color: netColor(v) }}>{fmt(v)} {unit}</span>
                   </div>
                 ))}
