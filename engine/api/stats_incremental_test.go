@@ -15,22 +15,6 @@ import (
 	"github.com/rizzwareengineer/no-LLMit/engine/stats"
 )
 
-func mixedHands(t *testing.T, n int) []history.HandRecord {
-	t.Helper()
-	hands := scaleHands(t, n)
-	rng := rand.New(rand.NewSource(7))
-	for i := range hands {
-		cfg := defaultTables[rng.Intn(len(defaultTables))]
-		hands[i].TableKey = cfg.key()
-		hands[i].Config.SmallBlind, hands[i].Config.BigBlind = cfg.SmallBlind, cfg.BigBlind
-		if rng.Intn(6) == 0 {
-			hands[i].TableKey = ""
-		}
-		hands[i].StartedAt = hands[i].StartedAt.Add(time.Duration(rng.Intn(4)) * time.Second)
-	}
-	return hands
-}
-
 func sameStats(t *testing.T, c *statsCache) ([]byte, []byte) {
 	t.Helper()
 	_, s := fullStats(t, c)
@@ -133,7 +117,7 @@ func TestEachTablesRowsMatchTheStatsOfItsOwnHands(t *testing.T) {
 				hands = append(hands, h)
 			}
 		}
-		own, _ := stats.ComputeHands(hands)
+		own := statsOf(hands)
 		if tb.Hands != own.Scope.Hands || len(tb.Models) != len(own.Models) {
 			t.Fatalf("%s: %d rows over %d hands, want %d over %d", tb.Key, len(tb.Models), tb.Hands, len(own.Models), own.Scope.Hands)
 		}

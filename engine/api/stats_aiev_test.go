@@ -142,7 +142,7 @@ func writeHands(t *testing.T, dir string, hands []history.HandRecord) {
 
 func TestASavedHandWithoutAnAllInEVIsLeftOutOfTheStats(t *testing.T) {
 	hands := statsHands(t)
-	want := stats.Compute(hands[:4])
+	want := statsOf(projectAll(hands[:4]))
 	hands[4].AIEV = nil
 	dir := t.TempDir()
 	writeHands(t, dir, hands)

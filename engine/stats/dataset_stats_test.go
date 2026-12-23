@@ -56,7 +56,7 @@ func datasetHands(t *testing.T) []history.HandRecord {
 func TestTheStatsTheDatasetIsCheckedAgainstAreTheEngines(t *testing.T) {
 	const path = "../../dataset/tests/fixtures/engine_stats.json"
 	built := map[string]savedStats{}
-	for _, m := range Compute(datasetHands(t)).Models {
+	for _, m := range compute(datasetHands(t)).Models {
 		built[m.Name] = savedStats{m.Hands, m.BB100, m.AIEVBB100}
 	}
 	if *updateSaved {

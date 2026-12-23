@@ -34,7 +34,7 @@ func fixtureHands(t *testing.T) []history.HandRecord {
 
 func fixtureModels(t *testing.T) map[string]Model {
 	t.Helper()
-	return modelsByName(Compute(fixtureHands(t)))
+	return modelsByName(compute(fixtureHands(t)))
 }
 
 func modelsByName(s Stats) map[string]Model {
@@ -82,7 +82,7 @@ func wantNear(t *testing.T, who string, got, want float64) {
 
 func TestFixtureScope(t *testing.T) {
 	hands := fixtureHands(t)
-	s := Compute(hands)
+	s := compute(hands)
 	t.Run("the scope counts every hand", func(t *testing.T) {
 		if s.Scope.Hands != 8 {
 			t.Errorf("hands %d, want 8", s.Scope.Hands)
@@ -95,7 +95,7 @@ func TestFixtureScope(t *testing.T) {
 	})
 
 	t.Run("with as many hands at each big blind the bigger one is the scope's, whichever comes first or last, and a hand at 10 counts its chips twice", func(t *testing.T) {
-		even := Compute([]history.HandRecord{hands[0], hands[2], hands[4], hands[1]})
+		even := compute([]history.HandRecord{hands[0], hands[2], hands[4], hands[1]})
 		if even.Scope.BigBlind != 20 {
 			t.Errorf("big blind %d, want 20", even.Scope.BigBlind)
 		}
@@ -105,10 +105,10 @@ func TestFixtureScope(t *testing.T) {
 	})
 
 	t.Run("a bigger blind becomes the scope's when played as often, not when played less often", func(t *testing.T) {
-		if got := Compute([]history.HandRecord{hands[0], hands[2]}).Scope.BigBlind; got != 20 {
+		if got := compute([]history.HandRecord{hands[0], hands[2]}).Scope.BigBlind; got != 20 {
 			t.Errorf("one hand at 10 then one at 20: big blind %d, want 20", got)
 		}
-		if got := Compute([]history.HandRecord{hands[0], hands[1], hands[2]}).Scope.BigBlind; got != 10 {
+		if got := compute([]history.HandRecord{hands[0], hands[1], hands[2]}).Scope.BigBlind; got != 10 {
 			t.Errorf("two hands at 10 then one at 20: big blind %d, want 10", got)
 		}
 	})
@@ -177,7 +177,7 @@ func TestHandsIsEveryHandTheModelWasDealtIn(t *testing.T) {
 		for i := range bare.Seats {
 			bare.Seats[i].Model = ""
 		}
-		m := modelsByName(Compute(append(hands, bare)))
+		m := modelsByName(compute(append(hands, bare)))
 		for name, want := range map[string]string{claude: "anthropic/claude-haiku-5.5", gpt: "openai/gpt-oss-20b", gemma: "google/gemma-3-12b-it", llama: "meta-llama/llama-3.1-8b-instruct"} {
 			if got := m[name].Model; got != want {
 				t.Errorf("%s model %q, want %q", name, got, want)
@@ -208,11 +208,11 @@ func TestBB100ConfidenceIntervalIsTheNormalApproximation(t *testing.T) {
 	})
 
 	t.Run("Claude's first two hands, 3.5 and -1 bb, have mean 1.25 and sample variance 10.125 so the half width is 1.96 times 2.25", func(t *testing.T) {
-		wantInterval(t, claude, modelsByName(Compute(fixtureHands(t)[:2]))[claude].BB100CI, -316, 566)
+		wantInterval(t, claude, modelsByName(compute(fixtureHands(t)[:2]))[claude].BB100CI, -316, 566)
 	})
 
 	t.Run("one hand has no interval", func(t *testing.T) {
-		if ci := modelsByName(Compute(fixtureHands(t)[:1]))[claude].BB100CI; ci != nil {
+		if ci := modelsByName(compute(fixtureHands(t)[:1]))[claude].BB100CI; ci != nil {
 			t.Errorf("ci %v, want null", ci)
 		}
 	})
@@ -353,19 +353,19 @@ func TestProfileFiguresOfTheFixture(t *testing.T) {
 		even := fixtureHands(t)[7]
 		even.Result.Net = map[int]int{0: 0, 1: 10, 2: -10}
 		even.Result.Pots = []history.PotRecord{{Amount: 150, EligibleSeats: []int{1}, WinnerSeats: []int{1}}}
-		c := modelsByName(Compute([]history.HandRecord{even}))[claude]
+		c := modelsByName(compute([]history.HandRecord{even}))[claude]
 		if c.BiggestPotWon != 0 || c.BiggestPotLost != 0 {
 			t.Errorf("Claude won %d lost %d, want 0 and 0", c.BiggestPotWon, c.BiggestPotLost)
 		}
 	})
 	t.Run("a bet on a flop with no preflop raiser is no c-bet, so folding or calling it is not counted", func(t *testing.T) {
-		wantNull(t, "Gemma folding to GPT's bet in the limped pot", modelsByName(Compute(fixtureHands(t)[7:]))[gemma].FoldToCBet)
-		l3 := modelsByName(Compute(fixtureHands(t)[3:4]))
+		wantNull(t, "Gemma folding to GPT's bet in the limped pot", modelsByName(compute(fixtureHands(t)[7:]))[gemma].FoldToCBet)
+		l3 := modelsByName(compute(fixtureHands(t)[3:4]))
 		wantNull(t, "GPT raising Claude's bet in the limped pot", l3[gpt].FoldToCBet)
 		wantNull(t, "Claude calling GPT's raise in the limped pot", l3[claude].FoldToCBet)
 	})
 	t.Run("an all-in for no more than the bet faced is a call, not aggression", func(t *testing.T) {
-		wantRate(t, "GPT's only decisions in the all-in hand: a preflop raise, a flop bet and an all-in call", modelsByName(Compute(fixtureHands(t)[4:5]))[gpt].AF, 1)
+		wantRate(t, "GPT's only decisions in the all-in hand: a preflop raise, a flop bet and an all-in call", modelsByName(compute(fixtureHands(t)[4:5]))[gpt].AF, 1)
 	})
 
 	t.Run("by position counts each position's hands, vpip, pfr and bb/100 apart", func(t *testing.T) {
@@ -439,7 +439,7 @@ func TestMatchupsShareEachLosersChipsAmongTheWinners(t *testing.T) {
 }
 
 func TestTimelineOfTheFixture(t *testing.T) {
-	s, tl := ComputeWithTimeline(fixtureHands(t))
+	s, tl := computeWithTimeline(fixtureHands(t))
 
 	t.Run("each change row is the chips moved at its hand, at the scope big blind, in hand order", func(t *testing.T) {
 		matchups := [][4]int{{1, 0, 2, 30}, {2, 1, 2, 390}, {3, 0, 1, 30}, {4, 0, 1, 50}, {5, 0, 1, -500}, {6, 1, 2, -30}, {7, 0, 3, -90}, {8, 0, 2, 5}, {8, 1, 2, 5}}
@@ -474,7 +474,7 @@ func TestTimelineOfTheFixture(t *testing.T) {
 		for i := range hands {
 			hands[i] = againAt(first, i)
 		}
-		_, tl := ComputeWithTimeline(hands)
+		_, tl := computeWithTimeline(hands)
 		want := make([][4]int, 601)
 		for i := range want {
 			want[i] = [4]int{2 * (i + 1), 0, 2, 60}
@@ -501,7 +501,7 @@ func TestTimelineOfTheFixture(t *testing.T) {
 			for i := range hands {
 				hands[i] = againAt(first, i)
 			}
-			_, tl := ComputeWithTimeline(hands)
+			_, tl := computeWithTimeline(hands)
 			if !reflect.DeepEqual(tl.Profiles.Rows, c.want) {
 				t.Errorf("%d hands: profiles\n %v\nwant\n %v", c.n, tl.Profiles.Rows, c.want)
 			}
@@ -541,18 +541,18 @@ func TestStatsListModelsByNetChipsMostFirst(t *testing.T) {
 		return out
 	}
 	t.Run("GPT +785, Llama +85, Gemma -400, Claude -470", func(t *testing.T) {
-		if got := names(Compute(hands)); !reflect.DeepEqual(got, []string{gpt, llama, gemma, claude}) {
+		if got := names(compute(hands)); !reflect.DeepEqual(got, []string{gpt, llama, gemma, claude}) {
 			t.Errorf("order %v", got)
 		}
 	})
 	t.Run("a tie on net chips goes to the name first in alphabetical order", func(t *testing.T) {
-		if got := names(Compute(hands[7:])); !reflect.DeepEqual(got, []string{claude, gpt, gemma}) {
+		if got := names(compute(hands[7:])); !reflect.DeepEqual(got, []string{claude, gpt, gemma}) {
 			t.Errorf("order %v, want Claude and GPT tied at +5, then Gemma -10", got)
 		}
 	})
 	t.Run("a table's rows tie on net chips in alphabetical order too", func(t *testing.T) {
 		var got []string
-		for _, m := range Compute(hands[7:]).Tables[0].Models {
+		for _, m := range compute(hands[7:]).Tables[0].Models {
 			got = append(got, m.Name)
 		}
 		if !reflect.DeepEqual(got, []string{claude, gpt, gemma}) {

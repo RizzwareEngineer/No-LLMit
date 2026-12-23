@@ -67,14 +67,6 @@ func newTestCache(load func() ([]history.HandRecord, error)) *statsCache {
 	return &statsCache{saved: fakeLoader{all: load}, dirty: make(chan struct{}, 1), pollEvery: statsPollEvery, retryWait: time.Hour, seen: map[string]bool{}, hub: newHub()}
 }
 
-func projectAll(hands []history.HandRecord) []stats.Hand {
-	out := make([]stats.Hand, len(hands))
-	for i, h := range hands {
-		out[i] = stats.Project(h)
-	}
-	return out
-}
-
 func fullStats(t *testing.T, c *statsCache) (json.RawMessage, stats.Stats) {
 	t.Helper()
 	c.hub.mu.RLock()
@@ -211,7 +203,7 @@ func TestStatsPollsOnlyNewHands(t *testing.T) {
 
 func TestStatsOfRandomHandsAddUp(t *testing.T) {
 	hands := playRandomHands(t, 5, 2)
-	s := stats.Compute(hands)
+	s := statsOf(projectAll(hands))
 	net, aiev := 0, 0.0
 	for _, m := range s.Models {
 		net += m.NetChips
@@ -305,7 +297,7 @@ func TestStatsServeEachLiveTablesMatrixFromTheSameRecompute(t *testing.T) {
 }
 
 func TestASeatThatCollectsAnUncontestedSidePotHasWonMoneyAtShowdown(t *testing.T) {
-	s := stats.Compute([]history.HandRecord{sidePotHand(t)})
+	s := statsOf(projectAll([]history.HandRecord{sidePotHand(t)}))
 	wsd := map[string]float64{}
 	for _, m := range s.Models {
 		if m.WSD != nil {

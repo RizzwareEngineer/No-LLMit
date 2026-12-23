@@ -6,8 +6,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-
-	"github.com/rizzwareengineer/no-LLMit/engine/history"
 )
 
 type Stats struct {
@@ -74,27 +72,6 @@ type Vs struct {
 	Pots     int `json:"pots"`
 	NetChips int `json:"net_chips"`
 	Hands    int `json:"hands"`
-}
-
-func Compute(hands []history.HandRecord) Stats {
-	s, _ := ComputeWithTimeline(hands)
-	return s
-}
-
-func ComputeWithTimeline(hands []history.HandRecord) (Stats, Timeline) {
-	projected := make([]Hand, len(hands))
-	for i, h := range hands {
-		projected[i] = Project(h)
-	}
-	return ComputeHands(projected)
-}
-
-func ComputeHands(hands []Hand) (Stats, Timeline) {
-	b := NewBuilder()
-	for _, h := range hands {
-		b.Add(h)
-	}
-	return b.Stats(), b.Timeline()
 }
 
 type count struct{ n, d float64 }

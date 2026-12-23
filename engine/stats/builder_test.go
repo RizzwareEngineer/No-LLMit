@@ -44,20 +44,29 @@ func generatedHands(tb testing.TB, n int, seed int64) []history.HandRecord {
 	return out
 }
 
+func compute(hands []history.HandRecord) Stats {
+	s, _ := computeWithTimeline(hands)
+	return s
+}
+
+func computeWithTimeline(hands []history.HandRecord) (Stats, Timeline) {
+	b := NewBuilder()
+	for _, h := range hands {
+		b.Add(Project(h))
+	}
+	return b.Stats(), b.Timeline()
+}
+
 func TestABuilderFedHandByHandMatchesOneBuiltAtOnce(t *testing.T) {
 	hands := generatedHands(t, 900, 3)
-	projected := make([]Hand, len(hands))
-	for i, h := range hands {
-		projected[i] = Project(h)
-	}
 	b := NewBuilder()
-	for i, h := range projected {
-		b.Add(h)
+	for i, h := range hands {
+		b.Add(Project(h))
 		if i%97 == 0 {
 			b.Stats()
 		}
 	}
-	s1, t1 := ComputeHands(projected)
+	s1, t1 := computeWithTimeline(hands)
 	got, _ := json.Marshal([]any{b.Stats(), b.Timeline()})
 	want, _ := json.Marshal([]any{s1, t1})
 	if string(got) != string(want) {
@@ -94,7 +103,7 @@ func TestABigBlindOfZeroOrLessCountsAsOne(t *testing.T) {
 	for _, bb := range []int{0, -10} {
 		h := fixtureHands(t)[0]
 		h.Config.BigBlind = bb
-		s := Compute([]history.HandRecord{h})
+		s := compute([]history.HandRecord{h})
 		if m := modelsByName(s)[claude]; s.Scope.BigBlind != 1 || m.NetChips != 35 || m.BB100 != 3500 {
 			t.Errorf("big blind %d: counted at %d, Claude nets %d chips and %v bb/100, want 1, 35 and 3500", bb, s.Scope.BigBlind, m.NetChips, m.BB100)
 		}
@@ -117,13 +126,10 @@ func twoPassCI(bbs []float64, m float64) *[2]float64 {
 
 func TestTheRunningCIAgreesWithTheTwoPassCIToSixSignificantDigits(t *testing.T) {
 	hands := generatedHands(t, 50000, 5)
-	projected := make([]Hand, len(hands))
-	for i, h := range hands {
-		projected[i] = Project(h)
-	}
 	b := NewBuilder()
 	bbs := map[string][]float64{}
-	for _, h := range projected {
+	for _, record := range hands {
+		h := Project(record)
 		b.Add(h)
 		for _, s := range h.seats {
 			name := s.name.Value()
