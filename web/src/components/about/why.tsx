@@ -6,15 +6,15 @@ import { ArrowCounterClockwise, CaretLeft, CaretRight, Pause, Play } from '@phos
 import LLMLogo from '@/components/LLMLogo';
 import ReasoningPanel, { Caption } from '@/components/ReasoningPanel';
 import { fade } from '@/components/about/content';
-import { LiveCtx, LiveTable, liveValueOf } from '@/components/about/live';
+import { LiveTable } from '@/components/about/live';
 import { BLUNDER_RED, BlunderBadge, SeatMove } from '@/components/about/whyBadge';
 import { useSettle } from '@/lib/settle';
 import { useTabVisible } from '@/lib/visible';
 import { TableBigBlind, isBB, subscribeAmounts } from '@/lib/amounts';
 import { NO_HAND, WHY } from '@/lib/copy';
 import { CONTROL } from '@/lib/controls';
-import { EMPTY_TABLE, applyTables, arrive, tableFor, type Tables } from '@/lib/stream';
-import { keyedTables } from '@/lib/tables';
+import { EMPTY_TABLE, applyTables, arrive, type Tables } from '@/lib/stream';
+import { actorOf } from '@/lib/tableProps';
 import { useLayout } from '@/lib/tableSwitches';
 import {
   REPLY_BADGE, TABLE_CHROME, beatAt, liftMs, hiddenFrames, holdFrames, zoomFrames, zoomOf, panelState, pillLabel, WHY_MS, WHY_SWITCH_MS, resultLine, scrubKey, sideShift, sourceLine, stepTo, stopOf, tickAt, whyAfter, whyBeats, whyFrames, whyHands, whyJump, whyLoads, whyPicks, whyStart, whyTicks,
@@ -22,7 +22,6 @@ import {
 } from '@/lib/whyReplay';
 import { BLUE, MUTED, TEXT } from '@/lib/tokens';
 
-type Game = Parameters<typeof liveValueOf>[0];
 type Next = { play: WhyPlay; e: WhyEvent; eased: boolean };
 type State = { play: WhyPlay; tables: Tables; round: number; load: number; lifting: boolean; next: Next | null; swap: number };
 const CHIP = 'flex items-center justify-center gap-s1 rounded-full border h-ctl-sm px-s2 text-body leading-5 font-semibold whitespace-nowrap bg-white';
@@ -280,15 +279,6 @@ function tablesAt(hands: readonly WhyHand[], beats: readonly (readonly Beat[])[]
   return t;
 }
 
-function gameOf(tables: Tables, key: string): Game {
-  const all = keyedTables(tables);
-  const table = tableFor(all, key, key) ?? EMPTY_TABLE;
-  return {
-    gameState: table.gameState, dealAt: table.dealAt, connection: 'open', tableNotice: table.notice, displayState: table.display,
-    clock: table.clock, buttonDetermination: table.buttonDetermination, stats: null, tables: all, epoch: 0, retry: () => {},
-  };
-}
-
 async function loadHands(): Promise<{ picks: WhyPick[]; hands: WhyHand[] }> {
   const examples = (await (await fetch('/why-hands.json')).json()) as WhyExamples;
   return { picks: whyPicks(examples.picks), hands: whyHands(examples) };
@@ -383,9 +373,7 @@ export default function WhyReplay({ shown: viewShown, on, instant, late, slot, w
   const stop = handBeats ? stopOf(handBeats) : -1;
   const atMoment = !!state && state.play.beat === stop && stop >= 0;
   const atResult = !!state && !!handBeats && handBeats[state.play.beat]?.kind === 'result';
-  const game = useMemo(() => (state && hand ? gameOf(state.tables, hand.table) : null), [state, hand]);
-  const round = state?.round ?? 0;
-  const value = useMemo(() => (game && hand ? { ...liveValueOf(game, hand.table), wake: round } : null), [game, hand, round]);
+  const table = state && hand ? state.tables[hand.table] ?? EMPTY_TABLE : null;
   const bb = hand?.bigBlind ?? 10;
   const useBB = useSyncExternalStore(subscribeAmounts, isBB, () => false);
   const move = d ? pillLabel(d, useBB ? bb : null) : '';
@@ -401,7 +389,7 @@ export default function WhyReplay({ shown: viewShown, on, instant, late, slot, w
     return () => clearTimeout(t);
   }, [running, beat, beatKey]);
   const landed = useCallback(() => setState(s => (s && s.load === liftKey ? { ...s, lifting: false } : s)), [liftKey]);
-  const shown = useMemo(() => panelState(game?.displayState ?? null, d), [game, d]);
+  const shown = useMemo(() => panelState(table?.display ?? null, d), [table, d]);
   const turnKey = shown && hand && state ? `${state.round}:${hand.handNumber}:${shown.turn}` : '';
   const chosen = state ? state.next?.play ?? state.play : null;
   const chosenBeats = chosen ? beats[chosen.hand] : undefined;
@@ -414,7 +402,7 @@ export default function WhyReplay({ shown: viewShown, on, instant, late, slot, w
   );
 
   const blunder = atMoment && !!d && !!shown && shown.turn === d.turn && shown.phase !== 'thinking';
-  const blank = !game?.gameState?.players.length;
+  const blank = !table?.gameState?.players.length;
   const badge = (className: string) => (blunder ? <BlunderBadge size={REPLY_BADGE} className={className} /> : null);
   const under = (
     <div data-why-panel data-actor-name={shown?.playerName ?? ''}>
@@ -437,11 +425,9 @@ export default function WhyReplay({ shown: viewShown, on, instant, late, slot, w
       <div className="max-md:contents md:flex md:flex-col md:gap-s3 min-w-0">
         <div ref={box} data-why-frame data-why-group className={`max-md:order-1 relative z-40 min-w-0 md:w-(--why-tw) md:h-(--why-th) ${fade(viewShown, instant)} ${viewShown ? 'visible' : ''}`}>
           <div data-why-table className="h-full flex flex-col min-h-0">
-            {value && (
+            {state && hand && table && (
               <TableBigBlind.Provider value={bb}>
-                <LiveCtx.Provider value={value}>
-                  <LiveTable fill status={head} under={under} quiet={!!d && value.actor === d.playerIdx} />
-                </LiveCtx.Provider>
+                <LiveTable table={table} view={hand.table} wake={state.round} status={head} under={under} quiet={!!d && actorOf(table) === d.playerIdx} />
               </TableBigBlind.Provider>
             )}
           </div>

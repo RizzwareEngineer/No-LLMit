@@ -11,25 +11,24 @@ import { EXAMPLE_REPLY, EXAMPLE_USER_PROMPT, SYSTEM_PROMPT } from '@/lib/systemP
 import { CAVEATS, DATASET_DATE, DonationLines, Fact, HANDS_A_DAY, LABEL, RULE, Waitlist, fade } from '@/components/about/content';
 import { LiveTable, useLive, type Mark } from '@/components/about/live';
 import WhyReplay, { type WhySlot } from '@/components/about/why';
-import { DatasetView, useDataLog } from '@/components/about/dataset';
+import { DatasetView } from '@/components/about/dataset';
 import { StatsView } from '@/components/about/statsView';
 import { promptMarks, promptPartAt, replyMarks, seat, type PromptHot } from '@/components/about/promptMarks';
 import { SLIDE_MS, TABLE_CHROME, WHY_GROW, slideFrames, slideOf, type Slide } from '@/lib/whyReplay';
-import { NO_TURNS, aboutTurns, exampleDecision, exampleRow, promptShown, replySegs, replyShown, rowGroups, type AboutDecision, type ReplyPart } from '@/lib/aboutTurn';
-import { SECTION_LABEL, newestOn, promptSections, rowLabel, type DataRow } from '@/lib/aboutData';
-import { NO_SPOT, everySeat } from '@/lib/aboutSpot';
+import { exampleRow, replySegs, rowGroups, type ReplyPart } from '@/lib/aboutTurn';
+import { SECTION_LABEL, newestOn, promptOn, promptSections, replyOn, rowLabel, type DataRow } from '@/lib/aboutData';
 import { LOOP_START, STEPS, STEP_MS, loopAfter, loopRuns, loopShows, sheetSide, stepInfo, type Cover, type LoopEvent, type Side, type Step } from '@/lib/aboutSteps';
 import { DEFAULT_VIEW, VIEWS, viewAfterKey, type View } from '@/lib/aboutViews';
 import { CONTROL, PILL } from '@/lib/controls';
 import { SPACE } from '@/lib/spacing';
 import { BAR_H } from '@/lib/stageFit';
+import { actorOf } from '@/lib/tableProps';
 import { BLUE, EASE_CURVE, MUTED, TEXT } from '@/lib/tokens';
 import { stakesText } from '@/lib/format';
 import { intersectingNow, useTabVisible } from '@/lib/visible';
 
 export const ABOUT_ROOM = BAR_H + SPACE.s4 + SPACE.s3;
-const EXAMPLE = exampleDecision(EXAMPLE_USER_PROMPT, EXAMPLE_REPLY);
-const EXAMPLE_DATA_ROW = exampleRow(EXAMPLE_USER_PROMPT, EXAMPLE_REPLY);
+const EXAMPLE = exampleRow(EXAMPLE_USER_PROMPT, EXAMPLE_REPLY);
 const HEAD = CONTROL.md.h, GAP = SPACE.s6, KEEP = 2 * SPACE.s4, TABLE = { w: 1000, h: 535 };
 const FRAME_CHROME = HEAD + GAP + TABLE_CHROME.above + TABLE_CHROME.below, STEPS_MIN = 400, WHY_EXTRA = CONTROL.md.h + SPACE.s3 + WHY_GROW;
 const FADE_MS = 300;
@@ -122,7 +121,7 @@ function Sheet({ of: { k, title, cover }, side, note, onClose, children }: { of:
 }
 
 function StatusLine() {
-  const { gameState: gs } = useLive();
+  const { gameState: gs } = useLive().table;
   return (
     <div data-status-row className={`mb-s1 flex items-center gap-s2 h-8 md:pr-[180px] text-body tabular-nums whitespace-nowrap shrink-0 ${gs ? '' : 'invisible'}`} style={{ color: MUTED }}>
       <span className="font-semibold" style={{ color: TEXT }}>Hand {gs?.handNumber ?? 0}</span>
@@ -132,14 +131,6 @@ function StatusLine() {
       <span className="capitalize">{gs?.street ?? ''}</span>
     </div>
   );
-}
-
-function useTurns(): { asked: AboutDecision; answered: AboutDecision } {
-  const { gameState, displayState, tableKey, turns: kept } = useLive();
-  const [turns, setTurns] = useState(NO_TURNS);
-  const next = kept ?? aboutTurns(turns, tableKey, gameState, displayState);
-  if (!kept && next !== turns) setTurns(next);
-  return { asked: promptShown(next, EXAMPLE), answered: replyShown(next, EXAMPLE) };
 }
 
 function Column({ id, title, action, children }: { id: string; title: React.ReactNode; action: React.ReactNode; children: React.ReactNode }) {
@@ -207,20 +198,19 @@ function LoopRail() {
 }
 
 export default function About({ heading = 'h2', room = ABOUT_ROOM }: { heading?: 'h1' | 'h2'; room?: number }) {
-  const g = useLive();
-  const { actor, gameState, stats, tableKey } = g;
+  const { table, tables, stats, epoch, wake, tableKey, log } = useLive();
+  const { gameState } = table, actor = actorOf(table);
   const [loop, setLoop] = useState(LOOP_START);
   const steer = (e: LoopEvent) => setLoop(l => loopAfter(l, e));
   const { live, pinned } = loop;
   const view: Step = loopShows(loop);
-  const { asked, answered } = useTurns();
-  const log = useDataLog();
-  const r = answered.real ? answered.seat : actor;
-  const a = asked.real ? asked.seat : actor;
+  const asked = promptOn(log, tableKey, table.display), answered = replyOn(log, tableKey);
+  const r = answered?.seat ?? actor;
+  const a = asked?.seat ?? actor;
   const [hotAt, setHotAt] = useState<{ view: Step; k: string } | null>(null);
   const hot = hotAt?.view === view ? hotAt.k : null;
   const onHot = (k: string | null, on: boolean) => setHotAt(h => (on && k ? { view, k } : h?.k === k ? null : h));
-  const acting = answered.real ? answered.player : gameState?.players[actor]?.name ?? null;
+  const acting = answered?.model ?? gameState?.players[actor]?.name ?? null;
   const onTable = view <= 2;
   const [tableKept, setTableKept] = useState(onTable);
   if (onTable && !tableKept) setTableKept(true);
@@ -284,7 +274,7 @@ export default function About({ heading = 'h2', room = ABOUT_ROOM }: { heading?:
     if (v !== 'how') setSheet(null);
   };
 
-  const spot = view === 1 ? everySeat(gameState) : NO_SPOT;
+  const lit = view === 1 && hot === null ? gameState?.players.flatMap((p, i) => (p.name ? [i] : [])) : undefined;
   const marks: Mark[] =
     view === 1 ? (hot ? promptMarks(hot as PromptHot, a) : [])
     : view === 2 ? replyMarks(hot as ReplyPart | null)
@@ -297,18 +287,18 @@ export default function About({ heading = 'h2', room = ABOUT_ROOM }: { heading?:
   };
   const toStats = () => pageTo('stats');
 
-  const litKey = answered.real && log.rows.some(x => x.key === answered.key) ? answered.key : newestOn(log, tableKey);
+  const litKey = answered?.key ?? newestOn(log, tableKey);
   const picked = sheet?.row;
-  const sheetRow = log.rows.find(x => x.key === (picked?.key ?? litKey)) ?? picked ?? EXAMPLE_DATA_ROW;
-  const sheetReal = sheetRow !== EXAMPLE_DATA_ROW;
+  const sheetRow = log.rows.find(x => x.key === (picked?.key ?? litKey)) ?? picked ?? EXAMPLE;
+  const sheetReal = sheetRow !== EXAMPLE;
   const H = heading === 'h1' ? 'h1' : 'h2';
-  const seated = [...new Set(g.tables.flatMap(t => t.gameState?.players.map(p => p.name).filter(Boolean) ?? []))];
-  const sections = promptSections(asked.prompt);
+  const seated = [...new Set(tables.flatMap(t => t.gameState?.players.map(p => p.name).filter(Boolean) ?? []))];
+  const sections = promptSections((asked ?? EXAMPLE).input);
 
   const side = sheet?.side ?? 'left';
   const sheets: Partial<Record<Opened['k'], React.ReactNode>> = {
     1: (
-      <Sheet of={stepSheet(1)} side={side} note={asked.real ? `sent to ${asked.player}` : 'an example'} onClose={close}>
+      <Sheet of={stepSheet(1)} side={side} note={asked ? `sent to ${asked.model}` : 'an example'} onClose={close}>
         <div className="flex flex-col gap-s4">
           <Block id="system" title="System prompt" lit={hot === 'system'} dim={!!hot && hot !== 'system'} onHot={on => onHot('system', on)}>
             {SYSTEM_PROMPT}
@@ -329,9 +319,9 @@ export default function About({ heading = 'h2', room = ABOUT_ROOM }: { heading?:
       </Sheet>
     ),
     2: (
-      <Sheet of={stepSheet(2)} side={side} note={answered.real ? `from ${answered.player}` : 'an example'} onClose={close}>
+      <Sheet of={stepSheet(2)} side={side} note={answered ? `from ${answered.model}` : 'an example'} onClose={close}>
         <Block id="reply" lit>
-          {replySegs(answered.reply ?? '').map((line, i) => (
+          {replySegs((answered ?? EXAMPLE).reply).map((line, i) => (
             <span key={i} className={`motion-safe:transition-opacity ${hot && !line.some(x => x.part === hot) ? DIM : ''}`}>
               {i > 0 && '\n'}
               {line.map((s, j) => (s.part ? <Part key={j} k={s.part} attr="data-reply-part" lit={!hot || (hot === s.part && 'strong')} onHot={onHot}>{s.text}</Part> : <span key={j}>{s.text}</span>))}
@@ -426,7 +416,7 @@ export default function About({ heading = 'h2', room = ABOUT_ROOM }: { heading?:
               <div data-picture="table" aria-hidden={!onTable} inert={!onTable || undefined}
                 className={`relative z-10 md:absolute md:inset-0 ${view === 3 ? 'max-md:hidden' : ''} ${fade(onTable && how, slide !== null)} ${onTable && how ? 'visible' : ''}`}
                 onPointerOver={e => fromTable(e.target as Element)} onPointerLeave={e => { if (e.pointerType !== 'touch') setHotAt(null); }}>
-                {tableKept && <LiveTable fill quiet layer={view} marks={onTable ? marks : []} dim={onTable && hot !== null} spot={onTable && hot === null ? spot : NO_SPOT} status={<StatusLine />} />}
+                {tableKept && <LiveTable table={table} view={tableKey} stats={stats} epoch={epoch} wake={wake} quiet layer={view} marks={marks} dim={onTable && hot !== null} lit={lit} status={<StatusLine />} />}
               </div>
               <div data-picture="dataset" aria-hidden={view !== 3} inert={view !== 3 || undefined} className={`${view === 3 ? 'max-md:relative' : 'absolute'} md:absolute inset-0 overflow-hidden ${fade(how && view === 3)}`}>
                 <DatasetView log={log} lit={litKey} hands={stats?.scope.hands ?? null} names={seated} onRow={row => open(3, row)} />

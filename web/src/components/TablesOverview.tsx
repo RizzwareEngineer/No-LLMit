@@ -4,12 +4,12 @@ import { SPACE } from '@/lib/spacing';
 import { memo, useLayoutEffect, useRef } from 'react';
 import Link from 'next/link';
 import PokerTable from '@/components/PokerTable';
-import Fit from '@/components/Fit';
 import DonateButton from '@/components/DonateButton';
 import { DonationLines } from '@/components/about/content';
 import { TableBigBlind } from '@/lib/amounts';
 import type { TableView } from '@/lib/stream';
-import { GY, LABEL_H, TABLE_W, type Grid } from '@/lib/tableGrid';
+import { GY, LABEL_H, TABLE_H, TABLE_W, type Grid } from '@/lib/tableGrid';
+import { tableProps } from '@/lib/tableProps';
 import { LOSS, TEXT } from '@/lib/tokens';
 import { stakesText } from '@/lib/format';
 
@@ -25,27 +25,14 @@ export const tableLabel = (t: TableView) => {
   return `${stakesText(smallBlind, bigBlind)}${t.startingStack && bigBlind ? ` · ${t.startingStack / bigBlind} BB` : ''}`;
 };
 
-function smallTable(t: TableView) {
-  const g = t.gameState, d = t.display, complete = g?.street === 'complete';
-  const winnersByIdx: Record<number, { amount: number; handDesc: string }> = {};
-  if (complete) for (const w of g?.winners ?? []) {
-    const e = (winnersByIdx[w.playerIdx] ??= { amount: 0, handDesc: w.handDesc || w.handType });
-    e.amount += w.amount;
-  }
-  const onClock = d?.phase === 'thinking' || d?.phase === 'reasoning';
-  return {
-    players: g?.players ?? [], currentPlayerIdx: d?.playerIdx ?? g?.currentPlayerIdx ?? -1, communityCards: g?.communityCards ?? [],
-    pot: g?.pot ?? 0, winnersByIdx, nextDealAt: complete ? t.dealAt : null, thinkingPlayerIdx: onClock ? d.playerIdx : undefined,
-    buttonDetermination: t.buttonDetermination, notice: t.notice, street: g?.street ?? 'preflop', handNumber: g?.handNumber ?? 0,
-    display: d, clock: onClock ? t.clock : null,
-  };
-}
-
 const SmallTable = memo(function SmallTable({ t, width, far = false, named = false }: { t: TableView; width: number; far?: boolean; named?: boolean }) {
+  const scale = width / TABLE_W;
   return (
     <TableBigBlind.Provider value={stakesOf(t).bigBlind || null}>
-      <div data-small-table inert={!named || undefined} aria-hidden={!named || undefined} className={named ? 'pointer-events-none' : undefined} style={{ width }}>
-        <Fit w={TABLE_W}><PokerTable {...smallTable(t)} still surface="small" lod={far ? 'far' : undefined} /></Fit>
+      <div data-small-table inert={!named || undefined} aria-hidden={!named || undefined} className={named ? 'pointer-events-none' : undefined} style={{ width, height: TABLE_H * scale }}>
+        <div style={{ width: TABLE_W, transform: `scale(${scale})`, transformOrigin: '0 0', WebkitTextSizeAdjust: '100%', textSizeAdjust: '100%' }}>
+          <PokerTable {...tableProps(t)} still surface="small" lod={far ? 'far' : undefined} />
+        </div>
       </div>
     </TableBigBlind.Provider>
   );
