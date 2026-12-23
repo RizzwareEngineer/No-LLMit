@@ -68,6 +68,8 @@ func TestUsageSendsTheMomentsTheTableOpensAndClosesToday(t *testing.T) {
 		{"Kolkata, the day after the UTC date", kolkata, 9, 21, "2026-11-13T20:00:00Z", "2026-11-14T03:30:00Z", "2026-11-14T15:30:00Z"},
 		{"just before midnight", ny, 9, 21, "2026-11-14T04:59:59Z", "2026-11-13T14:00:00Z", "2026-11-14T02:00:00Z"},
 		{"just after midnight", ny, 9, 21, "2026-11-14T05:00:00Z", "2026-11-14T14:00:00Z", "2026-11-15T02:00:00Z"},
+		{"the moment it opens", ny, 9, 21, "2026-11-13T14:00:00Z", "2026-11-13T14:00:00Z", "2026-11-14T02:00:00Z"},
+		{"the moment it closes", ny, 9, 21, "2026-11-14T02:00:00Z", "2026-11-13T14:00:00Z", "2026-11-14T02:00:00Z"},
 		{"no zone", nil, 9, 21, "2026-11-13T15:00:00Z", "", ""},
 	} {
 		at := func(s string) time.Time {
@@ -88,8 +90,9 @@ func TestUsageSendsTheMomentsTheTableOpensAndClosesToday(t *testing.T) {
 		if err := json.Unmarshal(body, &got); err != nil {
 			t.Fatal(err)
 		}
-		want := map[string]any{"opensAt": nil, "closesAt": nil}
+		want, open := map[string]any{"opensAt": nil, "closesAt": nil}, true
 		if c.opens != "" {
+			open = !at(c.now).Before(at(c.opens)) && at(c.now).Before(at(c.closes))
 			want["opensAt"], want["closesAt"] = float64(at(c.opens).UnixMilli()), float64(at(c.closes).UnixMilli())
 		}
 		for field, moment := range want {
@@ -97,8 +100,8 @@ func TestUsageSendsTheMomentsTheTableOpensAndClosesToday(t *testing.T) {
 				t.Errorf("%s: %s is %.0f, want %.0f", c.name, field, value, moment)
 			}
 		}
-		if c.zone == nil && got["open"] != true {
-			t.Errorf("%s: the table is not open", c.name)
+		if got["open"] != open {
+			t.Errorf("%s: open is %v, want %v", c.name, got["open"], open)
 		}
 	}
 }
