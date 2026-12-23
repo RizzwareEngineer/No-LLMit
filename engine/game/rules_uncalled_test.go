@@ -114,9 +114,7 @@ func walkToFoldWins(t *testing.T, gs *GameState, start []int) int {
 		next := cloneGame(gs)
 		deck := *gs.deck
 		next.deck = &deck
-		if err := next.AdvanceStreet(); err != nil {
-			t.Fatal(err)
-		}
+		next.AdvanceStreet()
 		return walkToFoldWins(t, next, start)
 	}
 	wins := 0
@@ -142,9 +140,7 @@ func checkFoldWin(t *testing.T, gs *GameState, start []int) {
 		}
 	}
 	total := gs.SimplifiedPotCalculation()
-	if err := gs.AdvanceStreet(); err != nil {
-		t.Fatal(err)
-	}
+	gs.AdvanceStreet()
 	returned := 0
 	for _, u := range gs.Uncalled {
 		if u.PlayerIdx != won {

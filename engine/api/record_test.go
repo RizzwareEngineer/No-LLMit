@@ -59,9 +59,7 @@ func playTable(t *testing.T, names []string, stacks []int, holes [][]string, boa
 		rec.endDecision(turn)
 
 		for gs.NeedToAdvanceStreet() {
-			if err := gs.AdvanceStreet(); err != nil {
-				t.Fatal(err)
-			}
+			gs.AdvanceStreet()
 			setBoard(len(gs.CommunityCards))
 		}
 	}

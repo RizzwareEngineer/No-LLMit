@@ -203,7 +203,7 @@ func (t *Table) startGame() {
 		Seed:          fixtureSeed(),
 	})
 	cards := t.gs.DetermineButton()
-	log.Printf("Shared table %s created: %s", t.cfg.key(), t.gs.ID)
+	log.Printf("Shared table %s created: %s", t.cfg.key(), t.id)
 	t.publish(ServerMessage{Type: MsgGameState})
 	t.mu.Unlock()
 
@@ -463,9 +463,7 @@ func streetDueAfterAction(gs *game.GameState) bool {
 }
 
 func (t *Table) advanceStreet() {
-	if err := t.gs.AdvanceStreet(); err != nil {
-		log.Printf("Error advancing street: %v", err)
-	}
+	t.gs.AdvanceStreet()
 	if t.gs.IsHandComplete() {
 		t.nextHandAt = time.Now().Add(t.paced(postActionDelay + nextHandDelay))
 	}
