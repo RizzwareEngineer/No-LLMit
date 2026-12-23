@@ -1,5 +1,6 @@
 import { APPLIED, SAY, actionWord } from '@/lib/actions';
 import type { ColKey, DataRow, Saw } from './log';
+import { grouped } from '@/lib/format';
 import { positionOf } from '@/lib/positions';
 import { DASH } from '@/lib/stats';
 
@@ -13,7 +14,7 @@ export const positionWords = (p: string) => positionOf(p.toUpperCase())?.word ??
 
 const MINUS = '\u2212';
 const oneDecimal = (n: number) => (Math.round(Math.abs(n) * 10) / 10).toLocaleString('en-US', { maximumFractionDigits: 1 });
-export const bbText = (chips: number, bb: number) => `${bb > 0 ? oneDecimal(chips / bb) : Math.abs(chips).toLocaleString('en-US')} BB`;
+export const bbText = (chips: number, bb: number) => `${bb > 0 ? oneDecimal(chips / bb) : grouped(chips)} BB`;
 
 export function sawText(s: Saw, bb: number): string {
   const street = s.street === 'preflop' || !s.board.length ? s.street : `${s.street} ${cardsText(s.board)}`;

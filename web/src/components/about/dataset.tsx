@@ -4,6 +4,7 @@ import { ArrowRight } from '@phosphor-icons/react';
 import { motion, useReducedMotion } from 'motion/react';
 import { useRef, useState } from 'react';
 import LLMLogo from '@/components/LLMLogo';
+import { grouped } from '@/lib/format';
 import { netColor } from '@/lib/stats';
 import { useSize } from '@/lib/useSize';
 import { FrameHead } from './look';
@@ -99,7 +100,7 @@ export function DatasetView({ log, lit, hands, names, onRow }: { log: DataLog; l
       <FrameHead clear={false}>
         <h3 className="caps">The dataset</h3>
         <span data-lit-label className="text-body font-semibold tabular-nums truncate text-link">{litRow ? rowLabel(litRow.hand, litRow.turn) : ''}</span>
-        <span className="ml-auto shrink-0 text-body tabular-nums text-muted">{hands !== null ? `${hands.toLocaleString('en-US')} hands recorded` : ''}</span>
+        <span className="ml-auto shrink-0 text-body tabular-nums text-muted">{hands !== null ? `${grouped(hands)} hands recorded` : ''}</span>
       </FrameHead>
       <div ref={room} className="min-h-0 flex-1 flex flex-col gap-s2">
         <div className="min-h-0 max-md:hidden">

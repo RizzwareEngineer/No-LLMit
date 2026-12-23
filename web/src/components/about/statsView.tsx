@@ -5,7 +5,7 @@ import LLMLogo from '@/components/LLMLogo';
 import StatsButton from '@/components/paging/StatsButton';
 import { Caps } from '@/components/ui';
 import { DASH, ciTitle, netColor, type ModelStats } from '@/lib/stats';
-import { signed } from '@/lib/format';
+import { grouped, signed } from '@/lib/format';
 import { modelColor } from '@/lib/families';
 import { FrameHead } from './look';
 import { useLive } from './live';
@@ -46,7 +46,7 @@ function RankRow({ name, m, acting, scale, index }: { name: string; m: ModelStat
         {m && ci && <span className="sr-only">{ciTitle(m)}</span>}
       </span>
       <span className={`${VALUE_W} shrink-0 text-right font-bold whitespace-nowrap`} style={{ color: m ? netColor(m.bb100) : MUTED }}>{m ? signed(m.bb100, 1) : DASH}</span>
-      <span className={`${HANDS_W} shrink-0 text-right whitespace-nowrap max-md:hidden text-muted`}>{m ? `${m.hands.toLocaleString('en-US')} hands` : ''}</span>
+      <span className={`${HANDS_W} shrink-0 text-right whitespace-nowrap max-md:hidden text-muted`}>{m ? `${grouped(m.hands)} hands` : ''}</span>
     </motion.li>
   );
 }
@@ -77,7 +77,7 @@ export function StatsView({ acting, seated, onStats }: { acting: string | null; 
   const rows = [...known.map(m => m.name), ...names.filter(n => !byName.has(n))];
   const scale = rankScale(known);
   const figures: [string, string][] = [
-    ['Hands recorded', stats ? stats.scope.hands.toLocaleString('en-US') : '–'],
+    ['Hands recorded', stats ? grouped(stats.scope.hands) : '–'],
     ['Models', stats ? String(stats.models.length) : '–'],
     ['Tables', running ? String(running) : '–'],
   ];
