@@ -241,12 +241,6 @@ func appendJSONLines[T any](path string, rows []T) error {
 		return err
 	}
 	defer f.Close()
-	before, err := f.Stat()
-	if err != nil {
-		return err
-	}
-	if _, err := f.Write(lines.Bytes()); err != nil {
-		return errors.Join(err, f.Truncate(before.Size()))
-	}
-	return nil
+	_, err = f.Write(lines.Bytes())
+	return err
 }
