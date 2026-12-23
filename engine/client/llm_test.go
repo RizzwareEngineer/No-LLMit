@@ -14,6 +14,8 @@ import (
 	"github.com/rizzwareengineer/no-LLMit/engine/game"
 )
 
+const turnBudget = 45 * time.Second
+
 func TestTheLineupComesWithTheTurnsTimeAndCalls(t *testing.T) {
 	rules := `,"turn_budget_s":60.0,"calls_per_turn":3`
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -76,7 +78,7 @@ func TestGetLLMDecisionPostsTheStateAndReadsTheMove(t *testing.T) {
 		Seats:        []Seat{{Seat: 0, Position: "SB", Stack: 1995}},
 		Streets:      []Street{{Street: "preflop", Actions: []StreetAction{{Seat: 0, Action: "post", Amount: 5}}}},
 		LegalActions: []game.LLMValidAction{{Type: "FOLD"}, {Type: "CALL", Amount: 10}}}
-	d, err := c.Decide(req, DefaultTurnBudget)
+	d, err := c.Decide(req, turnBudget)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +104,7 @@ func TestLLMServiceTokenIsSentOnEveryCall(t *testing.T) {
 	defer srv.Close()
 
 	c := Client{URL: srv.URL, Token: "s3cret"}
-	if _, err := c.Decide(DecisionRequest{}, DefaultTurnBudget); err != nil {
+	if _, err := c.Decide(DecisionRequest{}, turnBudget); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := c.Usage(); err != nil {
@@ -162,7 +164,7 @@ func TestAnAnswerThatIsNotADecisionIsAnError(t *testing.T) {
 		http.DefaultTransport = answer(func(*http.Request) (*http.Response, error) {
 			return &http.Response{StatusCode: c.status, Body: io.NopCloser(strings.NewReader(c.body))}, nil
 		})
-		if d, err := (Client{URL: "http://localhost:5001"}).Decide(DecisionRequest{}, DefaultTurnBudget); d != nil || err == nil {
+		if d, err := (Client{URL: "http://localhost:5001"}).Decide(DecisionRequest{}, turnBudget); d != nil || err == nil {
 			t.Errorf("%d %q: got %+v, %v; want no decision and an error", c.status, c.body, d, err)
 		}
 	}

@@ -15,10 +15,7 @@ import (
 
 type Client struct{ URL, Token string }
 
-const (
-	DefaultTurnBudget = 50 * time.Second
-	infoTimeout       = 5 * time.Second
-)
+const infoTimeout = 5 * time.Second
 
 func decideTimeout(budget time.Duration) time.Duration {
 	return budget + 5*time.Second

@@ -5,7 +5,6 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/rizzwareengineer/no-LLMit/engine/client"
 	"github.com/rizzwareengineer/no-LLMit/engine/game"
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
 )
@@ -139,7 +138,7 @@ func (r *replay) takeTurn() error {
 	if err := checkDecision(r.gs, p, idx, r.turns, a); err != nil {
 		return err
 	}
-	thinking := TurnPayload{Turn: r.turns, PlayerIdx: idx, PlayerName: p.Name, BudgetMs: int(client.DefaultTurnBudget.Milliseconds())}
+	thinking := TurnPayload{Turn: r.turns, PlayerIdx: idx, PlayerName: p.Name}
 	r.turn = &thinking
 	r.show()
 

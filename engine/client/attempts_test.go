@@ -22,7 +22,7 @@ func TestADecisionWithNoParsedMoveAndItsAttemptsDecode(t *testing.T) {
 		"attempts":[{"attempt":1,"raw":"hmm","reasoning":"r","parsed":null,"stated_action":null,"problem_code":"no_action","problem":"no ACTION line was found",
 		"latency_ms":null,"provider_retries":1,"timed_out":false,"error":null,"cached_tokens":5},
 		{"attempt":2,"retry_prompt":"No ACTION line was found.","raw":"ACTION: raise","reasoning":null,"parsed":{"action":"RAISE","amount":null,"reason":""},"stated_action":"RAISE","problem_code":"no_size"}]}`)
-	d, err := c.Decide(DecisionRequest{}, DefaultTurnBudget)
+	d, err := c.Decide(DecisionRequest{}, turnBudget)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +40,7 @@ func TestADecisionWithNoParsedMoveAndItsAttemptsDecode(t *testing.T) {
 
 func TestADecisionBringsTheSystemPromptAndTheSettingsAsTheyCame(t *testing.T) {
 	c := serve(t, "/decide", `{"action":"FOLD","status":"ok","prompt_version":"abc1234","system_prompt":"You are","provider":"openrouter","settings":{"temperature":0.7,"max_tokens":1536}}`)
-	d, err := c.Decide(DecisionRequest{}, DefaultTurnBudget)
+	d, err := c.Decide(DecisionRequest{}, turnBudget)
 	if err != nil || d.PromptVersion != "abc1234" || d.SystemPrompt != "You are" || d.Provider != "openrouter" || string(d.Settings) != `{"temperature":0.7,"max_tokens":1536}` {
 		t.Errorf("%+v %v", d, err)
 	}
