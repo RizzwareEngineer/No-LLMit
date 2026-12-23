@@ -1,6 +1,6 @@
 {
   "p_hand": {
-    "schema": 3,
+    "schema": 4,
     "hand_id": "tbl_5c4e2a7f91d03b68-000002",
     "table_id": "tbl_5c4e2a7f91d03b68",
     "table_key": "5-10-100bb",
@@ -159,13 +159,8 @@
           "amount": 30
         },
         "latency_ms": 1234,
-        "tokens_in": 812,
-        "tokens_out": 203,
-        "cost_usd": 0.00042,
         "prompt_version": "c8afdf7",
         "model": "model-B",
-        "upstream_provider": "upstream-x",
-        "reasoning_tokens": 101,
         "decided_at": "2026-12-02T10:23:01Z",
         "model_requested": "vendor/m-requested",
         "error": null,
@@ -231,9 +226,6 @@
           "type": "FOLD"
         },
         "latency_ms": null,
-        "tokens_in": null,
-        "tokens_out": null,
-        "cost_usd": null,
         "decided_at": "2026-12-02T10:23:02Z",
         "model_requested": null,
         "error": "connection refused",
@@ -278,13 +270,8 @@
           "type": "FOLD"
         },
         "latency_ms": 1234,
-        "tokens_in": 1020,
-        "tokens_out": 254,
-        "cost_usd": 0.00022,
         "prompt_version": "c8afdf7",
         "model": "model-A",
-        "upstream_provider": "upstream-x",
-        "reasoning_tokens": 126,
         "decided_at": "2026-12-02T10:23:03Z",
         "model_requested": "vendor/m-requested",
         "error": null,
@@ -341,11 +328,12 @@
       "pots": [
         {
           "amount": 25,
-          "winner_seat": 1,
           "eligible_seats": [
             1
           ],
-          "pot_number": 1
+          "winner_seats": [
+            1
+          ]
         }
       ],
       "uncalled": [
