@@ -206,7 +206,7 @@ export function WideStats({ stats: data, error, tables }: StatsProps) {
       onClick={e => !(e.target as Element).closest('.card-chrome, [data-stats-replay-bar]') && backToOverview()}
     >
       <div ref={stage} id="stats" data-screen data-back={backOf(on ?? 'stats')} className="relative h-svh snap-start snap-always overflow-clip [overflow-clip-margin:calc(12px*var(--k,1))] lg:[overflow-clip-margin:calc(16px*var(--k,1))]">
-        <div className={`@container ${BLOCK} ${WIDE}`} style={WIDE_VARS}>
+        <div className={`${BLOCK} ${WIDE}`} style={WIDE_VARS}>
           <Activity mode={statsOn ? 'visible' : 'hidden'}>
           <StatsZoom>
           {replayBar}
