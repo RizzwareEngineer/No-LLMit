@@ -281,7 +281,9 @@ export function WideStats({ stats: data, error, tables }: StatsProps) {
         </div>
       </div>
 
-      <AboutWideScreen />
+      <div id={END_SCREEN} data-screen data-end className="snap-start snap-always">
+        <AboutWideScreen />
+      </div>
     </div>
   );
 }
