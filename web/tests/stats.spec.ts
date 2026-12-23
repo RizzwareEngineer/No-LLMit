@@ -135,7 +135,7 @@ test('the details sheet of a model draws its line, its 95% band, every hand mark
   for (const [name, hands] of [['GPT-OSS 20B', 8], ['Llama 3.1 8B', 3]] as const) {
     const m = models.find(x => x.name === name)!;
     const won = signed((m.bb100 * m.hands) / 100);
-    await page.locator(`#stats-card [data-model="${name}"]`).click();
+    await page.locator(`#stats-panel [data-model="${name}"]`).click();
     const chart = page.locator('dialog[open]').getByLabel(/^Big blinds won over hands played/);
     await expect(chart).toHaveAttribute('aria-label', `Big blinds won over hands played. ${name} ${won} bb after ${hands} hands. Shaded: 95% band for ${name}.`);
     await expect(chart.locator('path[fill="none"]')).toHaveAttribute('d', /^M.+L/);
