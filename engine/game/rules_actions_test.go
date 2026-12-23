@@ -130,6 +130,20 @@ func TestLegalActions(t *testing.T) {
 	}
 }
 
+func TestTwoMovesTriedFromOneHandDoNotOverwriteEachOther(t *testing.T) {
+	gs := dealtAndPlayed(t, []int{1000, 1000, 1000}, callMove)
+	raised, err := gs.TryAction(Action{Type: ActionRaise, Amount: 40, PlayerIdx: gs.CurrentPlayerIdx})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := gs.TryAction(Action{Type: ActionFold, PlayerIdx: gs.CurrentPlayerIdx}); err != nil {
+		t.Fatal(err)
+	}
+	if last := raised.Moves[len(raised.Moves)-1]; last.Name != "RAISE" || last.Amount != 40 {
+		t.Errorf("after a fold is tried, the hand with the raise ends in %s %d", last.Name, last.Amount)
+	}
+}
+
 func TestActionsPlayedAsAnotherMove(t *testing.T) {
 	t.Run("a call for the whole stack is played as an all-in", func(t *testing.T) {
 		gs := dealtAndPlayed(t, []int{1000, 200, 1000}, raiseTo(200), callMove)
