@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { DEFAULT_TABLE, addressTrail, expectedTable, frozenSnapshot, readTable, routeToCrowdEngine, routeToFrozenEngine, routeToStatsEngine, sortedKeys } from './fixture/table';
+import { DEFAULT_TABLE, addressTrail, engineStats, expectedTable, frozenSnapshot, readTable, routeToCrowdEngine, routeToFrozenEngine, routeToStatsEngine, sortedKeys } from './fixture/table';
 import { CROWD_ENGINE_URL, STATS_ENGINE_URL } from './fixture/ports';
 import { signed } from '../src/lib/format';
 import { ALL_LLMS } from '../src/lib/constants';
@@ -23,7 +23,7 @@ const NEVER = 'never sat together';
 type Vs = Record<string, { net_chips: number; hands: number; pots: number }>;
 type Played = { name: string; hands: number; bb100: number; vs?: Vs };
 type Fixture = { seated: string[]; models: Played[]; scope: { big_blind: number }; tables: { key: string; models: Played[] }[] };
-const fixtureOf = async (engine: string) => (await (await fetch(`${engine}/api/stats`)).json()) as Fixture;
+const fixtureOf = async (engine: string) => (await engineStats(engine)) as Fixture;
 
 const cellText = (raw: string) => raw.replace(/[▲▼]/g, '').replace(/95% range.*$/, '').trim();
 const settled = (page: Page) => expect(page.locator('.stats-room[data-glide]')).toHaveCount(0);
