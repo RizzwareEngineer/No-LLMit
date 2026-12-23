@@ -239,6 +239,7 @@ def test_pot_and_pots(exported):
     for hid, r in rows.items():
         assert r["pot"] == seats[hid]
         assert sum(p["amount"] for p in r["pots"]) == sum(p["amount"] for p in by_id(hands)[hid]["result"]["pots"])
+        assert r["engine_commit"] == by_id(hands)[hid]["config"]["engine_commit"]
         assert r["n_decisions"] == len(by_id(hands)[hid]["actions"]) and r["players_dealt"] == len(by_id(hands)[hid]["seats"])
 
 

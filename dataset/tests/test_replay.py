@@ -1,6 +1,7 @@
 import pytest
 
 from conftest import read
+from replay import played
 
 ALLIN = "tbl_5c4e2a7f91d03b68-000003"
 H1 = "tbl_5c4e2a7f91d03b68-000001"
@@ -91,6 +92,11 @@ def test_a_call_for_less_than_the_bet_on_a_street_with_a_shorter_all_in_behind_i
                                            (4, "MP", 480, True), (5, "HJ", 0, True), (6, "CO", 780, True))
     assert fold["actions_before"][-3:] == [act("turn", 0, "BTN", "fold", 0), act("river", 4, "MP", "bet", 300),
                                            act("river", 5, "HJ", "call", 180, True)]
+
+
+@pytest.mark.parametrize("amount, top, move", [(300, 310, "call"), (300, 300, "call"), (300, 290, "raise"), (300, 0, "bet")])
+def test_an_all_in_is_a_call_up_to_the_highest_bet_and_a_bet_or_raise_above_it(amount, top, move):
+    assert played("ALL_IN", amount, 10, top) == (290, move)
 
 
 def test_board_shows_only_the_cards_out_at_the_decision(decisions):
