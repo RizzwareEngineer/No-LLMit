@@ -188,15 +188,8 @@ func ReadHand(b []byte) (HandRecord, error) {
 	if err := json.Unmarshal(b, &h); err != nil {
 		return HandRecord{}, err
 	}
-	if err := CheckSchema(h); err != nil {
-		return HandRecord{}, err
+	if h.Schema != Schema {
+		return HandRecord{}, fmt.Errorf("hand %s has schema %d; this engine reads only %d", h.HandID, h.Schema, Schema)
 	}
 	return h, nil
-}
-
-func CheckSchema(h HandRecord) error {
-	if h.Schema != Schema {
-		return fmt.Errorf("hand %s has schema %d; this engine reads only %d", h.HandID, h.Schema, Schema)
-	}
-	return nil
 }

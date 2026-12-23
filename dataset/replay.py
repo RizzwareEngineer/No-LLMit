@@ -168,8 +168,9 @@ def check(hands, prompts_by_id, systems, seen, allow_empty_system_prompt=False):
         if hid in seen:
             problems.append(f"{hid}: hand id appears twice")
         seen.add(hid)
-        if h.get("schema") != RECORD_SCHEMA:
-            problems.append(f"{hid}: record schema {h.get('schema', 'missing')}, only {RECORD_SCHEMA} is read")
+        schema = h.get("schema")
+        if schema != RECORD_SCHEMA or not isinstance(schema, int):
+            problems.append(f"{hid}: record schema {schema!r}, only {RECORD_SCHEMA} is read")
             continue
         net = h["result"]["net"]
         if sum(net.values()) != 0:

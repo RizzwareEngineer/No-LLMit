@@ -160,7 +160,7 @@ def test_a_hand_without_a_decision_because_the_blinds_put_everybody_all_in(tmp_p
     out = tmp_path / "out"
     export.export([h], [], export.known_systems(str(out), systems()), str(out))
     row = read(out, "hands")[0]
-    assert (row["n_decisions"], row["prompt_version"], row["pot"], row["showdown"]) == (0, "v1", 10, True)
+    assert (row["n_decisions"], row["prompt_version"], row["engine_commit"], row["pot"], row["showdown"]) == (0, "v1", None, 10, True)
     assert [(s["contributed"], s["won"], s["net"], s["model_served"], s["model_requested"]) for s in read(out, "seats")] == [
         (5, 10, 5, None, None), (5, 0, -5, None, None)]
     for name in ("decisions", "attempts"):
@@ -246,6 +246,7 @@ def test_pot_and_pots(exported):
     for hid, r in rows.items():
         assert r["pot"] == seats[hid]
         assert r["pot"] == sum(p["amount"] for p in r["pots"]) == sum(p["amount"] for p in by_id(hands)[hid]["result"]["pots"])
+        assert r["engine_commit"] == by_id(hands)[hid]["config"]["engine_commit"]
         assert r["n_decisions"] == len(by_id(hands)[hid]["actions"]) and r["players_dealt"] == len(by_id(hands)[hid]["seats"])
 
 
