@@ -1,5 +1,5 @@
 import type { FiveColumnRows, FourColumnRows, ProfileRows, TimelinePayload } from '@/lib/contract';
-import type { ModelStats } from '@/lib/stats';
+import { type ModelStats, bb100Of } from '@/lib/stats';
 
 type Profile = Pick<ModelStats, 'hands' | 'bb100' | 'vpip' | 'pfr' | 'af'>;
 type Running = { at: number[]; sum: number[] };
@@ -160,9 +160,22 @@ export function crossing(a: [number, number][], b: [number, number][], ns: numbe
 const sumAt = (p: Running | undefined, hand: number) => { const i = p ? lastAtOrBefore(p.at, hand) : -1; return i < 0 ? 0 : p!.sum[i]; };
 
 export type AtTable = { key: string; bigBlind: number };
+function tableOf(tl: Timeline, at: AtTable) {
+  const table = tl.tables.indexOf(at.key);
+  return table < 0 ? NaN : table;
+}
+
+export function resultAt(tl: Timeline, { name, cumulative_bb }: ModelStats, hand: number, at?: AtTable) {
+  if (!at) {
+    const hands = Math.floor(playedAt(tl, name, hand));
+    return { hands, bb100: hands ? (sampleAt(cumulative_bb, [hands])[0] / hands) * 100 : 0 };
+  }
+  const table = tableOf(tl, at), hands = handsAt(tl, [name], hand, table), net_chips = sumAt(tl.tableNets.get(`${table}|${name}`), hand);
+  return { hands, net_chips, bb100: bb100Of(net_chips, at.bigBlind, hands) ?? 0 };
+}
+
 export function matchupsAt(tl: Timeline, models: ModelStats[], hand: number, at?: AtTable): ModelStats[] {
-  const table = at && tl.tables.indexOf(at.key);
-  if (table === -1) return models.map(m => ({ ...m, hands: 0, net_chips: 0, bb100: 0, vs: {} }));
+  const table = at && tableOf(tl, at);
   const vs = new Map<string, Record<string, { pots: null; net_chips: number; hands: number }>>(models.map(m => [m.name, {}]));
   const seated = at ? tl.lineups.flatMap(r => (r.table === table ? [...r.seated] : [])) : [];
   const names = [...new Set([...vs.keys(), ...seated])];
@@ -174,18 +187,9 @@ export function matchupsAt(tl: Timeline, models: ModelStats[], hand: number, at?
     if (back) back[name] = { pots: null, net_chips: 0, hands };
   }
   for (const p of at ? tl.tablePairs.filter(p => p.table === table) : tl.pairs) {
-    const i = lastAtOrBefore(p.at, hand);
-    if (i < 0) continue;
-    const [ra, rb] = [vs.get(p.a)?.[p.b], vs.get(p.b)?.[p.a]];
-    if (ra) ra.net_chips = p.sum[i];
-    if (rb) rb.net_chips = -p.sum[i];
+    const net = sumAt(p, hand), there = vs.get(p.a)?.[p.b], back = vs.get(p.b)?.[p.a];
+    if (there) there.net_chips += net;
+    if (back) back.net_chips -= net;
   }
-  if (!at) return models.map(m => {
-    const hands = Math.floor(playedAt(tl, m.name, hand));
-    return { ...m, hands, bb100: hands ? (sampleAt(m.cumulative_bb, [hands])[0] / hands) * 100 : 0, vs: vs.get(m.name)! };
-  });
-  return models.map(m => {
-    const hands = handsAt(tl, [m.name], hand, table), net = sumAt(tl.tableNets.get(`${table}|${m.name}`), hand);
-    return { ...m, hands, net_chips: net, bb100: hands && at.bigBlind ? (net / at.bigBlind / hands) * 100 : 0, vs: vs.get(m.name)! };
-  });
+  return models.map(m => ({ ...m, ...resultAt(tl, m, hand, at), vs: vs.get(m.name)! }));
 }
