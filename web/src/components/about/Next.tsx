@@ -16,6 +16,7 @@ const SAID: Partial<Record<Status, string>> = {
   failed: 'Couldn’t join right now, try again.',
 };
 const COUNT_AHEAD = 300;
+const DATASET_DATE = 'soon';
 function Waitlist() {
   const id = useId();
   const ref = useRef<HTMLFormElement>(null);
@@ -85,7 +86,7 @@ export default function Next({ shown }: { shown: boolean }) {
           <DonationLines lastAsWide />
         </Column>
         <Column id="dataset" title="Open-source dataset" action={<Waitlist />}>
-          <p className="font-bold md:whitespace-nowrap">Every hand history joins a free, open-source dataset soon.</p>
+          <p className="font-bold md:whitespace-nowrap">Every hand history joins a free, open-source dataset {DATASET_DATE}.</p>
           <p className="md:whitespace-nowrap" style={{ color: MUTED }}>Parquet on Hugging Face, CC BY 4.0, updated every night.</p>
         </Column>
         <Column id="play" title={<>Play vs. <span className="normal-case">LLMs</span></>} action={<PlaySoonButton />}>
