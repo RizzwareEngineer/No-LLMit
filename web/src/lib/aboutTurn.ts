@@ -1,34 +1,7 @@
-import type { GameState } from './api';
-import type { DisplayState } from './stream';
 import { DATA_COLS, RETRY, askedOther, parseReply, sawOf, type ColKey, type DataRow } from './aboutData';
 import { actionCode } from './actions';
 
 export type Legal = { type: string; amount?: number; min?: number; max?: number };
-
-export type AboutDecision = {
-  key: string;
-  real: boolean;
-  table: string | null;
-  hand: number | null;
-  turn: number | null;
-  street: string;
-  seat: number;
-  player: string;
-  prompt: string;
-  reply: string | null;
-  action: string | null;
-  amount: number;
-  reason: string;
-  status: string;
-};
-
-export type AboutTurns = { asked: AboutDecision | null; answered: AboutDecision | null };
-export const NO_TURNS: AboutTurns = { asked: null, answered: null };
-
-export const exampleDecision = (prompt: string, reply: string): AboutDecision => ({
-  key: 'example', real: false, table: null, hand: null, turn: null, street: 'turn', seat: 3, player: 'Player 4',
-  prompt, reply, action: 'CALL', amount: 100, reason: reply.match(/^REASON: (.*)$/m)?.[1] ?? '', status: 'ok',
-});
 
 const chips = (s: string) => Number(s.replace(/,/g, ''));
 
@@ -46,26 +19,6 @@ export function legalFromPrompt(prompt: string, streetBet = 0): Legal[] {
     return [];
   });
 }
-
-export function aboutTurns(held: AboutTurns, table: string | null, gs: GameState | null, d: DisplayState | null): AboutTurns {
-  if (!gs || !d || !d.prompt) return held.asked && held.asked.table !== table ? NO_TURNS : held;
-  const key = `${table}|${gs.handNumber}:${d.turn}`;
-  const same = held.asked?.key === key ? held.asked : null;
-  const asked: AboutDecision = same ?? {
-    key, real: true, table, hand: gs.handNumber, turn: d.turn, street: gs.street, seat: d.playerIdx, player: d.playerName,
-    prompt: d.prompt, reply: null, action: null, amount: 0, reason: '', status: 'ok',
-  };
-  if (d.phase === 'thinking' || !d.reply) {
-    if (same) return held;
-    return { asked, answered: held.answered?.table === table ? held.answered : null };
-  }
-  if (held.answered?.key === key && held.asked === same) return held;
-  const answered: AboutDecision = { ...asked, reply: d.reply, action: d.action, amount: d.amount, reason: d.reason ?? '', status: d.status ?? 'ok' };
-  return { asked: answered, answered };
-}
-
-export const promptShown = (t: AboutTurns, example: AboutDecision): AboutDecision => t.asked ?? example;
-export const replyShown = (t: AboutTurns, example: AboutDecision): AboutDecision => t.answered ?? example;
 
 export type RowField = [string, unknown, boolean];
 export type RowGroup = { k: ColKey | 'cost' | 'table'; title: string; fields: RowField[] };
@@ -91,7 +44,7 @@ export function exampleRow(prompt: string, reply: string): DataRow {
   const saw = sawOf(prompt, { hole: [], position: '', street: '', board: [], pot: 0, toCall: 0, stack: 0, sized: 'raise' });
   const said = parseReply(reply);
   return {
-    key: 'example', table: '', hand: 0, turn: 4, seat: 3, street: saw.street, model: 'Player 4', position: saw.position, input: prompt,
+    key: 'example', table: '', session: '', hand: 0, turn: 4, seat: 3, street: saw.street, model: 'Player 4', position: saw.position, input: prompt,
     action: said?.action ?? 'FOLD', amount: said?.action === 'CALL' ? saw.toCall : said?.amount ?? 0, reason: said?.reason ?? '', sb, bb, depth: 200,
     reply, status: 'ok', retried: false, saw, net: null,
   };

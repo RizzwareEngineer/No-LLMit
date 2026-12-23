@@ -5,7 +5,7 @@ import type { GameState, PlayerState } from './api';
 import type { StreamFrame } from './contract';
 import { type Tables, applyTables } from './stream';
 import {
-  type DataRow, type Saw, DASH, EMPTY_LOG, LOG_MAX, NO_REASON, askedOther, barStatus, bbText, cardText, cardsText, cellText, didOf, moveText, netText, parseReply, reasonOf, sawOf, sawText, tableShape, logDecisions, newestOn, promptSections, rankScale, sectionOf,
+  type DataLog, type DataRow, type Saw, DASH, EMPTY_LOG, LOG_MAX, NO_REASON, askedOther, barStatus, bbText, cardText, cardsText, cellText, didOf, moveText, netText, parseReply, reasonOf, sawOf, sawText, tableShape, logDecisions, newestOn, promptOn, promptSections, rankScale, replyOn, sectionOf,
 } from './aboutData';
 import { actionWord } from './actions';
 import { EXAMPLE_USER_PROMPT } from './systemPrompt';
@@ -45,7 +45,7 @@ test('a decision becomes a row when its reply arrives, newest first, with the fi
     [T, 7, 2, 'preflop', 'M3', 'FOLD', 0, 'Weak.'],
     [T, 7, 1, 'preflop', 'M2', 'RAISE', 30, 'Opens.'],
   ]);
-  assert.strictEqual(newestOn(log, T), `${T}|7:2`);
+  assert.strictEqual(newestOn(log, T), `${T}||7:2`);
   assert.strictEqual(newestOn(log, 'other'), null);
 });
 
@@ -81,6 +81,101 @@ test('rows from every table, at most LOG_MAX kept, enough to fill the tallest fr
   assert.deepEqual(new Set(log.rows.map(r => r.table)), new Set(['x', 'y']));
 });
 
+const T1 = '5-10-200bb', T2 = '25-50-200bb';
+const answered = (t: string, gs: GameState, turn: number, idx: number, applied = false) => frameOf({ [t]: rowOf(gs, { turn: turnOf(turn, idx, `M${idx}`, {
+  prompt: EXAMPLE_USER_PROMPT, applied, move: moveOf('CALL', 100, 'Ahead.', { reply: `ACTION: call\nAMOUNT: 0\nREASON: Ahead ${turn}.` }),
+}) }) });
+const lastReply = (log: DataLog, table: string) => replyOn(log, table)?.reply.split('\n').at(-1);
+
+function shownAt(frames: StreamFrame[], table = T1) {
+  let tables: Tables = {}, log = EMPTY_LOG;
+  return frames.map(f => {
+    tables = applyTables(tables, f, 1000);
+    log = logDecisions(log, asList(tables));
+    return { asked: promptOn(log, table, tables[table]?.display ?? null), answered: replyOn(log, table) };
+  });
+}
+const asks = (t: string, gs: GameState, turn: number, idx: number, prompt?: string) => frameOf({ [t]: rowOf(gs, { turn: turnOf(turn, idx, `M${idx}`, { prompt }) }) });
+
+test('before any decision there is no prompt and no reply; a turn gives its prompt at once, its move gives the reply, and the result keeps the same row', () => {
+  const seen = shownAt([dealt(T1, state(7)), asks(T1, state(7), 1, 2, EXAMPLE_USER_PROMPT), answered(T1, state(7), 1, 2), answered(T1, state(7), 1, 2, true)]);
+  assert.deepEqual(seen[0], { asked: null, answered: null });
+  assert.deepEqual(seen[1], { asked: { seat: 2, model: 'M2', input: EXAMPLE_USER_PROMPT }, answered: null });
+  assert.deepEqual(seen[2].asked, seen[1].asked);
+  const { model, seat, action, reason, reply } = seen[2].answered!;
+  assert.deepEqual([model, seat, action, reason, reply.split('\n')[0]], ['M2', 2, 'CALL', 'Ahead.', 'ACTION: call']);
+  assert.strictEqual(seen[3].answered, seen[2].answered);
+});
+
+test('a prompt that comes only with the move is shown with it', () => {
+  const seen = shownAt([dealt(T1, state(7)), asks(T1, state(7), 1, 2), answered(T1, state(7), 1, 2)]);
+  assert.strictEqual(seen[1].asked, null);
+  assert.strictEqual(seen[2].asked?.input, EXAMPLE_USER_PROMPT);
+  assert.strictEqual(seen[2].answered?.model, 'M2');
+});
+
+test('the next turn moves the prompt on and keeps the last reply, also over a move without a reply, and between two hands both stay', () => {
+  const next = EXAMPLE_USER_PROMPT.replace('Player 4', 'Player 5');
+  const seen = shownAt([answered(T1, state(7), 1, 2), asks(T1, state(7), 2, 3, next), frameOf({ [T1]: rowOf(state(7), { turn: turnOf(2, 3, 'M3', { prompt: next, move: moveOf('FOLD', 0, '', { status: 'timeout' }) }) }) }), dealt(T1, state(8))]);
+  assert.deepEqual(seen.slice(1).map(s => [s.asked?.model, s.asked?.input, s.answered?.model]), Array(3).fill(['M3', next, 'M2']));
+});
+
+test('another table shows its own prompt and reply, never those of the last table', () => {
+  const frames = [answered(T1, state(7), 1, 2), dealt(T2, state(3))];
+  assert.deepEqual(shownAt(frames, T2).at(-1), { asked: null, answered: null });
+  assert.strictEqual(shownAt([...frames, answered(T2, state(3), 4, 5)], T2).at(-1)!.answered?.model, 'M5');
+});
+
+test('a move and its result that arrive in one draw still give the reply, with what the model saw before the move', () => {
+  const after = state(7, 'river');
+  after.pot = 9999;
+  after.players[2] = { ...after.players[2], stack: 1 };
+  const { log } = play([dealt(T1, state(7)), think(T1, state(7), 1, 2), answered(T1, after, 1, 2, true)]);
+  assert.strictEqual(lastReply(log, T1), 'REASON: Ahead 1.');
+  assert.deepEqual(log.rows.map(r => [r.key, r.street, r.saw]), [[`${T1}||7:1`, 'turn', SAW]]);
+});
+
+test('after a hidden tab missed several decisions, the last one gives its reply, and one without a prompt adds no row', () => {
+  const seen = [dealt(T1, state(7)), think(T1, state(7), 1, 2), answered(T1, state(7), 1, 2)];
+  assert.strictEqual(lastReply(play([...seen, answered(T1, state(7), 5, 4, true)]).log, T1), 'REASON: Ahead 5.');
+  assert.deepEqual(play([...seen, act(T1, state(7), 5, 4, 'CALL', 100, 'why', true)]).log.rows.map(r => r.turn), [1]);
+});
+
+test('joining just after a hand has ended shows the last decision of that hand with its result', () => {
+  const done = state(4, 'complete');
+  done.players[2] = { ...done.players[2], handNet: 120 };
+  const { log } = play([answered(T1, done, 9, 2, true)]);
+  assert.strictEqual(lastReply(log, T1), 'REASON: Ahead 9.');
+  assert.deepEqual(log.rows.map(r => [r.hand, r.turn, r.street, r.net]), [[4, 9, 'turn', 120]]);
+});
+
+test('the last row, prompt and reply of a table stay through many decisions at other tables, and its row never comes back as a new one', () => {
+  const others = Array.from({ length: 3 * LOG_MAX }, (_, i) => answered(T2, state(1), i + 1, i % 9));
+  const silent = (turn: number, prompt?: string, applied = false) => frameOf({ [T1]: rowOf(state(7), { turn: turnOf(turn, 2, 'M2', { prompt, applied, move: moveOf('FOLD', 0, '', { status: 'timeout' }) }) }) });
+  const thinks = play([answered(T1, state(7), 1, 2), silent(2, EXAMPLE_USER_PROMPT), silent(3), think(T1, state(7), 4, 3), ...others]).log;
+  assert.deepEqual(thinks.rows.filter(r => r.table === T1).map(r => r.turn), [3, 2, 1]);
+  assert.strictEqual(promptOn(thinks, T1, null), thinks.rows.find(r => r.turn === 2 && r.table === T1));
+  assert.strictEqual(lastReply(thinks, T1), 'REASON: Ahead 1.');
+  for (const paused of [answered(T1, state(7, 'complete'), 1, 2, true), silent(1, EXAMPLE_USER_PROMPT, true)]) {
+    const { logs } = play([paused, ...others]);
+    assert.isTrue(logs.slice(1).every(({ rows }) => rows[0].table === T2 && rows.filter(r => r.table === T1).length === 1));
+  }
+});
+
+test('after the engine starts again at hand 1, its decisions are new rows, and its results stay off the rows of the session before', () => {
+  const session = (gameStartTime: string, street = 'preflop') => {
+    const gs = { ...state(1, street), gameStartTime };
+    if (street === 'complete') gs.players[2] = { ...gs.players[2], handNet: 50 };
+    return gs;
+  };
+  const { log } = play([
+    answered(T1, session('before'), 1, 2), answered(T1, session('before'), 2, 2),
+    dealt(T1, session('after')), answered(T1, session('after'), 1, 2), answered(T1, session('after', 'complete'), 1, 2, true),
+  ]);
+  assert.deepEqual(log.rows.map(r => [r.session, r.turn, r.net]), [['after', 1, 50], ['before', 2, null], ['before', 1, null]]);
+  assert.strictEqual(replyOn(log, T1), log.rows[0]);
+});
+
 const model = (bb100: number, ci: [number, number] | null) => ({ bb100, bb100_ci: ci });
 
 test('the ranking scale holds zero, every dot and every normal range, and caps an absurd range at 4x the largest |bb/100|', () => {
@@ -103,7 +198,7 @@ test('the user prompt splits into the real prompt\'s sections, in order, text un
 const NO_SAW: Saw = { hole: [], position: '', street: '', board: [], pot: 0, toCall: 0, stack: 0, sized: 'raise' };
 const SAW = sawOf(EXAMPLE_USER_PROMPT, NO_SAW);
 const row = (o: Partial<DataRow> = {}): DataRow => ({
-  key: 'k', table: '5-10-200bb', hand: 2, turn: 13, seat: 3, street: 'turn', model: 'M1', position: 'UTG+1', input: EXAMPLE_USER_PROMPT,
+  key: 'k', table: '5-10-200bb', session: '', hand: 2, turn: 13, seat: 3, street: 'turn', model: 'M1', position: 'UTG+1', input: EXAMPLE_USER_PROMPT,
   action: 'CALL', amount: 100, reason: 'Ahead.', sb: 5, bb: 10, depth: 200, reply: 'ACTION: call\nAMOUNT: 0\nREASON: Ahead.', status: 'ok', retried: false,
   saw: SAW, net: null, ...o,
 });

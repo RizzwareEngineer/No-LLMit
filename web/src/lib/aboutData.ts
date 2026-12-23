@@ -7,7 +7,7 @@ import { APPLIED, SAY, actionCode, actionWord } from './actions';
 
 export type Saw = { hole: string[]; position: string; street: string; board: string[]; pot: number; toCall: number; stack: number; sized: 'bet' | 'raise' };
 export type DataRow = {
-  key: string; table: string; hand: number; turn: number; seat: number; street: string; model: string; position: string; input: string;
+  key: string; table: string; session: string; hand: number; turn: number; seat: number; street: string; model: string; position: string; input: string;
   action: string; amount: number; reason: string; sb: number; bb: number; depth: number | null; reply: string; status: string; retried: boolean;
   saw: Saw; net: number | null;
 };
@@ -27,7 +27,7 @@ export function tableShape(key: string | null, gs?: Pick<GameState, 'stakes'> | 
 export function rowOf(t: LogTable, first: boolean): DataRow | null {
   const gs = t.gameState, d = t.display;
   if (!gs || !d || !d.action || d.phase === 'thinking') return null;
-  if (d.phase === 'revealed' && (!first || gs.street === 'complete')) return null;
+  if (d.phase === 'revealed' && !d.prompt && (!first || gs.street === 'complete')) return null;
   const me = gs.players[d.playerIdx];
   const top = Math.max(0, ...gs.players.map(p => p.currentBet));
   const stack = me?.stack ?? 0;
@@ -35,11 +35,12 @@ export function rowOf(t: LogTable, first: boolean): DataRow | null {
     hole: me?.holeCards ?? [], position: me?.position ?? '', street: gs.street, board: gs.communityCards, pot: gs.pot,
     toCall: Math.min(stack, Math.max(0, top - (me?.currentBet ?? 0))), stack, sized: gs.street === 'preflop' || top > 0 ? 'raise' : 'bet',
   };
+  const saw = sawOf(d.prompt ?? '', held);
   return {
-    key: `${t.key}|${gs.handNumber}:${d.turn}`, table: t.key, hand: gs.handNumber, turn: d.turn, seat: d.playerIdx, street: gs.street,
+    key: `${t.key}|${gs.gameStartTime}|${gs.handNumber}:${d.turn}`, table: t.key, session: gs.gameStartTime, hand: gs.handNumber, turn: d.turn, seat: d.playerIdx, street: saw.street,
     model: d.playerName, position: me?.position ?? '', input: d.prompt ?? '',
     action: d.action, amount: d.amount, reason: d.reason ?? '', ...tableShape(t.key, gs, t.startingStack),
-    reply: d.reply ?? '', status: d.status ?? 'ok', retried: !!d.retried, saw: sawOf(d.prompt ?? '', held), net: null,
+    reply: d.reply ?? '', status: d.status ?? 'ok', retried: !!d.retried, saw, net: null,
   };
 }
 
@@ -48,13 +49,18 @@ const settled = (rows: DataRow[], tables: readonly LogTable[]): DataRow[] => {
   const out = rows.map(r => {
     if (r.net !== null) return r;
     const gs = tables.find(t => t.key === r.table)?.gameState;
-    const net = gs && gs.handNumber === r.hand && gs.street === 'complete' ? gs.players[r.seat]?.handNet : null;
+    const net = gs && gs.gameStartTime === r.session && gs.handNumber === r.hand && gs.street === 'complete' ? gs.players[r.seat]?.handNet : null;
     if (net === null || net === undefined) return r;
     changed = true;
     return { ...r, net };
   });
   return changed ? out : rows;
 };
+
+type Said = 'key' | 'input' | 'reply';
+const lastOn = (rows: readonly DataRow[], table: string | null, said: Said) => rows.find(r => r.table === table && r[said]) ?? null;
+const newest = (rows: DataRow[], max: number) =>
+  rows.filter((r, i) => i < max || (['key', 'input', 'reply'] as const).some(said => lastOn(rows, r.table, said) === r));
 
 export function logDecisions(log: DataLog, tables: readonly LogTable[], max = LOG_MAX): DataLog {
   const fresh: DataRow[] = [];
@@ -68,10 +74,13 @@ export function logDecisions(log: DataLog, tables: readonly LogTable[], max = LO
   }
   const rows = settled(log.rows, tables);
   if (!fresh.length && !grew && rows === log.rows) return log;
-  return { rows: settled([...fresh, ...rows], tables).slice(0, max), seen: [...seen] };
+  return { rows: newest(settled([...fresh, ...rows], tables), max), seen: [...seen] };
 }
 
-export const newestOn = (log: DataLog, table: string | null): string | null => log.rows.find(r => r.table === table)?.key ?? null;
+export const newestOn = (log: DataLog, table: string | null): string | null => lastOn(log.rows, table, 'key')?.key ?? null;
+export const replyOn = (log: DataLog, table: string | null): DataRow | null => lastOn(log.rows, table, 'reply');
+export const promptOn = (log: DataLog, table: string | null, d: DisplayState | null): Pick<DataRow, 'seat' | 'model' | 'input'> | null =>
+  (d?.prompt ? { seat: d.playerIdx, model: d.playerName, input: d.prompt } : lastOn(log.rows, table, 'input'));
 
 export type ColKey = 'model' | 'saw' | 'did' | 'why' | 'result';
 export const DATA_COLS: { k: ColKey; label: string }[] = [
