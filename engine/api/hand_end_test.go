@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -87,6 +88,26 @@ func TestACompletedHandWithNoDecisionIsSaved(t *testing.T) {
 	}
 	if net != 0 || len(h.Result.Net) != 2 {
 		t.Errorf("nets %v", h.Result.Net)
+	}
+}
+
+func TestAHandAllInFromTheBlindsPausesBeforeEveryStreet(t *testing.T) {
+	tbl := testTable(t)
+	tbl.gs = game.NewGame(game.GameConfig{PlayerNames: []string{"A", "B"}, StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}})
+	tbl.gs.Players[0].Stack, tbl.gs.Players[1].Stack = 3, 7
+	if _, err := tbl.dealHand(); err != nil {
+		t.Fatal(err)
+	}
+	var paused []game.Street
+	tbl.pause = func(d time.Duration) {
+		if d != tbl.paced(postActionDelay) {
+			t.Errorf("a pause of %v on %s, want %v", d, tbl.gs.Street, tbl.paced(postActionDelay))
+		}
+		paused = append(paused, tbl.gs.Street)
+	}
+	tbl.playStreets()
+	if want := []game.Street{game.StreetPreflop, game.StreetFlop, game.StreetTurn, game.StreetRiver}; !slices.Equal(paused, want) || !tbl.gs.IsHandComplete() {
+		t.Errorf("paused on %v and ended on %s, want a pause on %v and a finished hand", paused, tbl.gs.Street, want)
 	}
 }
 

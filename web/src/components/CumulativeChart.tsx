@@ -587,7 +587,7 @@ export default function CumulativeChart({
   };
   const yTitle = rate ? 'bb/100' : 'Chips won';
   const summary = shown.map(m => `${m.name} ${fmt(finalOf(m))} ${unit} after ${m.hands} hands`).join('; ');
-  const label = `${yTitle} over hands played. ${summary}.${sel ? ` Shaded: 95% band for ${sel.name}.` : ''}`;
+  const label = `${yTitle} over hands played. ${summary}.${sel && ciHalf(sel) !== null ? ` Shaded: 95% band for ${sel.name}.` : ''}`;
   const lead = readout[0];
   const said = hover && lead
     ? `Hand ${hover.n}: ${lead.m.name} leads at ${fmt(lead.v)} ${unit}` + (hot && hot !== lead.m ? `; ${hot.name} ${fmt(readout.find(r => r.m === hot)?.v ?? 0)} ${unit}.` : '.')
@@ -746,7 +746,7 @@ export default function CumulativeChart({
                 <button type="button" onClick={() => sheet.current?.close()} className="h-11 px-s3 font-semibold" style={{ color: 'rgb(35, 131, 226)' }}>Done</button>
               </div>
             </div>
-            <div className="flex flex-col gap-s3 [&_[role=group]_button]:min-h-10 [&_[role=group]_button]:px-s3 [&_[role=group]]:flex-wrap">
+            <div className="flex flex-col gap-s3 [&_[role=group]_button]:min-h-10 [&_[role=group]_button]:px-s3 [&_[role=group]]:flex-wrap [&_[data-seg]]:h-auto">
               {controls}
             </div>
           </dialog>
@@ -927,7 +927,7 @@ export default function CumulativeChart({
           </motion.div>
         )}
       </div>
-      {sel && <BandTable caption={`${sel.name}: ${yTitle} with 95% band`} unit={unit} rows={pts(sel).map(([n, v]) => [n, v, bandAt(sel, n)])} text={fmt} />}
+      {sel && <BandTable title={`${sel.name}: ${yTitle}`} band={ciHalf(sel) !== null} unit={unit} rows={pts(sel).map(([n, v]) => [n, v, bandAt(sel, n)])} text={fmt} />}
     </div>
   );
 }

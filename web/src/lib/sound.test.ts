@@ -7,6 +7,28 @@ afterEach(() => {
 });
 
 describe('the first-gesture sound unlock', () => {
+  it.each(['pointerdown', 'keydown'])('starts a remembered sound on the first %s, once', async gesture => {
+    vi.useFakeTimers();
+    vi.resetModules();
+    let made = 0, resumed = 0;
+    vi.stubGlobal('window', new EventTarget());
+    vi.stubGlobal('localStorage', { getItem: () => 'on' });
+    vi.stubGlobal('AudioContext', class {
+      state = 'suspended';
+      constructor() { made++; }
+      resume() { resumed++; return Promise.resolve(); }
+      suspend() { return Promise.resolve(); }
+    });
+    const sound = await import('./sound');
+    sound.unlockOnFirstGesture();
+    expect([made, resumed], 'before a gesture').toEqual([0, 0]);
+    window.dispatchEvent(new Event(gesture));
+    expect([made, resumed], 'after the first gesture').toEqual([1, 1]);
+    window.dispatchEvent(new Event('pointerdown'));
+    window.dispatchEvent(new Event('keydown'));
+    expect([made, resumed], 'after later gestures').toEqual([1, 1]);
+  });
+
   it('hands back a cleanup that takes both listeners off, so a later pointerdown or keydown makes no AudioContext', () => {
     vi.useFakeTimers();
     let made = 0;

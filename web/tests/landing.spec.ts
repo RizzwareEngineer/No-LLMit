@@ -64,14 +64,11 @@ test('the landing is the 5/10 table at 200 BB drawn as the engine has it, each s
     requestAnimationFrame(tick);
   });
   await push(before);
-  await push({ ...shove, players: shove.players.map(p => ({ ...p, winChance: undefined })) });
-  for (const i of allIn) await expect(desk.locator(`[data-seat="${i}"] [data-all-in]`)).toBeVisible();
-  await expect(desk.locator('[data-run-out]')).toBeVisible();
-  await expect.poll(shown).toEqual(Object.fromEntries(inHand.map(i => [String(i), '—'])));
   for (const s of [shove, byBoard(3), byBoard(4), byBoard(5)]) {
     await push(s);
     await expect.poll(shown, { timeout: 5000 }).toEqual(want(s));
     for (const i of allIn) await expect(desk.locator(`[data-seat="${i}"] [data-all-in]`)).toBeVisible();
+    await expect(desk.locator('[data-run-out]')).toBeVisible();
   }
   const frames = await page.evaluate(() => (window as unknown as { __frames: { faces: (string | null)[]; chances: Record<string, string> }[] }).__frames.slice());
   for (const f of frames) if (f.faces.some(x => x === 'down')) expect(Object.values(f.chances).every(v => !v.endsWith('%'))).toBe(true);

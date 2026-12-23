@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ModelStats } from './stats';
 import { type Timeline, crossing, handsAt, lastAtOrBefore, matchupsAt, onTable, parse, playedAt, profilesAt, replayable } from './timeline';
 
-const model = (m: Partial<ModelStats>) => m as ModelStats;
+const model = (m: Partial<ModelStats>) => ({ cumulative_bb: [[0, 0]], ...m }) as ModelStats;
 
 const defaults = {
   generated_at: '', profile_step: 0, tables: [], lineup_tables: [],

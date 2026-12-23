@@ -115,6 +115,11 @@ test.describe('on a phone', () => {
     await expect(sheet).toBeHidden();
     await page.getByRole('button', { name: 'Filters', exact: true }).click();
     await expect(sheet).toBeVisible();
+    const over = await sheet.getByRole('group').evaluateAll(groups => groups.flatMap(g => {
+      const box = g.getBoundingClientRect();
+      return [...g.querySelectorAll('button')].filter(b => b.getBoundingClientRect().top < box.top || b.getBoundingClientRect().bottom > box.bottom).map(b => `${g.getAttribute('aria-label')}: ${b.textContent}`);
+    }));
+    expect(over, 'buttons that stick out of their group').toEqual([]);
     await sheet.getByRole('button', { name: 'All models', exact: true }).click();
     await sheet.getByRole('button', { name: 'Done', exact: true }).click();
     await expect(sheet).toBeHidden();
