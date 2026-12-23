@@ -48,7 +48,7 @@ describe('the groundbreaking lists', () => {
 
   it('leave ordinary files alone', () => {
     const paths = [
-      'web/src/components/StatsTable.tsx', 'web/src/lib/tier.test.ts', 'engine/api/record_test.go', 'llm/tests/conftest.py', 'web/tests/stats.spec.ts', 'web/tests/fixture/servers.ts',
+      'web/src/components/StatsTable.tsx', 'web/src/lib/tier.test.ts', 'engine/api/record_test.go', 'llm/tests/test_parsing.py', 'web/tests/stats.spec.ts', 'web/tests/fixture/servers.ts',
       'dataset/export.py', 'dataset/hh.py', '.github/assets/table.png', 'web/README.md', 'web/next.config.ts', 'web/postcss.config.mjs',
     ];
     expect(tiersOf(paths)).toEqual(all(paths, 'routine'));
