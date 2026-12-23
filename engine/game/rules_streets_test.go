@@ -89,8 +89,8 @@ func TestStreets(t *testing.T) {
 	t.Run("the hand's action history is cleared once the hand ends", func(t *testing.T) {
 		gs := dealtAndPlayed(t, []int{1000, 1000, 1000}, checkedToTheRiver...)
 		play(t, gs, streetMove)
-		if len(gs.LLMActionsThisHand) != 0 {
-			t.Errorf("history kept %d actions", len(gs.LLMActionsThisHand))
+		if len(gs.Moves) != 0 {
+			t.Errorf("history kept %d actions", len(gs.Moves))
 		}
 	})
 }

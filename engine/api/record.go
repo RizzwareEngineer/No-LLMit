@@ -76,8 +76,8 @@ func (r *handRecorder) beginDecision(gs *game.GameState) {
 }
 
 func appliedAction(next *game.GameState, idx int) history.AppliedAction {
-	applied := next.Players[idx].LastAction
-	return history.AppliedAction{Type: applied.Name(), Amount: applied.Amount}
+	applied := next.Players[idx].LastMove
+	return history.AppliedAction{Type: applied.Name, Amount: applied.Amount}
 }
 
 func (r *handRecorder) endDecision(turn llmTurn) {

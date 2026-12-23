@@ -58,7 +58,7 @@ func cloneGame(gs *GameState) *GameState {
 		c.Players[i].HoleCards = slices.Clone(gs.Players[i].HoleCards)
 	}
 	c.CommunityCards = slices.Clone(gs.CommunityCards)
-	c.LLMActionsThisHand = slices.Clone(gs.LLMActionsThisHand)
+	c.Moves = slices.Clone(gs.Moves)
 	return &c
 }
 

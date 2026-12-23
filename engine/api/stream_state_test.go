@@ -147,11 +147,8 @@ func compareStream(gs *game.GameState, c *streamCheck) {
 			c.fail(streamRulePositions, "seat %d streamed %s, engine %s", i, got.Position, gs.PositionName(i))
 		}
 		wantName, wantAmount, wantActed := "", 0, false
-		if a := p.LastAction; a != nil {
-			wantName, wantAmount, wantActed = a.Type.String(), a.Amount, a.Street == gs.Street
-			if a.Bet {
-				wantName = "BET"
-			}
+		if m := p.LastMove; m.Name != "" {
+			wantName, wantAmount, wantActed = m.Name, m.Amount, m.Street == gs.Street
 		}
 		if got.LastAction != wantName || got.LastAmount != wantAmount {
 			c.fail(streamRuleLastAction, "seat %d streamed %s %d, engine %s %d", i, got.LastAction, got.LastAmount, wantName, wantAmount)

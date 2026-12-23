@@ -244,14 +244,14 @@ func buildDecisionRequest(gs *game.GameState) client.DecisionRequest {
 			break
 		}
 		st := client.Street{Street: street.String(), Board: board[:min(boardSize[street], len(board))], Pot: pot, Actions: []client.StreetAction{}}
-		for next < len(gs.LLMActionsThisHand) && gs.LLMActionsThisHand[next].Street == street {
-			a := gs.LLMActionsThisHand[next]
-			st.Actions = append(st.Actions, client.StreetAction{
-				Seat:   a.Seat,
-				Action: strings.ToLower(a.Action),
-				Amount: a.Amount,
-			})
-			pot = a.Pot
+		for next < len(gs.Moves) && gs.Moves[next].Street == street {
+			m := gs.Moves[next]
+			action := strings.ToLower(m.Name)
+			if action == "bet" {
+				action = "raise"
+			}
+			st.Actions = append(st.Actions, client.StreetAction{Seat: m.Seat, Action: action, Amount: m.Amount})
+			pot = m.Pot
 			next++
 		}
 		req.Streets = append(req.Streets, st)

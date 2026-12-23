@@ -194,9 +194,9 @@ func playRandomHands(t *testing.T, seed uint64, games int) []history.HandRecord 
 				}
 				*gs = *turn.next
 				rec.endDecision(turn)
-				done := *gs.Players[idx].LastAction
-				if turn.applied.Type != done.Name() || turn.applied.Amount != done.Amount {
-					t.Fatalf("shown %+v, but the engine applied %s %d", turn.applied, done.Name(), done.Amount)
+				done := gs.Players[idx].LastMove
+				if turn.applied.Type != done.Name || turn.applied.Amount != done.Amount {
+					t.Fatalf("shown %+v, but the engine applied %s %d", turn.applied, done.Name, done.Amount)
 				}
 				if gs.IsStreetDue() {
 					gs.AdvanceStreet()

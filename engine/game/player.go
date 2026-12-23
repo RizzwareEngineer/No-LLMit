@@ -30,15 +30,14 @@ type Action struct {
 	Type      ActionType
 	Amount    int
 	PlayerIdx int
-	Bet       bool
-	Street    Street
 }
 
-func (a Action) Name() string {
-	if a.Bet {
-		return "BET"
-	}
-	return a.Type.String()
+type Move struct {
+	Seat   int
+	Name   string
+	Amount int
+	Street Street
+	Pot    int
 }
 
 type Player struct {
@@ -51,7 +50,7 @@ type Player struct {
 	TotalBetThisHand  int
 	HasActedThisRound bool
 	RaiseClosed       bool
-	LastAction        *Action
+	LastMove          Move
 	Winnings          int
 	HandStartStack    int
 }

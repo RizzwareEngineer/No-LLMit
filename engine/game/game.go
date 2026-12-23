@@ -33,20 +33,20 @@ type GameConfig struct {
 }
 
 type GameState struct {
-	Players            []Player
-	CommunityCards     []Card
-	Pots               []Pot
-	Uncalled           []Uncalled
-	Street             Street
-	ButtonIdx          int
-	CurrentPlayerIdx   int
-	CurrentBet         int
-	MinRaise           int
-	Stakes             Stakes
-	HandNumber         int
-	GameStartTime      time.Time
-	deck               *Deck
-	LLMActionsThisHand []LLMAction
+	Players          []Player
+	CommunityCards   []Card
+	Pots             []Pot
+	Uncalled         []Uncalled
+	Street           Street
+	ButtonIdx        int
+	CurrentPlayerIdx int
+	CurrentBet       int
+	MinRaise         int
+	Stakes           Stakes
+	HandNumber       int
+	GameStartTime    time.Time
+	deck             *Deck
+	Moves            []Move
 }
 
 func NewGame(config GameConfig) *GameState {
@@ -62,14 +62,14 @@ func NewGame(config GameConfig) *GameState {
 	}
 
 	return &GameState{
-		Players:            players,
-		CommunityCards:     []Card{},
-		Pots:               []Pot{},
-		CurrentPlayerIdx:   -1,
-		Stakes:             config.Stakes,
-		GameStartTime:      time.Now(),
-		deck:               NewDeck(config.Seed),
-		LLMActionsThisHand: []LLMAction{},
+		Players:          players,
+		CommunityCards:   []Card{},
+		Pots:             []Pot{},
+		CurrentPlayerIdx: -1,
+		Stakes:           config.Stakes,
+		GameStartTime:    time.Now(),
+		deck:             NewDeck(config.Seed),
+		Moves:            []Move{},
 	}
 }
 
@@ -154,8 +154,8 @@ func (gs *GameState) postBlinds(smallSeat, bigSeat int) {
 	small.putIn(min(gs.Stakes.SmallBlind, small.Stack))
 	big.putIn(min(gs.Stakes.BigBlind, big.Stack))
 	gs.CurrentBet, gs.MinRaise = gs.Stakes.BigBlind, gs.Stakes.BigBlind
-	gs.recordActionForLLMs(smallSeat, "post", small.CurrentBet)
-	gs.recordActionForLLMs(bigSeat, "post", big.CurrentBet)
+	gs.record(smallSeat, "post", small.CurrentBet)
+	gs.record(bigSeat, "post", big.CurrentBet)
 }
 
 func (gs *GameState) blindSeats() (small, big int) {
@@ -221,7 +221,7 @@ func (gs *GameState) finishHand() {
 		p.Winnings += p.Stack - p.HandStartStack
 	}
 	gs.Street = StreetComplete
-	gs.LLMActionsThisHand = []LLMAction{}
+	gs.Moves = []Move{}
 }
 
 func (gs *GameState) IsHandComplete() bool {
@@ -250,16 +250,6 @@ func (gs *GameState) RebuyBrokePlayers(stack int) []int {
 
 func (gs *GameState) DeckOrder() []string {
 	return CardStrings(gs.deck.cards)
-}
-
-func (gs *GameState) recordActionForLLMs(seat int, action string, amount int) {
-	gs.LLMActionsThisHand = append(gs.LLMActionsThisHand, LLMAction{
-		Seat:   seat,
-		Action: action,
-		Amount: amount,
-		Street: gs.Street,
-		Pot:    gs.PotTotal(),
-	})
 }
 
 var middlePositions = [][]string{

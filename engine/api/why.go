@@ -13,7 +13,7 @@ import (
 func whyRow(gs *game.GameState, shown map[int]bool, startingStack int, turn *TurnPayload) TablePayload {
 	p := ConvertGameState(gs)
 	for seat, allIn := range shown {
-		if allIn && gs.Players[seat].LastAction != nil {
+		if allIn && gs.Players[seat].LastMove.Name != "" {
 			p.Players[seat].LastAction = game.ActionAllIn.String()
 			p.Players[seat].LastAmount = 0
 		}

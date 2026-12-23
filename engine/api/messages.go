@@ -119,13 +119,6 @@ type ButtonWinnerPayload struct {
 func ConvertGameState(gs *game.GameState) GameStatePayload {
 	players := make([]PlayerStatePayload, len(gs.Players))
 	for i, p := range gs.Players {
-		var lastAction string
-		var lastAmount int
-		if p.LastAction != nil {
-			lastAction = p.LastAction.Name()
-			lastAmount = p.LastAction.Amount
-		}
-
 		players[i] = PlayerStatePayload{
 			ID:         p.ID,
 			Name:       p.Name,
@@ -133,9 +126,9 @@ func ConvertGameState(gs *game.GameState) GameStatePayload {
 			HoleCards:  game.CardStrings(p.HoleCards),
 			Status:     p.Status.String(),
 			CurrentBet: p.CurrentBet,
-			LastAction: lastAction,
-			LastAmount: lastAmount,
-			Acted:      p.LastAction != nil && p.LastAction.Street == gs.Street,
+			LastAction: p.LastMove.Name,
+			LastAmount: p.LastMove.Amount,
+			Acted:      p.LastMove.Name != "" && p.LastMove.Street == gs.Street,
 			IsButton:   i == gs.ButtonIdx,
 			Position:   gs.PositionName(i),
 			Winnings:   p.Winnings,

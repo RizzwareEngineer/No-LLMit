@@ -134,8 +134,8 @@ func TestActionsPlayedAsAnotherMove(t *testing.T) {
 	t.Run("a call for the whole stack is played as an all-in", func(t *testing.T) {
 		gs := dealtAndPlayed(t, []int{1000, 200, 1000}, raiseTo(200), callMove)
 		sb := gs.Players[1]
-		if sb.Status != PlayerAllIn || sb.Stack != 0 || sb.CurrentBet != 200 || sb.LastAction.Type != ActionAllIn {
-			t.Errorf("small blind %s with %d behind, bet %d, last %v", sb.Status, sb.Stack, sb.CurrentBet, sb.LastAction.Type)
+		if sb.Status != PlayerAllIn || sb.Stack != 0 || sb.CurrentBet != 200 || sb.LastMove.Name != "ALL_IN" {
+			t.Errorf("small blind %s with %d behind, bet %d, last %v", sb.Status, sb.Stack, sb.CurrentBet, sb.LastMove.Name)
 		}
 	})
 	t.Run("the call and the all-in listed for a covered stack play the same move", func(t *testing.T) {
@@ -162,8 +162,8 @@ func TestActionsPlayedAsAnotherMove(t *testing.T) {
 	})
 	t.Run("a raise to the whole stack for less than a full raise is played as the all-in", func(t *testing.T) {
 		gs := dealtAndPlayed(t, []int{15, 1000, 1000}, raiseTo(15))
-		if b := gs.Players[0]; b.Status != PlayerAllIn || b.Stack != 0 || b.CurrentBet != 15 || b.LastAction.Type != ActionAllIn || gs.CurrentBet != 15 || gs.MinRaise != 10 {
-			t.Errorf("button %s with %d behind, bet %d, last %v; bet to call %d, minimum raise %d", b.Status, b.Stack, b.CurrentBet, b.LastAction.Type, gs.CurrentBet, gs.MinRaise)
+		if b := gs.Players[0]; b.Status != PlayerAllIn || b.Stack != 0 || b.CurrentBet != 15 || b.LastMove.Name != "ALL_IN" || gs.CurrentBet != 15 || gs.MinRaise != 10 {
+			t.Errorf("button %s with %d behind, bet %d, last %v; bet to call %d, minimum raise %d", b.Status, b.Stack, b.CurrentBet, b.LastMove.Name, gs.CurrentBet, gs.MinRaise)
 		}
 	})
 	t.Run("the amount sent with a call is ignored and the call is what is owed", func(t *testing.T) {
@@ -232,13 +232,13 @@ func TestRaiseName(t *testing.T) {
 	}
 	t.Run("a sized move that opens a street is recorded as a bet and the next one as a raise", func(t *testing.T) {
 		gs := dealtAndPlayed(t, []int{1000, 1000, 1000}, callMove, callMove, checkMove, streetMove, raiseTo(30), raiseTo(60))
-		if got := []string{gs.Players[1].LastAction.Name(), gs.Players[2].LastAction.Name()}; got[0] != "BET" || got[1] != "RAISE" {
+		if got := []string{gs.Players[1].LastMove.Name, gs.Players[2].LastMove.Name}; got[0] != "BET" || got[1] != "RAISE" {
 			t.Errorf("recorded %v, want [BET RAISE]", got)
 		}
 	})
 	t.Run("an all-in that opens the betting is recorded as all-in, not bet", func(t *testing.T) {
 		gs := dealtAndPlayed(t, []int{1000, 1000, 1000}, callMove, callMove, checkMove, streetMove, allInMove)
-		if got := gs.Players[1].LastAction.Name(); got != "ALL_IN" {
+		if got := gs.Players[1].LastMove.Name; got != "ALL_IN" {
 			t.Errorf("recorded %s, want ALL_IN", got)
 		}
 	})
