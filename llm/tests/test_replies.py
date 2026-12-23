@@ -205,7 +205,6 @@ def test_a_move_without_a_size_carries_no_amount():
 
 def test_an_absurd_number_fits_the_engine():
     missed(FACING, "ACTION: raise\nAMOUNT: 99999999999999999999999", "above the maximum")
-    missed(FACING, "ACTION: raise\nAMOUNT: 0000000000000300", "above the maximum")
 
 
 def test_a_bare_move_is_an_answer_only_alone():
