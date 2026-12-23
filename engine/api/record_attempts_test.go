@@ -76,6 +76,26 @@ func TestTheRecordHoldsEachAttemptAndThePromptRowsHoldTheTexts(t *testing.T) {
 	}
 }
 
+func TestASeatKeepsTheLastModelThatAnsweredWhenALaterTurnNamesNone(t *testing.T) {
+	gs := threeHanded(t)
+	rec := newHandRecorder(gs, "tbl_test", "", nil)
+	for _, model := range []*string{ptr("first"), ptr("second"), nil} {
+		rec.beginDecision(gs, buildLLMValidActions(gs))
+		turn := decideLLMTurn(gs, func() (*client.LLMDecisionResponse, error) {
+			answer := withAttempts(reply("CALL", 0), attempt(1, "ACTION: call", "", "", nil))
+			answer.Attempts[0].Model = model
+			return &answer, nil
+		})
+		rec.endDecision(turn)
+	}
+	if got := rec.record.Seats[gs.CurrentPlayerIdx].Model; got != "second" {
+		t.Errorf("the seat names %q, want the last model that answered", got)
+	}
+	if got := rec.record.Actions[2].Model; got != "" {
+		t.Errorf("the turn without a model names %q", got)
+	}
+}
+
 func TestAMoveTheServiceAcceptedAndTheEngineRefusedIsEngineRejected(t *testing.T) {
 	record, _ := playTable(t, abc, nil, nil, nil, []client.LLMDecisionResponse{reply("CHECK", 0), reply("FOLD", 0)})
 	a := record.Actions[0]
