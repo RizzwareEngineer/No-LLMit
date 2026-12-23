@@ -28,11 +28,11 @@ func (c *whyCapture) publish(msgs ...ServerMessage) {
 	}
 }
 
-func whyState(gs *game.GameState, shown map[int]game.Action) ServerMessage {
+func whyState(gs *game.GameState, shown map[int]bool) ServerMessage {
 	WarmWinChances(gs)
 	p := ConvertGameState(gs)
-	for seat, a := range shown {
-		if l := gs.Players[seat].LastAction; l != nil && *l == a {
+	for seat, allIn := range shown {
+		if allIn && gs.Players[seat].LastAction != nil {
 			p.Players[seat].LastAction = game.ActionAllIn.String()
 			p.Players[seat].LastAmount = 0
 		}
@@ -49,7 +49,7 @@ func whyAction(a history.AppliedAction, idx int) (game.Action, bool) {
 }
 
 func calledAllIn(a history.ActionRecord) bool {
-	return a.Status == history.StatusOK && a.Parsed != nil && a.Parsed.Action == "ALL_IN" && a.Applied.Type == "CALL"
+	return a.Parsed != nil && a.Parsed.Action == "ALL_IN" && a.Applied.Type == "CALL"
 }
 
 func whyGame(rec history.HandRecord) (*game.GameState, error) {
@@ -121,7 +121,7 @@ func ReplayHand(rec history.HandRecord) ([]json.RawMessage, error) {
 	}
 
 	c := &whyCapture{h: newHubFor(1), table: fmt.Sprintf("why-%d", rec.HandNumber)}
-	shown := map[int]game.Action{}
+	shown := map[int]bool{}
 	c.publish(ServerMessage{Type: MsgHandStart}, whyState(gs, shown))
 
 	turns := 0
@@ -164,10 +164,9 @@ func ReplayHand(rec history.HandRecord) ([]json.RawMessage, error) {
 		if a.Status == history.StatusOK && a.Parsed != nil {
 			said.Reason = a.Parsed.Reason
 		}
-		delete(shown, idx)
-		if calledAllIn(a) {
+		shown[idx] = calledAllIn(a)
+		if shown[idx] {
 			said.Action, said.Amount = a.Parsed.Action, 0
-			shown[idx] = *next.Players[idx].LastAction
 		}
 		c.publish(ServerMessage{Type: MsgLLMAction, Payload: said})
 		*gs = *next

@@ -44,21 +44,6 @@ type examples struct {
 	Hands map[string]hand `json:"hands"`
 }
 
-func seated(records []history.HandRecord) []string {
-	var names []string
-	for _, r := range records {
-		for _, s := range r.Seats {
-			for len(names) <= s.Seat {
-				names = append(names, "")
-			}
-			if names[s.Seat] == "" {
-				names[s.Seat] = s.Name
-			}
-		}
-	}
-	return names
-}
-
 func generate(records []history.HandRecord, list []pick) ([]byte, error) {
 	byID := map[string]history.HandRecord{}
 	for _, r := range records {
@@ -89,12 +74,12 @@ func generate(records []history.HandRecord, list []pick) ([]byte, error) {
 		out.Hands[number] = hand{StartingStack: r.Config.StartingStack, Frames: frames}
 		picked[player] = example{Player: player, Hand: number, N: p.N}
 	}
-	for _, name := range seated(records) {
-		e, ok := picked[name]
+	for _, s := range records[0].Seats {
+		e, ok := picked[s.Name]
 		if !ok {
-			e = example{Player: name}
+			e = example{Player: s.Name}
 		}
-		delete(picked, name)
+		delete(picked, s.Name)
 		out.Picks = append(out.Picks, e)
 	}
 	for _, e := range picked {
