@@ -279,10 +279,12 @@ test('a click on the close button of a panel that is fading out leaves the panel
   await openAbout(page);
   await toStep(page, 1);
   await caveatsButton(page).click(IN_VIEW);
-  const x = caveatsSheet(page).getByRole('button', { name: 'Close caveats' });
-  await expect(x).toBeVisible();
-  await action(page, 1).dispatchEvent('click');
-  await x.dispatchEvent('click');
+  const closeCaveats = await caveatsSheet(page).getByRole('button', { name: 'Close caveats' }).elementHandle();
+  await action(page, 1).evaluate(async (open, fading) => {
+    (open as HTMLElement).click();
+    await new Promise(requestAnimationFrame);
+    (fading as HTMLElement).click();
+  }, closeCaveats);
   await expect(caveatsSheet(page)).toHaveCount(0);
   await expect(sheet(page, 1)).toBeVisible();
 });
