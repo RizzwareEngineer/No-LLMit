@@ -182,7 +182,7 @@ export default function TableFelt({
     if (s === null || !countText.current || !countBox.current) return;
     countText.current.textContent = `${s}s`;
     countBox.current.style.visibility = s > 0 ? '' : 'hidden';
-  }, true, countBox, nextDealAt && arrivedDealAt(nextDealAt));
+  }, true, nextDealAt && arrivedDealAt(nextDealAt));
   return (
     <div 
       ref={ref}
