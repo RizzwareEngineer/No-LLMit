@@ -83,7 +83,11 @@ test('with a timeline older than the statistics, Replay asks for it again, and p
   await slider.press('End');
   await expect(slider).toHaveAttribute('aria-valuetext', `Hand ${hands} of ${hands}`);
   expect(await count(page)).toBe(hands);
-  await expect(page.locator('#pairwise-panel')).toContainText(`over ${hands} hands together`);
+  const matchups = page.locator('#pairwise-panel');
+  await matchups.click({ position: { x: 30, y: 20 }, scroll: 'none' });
+  await expect(page.locator('.stats-room[data-glide]')).toHaveCount(0);
+  await matchups.getByRole('button', { name: 'All tables' }).click();
+  await expect(matchups).toContainText(`over ${hands} hands together`);
   await expect.poll(() => page.locator('#stats-panel table tbody tr').evaluateAll(rows => Math.max(...rows.map(r => Number(r.children[1]?.textContent) || 0)))).toBe(hands);
   await expect.poll(() => syncedAt(page)).toEqual([hands, hands, hands]);
   await expect(bar(page).locator('[data-stats-live]')).toBeVisible();
