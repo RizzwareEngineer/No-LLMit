@@ -57,7 +57,7 @@ def _texts(prompt):
 
 def _replies(a, prompt):
     attempts, texts = a["attempts"], _texts(prompt)
-    final = texts[attempts[-1]["attempt"]] if attempts else {"raw": prompt["raw_reply"] or None, "reasoning": None}
+    final = texts[attempts[-1]["attempt"]] if attempts else {"raw": None, "reasoning": None}
     rejected = attempts[0] if attempts and a["retried"] else None
     return {"user_prompt": prompt["prompt"], "raw_reply": final["raw"], "reasoning_text": final["reasoning"] or None,
             "rejected_reply": texts[rejected["attempt"]]["raw"] if rejected else None,
