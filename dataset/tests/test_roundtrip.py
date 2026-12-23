@@ -157,6 +157,7 @@ def test_a_hand_without_a_decision_because_the_blinds_put_everybody_all_in(tmp_p
         del seat["model"]
     h["result"].update(net={"0": 5, "1": -5}, uncalled=[{"seat": 0, "amount": 5}],
                        pots=[{"amount": 10, "winner_seat": 0, "eligible_seats": [1, 0], "pot_number": 1}])
+    h["aiev"] = {"0": 5, "1": -5}
     out = tmp_path / "out"
     export.export([h], [], export.known_systems(str(out), systems()), str(out))
     row = read(out, "hands")[0]
@@ -560,8 +561,9 @@ HEADS_UP = {
          'model': 'model-Bo', 'decided_at': '2026-12-04T17:48:57.850388051Z', 'model_requested': None, 'error': None, 'fallback_reason': None,
          'attempts': []},
     ],
-    'result': {'pots': [{'amount': 140, 'winner_seat': 0, 'eligible_seats': [0, 1], 'pot_number': 1}], 'uncalled': [], 'showdown': [{'seat': 0, 'hole_cards': ['6h', '7d']},
-              {'seat': 1, 'hole_cards': ['Qh', '9d']}], 'net': {'0': 70, '1': -70}},
+    'result': {'pots': [{'amount': 140, 'winner_seat': 0, 'eligible_seats': [0, 1], 'pot_number': 1}], 'uncalled': [], 'showdown': [{'seat': 0, 'hole_cards': ['6h', '7d'], 'hand': 'Two Pair, Aces and 7s'},
+              {'seat': 1, 'hole_cards': ['Qh', '9d'], 'hand': 'Pair of Aces'}], 'net': {'0': 70, '1': -70}},
+    'aiev': {'0': 70, '1': -70},
 }
 HEADS_UP_PROMPTS = [
     {'prompt_id': 'tbl_b00000-000002-01', 'n': 1, 'prompt': 'You are Player 2 (BTN).\n\nLegal actions:\n- FOLD', 'raw_reply': 'ACTION: RAISE',
@@ -614,7 +616,7 @@ def _refused_problems(tmp_path, capsys, hand):
 
 def test_a_hand_whose_text_fails_to_render_is_refused_before_any_file(tmp_path, capsys):
     h = json.loads(json.dumps(HEADS_UP))
-    h["result"]["showdown"].append({"seat": 5, "hole_cards": ["2c", "3c"]})
+    h["result"]["showdown"].append({"seat": 5, "hole_cards": ["2c", "3c"], "hand": "Pair of Aces"})
     problems = _refused_problems(tmp_path, capsys, h)
     assert any(p.startswith(f"{h['hand_id']}: the PokerStars rendering failed:") for p in problems)
 

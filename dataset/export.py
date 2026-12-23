@@ -16,8 +16,6 @@ and for the whole output dir:
 
 A day is refused (exit code 2, nothing more written) when its records break a rule: see check(), replay()
 and check_seats().
-The all-in EV and showdown hand columns come from the Go command engine/cmd/handev (needs Go,
-or a built binary in HANDEV).
 """
 
 import argparse

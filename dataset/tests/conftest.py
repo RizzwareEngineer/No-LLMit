@@ -1,17 +1,14 @@
 import json
-import os
-import subprocess
 from pathlib import Path
 
 import pytest
 
 import export
-from rows import ENGINE
 
 HERE = Path(__file__).parent
 FIX = HERE / "fixtures"
 MOCK = FIX / "mock"
-RECORDS = ENGINE / "api" / "testdata" / "records"
+RECORDS = HERE.parent.parent / "engine" / "api" / "testdata" / "records"
 
 
 def jsonl(path):
@@ -21,18 +18,6 @@ def jsonl(path):
 def write_jsonl(path, rows):
     Path(path).write_text("".join(json.dumps(r) + "\n" for r in rows))
     return path
-
-
-@pytest.fixture(scope="session", autouse=True)
-def handev(tmp_path_factory):
-    if os.environ.get("HANDEV"):
-        yield os.environ["HANDEV"]
-        return
-    binary = tmp_path_factory.mktemp("bin") / "handev"
-    subprocess.run(["go", "build", "-o", str(binary), "./cmd/handev"], cwd=ENGINE, check=True)
-    os.environ["HANDEV"] = str(binary)
-    yield str(binary)
-    os.environ.pop("HANDEV", None)
 
 
 def saved_record(name):

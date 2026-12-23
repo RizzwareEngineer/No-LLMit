@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"math"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
@@ -350,6 +351,13 @@ func checkPaidChips(t *testing.T, h history.HandRecord, seen map[string]int) {
 	net := 0
 	for _, n := range h.Result.Net {
 		net += n
+	}
+	allInEV := 0.0
+	for _, ev := range h.AIEV {
+		allInEV += ev
+	}
+	if len(h.AIEV) != len(h.Seats) || math.Abs(allInEV) > 1e-6 {
+		t.Errorf("%s: all-in EV %v for %d seats adds up to %v", h.HandID, h.AIEV, len(h.Seats), allInEV)
 	}
 	if net != 0 {
 		t.Errorf("%s: nets %v sum to %d", h.HandID, h.Result.Net, net)

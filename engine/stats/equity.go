@@ -29,32 +29,7 @@ func actualNets(h history.HandRecord) map[int]float64 {
 	return out
 }
 
-func AIEV(h history.HandRecord) map[string]float64 {
-	if !needsEV(h) {
-		return nil
-	}
-	return seatKeys(workAIEV(h))
-}
-
-func seatKeys(nets map[int]float64) map[string]float64 {
-	out := make(map[string]float64, len(nets))
-	for seat, v := range nets {
-		out[strconv.Itoa(seat)] = v
-	}
-	return out
-}
-
-func seatNets(stored map[string]float64) map[int]float64 {
-	out := make(map[int]float64, len(stored))
-	for k, v := range stored {
-		if seat, err := strconv.Atoi(k); err == nil {
-			out[seat] = v
-		}
-	}
-	return out
-}
-
-func workAIEV(h history.HandRecord) map[int]float64 {
+func AIEV(h history.HandRecord) map[int]float64 {
 	out := actualNets(h)
 	if !needsEV(h) {
 		return out

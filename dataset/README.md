@@ -8,21 +8,20 @@ Turns the hands the engine saved into an open dataset and publishes it to a Hugg
 - It replays every hand from its blinds and moves. The replay gives the table state at each decision (stacks behind, effective stack, the action so far, chips added, street totals, all-in) and checks the record: stack, to-call and pot at each decision must match it.
 - It refuses to write anything, with the problems on stderr and exit code 2, when a rule in `check()`, `replay()` or `check_seats()` fails (`--allow-empty-system-prompt` lets hands without a system prompt through, such as the engine's local files).
 - It writes one folder per day (the America/New_York date the hand started): `decisions.parquet`, `hands.parquet`, `seats.parquet`, `attempts.parquet`, `hands.jsonl` and `pokerstars.txt`. At the top: `prompt_versions.parquet` and `.jsonl`, `voided_per_day.jsonl` and the dataset card `README.md` (built by `card.py` from every day in the folder).
-- The all-in adjusted net and the showdown hand name come from the Go command `engine/cmd/handev`, which runs engine/stats and the engine's hand evaluator on the same records. The export needs the Go toolchain (it runs `go run ./cmd/handev`) or a built binary named in `HANDEV`.
+- The all-in adjusted net and the showdown hand name are read from the record: the engine works both out when the hand ends.
 - `export.py --fingerprint` prints a hash of every Parquet schema; the card carries it too.
 - `hh.py` renders PokerStars-format histories; a fallback move gets a line `NAME said, "engine fallback: STATUS"`.
 - `upload.py` publishes the folder in one commit. It deletes a remote day folder only when that day was in the window just exported and now has no hands. `--tag-month` tags the current state `vYYYY.MM` when the month has no tag yet; `--pull` fetches the published hands and seats tables so a short export still gets a card for every day; `--published-fingerprint` prints the published card's fingerprint.
-- `.github/workflows/dataset.yml` runs nightly: build `handev`, compare fingerprints (a difference means a full export of every day), tag the month, pull (only when not full), export yesterday and the three days before it, upload. It skips itself until the four secrets below are set.
+- `.github/workflows/dataset.yml` runs nightly: compare fingerprints (a difference means a full export of every day), tag the month, pull (only when not full), export yesterday and the three days before it, upload. It skips itself until the four secrets below are set.
 
 ## Environment
 
 - `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`: read hands from Supabase.
 - `HF_TOKEN`, `HF_REPO`: upload target and its write token.
-- `HANDEV`: optional path to a built `engine/cmd/handev`.
 
 ## Run and test
 
-Needs Python 3.11 and Go (the version in `engine/go.mod`).
+Needs Python 3.11.
 
 ```sh
 uv venv .venv -p 3.11 && uv pip install -p .venv/bin/python -r requirements.txt

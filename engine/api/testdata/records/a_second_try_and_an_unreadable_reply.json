@@ -941,14 +941,16 @@
           "hole_cards": [
             "9c",
             "Jh"
-          ]
+          ],
+          "hand": "J high"
         },
         {
           "seat": 1,
           "hole_cards": [
             "Ac",
             "Qc"
-          ]
+          ],
+          "hand": "Flush, A high"
         }
       ],
       "net": {
@@ -956,6 +958,11 @@
         "1": 80,
         "2": -10
       }
+    },
+    "aiev": {
+      "0": -70,
+      "1": 80,
+      "2": -10
     }
   },
   "p_prompts": [

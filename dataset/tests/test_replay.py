@@ -104,4 +104,5 @@ def test_seats_of_the_all_in_hand(exported):
     seats = {s["seat"]: s for s in read(out, "seats") if s["hand_id"] == ALLIN}
     assert [(s["blind_posted"], s["contributed"], s["won"], s["net"]) for _, s in sorted(seats.items())] == [
         (0, 700, 0, -700), (5, 300, 900, 600), (10, 700, 800, 100)]
+    assert [s["showdown_hand"] for _, s in sorted(seats.items())] == ["Q high", "Straight, 9 high", "Pair of Aces"]
     assert seats[2]["model_served"] == "model-C" and seats[2]["model_requested"] == "vendor/m-requested"

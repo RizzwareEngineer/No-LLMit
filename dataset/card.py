@@ -110,7 +110,7 @@ SEAT_NOTES = {
     "net_bb": "`net / big_blind`.",
     "all_in_ev_net_bb": "All-in adjusted net in big blinds, as engine/stats computes it for the site's leaderboard (see How to score); equals `net_bb` when no all-in before the river reached showdown.",
     "showdown": "True when the seat showed its cards at the end.",
-    "showdown_hand": "The seat's best five-card hand named by the engine's evaluator, e.g. `two pair, aces and nines`; null when the seat did not show down.",
+    "showdown_hand": "The seat's best five-card hand in the engine's own words, e.g. `Two Pair, Aces and 9s`; null when the seat did not show down.",
     "rebought": "True when the seat was topped back up to the buy-in before this hand after going broke.",
 }
 ATTEMPT_NOTES = {

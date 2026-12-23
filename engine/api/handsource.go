@@ -72,7 +72,7 @@ func readHandPage(r io.Reader, each eachHand) (n int, lastID, lastAt string, err
 			row.StartedAt = row.Doc.StartedAt.UTC().Format(time.RFC3339Nano)
 		}
 		n, lastID, lastAt = n+1, row.HandID, row.StartedAt
-		if err := history.CheckSchema(row.Doc); err != nil {
+		if err := history.Check(row.Doc); err != nil {
 			log.Printf("!!! Skipping unreadable hand: %v", err)
 			continue
 		}

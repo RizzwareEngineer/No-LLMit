@@ -848,21 +848,24 @@
           "hole_cards": [
             "5s",
             "8h"
-          ]
+          ],
+          "hand": "Three of a Kind, 4s"
         },
         {
           "seat": 2,
           "hole_cards": [
             "Td",
             "8s"
-          ]
+          ],
+          "hand": "Full House, 4s full of Tens"
         },
         {
           "seat": 3,
           "hole_cards": [
             "9c",
             "7d"
-          ]
+          ],
+          "hand": "Three of a Kind, 4s"
         }
       ],
       "net": {
@@ -871,6 +874,12 @@
         "2": 12,
         "3": -3
       }
+    },
+    "aiev": {
+      "0": -4,
+      "1": -5,
+      "2": 12,
+      "3": -3
     }
   },
   "p_prompts": [

@@ -2,36 +2,128 @@ package api
 
 import (
 	"encoding/json"
-	"fmt"
+	"maps"
 	"math"
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/rizzwareengineer/no-LLMit/engine/game"
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
 	"github.com/rizzwareengineer/no-LLMit/engine/stats"
 )
 
-func TestAFinishedHandCarriesItsAllInEV(t *testing.T) {
+func blindsAllInHand(t *testing.T) history.HandRecord {
+	t.Helper()
+	gs := game.NewGame(game.GameConfig{PlayerNames: []string{"A", "B"}, StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}, Seed: 1})
+	gs.Players[0].Stack, gs.Players[1].Stack = 3, 7
+	if err := gs.StartHand(); err != nil {
+		t.Fatal(err)
+	}
+	rec := newHandRecorder(gs, "tbl_blinds", "", nil)
+	for !gs.IsHandComplete() {
+		gs.AdvanceStreet()
+	}
+	h, _ := rec.finish(gs)
+	if len(h.Actions) != 0 || len(h.Board) != 5 {
+		t.Fatalf("%d decisions on board %v, want none on a full board", len(h.Actions), h.Board)
+	}
+	return h
+}
+
+func turnAllInHand(t *testing.T) history.HandRecord {
+	t.Helper()
+	h, _ := playTable(t, abc, nil, [][]string{{"As", "Ah"}, {"Ks", "Kh"}, {"4h", "5h"}}, []string{"Qc", "7d", "2c", "9s", "3d"},
+		replies{reply("RAISE", 30), reply("CALL", 0), reply("FOLD", 0), reply("CHECK", 0), reply("CHECK", 0), reply("ALL_IN", 0), reply("CALL", 0)})
+	return h
+}
+
+func preflopAllInHand(t *testing.T) history.HandRecord {
+	t.Helper()
+	h, _ := playTable(t, abc, nil, [][]string{{"As", "Ah"}, {"Ks", "Kh"}, {"4h", "5h"}}, []string{"Kd", "7d", "2c", "9s", "Qd"},
+		replies{reply("ALL_IN", 0), reply("CALL", 0), reply("FOLD", 0)})
+	return h
+}
+
+func TestAFinishedHandCarriesTheAllInEVOfEverySeat(t *testing.T) {
 	hands := statsHands(t)
-	for i, h := range hands {
-		if want := i >= 3; (h.AIEV != nil) != want {
-			t.Errorf("hand %d: aiev %v, want stored %v", i+1, h.AIEV, want)
+	for _, c := range []struct {
+		name     string
+		hand     history.HandRecord
+		adjusted bool
+	}{
+		{"won by folds", hands[0], false},
+		{"went to the river", hands[1], false},
+		{"all-in on the flop", hands[3], true},
+		{"all-in on the turn", turnAllInHand(t), true},
+		{"all-in before the flop", preflopAllInHand(t), true},
+		{"all-in from the blinds without a decision", blindsAllInHand(t), false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			sum, differs := 0.0, false
+			for _, s := range c.hand.Seats {
+				ev, ok := c.hand.AIEV[s.Seat]
+				if !ok {
+					t.Errorf("seat %d has no all-in EV in %v", s.Seat, c.hand.AIEV)
+				}
+				sum += ev
+				differs = differs || ev != float64(c.hand.Result.Net[strconv.Itoa(s.Seat)])
+			}
+			if len(c.hand.AIEV) != len(c.hand.Seats) || math.Abs(sum) > 1e-6 {
+				t.Errorf("all-in EV %v for %d seats adds up to %v", c.hand.AIEV, len(c.hand.Seats), sum)
+			}
+			if differs != c.adjusted {
+				t.Errorf("all-in EV %v against the net %v: differs %v, want %v", c.hand.AIEV, c.hand.Result.Net, differs, c.adjusted)
+			}
+		})
+	}
+	if first, second := preflopAllInHand(t).AIEV, preflopAllInHand(t).AIEV; !maps.Equal(first, second) {
+		t.Errorf("sampled boards gave %v, then %v", first, second)
+	}
+}
+
+func TestEveryShownHandCarriesItsName(t *testing.T) {
+	hands := statsHands(t)
+	names := func(h history.HandRecord) map[int]string {
+		out := map[int]string{}
+		for _, sd := range h.Result.Showdown {
+			out[sd.Seat] = sd.Hand
 		}
+		return out
 	}
-	fresh := make([]history.HandRecord, len(hands))
-	for i, h := range hands {
-		h.HandID, h.AIEV = fmt.Sprintf("tbl_stats_fresh-%06d", i+1), nil
-		fresh[i] = h
+	for _, c := range []struct {
+		name string
+		hand history.HandRecord
+		want map[int]string
+	}{
+		{"won by folds", hands[0], map[int]string{}},
+		{"went to the river", hands[1], map[int]string{0: "Pair of Aces", 1: "K high"}},
+		{"all-in on the flop", hands[3], map[int]string{0: "Flush, A high", 2: "Straight, J high"}},
+		{"all-in before the flop", preflopAllInHand(t), map[int]string{0: "Pair of Aces", 1: "Three of a Kind, Kings"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if got := names(c.hand); !maps.Equal(got, c.want) {
+				t.Errorf("shown hands %v, want %v", got, c.want)
+			}
+		})
 	}
-	got, _ := json.Marshal(stats.Compute(hands))
-	want, _ := json.Marshal(stats.Compute(fresh))
-	if string(got) != string(want) {
-		t.Errorf("stats from stored all-in EV differ from stats worked out afresh")
-	}
+	t.Run("all-in from the blinds without a decision", func(t *testing.T) {
+		h := blindsAllInHand(t)
+		if len(h.Result.Showdown) != 2 {
+			t.Fatalf("%d hands shown, want 2", len(h.Result.Showdown))
+		}
+		for _, sd := range h.Result.Showdown {
+			want := game.DescribeHand(game.EvaluateHand(mustCards(t, slices.Concat(sd.HoleCards, h.Board))))
+			if sd.Hand != want {
+				t.Errorf("seat %d is named %q, its seven cards make %q", sd.Seat, sd.Hand, want)
+			}
+		}
+	})
 }
 
 func writeHands(t *testing.T, dir string, hands []history.HandRecord) {
@@ -49,51 +141,27 @@ func writeHands(t *testing.T, dir string, hands []history.HandRecord) {
 	}
 }
 
-func TestAHandWithoutAStoredAllInEVCountsAtItsAllInEVInTheNextStats(t *testing.T) {
-	stored := statsHands(t)
-	want := map[string]stats.Model{}
-	for _, m := range stats.Compute(stored).Models {
-		want[m.Name] = m
+func TestASavedHandWithoutAnAllInEVIsLeftOutOfTheStats(t *testing.T) {
+	hands := statsHands(t)
+	want := stats.Compute(hands[:4])
+	hands[4].AIEV = nil
+	dir := t.TempDir()
+	t.Setenv("HAND_LOG_DIR", dir)
+	t.Setenv("SUPABASE_URL", "")
+	writeHands(t, dir, hands)
+	c := newStatsCache()
+	go c.run()
+	waitFor(t, "the load", func() bool { code, _ := c.get("/api/stats"); return code == http.StatusOK })
+	_, got := c.get("/api/stats")
+	if got.Scope.Hands != 4 || !reflect.DeepEqual(modelNets(got), modelNets(want)) {
+		t.Errorf("%d hands with nets %v, want 4 with %v", got.Scope.Hands, modelNets(got), modelNets(want))
 	}
-	bare := slices.Clone(stored)
-	for i := range bare {
-		bare[i].AIEV = nil
+}
+
+func modelNets(s stats.Stats) map[string]int {
+	out := map[string]int{}
+	for _, m := range s.Models {
+		out[m.Name] = m.NetChips
 	}
-	check := func(t *testing.T, c *statsCache) {
-		t.Helper()
-		_, s := c.get("/api/stats")
-		if s.Scope.Hands != len(bare) {
-			t.Fatalf("%d hands, want %d", s.Scope.Hands, len(bare))
-		}
-		adjusted := 0
-		for _, m := range s.Models {
-			if math.Abs(m.AIEVBB100-want[m.Name].AIEVBB100) > 1e-9 {
-				t.Errorf("%s: all-in EV %v bb/100, want %v; its net result is %v", m.Name, m.AIEVBB100, want[m.Name].AIEVBB100, m.BB100)
-			}
-			if math.Abs(m.AIEVBB100-m.BB100) > 1 {
-				adjusted++
-			}
-		}
-		if adjusted == 0 {
-			t.Error("no model's all-in EV differs from its net result; the hands prove nothing")
-		}
-	}
-	t.Run("loaded", func(t *testing.T) {
-		dir := t.TempDir()
-		t.Setenv("HAND_LOG_DIR", dir)
-		t.Setenv("SUPABASE_URL", "")
-		writeHands(t, dir, bare)
-		c := newStatsCache()
-		go c.run()
-		waitFor(t, "the load", func() bool { code, _ := c.get("/api/stats"); return code == http.StatusOK })
-		check(t, c)
-	})
-	t.Run("added", func(t *testing.T) {
-		c := newTestCache(nil)
-		for _, h := range bare {
-			c.add(h)
-			c.recompute()
-		}
-		check(t, c)
-	})
+	return out
 }
