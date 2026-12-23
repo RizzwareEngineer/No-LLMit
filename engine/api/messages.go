@@ -32,6 +32,7 @@ type TurnPayload struct {
 	BudgetMs     int                   `json:"budgetMs"`
 	StartedAt    int64                 `json:"startedAt"`
 	LegalActions []game.LLMValidAction `json:"legalActions,omitempty"`
+	ToCall       *int                  `json:"toCall,omitempty"`
 	Prompt       string                `json:"prompt,omitempty"`
 	Move         *MovePayload          `json:"move,omitempty"`
 	Applied      bool                  `json:"applied,omitempty"`

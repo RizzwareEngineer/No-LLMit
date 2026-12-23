@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"errors"
 	"reflect"
 	"testing"
@@ -123,6 +124,56 @@ func TestTheRowHoldsWhatTheLastReplySaidAndTheSavedHandTheLastAnswer(t *testing.
 			}
 			if turn.Move.Status != c.status || saved.Status != c.status || turn.Move.Action != c.applied || saved.Applied.Type != c.applied {
 				t.Errorf("row %s %s, saved %s %s, want %s %s", turn.Move.Status, turn.Move.Action, saved.Status, saved.Applied.Type, c.status, c.applied)
+			}
+		})
+	}
+}
+
+func TestTheLiveTurnCarriesTheAmountToCallOfTheRequest(t *testing.T) {
+	defer func(old func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error)) {
+		askLLM = old
+	}(askLLM)
+	for _, c := range []struct {
+		name   string
+		stacks []int
+		moves  []game.Action
+		want   int
+	}{
+		{"a bet larger than the stack", []int{1000, 200, 1000}, []game.Action{{Type: game.ActionRaise, Amount: 400}}, 395},
+		{"a bet the stack covers", []int{1000, 200, 1000}, []game.Action{{Type: game.ActionRaise, Amount: 100}}, 95},
+		{"nothing to call", []int{1000, 200, 1000}, []game.Action{{Type: game.ActionCall}, {Type: game.ActionCall, PlayerIdx: 1}}, 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			tbl := testTable(t)
+			tbl.pace = 1e-6
+			tbl.gs = dealtWithStacks(t, c.stacks...)
+			for _, m := range c.moves {
+				if err := tbl.gs.ProcessAction(m); err != nil {
+					t.Fatal(err)
+				}
+			}
+			tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", nil)
+			sent := func() any {
+				raw, err := json.Marshal(shownRow(t, tbl.hub, tbl.cfg.key()).Turn)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var turn map[string]any
+				if err := json.Unmarshal(raw, &turn); err != nil {
+					t.Fatal(err)
+				}
+				return turn["toCall"]
+			}
+			askLLM = func(req client.DecisionRequest, _ time.Duration) (*client.LLMDecisionResponse, error) {
+				if got := sent(); req.ToCall != c.want || got != float64(c.want) {
+					t.Errorf("while the model thinks: request %d, live turn %v, want %d", req.ToCall, got, c.want)
+				}
+				r := reply("FOLD", 0)
+				return &r, nil
+			}
+			tbl.playTurn("")
+			if got, saved := sent(), tbl.recorder.record.Actions[0].ToCall; got != float64(c.want) || saved != c.want {
+				t.Errorf("after the move: live turn %v, saved %d, want %d", got, saved, c.want)
 			}
 		})
 	}

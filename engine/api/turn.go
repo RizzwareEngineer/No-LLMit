@@ -30,7 +30,7 @@ func (t *Table) playTurn(day string) {
 	t.turn = &TurnPayload{
 		Turn: t.turns, PlayerIdx: playerIdx, PlayerName: playerName,
 		BudgetMs: int(t.turnBudget.Milliseconds()), StartedAt: start.UnixMilli(),
-		LegalActions: validActions, Prompt: prompt,
+		LegalActions: validActions, ToCall: &req.ToCall, Prompt: prompt,
 	}
 	t.publish()
 
@@ -214,6 +214,8 @@ func fallbackAction(gs *game.GameState, idx int) *game.GameState {
 	return next
 }
 
+func amountToCall(gs *game.GameState, p game.Player) int { return max(gs.CurrentBet-p.CurrentBet, 0) }
+
 func buildLLMValidActions(gs *game.GameState) []game.LLMValidAction {
 	validActions := gs.GetValidActions()
 	var llmActions []game.LLMValidAction
@@ -229,7 +231,7 @@ func buildLLMValidActions(gs *game.GameState) []game.LLMValidAction {
 			llmAction.Min = va.MinAmount
 			llmAction.Max = va.MaxAmount
 		case game.ActionAllIn:
-			if toCall := gs.CurrentBet - player.CurrentBet; toCall >= player.Stack {
+			if amountToCall(gs, player) >= player.Stack {
 				llmActions = append(llmActions, game.LLMValidAction{Type: "CALL", Amount: player.Stack})
 			}
 			llmAction.Amount = va.MaxAmount
@@ -251,7 +253,7 @@ func buildDecisionRequest(gs *game.GameState, validActions []game.LLMValidAction
 		Position:   gs.PositionName(idx),
 		HoleCards:  game.CardStrings(you.HoleCards),
 		Pot:        gs.SimplifiedPotCalculation(),
-		ToCall:     max(gs.CurrentBet-you.CurrentBet, 0),
+		ToCall:     amountToCall(gs, you),
 		Stack:      you.Stack,
 	}
 
