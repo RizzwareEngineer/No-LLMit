@@ -50,16 +50,17 @@ export default function CumulativeChart({ models, everyone, mini = false, bigBli
       .filter(m => (license === 'all' || openWeights(m.name) === (license === 'open')) && (!families.length || families.includes(family(m.name))))
       .map(m => ({ m, own: series(m, metric, bigBlind), ownEv: series(m, metric, bigBlind, true) }))
       .filter(l => l.own.length);
-    const from = metric === 'bb100' ? settledFrom(Math.max(...listed.map(l => l.m.hands))) : 0;
-    return listed
-      .map(({ m, own, ownEv }): Line => {
-        const settled = (points: Points) => onAxis(m, points.filter(([n]) => n >= from));
-        return { m, points: onAxis(m, own), settled: settled(own), ev: onAxis(m, ownEv), evSettled: settled(ownEv) };
-      })
+    const best = listed
+      .map(l => ({ ...l, points: onAxis(l.m, l.own) }))
       .filter(l => l.points.length)
       .sort((a, b) => b.points.at(-1)![1] - a.points.at(-1)![1])
       .slice(0, top || undefined);
-  }, [pool, license, families, metric, bigBlind, timeline, top]);
+    const from = metric === 'bb100' ? settledFrom(Math.max(...best.filter(l => !hidden.includes(l.m.name)).map(l => l.m.hands))) : 0;
+    return best.map(({ m, own, ownEv, points }): Line => {
+      const settled = (line: Points) => onAxis(m, line.filter(([n]) => n >= from));
+      return { m, points, settled: settled(own), ev: onAxis(m, ownEv), evSettled: settled(ownEv) };
+    });
+  }, [pool, license, families, metric, bigBlind, timeline, top, hidden]);
   const lastHand = Math.max(1, ...lines.map(l => l.points.at(-1)![0]));
   const whole = !range || range >= lastHand;
   const sel = lines.find(l => l.m.name === selected && !hidden.includes(selected));
@@ -243,14 +244,15 @@ function Plot({ lines, hidden, lastHand, range, rate, unit, text, luck, sel, hal
   const labelH = 22 * u, labelMax = room - LABEL_GAP;
   const labelYs = stack(ends.map(e => ({ x: e.x + LABEL_GAP, w: Math.min(labelMax, labelW(e.name, e.value)), y: e.y })), labelH + 3 * u, top + labelH / 2, bottom - labelH / 2);
 
-  const edge = Math.floor(Math.min(now, X1)), hand = hover && clamp(hover.n, Math.ceil(Math.max(X0, first)), edge);
+  const start = Math.ceil(Math.max(X0, first)), edge = Math.floor(Math.min(now, X1));
+  const hand = hover && hover.n >= start && hover.n <= edge ? hover.n : null;
   const readAt = (n: number) => shown.filter(l => l.points[0][0] <= n).map(l => ({ m: l.m, v: sampleAt(l.points, [n])[0] })).sort((a, b) => b.v - a.v);
   const readout = hand === null ? [] : readAt(hand);
-  const hot = shown.find(l => l.m.name === (hover?.name || highlight))?.m.name;
+  const hot = shown.find(l => l.m.name === ((hand !== null && hover?.name) || highlight))?.m.name;
   const pick = (e: React.PointerEvent) => {
     const r = plot.current!.getBoundingClientRect();
     const [px, py] = [((e.clientX - r.left) / r.width) * w, ((e.clientY - r.top) / r.height) * h];
-    const n = clamp(Math.round(X0 + ((px - left) / plotW) * span), Math.ceil(Math.max(X0, first)), edge);
+    const n = clamp(Math.round(X0 + ((px - left) / plotW) * span), start, edge);
     const near = readAt(n).map(({ m, v }) => ({ name: m.name, d: Math.abs(y(v) - py) })).sort((a, b) => a.d - b.d)[0];
     setHover({ n, name: near?.name ?? '' });
   };
@@ -258,7 +260,7 @@ function Plot({ lines, hidden, lastHand, range, rate, unit, text, luck, sel, hal
     if (e.key === 'Escape') return setHover(null);
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
     e.preventDefault();
-    const start = Math.ceil(Math.max(X0, first)), step = Math.max(1, Math.round((edge - start) / 40)), by = e.key === 'ArrowRight' ? step : -step;
+    const step = Math.max(1, Math.round((edge - start) / 40)), by = e.key === 'ArrowRight' ? step : -step;
     setHover({ n: clamp((hand ?? (by < 0 ? edge + step : start - step)) + by, start, edge), name: hover?.name || sel?.m.name || '' });
   };
   useLayoutEffect(() => {

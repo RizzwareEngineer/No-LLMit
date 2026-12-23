@@ -22,7 +22,8 @@ export const settledFrom = (longest: number) => Math.min(100, longest / 4);
 
 export function fitRange(values: number[]): [number, number] {
   if (!values.length) return [-1, 1];
-  const [lo, hi] = [Math.min(...values), Math.max(...values)], air = (hi - lo) * 0.08 || Math.max(1, Math.abs(hi) * 0.1);
+  const [lo, hi] = [Math.min(...values), Math.max(...values)];
+  const air = hi - lo < 1e-9 ? Math.max(1, Math.abs(hi) * 0.1) : (hi - lo) * 0.08;
   return [lo - air, hi + air];
 }
 

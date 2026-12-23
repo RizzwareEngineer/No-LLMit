@@ -27,6 +27,7 @@ describe('fitRange', () => {
   it('gives a flat line, and a chart without a line, a height', () => {
     expect(fitRange([5, 5])).toEqual([4, 6]);
     expect(fitRange([-300])).toEqual([-330, -270]);
+    expect(fitRange([30, 30 + 1e-14]).map(Math.round)).toEqual([27, 33]);
     expect(fitRange([])).toEqual([-1, 1]);
   });
 });

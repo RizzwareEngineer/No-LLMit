@@ -3,7 +3,7 @@ export function rerank(was: string[], ends: { name: string; v: number }[], gap: 
   const v = new Map(ends.map(e => [e.name, e.v]));
   const kept = new Set(was.filter(n => v.has(n)));
   const order = [...kept, ...ends.filter(e => !kept.has(e.name)).sort((a, b) => b.v - a.v).map(e => e.name)];
-  const passes: Pass[] = [], first = order[0];
+  const passes: Pass[] = [];
   for (let i = 1; i < order.length; i++) {
     for (let j = i; j > 0 && v.get(order[j])! > v.get(order[j - 1])! + (kept.has(order[j]) ? gap : 0); j--) {
       const [over, under] = [order[j], order[j - 1]];
@@ -11,7 +11,7 @@ export function rerank(was: string[], ends: { name: string; v: number }[], gap: 
       [order[j - 1], order[j]] = [over, under];
     }
   }
-  return { order, passes: passes.map(p => ({ ...p, lead: p.lead && p.over === order[0] && p.over !== first })) };
+  return { order, passes: passes.map(p => ({ ...p, lead: p.lead && p.over === order[0] })) };
 }
 
 export function stack(ps: { x: number; w: number; y: number }[], gap: number, lo: number, hi: number) {

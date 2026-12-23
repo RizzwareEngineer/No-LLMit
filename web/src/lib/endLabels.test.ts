@@ -27,6 +27,12 @@ describe('rerank', () => {
     });
   });
 
+  it('gives the lead only to the line that ends up first when two pass the leader at once', () => {
+    const { order, passes } = rerank(['A', 'B', 'C'], ends({ A: 1, B: 3, C: 5 }), 0.5);
+    expect(order).toEqual(['C', 'B', 'A']);
+    expect(passes.filter(p => p.lead).map(p => p.over)).toEqual(['C']);
+  });
+
   it('keeps the order of two lines closer than the gap, however often they cross', () => {
     let order = ['A', 'B'];
     for (const b of [1.2, 0.8, 1.4, 0.9]) {

@@ -58,6 +58,20 @@ test('when one model overtakes another in a replay, their labels swap and the ef
   expect(await bursts(page)).toHaveLength(played);
 });
 
+test('in a replay of the last 100 hands, the tooltip under a still pointer closes when its hand has left the chart', async ({ page }) => {
+  await openReplay(page);
+  await replayTo(page, 600);
+  await page.getByRole('group', { name: 'Hands shown' }).getByRole('button', { name: 'Last 100', exact: true }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).first().click();
+  const chart = page.getByRole('group', { name: /over hands played\./ }), tooltip = chart.getByText(/^Hand [\d,]+$/);
+  const box = (await chart.boundingBox())!;
+  await page.mouse.move(box.x + box.width * 0.4, box.y + box.height * 0.5);
+  await page.clock.runFor(200);
+  await expect(tooltip).toBeVisible();
+  for (let i = 0; i < 120; i++) await page.clock.runFor(100);
+  await expect(tooltip).toHaveCount(0);
+});
+
 test.describe('with reduced motion', () => {
   test.use({ contextOptions: { reducedMotion: 'reduce' } });
 
