@@ -6,6 +6,7 @@ import { DEFAULT_TABLE, addressTrail, expectedTable, frozenSnapshot, readTable, 
 import { CROWD_ENGINE_URL, STATS_ENGINE_URL } from './fixture/ports';
 import { signed } from '../src/lib/format';
 import { ALL_LLMS } from '../src/lib/constants';
+import { STAT_DEFINITIONS, type ProfileKey } from '../src/lib/stats';
 import { defaultTableOf } from '../src/lib/tableSwitches';
 
 const PROFILES_BY_HAND = [
@@ -35,7 +36,10 @@ const tableRows = (page: Page, id: string) => page.locator(`#${id} table tbody t
   rows.map(r => [...r.children].map(c => (c.textContent ?? '').trim())));
 
 const headers = (page: Page, id: string) => page.locator(`#${id} table thead th`).evaluateAll(ths => ths.map(th => (th.textContent ?? '').trim()));
-const PROFILE_COLUMNS = ['Model', 'Hands', 'bb/100', 'All-in EV', 'VPIP', 'PFR', '3-bet', 'AF', 'C-bet', 'Fold to c-bet', 'WTSD', 'W$SD', 'Fold when check free', 'Misses'];
+const PROFILE_COLUMNS: [string, ProfileKey][] = [
+  ['Hands', 'hands'], ['bb/100', 'bb100'], ['All-in EV', 'aiev_bb100'], ['VPIP', 'vpip'], ['PFR', 'pfr'], ['3-bet', 'three_bet'], ['AF', 'af'],
+  ['C-bet', 'cbet'], ['Fold to c-bet', 'fold_to_cbet'], ['WTSD', 'wtsd'], ['W$SD', 'wsd'], ['Fold when check free', 'fold_when_check_free'], ['Misses', 'miss_rate'],
+];
 
 test('Stats shows the hand-computed figures of the fixture hands in Profiles and Matchups, a model profile opens from Profiles and Back or Escape closes it, every view keeps the address at /, and the About cue goes on to About', async ({ page }) => {
   const seen = await addressTrail(page);
@@ -48,8 +52,8 @@ test('Stats shows the hand-computed figures of the fixture hands in Profiles and
   await settled(page);
   await expect(page.locator('#race-panel')).toBeFocused();
   await expect.poll(() => headers(page, 'stats-panel')).toEqual(['Model', 'Hands', 'VPIP', 'PFR', 'AF']);
-  await expect.poll(async () => (await headers(page, 'stats-card')).filter(h => !['Results', 'Preflop', 'Postflop', 'Mistakes'].includes(h))
-    .map((h, i) => (h === PROFILE_COLUMNS[i] || h.startsWith(`${PROFILE_COLUMNS[i]} `) ? PROFILE_COLUMNS[i] : h))).toEqual(PROFILE_COLUMNS);
+  await expect.poll(async () => (await headers(page, 'stats-card')).filter(h => !['Results', 'Preflop', 'Postflop', 'Mistakes'].includes(h)))
+    .toEqual(['Model', ...PROFILE_COLUMNS.map(([label, key]) => `${label} ${STAT_DEFINITIONS[key]}`)]);
   await expect.poll(async () => (await tableRows(page, 'stats-card')).filter(r => r[1] !== '—').map(r => r.map(cellText))).toEqual(PROFILES_BY_HAND);
   const expected = Object.fromEntries(played.map(row => [row, Object.fromEntries(played.filter(col => col !== row).map(col => [col, MATCHUPS_BY_HAND[row]?.[col] ?? NEVER]))]));
   await page.locator('#pairwise-card').getByRole('button', { name: 'All tables' }).dispatchEvent('click');
@@ -98,7 +102,7 @@ test('a click on a column header of the opened Profiles table sorts it best firs
   await settled(page);
   const card = page.locator('#stats-card');
   const marked = () => card.locator('thead th[aria-sort]:not([aria-sort="none"])').evaluateAll(ths => ths.map(th => [th.querySelector('button')?.textContent, th.getAttribute('aria-sort')]));
-  const column = async (label: string) => (await tableRows(page, 'stats-card')).filter(r => r[1] !== '—').map(r => cellText(r[PROFILE_COLUMNS.indexOf(label)]));
+  const column = async (label: string) => (await tableRows(page, 'stats-card')).filter(r => r[1] !== '—').map(r => cellText(r[1 + PROFILE_COLUMNS.findIndex(([l]) => l === label)]));
   await expect.poll(marked).toEqual([['bb/100', 'descending']]);
   for (const [label, best, bestFirst, turned] of [
     ['W$SD', 'descending', ['75%', '60%', '0%', '—'], ['0%', '60%', '75%', '—']],
