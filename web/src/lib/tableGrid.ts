@@ -1,4 +1,6 @@
+import { stakesText } from './format';
 import { TABLE_H, TABLE_W } from './sizes';
+import type { TableView } from './stream';
 
 export function specOfKey(key: string) {
   const m = key.match(/^(\d+)-(\d+)-(\d+)bb$/);
@@ -11,7 +13,11 @@ export function byStakesThenDepth(a: string, b: string) {
 }
 export const sortKeys = (keys: readonly string[]) => [...keys].sort(byStakesThenDepth);
 
-export { TABLE_W, TABLE_H };
+export function tableLabel({ gameState, startingStack }: Pick<TableView, 'gameState' | 'startingStack'>) {
+  const { smallBlind, bigBlind } = gameState?.stakes ?? { smallBlind: 0, bigBlind: 0 };
+  return `${stakesText(smallBlind, bigBlind)}${startingStack && bigBlind ? ` · ${startingStack / bigBlind} BB` : ''}`;
+}
+
 export const LABEL_H = 24, GX = 20, GY = 20;
 
 export type Grid = {

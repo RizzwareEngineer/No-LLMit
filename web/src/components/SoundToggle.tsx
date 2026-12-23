@@ -1,7 +1,8 @@
 "use client";
 
+import { useEffect } from "react";
 import { SpeakerHigh, SpeakerSlash } from "@phosphor-icons/react";
-import { setSoundOn, useSoundOn } from "@/lib/sound";
+import { isSoundOn, setSoundOn, unlockOnFirstGesture, useSoundOn } from "@/lib/sound";
 import { inBB } from "@/lib/amounts";
 import { useStore } from "@/lib/store";
 import { MUTED, SHADOW, TEXT } from "@/lib/tokens";
@@ -9,23 +10,30 @@ import { ICON, PILL } from "@/lib/controls";
 
 const SOUND_BORDER = "rgba(55, 53, 47, 0.16)";
 
-export default function SoundToggle() {
+type Props = Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'title'> & { size: number; title?: (on: boolean) => string };
+
+export function SoundButton({ size, title, style, children, ...rest }: Props) {
   const on = useSoundOn();
   const Icon = on ? SpeakerHigh : SpeakerSlash;
   return (
-    <button
-      type="button"
-      onClick={() => setSoundOn(!on)}
-      aria-pressed={on}
-      data-sound
-      title={on ? 'Sound on. Browsers start it after your first click or key press on the page.' : 'Sound off'}
-      className={`${PILL.sm} shrink-0 hover:bg-black/5`}
-      style={{ color: on ? TEXT : MUTED, borderColor: SOUND_BORDER }}
-    >
-      <Icon size={ICON.sm} weight="bold" aria-hidden />
-      Sound
+    <button type="button" onClick={() => setSoundOn(!on)} aria-pressed={on} data-sound title={title?.(on)} {...rest} style={{ color: on ? TEXT : MUTED, ...style }}>
+      <Icon size={size} weight="bold" aria-hidden />
+      {children}
     </button>
   );
+}
+
+export default function SoundToggle() {
+  return (
+    <SoundButton size={ICON.sm} className={`${PILL.sm} shrink-0 hover:bg-black/5`} style={{ borderColor: SOUND_BORDER }}
+      title={on => (on ? 'Sound on. Browsers start it after your first click or key press on the page.' : 'Sound off')}>
+      Sound
+    </SoundButton>
+  );
+}
+
+export function useSoundUnlock() {
+  useEffect(() => (isSoundOn() ? unlockOnFirstGesture() : undefined), []);
 }
 
 export function UnitToggle() {

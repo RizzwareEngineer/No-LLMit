@@ -15,7 +15,7 @@ import type { TableView } from '@/lib/stream';
 import { tableProps } from '@/lib/tableProps';
 import { BLUE, EASE } from '@/lib/tokens';
 
-type Game = ReturnType<typeof useGameState>;
+type Game = ReturnType<typeof useGameState> & { table: TableView };
 type LiveValue = Game & { tableKey: string | null; log: DataLog; wake?: number };
 export const LiveCtx = createContext<LiveValue | null>(null);
 export const useLive = () => useContext(LiveCtx)!;
