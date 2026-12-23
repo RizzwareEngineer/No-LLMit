@@ -1,5 +1,5 @@
 module github.com/rizzwareengineer/no-LLMit/engine
 
-go 1.25
+go 1.27
 
-toolchain go1.25.14
+toolchain go1.27.5
