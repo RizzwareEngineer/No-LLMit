@@ -12,20 +12,19 @@ import { GLIDE, GLIDE_MS, NONE } from '@/components/Section';
 import { dashRows } from '@/lib/profileRows';
 import { tileColumns } from '@/lib/tileColumns';
 import { modelButton } from '@/lib/modelView';
-import { DEFAULT_PROFILE_SORT, PROFILE_VALUES, ariaSortOf, nextProfileSort, sortProfiles } from '@/lib/sorting';
-import { MIN_HANDS, ModelStats, STAT_DEFINITIONS, DASH, ciTitle, netColor, pct, signedBrief, rosterGroups, NOT_SEATED, NOT_SEATED_HINT } from '@/lib/stats';
+import { DEFAULT_PROFILE_SORT, type ProfileSort, ariaSortOf, nextProfileSort, sortProfiles } from '@/lib/sorting';
+import { MIN_HANDS, ModelStats, type ProfileKey, STAT_DEFINITIONS, DASH, ciTitle, netColor, pct, signedBrief, rosterGroups, NOT_SEATED, NOT_SEATED_HINT } from '@/lib/stats';
 import { BLUE, MUTED, TEXT, TIP_SHADOW } from '@/lib/tokens';
 
 interface Column {
-  key: keyof typeof STAT_DEFINITIONS;
+  key: ProfileKey;
   label: string;
-  value: (m: ModelStats) => number | null;
   render: (m: ModelStats) => React.ReactNode;
   extremes?: boolean;
 }
 
-const BB100: Column = { key: 'bb100', label: 'bb/100', value: PROFILE_VALUES.bb100, render: () => null };
-export const missPct = (m: ModelStats) => (m.miss_rate == null ? DASH : `${(m.miss_rate * 100).toFixed(1)}%`);
+const BB100: Column = { key: 'bb100', label: 'bb/100', render: () => null };
+export const missPct = (m: ModelStats) => (m.miss_rate === null ? DASH : `${(m.miss_rate * 100).toFixed(1)}%`);
 
 export const SLIDE = { duration: 0.6 } as const;
 
@@ -37,34 +36,34 @@ const GROUPS: { label: string; columns: Column[] }[] = [
   {
     label: 'Results',
     columns: [
-      { key: 'hands', label: 'Hands', value: PROFILE_VALUES.hands, render: m => m.hands.toLocaleString('en-US') },
+      { key: 'hands', label: 'Hands', render: m => m.hands.toLocaleString('en-US') },
       BB100,
-      { key: 'aiev_bb100', label: 'All-in EV', value: PROFILE_VALUES.aiev_bb100, render: m => (m.aiev_bb100 === null ? DASH : signedBrief(m.aiev_bb100)) },
+      { key: 'aiev_bb100', label: 'All-in EV', render: m => (m.aiev_bb100 === null ? DASH : signedBrief(m.aiev_bb100)) },
     ],
   },
   {
     label: 'Preflop',
     columns: [
-      { key: 'vpip', extremes: true, label: 'VPIP', value: PROFILE_VALUES.vpip, render: m => pct(m.vpip) },
-      { key: 'pfr', extremes: true, label: 'PFR', value: PROFILE_VALUES.pfr, render: m => pct(m.pfr) },
-      { key: 'three_bet', label: '3-bet', value: PROFILE_VALUES.three_bet, render: m => pct(m.three_bet) },
+      { key: 'vpip', extremes: true, label: 'VPIP', render: m => pct(m.vpip) },
+      { key: 'pfr', extremes: true, label: 'PFR', render: m => pct(m.pfr) },
+      { key: 'three_bet', label: '3-bet', render: m => pct(m.three_bet) },
     ],
   },
   {
     label: 'Postflop',
     columns: [
-      { key: 'af', extremes: true, label: 'AF', value: PROFILE_VALUES.af, render: m => m.af?.toFixed(1) ?? DASH },
-      { key: 'cbet', label: 'C-bet', value: PROFILE_VALUES.cbet, render: m => pct(m.cbet) },
-      { key: 'fold_to_cbet', label: 'Fold to c-bet', value: PROFILE_VALUES.fold_to_cbet, render: m => pct(m.fold_to_cbet) },
-      { key: 'wtsd', label: 'WTSD', value: PROFILE_VALUES.wtsd, render: m => pct(m.wtsd) },
-      { key: 'wsd', label: 'W$SD', value: PROFILE_VALUES.wsd, render: m => pct(m.wsd) },
+      { key: 'af', extremes: true, label: 'AF', render: m => m.af?.toFixed(1) ?? DASH },
+      { key: 'cbet', label: 'C-bet', render: m => pct(m.cbet) },
+      { key: 'fold_to_cbet', label: 'Fold to c-bet', render: m => pct(m.fold_to_cbet) },
+      { key: 'wtsd', label: 'WTSD', render: m => pct(m.wtsd) },
+      { key: 'wsd', label: 'W$SD', render: m => pct(m.wsd) },
     ],
   },
   {
     label: 'Mistakes',
     columns: [
-      { key: 'fold_when_check_free', label: 'Fold when check free', value: PROFILE_VALUES.fold_when_check_free, render: m => pct(m.fold_when_check_free) },
-      { key: 'miss_rate', label: 'Misses', value: PROFILE_VALUES.miss_rate, render: m => missPct(m) },
+      { key: 'fold_when_check_free', label: 'Fold when check free', render: m => pct(m.fold_when_check_free) },
+      { key: 'miss_rate', label: 'Misses', render: missPct },
     ],
   },
 ];
@@ -72,7 +71,7 @@ const COLUMNS = GROUPS.flatMap(g => g.columns);
 const MINI = [{ label: 'Core', columns: tileColumns(COLUMNS) }];
 export const MINI_CHROME = 24 + 16 + 244 + 32;
 
-function HeaderCell({ col, sort, onSort, className, mini, move }: { col: { key: string; label: string }; sort: { key: string; desc: boolean }; onSort?: () => void; className: string; mini: boolean; move: Transition }) {
+function HeaderCell({ col, sort, onSort, className, mini, move }: { col: Column; sort: ProfileSort; onSort?: () => void; className: string; mini: boolean; move: Transition }) {
   const tip = useTip();
   const active = sort.key === col.key;
   const mark = { size: 12, className: 'inline ml-s1 align-[-1px]', 'aria-hidden': true } as const;
@@ -114,12 +113,12 @@ function HeaderCell({ col, sort, onSort, className, mini, move }: { col: { key: 
   );
 }
 
-export type TableView = { sort: { key: string; desc: boolean }; everyone: boolean; picked: Set<string> };
+export type TableView = { sort: ProfileSort; everyone: boolean; picked: Set<string> };
 export const TABLE_VIEW: TableView = { sort: DEFAULT_PROFILE_SORT, everyone: false, picked: new Set() };
 export default memo(function StatsTable({ models, seated, pending = [], mini = false, snap = false, view }: { models: ModelStats[]; seated?: string[]; pending?: string[]; mini?: boolean; snap?: boolean; view: [TableView, React.Dispatch<React.SetStateAction<TableView>>] }) {
   const [shared, setView] = view;
   const { sort, everyone, picked } = mini ? TABLE_VIEW : shared;
-  const setSort = (f: (s: TableView['sort']) => TableView['sort']) => setView(v => ({ ...v, sort: f(v.sort) }));
+  const setSort = (f: (s: ProfileSort) => ProfileSort) => setView(v => ({ ...v, sort: f(v.sort) }));
   const setEveryone = (f: (e: boolean) => boolean) => setView(v => ({ ...v, everyone: f(v.everyone) }));
   const setPicked = (p: Set<string>) => setView(v => ({ ...v, picked: p }));
   const isolate = (name: string) => setView(v => { const n = new Set(v.picked); if (!n.delete(name)) n.add(name); return { ...v, picked: n }; });
@@ -259,7 +258,7 @@ function Grid({
   noHands: string[];
   rest: ModelStats[];
   waiting: string[];
-  sort: { key: string; desc: boolean };
+  sort: ProfileSort;
   onSort: (c: Column) => void;
   picked: Set<string>;
   onPick: (name: string) => void;
@@ -277,11 +276,11 @@ function Grid({
     return () => clearTimeout(t);
   }, [gliding]);
   const sortedCol = columns.find(c => c.key === sort.key);
-  const valued = sortedCol ? rows.filter(r => sortedCol.value(r) !== null).length : 0;
+  const valued = sortedCol ? rows.filter(r => r[sortedCol.key] !== null).length : 0;
   const shade = (c: Column, i: number) =>
-    c === sortedCol && c.value(rows[i]) !== null ? `rgba(35, 131, 226, ${(0.2 - (0.17 * i) / Math.max(1, valued - 1)).toFixed(3)})` : undefined;
+    c === sortedCol && rows[i][c.key] !== null ? `rgba(35, 131, 226, ${(0.2 - (0.17 * i) / Math.max(1, valued - 1)).toFixed(3)})` : undefined;
   const ends = (c: Column) => {
-    const vs = rows.filter(m => c.value(m) !== null).sort((a, b) => c.value(a)! - c.value(b)!);
+    const vs = rows.filter(m => m[c.key] !== null).sort((a, b) => a[c.key]! - b[c.key]!);
     if (vs.length < 2) return null;
     const [lo, hi] = [c.render(vs[0]), c.render(vs.at(-1)!)];
     return lo === hi ? null : { hi, lo };
@@ -289,7 +288,7 @@ function Grid({
   const marks = new Map(columns.filter(c => c.extremes).map(c => [c, ends(c)]));
   const mark = (c: Column, m: ModelStats) => {
     if (mini) return null;
-    const e = marks.get(c), v = c.value(m) === null ? null : c.render(m);
+    const e = marks.get(c), v = m[c.key] === null ? null : c.render(m);
     if (!e || v === null || (v !== e.hi && v !== e.lo)) return null;
     const hi = v === e.hi;
     return <span className="mr-s1 text-body @max-md:hidden" style={{ color: MUTED }} title={hi ? 'Highest' : 'Lowest'} aria-label={hi ? 'highest' : 'lowest'}>{hi ? '▲' : '▼'}</span>;

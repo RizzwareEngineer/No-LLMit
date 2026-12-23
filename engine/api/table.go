@@ -309,7 +309,6 @@ func (t *Table) playStreets() {
 	for settled := 0; ; {
 		if settled < 5 && t.settleStreet() && !t.gs.IsHandComplete() {
 			settled++
-			t.showWinChances()
 			t.sleep(postActionDelay)
 			continue
 		}
@@ -416,12 +415,6 @@ func (t *Table) settleStreet() bool {
 	t.advanceStreet()
 	t.publish(ServerMessage{Type: MsgGameState})
 	return true
-}
-
-func (t *Table) showWinChances() {
-	if WarmWinChances(t.gs) {
-		t.publish(ServerMessage{Type: MsgGameState})
-	}
 }
 
 func streetDue(gs *game.GameState) bool {

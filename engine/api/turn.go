@@ -60,7 +60,6 @@ func (t *Table) playTurn(day string) {
 	t.turnApplied = true
 	t.publish(ServerMessage{Type: MsgGameState})
 
-	t.showWinChances()
 	t.sleep(postActionDelay)
 }
 

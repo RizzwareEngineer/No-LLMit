@@ -4,9 +4,6 @@
 @custom-variant max-md (@media not all and (((hover: hover) and (pointer: fine)) or ((min-width: 992px) and (min-height: 501px))));
 @custom-variant sm (@media ((hover: hover) and (pointer: fine)) or (min-width: 40rem));
 @custom-variant lg (@media ((hover: hover) and (pointer: fine)) or (min-width: 64rem));
-@custom-variant xl (@media ((hover: hover) and (pointer: fine)) or (min-width: 80rem));
-@custom-variant max-xl (@media not all and (((hover: hover) and (pointer: fine)) or (min-width: 80rem)));
-@custom-variant tall (@media ((((hover: hover) and (pointer: fine))) and (max-aspect-ratio: 3/2)) or ((not ((hover: hover) and (pointer: fine))) and (min-height: 960px)));
 
 @theme static {
   --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, 'Apple Color Emoji', Arial, sans-serif;
@@ -64,7 +61,7 @@ pre, code, kbd, samp { font-family: inherit; }
 html {
   scrollbar-gutter: stable;
 }
-@media (((hover: hover) and (pointer: fine)) or ((min-width: 992px) and (min-height: 501px))) {
+@variant md {
   html { overflow-y: scroll; }
 }
 html:has([data-page]) {
@@ -84,11 +81,11 @@ html:has(dialog[open]) {
 .lift {
   transition: transform 150ms ease-out, background-color 150ms ease-out, box-shadow 150ms ease-out;
 }
-@media (((hover: hover) and (pointer: fine)) or ((min-width: 992px) and (min-height: 501px))) {
+@variant md {
   .lift:not([data-still] *):hover { transform: translateY(-1px); background-color: #f9f9f8; box-shadow: 0 2px 6px rgba(15, 15, 15, 0.08); }
   tr.lift:not([data-still] *):hover > th { background-color: #f9f9f8; }
 }
-@media not all and (((hover: hover) and (pointer: fine)) or ((min-width: 992px) and (min-height: 501px))) {
+@variant max-md {
   @media not all and (pointer: coarse) {
     .lift:not([data-still] *):hover { transform: translateY(-1px); background-color: #f9f9f8; box-shadow: 0 2px 6px rgba(15, 15, 15, 0.08); }
     tr.lift:not([data-still] *):hover > th { background-color: #f9f9f8; }
@@ -122,7 +119,7 @@ dialog.drawer::backdrop {
   background: rgba(15, 15, 15, 0.3);
   animation: fade-in 200ms ease-out;
 }
-@media not all and (((hover: hover) and (pointer: fine)) or ((min-width: 992px) and (min-height: 501px))) {
+@variant max-md {
   dialog.drawer {
     margin: auto 0 0 0;
     width: 100vw;
@@ -230,7 +227,7 @@ input:focus-visible {
 html:has([data-screen]) {
   scroll-snap-type: y mandatory;
 }
-@media (((hover: hover) and (pointer: fine)) or ((min-width: 992px) and (min-height: 501px))) {
+@variant md {
   html:has([data-screen]) { scroll-snap-type: y proximity; }
 }
 
@@ -299,13 +296,13 @@ html:has([data-screen]) {
   }
 }
 
-@media not all and (((hover: hover) and (pointer: fine)) or ((min-width: 992px) and (min-height: 501px))) {
+@variant max-md {
   .stats-room { --card-m-phone: 420px; }
 }
 
 @property --tab-h { syntax: '<length>'; inherits: true; initial-value: 0px; }
 @property --bar-h { syntax: '<length>'; inherits: true; initial-value: 0px; }
-@media not all and (((hover: hover) and (pointer: fine)) or ((min-width: 992px) and (min-height: 501px))) {
+@variant max-md {
   [data-page] {
     --top-h: calc(44px + env(safe-area-inset-top));
     --tab-h: calc(52px + env(safe-area-inset-bottom));
@@ -334,7 +331,7 @@ html:has([data-screen]) {
   to { opacity: 1; transform: none; }
 }
 
-@media not all and (((hover: hover) and (pointer: fine)) or ((min-width: 992px) and (min-height: 501px))) {
+@variant max-md {
 @media (max-height: 649px) {
   [data-page] {
     --top-h: 0px;
