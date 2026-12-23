@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { animate, motion, useReducedMotion } from "motion/react";
 import { PlayerState } from "@/lib/api";
 import { RIFFLE, playSound } from "@/lib/sound";
-import { CARD_CLASS, HOLE_CARD, PHONE_CARD } from "@/lib/sizes";
+import { HOLE_CARD, PHONE_CARD } from "@/lib/sizes";
 import { CARD_BACK } from "@/lib/tokens";
 import { checkVisible } from "@/lib/visible";
 import { isPhone, noSub } from "@/lib/layout";
@@ -42,7 +42,7 @@ export function onScreen(root: Root) {
 }
 
 const FLIGHT_CLASS = {
-  card: `absolute left-0 top-0 -ml-3.5 -mt-5 ${CARD_CLASS[0]} opacity-0 will-change-transform ${CARD_BACK}`,
+  card: `absolute left-0 top-0 opacity-0 will-change-transform ${CARD_BACK}`,
   chip: 'absolute left-0 top-0 -ml-[7px] -mt-[4px] w-3.5 h-[7px] rounded-[50%] bg-white opacity-0 will-change-transform shadow-[0_0_0_0.6px_#37352f,0_2px_0_#37352f]',
 };
 

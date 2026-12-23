@@ -66,7 +66,7 @@ function Player({ player, active, position, winAmount, winDesc, isThinking = fal
   const positionColor = position ? positionOf(position)?.tone ?? 'bg-gray-600 text-white' : '';
   const folded = player.status === 'folded';
   const isWinner = winAmount !== undefined && winAmount > 0;
-  const cardClass = CARD_CLASS[spot ? 0 : 1];
+  const cardClass = CARD_CLASS[spot ? 'phone' : 'desk'];
   const seatBg = isWinner ? 'rgb(237, 253, 244)' : '#ffffff';
   const ref = useRef<HTMLDivElement>(null);
   const arc = useRef<SVGCircleElement>(null);

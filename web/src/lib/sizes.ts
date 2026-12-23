@@ -11,4 +11,4 @@ export const HOLE_CARD = { w: 40, h: 56 } as const;
 export const PHONE_CARD = { w: 28, h: 40 } as const;
 export const SEAT_CELL_CLASS = 'w-[200px] h-[128px]' as const;
 export const SEAT_ROW_CLASS = 'h-[128px]' as const;
-export const CARD_CLASS = ['w-7 h-10', 'w-10 h-14'] as const;
+export const CARD_CLASS = { phone: 'w-7 h-10', desk: 'w-10 h-14' } as const;

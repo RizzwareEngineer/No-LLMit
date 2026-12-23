@@ -174,7 +174,7 @@ export default function TableFelt({
   if (view !== entered.view) setEntered({ view, keys: new Set([...cards.map((c, i) => `${c}-${i}`), ...(buttonDetermination?.cards ?? []).map((bc, i) => `b${i}-${bc.card}`)]) });
   if (entered.keys.size && !cards.length && !buttonDetermination?.cards.length) setEntered({ view, keys: new Set() });
   const rises = (key: string) => live && !entered.keys.has(key);
-  const cls = CARD_CLASS[compact ? 0 : 1];
+  const cls = CARD_CLASS[compact ? 'phone' : 'desk'];
 
   const countBox = useRef<HTMLElement>(null), countText = useRef<HTMLSpanElement>(null);
   useSecondsDraw(nextDealAt ? now => arrivedDealAt(nextDealAt) - now : null, s => {
