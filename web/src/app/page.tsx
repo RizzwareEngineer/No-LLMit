@@ -24,7 +24,9 @@ import { useGameState } from "@/hooks/useGameState";
 import { approach } from "@/lib/screenGate";
 import { EARLY_STREAM } from "@/lib/api";
 import { NEXT_BUTTON, NEXT_STYLE, PILL_MIN } from "@/lib/controls";
-import { backToOverview, pageBy, pageTo, stopPaging, useScreen } from "@/lib/paging";
+import { pageTo, stopPaging, useScreen } from "@/lib/paging";
+import { pageBy } from "@/components/paging/pageBy";
+import { closeTile } from "@/components/stats/tileMoves";
 import { holdBoxes } from "@/lib/boxes";
 import { FIT_ARGS, PICTURE_ARGS, fitPicture, isPhone, pictureK, stageBox, pageColumn, FIT, PHONE, prefersReducedMotion, useLayout } from "@/lib/layout";
 import { OVERVIEW_FIRST, backToTables as toAllTables, clearFocus, defaultTableOf, openAllTables, pushFocus, stepTo, urlIsLanding, useFocusParam, useTablesOverview } from "@/lib/tableSwitches";
@@ -437,14 +439,14 @@ export default function Home() {
   const onTab = (t: Tab) => {
     if (t === 'table') { stopPaging(); approach(0); window.scrollTo(isPhone() ? { top: 0, behavior: 'instant' } : { top: 0 }); }
     else if (t === 'about') pageTo('about', isPhone());
-    else if (!isPhone() && (screen === 'race' || screen === 'stats-table' || screen === 'pairwise')) backToOverview();
+    else if (!isPhone() && (screen === 'race' || screen === 'stats-table' || screen === 'pairwise')) closeTile();
     else if (!isPhone() || tab !== 'stats') pageTo('phone-stats', true);
   };
 
   const statusLabel = bar ? 'Offline' : tableNotice ? (tableNotice.kind === 'closed' ? 'Closed' : 'Paused') : 'Live';
   const barGo = {
     table: () => { approach(0); window.scrollTo({ top: 0 }); },
-    stats: () => (screen === 'stats' ? undefined : screen === 'race' || screen === 'stats-table' || screen === 'pairwise' ? backToOverview() : pageTo('stats')),
+    stats: () => (screen === 'stats' ? undefined : screen === 'race' || screen === 'stats-table' || screen === 'pairwise' ? closeTile() : pageTo('stats')),
     about: () => pageTo('about'),
   };
   const deskHead = (

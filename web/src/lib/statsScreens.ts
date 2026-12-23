@@ -6,6 +6,3 @@ export const ABOUT_WINDOW = `${ABOUT_BASE} h-svh`;
 export const TILES = ['race', 'stats-table', 'pairwise'] as const;
 export type Tile = (typeof TILES)[number];
 export const isTile = (id: string): id is Tile => (TILES as readonly string[]).includes(id);
-export const backOf = (id: string) => (isTile(id) ? 'overview' : undefined);
-export const fromCard = (back: string | undefined, dir: 1 | -1): { overview: boolean; then: 1 | -1 | null } =>
-  back === 'overview' ? { overview: true, then: dir > 0 ? dir : null } : { overview: false, then: null };

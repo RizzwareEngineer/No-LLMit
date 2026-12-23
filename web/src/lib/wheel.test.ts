@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type WheelAction, type WheelState, wheelPaged, wheelStart, wheelStep, zoomTail, zoomed } from './wheel';
+import { type WheelAction, type WheelState, screenRoom, wheelPaged, wheelPx, wheelStart, wheelStep, zoomTail, zoomed } from './wheel';
 
 const free = { inside: () => false, room: () => ({ room: 0, ahead: null }) };
 function run(deltas: number[], gap = 16, opts: Partial<typeof free> = {}, from: WheelState = wheelStart(), t0 = 1000) {
@@ -75,6 +75,25 @@ describe('the page wheel', () => {
     const locked = wheelPaged(wheelStart(), 1000, true);
     const [, b] = wheelStep(locked, { t: 1100, dx: 40, dy: 2, px: 2, ...free });
     expect(b.kind).toBe('hold');
+  });
+});
+
+describe('the room for the wheel inside a screen', () => {
+  const H = 800, none = () => [];
+  it('is none in a screen as tall as the window, and the rest of a taller one in the wheel\'s direction', () => {
+    expect(screenRoom({ top: 0, bottom: H + 8 }, none, H, 1)).toEqual({ room: 0, ahead: null });
+    expect(screenRoom({ top: -100, bottom: 1500 }, none, H, 1)).toEqual({ room: 700, ahead: null });
+    expect(screenRoom({ top: -100, bottom: 1500 }, none, H, -1)).toEqual({ room: 100, ahead: null });
+  });
+
+  it('ends at a stop inside the screen, and names the stop in the window as the next one down', () => {
+    expect(screenRoom({ top: 0, bottom: 1600 }, () => [1000], H, 1)).toEqual({ room: 200, ahead: null });
+    expect(screenRoom({ top: -100, bottom: 1500 }, () => [700], H, 1)).toEqual({ room: 0, ahead: 700 });
+    expect(screenRoom({ top: -900, bottom: 700 }, () => [-300], H, -1)).toEqual({ room: 300, ahead: null });
+  });
+
+  it('counts a wheel that speaks in lines or in pages in pixels', () => {
+    expect([0, 1, 2].map(deltaMode => wheelPx({ deltaY: -3, deltaMode }, H))).toEqual([3, 120, 2400]);
   });
 });
 
