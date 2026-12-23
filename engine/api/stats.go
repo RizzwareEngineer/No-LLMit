@@ -102,7 +102,7 @@ func (c *statsCache) recompute() {
 	if first {
 		ev = json.RawMessage(full)
 	}
-	c.hub.publish("", nil, full, ServerMessage{Type: MsgStats, Payload: ev})
+	c.hub.publishStats(full, ev)
 }
 
 type timelineBody struct {

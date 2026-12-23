@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { ALL_LLMS } from '@/lib/constants';
+import { ALL_LLMS } from '@/lib/families';
 import type { ModelStatsPayload, StatsPayload, VsStatsPayload } from '@/lib/contract';
 import { LOSS, MUTED_RGBA, WIN } from '@/lib/tokens';
 

@@ -39,6 +39,7 @@ import { SLIDE_EASE, SLIDE_GAP, SLIDE_MS, UNIT_BOXES, type UnitBox, clipOf, push
 import { BLUE, EASE, MUTED, SHADOW, TEXT } from "@/lib/tokens";
 import { stakesText } from "@/lib/format";
 import { runningTables } from "@/lib/stream";
+import { tableProps } from "@/lib/tableProps";
 import type { LiveTable } from "@/lib/stats";
 import StatusRow from "@/components/StatusRow";
 import { usePagedInput } from "@/lib/usePagedInput";
@@ -67,8 +68,6 @@ function fitStage(phone: string, box: typeof stageBox, scale: typeof stageScale,
 }
 const BEFORE_PAINT = `(${fitPicture})(${PICTURE_ARGS});(${fitStage})(${FIT_ARGS});(${holdBoxes})(true)`;
 const fit = () => fitStage(PHONE, stageBox, stageScale, pageColumn, FIT);
-
-const NO_PLAYERS: never[] = [], NO_CARDS: string[] = [], NO_WINS: never[] = [], NO_WINNERS: Record<number, { amount: number; handDesc: string }> = {};
 
 function useHeld(v: string | null) {
   const [held, setHeld] = useState(v);
@@ -134,19 +133,10 @@ export default function Home() {
   const [landingMode, setLandingMode] = useState(false);
   const stageKey = useHeld(overviewOn ? stageKeyOf(shown, anim) : focusParam);
   const game = useGameState(stageKey);
-  const {
-    gameState,
-    dealAt,
-    connection,
-    tableNotice,
-    displayState,
-    clock,
-    buttonDetermination,
-    stats,
-    tables,
-    epoch,
-    retry,
-  } = game;
+  const { table, connection, stats, tables, epoch, retry } = game;
+  const { gameState, notice: tableNotice, display: displayState, clock } = table;
+  const drawn = useMemo(() => tableProps(table), [table]);
+  const { players, street, handNumber } = drawn;
   const runningKeys = useMemo(() => runningTables(tables).map(t => t.key), [tables]);
   const live = useLiveValue(game, stageKey ?? defaultTableOf(runningKeys));
   const multiNow = mounted === 'desk' && tables.length > 1;
@@ -156,7 +146,6 @@ export default function Home() {
     return unlockOnFirstGesture();
   }, []);
 
-  const [counting, setCounting] = useState(false);
   const { usage, error: usageError } = useUsage(connection !== 'connecting');
   const watching = usageError ? undefined : usage?.table?.spectators;
   const isLive = connection === 'open' && !tableNotice;
@@ -166,21 +155,13 @@ export default function Home() {
   const handKnown = statusKnown && (gameState?.handNumber ?? 0) > 0;
   const noHand = statusKnown && !!tableNotice && !handKnown;
 
-  const players = gameState?.players || NO_PLAYERS;
-  const pot = gameState?.pot || 0;
-  const communityCards = gameState?.communityCards || NO_CARDS;
-  const street = gameState?.street || 'preflop';
-  const currentPlayerIdx = displayState?.playerIdx ?? (gameState?.currentPlayerIdx ?? -1);
   const stakes = gameState?.stakes || { smallBlind: 5, bigBlind: 10 };
-  const handNumber = gameState?.handNumber || 0;
   const turnKey = displayState ? `${handNumber}:${displayState.turn}` : '';
-  const winners = gameState?.winners || NO_WINS;
   const reasonKey = displayState?.reason ? `${turnKey}|${displayState.reason}` : '';
   const [viewReason, setViewReason] = useState<ViewReason>({ key: stageKey, reason: null });
   const nextViewReason = viewReasonOf(viewReason, overviewOn, stageKey, !!anim, reasonKey);
   if (nextViewReason !== viewReason) setViewReason(nextViewReason);
   const reasonWhole = reasonWholeOf(viewReason, overviewOn, stageKey, reasonKey);
-  const isHandComplete = street === 'complete';
 
   const statsError = !stats && gaveUp ? "can't reach the game server" : null;
   const statsTablesKey = JSON.stringify(tables.filter(t => t.gameState?.stakes.bigBlind).sort((a, b) => byStakesThenDepth(a.key, b.key)).map(t => ({ key: t.key, label: stakesText(t.gameState?.stakes.smallBlind ?? 0, t.gameState?.stakes.bigBlind ?? 0), ...(t.off ? { off: true } : {}) })));
@@ -449,29 +430,6 @@ export default function Home() {
 
   usePagedInput();
 
-  useLayoutEffect(() => {
-    const left = isHandComplete && dealAt ? dealAt - Date.now() : 0;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setCounting(left > 0);
-    if (left <= 0) return;
-    let live = true;
-    const t = setTimeout(() => { if (live) setCounting(false); }, left + 1);
-    return () => {
-      live = false;
-      clearTimeout(t);
-    };
-  }, [isHandComplete, dealAt]);
-
-  const winnersByIdx = useMemo(() => isHandComplete && winners.length > 0
-    ? winners.reduce((acc, w) => {
-        if (!acc[w.playerIdx]) {
-          acc[w.playerIdx] = { amount: 0, handDesc: w.handDesc || w.handType };
-        }
-        acc[w.playerIdx].amount += w.amount;
-        return acc;
-      }, {} as Record<number, { amount: number; handDesc: string }>)
-    : NO_WINNERS, [isHandComplete, winners]);
-
   const tab: Tab = tableInView ? 'table' : screen === 'about' ? 'about' : 'stats';
   const onTab = (t: Tab) => {
     if (t === 'table') { stopPaging(); approach(0); window.scrollTo(isPhone() ? { top: 0, behavior: 'instant' } : { top: 0 }); }
@@ -525,21 +483,8 @@ export default function Home() {
             <div id="table" ref={tableRef} className="flex flex-col md:flex-row gap-s3 items-stretch relative max-md:contents">
               <SeatNameScope.Provider value="live">
               <PokerTable
-                players={players}
-                currentPlayerIdx={currentPlayerIdx}
-                communityCards={communityCards}
-                runOut={!!gameState?.runOut}
-                pot={pot}
-                winnersByIdx={winnersByIdx}
-                nextDealAt={counting ? dealAt : null}
-                thinkingPlayerIdx={(displayState?.phase === 'thinking' || displayState?.phase === 'reasoning') ? displayState.playerIdx : undefined}
-                buttonDetermination={buttonDetermination}
-                notice={tableNotice}
-                street={street}
-                handNumber={handNumber}
+                {...drawn}
                 stats={seatStats}
-                display={displayState}
-                clock={displayState?.phase === 'thinking' || displayState?.phase === 'reasoning' ? clock : null}
                 still={hidden}
                 lod={zoomLod}
                 view={overviewOn ? stageKey : undefined}

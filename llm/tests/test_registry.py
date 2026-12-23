@@ -4,8 +4,8 @@ from pathlib import Path
 
 os.environ["LLM_PROVIDER"] = "mock"
 
+import httpx
 import pytest
-import requests
 from fastapi.testclient import TestClient
 
 import app
@@ -14,7 +14,7 @@ import registry
 
 
 def openrouter_models():
-    resp = requests.get("https://openrouter.ai/api/v1/models", timeout=15)
+    resp = httpx.get("https://openrouter.ai/api/v1/models", timeout=15)
     resp.raise_for_status()
     return resp.json()["data"]
 
@@ -23,7 +23,7 @@ def openrouter_models():
 def test_every_roster_slug_is_on_openrouter():
     try:
         models = openrouter_models()
-    except requests.RequestException:
+    except httpx.HTTPError:
         models = openrouter_models()
     live = {m["id"] for m in models}
     missing = {name: slug for name, slug in registry.MODELS.items() if slug not in live}
@@ -31,9 +31,10 @@ def test_every_roster_slug_is_on_openrouter():
 
 
 def test_web_roster_matches():
-    ts = (Path(__file__).parents[2] / "web/src/lib/constants.ts").read_text()
-    block = ts.split("ALL_LLMS = [", 1)[1].split("]", 1)[0]
-    assert re.findall(r'"([^"]+)"', block) == list(registry.MODELS)
+    ts = (Path(__file__).parents[2] / "web/src/lib/families.ts").read_text()
+    block = ts.split("MODELS: Record<string, ModelFacts> = {", 1)[1].split("\n};", 1)[0]
+    rows = re.findall(r"^  '([^']+)': \{(.*)\},$", block, re.M)
+    assert [name for name, facts in rows if "retired: true" not in facts] == list(registry.MODELS)
 
 
 @pytest.mark.parametrize("value, want", [

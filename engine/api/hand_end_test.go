@@ -2,7 +2,7 @@ package api
 
 import (
 	"context"
-	"fmt"
+	"errors"
 	"testing"
 	"time"
 
@@ -29,6 +29,14 @@ func TestAStalledHandGivesBackItsChipsAndTheButton(t *testing.T) {
 		t.Fatal("the hand is not stalled")
 	}
 
+	asked := askLLM
+	defer func() { askLLM = asked }()
+	askLLM = func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
+		t.Error("a model was asked in a hand with nobody to act")
+		return nil, errors.New("nobody to act")
+	}
+
+	tbl.playStreets()
 	tbl.endHand(context.Background(), start)
 	for i, p := range tbl.gs.Players {
 		if p.Stack != start.stacks[i] || p.Winnings != 0 || p.TotalBetThisHand != 0 {
@@ -37,6 +45,9 @@ func TestAStalledHandGivesBackItsChipsAndTheButton(t *testing.T) {
 	}
 	if tbl.gs.ButtonIdx != 2 || tbl.recorder != nil || len(saver.saved) != 0 {
 		t.Errorf("button %d, recorder %v, saved %v", tbl.gs.ButtonIdx, tbl.recorder, saver.saved)
+	}
+	if row := shownRow(t, tbl.hub, tbl.cfg.key()); row.State.Players[0].Stack != start.stacks[0] || row.State.Pot != 0 {
+		t.Errorf("the table still shows %+v", row.State)
 	}
 }
 
@@ -68,13 +79,13 @@ func TestACompletedHandWithNoDecisionIsSaved(t *testing.T) {
 	}
 	net := 0
 	for i, start := range []int{3, 7} {
-		n := h.Result.Net[fmt.Sprint(i)]
+		n := h.Result.Net[i]
 		net += n
 		if moved := tbl.gs.Players[i].Stack - start; moved != n {
 			t.Errorf("seat %d saved net %d, its stack moved by %d", i, n, moved)
 		}
 	}
-	if net != 0 || len(h.Result.Net) > 2 {
+	if net != 0 || len(h.Result.Net) != 2 {
 		t.Errorf("nets %v", h.Result.Net)
 	}
 }

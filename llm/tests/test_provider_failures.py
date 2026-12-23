@@ -1,11 +1,11 @@
 import json
 
+import httpx
 import pytest
-import requests
 
 import decide
 from conftest import preflop_request
-from fakes import FakeClock, ScriptedProvider
+from fakes import NO_ANSWER, FakeClock, FakeTransport, ScriptedProvider
 from providers import openrouter
 from providers.openrouter import ProviderError
 
@@ -14,50 +14,25 @@ ILLEGAL = "ACTION: check\nAMOUNT: 0\nREASON: Free card."
 ATTEMPTS_WITH_FULL_BUDGET = 1 + len(decide.BACKOFF)
 
 
-def http_response(status: int, body: dict | None = None, raw: bytes | None = None) -> requests.Response:
-    response = requests.Response()
-    response.status_code = status
-    response.url = openrouter.API_URL
-    response.reason = {429: "Too Many Requests", 502: "Bad Gateway", 503: "Service Unavailable"}.get(status, "OK")
-    response._content = raw if raw is not None else json.dumps(body or {}).encode()
-    return response
+def http_response(status: int, body: dict | None = None, raw: bytes | None = None, headers: dict | None = None) -> httpx.Response:
+    return httpx.Response(status, content=raw if raw is not None else json.dumps(body or {}).encode(), headers=headers)
 
 
 def openrouter_body(content: str, finish_reason: str = "stop", usage: dict | None = None) -> dict:
     return {"model": "microsoft/phi-4", "choices": [{"finish_reason": finish_reason, "message": {"content": content}}], "usage": usage or {}}
 
 
-class FakeTransport:
-    def __init__(self, *outcomes, clock: FakeClock | None = None, seconds_per_call: float = 0.0):
-        self.outcomes = list(outcomes)
-        self.clock = clock
-        self.seconds_per_call = seconds_per_call
-        self.timeouts: list[float] = []
-
-    def post(self, url, headers, json, timeout):
-        self.timeouts.append(timeout)
-        if len(self.timeouts) > len(self.outcomes):
-            raise AssertionError("the transport was used more often than scripted")
-        if self.clock is not None:
-            self.clock.advance(self.seconds_per_call)
-        outcome = self.outcomes[len(self.timeouts) - 1]
-        if isinstance(outcome, BaseException):
-            raise outcome
-        return outcome
-
-    @property
-    def count(self) -> int:
-        return len(self.timeouts)
-
-
 FAILURE_KINDS = [
-    pytest.param(lambda: requests.ConnectionError("network unreachable"), "api_error", id="network error"),
+    pytest.param(lambda: httpx.ConnectError("network unreachable"), "api_error", id="network error"),
+    pytest.param(lambda: httpx.ReadError(""), "api_error", id="connection dropped without a message"),
+    pytest.param(lambda: http_response(302, headers={"Location": "https://openrouter.ai/moved"}), "api_error", id="redirect 302"),
     pytest.param(lambda: http_response(429, {"error": {"message": "rate limited"}}), "api_error", id="rate limited 429"),
     pytest.param(lambda: http_response(502), "api_error", id="bad gateway 502"),
     pytest.param(lambda: http_response(503), "api_error", id="service unavailable 503"),
     pytest.param(lambda: http_response(200, {"error": {"message": "upstream overloaded"}}), "api_error", id="error in a 200 body"),
     pytest.param(lambda: http_response(200, {"error": "rate limited"}), "api_error", id="error string in a 200 body"),
     pytest.param(lambda: http_response(200, raw=b"<html>Bad gateway</html>"), "api_error", id="html body"),
+    pytest.param(lambda: http_response(200, raw=b'{"id": "\xff"}'), "api_error", id="body that is not UTF-8"),
     pytest.param(lambda: http_response(200, raw=b"null"), "api_error", id="null body"),
     pytest.param(lambda: http_response(200, {}), "api_error", id="no choices"),
     pytest.param(lambda: http_response(200, {"choices": []}), "api_error", id="empty choices"),
@@ -65,7 +40,7 @@ FAILURE_KINDS = [
     pytest.param(lambda: http_response(200, {"choices": [{"finish_reason": "stop"}]}), "api_error", id="choice without message"),
     pytest.param(lambda: http_response(200, {"choices": [{"message": None}]}), "api_error", id="null message"),
     pytest.param(lambda: http_response(200, {"choices": [{"message": {"content": ["x"]}}]}), "api_error", id="list content"),
-    pytest.param(lambda: requests.ConnectTimeout("connect timed out"), "timeout", id="connect timeout"),
+    pytest.param(lambda: httpx.ConnectTimeout("connect timed out"), "timeout", id="connect timeout"),
 ]
 
 
@@ -80,12 +55,7 @@ def clock(monkeypatch):
 def transport_for(monkeypatch):
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
 
-    def install(*outcomes, **kw):
-        transport = FakeTransport(*outcomes, **kw)
-        monkeypatch.setattr(openrouter.requests, "post", transport.post)
-        return transport
-
-    return install
+    return lambda *outcomes: FakeTransport(*outcomes).install(monkeypatch)
 
 
 @pytest.mark.parametrize("failure,status", FAILURE_KINDS)
@@ -123,8 +93,9 @@ def test_an_empty_reply_twice_is_unparseable_after_two_calls(clock, transport_fo
     assert (transport.count, out["status"], out["retried"], len(out["attempts"])) == (2, "unparseable", True, 2)
 
 
-def test_a_read_timeout_through_the_transport_is_not_retried(clock, transport_for):
-    transport = transport_for(requests.ReadTimeout("slow body"), http_response(200, openrouter_body(GOOD)))
+def test_a_read_timeout_through_the_transport_is_not_retried(clock, transport_for, monkeypatch):
+    monkeypatch.setattr(decide, "REQUEST_TIMEOUT", 0.05)
+    transport = transport_for(NO_ANSWER, http_response(200, openrouter_body(GOOD)))
     out = decide.decide(preflop_request(), openrouter.complete)
     assert (out["status"], transport.count, clock.slept) == ("timeout", 1, [])
 

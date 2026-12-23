@@ -2,6 +2,7 @@ Agents on David's Mac: read `~/dcstack/rules/everyone.md` and your role's file b
 
 ## Project
 A real-time poker benchmark for LLMs: Go engine (`engine/`), Python model service (`llm/`), Next.js site (`web/`), dataset exporter (`dataset/`).
+The model service stays a separate Python service.
 Live: https://no-llmit.com and the engine https://no-llmit-engine-production.up.railway.app, whose `/api/usage` shows the provider, hours and tables on.
 
 ## Commands

@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { openAboutTab, routeToStatsEngine } from './fixture/table';
 import { WHY_SWITCH_MS, resultLine, sourceLine, stopOf, whyBeats, whyHands, type WhyDecision, type WhyExamples, type WhyHand } from '../src/lib/whyReplay';
 
-const EXAMPLES = JSON.parse(readFileSync(path.join(__dirname, '..', 'public', 'example-hands.json'), 'utf8')) as WhyExamples;
+const EXAMPLES = JSON.parse(readFileSync(path.join(__dirname, '..', 'public', 'why-hands.json'), 'utf8')) as WhyExamples;
 const PICKED = EXAMPLES.picks.filter(e => e.hand);
 const HANDS = whyHands(EXAMPLES);
 const quoted = (s: string) => `“${s}”`;

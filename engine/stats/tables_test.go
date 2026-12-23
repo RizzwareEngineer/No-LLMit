@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"math"
 	"reflect"
-	"strconv"
 	"testing"
 
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
@@ -68,7 +67,7 @@ func TestEachLiveTableGetsItsOwnMatrixOfOnlyItsHands(t *testing.T) {
 				for _, seat := range h.Seats {
 					if h.TableKey == tb.Key && seat.Name == m.Name {
 						dealt++
-						net += float64(h.Result.Net[strconv.Itoa(seat.Seat)]*s.Scope.BigBlind) / float64(h.Config.BigBlind)
+						net += float64(h.Result.Net[seat.Seat]*s.Scope.BigBlind) / float64(h.Config.BigBlind)
 					}
 				}
 			}

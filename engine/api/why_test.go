@@ -2,8 +2,8 @@ package api
 
 import (
 	"encoding/json"
-	"fmt"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -38,44 +38,20 @@ func cloneRecord(t *testing.T, r history.HandRecord) history.HandRecord {
 	return out
 }
 
-type whyFrame struct {
-	Seq     int             `json:"seq"`
-	Table   string          `json:"table"`
-	Type    MessageType     `json:"type"`
-	Payload json.RawMessage `json:"payload"`
-}
-
-func replayed(t *testing.T, r history.HandRecord) []whyFrame {
+func replayed(t *testing.T, r history.HandRecord) []TablePayload {
 	t.Helper()
-	raw, err := ReplayHand(r)
+	rows, err := ReplayHand(r)
 	if err != nil {
 		t.Fatal(err)
 	}
-	frames := make([]whyFrame, len(raw))
-	for i, b := range raw {
-		if err := json.Unmarshal(b, &frames[i]); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return frames
+	return rows
 }
 
-func readPayload[T any](t *testing.T, f whyFrame) T {
+func movedAt(t *testing.T, rows []TablePayload, n int) int {
 	t.Helper()
-	var p T
-	if err := json.Unmarshal(f.Payload, &p); err != nil {
-		t.Fatal(err)
-	}
-	return p
-}
-
-func actedAt(t *testing.T, frames []whyFrame, n int) int {
-	t.Helper()
-	i := slices.IndexFunc(frames, func(f whyFrame) bool {
-		return f.Type == MsgLLMAction && readPayload[LLMActionPayload](t, f).Turn == n
-	})
+	i := slices.IndexFunc(rows, func(r TablePayload) bool { return r.Turn != nil && r.Turn.Move != nil && r.Turn.Turn == n })
 	if i < 0 {
-		t.Fatalf("no message for decision %d", n)
+		t.Fatalf("no row for decision %d", n)
 	}
 	return i
 }
@@ -92,13 +68,13 @@ func whyRecord(t *testing.T, hand int) history.HandRecord {
 
 func TestReplayHandReplaysEveryRecordToItsNet(t *testing.T) {
 	for _, r := range whyRecords(t) {
-		frames := replayed(t, r)
-		last := readPayload[GameStatePayload](t, frames[len(frames)-1])
+		rows := replayed(t, r)
+		last := rows[len(rows)-1].State
 		if last.Street != "complete" {
 			t.Fatalf("hand %d: the last state is on the %s", r.HandNumber, last.Street)
 		}
 		for _, s := range r.Seats {
-			got, want := last.Players[s.Seat].Stack-s.StackStart, r.Result.Net[fmt.Sprint(s.Seat)]
+			got, want := last.Players[s.Seat].Stack-s.StackStart, r.Result.Net[s.Seat]
 			if got != want {
 				t.Fatalf("hand %d seat %d: net %d, record %d", r.HandNumber, s.Seat, got, want)
 			}
@@ -112,32 +88,28 @@ func TestReplayHandReplaysEveryRecordToItsNet(t *testing.T) {
 	}
 }
 
-func TestReplayHandSendsTheLiveMessagesInOrder(t *testing.T) {
+func TestReplayHandGoesThroughTheRowsOfTheLiveTableInOrder(t *testing.T) {
 	for _, r := range whyRecords(t) {
-		frames := replayed(t, r)
-		for i, f := range frames {
-			if f.Seq != i+1 || f.Table != fmt.Sprintf("why-%d", r.HandNumber) {
-				t.Fatalf("frame %d: seq %d table %q", i, f.Seq, f.Table)
-			}
-		}
-		if frames[0].Type != MsgHandStart || frames[1].Type != MsgGameState {
-			t.Fatalf("starts %s %s", frames[0].Type, frames[1].Type)
+		rows := replayed(t, r)
+		if first := rows[0]; first.Turn != nil || first.State.HandNumber != r.HandNumber || first.State.Street != "preflop" || first.StartingStack != r.Config.StartingStack {
+			t.Fatalf("starts with %+v", first)
 		}
 		n := 0
-		for i, f := range frames {
-			if f.Type != MsgLLMAction {
+		for i, row := range rows {
+			if row.Turn == nil || row.Turn.Move == nil || row.Turn.Applied {
 				continue
 			}
-			a, said := r.Actions[n], readPayload[LLMActionPayload](t, f)
+			a, turn, said := r.Actions[n], *row.Turn, row.Turn.Move
 			n++
-			if frames[i-1].Type != MsgLLMThinking || frames[i+1].Type != MsgGameState {
-				t.Fatalf("hand %d decision %d is between %s and %s", r.HandNumber, n, frames[i-1].Type, frames[i+1].Type)
+			asked, played := rows[i-1], rows[i+1]
+			if asked.Turn == nil || asked.Turn.Move != nil || asked.Turn.Turn != n || asked.Turn.PlayerIdx != a.Seat || asked.State.Street != a.Street {
+				t.Fatalf("hand %d decision %d comes after %+v", r.HandNumber, n, asked.Turn)
 			}
-			if thinking := readPayload[LLMThinkingPayload](t, frames[i-1]); thinking.Turn != n || thinking.PlayerIdx != a.Seat {
-				t.Fatalf("hand %d decision %d: thinking %+v", r.HandNumber, n, thinking)
+			if !played.Turn.Applied || played.Turn.Turn != n || !reflect.DeepEqual(asked.State, row.State) || reflect.DeepEqual(played.State, row.State) {
+				t.Fatalf("hand %d decision %d is followed by %+v; want the state to change only when the move is played", r.HandNumber, n, played.Turn)
 			}
-			if said.Turn != n || said.PlayerIdx != a.Seat || said.PlayerName != a.Player || said.Status != a.Status {
-				t.Fatalf("hand %d decision %d: %+v", r.HandNumber, n, said)
+			if turn.Turn != n || turn.PlayerIdx != a.Seat || turn.PlayerName != a.Player || said.Status != a.Status {
+				t.Fatalf("hand %d decision %d: %+v", r.HandNumber, n, turn)
 			}
 			if !calledAllIn(a) && (said.Action != a.Applied.Type || said.Amount != a.Applied.Amount) {
 				t.Fatalf("hand %d decision %d shows %s %d, the record says %v", r.HandNumber, n, said.Action, said.Amount, a.Applied)
@@ -155,13 +127,13 @@ func TestReplayHandShowsAnAllInThatPlayedAsACall(t *testing.T) {
 	if a.Parsed.Action != "ALL_IN" || a.Applied != (history.AppliedAction{Type: "CALL", Amount: 1205}) {
 		t.Fatalf("the record says %+v, played as %+v", a.Parsed, a.Applied)
 	}
-	frames := replayed(t, r)
-	i := actedAt(t, frames, 16)
-	if said := readPayload[LLMActionPayload](t, frames[i]); said.Action != "ALL_IN" || said.Amount != 0 || said.Reason != a.Parsed.Reason {
-		t.Fatalf("the message says %+v", said)
+	rows := replayed(t, r)
+	i := movedAt(t, rows, 16)
+	if said := rows[i].Turn.Move; said.Action != "ALL_IN" || said.Amount != 0 || said.Reason != a.Parsed.Reason {
+		t.Fatalf("the move says %+v", said)
 	}
-	for _, f := range frames[i+1:] {
-		if p := readPayload[GameStatePayload](t, f).Players[a.Seat]; p.LastAction != "ALL-IN" || p.LastAmount != 0 || p.Status != "active" {
+	for _, row := range rows[i+1:] {
+		if p := row.State.Players[a.Seat]; p.LastAction != "ALL-IN" || p.LastAmount != 0 || p.Status != "active" {
 			t.Fatalf("the seat shows %+v", p)
 		}
 	}
@@ -173,25 +145,22 @@ func TestReplayHandShowsTheAllInOnlyWhileTheCallIsTheSeatsLastMove(t *testing.T)
 	seat := r.Actions[n-1].Seat
 	plain := replayed(t, r)
 	r.Actions[n-1].Parsed.Action = "ALL_IN"
-	frames := replayed(t, r)
-	from := actedAt(t, frames, n)
+	rows := replayed(t, r)
+	from := movedAt(t, rows, n)
 	next := slices.IndexFunc(r.Actions[n:], func(a history.ActionRecord) bool { return a.Seat == seat })
 	if next < 0 {
 		t.Fatal("the seat does not act again, so the hand proves nothing")
 	}
-	until := actedAt(t, frames, r.Actions[n+next].N)
+	until := movedAt(t, rows, r.Actions[n+next].N)
 	marked := 0
-	for i, f := range frames {
-		if f.Type != MsgGameState {
-			continue
-		}
-		got, was := readPayload[GameStatePayload](t, f).Players[seat], readPayload[GameStatePayload](t, plain[i]).Players[seat]
-		if i > from && i < until && was.LastAction == "CALL" {
+	for i, row := range rows {
+		got, was := row.State.Players[seat], plain[i].State.Players[seat]
+		if i > from && i <= until && was.LastAction == "CALL" {
 			marked++
 			was.LastAction, was.LastAmount = "ALL-IN", 0
 		}
 		if got.LastAction != was.LastAction || got.LastAmount != was.LastAmount {
-			t.Fatalf("frame %d shows %s %d, want %s %d", i, got.LastAction, got.LastAmount, was.LastAction, was.LastAmount)
+			t.Fatalf("row %d shows %s %d, want %s %d", i, got.LastAction, got.LastAmount, was.LastAction, was.LastAmount)
 		}
 	}
 	if marked == 0 {
@@ -209,8 +178,8 @@ func TestReplayHandShowsAFallbackAsTheLiveTableDoes(t *testing.T) {
 		if c.status == "illegal" && r.Actions[c.n-1].Parsed.Reason == "" {
 			t.Fatalf("hand %d decision %d has no reason to hide", c.hand, c.n)
 		}
-		frames := replayed(t, r)
-		if said := readPayload[LLMActionPayload](t, frames[actedAt(t, frames, c.n)]); said.Status != c.status || said.Reason != "" || said.Action != "FOLD" {
+		rows := replayed(t, r)
+		if said := rows[movedAt(t, rows, c.n)].Turn.Move; said.Status != c.status || said.Reason != "" || said.Action != "FOLD" {
 			t.Fatalf("hand %d decision %d: %+v", c.hand, c.n, said)
 		}
 	}
@@ -219,7 +188,7 @@ func TestReplayHandShowsAFallbackAsTheLiveTableDoes(t *testing.T) {
 func TestReplayHandFailsLoudly(t *testing.T) {
 	base := whyRecord(t, 29)
 	cases := map[string]func(r *history.HandRecord){
-		"net":     func(r *history.HandRecord) { r.Result.Net["8"]++ },
+		"net":     func(r *history.HandRecord) { r.Result.Net[8]++ },
 		"applied": func(r *history.HandRecord) { r.Actions[3].Applied.Type = "CALL" },
 		"seat":    func(r *history.HandRecord) { r.Actions[0].Seat++ },
 		"rejected": func(r *history.HandRecord) {

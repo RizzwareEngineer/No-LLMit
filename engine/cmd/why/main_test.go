@@ -8,10 +8,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/rizzwareengineer/no-LLMit/engine/api"
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
 )
 
-const shipped = "../../../web/public/example-hands.json"
+const shipped = "../../../web/public/why-hands.json"
 
 func generated(t *testing.T) []byte {
 	t.Helper()
@@ -32,23 +33,14 @@ func TestShippedFilesMatchTheGenerator(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(got, generated(t)) {
-		t.Fatal("web/public/example-hands.json differs from the generator: run `cd engine && go run ./cmd/why`")
+		t.Fatal("web/public/why-hands.json differs from the generator: run `cd engine && go run ./cmd/why`")
 	}
 }
 
 func TestEveryPickNamesADecisionOfItsPlayer(t *testing.T) {
 	var file struct {
-		Picks []example `json:"picks"`
-		Hands map[string]struct {
-			StartingStack int `json:"startingStack"`
-			Frames        []struct {
-				Type    string `json:"type"`
-				Payload struct {
-					Turn       int    `json:"turn"`
-					PlayerName string `json:"playerName"`
-				} `json:"payload"`
-			} `json:"frames"`
-		} `json:"hands"`
+		Picks []example                     `json:"picks"`
+		Hands map[string][]api.TablePayload `json:"hands"`
 	}
 	if err := json.Unmarshal(generated(t), &file); err != nil {
 		t.Fatal(err)
@@ -62,13 +54,13 @@ func TestEveryPickNamesADecisionOfItsPlayer(t *testing.T) {
 		}
 		used[e.Hand] = true
 		h := file.Hands[e.Hand]
-		if h.StartingStack != 2000 {
-			t.Errorf("hand %s: starting stack %d, the record says 2000", e.Hand, h.StartingStack)
-		}
 		var by []string
-		for _, f := range h.Frames {
-			if f.Type == "llm_action" && f.Payload.Turn == e.N {
-				by = append(by, f.Payload.PlayerName)
+		for _, row := range h {
+			if row.StartingStack != 2000 {
+				t.Errorf("hand %s: starting stack %d, the record says 2000", e.Hand, row.StartingStack)
+			}
+			if turn := row.Turn; turn != nil && turn.Turn == e.N && turn.Move != nil && !turn.Applied {
+				by = append(by, turn.PlayerName)
 			}
 		}
 		if !slices.Equal(by, []string{e.Player}) {
@@ -95,7 +87,7 @@ func TestGenerateFailsLoudly(t *testing.T) {
 		"no such n":         {list: []pick{{hand, 99}}, want: "has no decision 99"},
 		"n is zero":         {list: []pick{{hand, 0}}, want: "has no decision 0"},
 		"one model twice":   {list: []pick{{hand, 16}, {"tbl_048a61-000031", 5}}, want: "already has a hand"},
-		"bad record":        {list: []pick{{hand, 3}}, change: func(r *history.HandRecord) { r.Result.Net["8"]++ }, want: "the net per seat"},
+		"bad record":        {list: []pick{{hand, 3}}, change: func(r *history.HandRecord) { r.Result.Net[8]++ }, want: "the net per seat"},
 		"no starting stack": {list: []pick{{hand, 3}}, change: func(r *history.HandRecord) { r.Config.StartingStack = 0 }, want: "no starting stack"},
 	} {
 		records, err := readRecords("../../history/testdata/why_hands.jsonl")

@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GameStream, type ServerMessage } from './api';
+import { frameOf, moveOf, rowOf, turnOf } from '../../tests/fixture/rows';
+import { GameStream } from './api';
+import type { TablePayload, TurnPayload } from './contract';
 import type { StatsResponse } from './stats';
-import { EMPTY_TABLE, type Tables, applyMessage, applyStats, arrive, arrivedClock, arrivedDealAt, clockMs } from './stream';
+import { EMPTY_TABLE, type Clock, type Tables, applyStats, applyTables, arrive, arrivedClock, arrivedDealAt, clockMs } from './stream';
 
 type Handler = ((e: Event) => void) | null;
 let opened: FakeEventSource[] = [];
@@ -17,7 +19,7 @@ class FakeEventSource {
 const last = () => opened.at(-1)!;
 const fail = () => last().onerror!(new Event('error'));
 const open = () => last().onopen!(new Event('open'));
-const message = () => last().onmessage!({ data: JSON.stringify({ seq: 1, type: 'snapshot', payload: { tables: {} } }) });
+const message = () => last().onmessage!({ data: JSON.stringify(frameOf({})) });
 const wait = () => vi.advanceTimersByTime(30_000);
 
 const seeded = (seed: number) => () => { seed = (seed * 1103515245 + 12345) % 2 ** 31; return seed / 2 ** 31; };
@@ -52,15 +54,24 @@ describe("the stream client's reconnect loop", () => {
     expect(opened.slice(0, 2).every(es => es.closed), 'every failed stream is closed by the client').toBe(true);
   });
 
-  it('ends at gave_up after ten failed reconnects, and Retry starts a fresh round', () => {
+  it('says gave_up after ten failed reconnects, still tries in the background without taking that back, and Retry starts a fresh round', () => {
     const { s, statuses } = start();
     fail();
     for (let i = 0; i < 10; i++) { expect(statuses.at(-1)).toBe('reconnecting'); wait(); fail(); }
     expect(statuses.at(-1)).toBe('gave_up');
     expect(opened.length).toBe(11);
-    wait();
-    expect(opened.length, 'nothing more after giving up').toBe(11);
-    s.retry(); open();
+    vi.advanceTimersByTime(9_999);
+    expect(opened.length, 'at most every 10 s').toBe(11);
+    wait(); fail();
+    expect(opened.length).toBe(12);
+    expect(statuses.slice(-2), 'the page keeps saying that it cannot reach the server').toEqual(['gave_up', 'gave_up']);
+    wait(); open();
+    expect(statuses.at(-1), 'an engine that comes back is found without a click').toBe('open');
+    fail();
+    expect(statuses.at(-1)).toBe('gave_up');
+    s.retry();
+    expect(statuses.at(-1)).toBe('reconnecting');
+    open();
     expect(statuses.at(-1)).toBe('open');
   });
 
@@ -77,6 +88,13 @@ describe("the stream client's reconnect loop", () => {
     expect(again.statuses.at(-1), 'a message starts the count over').toBe('reconnecting');
   });
 
+  it('says reconnecting and never open on an address that answers 404', () => {
+    const { statuses } = start();
+    for (let i = 0; i < 3; i++) { last().readyState = 2; fail(); wait(); }
+    expect(new Set(statuses)).toEqual(new Set(['reconnecting']));
+    expect(opened.every(es => es.url.endsWith('/live'))).toBe(true);
+  });
+
   it('waits at most 1 s for the first reopen, and 2 s x n x 0.5 to 1.5 for later ones', () => {
     vi.spyOn(Math, 'random').mockReturnValue(0.999);
     start();
@@ -91,257 +109,187 @@ describe("the stream client's reconnect loop", () => {
 
 const T = 'tbl_0000000000000001';
 const state = (handNumber: number, more: Record<string, unknown> = {}) => ({ handNumber, players: [], ...more });
-type Frame = { seq?: number; table?: string; type: ServerMessage['type']; payload: unknown };
-const msg = (m: Frame): ServerMessage => ({ seq: 1, ...m }) as ServerMessage;
-const snap = (t: Record<string, unknown>) => msg({ seq: 9, type: 'snapshot', payload: { tables: { [T]: { state: state(4), turn: null, notice: null, buttonCards: [], buttonWinner: null, turnApplied: false, ...t } } } });
-const thinkingTurn = (turn: number, playerIdx: number, budgetMs?: number, elapsedMs?: number) => ({ type: 'llm_thinking' as const, payload: { turn, playerIdx, playerName: 'B', budgetMs, elapsedMs } });
-const actionTurn = (turn: number) => ({ type: 'llm_action' as const, payload: { turn, playerIdx: 2, playerName: 'B', action: 'RAISE', amount: 60, reason: 'strong' } });
+const thinking = (turn: number, playerIdx = 2, startedAt = 0, budgetMs = 45_000) => turnOf(turn, playerIdx, 'B', { startedAt, budgetMs });
+const moved = (turn: TurnPayload, at: number, applied = false): TurnPayload => ({ ...turn, move: moveOf('RAISE', 60, 'strong', { at }), applied });
+const go = (t: Tables, row: TablePayload, now = 0, receivedAt = now, key = T) => applyTables(t, frameOf({ [key]: row }, now), receivedAt);
 
-describe("the stream's messages reduced to the tables on screen", () => {
-  it('keeps the turn on screen through a snapshot and replaces everything else', () => {
-    let t = applyMessage({}, msg({ table: T, type: 'game_state', payload: state(4) }), 0);
-    t = applyMessage(t, msg({ seq: 2, table: T, type: 'table_notice', payload: { kind: 'cap', message: 'x' } }), 0);
-    t = applyMessage(t, msg({ seq: 3, table: T, type: 'button_card', payload: { playerIdx: 0, playerName: 'A', card: 'Ah' } }), 0);
-    const thinking = { type: 'llm_thinking' as const, payload: { turn: 5, playerIdx: 2, playerName: 'B', budgetMs: 45000, elapsedMs: 0 } };
-    t = applyMessage(t, msg({ seq: 4, table: T, ...thinking }), 1000);
-    const kept = applyMessage(t, snap({ turn: thinking, buttonCards: [{ playerIdx: 0, playerName: 'A', card: 'Ah' }] }), 5000);
+describe('the rows of the stream as the tables on screen', () => {
+  it('keeps the turn on screen through a whole update and replaces everything else', () => {
+    const cards = [{ playerIdx: 0, playerName: 'A', card: 'Ah' }], turn = thinking(5, 2, 1000);
+    const t = go({}, rowOf(state(4), { notice: { kind: 'cap', message: 'x' }, buttonCards: cards, turn }), 1000);
+    const kept = go(t, rowOf(state(4), { buttonCards: cards, turn }), 5000);
     expect(kept[T].display, 'same hand and turn: display kept').toBe(t[T].display);
     expect(kept[T].clock, 'and the clock').toBe(t[T].clock);
+    expect(kept[T].gameState, 'and the state, which did not change').toBe(t[T].gameState);
     expect(kept[T].notice, 'a null notice clears the one on screen').toBeNull();
     expect(kept[T].buttonDetermination!.cards.length, 'button cards replaced, not appended').toBe(1);
-    const fresh = applyMessage(t, snap({ turn: { type: 'llm_thinking', payload: { turn: 6, playerIdx: 3, playerName: 'C', budgetMs: 45000, elapsedMs: 20000 } } }), 5000);
-    expect(fresh[T].clock!.received, 'another turn: set as if just arrived').toBe(5000);
-    expect(fresh[T].clock!.elapsedMs, 'with the time the turn had already run').toBe(20000);
-    expect(applyMessage(t, snap({}), 5000)[T].display, 'a null turn clears the display').toBeNull();
-    expect(Object.keys(applyMessage(t, msg({ seq: 9, type: 'snapshot', payload: { tables: {} } }), 0)), 'tables absent are dropped').toEqual([]);
+    const fresh = go(t, rowOf(state(4), { turn: thinking(6, 3, 2000) }), 5000)[T];
+    expect(fresh.clock!.id, 'another turn: another clock').not.toBe(t[T].clock!.id);
+    expect(clockMs(fresh.clock!, 5000), 'less the time the turn had already run').toBe(42_000);
+    expect(go(t, rowOf(state(4)), 5000)[T].display, 'a null turn clears the display').toBeNull();
+    expect(applyTables(t, frameOf({ other: rowOf(state(1)) }, 0), 0)[T], 'a table that an update does not name stays as it is').toBe(t[T]);
+    expect(Object.keys(applyTables(t, frameOf({}, 0, { all: true }), 0)), 'a whole update drops the tables it does not name').toEqual([]);
+    expect(applyTables(t, { now: 0 }, 0)).toEqual(t);
   });
 
-  it('shows thinking, reasoning or revealed from a snapshot, and keeps the very display object of the turn on screen', () => {
-    const thinking = thinkingTurn(5, 2, 45000, 0);
-    const action = actionTurn(5);
-    const phase = (t: Tables) => t[T].display!.phase;
-    expect(phase(applyMessage({}, snap({ turn: thinking }), 0))).toBe('thinking');
-    expect(phase(applyMessage({}, snap({ turn: action }), 0))).toBe('reasoning');
-    expect(phase(applyMessage({}, snap({ turn: action, turnApplied: true }), 0))).toBe('revealed');
+  it('reads the phase from the row, and keeps the very display object of the turn on screen', () => {
+    const turn = thinking(5, 2, 1000);
+    const phase = (more: TurnPayload) => go({}, rowOf(state(4), { turn: more }))[T].display!.phase;
+    expect([phase(turn), phase(moved(turn, 3000)), phase(moved(turn, 3000, true))]).toEqual(['thinking', 'reasoning', 'revealed']);
 
-    let t = applyMessage({}, msg({ table: T, type: 'game_state', payload: state(4) }), 0);
-    t = applyMessage(t, msg({ seq: 2, table: T, ...thinking }), 1000);
-    const think = t[T];
-    const acted = applyMessage(t, snap({ turn: action }), 4000)[T];
-    expect(acted.display!.phase).toBe('reasoning');
-    expect(acted.display!.turn).toBe(5);
-    expect(acted.clock, 'the shot clock is kept, stopped: the move has arrived').toEqual({ ...think.clock, running: false, stoppedAt: 4000 });
-    expect(clockMs(acted.clock!, 60000), 'a stopped clock holds the time left when the move arrived, however late it is read').toBe(45000 - (4000 - 1000));
-
-    t = applyMessage(t, msg({ seq: 3, table: T, ...action }), 3000);
-    const reasoning = t[T];
-    expect(reasoning.clock, 'a live llm_action stops the clock').toEqual({ ...think.clock, running: false, stoppedAt: 3000 });
-    const same = applyMessage(t, snap({ turn: action }), 6000)[T];
-    expect(same.display, 'the same turn keeps the very same display object').toBe(reasoning.display);
-    expect(same.clock).toBe(reasoning.clock);
-    const applied = applyMessage(t, snap({ turn: action, turnApplied: true }), 6000)[T];
-    expect(applied.display!.phase, 'applied: reasoning moves to revealed').toBe('revealed');
-    expect(applied.clock!.running).toBe(false);
-
-    t = applyMessage(t, msg({ seq: 4, table: T, type: 'game_state', payload: state(4) }), 7000);
-    const revealed = t[T];
-    const again = applyMessage(t, snap({ turn: action, turnApplied: true }), 9000)[T];
-    expect(again.display, 'revealed stays the very same object').toBe(revealed.display);
-    expect(again.clock).toBe(revealed.clock);
-
-    const replaced = applyMessage(t, snap({ turn: actionTurn(7), turnApplied: true }), 9000)[T];
-    expect(replaced.display, 'a different turn replaces it').not.toBe(revealed.display);
-    expect(replaced.display!.turn).toBe(7);
+    const think = go({}, rowOf(state(4), { turn }), 1000);
+    const reasoning = go(think, rowOf(state(4), { turn: moved(turn, 3000) }), 3000);
+    expect(reasoning[T].clock, 'the move stops the clock of its turn').toEqual({ ...think[T].clock, stoppedAt: 3000 });
+    expect(clockMs(reasoning[T].clock!, 60_000), 'a stopped clock holds the time left when the move was made, however late it is read').toBe(43_000);
+    const again = go(reasoning, rowOf(state(4), { turn: moved(turn, 3000) }), 6000)[T];
+    expect(again.display, 'the same turn keeps the very same display object').toBe(reasoning[T].display);
+    expect(again.clock).toBe(reasoning[T].clock);
+    const revealed = go(reasoning, rowOf(state(4), { turn: moved(turn, 3000, true) }), 7000);
+    expect(revealed[T].display!.phase).toBe('revealed');
+    expect(revealed[T].clock).toBe(reasoning[T].clock);
+    const still = go(revealed, rowOf(state(4, { pot: 9 }), { turn: moved(turn, 3000, true) }), 9000)[T];
+    expect(still.display, 'revealed stays the very same object').toBe(revealed[T].display);
+    expect(go(revealed, rowOf(state(4), { turn: moved(thinking(7, 2, 8000), 9000, true) }), 9000)[T].display!.turn, 'a different turn replaces it').toBe(7);
   });
 
-  it("carries a snapshot's peeked seats into the table view, and the next game_state replaces them", () => {
-    let t = applyMessage({}, snap({ state: state(4, { peeked: [3, 5] }), turn: { type: 'llm_thinking', payload: { turn: 2, playerIdx: 5, playerName: 'E' } } }), 1000);
+  it("carries a row's peeked seats into the table view, and the next row replaces them", () => {
+    let t = go({}, rowOf(state(4, { peeked: [3, 5] })));
     expect((t[T].gameState as unknown as { peeked: number[] }).peeked).toEqual([3, 5]);
-    t = applyMessage(t, msg({ seq: 10, table: T, type: 'game_state', payload: state(4, { peeked: [3, 5, 6] }) }), 2000);
+    t = go(t, rowOf(state(4, { peeked: [3, 5, 6] })));
     expect((t[T].gameState as unknown as { peeked: number[] }).peeked).toEqual([3, 5, 6]);
   });
 
-  it("counts the shot clock from the engine's budget, from the time the turn had already run when it was received", () => {
-    const thinking = (budgetMs?: number, elapsedMs?: number) => msg({ seq: 2, table: T, type: 'llm_thinking', payload: { turn: 3, playerIdx: 1, playerName: 'A', budgetMs, elapsedMs } });
-    let t = applyMessage({}, thinking(45000, 0), 1000);
-    expect(clockMs(t[T].clock!, 1000), 'live: the whole budget').toBe(45000);
-    expect(clockMs(t[T].clock!, 11000), '10 s later').toBe(35000);
-    t = applyMessage({}, snap({ turn: { type: 'llm_thinking', payload: { turn: 3, playerIdx: 1, playerName: 'A', budgetMs: 45000, elapsedMs: 20480 } } }), 7000);
-    expect(clockMs(t[T].clock!, 7000)).toBe(45000 - 20480);
-    expect(clockMs(t[T].clock!, 17000)).toBe(45000 - 20480 - 10000);
-    expect(applyMessage({}, thinking(undefined, undefined), 1000)[T].clock).toBeNull();
-    expect(applyMessage({}, snap({ turn: { type: 'llm_thinking', payload: { turn: 3, playerIdx: 1, playerName: 'A', elapsedMs: 5000 } } }), 1000)[T].clock).toBeNull();
-    expect(applyMessage({}, thinking(30000), 1000)[T].clock!.elapsedMs, 'no elapsed time: none run').toBe(0);
-  });
-
-  it("clears the last hand's turn, clock and notice on hand_start, and never carries a turn into the next hand when turn numbers start over", () => {
-    let t = applyMessage({}, msg({ table: T, type: 'game_state', payload: state(4) }), 0);
-    t = applyMessage(t, msg({ seq: 2, table: T, type: 'table_notice', payload: { kind: 'saving', message: 'x' } }), 0);
-    t = applyMessage(t, msg({ seq: 3, table: T, ...thinkingTurn(1, 2, 45000, 0) }), 1000);
-    expect(applyMessage(t, msg({ seq: 4, table: T, type: 'table_notice', payload: { kind: '', message: '' } }), 0)[T].notice, 'an empty notice clears it').toBeNull();
-    const next = applyMessage(t, msg({ seq: 4, table: T, type: 'hand_start', payload: {} }), 2000)[T];
-    expect([next.display, next.clock, next.notice, next.buttonDetermination]).toEqual([null, null, null, null]);
-    const joined = applyMessage(t, snap({ state: state(5), turn: thinkingTurn(1, 3, 45000, 0) }), 3000)[T];
-    expect(joined.display).not.toBe(t[T].display);
+  it('never carries a turn, its clock or a notice into the next hand when turn numbers start over', () => {
+    const t = go({}, rowOf(state(4), { turn: thinking(1, 2, 1000), notice: { kind: 'saving', message: 'x' }, buttonWinner: { playerIdx: 0, playerName: 'A' } }), 1000);
+    const dealt = go(t, rowOf(state(5)), 2000)[T];
+    expect([dealt.display, dealt.clock, dealt.notice, dealt.buttonDetermination]).toEqual([null, null, null, null]);
+    const joined = go(t, rowOf(state(5), { turn: thinking(1, 3, 3000) }), 3000)[T];
     expect(joined.display!.playerIdx).toBe(3);
-    expect(joined.clock!.received).toBe(3000);
+    expect(joined.clock!.id).not.toBe(t[T].clock!.id);
+    expect(clockMs(joined.clock!, 3000)).toBe(45_000);
   });
 
-  it('builds one table from a sequence of live messages', () => {
-    let t = applyMessage({}, msg({ table: T, type: 'game_state', payload: state(1, { nextHandInMs: 0 }) }), 100);
-    expect(t[T]).toEqual({ ...EMPTY_TABLE, gameState: state(1, { nextHandInMs: 0 }), dealAt: null });
-    t = applyMessage(t, msg({ table: T, type: 'table_notice', payload: { kind: 'outage', message: 'down' } }), 300);
-    expect(t[T].notice).toEqual({ kind: 'outage', message: 'down' });
-    t = applyMessage(t, msg({ table: T, type: 'button_card', payload: { playerIdx: 0, playerName: 'A', card: 'Ah' } }), 400);
-    t = applyMessage(t, msg({ table: T, type: 'button_card', payload: { playerIdx: 1, playerName: 'B', card: 'Kd' } }), 500);
-    expect(t[T].buttonDetermination).toEqual({ cards: [{ playerIdx: 0, playerName: 'A', card: 'Ah' }, { playerIdx: 1, playerName: 'B', card: 'Kd' }], winnerIdx: null, winnerName: null, isComplete: false });
-    t = applyMessage(t, msg({ table: T, type: 'button_winner', payload: { playerIdx: 0, playerName: 'A' } }), 600);
-    expect(t[T].buttonDetermination).toMatchObject({ winnerIdx: 0, winnerName: 'A', isComplete: true });
-    t = applyMessage(t, msg({ table: T, type: 'hand_start', payload: {} }), 700);
-    expect([t[T].notice, t[T].buttonDetermination]).toEqual([null, null]);
-    t = applyMessage(t, msg({ table: T, ...thinkingTurn(1, 2, 30000, 0) }), 800);
+  it('builds one table from a sequence of rows', () => {
+    const cards = [{ playerIdx: 0, playerName: 'A', card: 'Ah' }, { playerIdx: 1, playerName: 'B', card: 'Kd' }];
+    let t = go({}, rowOf(state(1), { notice: { kind: 'outage', message: 'down' } }), 100);
+    expect(t[T]).toEqual({ ...EMPTY_TABLE, gameState: state(1), notice: { kind: 'outage', message: 'down' } });
+    t = go(t, rowOf(state(1), { buttonCards: cards }), 500);
+    expect(t[T].buttonDetermination).toEqual({ cards, winnerName: null, isComplete: false });
+    t = go(t, rowOf(state(1), { buttonCards: cards, buttonWinner: { playerIdx: 0, playerName: 'A' } }), 600);
+    expect(t[T].buttonDetermination).toEqual({ cards, winnerName: 'A', isComplete: true });
+    const turn = thinking(1, 2, 800, 30_000);
+    t = go(t, rowOf(state(1), { turn }), 800);
     expect(t[T].display).toEqual({ phase: 'thinking', turn: 1, playerIdx: 2, playerName: 'B', reason: null, action: null, amount: 0 });
-    expect(t[T].clock).toEqual({ id: expect.any(Number), budgetMs: 30000, elapsedMs: 0, received: 800, running: true });
-    t = applyMessage(t, msg({ table: T, ...actionTurn(1) }), 2800);
+    expect(t[T].clock).toEqual({ id: expect.any(Number), budgetMs: 30_000, startedAt: 800, stoppedAt: null, ahead: 0 });
+    t = go(t, rowOf(state(1), { turn: moved(turn, 2800) }), 2800);
     expect(t[T].display).toEqual({ phase: 'reasoning', turn: 1, playerIdx: 2, playerName: 'B', reason: 'strong', action: 'RAISE', amount: 60 });
-    expect(t[T].clock).toEqual({ id: expect.any(Number), budgetMs: 30000, elapsedMs: 0, received: 800, running: false, stoppedAt: 2800 });
-    t = applyMessage(t, msg({ table: T, type: 'game_state', payload: state(1, { street: 'complete', nextHandInMs: 5000 }) }), 4000);
-    expect(t[T].display!.phase).toBe('revealed');
-    expect(t[T].clock!.stoppedAt, 'a stopped clock stays where it stopped').toBe(2800);
-    expect(t[T].dealAt, 'the deal: its arrival plus nextHandInMs').toBe(9000);
+    t = go(t, rowOf(state(1, { street: 'complete', nextHandAt: 9000 }), { turn: moved(turn, 2800, true) }), 4000);
+    expect([t[T].display!.phase, t[T].clock!.stoppedAt, t[T].dealAt]).toEqual(['revealed', 2800, 9000]);
   });
 
-  it('reveals nothing and keeps the display when a game_state comes while a seat is thinking', () => {
-    let t = applyMessage({}, msg({ table: T, ...thinkingTurn(1, 2, 30000, 0) }), 0);
-    const before = t[T];
-    t = applyMessage(t, msg({ table: T, type: 'game_state', payload: state(1) }), 1000);
-    expect(t[T].display).toBe(before.display);
-    expect(t[T].clock).toEqual({ ...before.clock, running: false, stoppedAt: 1000 });
+  it("takes a row's depth and off mark, and leaves out what it does not carry", () => {
+    const t = go({}, rowOf(state(4), { startingStack: 2000, off: true }))[T];
+    expect([t.startingStack, t.off]).toEqual([2000, true]);
+    const bare = go({ [T]: t }, rowOf(state(4)))[T];
+    expect(['startingStack' in bare, 'off' in bare, bare.buttonDetermination]).toEqual([false, false, null]);
   });
 
-  it('ignores a table message with no table and a type it does not know, shows a button_winner with no draw as none, and starts an unseen table empty', () => {
-    const t = applyMessage({}, msg({ table: T, type: 'game_state', payload: state(1) }), 0);
-    expect(applyMessage(t, msg({ type: 'game_state', payload: state(2) }), 0)).toBe(t);
-    const unknown = applyMessage(t, msg({ table: T, type: 'stats' as ServerMessage['type'], payload: {} }), 0);
-    expect(unknown[T]).toBe(t[T]);
-    expect(applyMessage({}, msg({ table: T, type: 'button_winner', payload: { playerIdx: 0, playerName: 'A' } }), 0)[T].buttonDetermination, 'a button_winner with no draw shows none').toBeNull();
-    const fresh = applyMessage({}, msg({ table: 'new', type: 'table_notice', payload: { kind: 'closed', message: 'closed' } }), 0);
-    expect(fresh.new, 'a table not seen starts from the empty table').toEqual({ ...EMPTY_TABLE, notice: { kind: 'closed', message: 'closed' } });
-  });
-
-  it('drops the table_stats and the snapshot stats an older engine still sends, and keeps the very tables it held', () => {
-    const old = { hands: 3, models: [{ name: 'A', hands: 3, net_chips: 5, bb100: 1 }] };
-    const held = applyMessage({}, snap({}), 0);
-    const tableStats = (table: string) => msg({ table, type: 'table_stats' as ServerMessage['type'], payload: old });
-    expect(applyMessage(held, tableStats(T), 100)).toBe(held);
-    expect(applyMessage(held, tableStats('unseen'), 100)).toBe(held);
-    expect(applyMessage({}, snap({ stats: old }), 0)).toEqual(held);
-  });
-
-  it("takes a snapshot's depth and button draw, and leaves out what it does not carry", () => {
-    const t = applyMessage({}, snap({ startingStack: 2000, buttonCards: [{ playerIdx: 1, playerName: 'B', card: '2c' }], buttonWinner: { playerIdx: 1, playerName: 'B' } }), 0)[T];
-    expect(t.startingStack).toBe(2000);
-    expect(t.buttonDetermination).toEqual({ cards: [{ playerIdx: 1, playerName: 'B', card: '2c' }], winnerIdx: 1, winnerName: 'B', isComplete: true });
-    const bare = applyMessage({}, snap({}), 0)[T];
-    expect('startingStack' in bare).toBe(false);
-    expect(bare.buttonDetermination).toBeNull();
-    const drawing = applyMessage({}, snap({ buttonCards: [{ playerIdx: 1, playerName: 'B', card: '2c' }] }), 0)[T];
-    expect(drawing.buttonDetermination).toEqual({ cards: [{ playerIdx: 1, playerName: 'B', card: '2c' }], winnerIdx: null, winnerName: null, isComplete: false });
-    const won = applyMessage({}, snap({ buttonWinner: { playerIdx: 3, playerName: 'D' } }), 0)[T];
-    expect(won.buttonDetermination).toEqual({ cards: [], winnerIdx: 3, winnerName: 'D', isComplete: true });
-  });
-
-  it('keeps the last hand and its turn under a notice, and applies the events after a snapshot on top of it', () => {
-    const closed = { kind: 'closed', message: 'The table is closed.', reopensAt: '2026-12-08T09:00:00Z' };
-    const done = state(7, { street: 'complete', communityCards: ['Ah', '6c', '9d', 'Jc', 'Tc'], winners: [{ playerIdx: 2, amount: 120, handDesc: 'Pair of jacks', handType: 'Pair' }] });
-    const opened = applyMessage({}, snap({ state: done, notice: closed, turn: actionTurn(5), turnApplied: true }), 1000)[T];
-    expect([opened.notice, opened.gameState, opened.display!.phase, opened.display!.playerName, opened.display!.action]).toEqual([closed, done, 'revealed', 'B', 'RAISE']);
-    let live = applyMessage({}, msg({ table: T, type: 'game_state', payload: done }), 0);
-    live = applyMessage(live, msg({ table: T, ...thinkingTurn(5, 2, 45000, 0) }), 1000);
-    live = applyMessage(live, msg({ table: T, ...actionTurn(5) }), 3000);
-    const before = live[T];
-    live = applyMessage(live, msg({ table: T, type: 'table_notice', payload: closed }), 4000);
-    expect([live[T].gameState, live[T].display, live[T].clock], 'a notice keeps the hand, the turn and the stopped clock on screen').toEqual([before.gameState, before.display, { ...before.clock, running: false, stoppedAt: 3000 }]);
-
-    let t = applyMessage({}, snap({ state: state(7, { nextHandInMs: 3000 }), notice: { kind: 'cap', message: 'cap' } }), 1000);
-    expect(t[T].dealAt).toBe(4000);
-    t = applyMessage(t, msg({ table: T, type: 'hand_start', payload: {} }), 2000);
-    t = applyMessage(t, msg({ table: T, type: 'game_state', payload: state(8) }), 2100);
-    expect(t[T].gameState!.handNumber).toBe(8);
-    expect(t[T].notice).toBeNull();
-    expect(t[T].dealAt).toBeNull();
-  });
-});
-
-describe('a snapshot onto what the page already holds', () => {
-  it('takes a turn onto a table that had only a notice, and onto a hand on screen with no turn yet', () => {
-    const noticed = applyMessage({}, msg({ table: T, type: 'table_notice', payload: { kind: 'cap', message: 'x' } }), 0);
-    expect(applyMessage(noticed, snap({ turn: thinkingTurn(1, 2, 30000, 0) }), 100)[T].display!.phase).toBe('thinking');
-    const shown = applyMessage({}, msg({ table: T, type: 'game_state', payload: state(4) }), 0);
-    expect(applyMessage(shown, snap({ turn: actionTurn(2) }), 100)[T].display!.phase).toBe('reasoning');
+  it('keeps the last hand and its turn under a notice, and drops the notice and the deal time with the next hand', () => {
+    const closed = { kind: 'closed', message: 'The table is closed.', reopensAt: '2026-12-08T09:00:00Z' } as const;
+    const done = state(7, { street: 'complete', winners: [{ playerIdx: 2, amount: 120 }] }), turn = moved(thinking(5), 3000, true);
+    const live = go({}, rowOf(done, { turn }), 3000), noticed = go(live, rowOf(done, { turn, notice: closed }), 4000);
+    expect(noticed[T].notice).toEqual(closed);
+    expect([noticed[T].gameState, noticed[T].display, noticed[T].clock].map((x, i) => x === [live[T].gameState, live[T].display, live[T].clock][i])).toEqual([true, true, true]);
+    const waiting = go({}, rowOf(state(7, { nextHandAt: 4000 }), { notice: { kind: 'cap', message: 'cap' } }), 1000);
+    expect(waiting[T].dealAt).toBe(4000);
+    const next = go(waiting, rowOf(state(8)), 4100)[T];
+    expect([next.gameState!.handNumber, next.notice, next.dealAt]).toEqual([8, null, null]);
   });
 });
 
 describe('the shot clock', () => {
-  it('holds a stopped clock at the moment it stopped', () => {
-    expect(clockMs({ id: 0, budgetMs: 10_000, elapsedMs: 1000, received: 0, running: false, stoppedAt: 4000 }, 99_000)).toBe(5000);
-    expect(clockMs({ id: 0, budgetMs: 10_000, elapsedMs: 1000, received: 0, running: true }, 4000)).toBe(5000);
-    expect(clockMs({ id: 0, budgetMs: 10_000, elapsedMs: 0, received: 1000, running: false }, 3000), 'stopped with no time: read now').toBe(8000);
+  const HOURS = 5 * 3_600_000;
+
+  it("counts from the engine's times on a visitor's clock that is hours off, in both directions", () => {
+    for (const off of [HOURS, -HOURS, 0]) {
+      const t = go({}, rowOf(state(3, { nextHandAt: 60_000 }), { turn: thinking(3, 1, 10_000) }), 30_480, 30_480 + off)[T];
+      expect(clockMs(t.clock!, 30_480 + off), 'less the time the turn had already run').toBe(45_000 - 20_480);
+      expect(clockMs(t.clock!, 40_480 + off), '10 s later').toBe(45_000 - 30_480);
+      expect(t.dealAt).toBe(60_000 + off);
+    }
+    expect(go({}, rowOf(state(3), { turn: thinking(3, 1, 0, 0) }))[T].clock, 'no budget: no clock').toBeNull();
+  });
+
+  it('knows when the clock stopped for a viewer who gets the move without ever having got the thinking', () => {
+    const t = go({}, rowOf(state(3), { turn: moved(thinking(3, 1, 10_000), 22_000) }), 90_000, 90_000 + HOURS)[T];
+    for (const later of [0, 50_000]) expect(clockMs(t.clock!, 90_000 + HOURS + later)).toBe(33_000);
+  });
+
+  it('neither restarts nor moves when the same turn comes again with another time and network delay, nor does the countdown to the next hand', () => {
+    const turn = thinking(3, 1, 10_000), deal = { nextHandAt: 99_000 };
+    let t = go({}, rowOf(state(3, deal), { turn }), 10_000, 10_040);
+    const { clock, dealAt } = t[T];
+    for (const [now, delay] of [[14_000, 170], [15_000, 3], [30_000, 900]]) {
+      t = go(t, rowOf(state(3, { ...deal, pot: now }), { turn }), now, now + delay);
+      expect(t[T].clock).toBe(clock);
+      expect(t[T].dealAt).toBe(dealAt);
+    }
+    t = go(t, rowOf(state(3), { turn: moved(turn, 31_000) }), 31_000, 32_000);
+    expect(t[T].clock!.id, 'the move stops the same clock').toBe(clock!.id);
+    expect(clockMs(t[T].clock!, 40_000)).toBe(24_000);
   });
 
   it('gives the clock and the deal time as they arrived, ahead of the commit', () => {
-    const M = 'main';
-    const go = (t: Tables, m: Omit<Frame, 'seq'>, at: number) => { t = applyMessage(t, msg({ table: M, ...m }), at); arrive(t); return t; };
-    let t = go({}, { type: 'game_state', payload: { players: [], street: 'flop', pot: 0, nextHandInMs: 0 } }, 0);
-    t = go(t, { type: 'llm_thinking', payload: { turn: 1, playerIdx: 0, playerName: 'A', budgetMs: 45000, elapsedMs: 0 } }, 1000);
-    const committed = t[M].clock!;
-    t = go(t, { type: 'llm_action', payload: { turn: 1, playerIdx: 0, playerName: 'A', action: 'CALL', amount: 1, reason: 'r' } }, 15500);
-    expect(arrivedClock(committed).running, 'the move has arrived: the clock is stopped for the draw').toBe(false);
-    expect(clockMs(arrivedClock(committed), 16000), 'and holds the time left at the move').toBe(45000 - (15500 - 1000));
-    expect(clockMs(committed, 16000)).toBe(45000 - (16000 - 1000));
-    t = go(t, { type: 'llm_thinking', payload: { turn: 2, playerIdx: 1, playerName: 'B', budgetMs: 30000, elapsedMs: 0 } }, 17000);
-    expect(arrivedClock(committed).running, 'the next turn arriving too leaves the old turn stopped').toBe(false);
-    expect(arrivedClock(t[M].clock!)).toBe(t[M].clock);
-    const other = { id: -5, budgetMs: 1, elapsedMs: 0, received: 5, running: true };
+    const at = (t: Tables, row: TablePayload, now: number, key = 'main') => { const next = go(t, row, now, now, key); arrive(next); return next; };
+    const first = thinking(1, 0, 1000);
+    let t = at({}, rowOf(state(1), { turn: first }), 1000);
+    const committed = t.main.clock!;
+    t = at(t, rowOf(state(1), { turn: moved(first, 15_500) }), 15_500);
+    expect(arrivedClock(committed).stoppedAt, 'the move has arrived: the clock is stopped for the draw').toBe(15_500);
+    expect(clockMs(arrivedClock(committed), 16_000), 'and holds the time left at the move').toBe(45_000 - (15_500 - 1000));
+    expect(clockMs(committed, 16_000)).toBe(45_000 - (16_000 - 1000));
+    t = at(t, rowOf(state(1), { turn: thinking(2, 1, 17_000, 30_000) }), 17_000);
+    expect(arrivedClock(committed).stoppedAt, 'the next turn arriving too leaves the old turn stopped').toBe(15_500);
+    expect(arrivedClock(t.main.clock!)).toBe(t.main.clock);
+    const other: Clock = { id: -5, budgetMs: 1, startedAt: 5, stoppedAt: null, ahead: 0 };
     expect(arrivedClock(other), 'a clock never seen is its own').toBe(other);
-    t = go(t, { type: 'game_state', payload: { players: [], street: 'complete', pot: 0, nextHandInMs: 7000 } }, 20000);
-    t = go(t, { table: 'other', type: 'game_state', payload: { players: [], street: 'complete', pot: 0, nextHandInMs: 9000 } }, 20000);
-    go(t, { type: 'game_state', payload: { players: [], street: 'complete', pot: 0, nextHandInMs: 180000 } }, 20000);
-    expect(arrivedDealAt(27000), 'an outage state that moved the deal counts to the new time at once').toBe(200000);
-    expect(arrivedDealAt(29000), "another table's deal is its own").toBe(29000);
-    expect(arrivedDealAt(31000), 'a deal time never seen is its own').toBe(31000);
+    t = at(t, rowOf(state(1, { nextHandAt: 27_000 })), 20_000);
+    t = at(t, rowOf(state(1, { nextHandAt: 29_000 })), 20_000, 'other');
+    at(t, rowOf(state(1, { nextHandAt: 200_000 })), 20_000);
+    expect(arrivedDealAt(27_000), 'an outage state that moved the deal counts to the new time at once').toBe(200_000);
+    expect(arrivedDealAt(29_000), "another table's deal is its own").toBe(29_000);
+    expect(arrivedDealAt(31_000), 'a deal time never seen is its own').toBe(31_000);
   });
 
-  it("keeps two tables' clocks and deal times apart when their frames arrive in the same millisecond", () => {
-    const go = (t: Tables, table: string, m: Omit<Frame, 'seq' | 'table'>, at: number) => { t = applyMessage(t, msg({ table, ...m }), at); arrive(t); return t; };
-    const thinking = { type: 'llm_thinking' as const, payload: { turn: 1, playerIdx: 0, playerName: 'A', budgetMs: 45000, elapsedMs: 0 } };
-    let t = go({}, 'one', thinking, 4_400_000);
-    t = go(t, 'two', thinking, 4_400_000);
+  it("keeps two tables' clocks and deal times apart when their rows arrive in the same millisecond", () => {
+    const at = (t: Tables, key: string, row: TablePayload, now: number) => { const next = go(t, row, now, now, key); arrive(next); return next; };
+    const turn = thinking(1, 0, 4_400_000);
+    let t = at({}, 'one', rowOf(state(1), { turn }), 4_400_000);
+    t = at(t, 'two', rowOf(state(1), { turn }), 4_400_000);
     const one = t.one.clock!, two = t.two.clock!;
-    t = go(t, 'one', { type: 'llm_action', payload: { turn: 1, playerIdx: 0, playerName: 'A', action: 'CALL', amount: 1, reason: 'r' } }, 4_402_000);
-    expect(arrivedClock(one).running, 'the table that moved has its clock stopped').toBe(false);
+    t = at(t, 'one', rowOf(state(1), { turn: moved(turn, 4_402_000) }), 4_402_000);
+    expect(arrivedClock(one).stoppedAt, 'the table that moved has its clock stopped').toBe(4_402_000);
     expect(arrivedClock(two), 'the other table keeps its own running clock').toBe(two);
-    expect(clockMs(arrivedClock(two), 4_410_000)).toBe(45000 - (4_410_000 - 4_400_000));
-    const done = { type: 'game_state' as const, payload: { players: [], street: 'complete', pot: 0, nextHandInMs: 7000 } };
-    t = go(t, 'one', done, 4_420_000);
-    t = go(t, 'two', done, 4_420_000);
-    go(t, 'one', { type: 'game_state', payload: { players: [], street: 'complete', pot: 0, nextHandInMs: 180000 } }, 4_420_000);
+    const done = rowOf(state(1, { nextHandAt: 4_427_000 }));
+    t = at(t, 'one', done, 4_420_000);
+    t = at(t, 'two', done, 4_420_000);
+    at(t, 'one', rowOf(state(1, { nextHandAt: 4_600_000 })), 4_420_000);
     expect(arrivedDealAt(4_427_000), "a deal time two tables share never takes one table's later time").toBe(4_427_000);
   });
 
   it('tells a turn from another by its own identity, not by its times', () => {
-    const seen = { id: -777, budgetMs: 20_000, elapsedMs: 500, received: 777_000, running: false, stoppedAt: 778_000 };
+    const seen = { id: -777, budgetMs: 20_000, startedAt: 777_000, stoppedAt: 778_000, ahead: 0 };
     arrive({ x: { ...EMPTY_TABLE, clock: seen } });
-    const committed = { ...seen, running: true, stoppedAt: undefined };
+    const committed = { ...seen, stoppedAt: null };
     expect(arrivedClock(committed)).toBe(seen);
     const twin = { ...committed, id: -778 };
     expect(arrivedClock(twin), 'another turn with the very same times is its own').toBe(twin);
   });
 
   it('remembers the last 32 clocks, the oldest of them too, and the last 8 deal times of a table, newest first', () => {
-    const clocks = Array.from({ length: 40 }, (_, i) => ({ id: -900_000 - i, budgetMs: 9_000, elapsedMs: 0, received: 900_000 + i, running: true }));
+    const clocks = Array.from({ length: 40 }, (_, i) => ({ id: -900_000 - i, budgetMs: 9_000, startedAt: 900_000 + i, stoppedAt: null, ahead: 0 }));
     for (const c of clocks) arrive({ y: { ...EMPTY_TABLE, clock: c } });
-    const stopped = (c: (typeof clocks)[number]) => ({ ...c, running: false });
+    const stopped = (c: (typeof clocks)[number]) => ({ ...c, stoppedAt: 1 });
     expect(arrivedClock(stopped(clocks[39]))).toBe(clocks[39]);
     expect(arrivedClock(stopped(clocks[8]))).toBe(clocks[8]);
     const lost = stopped(clocks[7]);
@@ -351,11 +299,11 @@ describe('the shot clock', () => {
     expect(arrivedDealAt(5_000_003), 'older than the last 8').toBe(5_000_003);
     arrive({ z: { ...EMPTY_TABLE, dealAt: null } });
     expect(arrivedDealAt(5_000_011)).toBe(5_000_011);
-    const first = { id: -1_000_000, budgetMs: 1, elapsedMs: 0, received: 1_000_000, running: false };
-    for (let i = 0; i < 31; i++) arrive({ w: { ...EMPTY_TABLE, clock: { id: -2_000_000 - i, budgetMs: 2, elapsedMs: 0, received: 2_000_000 + i, running: true } } });
+    const first = { id: -1_000_000, budgetMs: 1, startedAt: 1_000_000, stoppedAt: 1_000_001, ahead: 0 };
+    for (let i = 0; i < 31; i++) arrive({ w: { ...EMPTY_TABLE, clock: { id: -2_000_000 - i, budgetMs: 2, startedAt: 2_000_000 + i, stoppedAt: null, ahead: 0 } } });
     arrive({ w: { ...EMPTY_TABLE, clock: first } });
-    for (let i = 0; i < 31; i++) arrive({ w: { ...EMPTY_TABLE, clock: { id: -3_000_000 - i, budgetMs: 3, elapsedMs: 0, received: 3_000_000 + i, running: true } } });
-    expect(arrivedClock({ ...first, running: true })).toBe(first);
+    for (let i = 0; i < 31; i++) arrive({ w: { ...EMPTY_TABLE, clock: { id: -3_000_000 - i, budgetMs: 3, startedAt: 3_000_000 + i, stoppedAt: null, ahead: 0 } } });
+    expect(arrivedClock({ ...first, stoppedAt: null })).toBe(first);
   });
 });
 

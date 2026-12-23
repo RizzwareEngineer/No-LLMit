@@ -44,19 +44,12 @@ func countedAttempt(n int, action string, amount int, problemCode, problem strin
 }
 
 func move(action string, amount int) client.LLMDecisionResponse {
-	r := withAttempts(reply(action, amount), countedAttempt(1, action, amount, "", "", 812, ptr(0.00042)))
-	r.TokensIn, r.TokensOut, r.ReasoningTokens, r.CostUSD, r.UpstreamProvider = ptr(812), ptr(203), ptr(101), ptr(0.00042), "upstream-x"
-	return r
+	return withAttempts(reply(action, amount), countedAttempt(1, action, amount, "", "", 812, ptr(0.00042)))
 }
 
 func secondTry(final client.LLMDecisionResponse, first, second client.Attempt) client.LLMDecisionResponse {
 	r := withAttempts(final, first, second)
 	r.Retried, r.RetryPrompt, r.Raw = true, "That reply wasn't legal: "+*first.Problem, *first.Raw+"\n\n--- retry ---\n"+*second.Raw
-	r.TokensIn, r.TokensOut = ptr(*first.TokensIn+*second.TokensIn), ptr(*first.TokensOut+*second.TokensOut)
-	r.ReasoningTokens, r.CostUSD, r.UpstreamProvider = ptr(*first.ReasoningTokens+*second.ReasoningTokens), first.CostUSD, "upstream-x"
-	if first.CostUSD != nil && second.CostUSD != nil {
-		r.CostUSD = ptr(*first.CostUSD + *second.CostUSD)
-	}
 	return r
 }
 
@@ -95,7 +88,7 @@ func savedHandOf(t *testing.T, s scriptedHand) rpcBody {
 	tbl := testTable(t)
 	kept := &keptSaver{}
 	tbl.id, tbl.saver, tbl.dailyCallCap = "tbl_5c4e2a7f91d03b68", kept, 100
-	tbl.setPace(1e-6)
+	tbl.pace = 1e-6
 	fakeClock(tbl, s.startedAt)
 	tbl.gs = game.NewGame(game.GameConfig{PlayerNames: []string{"A", "B", "C", "D", "E", "F", "G"}[:len(s.stacks)], StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}, Seed: s.seed})
 	for i, stack := range s.stacks {

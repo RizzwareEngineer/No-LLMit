@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -53,40 +54,6 @@ func TestUsageRequestsDoNotQueueBehindAFetch(t *testing.T) {
 	}
 	if b := s.llmUsage(); string(b) != `"new"` {
 		t.Errorf("after the fetch: %s", b)
-	}
-}
-
-func TestDevPace(t *testing.T) {
-	s := &Server{tables: []*Table{{floor: &floor{}}}}
-	s.tables[0].setPace(1)
-	do := func(mux *http.ServeMux, method, target string) *httptest.ResponseRecorder {
-		w := httptest.NewRecorder()
-		mux.ServeHTTP(w, httptest.NewRequest(method, target, nil))
-		return w
-	}
-
-	off := http.NewServeMux()
-	s.devRoutes(off, false)
-	if w := do(off, "POST", "/dev/pace?pace=0.5"); w.Code != http.StatusNotFound {
-		t.Fatalf("without DEV_CONTROLS: %d", w.Code)
-	}
-	if s.tables[0].Pace() != 1 {
-		t.Fatalf("without DEV_CONTROLS the pace changed to %g", s.tables[0].Pace())
-	}
-
-	on := http.NewServeMux()
-	s.devRoutes(on, true)
-	post := func(origin string) int {
-		w, r := httptest.NewRecorder(), httptest.NewRequest("POST", "/dev/pace?pace=0.7", nil)
-		r.Header.Set("Origin", origin)
-		on.ServeHTTP(w, r)
-		return w.Code
-	}
-	if c := post("https://evil.example"); c != http.StatusForbidden || s.tables[0].Pace() != 1 {
-		t.Errorf("POST from another site: %d, pace %g", c, s.tables[0].Pace())
-	}
-	if c := post("http://localhost:3000"); c != http.StatusOK || s.tables[0].Pace() != 0.7 {
-		t.Errorf("POST from the local site: %d, pace %g", c, s.tables[0].Pace())
 	}
 }
 
@@ -168,26 +135,19 @@ func TestTheTurnBudgetTheModelServiceNamesReachesEveryDecideCall(t *testing.T) {
 	viewer := &http.Client{Timeout: 30 * time.Second}
 	var stream *http.Response
 	for start := time.Now(); stream == nil; time.Sleep(10 * time.Millisecond) {
-		if stream, err = viewer.Get(fmt.Sprintf("http://127.0.0.1:%d/stream", port)); err != nil && time.Since(start) > 30*time.Second {
+		if stream, err = viewer.Get(fmt.Sprintf("http://127.0.0.1:%d/live", port)); err != nil && time.Since(start) > 30*time.Second {
 			t.Fatalf("no stream in 30s: %v", err)
 		}
 	}
 	defer stream.Body.Close()
-	frames := bufio.NewReader(stream.Body)
-	for thinking := false; !thinking; {
-		f, err := readFrame(frames)
+	updates := bufio.NewReader(stream.Body)
+	for turn := (*TurnPayload)(nil); turn == nil; {
+		b, err := readBlock(updates)
 		if err != nil {
-			t.Fatalf("no llm_thinking frame: %v", err)
+			t.Fatalf("no turn: %v", err)
 		}
-		for _, m := range parseFrames(t, []byte(f)) {
-			if m.Type != MsgLLMThinking || thinking {
-				continue
-			}
-			thinking = true
-			var p LLMThinkingPayload
-			if err := json.Unmarshal(m.Payload, &p); err != nil || p.BudgetMs != 7000 {
-				t.Errorf("llm_thinking frame %s showed a turn budget of %d ms, want the served 7000 (%v)", m.Payload, p.BudgetMs, err)
-			}
+		if turn = parseBlock(t, b).Tables["5-10-100bb"].Turn; turn != nil && turn.BudgetMs != 7000 {
+			t.Errorf("the first turn %+v showed a budget of %d ms, want the served 7000", turn, turn.BudgetMs)
 		}
 	}
 	for call := 1; call <= 5; call++ {
@@ -255,7 +215,12 @@ func TestPagesAreReadWhileATablePlays(t *testing.T) {
 	reads := []func() error{
 		get((&Server{tables: tables}).handleUsage, "/api/usage"),
 		get(c.handleTimeline, "/api/stats/timeline"),
-		func() error { _, err := h.since(0, true).snapshotFrame(); return err },
+		func() error {
+			if len(received(t, h.since(0, true, false))) != 2 {
+				return errors.New("the first update is not the tables and the statistics")
+			}
+			return nil
+		},
 	}
 	tbl.startGame()
 	played := make(chan struct{})
