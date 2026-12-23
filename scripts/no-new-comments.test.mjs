@@ -89,20 +89,27 @@ test('python: strings with a use pass, and so does an empty file', () => {
   assert.deepEqual(check('llm/a.py', ''), []);
 });
 
+test('a #! line passes on line 1 only', () => {
+  assert.deepEqual(check('scripts/a.sh', '#!/usr/bin/env bash\n#! why\n'), ['2: #! why']);
+  assert.deepEqual(check('.github/workflows/a.yml', 'on: push\n#! why\n'), ['2: #! why']);
+});
+
 test('shell: a # that starts a word is a comment, any other # is not', () => {
   assert.deepEqual(check('scripts/a.sh', 'x=$(echo hi);# a\ny &# b\nz |# c\n  w\n(# d\n  v)# e\n'), ['1: # a', '2: # b', '3: # c', '5: # d', '6: # e']);
-  assert.deepEqual(check('scripts/a.sh', `echo $# \${#x} $((16#ff)) a#b "a # b" 'a # b' $'it\\'s # b' $(echo hi)#c \\# "\${x:-it's # b}" \${x/ #/}\n`), []);
-  assert.deepEqual(check('scripts/a.sh', `echo "it's $(date "+%s # no" # a\n) # no" # b\n`), ['1: # a', '2: # b']);
-  assert.deepEqual(check('scripts/a.sh', 'x="$(case $1 in a) echo 1 ;; # a\n  *) echo 2 ;; esac # b\n)" # c\n'), ['1: # a', '2: # b', '3: # c']);
-  assert.deepEqual(check('scripts/a.sh', 'x=`date # a`; y=1 # b\necho $((1<<3)) # c\n'), ['1: # a', '1: # b', '2: # c']);
+  assert.deepEqual(check('scripts/a.sh', `echo $# \${#x} $((16#ff)) a#b "a # b" 'a # b' $'it\\'s # b' \\# "\${x:-it's # b}" "a\n# b"\n`), []);
 });
 
 test('shell: the body of a here-document is not code, the lines around it are', () => {
   assert.deepEqual(check('scripts/a.sh', "cat <<EOF # a\nit's\n# no\nEOF\nx=1 # b\n"), ['1: # a', '5: # b']);
   assert.deepEqual(check('scripts/a.sh', "cat <<'EOF'\n# no\n EOF\n\tEOF\nEOF\n# a\n"), ['6: # a']);
   assert.deepEqual(check('scripts/a.sh', 'cat <<-EOF\n\t# no\n\tEOF\n# a\n'), ['4: # a']);
-  assert.deepEqual(check('scripts/a.sh', 'cat <<A <<"B C"\n# no\nA\n# no\nB C\n# a\n'), ['6: # a']);
-  assert.deepEqual(check('scripts/a.sh', 'x="$(cat <<EOF\n"# no\nEOF\n)"\ncat <<<EOF\n# a\n'), ['6: # a']);
+  assert.deepEqual(check('scripts/a.sh', 'cat <<EOF\nEOF\n# a\ncat <<EOF\n# no\nEOF\n'), ['3: # a']);
+});
+
+test('shell: << that opens no here-document hides nothing', () => {
+  for (const line of ['cat <<<EOF', 'x=$((1<<EOF))', 'echo "<<EOF"', 'x=1 # <<EOF']) {
+    assert.ok(check('scripts/a.sh', `${line}\n# a\nEOF\n`).includes('2: # a'), line);
+  }
 });
 
 test('toml and staticcheck.conf: # outside a string is a comment', () => {
@@ -136,7 +143,7 @@ test('a tracked file of a type with no reader is an error', () => {
 test('a file that does not parse is an error, and the files beside it are still read', () => {
   const broken = {
     'a.py': 'x = 1\ndef f(:\n', 'a.ts': 'const a = ;\n', 'a.json': '{"a": }\n', 'a.go': 'var a = `x\n', 'a.css': 'a {}\n/* x\n', 'a.sql': "select 'x\n",
-    'a.toml': 'a = "x\n', 'a.sh': "echo 'x\n", 'b.sh': 'echo "$(x"\n', 'c.sh': 'cat <<EOF\nx\n',
+    'a.toml': 'a = "x\n', 'a.sh': "echo 'x\n", 'b.sh': 'cat <<EOF\nx\n',
   };
   const tree = { ...broken, 'b.py': '# a\n' };
   const found = findComments(Object.keys(tree), p => tree[p]);

@@ -38,9 +38,7 @@ export const ALLOWED = {
     /^\/\* [@#]__PURE__ \*\/$/,
     /^\/\* @vite-ignore \*\/$/,
   ],
-  python: [/^#!/, /^# noqa(: [A-Z0-9, ]+)?$/, /^# type: ignore(\[[\w, -]+\])?$/, /^# pragma: [\w ]+$/, /^# -\*- coding: [\w-]+ -\*-$/],
-  hash: [/^#!/],
-  shell: [/^#!/],
+  python: [/^# noqa(: [A-Z0-9, ]+)?$/, /^# type: ignore(\[[\w, -]+\])?$/, /^# pragma: [\w ]+$/, /^# -\*- coding: [\w-]+ -\*-$/],
 };
 const GENERATED_HEADER = /^\/\/ Code generated .* DO NOT EDIT\.$/;
 
@@ -58,6 +56,7 @@ const TOKENS = {
   gomod: GO_TOKENS,
   css: /"(?:\\[^]|[^"\\\n])*"|'(?:\\[^]|[^'\\\n])*'|\/\*[^]*?\*\/|["']|\/\*/g,
   sql: /'(?:''|[^'])*'|"[^"]*"|--.*|\/\*[^]*?\*\/|["']|\/\*/g,
+  shell: /\\[^]|\$'(?:\\[^]|[^'\\])*'|'[^']*'|"(?:\\[^]|[^"\\])*"|\n(?<=(?:^|\n)(?:[^"'#\n]|(?<=[^\s;&|()`])#|"[^"\n]*"|'[^'\n]*')*(?<!<|\(\((?:(?!\)\)).)*)<<-?[ \t]*["'\\]?(\w+)\b.*\n)(?:(?:[^]*?\n)??\t*\1(?=\n|$))?|(?<=^|[\s;&|()`])#.*|["']/g,
   toml: /"""(?:\\[^]|[^\\])*?"{3,5}|'''[^]*?'{3,5}|"(?:\\.|[^"\\\n])*"|'[^'\n]*'|#.*|["']/g,
   hash: /(?<=^|[\s:[,(=])(?:"(?:\\.|[^"\\\n])*"|'[^'\n]*')|(?<=^|\s)#.*/g,
   lines: /(?<=^|\s)#.*/g,
@@ -67,67 +66,9 @@ const TOKENS = {
 function tokenComments(text, tokens) {
   const found = [];
   for (const { 0: token, index: at } of text.matchAll(tokens)) {
-    if (/^(["'`]|\/\*)$/.test(token)) throw parseError(at, `unclosed ${token}`);
+    if (/^(["'`\n]|\/\*)$/.test(token)) throw parseError(at, `unclosed ${token.trim() || 'here-document'}`);
     if (/^(#|;|--|\/[/*])/.test(token)) found.push({ at, text: token });
   }
-  return found;
-}
-
-const SHELL_IN_QUOTES = /\\[^]|\$\(\(?|\$\{|["`}]/g;
-const SHELL_IN_BRACES = /\\[^]|\$'(?:\\[^]|[^'\\])*'|'[^']*'|\$\(\(?|\$\{|["'`}]/g;
-const SHELL_CODE = /\\[^]|\$'(?:\\[^]|[^'\\])*'|'[^']*'|<<<|<<-?[ \t]*(?:\\.|'[^']*'|"[^"]*"|[^\s;&|()<>'"\\])+|\$?\(\(?|\$\{|["'`)\n]|(?<=^|[\s;&|()`])#|(?<=(?:^|[;&|()\n`{!]|\b(?:do|then|else|if|elif|while|until))\s*)\b(?:case|esac)(?=[\s;&|)`]|$)/g;
-const SHELL_CLOSES = { ')': ['(', '$('], '}': ['${'], esac: ['case'] };
-
-function shellComments(text) {
-  const found = [];
-  const open = [];
-  let hereDocuments = [];
-  let wordContinuesAt = -1;
-  const skipHereDocument = (from, { at, delimiter, tabs }) => {
-    for (let start = from; start < text.length;) {
-      const end = text.indexOf('\n', start) < 0 ? text.length : text.indexOf('\n', start);
-      const line = text.slice(start, end);
-      if ((tabs ? line.replace(/^\t+/, '') : line) === delimiter) return end;
-      start = end + 1;
-    }
-    throw parseError(at, `unclosed <<${delimiter}`);
-  };
-  for (let i = 0; ;) {
-    const inside = open.at(-1)?.token;
-    const quoted = open.findLast(o => o.token !== '${')?.token === '"';
-    const tokens = quoted ? SHELL_IN_QUOTES : inside === '${' ? SHELL_IN_BRACES : SHELL_CODE;
-    tokens.lastIndex = i;
-    const match = tokens.exec(text);
-    if (!match) break;
-    const { 0: token, index: at } = match;
-    i = at + token.length;
-    if (token === '#') {
-      if (at === wordContinuesAt) continue;
-      const comment = (open.some(o => o.token === '`') ? /[^\n`]*/y : /.*/y);
-      comment.lastIndex = at;
-      found.push({ at, text: comment.exec(text)[0] });
-      i = comment.lastIndex;
-    } else if (token === '\n') {
-      for (const hereDocument of hereDocuments) i = skipHereDocument(i, hereDocument) + 1;
-      if (hereDocuments.length) i--;
-      hereDocuments = [];
-    } else if (/^<<-?[^<-]/.test(token)) {
-      if (open.some(o => o.arithmetic)) continue;
-      const [, dash, word] = /^<<(-?)[ \t]*([^]*)$/.exec(token);
-      hereDocuments.push({ at, tabs: dash === '-', delimiter: word.replace(/\\(.)|["']/g, '$1') });
-    } else if (token === "'") {
-      throw parseError(at, "unclosed '");
-    } else if ((token === '"' || token === '`') && inside === token || SHELL_CLOSES[token]?.includes(inside)) {
-      open.pop();
-      if (token === '`' || inside === '$(') wordContinuesAt = i;
-    } else if (/^\$?\(\($/.test(token)) {
-      open.push({ at, token: token.slice(0, -1), arithmetic: true }, { at, token: '(' });
-    } else if (/^(\$?\(|\$\{|["`]|case)$/.test(token)) {
-      open.push({ at, token });
-    }
-  }
-  const unclosed = open[0] ?? hereDocuments[0];
-  if (unclosed) throw parseError(unclosed.at, `unclosed ${unclosed.token ?? `<<${unclosed.delimiter}`}`);
   return found;
 }
 
@@ -192,7 +133,7 @@ function pythonComments(texts) {
 
 function commentsIn(path, language, text) {
   try {
-    const found = language === 'script' || language === 'json' ? scriptComments(text, path) : language === 'shell' ? shellComments(text) : tokenComments(text, TOKENS[language]);
+    const found = language === 'script' || language === 'json' ? scriptComments(text, path) : tokenComments(text, TOKENS[language]);
     return found.map(c => ({ line: lineAt(text, c.at), text: c.text }));
   } catch (error) {
     if (error.at === undefined) throw error;
@@ -203,7 +144,7 @@ function commentsIn(path, language, text) {
 function allowedComment(language, comment) {
   const first = comment.text.trim();
   if (comment.line === 1 && (language === 'go' || language === 'script') && GENERATED_HEADER.test(first)) return true;
-  if (comment.line === 1 && language === 'script' && first.startsWith('#!')) return true;
+  if (comment.line === 1 && first.startsWith('#!')) return true;
   return (ALLOWED[language] ?? []).some(rule => rule.test(first));
 }
 
