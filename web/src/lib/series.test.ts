@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ModelStats } from './stats';
-import { robustRange, series } from './series';
+import { fitRange, series, settledFrom, within } from './series';
 
 describe("Trends' lines", () => {
   it("plot the engine's running bb/100, chips and big blinds", () => {
@@ -12,14 +12,34 @@ describe("Trends' lines", () => {
   });
 });
 
-describe('robustRange', () => {
-  it('is not stretched by one spike each way', () => {
-    const [lo, hi] = robustRange([...Array.from({ length: 98 }, (_, i) => i - 49), 5000, -5000]);
-    expect(lo).toBeGreaterThan(-60);
-    expect(hi).toBeLessThan(60);
+describe('settledFrom', () => {
+  it('is hand 100, or a quarter of the way while no model has played 400', () => {
+    expect([8, 200, 400, 5000].map(settledFrom)).toEqual([2, 50, 100, 100]);
+  });
+});
+
+describe('fitRange', () => {
+  it('holds every value with a little air on both sides', () => {
+    expect(fitRange([-50, 0, 50])).toEqual([-58, 58]);
+    expect(fitRange([-20, -10])).toEqual([-20.8, -9.2]);
   });
 
-  it('always holds a value that must stay in view', () => {
-    expect(robustRange([0, 1, 2], [], [50])[1]).toBeGreaterThan(50);
+  it('gives a flat line, and a chart without a line, a height', () => {
+    expect(fitRange([5, 5])).toEqual([4, 6]);
+    expect(fitRange([-300])).toEqual([-330, -270]);
+    expect(fitRange([])).toEqual([-1, 1]);
+  });
+});
+
+describe('within', () => {
+  const line: [number, number][] = [[10, 0], [20, 10], [40, 30]];
+
+  it('cuts a line at both ends of the window, between its points', () => {
+    expect(within(line, 15, 30)).toEqual([[15, 5], [20, 10], [30, 20]]);
+    expect(within(line, 0, 100)).toEqual(line);
+  });
+
+  it('is nothing for a line that ends before the window, starts after it or has no point', () => {
+    expect([within(line, 50, 60), within(line, 0, 5), within([], 0, 5)]).toEqual([[], [], []]);
   });
 });

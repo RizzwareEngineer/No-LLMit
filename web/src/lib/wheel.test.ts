@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type WheelAction, type WheelState, wheelPaged, wheelStart, wheelStep, zoomTail, zoomed } from './wheel';
+import { type WheelAction, type WheelState, wheelPaged, wheelStart, wheelStep } from './wheel';
 
 const free = { inside: () => false, room: () => ({ room: 0, ahead: null }) };
 function run(deltas: number[], gap = 16, opts: Partial<typeof free> = {}, from: WheelState = wheelStart(), t0 = 1000) {
@@ -75,21 +75,5 @@ describe('the page wheel', () => {
     const locked = wheelPaged(wheelStart(), 1000, true);
     const [, b] = wheelStep(locked, { t: 1100, dx: 40, dy: 2, px: 2, ...free });
     expect(b.kind).toBe('hold');
-  });
-});
-
-describe('the Trends zoom\'s tail', () => {
-  it('holds the decaying tail of a zoom, lets a new scroll through as soon as it grows, and never holds a plain scroll after a pause', () => {
-    let z = zoomed(1000), held: boolean;
-    [z, held] = zoomTail(z, 1010, 20);
-    expect(held).toBe(true);
-    [z, held] = zoomTail(z, 1020, 10);
-    expect(held).toBe(true);
-    [z, held] = zoomTail(z, 1030, 30);
-    expect(held).toBe(false);
-    [, held] = zoomTail(z, 1040, 5);
-    expect(held).toBe(false);
-    [, held] = zoomTail(zoomed(1000), 2000, 1);
-    expect(held).toBe(false);
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PLAY_MS, REPLAY_IDLE, TIMELINE_EVERY, replayClock, replayFrame, replayHand, replayProgress, timelineRefresh } from './replay';
+import { PLAY_MS, REPLAY_IDLE, TIMELINE_EVERY, replayClock, replayHand, replayProgress, timelineRefresh } from './replay';
 
 const M = PLAY_MS;
 
@@ -50,7 +50,6 @@ describe('the History replay', () => {
     expect(c.held).toBe(0.25);
     expect(replayProgress(c, 15_000)).toBe(0.25);
     expect(replayProgress(c, 999_999)).toBe(0.25);
-    expect(replayFrame(c, 50_000, 0.2)).toEqual({ progress: 0.25, step: 0 });
     expect(replayClock(REPLAY_IDLE, { type: 'pause', progress: 1 }), 'a replay at rest is not paused').toBe(REPLAY_IDLE);
   });
 

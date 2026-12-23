@@ -34,11 +34,6 @@ export function replayClock(clock: ReplayClock, e: ReplayEvent): ReplayClock {
 export const replayProgress = (clock: ReplayClock, t: number) =>
   clock.held !== null ? clock.held : clock.start === null ? 1 : Math.min(1, Math.max(0, ((t - clock.start) * clock.speed) / PLAY_MS));
 
-export function replayFrame(clock: ReplayClock, t: number, was: number) {
-  const progress = replayProgress(clock, t);
-  return { progress, step: progress > was && progress < 1 && clock.held === null ? progress - was : 0 };
-}
-
 export const TIMELINE_EVERY = 25;
 export const timelineRefresh = (hands: number | undefined) => (hands === undefined ? undefined : Math.floor(hands / TIMELINE_EVERY));
 

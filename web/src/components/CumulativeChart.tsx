@@ -1,201 +1,33 @@
 'use client';
 
-import { type ZoomTail, zoomTail, zoomed } from '@/lib/wheel';
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { TYPE } from '@/lib/type';
-import { animate, motion, useReducedMotion } from 'motion/react';
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
 import { GLIDE_MS, Segmented } from '@/components/Section';
 import BandTable from '@/components/BandTable';
 import LLMLogo from '@/components/LLMLogo';
+import { useOvertakes } from '@/components/overtakes';
+import { stack } from '@/lib/endLabels';
 import { family, modelColor, openWeights } from '@/lib/families';
-import { ModelStats, chips, ciHalf, netColor, signed } from '@/lib/stats';
-import { PLAY_MS, Timeline, crossing, onTable, playedAt, replaySpeed, sampleAt, replayStep, skipReplay, syncAttrs, useReplay } from '@/lib/timeline';
-import { playSound } from '@/lib/sound';
-import { H, RATE_FROM, SCALE_FROM, W, band, fitFrom, robustRange, series, type Metric } from '@/lib/series';
+import { type Metric, type Points, band, fitRange, series, settledFrom, within } from '@/lib/series';
+import { type ModelStats, chips, ciHalf, netColor, signed } from '@/lib/stats';
 import { gridTicks, niceTicks, tickText } from '@/lib/ticks';
-import { isPhone } from '@/lib/layout';
-import { intersectingNow } from '@/lib/visible';
-import { digitsAs, labelRoom, labelWidth, stack, widestValue } from '@/lib/endLabels';
-import { AXIS, EASE, EASE_CURVE, GRID, MUTED, MUTED_RGBA, SHADOW, TEXT, TIP_SHADOW, ZERO_LINE } from '@/lib/tokens';
+import { PLAY_MS, type Timeline, onTable, playedAt, sampleAt, syncAttrs, useReplay } from '@/lib/timeline';
+import { AXIS, EASE_CURVE, GRID, MUTED, MUTED_RGBA, SHADOW, TEXT, TIP_SHADOW, ZERO_LINE } from '@/lib/tokens';
+import { TYPE } from '@/lib/type';
 
-
-const SAMPLES = 160;
-const GLIDE = { duration: GLIDE_MS / 1000, ease: EASE_CURVE } as const;
-const TWEEN_S = 1;
-const CLOCK_BTN = 'rounded border px-s2 py-px font-semibold hover:bg-[rgba(55,53,47,0.06)]';
-const CLOCK_BTN_STYLE = { borderColor: 'rgba(55, 53, 47, 0.16)', color: TEXT, background: 'white' };
 export const LEGEND_H = 68;
-
-type Pts = [number, number][];
-const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
-
-function trace(pts: Pts, x0: number, x1: number, end = Infinity, to?: Pts, k = 1): Pts {
-  if (!pts.length) return [];
-  const b = to?.length ? to : pts;
-  const lo = Math.max(x0, lerp(pts[0][0], b[0][0], k));
-  const hi = Math.min(x1, lerp(pts.at(-1)![0], b.at(-1)![0], k), end);
-  if (!(hi >= lo)) return [];
-  const step = (x1 - x0) / (SAMPLES - 1) || 1;
-  const ns = [lo];
-  for (let i = Math.floor(lo / step) + 1; i * step < hi; i++) ns.push(i * step);
-  if (hi > lo) ns.push(hi);
-  const va = sampleAt(pts, ns);
-  const vb = b === pts ? va : sampleAt(b, ns);
-  return ns.map((n, i) => [n, lerp(va[i], vb[i], k)]);
-}
-
-const RANGES = [{ label: 'Last 100', n: 100 }, { label: 'Last 1,000', n: 1000 }, { label: 'All', n: 0 }] as const;
-
-type License = 'all' | 'open' | 'closed';
-
-
-const TIMELINE_SNAP_MS = 600;
-const CAM_W = 3.5;
-const CAM_MAX = 0.8;
-const LOOK_S = 1.2;
-const LOOK_LAG_S = 4;
-const LOOK_MAX_S = 8;
-function useSeen(el: React.RefObject<HTMLElement | null>) {
-  const seen = useRef(false);
-  useEffect(() => {
-    const e = el.current;
-    if (!e) return;
-    const io = new IntersectionObserver(es => { seen.current = intersectingNow(es); });
-    io.observe(e);
-    return () => io.disconnect();
-  }, [el]);
-  return seen;
-}
-
-function useCamera(lo: number, hi: number, snap: boolean, seen: React.RefObject<boolean>, fresh: React.RefObject<number>): [number, number] {
-  const [cur, setCur] = useState<[number, number]>([lo, hi]);
-  const cam = useRef({ x: [lo, hi], v: [0, 0], tgt: [lo, hi], t: 0, raf: 0 });
-  useEffect(() => () => { cancelAnimationFrame(cam.current.raf); cam.current.raf = 0; }, []);
-  useEffect(() => {
-    const c = cam.current;
-    c.tgt = [lo, hi];
-    if (snap) { c.x = [lo, hi]; c.v = [0, 0]; return; }
-    if (performance.now() < fresh.current) {
-      [c.x, c.v] = [[lo, hi], [0, 0]];
-      cancelAnimationFrame(c.raf);
-      c.raf = requestAnimationFrame(() => { c.raf = 0; setCur([lo, hi]); });
-      return;
-    }
-    if (c.raf) return;
-    c.t = performance.now();
-    const step = (t: number) => {
-      const dt = Math.min(0.25, Math.max(0, (t - c.t) / 1000)) * replaySpeed(), span = Math.abs(c.tgt[1] - c.tgt[0]) || 1;
-      c.t = t;
-      if (!seen.current) { [c.x, c.v, c.raf] = [[...c.tgt], [0, 0], 0]; setCur([c.x[0], c.x[1]]); return; }
-      if (!dt) { c.raf = requestAnimationFrame(step); return; }
-      let still = true;
-      const lim = CAM_MAX * Math.abs(c.x[1] - c.x[0]) * dt;
-      for (let i = 0; i < 2; i++) {
-        const e = Math.exp(-CAM_W * dt), d = c.x[i] - c.tgt[i], m = (c.v[i] + CAM_W * d) * dt, was = c.x[i];
-        c.v[i] = (c.v[i] - CAM_W * m) * e;
-        c.x[i] = c.tgt[i] + (d + m) * e;
-        if (Math.abs(c.x[i] - was) > lim) [c.x[i], c.v[i]] = [was + Math.sign(c.x[i] - was) * lim, Math.sign(c.x[i] - was) * lim / dt];
-        if (Math.abs(c.x[i] - c.tgt[i]) > span * 1e-4 || Math.abs(c.v[i]) > span * 1e-3) still = false;
-      }
-      if (still) [c.x, c.v, c.raf] = [[...c.tgt], [0, 0], 0];
-      else c.raf = requestAnimationFrame(step);
-      setCur([c.x[0], c.x[1]]);
-    };
-    c.raf = requestAnimationFrame(step);
-  }, [lo, hi, snap, seen, fresh]);
-  return snap ? [lo, hi] : cur;
-}
-
-function steps(range: number, count: number) {
-  const s0 = range / count || 1;
-  const mag = 10 ** Math.floor(Math.log10(s0));
-  const ladder = (mag < 10 ? [0.5, 1, 2, 5, 10] : [0.5, 1, 2, 2.5, 5, 10]).map(f => Math.max(1, Math.round(f * mag)));
-  const i = Math.max(1, ladder.findIndex(l => l >= s0));
-  return { s0, step: ladder[i], finer: ladder[i - 1] };
-}
-
-type Scene = { key: string; camera: boolean; span: number; x0: number; x1: number; lines: Map<string, Pts>; evs: Map<string, Pts> };
-
-const PILL_ROOM = 250;
-let pen: CanvasRenderingContext2D | null = null;
-const textW = (t: string, font: string) => {
-  pen ??= typeof document === 'undefined' ? null : document.createElement('canvas').getContext('2d');
-  if (!pen) return t.length * 7.2;
-  pen.font = font;
-  return pen.measureText(t).width;
-};
-const PILL_H = 22;
-const PILL_GAP = 10;
-const PILL_GAPS = 16;
-const PILL_SLACK = 6;
+const GLIDE = { duration: GLIDE_MS / 1000, ease: EASE_CURVE } as const;
+const APPEAR = { layout: 'position', transition: GLIDE } as const;
+const RANGES = [{ label: 'Last 100', n: 100 }, { label: 'Last 1,000', n: 1000 }, { label: 'All', n: 0 }];
+const ALL = { metric: 'bb100' as Exclude<Metric, 'bb'>, range: 0, luck: false, lineup: 'seated' as 'seated' | 'all', license: 'all' as 'all' | 'open' | 'closed', top: 0, families: [] as string[] };
+const LABEL_GAP = 10, LABEL_ROOM = 250;
 const HALO = '0 0 1px white, 0 0 2px white, 0 0 2px white, 0 0 3px white, 0 0 4px white';
-const ZOOM_MIN = 20;
+const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter(s => s !== v) : [...list, v]);
+const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
 
-type Overtake = { a: string; b: string; n: number; v: number; t: number };
-const EMPH_S = 1.2, EMPH_IN_S = 0.2, EMPH_OUT_S = 0.4, MARK_S = 4, NEXT_S = 3;
-const PAIR_S = 12;
-const SHAKE = { ms: 600, em: 0.23 }, LEAD_SHAKE = { ms: 760, em: 0.46 }, POP_MS = 640;
-const BURST_MS = 900, LEAD_BURST_MS = 1600, PILL_SWAP_MS = 600, TICK_FADE_MS = 600;
-const SWINGS = [0, -1, 0.8, -0.55, 0.3, -0.1, 0];
-const POP_ORIGIN = { transformBox: 'fill-box', transformOrigin: 'center' } as const;
-const BURST_GAP_MS = 300, BURST_MAX = 3, FRESH_MS = 400, STALE_MS = 2000;
+type Line = { m: ModelStats; points: Points; settled: Points; ev: Points; evSettled: Points };
 
-function burst(layer: HTMLElement, x: number, y: number, name: string, color: string, lead: boolean, done: () => void) {
-  const [count, size, reach, ms] = lead ? [14, 7, 20, LEAD_BURST_MS] : [8, 5, 12, BURST_MS];
-  const g = document.createElement('span');
-  g.dataset.burst = name;
-  g.style.cssText = `position:absolute;left:${x}px;top:${y}px`;
-  layer.appendChild(g);
-  for (let i = 0; i < count; i++) {
-    const a = Math.PI / 2 + ((i + 0.2 + Math.random() * 0.6) / count) * Math.PI, d = reach + Math.random() * reach * 0.8;
-    const dot = document.createElement('span');
-    dot.style.cssText = `position:absolute;left:${-size / 2}px;top:${-size / 2}px;width:${size}px;height:${size}px;border-radius:9999px;background:${color}`;
-    g.appendChild(dot);
-    dot.animate(
-      [
-        { transform: 'none', opacity: 1, easing: EASE },
-        { transform: `translate(${Math.cos(a) * d * 0.8}px, ${Math.sin(a) * d * 0.8}px)`, opacity: 1, offset: 0.45 },
-        { transform: `translate(${Math.cos(a) * d}px, ${Math.sin(a) * d}px) scale(0.4)`, opacity: 0 },
-      ],
-      { duration: ms / replaySpeed(), id: 'burst' },
-    ).onfinish = () => { dot.remove(); if (!g.childElementCount) { g.remove(); done(); } };
-  }
-}
-
-type Fx = { queue: { a: string; lead: boolean; at: number }[]; timer: number; last: number; tips: Map<string, { tx: number; ty: number }>; splashed: Map<string, number> };
-function enqueue(f: Fx, a: string, lead: boolean) {
-  const now = performance.now(), q = f.queue.find(e => e.a === a);
-  if (q) {
-    q.at = now;
-    if (lead && !q.lead) { q.lead = true; f.queue.splice(f.queue.indexOf(q), 1); f.queue.unshift(q); }
-  } else if (lead || now - (f.splashed.get(a) ?? -Infinity) > FRESH_MS / replaySpeed()) {
-    f.queue[lead ? 'unshift' : 'push']({ a, lead, at: now });
-  }
-}
-function pump(f: Fx, layer: HTMLElement | null) {
-  clearTimeout(f.timer);
-  const sp = replaySpeed(), now = performance.now();
-  f.queue = f.queue.filter(e => now - e.at < STALE_MS / sp);
-  if (!layer || !f.queue.length || layer.childElementCount >= BURST_MAX) return;
-  const wait = f.last + BURST_GAP_MS / sp - now;
-  if (wait > 0) { f.timer = window.setTimeout(() => pump(f, layer), wait); return; }
-  const { a, lead } = f.queue.shift()!, e = f.tips.get(a);
-  if (e) {
-    burst(layer, e.tx, e.ty, a, modelColor(a), lead, () => pump(f, layer));
-    f.last = now;
-    f.splashed.set(a, now);
-  }
-  pump(f, layer);
-}
-
-export default function CumulativeChart({
-  models,
-  everyone,
-  mini = false,
-  bigBlind,
-  timeline,
-  compact = false,
-}: {
+export default function CumulativeChart({ models, everyone, mini = false, bigBlind, timeline, compact = false }: {
   models: ModelStats[];
   everyone: ModelStats[];
   mini?: boolean;
@@ -203,521 +35,92 @@ export default function CumulativeChart({
   timeline: Timeline | null;
   compact?: boolean;
 }) {
-  const area = useRef<HTMLDivElement>(null);
-  const seen = useSeen(area);
-  const fresh = useRef(0);
-  const hadTimeline = useRef(!!timeline);
-  useEffect(() => {
-    if (!timeline || hadTimeline.current) return;
-    hadTimeline.current = true;
-    fresh.current = performance.now() + TIMELINE_SNAP_MS;
-  }, [timeline]);
-  const plot = useRef<HTMLDivElement>(null);
-  const tipRef = useRef<HTMLDivElement>(null);
-  const fxLayer = useRef<HTMLDivElement>(null);
-  const fx = useRef<Fx>({ queue: [], timer: 0, last: -Infinity, tips: new Map(), splashed: new Map() });
-  const pillEls = useRef(new Map<string, HTMLElement>());
-  const drag = useRef<{ x: number; z: [number, number]; moved: boolean } | null>(null);
-  const fingers = useRef(new Map<number, [number, number]>());
-  const pinch = useRef<{ d: number; n: number; w: number } | null>(null);
-  const zoomStep = useRef<(cx: number, f: number) => void>(() => {});
-  const slots = useRef({ order: [] as string[], ys: new Map<string, number>() });
-  const clipId = useId();
-  const reduce = useReducedMotion();
-  const [box, setBox] = useState({ w: 720, h: 300 });
-  const measure = useCallback(() => {
-    const el = area.current;
-    if (el) setBox(b => (b.w === el.clientWidth && b.h === el.clientHeight ? b : { w: el.clientWidth, h: el.clientHeight }));
-  }, []);
-  useLayoutEffect(measure, [mini, measure]);
-  const [face, setFace] = useState('sans-serif');
-  useLayoutEffect(() => {
-    const read = () => { if (area.current) setFace(`${getComputedStyle(area.current).fontFamily}|${document.fonts?.status ?? ''}`); };
-    read();
-    document.fonts?.ready.then(read);
-  }, []);
-  useEffect(() => {
-    const ro = new ResizeObserver(measure);
-    ro.observe(area.current!);
-    return () => ro.disconnect();
-  }, [measure]);
-
-  const progress = useReplay(p => p);
-  const playing = progress < 1;
-
-  useEffect(() => {
-    const el = plot.current;
-    if (!el || mini) return;
-    let tail: ZoomTail = { last: -Infinity, abs: 0 }, safari = false, scale = 1;
-    const wheel = (e: WheelEvent) => {
-      if (!e.ctrlKey && !e.metaKey) {
-        const [next, held] = zoomTail(tail, e.timeStamp, e.deltaY);
-        tail = next;
-        if (held) e.preventDefault();
-        return;
-      }
-      e.preventDefault();
-      tail = zoomed(e.timeStamp);
-      if (safari) return;
-      const d = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
-      zoomStep.current(e.clientX, Math.exp(Math.min(50, Math.max(-50, d)) / 100));
-    };
-    const gesture = (e: Event) => {
-      e.preventDefault();
-      const g = e as Event & { scale: number; clientX: number };
-      if (e.type === 'gesturestart') [safari, scale] = [true, 1];
-      else if (e.type === 'gestureend') safari = false;
-      else if (!fingers.current.size) { zoomStep.current(g.clientX, scale / g.scale); scale = g.scale; }
-    };
-    const types = ['gesturestart', 'gesturechange', 'gestureend'];
-    el.addEventListener('wheel', wheel, { passive: false });
-    types.forEach(t => el.addEventListener(t, gesture));
-    return () => { el.removeEventListener('wheel', wheel); types.forEach(t => el.removeEventListener(t, gesture)); };
-  }, [mini]);
-
-  const [hover, setHover] = useState<{ n: number; name: string } | null>(null);
-  const [range, setRange] = useState(0);
-  const [metric, setMetric] = useState<Exclude<Metric, 'bb'>>('bb100');
-  const [lineup, setLineup] = useState<'seated' | 'all'>('seated');
-  const [license, setLicense] = useState<License>('all');
-  const [fams, setFams] = useState<string[]>([]);
-  const [top, setTop] = useState(0);
-  const [selected, setSelected] = useState('');
-  const [highlight, setHighlight] = useState<string | undefined>();
-  const [luck, setLuck] = useState(false);
+  const [filter, setFilter] = useState(ALL);
   const [hidden, setHidden] = useState<string[]>([]);
-  const [zoomTo, setZoom] = useState<[number, number] | null>(null);
+  const [selected, setSelected] = useState('');
   const sheet = useRef<HTMLDialogElement>(null);
-  const [legendH, setLegendH] = useState(LEGEND_H);
-  const legendRef = useRef<HTMLDivElement>(null);
+  const { metric, range, luck, lineup, license, top, families } = filter;
+  const set = (change: Partial<typeof ALL>) => setFilter(f => ({ ...f, ...change }));
 
-  const rate = metric === 'bb100';
-  const unit = rate ? 'bb/100' : metric;
-  const fmt = (v: number) => (metric === 'chips' ? chips(Math.round(v)) : signed(v));
-  const interactive = !mini;
-  const byName = new Map([...everyone, ...models].map(m => [m.name, m]));
-  const curveOf = (m: ModelStats, ev = false) => { const p = series(m, metric, bigBlind, ev); return timeline ? onTable(timeline, m.name, p, m.hands) : p; };
-  const line$ = useMemo(() => new Map([...everyone, ...models].map(m => {
-    const p = series(m, metric, bigBlind, false);
-    return [m.name, timeline ? onTable(timeline, m.name, p, m.hands) : p] as const;
-  })), [everyone, models, metric, bigBlind, timeline]);
-  const pts = (m: ModelStats) => line$.get(m.name)!;
-  const finalOf = (m: ModelStats) => pts(m).at(-1)?.[1] ?? 0;
+  const rate = metric === 'bb100', unit = rate ? 'bb/100' : metric;
   const pool = lineup === 'all' && everyone.length ? everyone : models;
-  const families = [...new Set([...everyone, ...models].map(m => family(m.name)))].sort();
-  const inPool = new Set(pool.map(m => family(m.name)));
-  const listed = pool
-    .filter(m => (license === 'all' || openWeights(m.name) === (license === 'open')) && (!fams.length || fams.includes(family(m.name))))
-    .filter(m => pts(m).length)
-    .sort((a, b) => finalOf(b) - finalOf(a))
-    .slice(0, top || undefined);
-  const hasLegend = interactive && listed.length > 0;
-  useLayoutEffect(() => {
-    const el = legendRef.current;
-    if (!compact || !el) return;
-    const ro = new ResizeObserver(() => setLegendH(h => (Math.abs(h - el.offsetHeight - 4) < 1 ? h : el.offsetHeight + 4)));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [compact, hasLegend]);
-  const lastHand = Math.max(1, ...listed.flatMap(m => pts(m).map(p => p[0])));
-  const whole = !(range && range < lastHand);
-  const from = Math.max(whole ? 0 : lastHand - range, Math.min(lastHand - 1, ...listed.map(m => pts(m)[0][0])));
-  const fit = (n: number, at: number, w: number): [number, number] | null => {
-    const all = lastHand - from, ww = Math.min(Math.max(w, Math.min(ZOOM_MIN, all)), all);
-    if (ww >= all - 1e-9) return null;
-    const x0 = Math.min(Math.max(n - at * ww, from), lastHand - ww);
-    return [x0, x0 + ww];
-  };
-  const zoom = interactive && !playing && zoomTo ? fit(zoomTo[0], 0, zoomTo[1] - zoomTo[0]) : null;
-  if (zoomTo && !zoom) setZoom(null);
-  const on = listed.filter(m => !hidden.includes(m.name) && trace(pts(m), from, lastHand).length);
-  const lines = new Map(on.map(m => [m.name, pts(m)]));
-  const evs = new Map(luck ? on.flatMap(m => { const p = curveOf(m, true); return p.length ? [[m.name, p] as const] : []; }) : []);
-  const at = (m: ModelStats, n: number) => (n < pts(m)[0][0] ? null : sampleAt(pts(m), [n])[0]);
-  const bandAt = (m: ModelStats, x: number) => {
-    const n = timeline ? playedAt(timeline, m.name, x) : x;
+  const lines = useMemo(() => {
+    const onAxis = (m: ModelStats, points: Points) => (timeline ? onTable(timeline, m.name, points, m.hands) : points);
+    const listed = pool
+      .filter(m => (license === 'all' || openWeights(m.name) === (license === 'open')) && (!families.length || families.includes(family(m.name))))
+      .map(m => ({ m, own: series(m, metric, bigBlind), ownEv: series(m, metric, bigBlind, true) }))
+      .filter(l => l.own.length);
+    const from = metric === 'bb100' ? settledFrom(Math.max(...listed.map(l => l.m.hands))) : 0;
+    return listed
+      .map(({ m, own, ownEv }): Line => {
+        const settled = (points: Points) => onAxis(m, points.filter(([n]) => n >= from));
+        return { m, points: onAxis(m, own), settled: settled(own), ev: onAxis(m, ownEv), evSettled: settled(ownEv) };
+      })
+      .filter(l => l.points.length)
+      .sort((a, b) => b.points.at(-1)![1] - a.points.at(-1)![1])
+      .slice(0, top || undefined);
+  }, [pool, license, families, metric, bigBlind, timeline, top]);
+  const lastHand = Math.max(1, ...lines.map(l => l.points.at(-1)![0]));
+  const whole = !range || range >= lastHand;
+  const sel = lines.find(l => l.m.name === selected && !hidden.includes(selected));
+  const halfAt = (m: ModelStats, hand: number) => {
+    const n = timeline ? playedAt(timeline, m.name, hand) : hand;
     return rate ? (ciHalf(m) ?? 0) * Math.sqrt(m.hands / Math.max(n, 1)) : band(m, n) * bigBlind;
   };
-  const sel = on.find(m => m.name === selected);
+  const text = (v: number) => (rate ? signed(v) : chips(Math.round(v)));
 
-  const handNow = timeline && playing ? progress * timeline.hands : null;
-  const head = from + progress * (lastHand - from);
-  const nowX = handNow ?? head;
-  const span = whole ? Math.max(100, Math.round((lastHand - from) * 0.4)) : range;
-  const fill = Math.min(span, Math.max(10, Math.round((lastHand - from) / 15)));
-  const scene: Scene = {
-    key: [metric, playing ? 'camera' : from, lastHand, span, zoom ? 'zoom' : '', ...lines.keys(), '|', ...evs.keys()].join(),
-    camera: playing, span, x0: zoom?.[0] ?? from, x1: zoom?.[1] ?? lastHand, lines, evs,
-  };
-  const windowOf = (sc: Scene): [number, number] => {
-    if (!sc.camera) return [sc.x0, sc.x1];
-    const lead = Math.max(from, ...[...sc.lines.values()].map(p => Math.min(nowX, p.at(-1)![0])));
-    const f = Math.min(fill, sc.span);
-    const x1 = Math.max(lead, from + f);
-    const w = Math.min(sc.span, f + Math.max(0, x1 - from - f) * 0.75);
-    return [x1 - w, x1];
-  };
-
-  const [tr, setTr] = useState({ from: scene, to: scene, s: TWEEN_S });
-  const [mix, setMix] = useState(1);
-  if (tr.to.key !== scene.key) {
-    const [a, b] = [windowOf(tr.from), windowOf(tr.to)];
-    const now = tr.to.camera && scene.camera ? tr.to : { ...tr.to, camera: false, x0: lerp(a[0], b[0], mix), x1: lerp(a[1], b[1], mix) };
-    setTr({ from: now, to: scene, s: TWEEN_S / (scene.camera ? replaySpeed() : 1) });
-    setMix(0);
-  } else if (tr.to.x0 !== scene.x0 || tr.to.x1 !== scene.x1) setTr({ ...tr, to: scene });
-  useEffect(() => {
-    if (reduce) return;
-    const c = animate(0, 1, { duration: seen.current && performance.now() >= fresh.current ? tr.s : 0, ease: EASE_CURVE, onUpdate: setMix });
-    return () => c.stop();
-  }, [tr.from, tr.s, reduce, seen]);
-  const k = reduce ? 1 : mix;
-  const old = tr.from;
-  const [wa, wb] = [windowOf(old), windowOf(scene)];
-  const [X0, X1] = [lerp(wa[0], wb[0], k), lerp(wa[1], wb[1], k)];
-
-  const fading = (was: Map<string, Pts>, is: Map<string, Pts>) => [...is.keys(), ...(k < 1 ? [...was.keys()].filter(n => !is.has(n)) : [])];
-  const fade = (was: Map<string, Pts>, is: Map<string, Pts>, n: string) => (is.has(n) ? (was.has(n) ? 1 : k) : 1 - k);
-  const drawnOf = (end: number, a?: Pts, b?: Pts) => (a && b && k < 1 ? trace(a, X0, X1, end, b, k) : trace((b ?? a)!, X0, X1, end));
-  const drawn = new Map(fading(old.lines, lines).map(n => [n, drawnOf(nowX, old.lines.get(n), lines.get(n))]));
-  const evDrawn = fading(old.evs, evs).map(n => ({ n, p: drawnOf(nowX, old.evs.get(n), evs.get(n)), o: fade(old.evs, evs, n) }));
-
-  const settle = compact ? RATE_FROM : SCALE_FROM;
-  const fitAt = new Map(rate ? [...byName.keys()].map(n => [n, timeline ? onTable(timeline, n, [[settle, 0]], byName.get(n)!.hands)[0]?.[0] ?? Infinity : settle]) : []);
-  const fitted = (n: string, p: Pts) => (fitAt.size ? p.filter(q => q[0] >= (fitAt.get(n) ?? Infinity)) : p);
-  const from0 = fitFrom(zoom ? (X1 - X0) / Math.max(lastHand - from, 1e-9) : 1);
-  const evCut = lerp(X0, Math.min(X1, nowX), from0.evs);
-  const zoomEvs = zoom ? [...lines.keys()].filter(n => !evs.has(n) && byName.has(n)).map(n => fitted(n, trace(curveOf(byName.get(n)!, true), evCut, X1, nowX))) : [];
-  const inView = [...[...lines.keys()].map(n => fitted(n, drawn.get(n) ?? [])), ...evDrawn.filter(e => evs.has(e.n)).map(e => fitted(e.n, e.p)), ...zoomEvs].filter(p => p.length);
-  const cut = lerp(X0, Math.min(X1, nowX), from0.lines);
-  const recent = inView.flatMap(p => p.filter(q => q[0] >= cut).map(q => q[1]));
-  const tips = [...lines.keys()].flatMap(n => fitted(n, drawn.get(n)?.slice(-1) ?? []).map(q => q[1]));
-  const perS = handNow === null ? 0 : (1000 / PLAY_MS) * timeline!.hands;
-  const look = LOOK_S + LOOK_LAG_S * Math.min(1, (replayStep() * PLAY_MS) / 1000);
-  const ahead = handNow === null ? [] : [...lines].flatMap(([n, p]) => fitted(n, trace(p, nowX, nowX + look * perS, Infinity)).map(q => q[1]));
-  const [d0, d1] = [wb[0], Math.min(wb[1], nowX)];
-  const dest = k < 1 ? [...lines].flatMap(([n, p]) => fitted(n, trace(p, lerp(d0, d1, 0.75), d1)).map(q => q[1])) : [];
-  const must = [...recent, ...tips, ...ahead, ...dest, ...(compact ? [] : inView.flatMap(p => p.map(q => q[1])))];
-  let want = inView.length
-    ? robustRange(recent, tips, must)
-    : robustRange([...lines].flatMap(([n, p]) => fitted(n, trace(p, from, lastHand)).map(q => q[1])));
-  if (perS && inView.length) {
-    const [lo, hi] = want, far: number[] = [], end = timeline!.hands, rest = lerp(from, lastHand, 0.75);
-    const take = (h: number, v: number) => {
-      if (v >= lo && v <= hi) return;
-      const f = (Math.max(hi, v) - Math.min(lo, v)) / (hi - lo || 1);
-      if ((h - nowX) / perS <= Math.log(f) / CAM_MAX + look) far.push(v);
-    };
-    for (const [n, p] of lines) {
-      for (const [h, v] of fitted(n, trace(p, nowX + look * perS, nowX + LOOK_MAX_S * perS, Infinity))) take(h, v);
-      if ((end - nowX) / perS <= LOOK_MAX_S) for (const [, v] of fitted(n, trace(p, rest, lastHand))) take(end, v);
-    }
-    if (far.length) want = robustRange(recent, tips, [...must, ...far]);
-  }
-  const [Y0, Y1] = useCamera(want[0], want[1], !!reduce, seen, fresh);
-
-  const s = compact ? 1 : Math.min(box.w / W, (box.h - (interactive ? LEGEND_H : 0)) / H);
-  const [lw, lh] = compact ? [Math.max(box.w, 200), Math.max(Math.min(200, (box.w * H) / W), box.h - (interactive ? legendH : 0))] : [s > 0 ? Math.max(W, box.w / s) : W, H];
-  const u = !compact && s > 0 ? Math.max(Math.min(1.5, 1 / s), TYPE.small / (TYPE.body * s)) : 1;
-  const fs = TYPE.body * u;
-  const ts = TYPE.body * u;
-  const pillFont = `500 ${ts}px ${face.split('|')[0]}`;
-  const valueOf = (v: number) => (rate ? signed(Math.round(v), 0) : fmt(v));
-  const ended = [...drawn].filter(([n, p]) => p.length && byName.has(n));
-  const rankW = textW(digitsAs(String(ended.length)), pillFont);
-  const labelW = Math.max(0, ...ended.map(([n, p]) => labelWidth({ rank: rankW, logo: Math.round(15 * u), name: textW(n, pillFont), value: textW(widestValue([valueOf(p.at(-1)![1])]), pillFont), gaps: PILL_GAPS })));
-  const [pillH, pillRoom] = [PILL_H * u, compact ? Math.min(PILL_ROOM, Math.round(lw * 0.3)) : labelRoom([labelW], PILL_GAP + PILL_SLACK, PILL_ROOM * u)];
-  const right = compact ? 12 : 0;
-  const left = 10 + ts * 0.62 * (compact ? 7 : 8);
-  const padTop = ts + 14;
-  const padBottom = ts + 10 + ts + 8;
-  const plotW = lw - left - right;
-  const plotH = lh - padTop - padBottom;
-  const leadW = plotW - pillRoom;
-  const plotR = left + leadW;
-  const x = (n: number) => left + ((n - X0) / (X1 - X0 || 1)) * leadW;
-  const y = (v: number) => padTop + ((Y1 - v) / (Y1 - Y0 || 1)) * plotH;
-  const line = (p: [number, number][]) => p.map(([n, v], i) => `${i ? 'L' : 'M'}${x(n)},${y(v)}`).join('');
-  const path = (n: string, p: Pts) => line(fitAt.size ? p.map(([h, v]) => [h, h < (fitAt.get(n) ?? Infinity) ? Math.min(Math.max(v, Math.min(Y0, Y1)), Math.max(Y0, Y1)) : v]) : p);
-
-  const shown = [...drawn.keys()].flatMap(n => (drawn.get(n)!.length && byName.has(n) ? [byName.get(n)!] : []));
-  const hot = shown.find(m => m.name === (hover?.name ?? highlight));
-  const ordered = [...shown.filter(m => m !== sel && m !== hot), ...(sel && sel !== hot && shown.includes(sel) ? [sel] : []), ...(hot ? [hot] : [])];
-  if (hot && !evDrawn.some(e => e.n === hot.name)) {
-    const p = curveOf(hot, true);
-    if (p.length) evDrawn.push({ n: hot.name, p: trace(p, X0, X1, nowX), o: 1 });
-  }
-  const selPts = sel ? fitted(sel.name, drawn.get(sel.name) ?? []) : [];
-  const bandPath = sel && selPts.length
-    ? line(selPts.map(([n, v]) => [n, v + bandAt(sel, n)])) +
-      [...selPts].reverse().map(([n, v]) => `L${x(n)},${y(v - bandAt(sel, n))}`).join('') + 'Z'
-    : '';
-  const blend = (was: number[], is: number[], a: number, b: number, kk: number) =>
-    [...new Set([...was, ...is])]
-      .map(t => ({ t, o: is.includes(t) ? (was.includes(t) ? 1 : kk) : 1 - kk }))
-      .filter(d => d.o > 0 && d.t >= Math.min(a, b) - 1e-6 && d.t <= Math.max(a, b) + 1e-6);
-  const tickCount = compact || (!mini && typeof window !== 'undefined' && isPhone()) ? Math.max(3, Math.floor(leadW / 70)) : 10;
-  const xTicksOf = (a: number, b: number) => niceTicks(a, b, tickCount, true).filter(t => t >= Math.max(a, from) && t <= b);
-  const [ya, setYa] = useState({ step: 0, shown: [] as number[], gone: [] as number[] });
-  const between = (st: number) => Math.floor(Y1 / st + 1e-9) - Math.ceil(Y0 / st - 1e-9) + 1;
-  const g0 = between(ya.step) >= 6 && between(ya.step) <= 8 ? null : gridTicks(Y0, Y1);
-  const yStep = g0 ? (g0.length > 1 ? +(g0[1] - g0[0]).toPrecision(12) : 1) : ya.step;
-  const yTicks = Array.from({ length: Math.max(0, between(yStep)) }, (_, i) => +((Math.ceil(Y0 / yStep - 1e-9) + i) * yStep).toPrecision(12));
-  const near = (a: number, b: number) => Math.abs(y(a) - y(b)) < ts * 1.3;
-  const yGone = [...new Set([...(yStep === ya.step ? ya.gone : []), ...ya.shown])]
-    .filter(t => !yTicks.includes(t) && t >= Y0 && t <= Y1)
-    .reduce<number[]>((kept, t) => (yTicks.some(u => near(u, t)) || kept.some(u => near(u, t)) ? kept : [...kept, t]), []);
-  if (yStep !== ya.step || yTicks.join() !== ya.shown.join() || yGone.join() !== ya.gone.join()) setYa({ step: yStep, shown: yTicks, gone: yGone });
-  const edge = (t: number) => Math.max(0, Math.min(1, (t - Y0) / ((Y1 - Y0) * 0.02 || 1), (Y1 - t) / ((Y1 - Y0) * 0.02 || 1)));
-  const st = steps(X1 - X0, tickCount);
-  const fadeW = st.step * 0.35;
-  const xTicks = playing || zoom
-    ? Array.from({ length: Math.floor(X1 / st.finer) - Math.ceil(Math.max(X0, from) / st.finer) + 1 }, (_, i) => (Math.ceil(Math.max(X0, from) / st.finer) + i) * st.finer)
-        .map(t => ({ t, o: Math.min(t % st.step ? (playing ? (st.step - st.s0) / (st.step - st.finer) : 0) : 1, (X1 - t) / fadeW, X0 > from ? (t - X0) / fadeW : 1) }))
-        .filter(d => d.o > 0.01)
-    : blend(xTicksOf(wa[0], wa[1]), xTicksOf(wb[0], wb[1]), X0, X1, k);
-  const ends0 = shown.map(m => {
-    const p = drawn.get(m.name)!;
-    const [n, v] = p.at(-1)!;
-    const tx = x(n), raw = y(v);
-    const ty = Math.min(Math.max(raw, padTop), padTop + plotH);
-    const grown = Math.min(1, Math.max(0, (tx - Math.max(left, x(pts(m)[0][0]))) / 24), Math.max(0, (tx - left) / 48));
-    const val = valueOf(v);
-    return { m, n, v, val, tx, ty, off: Math.sign(raw - ty), w: Math.min(pillRoom - (compact ? 12 * u : PILL_GAP), (38 + (m.name.length + val.length) * 7.2) * u), o: fade(old.lines, lines, m.name) * grown };
-  });
-  const tNow = progress * (PLAY_MS / 1000);
-  const [rk, setRk] = useState<{ order: string[]; ev: Overtake | null; pairs: Record<string, number>; swaps: { a: string; b: string; lead: boolean; vis: boolean }[] }>({ order: [], ev: null, pairs: {}, swaps: [] });
-  const byN = new Map(ends0.map(e => [e.m.name, e]));
-  const order = [...rk.order.filter(n => byN.has(n)), ...ends0.filter(e => !rk.order.includes(e.m.name)).sort((a, b) => b.v - a.v).map(e => e.m.name)];
-  const hyst = (0.5 * (Y1 - Y0)) / (plotH || 1);
-  const passes: [string, string, boolean][] = [];
-  for (let i = 1; i < order.length; i++) {
-    for (let j = i; j > 0 && byN.get(order[j])!.v > byN.get(order[j - 1])!.v + (rk.order.includes(order[j]) ? hyst : 0); j--) {
-      if (rk.order.includes(order[j]) && rk.order.includes(order[j - 1])) passes.push([order[j], order[j - 1], j === 1]);
-      [order[j - 1], order[j]] = [order[j], order[j - 1]];
-    }
-  }
-  const live = playing && !reduce && k === 1;
-  let ev = rk.ev && live && tNow >= rk.ev.t && tNow - rk.ev.t < MARK_S ? rk.ev : null;
-  const pairs = { ...rk.pairs };
-  for (const [a, b] of live ? passes : []) {
-    const pair = [a, b].sort().join('|');
-    if ((ev && tNow - ev.t < NEXT_S) || tNow - (pairs[pair] ?? -Infinity) < PAIR_S || byN.get(a)!.o < 0.5 || byN.get(b)!.o < 0.5) continue;
-    const pa = drawn.get(a)!, pb = drawn.get(b)!;
-    const c = crossing(pa, pb, pa.slice(-24).map(q => q[0])) ?? [byN.get(a)!.n, byN.get(a)!.v];
-    ev = { a, b, n: c[0], v: c[1], t: tNow };
-    pairs[pair] = tNow;
-  }
-  const was1 = rk.order.find(n => byN.has(n));
-  const swaps = live && passes.length
-    ? passes.map(([a, b, top]) => ({ a, b, lead: top && a === order[0] && a !== was1, vis: byN.get(a)!.o >= 0.5 || byN.get(b)!.o >= 0.5 }))
-    : rk.swaps;
-  if (order.join('|') !== rk.order.join('|') || ev !== rk.ev || swaps !== rk.swaps) setRk({ order, ev, pairs, swaps });
-  const rank = new Map(order.map((n, i) => [n, i + 1]));
-  const ends = [...ends0].sort((a, b) => rank.get(a.m.name)! - rank.get(b.m.name)!);
-  const pillYs = stack(ends.map(e => ({ x: e.tx + PILL_GAP, w: e.w, y: e.ty })), pillH + 3, padTop + pillH / 2, padTop + plotH - pillH / 2);
-  const age = ev ? tNow - ev.t : Infinity;
-  const emph = age < EMPH_S ? Math.min(1, age / EMPH_IN_S, (EMPH_S - age) / EMPH_OUT_S) : 0;
-  const emphOn = emph > 0 ? ev!.a : null;
-  useEffect(() => {
-    if (!rk.swaps.length) return;
-    const sp = replaySpeed(), f = fx.current;
-    const shake = (n: string, lead: boolean) => {
-      const el = pillEls.current.get(n);
-      if (!el) return;
-      el.getAnimations().forEach(a => /shake/.test(a.id) && a.cancel());
-      const { ms, em } = lead ? LEAD_SHAKE : SHAKE;
-      el.animate(SWINGS.map(k => ({ translate: `${k * em}em 0`, easing: 'ease-out' })), { duration: ms / sp, id: lead ? 'pill-shake-lead' : 'pill-shake' });
-    };
-    const splash = new Map<string, boolean>();
-    for (const { a, b, lead, vis } of rk.swaps) {
-      shake(a, lead);
-      shake(b, false);
-      plot.current?.querySelector(`[data-tip="${CSS.escape(a)}"]`)?.animate(
-        [{ transform: 'none' }, { transform: 'scale(1.6)', offset: 0.35 }, { transform: 'none' }],
-        { duration: POP_MS / sp, easing: EASE, id: 'tip-pop' },
-      );
-      if (vis) splash.set(a, splash.get(a) || lead);
-    }
-    for (const [a, lead] of splash) enqueue(f, a, lead);
-    pump(f, fxLayer.current);
-    if (splash.size && sp === 1) playSound([...splash.values()].some(Boolean) ? 'lead' : 'overtake');
-  }, [rk.swaps]);
-  const racing = playing && !reduce, names = [...lines.keys()].join();
-  useEffect(() => {
-    const f = fx.current;
-    f.queue = []; clearTimeout(f.timer); fxLayer.current?.replaceChildren();
-  }, [racing, names]);
-  useEffect(() => () => clearTimeout(fx.current.timer), []);
-  useLayoutEffect(() => {
-    const sl = slots.current;
-    ends.forEach((e, i) => {
-      const was = sl.ys.get(e.m.name), el = pillEls.current.get(e.m.name);
-      if (el && was != null && sl.order.indexOf(e.m.name) !== i && sl.order.includes(e.m.name) && Math.abs(was - pillYs[i]) > pillH / 2 && !reduce) {
-        const at = { transform: `translateY(${was - pillYs[i]}px)` };
-        el.animate(was < pillYs[i] ? [at, { opacity: 0.2, offset: 0.5 }, { transform: 'none' }] : [at, { transform: 'none' }], { duration: PILL_SWAP_MS / replaySpeed(), easing: EASE, id: 'pill-swap' });
-      }
-    });
-    sl.order = ends.map(e => e.m.name);
-    sl.ys = new Map(ends.map((e, i) => [e.m.name, pillYs[i]]));
-  });
-  useLayoutEffect(() => {
-    if (!plot.current) return;
-    fx.current.tips = byN;
-    fxLayer.current?.querySelectorAll<HTMLElement>('[data-burst]').forEach(g => {
-      const e = byN.get(g.dataset.burst!);
-      if (!e) return;
-      Object.assign(g.style, { left: `${e.tx}px`, top: `${e.ty}px` });
-    });
-  });
-  const readout = hover
-    ? shown.flatMap(m => { const v = at(m, hover.n); return v === null ? [] : [{ m, v }]; }).sort((a, b) => b.v - a.v)
-    : [];
-
-  const pick = (clientX: number, clientY: number) => {
-    const r = plot.current!.getBoundingClientRect();
-    const [px, py] = [((clientX - r.left) / r.width) * lw, ((clientY - r.top) / r.height) * lh];
-    const n = Math.round(Math.min(Math.max(X0 + ((px - left) / leadW) * (X1 - X0), from, X0), lastHand, X1));
-    const near = shown.reduce<{ name: string; d: number }>((best, m) => {
-      const v = at(m, n);
-      const d = v === null ? Infinity : Math.abs(y(v) - py);
-      return d < best.d ? { name: m.name, d } : best;
-    }, { name: '', d: Infinity });
-    setHover({ n, name: near.name });
-  };
-  const yTitle = rate ? 'bb/100' : 'Chips won';
-  const summary = shown.map(m => `${m.name} ${fmt(finalOf(m))} ${unit} after ${m.hands} hands`).join('; ');
-  const label = `${yTitle} over hands played. ${summary}.${sel ? ` Shaded: 95% band for ${sel.name}.` : ''}`;
-  const lead = readout[0];
-  const said = hover && lead
-    ? `Hand ${hover.n}: ${lead.m.name} leads at ${fmt(lead.v)} ${unit}` + (hot && hot !== lead.m ? `; ${hot.name} ${fmt(readout.find(r => r.m === hot)?.v ?? 0)} ${unit}.` : '.')
-    : '';
-
-  const crossX = hover ? x(hover.n) : 0;
-  useLayoutEffect(() => {
-    const tip = tipRef.current;
-    if (!tip) return;
-    const tw = tip.offsetWidth;
-    const want = crossX + 12 + tw <= lw - right ? crossX + 12 : crossX - 12 - tw;
-    tip.style.left = `${Math.max(left, Math.min(want, lw - tw - 4))}px`;
-  });
-
-  const [k0, k1] = [Math.ceil(Math.max(from, X0)), Math.floor(Math.min(lastHand, X1))];
-  const step = Math.max(1, Math.round((k1 - k0) / 40));
-  const onKey = (e: React.KeyboardEvent) => {
-    if (e.key === 'Escape') return setHover(null);
-    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-    e.preventDefault();
-    const n0 = hover?.n ?? (e.key === 'ArrowLeft' ? k1 + step : k0 - step);
-    setHover({ n: Math.min(Math.max(n0 + (e.key === 'ArrowRight' ? step : -step), k0), k1), name: hover?.name || sel?.name || '' });
-  };
-
-  const across = (cx: number) => {
-    const r = plot.current!.getBoundingClientRect();
-    return Math.min(1, Math.max(0, (((cx - r.left) / r.width) * lw - left) / leadW));
-  };
-  const zoomBy = (cx: number, f: number) => {
-    if (playing) return skipReplay();
-    const at = across(cx);
-    setZoom(z => { const [a, b] = z ?? [X0, X1]; return fit(a + at * (b - a), at, (b - a) * f); });
-  };
-  useLayoutEffect(() => { zoomStep.current = zoomBy; });
-  const pinchTo = () => {
-    setHover(null);
-    if (playing) return skipReplay();
-    const [[ax, ay], [bx, by]] = [...fingers.current.values()];
-    const d = Math.max(24, Math.hypot(bx - ax, by - ay)), at = across((ax + bx) / 2);
-    const p = (pinch.current ??= { d, n: X0 + at * (X1 - X0), w: X1 - X0 });
-    setZoom(fit(p.n, at, (p.w * p.d) / d));
-  };
-  const onDown = (e: React.PointerEvent) => {
-    if (e.pointerType === 'touch') {
-      fingers.current.set(e.pointerId, [e.clientX, e.clientY]);
-      if (fingers.current.size > 1) return setHover(null);
-    } else if (zoom && e.button === 0 && !(e.target as Element).closest('button')) {
-      drag.current = { x: e.clientX, z: zoom, moved: false };
-      e.currentTarget.setPointerCapture(e.pointerId);
-    }
-    pick(e.clientX, e.clientY);
-  };
-  const onMove = (e: React.PointerEvent) => {
-    if (e.pointerType === 'touch') {
-      if (!fingers.current.has(e.pointerId)) return;
-      fingers.current.set(e.pointerId, [e.clientX, e.clientY]);
-      if (fingers.current.size === 2) pinchTo();
-      return;
-    }
-    if (!(e.buttons & 1)) drag.current = null;
-    const d = drag.current;
-    if (d && (d.moved ||= Math.abs(e.clientX - d.x) > 3)) {
-      setHover(null);
-      const w = d.z[1] - d.z[0], px = (leadW / lw) * plot.current!.getBoundingClientRect().width;
-      return setZoom(fit(d.z[0] - ((e.clientX - d.x) / px) * w, 0, w));
-    }
-    pick(e.clientX, e.clientY);
-  };
-  const onUp = (e: React.PointerEvent) => {
-    fingers.current.delete(e.pointerId);
-    if (fingers.current.size < 2) pinch.current = null;
-    drag.current = null;
-  };
-  const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter(s => s !== v) : [...list, v]);
+  const familyNames = [...new Set([...everyone, ...models].map(m => family(m.name)))].sort();
+  const inPool = new Set(pool.map(m => family(m.name)));
   const filters = [
     lineup === 'all' && 'All models',
     license !== 'all' && (license === 'open' ? 'Open weights' : 'Proprietary'),
-    fams.length && fams.join(', '),
+    families.join(', '),
     top && `Top ${top}`,
     !whole && RANGES.find(r => r.n === range)?.label,
-  ].filter(Boolean).join(' · ');
-  const filterCount = [!rate, lineup === 'all', license !== 'all', fams.length > 0, top > 0, !whole, luck].filter(Boolean).length;
-  const Row: (row: { label: string; children: React.ReactNode; full?: boolean }) => React.ReactNode = compact ? SheetRow : Field;
+  ].filter(Boolean);
+  const filterCount = filters.length + Number(!rate) + Number(luck);
+  const Row = compact ? SheetRow : Field;
   const controls = (
     <>
       <Row label="Metric">
-        <Segmented label="Metric" options={[{ label: 'bb/100', value: 'bb100' as const }, { label: 'Chips', value: 'chips' as const }]} value={metric} onChange={setMetric} />
+        <Segmented label="Metric" options={[{ label: 'bb/100', value: 'bb100' as const }, { label: 'Chips', value: 'chips' as const }]} value={metric} onChange={v => set({ metric: v })} />
       </Row>
       <Row label="Hands">
-        <Segmented
-          label="Hands shown"
-          options={RANGES.map(r => ({ label: r.label, value: r.n, disabled: r.n > 0 && r.n >= lastHand }))}
-          value={whole ? 0 : range}
-          onChange={n => { setRange(n); setZoom(null); }}
-        />
+        <Segmented label="Hands shown" options={RANGES.map(r => ({ label: r.label, value: r.n, disabled: r.n > 0 && r.n >= lastHand }))} value={whole ? 0 : range} onChange={v => set({ range: v })} />
       </Row>
       {compact ? (
         <Row label="All-in EV">
-          <Segmented label="All-in EV" options={[{ label: 'Off', value: 0 }, { label: 'On', value: 1 }]} value={luck ? 1 : 0} onChange={v => setLuck(v === 1)} />
+          <Segmented label="All-in EV" options={[{ label: 'Off', value: 0 }, { label: 'On', value: 1 }]} value={luck ? 1 : 0} onChange={v => set({ luck: v === 1 })} />
         </Row>
       ) : (
         <Toggles
           label="All-in EV"
           title="Dashed lines: what each model would have won if every all-in were paid out by its odds at that moment. Solid above dashed means it ran lucky."
-          items={[{ label: 'All-in EV', on: luck, toggle: () => setLuck(l => !l) }]}
+          items={[{ label: 'All-in EV', on: luck, toggle: () => set({ luck: !luck }) }]}
         />
       )}
       <Row label="Lineup">
-        <Segmented label="Lineup" options={[{ label: 'Seated now', value: 'seated' as const }, { label: 'All models', value: 'all' as const, disabled: !everyone.length }]} value={lineup} onChange={setLineup} />
+        <Segmented label="Lineup" options={[{ label: 'Seated now', value: 'seated' as const }, { label: 'All models', value: 'all' as const, disabled: !everyone.length }]} value={lineup} onChange={v => set({ lineup: v })} />
       </Row>
       <Row label="License">
-        <Segmented label="License" options={[{ label: 'All', value: 'all' as const }, { label: 'Open weights', value: 'open' as const }, { label: 'Proprietary', value: 'closed' as const }]} value={license} onChange={setLicense} />
+        <Segmented label="License" options={[{ label: 'All', value: 'all' as const }, { label: 'Open weights', value: 'open' as const }, { label: 'Proprietary', value: 'closed' as const }]} value={license} onChange={v => set({ license: v })} />
       </Row>
       <Row label="Show">
-        <Segmented label="Top models" options={[{ label: 'All', value: 0 }, { label: 'Top 5', value: 5 }]} value={top} onChange={setTop} />
+        <Segmented label="Top models" options={[{ label: 'All', value: 0 }, { label: 'Top 5', value: 5 }]} value={top} onChange={v => set({ top: v })} />
       </Row>
       <Row label="Family" full>
-        <Toggles label="Family" items={families.map(f => ({ label: f, on: fams.includes(f), disabled: !inPool.has(f) && !fams.includes(f), toggle: () => setFams(toggle(fams, f)) }))}>
-          {fams.length > 0 && <button onClick={() => setFams([])} className="py-s1 text-body underline">Clear</button>}
+        <Toggles label="Family" items={familyNames.map(f => ({ label: f, on: families.includes(f), disabled: !inPool.has(f) && !families.includes(f), toggle: () => set({ families: toggle(families, f) }) }))}>
+          {families.length > 0 && <button onClick={() => set({ families: [] })} className="py-s1 text-body underline">Clear</button>}
         </Toggles>
       </Row>
     </>
   );
-  const appear = { layout: 'position', transition: GLIDE } as const;
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col" {...syncAttrs(timeline, handNow === null ? null : Math.floor(handNow))}>
-      {interactive && compact && (
+    <div className="flex-1 min-h-0 flex flex-col">
+      {compact && (
         <div className="mb-s2 flex items-center gap-s3 text-body" style={{ color: MUTED }}>
-          <span className="min-w-0 flex-1 truncate">{[rate ? 'bb/100' : 'Chips', filters || 'Seated now, every hand', luck && 'All-in EV'].filter(Boolean).join(' · ')}</span>
+          <span className="min-w-0 flex-1 truncate">{[rate ? 'bb/100' : 'Chips', ...(filters.length ? filters : ['Seated now, every hand']), luck && 'All-in EV'].filter(Boolean).join(' · ')}</span>
           <button
             type="button"
             onClick={() => { sheet.current?.showModal(); sheet.current?.focus(); }}
@@ -742,192 +145,264 @@ export default function CumulativeChart({
             <div className="mb-s2 flex items-center justify-between">
               <h3 className="text-lead font-bold" style={{ color: TEXT }}>Filters</h3>
               <div className="flex items-center gap-s1">
-                <button type="button" onClick={() => { setMetric('bb100'); setRange(0); setZoom(null); setLuck(false); setLineup('seated'); setLicense('all'); setTop(0); setFams([]); }} className="h-11 px-s3 font-semibold" style={{ color: MUTED }}>Reset</button>
+                <button type="button" onClick={() => setFilter(ALL)} className="h-11 px-s3 font-semibold" style={{ color: MUTED }}>Reset</button>
                 <button type="button" onClick={() => sheet.current?.close()} className="h-11 px-s3 font-semibold" style={{ color: 'rgb(35, 131, 226)' }}>Done</button>
               </div>
             </div>
-            <div className="flex flex-col gap-s3 [&_[role=group]_button]:min-h-10 [&_[role=group]_button]:px-s3 [&_[role=group]]:flex-wrap">
-              {controls}
-            </div>
+            <div className="flex flex-col gap-s3 [&_[role=group]_button]:min-h-10 [&_[role=group]_button]:px-s3 [&_[role=group]]:flex-wrap">{controls}</div>
           </dialog>
         </div>
       )}
-      {interactive && !compact && (
-        <motion.div {...appear} className="added mb-s2 flex flex-wrap items-start gap-x-s4 gap-y-s2 md:gap-x-s6 md:gap-y-s3 text-body" style={{ color: MUTED }}>
-          {controls}
-        </motion.div>
+      {!mini && !compact && (
+        <motion.div {...APPEAR} className="added mb-s2 flex flex-wrap items-start gap-x-s4 gap-y-s2 md:gap-x-s6 md:gap-y-s3 text-body" style={{ color: MUTED }}>{controls}</motion.div>
       )}
-      {mini && filters && <div className="-mt-s1 mb-s1 text-small truncate" style={{ color: MUTED }}>{filters}</div>}
-      <div ref={area} className={`relative w-full flex-1 flex flex-col ${mini ? 'min-h-[100px]' : 'min-h-[160px]'}`}>
-        <div className="relative shrink-0" style={{ height: lh * s }}>
+      {mini && filters.length > 0 && <div className="-mt-s1 mb-s1 text-small truncate" style={{ color: MUTED }}>{filters.join(' · ')}</div>}
+      <Plot
+        {...{ lines, hidden, lastHand, rate, unit, text, luck, sel, halfAt, timeline, mini, compact }}
+        range={whole ? 0 : range}
+        onSelect={name => setSelected(selected === name ? '' : name)}
+        onHide={name => setHidden(toggle(hidden, name))}
+      />
+      {sel && <BandTable caption={`${sel.m.name}: ${rate ? 'bb/100' : 'Chips won'} with 95% band`} unit={unit} rows={sel.points.map(([n, v]) => [n, v, halfAt(sel.m, n)])} text={text} />}
+    </div>
+  );
+}
+
+function Plot({ lines, hidden, lastHand, range, rate, unit, text, luck, sel, halfAt, timeline, mini, compact, onSelect, onHide }: {
+  lines: Line[];
+  hidden: string[];
+  lastHand: number;
+  range: number;
+  rate: boolean;
+  unit: string;
+  text: (v: number) => string;
+  luck: boolean;
+  sel: Line | undefined;
+  halfAt: (m: ModelStats, hand: number) => number;
+  timeline: Timeline | null;
+  mini: boolean;
+  compact: boolean;
+  onSelect: (name: string) => void;
+  onHide: (name: string) => void;
+}) {
+  const area = useRef<HTMLDivElement>(null), plot = useRef<HTMLDivElement>(null), tip = useRef<HTMLDivElement>(null), layer = useRef<HTMLDivElement>(null);
+  const clipId = useId();
+  const reduce = useReducedMotion();
+  const [{ w, h }, setBox] = useState({ w: 720, h: 300 });
+  useLayoutEffect(() => {
+    const el = area.current!;
+    const measure = () => setBox(b => (b.w === el.clientWidth && b.h === el.clientHeight ? b : { w: el.clientWidth, h: el.clientHeight }));
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [mini]);
+  const [hover, setHover] = useState<{ n: number; name: string } | null>(null);
+  const [highlight, setHighlight] = useState('');
+
+  const progress = useReplay(p => p), playing = progress < 1 && !!timeline;
+  const now = playing ? Math.min(lastHand, progress * timeline.hands) : lastHand;
+  const first = Math.min(lastHand - 1, ...lines.map(l => l.points[0][0]));
+  const from = range ? Math.max(first, lastHand - range) : first, span = lastHand - from;
+  const X1 = playing ? Math.max(now, first + span) : lastHand, X0 = X1 - span;
+  const on = useMemo(() => lines.filter(l => !hidden.includes(l.m.name)), [lines, hidden]);
+  const fitFrom = playing ? first : from;
+  const [Y0, Y1] = useMemo(() => fitRange(on.flatMap(l => [l.settled, luck ? l.evSettled : []]).flatMap(p => within(p, fitFrom, lastHand)).map(p => p[1])), [on, luck, fitFrom, lastHand]);
+
+  const fs = mini ? TYPE.small : TYPE.body, u = fs / TYPE.body;
+  const labelText = (v: number) => (rate ? signed(Math.round(v), 0) : text(v));
+  const labelW = (name: string, value: string) => (62 + (name.length + value.length) * 8) * u;
+  const room = Math.min(compact ? w * 0.3 + 12 : LABEL_ROOM * u, LABEL_GAP + 6 + Math.max(0, ...lines.map(l => labelW(l.m.name, labelText(l.points.at(-1)![1]).padEnd(6)))));
+  const left = 10 + fs * 0.62 * (compact ? 7 : 8), top = fs + 14 * u;
+  const plotW = Math.max(1, w - left - room), plotH = Math.max(1, h - top - 2 * fs - 18 * u);
+  const right = left + plotW, bottom = top + plotH;
+  const x = (n: number) => left + ((n - X0) / span) * plotW;
+  const y = (v: number) => top + ((Y1 - clamp(v, Y0, Y1)) / (Y1 - Y0)) * plotH;
+  const paths = useMemo(() => {
+    const path = (points: Points) => points.map(([n, v], i) => `${i ? 'L' : 'M'}${(((n - first) / span) * plotW).toFixed(1)},${(top + ((Y1 - clamp(v, Y0, Y1)) / (Y1 - Y0)) * plotH).toFixed(1)}`).join('');
+    return new Map(on.map(l => [l.m.name, {
+      line: path(l.points),
+      ev: path(l.ev),
+      band: (half: Line['points']) => `${path(half.map(([n, v], i) => [n, l.settled[i][1] + v]))}${path(half.map(([n, v], i): [number, number] => [n, l.settled[i][1] - v]).reverse()).replace('M', 'L')}Z`,
+    }]));
+  }, [on, first, span, plotW, plotH, top, Y0, Y1]);
+
+  const shown = on.filter(l => l.points[0][0] <= now && l.points.at(-1)![0] >= X0);
+  const ends = shown.map(({ m, points }) => {
+    const hand = Math.min(now, points.at(-1)![0]), v = sampleAt(points, [hand])[0];
+    return { name: m.name, points, hand, v, x: x(hand), y: y(v), off: v > Y1 ? -1 : v < Y0 ? 1 : 0, value: labelText(v), grown: hand - points[0][0] >= lastHand / 400 };
+  });
+  const { order, ring, emphasis } = useOvertakes({
+    ends, plot, layer,
+    axes: [unit, range, lastHand, playing, ...on.map(l => l.m.name)].join('|'),
+    live: playing && !reduce,
+    now: (progress * PLAY_MS) / 1000,
+    gap: ((Y1 - Y0) / plotH) * 0.5,
+  });
+  ends.sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name));
+  const labelH = 22 * u, labelMax = room - LABEL_GAP;
+  const labelYs = stack(ends.map(e => ({ x: e.x + LABEL_GAP, w: Math.min(labelMax, labelW(e.name, e.value)), y: e.y })), labelH + 3 * u, top + labelH / 2, bottom - labelH / 2);
+
+  const edge = Math.floor(Math.min(now, X1)), hand = hover && clamp(hover.n, Math.ceil(Math.max(X0, first)), edge);
+  const readAt = (n: number) => shown.filter(l => l.points[0][0] <= n).map(l => ({ m: l.m, v: sampleAt(l.points, [n])[0] })).sort((a, b) => b.v - a.v);
+  const readout = hand === null ? [] : readAt(hand);
+  const hot = shown.find(l => l.m.name === (hover?.name || highlight))?.m.name;
+  const pick = (e: React.PointerEvent) => {
+    const r = plot.current!.getBoundingClientRect();
+    const [px, py] = [((e.clientX - r.left) / r.width) * w, ((e.clientY - r.top) / r.height) * h];
+    const n = clamp(Math.round(X0 + ((px - left) / plotW) * span), Math.ceil(Math.max(X0, first)), edge);
+    const near = readAt(n).map(({ m, v }) => ({ name: m.name, d: Math.abs(y(v) - py) })).sort((a, b) => a.d - b.d)[0];
+    setHover({ n, name: near?.name ?? '' });
+  };
+  const onKey = (e: React.KeyboardEvent) => {
+    if (e.key === 'Escape') return setHover(null);
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    const start = Math.ceil(Math.max(X0, first)), step = Math.max(1, Math.round((edge - start) / 40)), by = e.key === 'ArrowRight' ? step : -step;
+    setHover({ n: clamp((hand ?? (by < 0 ? edge + step : start - step)) + by, start, edge), name: hover?.name || sel?.m.name || '' });
+  };
+  useLayoutEffect(() => {
+    if (!tip.current || hand === null) return;
+    const tw = tip.current.offsetWidth, at = x(hand) + 12;
+    tip.current.style.left = `${clamp(at + tw <= w ? at : at - 24 - tw, left, Math.max(left, w - tw - 4))}px`;
+  });
+
+  const yTitle = rate ? 'bb/100' : 'Chips won';
+  const label = `${yTitle} over hands played. ${shown.map(({ m, points }) => `${m.name} ${text(points.at(-1)![1])} ${unit} after ${m.hands} hands`).join('; ')}.${sel ? ` Shaded: 95% band for ${sel.m.name}.` : ''}`;
+  const hotAt = readout.find(r => r.m.name === hot);
+  const said = readout.length ? `Hand ${hand}: ${readout[0].m.name} leads at ${text(readout[0].v)} ${unit}${hotAt && hotAt !== readout[0] ? `; ${hot} ${text(hotAt.v)} ${unit}` : ''}.` : '';
+  const front = (name: string) => (name === hot ? 3 : name === sel?.m.name ? 2 : name === emphasis.name ? 1 : 0);
+  const dim = (name: string, by: number) => (hot ? (name === hot ? 1 : by) : emphasis.name && name !== emphasis.name ? 1 - 0.3 * emphasis.by : 1);
+  const axisText = { fontSize: fs, fill: MUTED_RGBA, className: 'tabular-nums' };
+  const interactive = !mini;
+
+  return (
+    <div className={`relative w-full flex-1 flex flex-col ${mini ? 'min-h-[100px]' : 'min-h-[160px]'}`} {...syncAttrs(timeline, playing ? Math.floor(progress * timeline.hands) : null)}>
+      <div ref={area} className={`relative flex-1 ${mini ? 'min-h-[100px]' : 'min-h-[140px]'}`}>
         <motion.div
           ref={plot}
           layout
-          layoutDependency={`${mini}:${s}:${box.w}:${box.h}`}
+          layoutDependency={`${mini}:${w}:${h}`}
           transition={GLIDE}
-          className={`absolute outline-offset-2 ${zoom ? 'cursor-grab active:cursor-grabbing select-none' : ''}`}
-          style={{ left: (box.w - lw * s) / 2, top: 0, width: lw * s, height: lh * s, touchAction: interactive ? 'pan-y' : undefined }}
-          onPointerMove={interactive ? onMove : undefined}
-          onPointerDown={interactive ? onDown : undefined}
-          onPointerUp={interactive ? onUp : undefined}
-          onPointerCancel={interactive ? onUp : undefined}
-          onPointerLeave={interactive ? e => e.pointerType !== 'touch' && setHover(null) : undefined}
-          onDoubleClick={interactive ? e => { if (!(e.target as Element).closest('button')) setZoom(null); } : undefined}
-          tabIndex={interactive ? 0 : undefined}
-          onKeyDown={interactive ? onKey : undefined}
-          onBlur={interactive ? () => setHover(null) : undefined}
+          className="absolute left-0 top-0 outline-offset-2"
+          style={{ width: w, height: h, touchAction: interactive ? 'pan-y pinch-zoom' : undefined }}
+          {...(interactive && {
+            tabIndex: 0,
+            onPointerDown: pick,
+            onPointerMove: (e: React.PointerEvent) => e.pointerType !== 'touch' && pick(e),
+            onPointerLeave: (e: React.PointerEvent) => e.pointerType !== 'touch' && setHover(null),
+            onBlur: () => setHover(null),
+            onKeyDown: onKey,
+          })}
           role="group"
           aria-label={interactive ? `${label} Left and right arrows step through the hands.` : label}
         >
-          <div className="absolute left-0 top-0 origin-top-left" style={{ width: lw, height: lh, transform: s === 1 ? undefined : `scale(${s})` }}>
-            <svg className="absolute inset-0" width={lw} height={lh} viewBox={`0 0 ${lw} ${lh}`} aria-hidden>
-              <defs><clipPath id={clipId}><rect x={left} y={padTop - 2} width={leadW} height={plotH + 4} /></clipPath></defs>
-              <text x={0} y={ts} fontSize={ts} fontWeight={600} fill={MUTED_RGBA} className="tabular-nums">{yTitle}</text>
-              <text x={left + leadW / 2} y={lh - 4} textAnchor="middle" fontSize={ts} fontWeight={600} fill={MUTED_RGBA} className="tabular-nums">Hands played</text>
-              {[...yTicks, ...yGone].map(t => (
-                <g key={t} opacity={edge(t)}>
-                  <g className={`transition-opacity starting:opacity-0 ${yTicks.includes(t) ? '' : 'opacity-0'}`} style={{ transitionDuration: `${TICK_FADE_MS}ms` }}>
-                    <line x1={left} x2={plotR} y1={y(t)} y2={y(t)} stroke={t === 0 ? ZERO_LINE : GRID} />
-                    <text x={left - 6} y={y(t)} dy="0.32em" textAnchor="end" fontSize={ts} fontWeight={400} fill={MUTED_RGBA} className="tabular-nums">{tickText(t)}</text>
-                  </g>
-                </g>
-              ))}
-              <line x1={left} x2={left} y1={padTop} y2={padTop + plotH} stroke={GRID} />
-              {xTicks.map(({ t, o }) => ({ t, o: o * Math.min(1, Math.max(0, (plotR - x(t) - t.toLocaleString('en-US').length * ts * 0.31) / 12)) })).filter(d => d.o > 0.01).map(({ t, o }) => (
-                <g key={t} opacity={o}>
-                  <line x1={x(t)} x2={x(t)} y1={padTop + plotH} y2={padTop + plotH + 4} stroke={AXIS} />
-                  <text x={x(t)} y={padTop + plotH + ts + 6} textAnchor="middle" fontSize={ts} fontWeight={400} fill={MUTED_RGBA} className="tabular-nums">{t.toLocaleString('en-US')}</text>
-                </g>
-              ))}
-              <g clipPath={`url(#${clipId})`}>
-                {bandPath && <path d={bandPath} fill={modelColor(sel!.name)} opacity={0.14} />}
-                {evDrawn.map(({ n, p, o }) => (luck || n === hot?.name) && p.length ? (
-                  <path key={`ev:${n}`} d={path(n, p)} fill="none" stroke={modelColor(n)} strokeWidth={1.5} strokeDasharray="5 4" opacity={(!hot || n === hot.name ? 0.7 : 0.2) * o} />
-                ) : null)}
-                {[...ordered.filter(m => m.name !== emphOn), ...ordered.filter(m => m.name === emphOn)].map(m => (
-                  <path
-                    key={m.name}
-                    d={path(m.name, drawn.get(m.name)!)}
-                    fill="none"
-                    stroke={modelColor(m.name)}
-                    strokeWidth={m === hot || m === sel ? 3 : m.name === emphOn ? 2 + 1.5 * emph : 2}
-                    strokeLinejoin="round"
-                    opacity={(hot ? (m === hot || m === sel ? 1 : 0.25) : emphOn && m.name !== emphOn ? 1 - 0.3 * emph : 1) * fade(old.lines, lines, m.name)}
-                  />
-                ))}
-                {ev && (
-                  <circle cx={x(ev.n)} cy={y(ev.v)} r={6} fill="white" stroke={modelColor(ev.a)} strokeWidth={2.5} opacity={Math.max(0, 1 - age / MARK_S)} />
-                )}
+          <svg className="absolute inset-0" width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden>
+            <defs><clipPath id={clipId}><rect x={left} y={top - 2} width={clamp(x(now) - left, 0, plotW)} height={plotH + 4} /></clipPath></defs>
+            <text {...axisText} x={0} y={fs} fontWeight={600}>{yTitle}</text>
+            <text {...axisText} x={left + plotW / 2} y={h - 4} textAnchor="middle" fontWeight={600}>Hands played</text>
+            {gridTicks(Y0, Y1).map(t => (
+              <g key={t}>
+                <line x1={left} x2={right} y1={y(t)} y2={y(t)} stroke={t === 0 ? ZERO_LINE : GRID} />
+                <text {...axisText} x={left - 6} y={y(t)} dy="0.32em" textAnchor="end" fontWeight={400}>{tickText(t)}</text>
               </g>
-              {ends.map((e, i) => (
-                <g key={e.m.name} opacity={(hot && hot !== e.m ? 0.3 : 1) * e.o}>
-                  {Math.abs(pillYs[i] - e.ty) > pillH / 2 && <path d={`M${e.tx},${e.ty}L${e.tx + PILL_GAP},${pillYs[i]}`} stroke={modelColor(e.m.name)} strokeWidth={1} strokeDasharray="2 2" fill="none" opacity={0.7} />}
-                  {e.off
-                    ? <path data-tip={e.m.name} d={`M${e.tx},${e.ty + e.off * 6}l-5,${-e.off * 9}h10z`} fill={modelColor(e.m.name)} stroke="white" strokeWidth={1.5} strokeLinejoin="round" style={POP_ORIGIN} />
-                    : <circle data-tip={e.m.name} cx={e.tx} cy={e.ty} r={3.5} fill={modelColor(e.m.name)} stroke="white" strokeWidth={1.5} style={POP_ORIGIN} />}
-                </g>
-              ))}
-              {hover && (
-                <g pointerEvents="none">
-                  <line x1={x(hover.n)} x2={x(hover.n)} y1={padTop} y2={padTop + plotH} stroke="rgba(55, 53, 47, 0.55)" strokeDasharray="3 3" />
-                  {readout.map(({ m, v }) => (
-                    <circle key={m.name} cx={x(hover.n)} cy={Math.min(padTop + plotH, Math.max(padTop, y(v)))} r={m === hot ? 4.5 : 3} fill={modelColor(m.name)} stroke="white" strokeWidth={1} />
-                  ))}
-                </g>
-              )}
-            </svg>
-            {!shown.length && (
-              <p className="absolute inset-0 flex items-center justify-center text-body" style={{ color: MUTED }}>
-                {listed.length ? 'Every line is switched off in the legend.' : 'No model matches these filters.'}
-              </p>
-            )}
-            {ends.map((e, i) => (
-              <button
-                key={e.m.name}
-                data-pill
-                onClick={() => setSelected(selected === e.m.name ? '' : e.m.name)}
-                onPointerMove={ev => ev.stopPropagation()}
-                onPointerEnter={() => { setHover(null); setHighlight(e.m.name); }}
-                onPointerLeave={() => setHighlight(undefined)}
-                onFocus={() => setHighlight(e.m.name)}
-                onBlur={() => setHighlight(undefined)}
-                aria-pressed={selected === e.m.name}
-                tabIndex={interactive ? undefined : -1}
-                aria-hidden={interactive ? undefined : true}
-                ref={el => { if (el) pillEls.current.set(e.m.name, el); else pillEls.current.delete(e.m.name); }}
-                className={`absolute flex items-center leading-none text-left tabular-nums ${interactive ? '' : 'pointer-events-none'}`}
-                style={{
-                  left: e.tx + PILL_GAP, top: pillYs[i] - pillH / 2, height: pillH, maxWidth: pillRoom - (compact ? 12 * u : PILL_GAP), fontSize: ts, textShadow: HALO,
-                  color: modelColor(e.m.name),
-                  opacity: (hot ? (hot !== e.m ? 0.45 : 1) : emphOn && e.m.name !== emphOn ? 1 - 0.3 * emph : 1) * e.o,
-                }}
-              >
-                <span className="flex min-w-0 items-center gap-s1">
-                  <span className="font-semibold" style={{ color: MUTED }}>{i + 1}</span>
-                  <LLMLogo model={e.m.name} size={Math.round(15 * u)} />
-                  <span className={`min-w-0 truncate font-semibold ${selected === e.m.name ? 'underline underline-offset-2' : ''} ${pillRoom - 27 * u - (String(i + 1).length + e.val.length) * 0.62 * ts - 16 < 2.6 * ts ? 'sr-only' : ''}`}>{e.m.name}</span>
-                  <span className="ml-s1 shrink-0 font-semibold" style={{ color: netColor(e.v) }}>{e.val}</span>
-                </span>
-              </button>
             ))}
-            {zoom && (
-              <div className="absolute flex items-center gap-s2 tabular-nums" style={{ right, top: 0, height: padTop - 4, fontSize: ts, color: MUTED }}>
-                <button onPointerMove={ev => ev.stopPropagation()} onPointerDown={ev => ev.stopPropagation()} onDoubleClick={ev => ev.stopPropagation()} onClick={() => setZoom(null)} className={CLOCK_BTN} style={CLOCK_BTN_STYLE}>
-                  Reset zoom
-                </button>
-              </div>
-            )}
-            <div ref={fxLayer} aria-hidden className="absolute inset-0 pointer-events-none" />
-            <div role="status" className="sr-only">{said}</div>
-            {hover && readout.length > 0 && (
-              <div
-                ref={tipRef}
-                aria-hidden
-                className="absolute z-10 pointer-events-none rounded bg-white tabular-nums"
-                style={{
-                  fontSize: fs, padding: `${8 * u}px ${10 * u}px`,
-                  top: padTop,
-                  left: Math.min(crossX + 12, lw - 4),
-                  boxShadow: TIP_SHADOW,
-                }}
-              >
-                <div className="font-bold mb-s1" style={{ color: TEXT }}>Hand {hover.n.toLocaleString('en-US')}</div>
-                {readout.map(({ m, v }) => (
-                  <div key={m.name} className={`flex items-center gap-s2 whitespace-nowrap ${m === hot ? 'font-bold' : ''}`} style={{ color: TEXT, lineHeight: `${20 * u}px` }}>
-                    <span aria-hidden className="inline-block w-2.5 h-2.5 rounded-full" style={{ background: modelColor(m.name) }} />
-                    <span className="flex-1 min-w-0">{m.name}</span>
-                    <span className="pl-s4" style={{ color: netColor(v) }}>{fmt(v)} {unit}</span>
-                  </div>
+            <line x1={left} x2={left} y1={top} y2={bottom} stroke={GRID} />
+            {niceTicks(X0, X1, clamp(Math.floor(plotW / 70), 3, 10), true).filter(t => t >= X0 && t <= X1).map(t => (
+              <g key={t}>
+                <line x1={x(t)} x2={x(t)} y1={bottom} y2={bottom + 4} stroke={AXIS} />
+                <text {...axisText} x={x(t)} y={bottom + fs + 6 * u} textAnchor="middle" fontWeight={400}>{tickText(t)}</text>
+              </g>
+            ))}
+            <g clipPath={`url(#${clipId})`}>
+              <g transform={`translate(${x(first)},0)`} fill="none" strokeLinejoin="round">
+                {sel && <path d={paths.get(sel.m.name)?.band(sel.settled.map(([n]) => [n, halfAt(sel.m, n)]))} fill={modelColor(sel.m.name)} opacity={0.14} />}
+                {shown.filter(l => luck || l.m.name === hot).map(({ m }) => (
+                  <path key={`ev:${m.name}`} d={paths.get(m.name)!.ev} fill="none" stroke={modelColor(m.name)} strokeWidth={1.5 * u} strokeDasharray="5 4" opacity={!hot || m.name === hot ? 0.7 : 0.2} />
                 ))}
-              </div>
+                {[...shown].sort((a, b) => front(a.m.name) - front(b.m.name)).map(({ m }) => (
+                  <path key={m.name} d={paths.get(m.name)!.line} fill="none" stroke={modelColor(m.name)} strokeWidth={mini ? 1.25 : front(m.name) > 1 ? 3 : m.name === emphasis.name ? 2 + 1.5 * emphasis.by : 2} opacity={m === sel?.m ? 1 : dim(m.name, 0.25)} />
+                ))}
+              </g>
+            </g>
+            {ring && ring.hand >= X0 && <circle data-ring={ring.over} cx={x(ring.hand)} cy={y(ring.v)} r={6 * u} fill="white" stroke={modelColor(ring.over)} strokeWidth={2.5 * u} opacity={ring.opacity} />}
+            {ends.map((e, i) => (
+              <g key={e.name} opacity={hot && hot !== e.name ? 0.3 : 1}>
+                {Math.abs(labelYs[i] - e.y) > labelH / 2 && <path d={`M${e.x},${e.y}L${e.x + LABEL_GAP},${labelYs[i]}`} stroke={modelColor(e.name)} strokeDasharray="2 2" fill="none" opacity={0.7} />}
+                <path data-tip={e.name} d={e.off ? `M${e.x},${e.y + e.off * 6 * u}l${-5 * u},${-e.off * 9 * u}h${10 * u}z` : `M${e.x - 3.5 * u},${e.y}a${3.5 * u},${3.5 * u} 0 1 0 ${7 * u},0a${3.5 * u},${3.5 * u} 0 1 0 ${-7 * u},0z`} fill={modelColor(e.name)} stroke="white" strokeWidth={1.5 * u} strokeLinejoin="round" style={{ transformBox: 'fill-box', transformOrigin: 'center' }} />
+              </g>
+            ))}
+            {hand !== null && (
+              <g pointerEvents="none">
+                <line x1={x(hand)} x2={x(hand)} y1={top} y2={bottom} stroke="rgba(55, 53, 47, 0.55)" strokeDasharray="3 3" />
+                {readout.map(({ m, v }) => <circle key={m.name} cx={x(hand)} cy={y(v)} r={m.name === hot ? 4.5 : 3} fill={modelColor(m.name)} stroke="white" strokeWidth={1} />)}
+              </g>
             )}
-          </div>
+          </svg>
+          {!on.length && (
+            <p className="absolute inset-0 flex items-center justify-center text-body" style={{ color: MUTED }}>
+              <span className="bg-white px-s2">{lines.length ? 'Every line is switched off in the legend.' : 'No model matches these filters.'}</span>
+            </p>
+          )}
+          {ends.map((e, i) => (
+            <button
+              key={e.name}
+              data-pill={e.name}
+              onClick={() => onSelect(e.name)}
+              onPointerMove={ev => ev.stopPropagation()}
+              onPointerEnter={() => { setHover(null); setHighlight(e.name); }}
+              onPointerLeave={() => setHighlight('')}
+              onFocus={() => setHighlight(e.name)}
+              onBlur={() => setHighlight('')}
+              aria-pressed={sel?.m.name === e.name}
+              tabIndex={interactive ? undefined : -1}
+              aria-hidden={interactive ? undefined : true}
+              className={`absolute flex items-center gap-s1 leading-none text-left tabular-nums font-semibold ${interactive ? '' : 'pointer-events-none'}`}
+              style={{ left: e.x + LABEL_GAP, top: labelYs[i] - labelH / 2, height: labelH, maxWidth: labelMax, fontSize: fs, textShadow: HALO, color: modelColor(e.name), opacity: dim(e.name, 0.45) }}
+            >
+              <span style={{ color: MUTED }}>{i + 1}</span>
+              <LLMLogo model={e.name} size={Math.round(15 * u)} />
+              <span className={`min-w-0 truncate ${sel?.m.name === e.name ? 'underline underline-offset-2' : ''} ${labelMax - 33 * u - (String(i + 1).length + e.value.length) * 0.62 * fs < 2.6 * fs ? 'sr-only' : ''}`}>{e.name}</span>
+              <span className="ml-s1 shrink-0" style={{ color: netColor(e.v) }}>{e.value}</span>
+            </button>
+          ))}
+          <div ref={layer} aria-hidden className="absolute inset-0 pointer-events-none" />
+          <div role="status" className="sr-only">{said}</div>
+          {readout.length > 0 && (
+            <div ref={tip} aria-hidden className="absolute z-10 pointer-events-none rounded bg-white tabular-nums px-s2 py-s2 text-body" style={{ top, boxShadow: TIP_SHADOW }}>
+              <div className="font-bold mb-s1" style={{ color: TEXT }}>Hand {hand!.toLocaleString('en-US')}</div>
+              {readout.map(({ m, v }) => (
+                <div key={m.name} className={`flex items-center gap-s2 whitespace-nowrap leading-5 ${m.name === hot ? 'font-bold' : ''}`} style={{ color: TEXT }}>
+                  <span aria-hidden className="inline-block w-2.5 h-2.5 rounded-full" style={{ background: modelColor(m.name) }} />
+                  <span className="flex-1 min-w-0">{m.name}</span>
+                  <span className="pl-s4" style={{ color: netColor(v) }}>{text(v)} {unit}</span>
+                </div>
+              ))}
+            </div>
+          )}
         </motion.div>
-        </div>
-        {interactive && listed.length > 0 && (
-          <motion.div {...appear} ref={legendRef} role="group" aria-label="Lines shown" className="added mt-s1 flex shrink-0 flex-wrap content-center items-center gap-x-s3 gap-y-s1 text-body" style={{ minHeight: LEGEND_H - 4 }}>
-            {listed.map(m => {
-              const shownNow = !hidden.includes(m.name);
-              const inView = shown.includes(m);
-              return (
-                <button
-                  key={m.name}
-                  onClick={() => setHidden(toggle(hidden, m.name))}
-                  onPointerEnter={() => shownNow && setHighlight(m.name)}
-                  onPointerLeave={() => setHighlight(undefined)}
-                  aria-pressed={shownNow}
-                  className="flex items-center gap-s2 rounded px-s1 max-md:min-h-6 transition-opacity duration-300 hover:bg-[rgba(55,53,47,0.06)]"
-                  style={{ color: shownNow ? TEXT : MUTED, textDecoration: shownNow ? undefined : 'line-through', opacity: shownNow && !inView ? 0.4 : 1 }}
-                >
-                  <span aria-hidden className="inline-block w-3 h-[3px] rounded-full" style={{ background: shownNow ? modelColor(m.name) : 'rgba(55, 53, 47, 0.25)' }} />
-                  {m.name}
-                </button>
-              );
-            })}
-          </motion.div>
-        )}
       </div>
-      {sel && <BandTable caption={`${sel.name}: ${yTitle} with 95% band`} unit={unit} rows={pts(sel).map(([n, v]) => [n, v, bandAt(sel, n)])} text={fmt} />}
+      {interactive && lines.length > 0 && (
+        <motion.div {...APPEAR} role="group" aria-label="Lines shown" className="added mt-s1 flex shrink-0 flex-wrap content-center items-center gap-x-s3 gap-y-s1 text-body" style={{ minHeight: LEGEND_H - 4 }}>
+          {lines.map(({ m }) => {
+            const drawn = !hidden.includes(m.name);
+            return (
+              <button
+                key={m.name}
+                onClick={() => onHide(m.name)}
+                onPointerEnter={() => setHighlight(m.name)}
+                onPointerLeave={() => setHighlight('')}
+                aria-pressed={drawn}
+                className="flex items-center gap-s2 rounded px-s1 max-md:min-h-6 transition-opacity duration-300 hover:bg-[rgba(55,53,47,0.06)]"
+                style={{ color: drawn ? TEXT : MUTED, textDecoration: drawn ? undefined : 'line-through', opacity: drawn && !shown.some(l => l.m === m) ? 0.4 : 1 }}
+              >
+                <span aria-hidden className="inline-block w-3 h-[3px] rounded-full" style={{ background: drawn ? modelColor(m.name) : 'rgba(55, 53, 47, 0.25)' }} />
+                {m.name}
+              </button>
+            );
+          })}
+        </motion.div>
+      )}
     </div>
   );
 }
