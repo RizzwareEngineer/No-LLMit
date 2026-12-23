@@ -6,17 +6,15 @@ import { motion, useReducedMotion } from 'motion/react';
 import { CONTROL } from '@/lib/controls';
 import { stepAtMost } from '@/lib/type';
 import { PILL_H, SEAT_BADGE, deskMoveSpot, edgesOf, phoneMoveSpot, type MoveSpot } from './seatMove';
-import { LOSS, TEXT } from '@/lib/tokens';
 
-export const BLUNDER_RED = LOSS;
 const PHONE_BADGE = CONTROL.sm.h;
 
 type BadgeProps = { size?: number; className?: string; style?: React.CSSProperties } & Record<`data-${string}`, unknown>;
 
 export function BlunderBadge({ size = SEAT_BADGE, className = '', style, ...rest }: BadgeProps) {
   return (
-    <span {...rest} role="img" aria-label="Blunder" className={`inline-grid place-items-center shrink-0 rounded-full font-mono font-bold tabular-nums leading-none text-white ${className}`}
-      style={{ width: size, height: size, background: BLUNDER_RED, fontSize: stepAtMost(size * 0.6), letterSpacing: '-0.04em', boxShadow: '0 0 0 2px white, 0 1px 3px rgba(15, 15, 15, 0.3)', ...style }}>
+    <span {...rest} role="img" aria-label="Blunder" className={`inline-grid place-items-center shrink-0 rounded-full font-mono font-bold tabular-nums leading-none text-white bg-loss ring-2 ring-white shadow-[0_1px_3px_--alpha(var(--color-shade)/30%)] ${className}`}
+      style={{ width: size, height: size, fontSize: stepAtMost(size * 0.6), letterSpacing: '-0.04em', ...style }}>
       ??
     </span>
   );
@@ -46,8 +44,8 @@ export function SeatMove({ box, seat, move, show }: { box: React.RefObject<HTMLD
     <div aria-hidden className="pointer-events-none absolute inset-0 z-30">
       <motion.div ref={pill} data-why-move={seat} className={`absolute ${at.phone ? '-translate-x-1/2' : '-translate-x-full'}`} style={{ left: at.x, top: at.y - PILL_H / 2 }}
         initial={rise} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.24, ease: 'easeOut' }}>
-        <span data-why-move-text className="h-ctl-sm flex items-center justify-center rounded-full bg-white px-s2 text-small font-bold uppercase tracking-wider tabular-nums whitespace-nowrap"
-          style={{ minWidth: at.w, color: TEXT, boxShadow: `0 0 0 1.5px ${BLUNDER_RED}, 0 2px 6px rgba(15, 15, 15, 0.12)` }}>{move}</span>
+        <span data-why-move-text className="h-ctl-sm flex items-center justify-center rounded-full bg-white px-s2 text-small font-bold uppercase tracking-wider tabular-nums whitespace-nowrap text-ink ring-[1.5px] ring-loss shadow-[0_2px_6px_--alpha(var(--color-shade)/12%)]"
+          style={{ minWidth: at.w }}>{move}</span>
         {at.phone && <BlunderBadge data-why-badge={seat} size={PHONE_BADGE} className="absolute" style={{ right: -PHONE_BADGE / 2, top: -PHONE_BADGE / 2 }} />}
       </motion.div>
       {at.badge && (
