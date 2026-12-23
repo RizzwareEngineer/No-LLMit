@@ -79,17 +79,16 @@ func collect(load func(eachHand) error) ([]history.HandRecord, error) {
 func fullStats(t *testing.T, c *statsCache) (json.RawMessage, stats.Stats) {
 	t.Helper()
 	c.hub.mu.RLock()
-	frame := c.hub.stats
+	whole := c.hub.stats.whole.plain
 	c.hub.mu.RUnlock()
 	var s stats.Stats
-	if frame == nil {
+	if whole == nil {
 		return nil, s
 	}
-	m := parseFrames(t, frame)[0]
-	if err := json.Unmarshal(m.Payload, &s); m.Type != MsgStats || err != nil {
-		t.Fatalf("the stream's full stats are a %s message, %v", m.Type, err)
+	if err := json.Unmarshal(whole, &s); err != nil {
+		t.Fatalf("the stream's whole statistics: %v", err)
 	}
-	return m.Payload, s
+	return whole, s
 }
 
 func gunzip(w *httptest.ResponseRecorder) []byte {
@@ -319,14 +318,13 @@ func TestStatsOfNoHandsStillSendTheirFirstMessage(t *testing.T) {
 	c := newTestCache(nil)
 	c.recompute()
 	c.recompute()
-	frames := c.hub.since(0, false).frames
-	if len(frames) != 1 {
-		t.Fatalf("%d messages for no hands, want 1", len(frames))
+	if c.hub.seq != 1 {
+		t.Fatalf("%d changes for no hands, want 1", c.hub.seq)
 	}
-	m := parseFrames(t, frames[0])[0]
+	sent := received(t, c.hub.since(0, false, true))
 	full, s := fullStats(t, c)
-	if m.Type != MsgStats || string(m.Payload) != string(full) || s.Models == nil || len(s.Models) != 0 || s.Scope.Hands != 0 {
-		t.Errorf("first message %s %s, full stats %s", m.Type, m.Payload, full)
+	if len(sent) != 1 || string(sent[0].Stats) != string(full) || s.Models == nil || len(s.Models) != 0 || s.Scope.Hands != 0 {
+		t.Errorf("first statistics %+v, whole %s", sent, full)
 	}
 	if code, tl := c.getTimeline(); code != http.StatusOK || tl.Hands != 0 {
 		t.Errorf("timeline of no hands: %d, %d hands", code, tl.Hands)

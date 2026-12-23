@@ -1,12 +1,13 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import type { GameStatePayload, StreamFrame } from '../src/lib/contract';
+import type { GameStatePayload, TablePayload } from '../src/lib/contract';
 import { ENGINE_URL } from './fixture/ports';
+import { frameOf, rowOf } from './fixture/rows';
 import { DEFAULT_TABLE, expectedTable, frozenSnapshot, readPnl, readTable, routeToFrozenEngine, statusRow } from './fixture/table';
 
-const RUN_OUT = JSON.parse(readFileSync(path.join(__dirname, '..', 'public', 'example-hands.json'), 'utf8')).hands['71'] as { frames: StreamFrame[] };
-const states = RUN_OUT.frames.filter(f => f.type === 'game_state').map(f => f.payload as GameStatePayload);
+const RUN_OUT = JSON.parse(readFileSync(path.join(__dirname, '..', 'public', 'why-hands.json'), 'utf8')).hands['71'] as TablePayload[];
+const states = RUN_OUT.map(r => r.state);
 const byBoard = (n: number) => states.find(s => s.communityCards.length === n && s.street !== 'complete')!;
 const shove = states.find(s => s.players.some(p => p.winChance != null))!;
 const before = states[states.indexOf(shove) - 1];
@@ -44,8 +45,7 @@ test('the landing is the 5/10 table at 200 BB drawn as the engine has it, each s
 
   const desk = page.locator('section[data-screen] [data-desk-table]');
   const hand = 900000;
-  let seq = 500000;
-  const push = (state: GameStatePayload) => client.push({ seq: seq++, table: DEFAULT_TABLE, type: 'game_state', payload: { ...state, handNumber: hand, nextHandInMs: state.street === 'complete' ? 8000 : 0 } });
+  const push = (state: GameStatePayload) => client.push(frameOf({ [DEFAULT_TABLE]: rowOf({ ...state, handNumber: hand, ...(state.street === 'complete' ? { nextHandAt: 8000 } : {}) }, { startingStack: table.startingStack }) }));
   const allIn = shove.players.flatMap((p, i) => (p.status === 'all-in' ? [i] : []));
   const inHand = shove.players.flatMap((p, i) => (p.winChance != null ? [i] : []));
   const want = (s: GameStatePayload) => Object.fromEntries(inHand.map(i => [String(i), `${s.players[i].winChance}%`]));
@@ -63,7 +63,6 @@ test('the landing is the 5/10 table at 200 BB drawn as the engine has it, each s
     Object.assign(window, { __frames: frames });
     requestAnimationFrame(tick);
   });
-  await client.push({ seq: seq++, table: DEFAULT_TABLE, type: 'hand_start', payload: { handNumber: hand } });
   await push(before);
   await push({ ...shove, players: shove.players.map(p => ({ ...p, winChance: undefined })) });
   for (const i of allIn) await expect(desk.locator(`[data-seat="${i}"] [data-all-in]`)).toBeVisible();

@@ -13,7 +13,7 @@ import { useTabVisible } from '@/lib/visible';
 import { TableBigBlind, isBB, subscribeAmounts } from '@/lib/amounts';
 import { NO_HAND, WHY } from '@/lib/copy';
 import { CONTROL } from '@/lib/controls';
-import { EMPTY_TABLE, applyMessage, arrive, tableFor, type Tables } from '@/lib/stream';
+import { EMPTY_TABLE, applyTables, arrive, tableFor, type Tables } from '@/lib/stream';
 import { keyedTables } from '@/lib/tables';
 import { useLayout } from '@/lib/tableSwitches';
 import {
@@ -275,7 +275,7 @@ function ReplayTag({ hidden }: { hidden: boolean }) {
 
 function tablesAt(hands: readonly WhyHand[], beats: readonly (readonly Beat[])[], play: WhyPlay, now: number): Tables {
   const h = hands[play.hand];
-  const t = whyFrames(h, beats[play.hand][play.beat]).reduce<Tables>((acc, m) => applyMessage(acc, m, now), {});
+  const t = whyFrames(h, beats[play.hand][play.beat]).reduce<Tables>((acc, m) => applyTables(acc, m, now), {});
   arrive(t);
   return t;
 }
@@ -290,7 +290,7 @@ function gameOf(tables: Tables, key: string): Game {
 }
 
 async function loadHands(): Promise<{ picks: WhyPick[]; hands: WhyHand[] }> {
-  const examples = (await (await fetch('/example-hands.json')).json()) as WhyExamples;
+  const examples = (await (await fetch('/why-hands.json')).json()) as WhyExamples;
   return { picks: whyPicks(examples.picks), hands: whyHands(examples) };
 }
 

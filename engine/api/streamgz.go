@@ -36,24 +36,13 @@ func storedSeg(b []byte) []byte {
 	return append([]byte{0, byte(n), byte(n >> 8), byte(^n), byte(^n >> 8)}, b...)
 }
 
-type packedBody struct {
-	rest []byte
-	bare bool
-}
+var syncMark = storedSeg(nil)
 
-func packBody(body []byte) packedBody {
-	return packedBody{deflateSeg(append(append([]byte{}, body[1:]...), "\n\n"...)), len(body) <= 2}
-}
+type segment struct{ plain, packed []byte }
 
-func (p packedBody) frame(seq uint64) []byte {
-	pre := strconv.AppendUint([]byte(`data: {"seq":`), seq, 10)
-	if !p.bare {
-		pre = append(pre, ',')
-	}
-	return append(storedSeg(pre), p.rest...)
-}
+func deflated(b []byte) segment { return segment{b, deflateSeg(b)} }
 
-var packedHeartbeat = storedSeg(heartbeat)
+func stored(s string) segment { return segment{[]byte(s), storedSeg([]byte(s))} }
 
 func acceptsGzip(r *http.Request) bool {
 	for _, part := range strings.Split(r.Header.Get("Accept-Encoding"), ",") {
@@ -81,21 +70,36 @@ type out struct {
 	n   uint32
 }
 
-func (o *out) send(plain, packed []byte, wait time.Duration) error {
-	b := plain
-	if o.gz {
-		if packed == nil {
-			packed = deflateSeg(plain)
+func (o *out) send(wait time.Duration, parts ...segment) error {
+	var b []byte
+	for _, p := range parts {
+		if !o.gz {
+			b = append(b, p.plain...)
+			continue
 		}
-		b = packed
-		o.crc = crc32.Update(o.crc, crc32.IEEETable, plain)
-		o.n += uint32(len(plain))
+		b = append(b, p.packed...)
+		o.crc = crc32.Update(o.crc, crc32.IEEETable, p.plain)
+		o.n += uint32(len(p.plain))
 	}
-	return send(o.w, o.rc, b, wait)
+	if o.gz {
+		b = append(b, syncMark...)
+	}
+	if err := o.write(wait, b); err != nil {
+		return err
+	}
+	return o.rc.Flush()
+}
+
+func (o *out) write(wait time.Duration, b []byte) error {
+	if err := o.rc.SetWriteDeadline(time.Now().Add(wait)); err != nil {
+		return err
+	}
+	_, err := o.w.Write(b)
+	return err
 }
 
 func (o *out) end() {
-	if o.gz && send(o.w, o.rc, o.trailer(), eventWriteWait) == nil {
+	if o.gz && o.write(eventWriteWait, o.trailer()) == nil {
 		o.rc.Flush()
 	}
 }
