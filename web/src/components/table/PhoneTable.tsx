@@ -3,7 +3,7 @@
 import PhoneFelt from "./PhoneFelt";
 import PhoneSeat, { LOGO_RIM } from "./PhoneSeat";
 import SeatStats from "./SeatStats";
-import { PhoneBet } from "./Bet";
+import Bet from "./Bet";
 import type { Felt } from "./felt";
 import type { Said, Seat } from "./seats";
 import { useSeatCard } from "./useSeatCard";
@@ -31,7 +31,7 @@ export default function PhoneTable({ seats, felt, clock, bubble, stats }: { seat
     <div ref={table} data-oval className="md:hidden relative w-full" style={{ height: 'var(--oval-h)', marginTop: 'calc(var(--phone-slack, 0px) / 2)' }}>
       <div data-felt-oval aria-hidden className="absolute rounded-[50%] bg-white felt-grid shadow-oval" style={OVAL} />
       <div className="absolute left-1/2 -translate-x-1/2 w-[180px] h-[116px]" style={FELT_TOP}><PhoneFelt felt={felt} /></div>
-      {SEAT_SPOTS.map((spot, seat) => <PhoneBet key={seat} seat={seat} amount={felt.bets[seat] ?? 0} style={betPlace(spot)} />)}
+      {SEAT_SPOTS.map((spot, seat) => <Bet key={seat} seat={seat} amount={felt.bets[seat] ?? 0} style={betPlace(spot)} phone />)}
       {SEAT_SPOTS.map((_, i) => {
         const seat = seats[i];
         if (felt.blank) return <BlankSeat key={i} seat={i} />;
