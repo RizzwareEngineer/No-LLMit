@@ -8,17 +8,16 @@ import CumulativeChart from '@/components/CumulativeChart';
 import { MINI_CHROME, TABLE_VIEW, type TableView } from '@/components/StatsTable';
 import HeadToHead, { MatrixFade } from '@/components/HeadToHead';
 import { StatsMessage } from '@/components/StatsPanel';
-import { ALL_TABLES, matchupField, seatedModels } from '@/lib/stats';
+import { ALL_TABLES, matchupField } from '@/lib/stats';
 import { remember, remembered } from '@/lib/boxes';
 import { END_SCREEN, type Tile, backOf, isTile } from '@/lib/statsScreens';
-import { syncAttrs, useTimeline } from '@/lib/timeline';
-import { timelineRefresh } from '@/lib/replay';
+import { syncAttrs } from '@/lib/timeline';
 import { StatsReplayBar } from '@/components/ReplayBar';
 import { useGate } from '@/lib/screenGate';
 import { prefersReducedMotion } from '@/lib/layout';
 import { CONTROL } from '@/lib/controls';
 import { MUTED } from '@/lib/tokens';
-import { ASIDE, AtHand, BLOCK, Leader, SyncedProfiles, WIDE, WIDE_VARS, leaderAt, type StatsProps, useTableChoice, useTimelineAsk } from '@/components/stats/shared';
+import { ASIDE, AtHand, BLOCK, Leader, SyncedProfiles, WIDE, WIDE_VARS, leaderAt, type StatsProps, useLiveTimeline, useStatsFields, useTableChoice } from '@/components/stats/shared';
 
 const PANELS: Record<Tile, string> = { race: 'race-panel', 'stats-table': 'stats-panel', pairwise: 'pairwise-panel' };
 
@@ -150,14 +149,8 @@ export function WideStats({ stats: data, error, tables }: StatsProps) {
   }, []);
 
   const message = <StatsMessage error={error} />;
-  const models = ready ? data.models : [];
-  const seated = data?.seated;
-  const field = useMemo(() => seatedModels(data?.models ?? [], seated), [data, seated]);
-  const muField = useMemo(() => matchupField(data?.models ?? [], seated), [data, seated]);
-  const bigBlind = data?.scope.big_blind ?? 10;
-  const hands = data?.scope.hands;
-  const fetched = useTimeline(useTimelineAsk(timelineRefresh(hands), statsSeen, statsOn));
-  const tl = useMemo(() => (fetched && hands !== undefined && hands > fetched.hands ? { ...fetched, hands } : fetched), [fetched, hands]);
+  const { models, seated, field, muField, bigBlind, hands } = useStatsFields(data);
+  const tl = useLiveTimeline(hands, statsSeen, statsOn);
   const replayBar = <StatsReplayBar tl={tl} />;
   const lead = ready && <Leader tl={tl} models={field} />;
   const { key: muKey, models: muModels, at: muAt, choice, main: muMain, lineups: muLineups, ats: muAts } = useTableChoice(data, tables);

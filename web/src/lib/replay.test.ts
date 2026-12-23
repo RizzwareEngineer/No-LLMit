@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PLAY_MS, REPLAY_IDLE, TIMELINE_EVERY, replayClock, replayFrame, replayHand, replayProgress, timelineRefresh } from './replay';
+import { PLAY_MS, REPLAY_IDLE, TIMELINE_EVERY, atHands, replayClock, replayFrame, replayHand, replayProgress, timelineRefresh } from './replay';
 
 const M = PLAY_MS;
 
@@ -87,5 +87,14 @@ describe('the History replay', () => {
     const keys = new Set(Array.from({ length: 30 }, (_, i) => timelineRefresh(20 + i)));
     expect([...keys]).toEqual([0, 1]);
     expect([24, 25, 49, 50].map(timelineRefresh)).toEqual([0, 1, 1, 2]);
+  });
+
+  it('counts the hands of the stats on a timeline that is older than them, and keeps a timeline that is not', () => {
+    const tl = { hands: 40, snaps: [20, 40] };
+    expect(atHands(tl, 41)).toEqual({ hands: 41, snaps: [20, 40] });
+    expect(atHands(tl, 40)).toBe(tl);
+    expect(atHands(tl, 39)).toBe(tl);
+    expect(atHands(tl, undefined)).toBe(tl);
+    expect(atHands(null, 41)).toBeNull();
   });
 });

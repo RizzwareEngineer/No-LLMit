@@ -41,5 +41,6 @@ export function replayFrame(clock: ReplayClock, t: number, was: number) {
 
 export const TIMELINE_EVERY = 25;
 export const timelineRefresh = (hands: number | undefined) => (hands === undefined ? undefined : Math.floor(hands / TIMELINE_EVERY));
+export const atHands = <T extends { hands: number }>(tl: T | null, hands: number | undefined) => (tl && hands !== undefined && hands > tl.hands ? { ...tl, hands } : tl);
 
 export const replayHand = (progress: number, hands: number) => (progress < 1 ? Math.floor(progress * hands) : null);

@@ -149,7 +149,7 @@ export function moveText(action: string, amount: number, bb: number, sized: Saw[
   return SAY[action] ?? actionWord(action);
 }
 
-const MISSED: Record<string, string> = { illegal: 'illegal reply', unparseable: 'unreadable reply', timeout: 'no reply', api_error: 'no reply', service_error: 'no reply' };
+export const MISSED: Record<string, string> = { illegal: 'illegal reply', unparseable: 'unreadable reply', timeout: 'no reply', api_error: 'no reply', service_error: 'no reply' };
 
 export type Did = { move: string; note: string };
 export function didOf(r: Pick<DataRow, 'status' | 'action' | 'amount' | 'retried' | 'bb' | 'saw'>): Did {
