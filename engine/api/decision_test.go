@@ -196,10 +196,10 @@ func playRandomHands(t *testing.T, seed uint64, games int) []history.HandRecord 
 			}
 			sum := 0
 			for _, s := range h.Seats {
-				if net := h.Result.Net[fmt.Sprint(s.Seat)]; net != gs.Players[s.Seat].Stack-before[s.Seat] {
+				if net := h.Result.Net[s.Seat]; net != gs.Players[s.Seat].Stack-before[s.Seat] {
 					t.Fatalf("%s: seat %d saved net %d, the engine moved its stack by %d", h.HandID, s.Seat, net, gs.Players[s.Seat].Stack-before[s.Seat])
 				}
-				sum += h.Result.Net[fmt.Sprint(s.Seat)]
+				sum += h.Result.Net[s.Seat]
 			}
 			if sum != 0 {
 				t.Fatalf("%s: saved nets add up to %d", h.HandID, sum)

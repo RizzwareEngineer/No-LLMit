@@ -78,15 +78,10 @@ type LLMDecisionResponse struct {
 	Prompt      string `json:"prompt"`
 	RetryPrompt string `json:"retry_prompt"`
 
-	Provider         string   `json:"provider"`
-	Model            string   `json:"model"`
-	TokensIn         *int     `json:"tokens_in"`
-	TokensOut        *int     `json:"tokens_out"`
-	CostUSD          *float64 `json:"cost_usd"`
-	PromptVersion    string   `json:"prompt_version"`
-	ReasoningTokens  *int     `json:"reasoning_tokens"`
-	UpstreamProvider string   `json:"upstream_provider"`
-	ModelRequested   string   `json:"model_requested"`
+	Provider       string `json:"provider"`
+	Model          string `json:"model"`
+	PromptVersion  string `json:"prompt_version"`
+	ModelRequested string `json:"model_requested"`
 
 	Attempts []Attempt `json:"attempts"`
 }

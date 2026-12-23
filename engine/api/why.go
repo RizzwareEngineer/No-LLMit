@@ -181,11 +181,9 @@ func ReplayHand(rec history.HandRecord) ([]json.RawMessage, error) {
 	if got := game.CardStrings(gs.CommunityCards); !slices.Equal(got, rec.Board) {
 		return fail("the board is %v, the record says %v", got, rec.Board)
 	}
-	net := map[string]int{}
+	net := map[int]int{}
 	for _, s := range rec.Seats {
-		if d := gs.Players[s.Seat].Stack - s.StackStart; d != 0 {
-			net[fmt.Sprint(s.Seat)] = d
-		}
+		net[s.Seat] = gs.Players[s.Seat].Stack - s.StackStart
 	}
 	if !maps.Equal(net, rec.Result.Net) {
 		return fail("the net per seat is %v, the record says %v", net, rec.Result.Net)

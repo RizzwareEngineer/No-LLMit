@@ -98,7 +98,7 @@ func TestReplayHandReplaysEveryRecordToItsNet(t *testing.T) {
 			t.Fatalf("hand %d: the last state is on the %s", r.HandNumber, last.Street)
 		}
 		for _, s := range r.Seats {
-			got, want := last.Players[s.Seat].Stack-s.StackStart, r.Result.Net[fmt.Sprint(s.Seat)]
+			got, want := last.Players[s.Seat].Stack-s.StackStart, r.Result.Net[s.Seat]
 			if got != want {
 				t.Fatalf("hand %d seat %d: net %d, record %d", r.HandNumber, s.Seat, got, want)
 			}
@@ -219,7 +219,7 @@ func TestReplayHandShowsAFallbackAsTheLiveTableDoes(t *testing.T) {
 func TestReplayHandFailsLoudly(t *testing.T) {
 	base := whyRecord(t, 29)
 	cases := map[string]func(r *history.HandRecord){
-		"net":     func(r *history.HandRecord) { r.Result.Net["8"]++ },
+		"net":     func(r *history.HandRecord) { r.Result.Net[8]++ },
 		"applied": func(r *history.HandRecord) { r.Actions[3].Applied.Type = "CALL" },
 		"seat":    func(r *history.HandRecord) { r.Actions[0].Seat++ },
 		"rejected": func(r *history.HandRecord) {

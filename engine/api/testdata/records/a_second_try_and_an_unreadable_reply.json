@@ -1,6 +1,6 @@
 {
   "p_hand": {
-    "schema": 3,
+    "schema": 4,
     "hand_id": "tbl_5c4e2a7f91d03b68-000001",
     "table_id": "tbl_5c4e2a7f91d03b68",
     "table_key": "5-10-100bb",
@@ -166,13 +166,8 @@
           "amount": 30
         },
         "latency_ms": 1234,
-        "tokens_in": 812,
-        "tokens_out": 203,
-        "cost_usd": 0.00042,
         "prompt_version": "c8afdf7",
         "model": "model-A",
-        "upstream_provider": "upstream-x",
-        "reasoning_tokens": 101,
         "decided_at": "2026-12-02T10:21:01Z",
         "model_requested": "vendor/m-requested",
         "error": null,
@@ -243,13 +238,8 @@
           "amount": 25
         },
         "latency_ms": 1234,
-        "tokens_in": 1000,
-        "tokens_out": 250,
-        "cost_usd": 0.00022,
         "prompt_version": "c8afdf7",
         "model": "model-B",
-        "upstream_provider": "upstream-x",
-        "reasoning_tokens": 124,
         "decided_at": "2026-12-02T10:21:02Z",
         "model_requested": "vendor/m-requested",
         "error": null,
@@ -339,13 +329,8 @@
           "type": "FOLD"
         },
         "latency_ms": 1234,
-        "tokens_in": 1040,
-        "tokens_out": 260,
-        "cost_usd": 0.00011,
         "prompt_version": "c8afdf7",
         "model": "model-C",
-        "upstream_provider": "upstream-x",
-        "reasoning_tokens": 130,
         "decided_at": "2026-12-02T10:21:03Z",
         "model_requested": "vendor/m-requested",
         "error": null,
@@ -430,13 +415,8 @@
           "type": "CHECK"
         },
         "latency_ms": 1234,
-        "tokens_in": 812,
-        "tokens_out": 203,
-        "cost_usd": 0.00042,
         "prompt_version": "c8afdf7",
         "model": "model-B",
-        "upstream_provider": "upstream-x",
-        "reasoning_tokens": 101,
         "decided_at": "2026-12-02T10:21:04Z",
         "model_requested": "vendor/m-requested",
         "error": null,
@@ -506,13 +486,8 @@
           "amount": 40
         },
         "latency_ms": 1234,
-        "tokens_in": 812,
-        "tokens_out": 203,
-        "cost_usd": 0.00042,
         "prompt_version": "c8afdf7",
         "model": "model-A",
-        "upstream_provider": "upstream-x",
-        "reasoning_tokens": 101,
         "decided_at": "2026-12-02T10:21:05Z",
         "model_requested": "vendor/m-requested",
         "error": null,
@@ -583,13 +558,8 @@
           "amount": 40
         },
         "latency_ms": 1234,
-        "tokens_in": 812,
-        "tokens_out": 203,
-        "cost_usd": 0.00042,
         "prompt_version": "c8afdf7",
         "model": "model-B",
-        "upstream_provider": "upstream-x",
-        "reasoning_tokens": 101,
         "decided_at": "2026-12-02T10:21:06Z",
         "model_requested": "vendor/m-requested",
         "error": null,
@@ -658,13 +628,8 @@
           "type": "CHECK"
         },
         "latency_ms": 1234,
-        "tokens_in": 812,
-        "tokens_out": 203,
-        "cost_usd": 0.00042,
         "prompt_version": "c8afdf7",
         "model": "model-B",
-        "upstream_provider": "upstream-x",
-        "reasoning_tokens": 101,
         "decided_at": "2026-12-02T10:21:07Z",
         "model_requested": "vendor/m-requested",
         "error": null,
@@ -733,13 +698,8 @@
           "type": "CHECK"
         },
         "latency_ms": 1234,
-        "tokens_in": 812,
-        "tokens_out": 203,
-        "cost_usd": 0.00042,
         "prompt_version": "c8afdf7",
         "model": "model-A",
-        "upstream_provider": "upstream-x",
-        "reasoning_tokens": 101,
         "decided_at": "2026-12-02T10:21:08Z",
         "model_requested": "vendor/m-requested",
         "error": null,
@@ -808,13 +768,8 @@
           "type": "CHECK"
         },
         "latency_ms": 1234,
-        "tokens_in": 812,
-        "tokens_out": 203,
-        "cost_usd": 0.00042,
         "prompt_version": "c8afdf7",
         "model": "model-B",
-        "upstream_provider": "upstream-x",
-        "reasoning_tokens": 101,
         "decided_at": "2026-12-02T10:21:09Z",
         "model_requested": "vendor/m-requested",
         "error": null,
@@ -883,13 +838,8 @@
           "type": "CHECK"
         },
         "latency_ms": 1234,
-        "tokens_in": 812,
-        "tokens_out": 203,
-        "cost_usd": 0.00042,
         "prompt_version": "c8afdf7",
         "model": "model-A",
-        "upstream_provider": "upstream-x",
-        "reasoning_tokens": 101,
         "decided_at": "2026-12-02T10:21:10Z",
         "model_requested": "vendor/m-requested",
         "error": null,
@@ -926,12 +876,13 @@
       "pots": [
         {
           "amount": 150,
-          "winner_seat": 1,
           "eligible_seats": [
             0,
             1
           ],
-          "pot_number": 1
+          "winner_seats": [
+            1
+          ]
         }
       ],
       "uncalled": [],

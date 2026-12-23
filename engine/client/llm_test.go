@@ -75,8 +75,8 @@ func TestGetLLMDecisionPostsTheStateAndReadsTheMove(t *testing.T) {
 	if got.PlayerName != "Phi-4" || got.Streets[0].Actions[0].Amount != 5 || got.LegalActions[1].Amount != 10 {
 		t.Errorf("request sent: %+v", got)
 	}
-	if d.Action != "RAISE" || d.Amount != 30 || d.Status != "ok" || d.Prompt != "Blinds 5/10" || d.UpstreamProvider != "Host" ||
-		d.Model != "m" || *d.TokensIn != 100 || d.ReasoningTokens != nil || d.PromptVersion != "abc1234" {
+	if d.Action != "RAISE" || d.Amount != 30 || d.Status != "ok" || d.Prompt != "Blinds 5/10" ||
+		d.Model != "m" || d.PromptVersion != "abc1234" {
 		t.Errorf("decoded: %+v", d)
 	}
 }
