@@ -35,7 +35,7 @@ import { DPad } from "@/components/TableNav";
 import { dpadOf, dpadOn, dpadTop } from "@/lib/dpad";
 import { BAR_H, HEAD, SUBTITLE_LINE, stageScale } from "@/lib/stageFit";
 import { TAGLINE } from "@/lib/copy";
-import { type ViewReason, reasonWholeOf, viewReasonOf } from "@/lib/tableMotion";
+import { type ViewReason, reasonWholeOf, viewReasonOf } from "@/components/table/reasoning";
 import { SLIDE_EASE, SLIDE_GAP, SLIDE_MS, UNIT_BOXES, type UnitBox, clipOf, pushOf, unitBoxAttr } from "@/lib/stageUnit";
 import { BLUE, EASE, MUTED, SHADOW, TEXT } from "@/lib/tokens";
 import { stakesText } from "@/lib/format";

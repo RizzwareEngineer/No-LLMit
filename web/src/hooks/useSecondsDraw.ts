@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffectEvent, useLayoutEffect } from 'react';
+import { arrivedClock, clockKey, clockMs, type Clock } from '@/lib/stream';
+import { BLUE } from '@/lib/tokens';
 
 type Scheduler = { postTask?: (cb: () => void, o: { priority: 'user-blocking'; delay: number; signal: AbortSignal }) => Promise<unknown> };
 function atEdge(cb: () => void, delay: number): () => void {
@@ -14,11 +16,11 @@ function atEdge(cb: () => void, delay: number): () => void {
   return () => clearTimeout(t);
 }
 
-export function useSecondsDraw(ms: ((now: number) => number) | null, draw: (seconds: number | null) => void, running: boolean | (() => boolean) = true, clock?: string | number | null) {
+export function useSecondsDraw(ms: ((now: number) => number) | null, draw: (seconds: number | null) => void, running: () => boolean, clock?: string | number | null) {
   const on = ms !== null;
   const leftAt = useEffectEvent((now: number) => (ms ? ms(now) : 0));
   const show = useEffectEvent((seconds: number | null) => draw(seconds));
-  const going = useEffectEvent(() => (typeof running === 'function' ? running() : running));
+  const going = useEffectEvent(() => running());
   useLayoutEffect(() => {
     if (!on) {
       show(null);
@@ -34,3 +36,9 @@ export function useSecondsDraw(ms: ((now: number) => number) | null, draw: (seco
     return () => cancel?.();
   }, [on, clock]);
 }
+
+export function useClockDraw(clock: Clock | null, draw: (seconds: number | null) => void) {
+  useSecondsDraw(clock && (now => clockMs(arrivedClock(clock), now)), draw, () => !!clock && arrivedClock(clock).stoppedAt === null, clock && clockKey(arrivedClock(clock)));
+}
+
+export const clockColor = (seconds: number | null) => (seconds !== null && seconds <= 5 ? 'rgb(235, 87, 87)' : BLUE);

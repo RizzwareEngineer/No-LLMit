@@ -1,7 +1,5 @@
 export const BOARD_MS = { settle: 80, flight: 240, stagger: 160, hold: 260, flip: 280, street: 600 } as const;
 export const BOARD_DROP = 16;
-export const CARD_LOD = 1.3;
-export const CARD_LOD_VARS = { '--lod-f': CARD_LOD, '--lod-b': CARD_LOD } as const;
 
 export type SlotPhase = 'hidden' | 'flying' | 'down' | 'up';
 export type DealStep = { at: number; kind: 'card' | 'flip'; slots: number[]; land: number };
@@ -62,3 +60,46 @@ export const nextChange = (steps: readonly DealStep[], now: number) => {
 };
 
 export const stepTo = (from: number, wall: number, at: number, unseen = false) => Math.max(from, unseen ? wall : Math.min(wall, at));
+
+export type BoardRun = { hand: string; cards: string[]; settled: number; steps: DealStep[]; queued: [from: number, to: number] | null; now: number; instantDeals: number };
+export type BoardChange =
+  | { kind: 'cards'; hand: string; cards: string[]; animate: boolean; ended: boolean }
+  | { kind: 'start'; at: number }
+  | { kind: 'tick'; at: number };
+
+export const settledBoard = (hand: string, cards: string[], instantDeals = 0): BoardRun => ({ hand, cards, settled: cards.length, steps: [], queued: null, now: 0, instantDeals });
+
+const dealing = (run: BoardRun) => run.steps.length > 0 || run.queued !== null;
+const cardsUnderway = (run: BoardRun) => Math.max(run.settled, run.queued?.[1] ?? 0, ...run.steps.flatMap(s => s.slots.map(i => i + 1)));
+
+function cardsArrive(run: BoardRun, { hand, cards, animate, ended }: Extract<BoardChange, { kind: 'cards' }>): BoardRun {
+  const changed = cards !== run.cards || hand !== run.hand;
+  if (ended) return changed || dealing(run) ? settledBoard(hand, cards, run.instantDeals) : run;
+  if (!changed) return run;
+  const goesOn = hand === run.hand && run.cards.every((c, i) => cards[i] === c);
+  if (!goesOn || !animate) return settledBoard(hand, cards, run.instantDeals + (goesOn && cards.length > run.cards.length ? 1 : 0));
+  const underway = cardsUnderway(run);
+  return { ...run, cards, queued: cards.length > underway ? [run.queued?.[0] ?? underway, cards.length] : run.queued };
+}
+
+export function boardAfter(run: BoardRun, change: BoardChange): BoardRun {
+  if (change.kind === 'cards') return cardsArrive(run, change);
+  if (change.kind === 'start') {
+    if (!run.queued) return run;
+    const tail = stepsEnd(run.steps);
+    return { ...run, queued: null, now: change.at, steps: [...run.steps, ...dealSteps(...run.queued, tail > change.at ? tail + BOARD_MS.street : change.at)] };
+  }
+  if (!run.steps.length) return run;
+  return nextChange(run.steps, run.now) === Infinity ? { ...run, steps: [], settled: run.cards.length } : { ...run, now: change.at };
+}
+
+export function boardFrame(run: BoardRun): BoardFrame & { dealing: boolean } {
+  const frame = boardAt(run.cards.length, run.settled, run.steps, run.now);
+  const slots = frame.slots.map((phase, i): SlotPhase => (run.queued && i >= run.queued[0] && i < run.queued[1] ? 'hidden' : phase));
+  return { ...frame, slots, dealing: frame.flipping || slots.slice(0, run.cards.length).some(phase => phase !== 'up') };
+}
+
+export const boardSounds = (steps: readonly DealStep[], from: number, to: number) => steps.flatMap(s => {
+  const heardAt = s.kind === 'card' ? s.land : s.at;
+  return heardAt > from && heardAt <= to ? [s.kind === 'card' ? 'deal' as const : 'flip' as const] : [];
+});
