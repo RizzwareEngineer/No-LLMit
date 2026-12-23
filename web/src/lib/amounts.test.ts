@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { formatAmount } from './format';
 
 const load = async () => {
   vi.resetModules();
@@ -6,8 +7,7 @@ const load = async () => {
 };
 
 describe('an amount on the table', () => {
-  it('is whole chips grouped in chips, big blinds with one decimal under 100 BB, and whole grouped big blinds from 100 BB up', async () => {
-    const { formatAmount } = await load();
+  it('is whole chips grouped in chips, big blinds with one decimal under 100 BB, and whole grouped big blinds from 100 BB up', () => {
     expect(formatAmount(1234, null)).toBe('1,234');
     expect(formatAmount(1234.6, null)).toBe('1,235');
     expect(formatAmount(0, null)).toBe('0');

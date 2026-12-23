@@ -1,7 +1,7 @@
 import type { PlayerStatePayload } from "@/lib/contract";
 import type { ButtonDetermination, DisplayState } from "@/lib/stream";
 import { SAY, carriesAmount } from "@/lib/actions";
-import { formatAmount } from "@/lib/amounts";
+import { formatAmount } from "@/lib/format";
 import type { Win } from "./felt";
 
 export type Hand = { number: number; fillIn: boolean; cardsLandAt: number[][] | undefined };
