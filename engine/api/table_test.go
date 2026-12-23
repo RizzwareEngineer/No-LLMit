@@ -494,7 +494,7 @@ func TestWithTheDefaultTablesOnlyFiveTenDealsCallsTheModelsAndSaves(t *testing.T
 }
 
 func TestTablesNeverGoPastTheSharedCap(t *testing.T) {
-	for _, retried := range []bool{true, false} {
+	for _, made := range []int{2, 1} {
 		tables, _ := testTables(defaultTables...)
 		tables[0].floor.dailyCallCap = 9
 		f := tables[0].floor
@@ -506,11 +506,11 @@ func TestTablesNeverGoPastTheSharedCap(t *testing.T) {
 			go func() {
 				defer wg.Done()
 				for {
-					if tbl.reserve("2026-11-13") {
+					if day, ok := f.reserve(tbl.cfg.key()); ok {
 						mu.Lock()
 						turns[tbl.cfg.key()]++
 						mu.Unlock()
-						tbl.settle("2026-11-13", retried)
+						f.settle(day, tbl.cfg.key(), made)
 					}
 					f.countsMu.Lock()
 					if f.calls > f.dailyCallCap || f.calls+f.held > f.dailyCallCap {
@@ -530,9 +530,9 @@ func TestTablesNeverGoPastTheSharedCap(t *testing.T) {
 		for _, c := range turns {
 			n += c
 		}
-		want := map[bool]int{true: 4, false: 8}[retried]
+		want := map[int]int{2: 4, 1: 8}[made]
 		if over > 0 || n != want || f.calls != 8 || f.held != 0 {
-			t.Errorf("retried %v: %d turns, %d calls, %d held, past the cap %d times; want %d turns, 8 calls", retried, n, f.calls, f.held, over, want)
+			t.Errorf("%d calls a turn: %d turns, %d calls, %d held, past the cap %d times; want %d turns, 8 calls", made, n, f.calls, f.held, over, want)
 		}
 	}
 }
@@ -570,9 +570,9 @@ func TestCapStopsAndResumesEveryTable(t *testing.T) {
 			t.Errorf("%d calls and %d held on %s, want the four turns' 4 and 4 on 2026-11-14", f.calls, f.held, f.callsDay)
 		}
 		for i, tbl := range tables {
-			tbl.settle(days[i], true)
+			f.settle(days[i], tbl.cfg.key(), 2)
 		}
-		if f.calls != 8 || f.reserve("2026-11-14", "") {
+		if _, ok := f.reserve(""); f.calls != 8 || ok {
 			t.Errorf("%d calls after four retried turns; another turn could start past the cap of 8", f.calls)
 		}
 	})

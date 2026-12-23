@@ -52,44 +52,35 @@ func newFloor(c Config, models modelService, saver store.HandSaver) *floor {
 	return f
 }
 
-func (f *floor) reserve(day, key string) bool {
+func (f *floor) reserve(key string) (day string, ok bool) {
+	f.countsMu.Lock()
+	defer f.countsMu.Unlock()
+	day = utcDay(time.Now())
+	if f.callsDay != day {
+		f.callsDay, f.calls, f.held, f.tableCalls = day, 0, 0, map[string]int{}
+	}
+	if callsPerTurn > f.dailyCallCap-f.calls-f.held {
+		return day, false
+	}
+	f.count(key, 1)
+	f.held += callsPerTurn - 1
+	return day, true
+}
+
+func (f *floor) settle(day, key string, made int) {
 	f.countsMu.Lock()
 	defer f.countsMu.Unlock()
 	if f.callsDay != day {
-		f.callsDay, f.calls, f.held, f.tableCalls = day, 0, 0, nil
-	}
-	if f.calls+f.held+callsPerTurn > f.dailyCallCap {
-		return false
-	}
-	f.calls++
-	f.countTable(key)
-	f.held += callsPerTurn - 1
-	return true
-}
-
-func (f *floor) settle(day, key string, retried bool) {
-	f.countsMu.Lock()
-	defer f.countsMu.Unlock()
-	if f.callsDay != day || f.held < callsPerTurn-1 {
 		return
 	}
 	f.held -= callsPerTurn - 1
-	if retried {
-		f.calls++
-		f.countTable(key)
-	}
+	f.count(key, made-1)
 }
 
-func (f *floor) countTable(key string) {
-	if f.tableCalls == nil {
-		f.tableCalls = map[string]int{}
-	}
-	f.tableCalls[key]++
+func (f *floor) count(key string, calls int) {
+	f.calls += calls
+	f.tableCalls[key] += calls
 }
-
-func (t *Table) reserve(day string) bool { return t.floor.reserve(day, t.cfg.key()) }
-
-func (t *Table) settle(day string, retried bool) { t.floor.settle(day, t.cfg.key(), retried) }
 
 func (f *floor) isOpen(now time.Time) bool {
 	if f.hoursZone == nil {
@@ -190,9 +181,8 @@ func (f *floor) paced(d time.Duration) time.Duration { return time.Duration(floa
 
 func (t *Table) waitForBudget() string {
 	for {
-		day := utcDay(time.Now())
-		spent := t.reserve(day)
-		if spent {
+		day, ok := t.floor.reserve(t.cfg.key())
+		if ok {
 			if t.notice.Kind == NoticeCap {
 				t.setNotice(TableNoticePayload{})
 				log.Printf("Daily call cap reset, table %s resumed", t.cfg.key())

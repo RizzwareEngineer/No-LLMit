@@ -61,12 +61,12 @@ func TestUsageRequestsDoNotQueueBehindAFetch(t *testing.T) {
 func TestUsageReportsEveryTableBesideTheSharedCount(t *testing.T) {
 	usage := func() (json.RawMessage, error) { return nil, nil }
 	tables, _ := testTables(defaultTables[:3]...)
-	today := utcDay(time.Now())
-	tables[1].reserve(today)
-	tables[1].settle(today, true)
-	tables[2].reserve(today)
-	tables[0].floor.models = fakeModels{usage: usage}
-	s := &Server{floor: tables[0].floor, tables: tables}
+	f := tables[0].floor
+	today, _ := f.reserve(tables[1].cfg.key())
+	f.settle(today, tables[1].cfg.key(), 2)
+	f.reserve(tables[2].cfg.key())
+	f.models = fakeModels{usage: usage}
+	s := &Server{floor: f, tables: tables}
 	rec := httptest.NewRecorder()
 	s.handleUsage(rec, httptest.NewRequest(http.MethodGet, "/api/usage", nil))
 	var got struct {

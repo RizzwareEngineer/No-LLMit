@@ -11,94 +11,103 @@ import (
 
 func TestTheDailyCallCap(t *testing.T) {
 	const day, nextDay = "2026-11-13", "2026-11-14"
-	t.Run("a turn counts its first call and holds one back for a retry", func(t *testing.T) {
+	onTheDay := func(name string, test func(t *testing.T)) {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				time.Sleep(time.Until(time.Date(2026, 11, 13, 23, 59, 0, 0, time.UTC)))
+				test(t)
+			})
+		})
+	}
+	counting := func(dailyCallCap, calls int) *floor {
+		return &floor{dailyCallCap: dailyCallCap, calls: calls, callsDay: day, tableCalls: map[string]int{}}
+	}
+	starts := func(f *floor) bool {
+		_, ok := f.reserve("")
+		return ok
+	}
+	onTheDay("a turn counts its first call and holds one back for a retry", func(t *testing.T) {
 		f := &floor{dailyCallCap: 10}
-		if !f.reserve(day, "") || f.calls != 1 || f.held != 1 || f.callsDay != day {
-			t.Errorf("%d calls, %d held on %q; want 1 and 1 on %s", f.calls, f.held, f.callsDay, day)
+		if on, ok := f.reserve(""); !ok || f.calls != 1 || f.held != 1 || f.callsDay != day || on != day {
+			t.Errorf("%d calls, %d held on %q, reserved on %q; want 1 and 1 on %s", f.calls, f.held, f.callsDay, on, day)
 		}
 	})
-	t.Run("a turn that did not retry gives its held call back", func(t *testing.T) {
-		f := &floor{dailyCallCap: 10}
-		f.reserve(day, "")
-		f.settle(day, "", false)
+	onTheDay("a turn that did not retry gives its held call back", func(t *testing.T) {
+		f := counting(10, 0)
+		f.reserve("")
+		f.settle(day, "", 1)
 		if f.calls != 1 || f.held != 0 {
 			t.Errorf("%d calls, %d held; want 1 and 0", f.calls, f.held)
 		}
 	})
-	t.Run("a turn that retried counts its held call", func(t *testing.T) {
-		f := &floor{dailyCallCap: 10}
-		f.reserve(day, "")
-		f.settle(day, "", true)
+	onTheDay("a turn that retried counts its held call", func(t *testing.T) {
+		f := counting(10, 0)
+		f.reserve("")
+		f.settle(day, "", 2)
 		if f.calls != 2 || f.held != 0 {
 			t.Errorf("%d calls, %d held; want 2 and 0", f.calls, f.held)
 		}
 	})
-	t.Run("a turn starts when the cap leaves room for exactly its two calls", func(t *testing.T) {
-		f := &floor{dailyCallCap: 4, calls: 2, callsDay: day}
-		if !f.reserve(day, "") {
+	onTheDay("a turn starts when the cap leaves room for exactly its two calls", func(t *testing.T) {
+		if !starts(counting(4, 2)) {
 			t.Error("a turn was refused with two calls left under the cap")
 		}
 	})
-	t.Run("a turn is refused when the cap leaves room for its first call but not its retry", func(t *testing.T) {
-		f := &floor{dailyCallCap: 3, calls: 2, callsDay: day}
-		if f.reserve(day, "") || f.calls != 2 || f.held != 0 {
+	onTheDay("a turn is refused when the cap leaves room for its first call but not its retry", func(t *testing.T) {
+		if f := counting(3, 2); starts(f) || f.calls != 2 || f.held != 0 {
 			t.Errorf("a turn started with one call left: %d calls, %d held", f.calls, f.held)
 		}
 	})
-	t.Run("the count starts again at the next UTC day", func(t *testing.T) {
-		f := &floor{dailyCallCap: 4, calls: 4, callsDay: day}
-		if f.reserve(day, "") {
+	onTheDay("the count starts again at the next UTC day", func(t *testing.T) {
+		f := counting(4, 4)
+		if starts(f) {
 			t.Fatal("a turn started past the cap")
 		}
-		if !f.reserve(nextDay, "") || f.calls != 1 || f.held != 1 || f.callsDay != nextDay {
+		time.Sleep(time.Minute)
+		if !starts(f) || f.calls != 1 || f.held != 1 || f.callsDay != nextDay {
 			t.Errorf("new day: %d calls, %d held on %q; want the one turn on %s", f.calls, f.held, f.callsDay, nextDay)
 		}
 	})
-	t.Run("the new day drops the calls the old day still held", func(t *testing.T) {
-		f := &floor{dailyCallCap: 4}
-		f.reserve(day, "")
-		f.reserve(nextDay, "")
-		f.settle(day, "", true)
+	onTheDay("the new day drops the calls the old day still held", func(t *testing.T) {
+		f := counting(4, 0)
+		f.reserve("")
+		time.Sleep(time.Minute)
+		f.reserve("")
+		f.settle(day, "", 2)
 		if f.calls != 1 || f.held != 1 {
 			t.Errorf("%d calls, %d held after the old day's turn settled; want only the new day's turn", f.calls, f.held)
 		}
 	})
-	t.Run("the cap's day is the UTC day, not the server's local day", func(t *testing.T) {
+	onTheDay("the cap's day is the UTC day, not the server's local day", func(t *testing.T) {
 		local := time.Date(2026, 11, 13, 23, 30, 0, 0, time.FixedZone("UTC-5", -5*3600))
 		if got := utcDay(local); got != nextDay {
 			t.Errorf("%v is on %q, want the UTC day %s", local, got, nextDay)
 		}
-		synctest.Test(t, func(t *testing.T) {
-			tbl := testTable(t)
-			time.Sleep(time.Until(local))
-			if got := tbl.waitForBudget(); got != nextDay || tbl.floor.callsDay != nextDay {
-				t.Errorf("reserved on %q, counting %q; want the UTC day %s", got, tbl.floor.callsDay, nextDay)
-			}
-		})
+		tbl := testTable(t)
+		time.Sleep(time.Until(local))
+		if got := tbl.waitForBudget(); got != nextDay || tbl.floor.callsDay != nextDay {
+			t.Errorf("reserved on %q, counting %q; want the UTC day %s", got, tbl.floor.callsDay, nextDay)
+		}
 	})
-	t.Run("a cap of zero starts no turn", func(t *testing.T) {
-		f := &floor{dailyCallCap: 0}
-		if f.reserve(day, "") {
+	onTheDay("a cap of zero starts no turn", func(t *testing.T) {
+		if starts(&floor{dailyCallCap: 0}) {
 			t.Error("a turn started under a cap of zero")
 		}
 	})
-	t.Run("a table's count starts again at the next UTC day", func(t *testing.T) {
-		synctest.Test(t, func(t *testing.T) {
-			tbl := testTable(t)
-			time.Sleep(time.Until(time.Date(2026, 11, 13, 23, 59, 0, 0, time.UTC)))
-			tbl.reserve(day)
-			if c := tbl.Calls().CallsToday; c != 1 {
-				t.Fatalf("before midnight: %d calls, want 1", c)
-			}
-			time.Sleep(2 * time.Minute)
-			if c, shared := tbl.Calls().CallsToday, tbl.floor.usage(time.Now()).CallsToday; c != 0 || shared != 0 {
-				t.Errorf("after midnight UTC before any turn: %d calls at the table and %d shared, want 0 and 0", c, shared)
-			}
-			tbl.reserve(nextDay)
-			if c := tbl.Calls().CallsToday; c != 1 {
-				t.Errorf("first turn of the new day: %d calls, want 1", c)
-			}
-		})
+	onTheDay("a table's count starts again at the next UTC day", func(t *testing.T) {
+		tbl := testTable(t)
+		tbl.floor.reserve(tbl.cfg.key())
+		if c := tbl.Calls().CallsToday; c != 1 {
+			t.Fatalf("before midnight: %d calls, want 1", c)
+		}
+		time.Sleep(2 * time.Minute)
+		if c, shared := tbl.Calls().CallsToday, tbl.floor.usage(time.Now()).CallsToday; c != 0 || shared != 0 {
+			t.Errorf("after midnight UTC before any turn: %d calls at the table and %d shared, want 0 and 0", c, shared)
+		}
+		tbl.floor.reserve(tbl.cfg.key())
+		if c := tbl.Calls().CallsToday; c != 1 {
+			t.Errorf("first turn of the new day: %d calls, want 1", c)
+		}
 	})
 }
 

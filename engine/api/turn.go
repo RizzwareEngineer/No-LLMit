@@ -42,7 +42,7 @@ func (t *Table) playTurn(day string) {
 		time.Sleep(remaining)
 	}
 
-	t.settle(day, turn.retried() || turn.serviceErr)
+	t.floor.settle(day, t.cfg.key(), turn.calls())
 	reason := t.publishMove(turn)
 
 	reasoning := time.Duration(len(reason))*25*time.Millisecond + 200*time.Millisecond
@@ -125,6 +125,13 @@ func (t llmTurn) readInLastAttempt() *history.ParsedAction {
 }
 
 func (t llmTurn) retried() bool { return len(t.decision.Attempts) > 1 }
+
+func (t llmTurn) calls() int {
+	if t.serviceErr {
+		return callsPerTurn
+	}
+	return max(len(t.decision.Attempts), 1)
+}
 
 func (t llmTurn) replies() []string {
 	var texts []string
