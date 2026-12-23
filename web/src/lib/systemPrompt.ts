@@ -23,7 +23,7 @@ Player 7 (HJ): 1,000 (100 BB)
 Player 8 (CO): 1,000 (100 BB)
 Player 9 (BTN): 870 (87 BB)
 
-You are Player 4 (UTG+1), 1,130 (113 BB), holding As Kd.
+You are Player 4 (UTG+1), 1,130 (113 BB), holding As Qd.
 
 Preflop: Player 1 (SB) posts 5, Player 2 (BB) posts 10, Player 3 (UTG) folds, Player 4 (UTG+1) raises to 30, Player 5 (MP) folds, Player 6 (MP+1) folds, Player 7 (HJ) folds, Player 8 (CO) folds, Player 9 (BTN) folds, Player 1 (SB) calls 25, Player 2 (BB) folds. Pot 70.
 Flop [Qh 7s 2c]: Player 1 (SB) checks, Player 4 (UTG+1) bets 40, Player 1 (SB) calls 40. Pot 150.
@@ -33,4 +33,4 @@ Legal actions: fold, call 100, raise to 200–1,130, raise all-in 1,130.`;
 
 export const EXAMPLE_REPLY = `ACTION: call
 AMOUNT: 0
-REASON: Top pair top kicker is well ahead of a turn probe from the small blind; raising folds out worse and only gets action from better.`;
+REASON: Top pair top kicker is well ahead of a turn lead from the small blind; raising folds out worse and only gets action from better.`;

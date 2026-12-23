@@ -102,12 +102,11 @@ type Table struct {
 
 	id          string
 	saver       handSaver
-	waitToRetry func(context.Context, time.Duration) bool
+	waitToRetry func(context.Context, time.Duration)
 	onSaved     func(history.HandRecord)
 	recorder    *handRecorder
 	rebought    []int
-	promptVer   string
-	provider    string
+	promptInfo  client.PromptInfo
 
 	now   func() time.Time
 	pause func(time.Duration)
@@ -362,6 +361,10 @@ func outage(r history.HandRecord) bool {
 }
 
 func (t *Table) saveHand(ctx context.Context) (voided bool) {
+	if t.recorder.promptInfo.PromptVersion == "" {
+		t.recorder.promptInfo = t.promptInfo
+	}
+	info := t.recorder.promptInfo
 	record, prompts := t.recorder.finish(t.gs)
 	t.recorder = nil
 	if outage(record) {
@@ -373,14 +376,7 @@ func (t *Table) saveHand(ctx context.Context) (voided bool) {
 		return false
 	}
 	defer t.floor.saves.Done()
-	if record.Config.PromptVersion == "" {
-		record.Config.PromptVersion = t.promptVer
-	}
-	if record.Config.Provider == "" {
-		record.Config.Provider = t.provider
-	}
-	h := savedHand{Record: record, Prompts: prompts}
-	t.saveWithRetry(ctx, h)
+	t.saveWithRetry(ctx, savedHand{Record: record, Prompts: prompts, SystemPrompt: info.SystemPrompt, Settings: info.Settings})
 	return false
 }
 

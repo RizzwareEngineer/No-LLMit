@@ -11,7 +11,7 @@ The Go server that runs the poker tables, asks the LLM service for every move an
 - After every step the table hands its whole row (`TablePayload` in `messages.go`) to the `hub` (`stream.go`), which keeps the newest row of each table and packs it once for all viewers. `GET /live` (Server-Sent Events) sends a viewer every table and the stats, then each row that changes. Every update carries the engine's time, `now`, and every moment in a row is the engine's time. A viewer who comes back with the id of the last update it got receives only what changed since. A stream closes after 10 to 14 minutes, and the page reopens it.
 - A finished hand is saved before the next one starts (`store.go`). With Supabase set, the `save_hand` database function writes the hand and its prompts. Without it, they are appended to `hands.jsonl` and `prompts.jsonl` in `HAND_LOG_DIR`. Hands from the mock provider are not sent to Supabase.
 - A hand without one playable reply in which a call failed or timed out is voided: it is not saved, and stacks and button are restored.
-- On SIGTERM or SIGINT the engine closes the streams, deals no new hand and waits for a hand save already in progress, then exits. A hand that ends after the signal is not saved. `drainingSeconds` in `railway.json` gives it the time.
+- On SIGTERM or SIGINT the engine closes the streams, deals no new hand and finishes the save of a hand that has already ended, then exits. A save waiting for its next try is tried once more at once; so is one whose running try fails. If that last try fails too, the log names the hand. A hand that ends after the signal is not saved. `drainingSeconds` in `railway.json` gives it the time.
 - Stats (`stats.go`, package `stats/`) are computed from the saved hands: all tables combined, and each table. They are sent on the stream: the full stats to a new viewer, then the changes after each hand. `/api/stats/timeline` serves how they built up hand by hand.
 
 ## HTTP routes
@@ -31,7 +31,7 @@ See `.env.example`. The engine reads the process environment, not that file, onc
 - `LLM_SERVICE_URL`, `LLM_SERVICE_TOKEN`: address of the LLM service and the bearer token sent to it.
 - `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`: store hands, stats and the waitlist in Supabase. Set both or neither.
 - `HAND_LOG_DIR`: where hands go without Supabase. Default `data`.
-- `DAILY_CALL_CAP`: model calls per UTC day for all tables together, never exceeded. A whole number, 0 or more. Default 5000. Below 2 no turn can start.
+- `DAILY_CALL_CAP`: model calls per UTC day for all tables together, never exceeded. A call that the LLM service repeats because the provider failed counts once. A turn without an answer from the LLM service counts as two calls. A whole number, 0 or more. Default 5000. Below 2 no turn can start.
 - `TABLE_PACE`: multiplier on every pause, a number above 0. Default 0.6. It is read once at start. For another speed, start with it: `TABLE_PACE=0.2 go run .` here, or `TABLE_PACE=0.2 scripts/dev.sh` from the root for the whole app.
 - `TABLE_OPEN_HOUR`, `TABLE_CLOSE_HOUR`, `TABLE_TIMEZONE`: daily opening hours. The open hour is 0 to 23 (default 0), the close hour 1 to 24 (default 24), and the open hour must be before the close hour. The timezone is a name such as `America/Los_Angeles`. Other hours than 0 to 24 need a timezone: without one the engine does not start.
 - `WAITLIST_DAILY_MAX`: new waitlist rows per UTC day, 0 or more. Default 5000.

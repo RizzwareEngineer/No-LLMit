@@ -1,6 +1,6 @@
 import { type Page, expect, test } from '@playwright/test';
 import type { StatsPayload, StreamFrame, TablePayload } from '../../src/lib/contract';
-import { CROWD_ENGINE_URL, ENGINE_URL, FROZEN_URL, STATS_ENGINE_URL } from './ports';
+import { CROWD_ENGINE_URL, ENGINE_URL, FROZEN_URL, EMPTY_ENGINE_URL, STATS_ENGINE_URL } from './ports';
 
 const RANKS: Record<string, string> = { A: 'Ace', K: 'King', Q: 'Queen', J: 'Jack', T: '10' };
 const SUITS: Record<string, string> = { h: 'hearts', d: 'diamonds', c: 'clubs', s: 'spades' };
@@ -43,6 +43,7 @@ const frameIn = (block: string) => JSON.parse(block.slice('data: '.length).split
 
 export const frozenAction = async () => frameIn(await (await fetch(`${FROZEN_URL}/__frozen/action`)).text()) as Snapshot;
 export const routeToStatsEngine = (page: Page) => routeEngineTo(page, STATS_ENGINE_URL);
+export const routeToEmptyEngine = (page: Page) => routeEngineTo(page, EMPTY_ENGINE_URL);
 export const routeToCrowdEngine = (page: Page) => routeEngineTo(page, CROWD_ENGINE_URL);
 
 export const frozenSnapshot = async () => frameIn(await (await fetch(`${FROZEN_URL}/__frozen/snapshot`)).text()) as Snapshot;

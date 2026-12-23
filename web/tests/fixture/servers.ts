@@ -9,6 +9,7 @@ const ENGINE_BIN = path.join(WORK_DIR, 'engine-bin');
 const LIVE_HANDS_DIR = path.join(WORK_DIR, 'live-hands');
 const STATS_HANDS_DIR = path.join(WORK_DIR, 'stats-hands');
 const CROWD_HANDS_DIR = path.join(WORK_DIR, 'crowd-hands');
+const EMPTY_HANDS_DIR = path.join(WORK_DIR, 'empty-hands');
 
 const mockModel = (port: number, lineup: string[]) => ({
   command: `uv run --quiet --python 3.11 --no-project --with-requirements requirements.txt python -m uvicorn app:app --host 127.0.0.1 --port ${port} --log-level warning`,
@@ -57,6 +58,12 @@ const servers: FixtureServer[] = [
     command: ENGINE_BIN,
     url: `http://localhost:${FIXTURE_PORTS.crowdEngine}/health`,
     env: engineEnv(FIXTURE_PORTS.crowdEngine, CROWD_HANDS_DIR, { TABLE_PACE: '0.05', DAILY_CALL_CAP: '1', TABLES: '5/10:200, 10/20:200', LLM_SERVICE_URL: `http://127.0.0.1:${FIXTURE_PORTS.crowdModel}` }),
+  },
+  {
+    name: 'empty engine',
+    command: ENGINE_BIN,
+    url: `http://localhost:${FIXTURE_PORTS.emptyEngine}/health`,
+    env: engineEnv(FIXTURE_PORTS.emptyEngine, EMPTY_HANDS_DIR, { DAILY_CALL_CAP: '0' }),
   },
   {
     name: 'frozen stream',
