@@ -17,8 +17,8 @@ export default function SessionProgress({ table }: { table?: TableUsage }) {
 
   let fill: number | null = null;
   let closes = '';
-  if (now && table?.open && table.opensAt && table.closesAt && now >= table.opensAt && now < table.closesAt) {
-    fill = (now - table.opensAt) / (table.closesAt - table.opensAt);
+  if (now && table?.open && table.opensAt && table.closesAt) {
+    fill = Math.min(1, Math.max(0, (now - table.opensAt) / (table.closesAt - table.opensAt)));
     closes = formatLocalTime(new Date(table.closesAt));
   }
 

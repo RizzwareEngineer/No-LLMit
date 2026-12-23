@@ -61,7 +61,7 @@ test('a stopped shot clock keeps its number, and a new turn starts a new one', a
   expect(errors).toEqual([]);
 });
 
-test("the session bar is the share of today's opening hours that has passed, and is hidden before opening, after closing, on a closed table and without the two moments", async ({ page }) => {
+test("the session bar is the share of today's opening hours that has passed, is empty or full for a visitor whose clock is outside them, and is hidden on a closed table and without the two moments", async ({ page }) => {
   const now = Date.parse('2026-11-13T12:00:00Z');
   const hour = 3_600_000;
   const half: Partial<TableUsage> = { open: true, opensAt: now - 3 * hour, closesAt: now + 3 * hour };
@@ -84,9 +84,14 @@ test("the session bar is the share of today's opening hours that has passed, and
   await expect(bar.locator('div')).toHaveAttribute('style', /scaleX\(0\.5\)/);
   const closes = await page.evaluate(at => new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(at), now + 3 * hour);
   await expect(page.getByText(`Today's session · closes ${closes}`)).toBeVisible();
+  for (const [moments, share] of [[{ opensAt: now + hour, closesAt: now + 2 * hour }, '0'], [{ opensAt: now - 2 * hour, closesAt: now - hour }, '100']] as const) {
+    await answer({ ...half, ...moments });
+    await expect(bar).toHaveAttribute('aria-valuenow', share);
+    await expect(bar).toBeVisible();
+  }
+  await answer(half);
+  await expect(bar).toHaveAttribute('aria-valuenow', '50');
   for (const [name, hidden] of [
-    ['before opening', { ...half, opensAt: now + 1, closesAt: now + hour }],
-    ['at closing', { ...half, opensAt: now - hour, closesAt: now }],
     ['a closed table', { ...half, open: false }],
     ['no moments', { open: true }],
     ['the hours an older engine sends', { open: true, openHour: 0, closeHour: 24, timezone: 'UTC' }],
