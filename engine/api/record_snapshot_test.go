@@ -88,7 +88,7 @@ func savedHandOf(t *testing.T, s scriptedHand) rpcBody {
 	tbl := testTable(t)
 	kept := &keptSaver{}
 	tbl.id, tbl.saver, tbl.dailyCallCap = "tbl_5c4e2a7f91d03b68", kept, 100
-	tbl.setPace(1e-6)
+	tbl.pace = 1e-6
 	fakeClock(tbl, s.startedAt)
 	tbl.gs = game.NewGame(game.GameConfig{PlayerNames: []string{"A", "B", "C", "D", "E", "F", "G"}[:len(s.stacks)], StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}, Seed: s.seed})
 	for i, stack := range s.stacks {

@@ -205,7 +205,7 @@ func TestShownMoveIsTheAppliedMove(t *testing.T) {
 			return &r, nil
 		}
 		tbl := testTable(t)
-		tbl.setPace(1e-6)
+		tbl.pace = 1e-6
 		if err := tbl.gs.ProcessAction(game.Action{Type: game.ActionRaise, Amount: 35, PlayerIdx: tbl.gs.CurrentPlayerIdx}); err != nil {
 			t.Fatal(err)
 		}
@@ -235,7 +235,7 @@ func TestTheRowSaysWhenTheTurnBeganAndWhenTheMoveCame(t *testing.T) {
 		askLLM = old
 	}(askLLM)
 	tbl := testTable(t)
-	tbl.setPace(1e-6)
+	tbl.pace = 1e-6
 	tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", nil)
 	var asked, answered int64
 	askLLM = func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {

@@ -20,7 +20,7 @@ const (
 	streamRuleLastAction    = "each seat's last action is the engine's applied action, named BET when it opened the betting"
 	streamRuleActed         = "a seat is shown as having acted only when its last action was on the current street"
 	streamRuleWinnings      = "each seat's winnings are the engine's"
-	streamRuleWinners       = "the winners are the engine's: seat, amount, hand, eligible seats and pot"
+	streamRuleWinners       = "the winners are the engine's: seat, amount and hand"
 	streamRuleStakes        = "the stakes are the engine's"
 	streamRuleBlindsNotActs = "no seat is shown as having acted when the hand is dealt, the blinds included"
 	streamRuleHandNet       = "each seat's hand net is shown only once the hand ends and is its stack less what it started the hand with, adding up to zero"
@@ -119,8 +119,8 @@ func compareStream(gs *game.GameState, c *streamCheck) {
 	if !reflect.DeepEqual(s.CommunityCards, game.CardStrings(gs.CommunityCards)) {
 		c.fail(streamRuleBoard, "streamed board %v, engine %v", s.CommunityCards, gs.CommunityCards)
 	}
-	if s.CurrentPlayerIdx != gs.CurrentPlayerIdx || s.ButtonIdx != gs.ButtonIdx {
-		c.fail(streamRuleTurnAndButton, "streamed turn %d button %d, engine %d %d", s.CurrentPlayerIdx, s.ButtonIdx, gs.CurrentPlayerIdx, gs.ButtonIdx)
+	if s.CurrentPlayerIdx != gs.CurrentPlayerIdx {
+		c.fail(streamRuleTurnAndButton, "streamed turn %d, engine %d", s.CurrentPlayerIdx, gs.CurrentPlayerIdx)
 	}
 	if s.Stakes != (StakesPayload{SmallBlind: gs.Stakes.SmallBlind, BigBlind: gs.Stakes.BigBlind}) {
 		c.fail(streamRuleStakes, "streamed stakes %+v", s.Stakes)
@@ -177,7 +177,7 @@ func compareStream(gs *game.GameState, c *streamCheck) {
 		return
 	}
 	for i, w := range gs.Winners {
-		want := WinnerPayload{PlayerIdx: w.PlayerIdx, Amount: w.Amount, HandType: w.HandType.String(), HandDesc: w.HandDesc, EligiblePlayers: w.EligiblePlayers, PotNumber: w.PotNumber}
+		want := WinnerPayload{PlayerIdx: w.PlayerIdx, Amount: w.Amount, HandType: w.HandType.String(), HandDesc: w.HandDesc}
 		if !reflect.DeepEqual(s.Winners[i], want) {
 			c.fail(streamRuleWinners, "winner %d streamed %+v, engine %+v", i, s.Winners[i], want)
 		}

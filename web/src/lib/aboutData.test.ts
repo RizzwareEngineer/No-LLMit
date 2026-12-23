@@ -12,7 +12,7 @@ import { EXAMPLE_USER_PROMPT } from './systemPrompt';
 
 const player = (i: number, o: Partial<PlayerState> = {}): PlayerState => ({ id: `p${i}`, name: `M${i}`, stack: 2000, status: 'active', currentBet: 0, isButton: false, position: '', winnings: 0, ...o });
 const state = (hand = 7, street = 'preflop'): GameState => ({
-  handNumber: hand, street, pot: 15, communityCards: [], currentPlayerIdx: 2, buttonIdx: 8,
+  handNumber: hand, street, pot: 15, communityCards: [], currentPlayerIdx: 2,
   players: Array.from({ length: 9 }, (_, i) => player(i)), stakes: { smallBlind: 5, bigBlind: 10 }, gameStartTime: '',
 });
 const asList = (tables: Tables) => Object.entries(tables).map(([key, v]) => ({ key, gameState: v.gameState, display: v.display }));

@@ -16,7 +16,8 @@ const engineEnv = (port: number, handsDir: string, extra: Record<string, string>
   FIXTURE_SEED: String(FIXTURE_SEED),
   SUPABASE_URL: '',
   SUPABASE_SERVICE_KEY: '',
-  DEV_CONTROLS: '',
+  TABLE_OPEN_HOUR: '',
+  TABLE_CLOSE_HOUR: '',
   TABLE_TIMEZONE: '',
   ...extra,
 });
