@@ -29,7 +29,7 @@ const PLACES: Record<Tile, { cell: string; away: { x: number; y: number }; aside
 type TileFrameProps = { tile: Tile; view: StatsView; aside: React.ReactNode; children: React.ReactNode };
 
 export default function TileFrame({ tile, view, aside, children }: TileFrameProps) {
-  const place = useTiles(s => placeOf(s, tile));
+  const place = useTiles(s => placeOf(s, tile)), landed = useTiles(s => scrollsIn(s, tile));
   const { cell, away, asideWhenOpen } = PLACES[tile];
   const blank = !view.stats && !view.error;
   const [ref, size, attrs] = useRememberedBox<HTMLDivElement>(TILE_ID[tile], !blank);
@@ -48,7 +48,7 @@ export default function TileFrame({ tile, view, aside, children }: TileFrameProp
     >
       <Card tile={tile} blank={blank}>
         <Header tile={tile} aside={view.stats && aside} />
-        <Body tile={tile}>{view.stats ? children : <StatsMessage error={view.error} />}</Body>
+        <Body tile={tile} landed={landed}>{view.stats ? children : <StatsMessage error={view.error} />}</Body>
       </Card>
     </motion.div>
   );
@@ -116,9 +116,9 @@ function Header({ tile, aside }: { tile: Tile; aside: React.ReactNode }) {
   );
 }
 
-function Body({ tile, children }: { tile: Tile; children: React.ReactNode }) {
+function Body({ tile, landed, children }: { tile: Tile; landed: boolean; children: React.ReactNode }) {
   const scroller = useRef<HTMLDivElement>(null);
-  const place = useTiles(s => placeOf(s, tile)), landed = useTiles(s => scrollsIn(s, tile));
+  const place = useTiles(s => placeOf(s, tile));
   const open = place === 'open', whole = !PLACES[tile].asideWhenOpen;
   useLayoutEffect(() => { if (!open && scroller.current) scroller.current.scrollTop = 0; }, [open]);
   const overflow = open && whole ? 'overflow-auto md:overflow-clip' : landed ? 'overflow-auto' : 'overflow-hidden';

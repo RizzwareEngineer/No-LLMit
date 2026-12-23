@@ -1,7 +1,8 @@
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { Transition } from 'motion/react';
 import LLMLogo from '@/components/LLMLogo';
 import { useTiles } from '@/components/paging/tileMoves';
-import type { TileState } from '@/components/paging/tiles';
+import { scrollsIn } from '@/components/paging/tiles';
 import { CARD_GROUPS } from './columns';
 import HeaderCell from './HeaderCell';
 import { CARD, Glides, type Look, SLIDE, fadesIn } from './look';
@@ -9,10 +10,21 @@ import ModelRow, { DashRow } from './ModelRow';
 import { type Figure, type ProfileRows, plainFigures, rankedFigures } from './rows';
 import { useRowFit } from './useRowFit';
 import type { ProfilesView, ViewChange } from './view';
-import { GLIDE } from '@/lib/glide';
+import { GLIDE, GLIDE_MS } from '@/lib/glide';
 import { type ModelStats, NOT_SEATED, NOT_SEATED_HINT } from '@/lib/stats';
 
-const landed = ({ front, phase }: TileState) => front !== 'stats-table' || (phase !== 'opening' && phase !== 'closing');
+function useMove(look: Look): Transition {
+  const [was, setWas] = useState(look), [opening, setOpening] = useState(false);
+  if (was !== look) { setWas(look); setOpening(true); }
+  useEffect(() => {
+    if (!opening) return;
+    const landed = setTimeout(() => setOpening(false), GLIDE_MS + 50);
+    return () => clearTimeout(landed);
+  }, [opening]);
+  return opening ? GLIDE : SLIDE;
+}
+
+const useRedrawOnceGrown = () => useTiles(s => scrollsIn(s, 'stats-table'));
 
 function GroupRow() {
   return (
@@ -44,7 +56,8 @@ function NotSeated({ names }: { names: string[] }) {
 
 export default function ProfilesTable({ look, rows, view, change }: { look: Look; rows: ProfileRows; view: ProfilesView; change: (c: ViewChange) => void }) {
   const table = useRef<HTMLTableElement>(null), opened = look === CARD, { sort, picked } = view;
-  const move = useTiles(landed) ? SLIDE : GLIDE;
+  const move = useMove(look);
+  useRedrawOnceGrown();
   useRowFit(table, opened);
   const head = `sticky top-0 z-10 bg-white text-body ${look.head}`;
   const row = (m: ModelStats, figures: Figure[], rank: number | null) => (

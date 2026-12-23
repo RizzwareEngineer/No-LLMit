@@ -15,7 +15,7 @@ import { WIDE, WIDE_VARS } from './sizes';
 import { SyncedMatchups } from './SyncedMatchups';
 import { SyncedProfiles } from './SyncedProfiles';
 import { closeTile, useTiles } from '@/components/paging/tileMoves';
-import { useMatchupsTable } from './useMatchupsTable';
+import { type MatchupsTable, useMatchupsTable } from './useMatchupsTable';
 import { useNameWidths } from './useNameWidths';
 import { type StatsProps, type StatsView, useStatsView } from './useStatsView';
 import { dropEarlyClick, useEscapeCloses, useSmallOutOfSight, useTileMarks, useTilePointer } from './useTileRoom';
@@ -89,23 +89,28 @@ function ProfilesTile({ view }: { view: StatsView }) {
 const glidesBetween = (a: string, b: string) => a !== ALL_TABLES && b !== ALL_TABLES;
 
 function MatchupsTile({ view, tables }: { view: StatsView; tables?: LiveTable[] }) {
+  const table = useMatchupsTable(view, tables);
+  return (
+    <TileFrame tile="pairwise" view={view} aside={<TableAndLeader tl={view.timeline} table={table} className="gap-s2 whitespace-nowrap" />}>
+      <PickedMatchups view={view} table={table} />
+    </TileFrame>
+  );
+}
+
+function PickedMatchups({ view: { timeline, seated, bigBlind, seatedNames }, table }: { view: StatsView; table: MatchupsTable }) {
   const open = useTiles(s => s.tile === 'pairwise');
   const [figuresFit, setFiguresFit] = useState(false);
-  const table = useMatchupsTable(view, tables);
-  const { timeline, seated, bigBlind, seatedNames } = view;
   const { models: atMain } = table.lineupOf(table.main);
   const small = useMemo(() => matchupField(atMain, seated), [atMain, seated]);
   return (
-    <TileFrame tile="pairwise" view={view} aside={<TableAndLeader tl={timeline} table={table} className="gap-s2 whitespace-nowrap" />}>
-      <MatrixFade value={open ? table.picked : table.main} glides={glidesBetween} tile={!open} render={key => {
-        const { models, at } = table.lineupOf(key);
-        return (
-          <SyncedMatchups tl={timeline} models={open ? models : small} at={at} table={key}>
-            {(shown, leader) => <Matchups models={shown} bigBlind={bigBlind} seats={seatedNames} mini={!open} table={key} leader={leader} figuresFit={figuresFit} onFit={setFiguresFit} />}
-          </SyncedMatchups>
-        );
-      }} />
-    </TileFrame>
+    <MatrixFade value={open ? table.picked : table.main} glides={glidesBetween} tile={!open} render={key => {
+      const { models, at } = table.lineupOf(key);
+      return (
+        <SyncedMatchups tl={timeline} models={open ? models : small} at={at} table={key}>
+          {(shown, leader) => <Matchups models={shown} bigBlind={bigBlind} seats={seatedNames} mini={!open} table={key} leader={leader} figuresFit={figuresFit} onFit={setFiguresFit} />}
+        </SyncedMatchups>
+      );
+    }} />
   );
 }
 
