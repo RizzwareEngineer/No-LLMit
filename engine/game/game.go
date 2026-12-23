@@ -20,6 +20,8 @@ func (s Street) String() string {
 	return []string{"preflop", "flop", "turn", "river", "complete"}[s]
 }
 
+var BoardCards = map[string]int{"preflop": 0, "flop": 3, "turn": 4, "river": 5}
+
 type Stakes struct {
 	SmallBlind int
 	BigBlind   int
@@ -177,32 +179,15 @@ func (gs *GameState) dealHoleCards() {
 
 func (gs *GameState) AdvanceStreet() {
 	gs.clearStreetBets()
-
-	if gs.CountInHand() == 1 {
+	if gs.CountInHand() == 1 || gs.Street == StreetRiver {
 		gs.finishHand()
 		return
 	}
-
-	switch gs.Street {
-	case StreetPreflop:
-		gs.dealStreet(StreetFlop, 3)
-	case StreetFlop:
-		gs.dealStreet(StreetTurn, 1)
-	case StreetTurn:
-		gs.dealStreet(StreetRiver, 1)
-	case StreetRiver:
-		gs.finishHand()
-		return
-	}
-
+	gs.Street++
+	gs.deck.burn()
+	gs.CommunityCards = append(gs.CommunityCards, gs.deck.Deal(BoardCards[gs.Street.String()]-len(gs.CommunityCards))...)
 	gs.resetBettingRound()
 	gs.askNextAfter(gs.ButtonIdx)
-}
-
-func (gs *GameState) dealStreet(street Street, cards int) {
-	gs.Street = street
-	gs.deck.burn()
-	gs.CommunityCards = append(gs.CommunityCards, gs.deck.Deal(cards)...)
 }
 
 func (gs *GameState) finishHand() {

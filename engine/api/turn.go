@@ -235,13 +235,9 @@ func buildDecisionRequest(gs *game.GameState) client.DecisionRequest {
 	}
 
 	board := game.CardStrings(gs.CommunityCards)
-	boardSize := map[game.Street]int{game.StreetFlop: 3, game.StreetTurn: 4, game.StreetRiver: 5}
 	pot, next := 0, 0
-	for _, street := range []game.Street{game.StreetPreflop, game.StreetFlop, game.StreetTurn, game.StreetRiver} {
-		if street > gs.Street {
-			break
-		}
-		st := client.Street{Street: street.String(), Board: board[:min(boardSize[street], len(board))], Pot: pot, Actions: []client.StreetAction{}}
+	for street := range gs.Street + 1 {
+		st := client.Street{Street: street.String(), Board: board[:game.BoardCards[street.String()]], Pot: pot, Actions: []client.StreetAction{}}
 		for next < len(gs.Moves) && gs.Moves[next].Street == street {
 			m := gs.Moves[next]
 			action := strings.ToLower(m.Name)
