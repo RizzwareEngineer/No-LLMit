@@ -1,9 +1,10 @@
 'use client';
 
 import { Activity, useRef } from 'react';
-import About, { ABOUT_ROOM } from '@/components/About';
+import About from '@/components/About';
 import { useGate } from '@/lib/screenGate';
 import { LiveHold } from '@/components/about/live';
+import { ABOUT_ROOM } from '@/components/about/sizes';
 import { ABOUT_WINDOW, END_SCREEN } from '@/lib/statsScreens';
 
 export function AboutWideScreen() {

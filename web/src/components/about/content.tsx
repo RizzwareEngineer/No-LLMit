@@ -1,17 +1,28 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
-import { useInView } from 'motion/react';
-import { PILL } from '@/lib/controls';
-import { joinWaitlist, waitlistCount } from '@/lib/waitlist';
+import type { View } from '@/lib/aboutViews';
 import { DONATION, OWNER, OWNER_HANDLE } from '@/lib/copy';
-import { BLUE, LOSS, MUTED, TEXT } from '@/lib/tokens';
+import { BLUE, MUTED } from '@/lib/tokens';
 
 export const RULE = 'rgba(55, 53, 47, 0.16)';
-export const LABEL = 'text-body leading-snug font-semibold uppercase tracking-wider';
-export const DATASET_DATE = 'soon';
-export const HANDS_A_DAY = 250;
 export const fade = (on: boolean, instant = false) => `${instant ? '' : `motion-safe:duration-(--fade-ms) ${on ? 'motion-safe:transition-opacity' : 'motion-safe:transition-[opacity,visibility]'}`} ${on ? '' : 'opacity-0 invisible'}`;
+
+export const hold = (on: boolean) => (on ? '' : 'motion-safe:transition-[visibility] motion-safe:duration-(--fade-ms) invisible');
+export const afterSlide = (slides: boolean) => (slides ? 'motion-safe:delay-(--fade-ms)' : '');
+
+export const tabPanel = (view: View, shown: boolean) => ({
+  id: `about-view-${view}`,
+  role: 'tabpanel',
+  'aria-labelledby': `about-tab-${view}`,
+  'data-view-panel': view,
+  'aria-hidden': !shown || undefined,
+  inert: !shown || undefined,
+});
+
+export const DETAIL_ROOM = 'md:pr-[180px]';
+export function FrameHead({ children, clear = true }: { children: React.ReactNode; clear?: boolean }) {
+  return <div className={`mb-s1 flex items-center gap-s3 h-8 ${clear ? `${DETAIL_ROOM} max-md:pr-[150px]` : ''} shrink-0 min-w-0 whitespace-nowrap`}>{children}</div>;
+}
 
 export function OwnerLine({ line }: { line: string }) {
   return <><a href={OWNER} target="_blank" rel="noopener noreferrer" className="font-semibold rounded-sm hover:underline outline-none focus-visible:[outline:2px_solid_rgb(35,131,226)]" style={{ color: BLUE }}>{OWNER_HANDLE}</a>{line.slice(OWNER_HANDLE.length)}</>;
@@ -24,77 +35,5 @@ export function DonationLines({ lastAsWide = false }: { lastAsWide?: boolean }) 
       <p className="md:whitespace-nowrap">{DONATION[1]}</p>
       <p className={lastAsWide ? 'w-0 min-w-full' : undefined} style={{ color: MUTED }}>{DONATION[2]}</p>
     </>
-  );
-}
-
-export function Fact({ head, line }: { head: string; line: string }) {
-  return (
-    <div className="flex flex-col">
-      <p className="font-bold">{head}</p>
-      <p style={{ color: MUTED }}>{line}</p>
-    </div>
-  );
-}
-
-export const CAVEATS: [string, string][] = [
-  ['No memory between hands.', 'A model doesn’t remember how anyone played earlier, not even its own last hand.'],
-  ['No tells or leaks.', 'The only information is the action on the table.'],
-  ['An illegal or unreadable reply gets one retry.', 'If that fails too, it checks if it can, otherwise folds.'],
-];
-
-type Status = 'pending' | 'joined' | 'invalid' | 'failed';
-const SAID: Partial<Record<Status, string>> = {
-  joined: 'You’re on the list.',
-  invalid: 'That doesn’t look like an email.',
-  failed: 'Couldn’t join right now, try again.',
-};
-export function Waitlist() {
-  const id = useId();
-  const ref = useRef<HTMLFormElement>(null);
-  const seen = useInView(ref, { once: true, margin: '0px 0px 300px 0px' });
-  const [count, setCount] = useState<number | null>(null);
-  const [status, setStatus] = useState<Status | null>(null);
-  useEffect(() => {
-    if (seen) waitlistCount().then(setCount, () => {});
-  }, [seen]);
-  const submit = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const form = e.currentTarget, data = new FormData(form);
-    if (data.get('website')) return setStatus('joined');
-    if (!form.checkValidity()) return setStatus('invalid');
-    setStatus('pending');
-    try {
-      const r = await joinWaitlist(String(data.get('email')).trim());
-      if (r === 'invalid') return setStatus('invalid');
-      if (typeof r.count === 'number') setCount(r.count);
-      setStatus('joined');
-    } catch {
-      setStatus('failed');
-    }
-  };
-  const said = status && SAID[status];
-  return (
-    <form ref={ref} onSubmit={submit} noValidate aria-label="Dataset waitlist" className="flex flex-col gap-s1">
-      <div className="flex items-center gap-s2 h-8">
-        <label htmlFor={id} className="shrink-0 text-body font-semibold">Email</label>
-        <input
-          id={id}
-          name="email"
-          type="email"
-          required
-          autoComplete="email"
-          placeholder="you@example.com"
-          aria-invalid={status === 'invalid' || undefined}
-          className="min-w-0 flex-1 h-8 rounded-full px-s3 text-body bg-white border outline-none focus:border-[rgb(35,131,226)]"
-          style={{ borderColor: status === 'invalid' ? LOSS : 'rgba(55, 53, 47, 0.2)' }}
-        />
-        <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden className="sr-only" />
-        <button type="submit" disabled={status === 'pending'} className={`${PILL.md} shrink-0 bg-white hover:bg-[rgba(35,131,226,0.08)] disabled:opacity-60`} style={{ color: BLUE, borderColor: BLUE }}>Join the dataset waitlist</button>
-      </div>
-      <div className="flex items-center justify-between gap-s2 h-5 text-body whitespace-nowrap">
-        <span aria-live="polite" data-waitlist-said className="truncate" style={{ color: status === 'joined' ? TEXT : MUTED }}>{said || ''}</span>
-        <span data-waitlist-count className={`text-body leading-normal shrink-0 tabular-nums ${count === null ? 'invisible' : ''}`} style={{ color: MUTED }}>{count ? `${count.toLocaleString('en-US')} on the waitlist` : 'Be the first on the waitlist.'}</span>
-      </div>
-    </form>
   );
 }
