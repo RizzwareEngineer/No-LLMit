@@ -207,7 +207,6 @@ dialog.drawer::backdrop {
   50% { opacity: 1; }
 }
 
-
 @media (prefers-reduced-motion: reduce) {
   :has(> .border-animation)::after,
   .animate-pulse,

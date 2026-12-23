@@ -10,7 +10,7 @@ export const cardText = (c: string) => `${c[0] === 'T' ? '10' : c[0]}${SUIT[c[1]
 export const cardsText = (cs: readonly string[]) => cs.map(cardText).join(' ');
 export const CARD_RE = /(?:10|[2-9JQKA])[♠♥♦♣]/g;
 
-const positionWords = (p: string) => positionOf(p.toUpperCase())?.word ?? p.toLowerCase();
+const positionWords = (p: string) => positionOf(p.toUpperCase()).word;
 
 const MINUS = '\u2212';
 const oneDecimal = (n: number) => (Math.round(Math.abs(n) * 10) / 10).toLocaleString('en-US', { maximumFractionDigits: 1 });

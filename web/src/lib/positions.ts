@@ -9,4 +9,4 @@ export const POSITIONS = [
   { id: 'SB', name: 'Small Blind', word: 'small blind', tone: 'bg-blue-600 text-white' },
   { id: 'BB', name: 'Big Blind', word: 'big blind', tone: 'bg-blue-700 text-white' },
 ] as const;
-export const positionOf = (id: string) => POSITIONS.find(p => p.id === id);
+export const positionOf = (id: string) => POSITIONS.find(p => p.id === id) ?? { id, name: id, word: id.toLowerCase(), tone: 'bg-gray-600 text-white' };
