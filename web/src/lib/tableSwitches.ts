@@ -9,7 +9,7 @@ export function resolveView(search: string, nav: string, state: unknown): { view
   const held = (nav === 'reload' || nav === 'back_forward') && state && typeof state === 'object' ? (state as { view?: unknown }).view : null;
   return { view: ok(held) ? { t: held.t, tables: held.tables } : { t: null, tables: false }, legacy: false };
 }
-function bootView(resolve: typeof resolveView, desk: string | null): View {
+function bootView(resolve: typeof resolveView, desk: string | null) {
   const entry = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
   let nav = 'navigate';
   try { if (entry && new URL(entry.name).pathname === location.pathname) nav = entry.type; } catch { nav = 'navigate'; }
@@ -19,16 +19,11 @@ function bootView(resolve: typeof resolveView, desk: string | null): View {
   try { history.scrollRestoration = 'manual'; } catch {}
   history.replaceState(Object.assign({ tablesDepth: 0 }, history.state, { view: r.view, model: null }), '', u.pathname + u.search);
   if (desk && r.view.tables && !r.view.t && matchMedia(desk).matches) document.documentElement.setAttribute('data-overview', '');
-  return r.view;
 }
 export const OVERVIEW_FIRST = `try{(${bootView})(${resolveView},${JSON.stringify(DESK)})}catch(e){}`;
-const heldView = (): View | null => {
-  const v = (history.state as { view?: View } | null)?.view;
-  return v && typeof v.tables === 'boolean' && (v.t === null || typeof v.t === 'string') ? v : null;
-};
-const current = (): View => heldView() ?? bootView(resolveView, null);
+const current = () => resolveView('', 'reload', history.state).view;
 const onPop = () => {
-  if (!heldView()) history.replaceState({ tablesDepth: 0, ...history.state, view: { t: null, tables: false } }, '');
+  if (!history.state?.view) history.replaceState({ tablesDepth: 0, ...history.state, view: current() }, '');
   dispatchEvent(new Event('focuschange'));
 };
 if (typeof window !== 'undefined') addEventListener('popstate', onPop);
