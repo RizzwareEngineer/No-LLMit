@@ -17,13 +17,14 @@ import { type Scene, drawLines, sceneOf } from './glide';
 import { type Line, lerp, linesOf, reaches, settledHands, withBand } from './lines';
 import { type View, bandInView, rangeInView, replayPace } from './picture';
 import { type Units, unitsOf } from './units';
-import { useBox } from './useBox';
+import { useSize } from '@/lib/useSize';
 import { useGlide, useHeights, useJumps } from './useMotion';
 import { useZoom } from './useZoom';
 import { handsToShow, replayStart, replayWindow } from './window';
 
 const TileFilters = ({ text }: { text: string }) => text && <div className="-mt-s1 mb-s1 text-small truncate text-muted">{text}</div>;
 
+const FIRST_BOX = { width: 720, height: 300 };
 const hasBand = (m?: ModelStats) => !!m && ciHalf(m) !== null;
 
 function aboutText({ title, name, text }: Units, shown: ModelStats[], won: Map<string, Line>, chosen?: ModelStats) {
@@ -42,7 +43,7 @@ export default function Trends({ models, everyone, mini = false, bigBlind, timel
   timeline: Timeline | null;
   compact?: boolean;
 }) {
-  const area = useRef<HTMLDivElement>(null), box = useBox(area, !mini);
+  const area = useRef<HTMLDivElement>(null), box = useSize(area, FIRST_BOX, !mini);
   const jumps = useJumps(area, !!timeline), still = !!useReducedMotion();
   const progress = useReplay(p => p), replaying = progress < 1;
   const [asked, setAsked] = useState(DEFAULTS);

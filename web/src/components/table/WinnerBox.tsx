@@ -1,6 +1,7 @@
 "use client";
 
-import { formatAmount, useBigBlind } from "@/lib/amounts";
+import { useBigBlind } from "@/lib/amounts";
+import { formatAmount } from "@/lib/format";
 import type { Winner } from "./felt";
 
 export function PhoneWinnerBox({ winners: [first, ...others] }: { winners: Winner[] }) {

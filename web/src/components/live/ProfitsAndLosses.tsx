@@ -4,21 +4,18 @@ import { memo } from "react";
 import { motion } from "motion/react";
 import { CaretDown, CaretUp } from "@phosphor-icons/react";
 import LLMLogo from "@/components/LLMLogo";
-import { PlayerState } from "@/lib/api";
-import { formatAmount, useAmountTexts, useBigBlind } from "@/lib/amounts";
+import type { PlayerStatePayload } from "@/lib/contract";
+import { useAmountTexts, useBigBlind } from "@/lib/amounts";
+import { formatAmount } from "@/lib/format";
 import { Held } from "@/components/ui";
 import { useRememberedBox } from "@/lib/boxes";
 import { netColor } from "@/lib/stats";
 import FitName from "@/components/FitName";
 import { rankByWinnings } from '@/lib/sorting';
 
-interface WinningsPanelProps {
-  players: PlayerState[];
-}
-
 export default memo(ProfitsAndLosses);
 
-function ProfitsAndLosses({ players }: WinningsPanelProps) {
+function ProfitsAndLosses({ players }: { players: PlayerStatePayload[] }) {
   const bb = useBigBlind();
   const [box, size, attrs] = useRememberedBox<HTMLDivElement>('pnl', players.length > 0);
   return (
@@ -42,7 +39,7 @@ function ProfitsAndLosses({ players }: WinningsPanelProps) {
   );
 }
 
-function RankingItem({ player, rank }: { player: PlayerState; rank: number }) {
+function RankingItem({ player, rank }: { player: PlayerStatePayload; rank: number }) {
   const bb = useBigBlind();
   const winnings = player.winnings || 0;
   const color = netColor(winnings);
@@ -53,8 +50,8 @@ function RankingItem({ player, rank }: { player: PlayerState; rank: number }) {
     <div className="flex flex-row items-center gap-s1 px-s4 py-s2">
       <span className="text-body min-w-3.5 font-bold tabular-nums shrink-0 text-muted">{rank}.</span>
       <LLMLogo model={player.name} size={18} />
-      <div className="flex-1 min-w-0">
-        <FitName name={player.name} linked className="text-body font-bold text-ink" />
+      <div className="relative flex-1 min-w-0">
+        <div className="truncate max-w-full text-body font-bold text-ink" title={player.name}><FitName name={player.name} /></div>
       </div>
       <div className="flex flex-row items-center gap-s1 shrink-0 text-body font-bold tabular-nums" style={{ color }}>
         {winnings > 0 && <CaretUp size={10} weight="bold" aria-hidden />}
@@ -80,7 +77,7 @@ function Placeholder() {
   );
 }
 
-function Rankings({ players }: { players: PlayerState[] }) {
+function Rankings({ players }: { players: PlayerStatePayload[] }) {
   const ranked = rankByWinnings(players);
 
   return (

@@ -1,10 +1,9 @@
 import LLMLogo from '@/components/LLMLogo';
 import { modelColor } from '@/lib/families';
 import { netColor } from '@/lib/stats';
-import type { Frame, PlacedEnd } from './frame';
+import { type Frame, type PlacedEnd, logoSize } from './frame';
 
 const HALO = '0 0 1px white, 0 0 2px white, 0 0 2px white, 0 0 3px white, 0 0 4px white';
-export const logoSize = (unit: number) => Math.round(15 * unit);
 
 export type Focus = { selected: string; select: (name: string) => void; pointed?: string; point: (name?: string) => void };
 

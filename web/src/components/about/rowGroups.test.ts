@@ -1,8 +1,7 @@
 import { assert, test } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { frameOf, moveOf, rowOf, turnOf } from '../../../tests/fixture/rows';
-import type { GameState, PlayerState } from '@/lib/api';
+import { frameOf, moveOf, rowOf, stateOf, turnOf } from '../../../tests/fixture/rows';
 import type { MovePayload, TablePayload, TurnPayload } from '@/lib/contract';
 import { type Tables, applyTables } from '@/lib/stream';
 import { EXAMPLE, EXAMPLE_ROW, datasetWord, rowGroups, shortPrompt, PROMPT_SHOWN } from './rowGroups';
@@ -13,12 +12,7 @@ import { EXAMPLE_REPLY, EXAMPLE_USER_PROMPT } from './systemPrompt';
 const T = '5-10-200bb';
 const PROMPT = 'Blinds 5/10.\n\nYou are Player 3 (UTG), 2,000 (200 BB), holding Ah Kd.\n\nLegal actions: fold, call 10, raise to 20–2,000, raise all-in 2,000.';
 const REPLY = 'ACTION: raise\nAMOUNT: 30\nREASON: Ace-king opens from early position.';
-const player = (i: number, o: Partial<PlayerState> = {}): PlayerState => ({ id: `p${i}`, name: `M${i}`, stack: 2000, status: 'active', currentBet: 0, isButton: false, position: '', winnings: 0, ...o });
-const state = (hand = 7): GameState => ({
-  handNumber: hand, street: 'preflop', pot: 15, communityCards: [], currentPlayerIdx: 2,
-  players: [player(0, { currentBet: 5 }), player(1, { currentBet: 10 }), player(2), player(3), player(4), player(5), player(6), player(7), player(8)],
-  stakes: { smallBlind: 5, bigBlind: 10 }, gameStartTime: '',
-});
+const state = (handNumber: number) => stateOf({ handNumber, players: stateOf().players.map((p, i) => ({ ...p, currentBet: [5, 10][i] ?? 0 })) });
 const raised = moveOf('RAISE', 30, 'Ace-king opens from early position.', { replies: [REPLY], parsed: { action: 'RAISE', amount: 30, reason: 'Ace-king opens from early position.' } });
 const LEGAL = [{ type: 'FOLD' }, { type: 'CALL', amount: 10 }, { type: 'RAISE', min: 20, max: 2000 }, { type: 'ALL-IN', amount: 2000 }];
 
@@ -26,7 +20,7 @@ function logged(rows: TablePayload[]): DataRow {
   let tables: Tables = {}, log = EMPTY_LOG;
   for (const row of rows) {
     tables = applyTables(tables, frameOf({ [T]: row }), 0);
-    log = logDecisions(log, Object.entries(tables).map(([key, v]) => ({ key, gameState: v.gameState, display: v.display })));
+    log = logDecisions(log, Object.values(tables));
   }
   return log.rows[0];
 }

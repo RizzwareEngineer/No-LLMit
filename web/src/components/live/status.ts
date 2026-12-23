@@ -3,7 +3,7 @@ import type { UsagePayload } from '@/lib/contract';
 import { grouped, stakesText } from '@/lib/format';
 import type { LiveTable } from '@/lib/stats';
 import type { TableView } from '@/lib/stream';
-import { byStakesThenDepth, type KeyedTable } from '@/lib/tables';
+import { byStakesThenDepth } from '@/lib/tables';
 
 export type Usage = { usage: UsagePayload | null; error: boolean };
 export type Status = { lost: boolean; known: boolean; handKnown: boolean; noHand: boolean; live: boolean; label: string; watching: number | undefined };
@@ -34,7 +34,7 @@ export const watchingText = (watching: number) => `${grouped(watching)} watching
 const FIRST_STAKES = { smallBlind: 5, bigBlind: 10 };
 export const stakesOf = ({ gameState }: TableView) => gameState?.stakes ?? FIRST_STAKES;
 
-export function statsTablesOf(tables: readonly KeyedTable[]): LiveTable[] {
+export function statsTablesOf(tables: readonly TableView[]): LiveTable[] {
   return tables.flatMap(({ key, off, gameState }) => (gameState?.stakes.bigBlind
     ? [{ key, label: stakesText(gameState.stakes.smallBlind, gameState.stakes.bigBlind), ...(off ? { off } : {}) }]
     : [])).sort((a, b) => byStakesThenDepth(a.key, b.key));

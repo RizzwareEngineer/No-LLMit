@@ -11,7 +11,6 @@ import { TABLE_H, TABLE_W } from '@/lib/tableSizes';
 import type { TableView } from '@/lib/stream';
 import { GY, LABEL_H, tableLabel } from './tableGrid';
 import { tableProps } from '@/components/table/tableProps';
-import type { KeyedTable } from '@/lib/tables';
 import { pushFocus } from '@/lib/tableSwitches';
 
 const SmallTable = memo(function SmallTable({ t, width, far }: { t: TableView; width: number; far: boolean }) {
@@ -27,7 +26,7 @@ const SmallTable = memo(function SmallTable({ t, width, far }: { t: TableView; w
   );
 });
 
-function Cell({ t, tw, th, far }: { t: KeyedTable; tw: number; th: number; far: boolean }) {
+function Cell({ t, tw, th, far }: { t: TableView; tw: number; th: number; far: boolean }) {
   const label = tableLabel(t), name = `Table ${label.replace(' · ', ', ')}`;
   const head = (
     <div className="flex items-center gap-s2 whitespace-nowrap overflow-hidden" style={{ height: LABEL_H - SPACE.s1, marginBottom: SPACE.s1 }}>
@@ -78,7 +77,7 @@ function GreyedHint({ onHeight }: { onHeight: (h: number) => void }) {
   );
 }
 
-function Tables({ tables, place: { room, grid }, onHint }: { tables: KeyedTable[]; place: Place; onHint: (h: number) => void }) {
+function Tables({ tables, place: { room, grid }, onHint }: { tables: TableView[]; place: Place; onHint: (h: number) => void }) {
   const byKey = new Map(tables.map(t => [t.key, t]));
   const { cols, tw, th, gx, rows } = grid;
   return (
@@ -97,7 +96,7 @@ function Tables({ tables, place: { room, grid }, onHint }: { tables: KeyedTable[
   );
 }
 
-export default function TablesOverview({ tables, place, seen, onHint, ref }: { tables: KeyedTable[]; place: Place; seen: boolean; onHint: (h: number) => void; ref: React.Ref<HTMLDivElement> }) {
+export default function TablesOverview({ tables, place, seen, onHint, ref }: { tables: TableView[]; place: Place; seen: boolean; onHint: (h: number) => void; ref: React.Ref<HTMLDivElement> }) {
   const { left, top, width, height } = place.room;
   return (
     <div ref={ref} className="absolute z-20" data-hidden={seen ? undefined : ''} style={{ left, top, width, height, ...(seen ? null : { pointerEvents: 'none' }) }} aria-hidden={!seen || undefined}>

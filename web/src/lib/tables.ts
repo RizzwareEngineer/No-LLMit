@@ -1,20 +1,4 @@
-import { type TableView, type Tables, runningTables } from './stream';
-
 export const SEATS = 9;
-
-export type KeyedTable = TableView & { key: string };
-
-const keyed = new WeakMap<TableView, KeyedTable>();
-const withKey = (key: string, t: TableView) => {
-  let k = keyed.get(t);
-  if (!k) keyed.set(t, (k = { ...t, key }));
-  return k;
-};
-
-export const keyedTables = (tables: Tables): KeyedTable[] => {
-  const all = Object.entries(tables).map(([key, t]) => withKey(key, t));
-  return runningTables(all).length ? all : [];
-};
 
 export function specOfKey(key: string) {
   const m = key.match(/^(\d+)-(\d+)-(\d+)bb$/);

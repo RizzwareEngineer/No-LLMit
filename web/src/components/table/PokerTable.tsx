@@ -11,14 +11,14 @@ import { useBoardDeal } from "./useBoardDeal";
 import { useDeck } from "./useDeck";
 import { useHand } from "./useHand";
 import { useSaid } from "./useSaid";
-import type { PlayerState, TableNoticePayload } from "@/lib/api";
+import type { PlayerStatePayload, TableNoticePayload } from "@/lib/contract";
 import { useLayout } from "@/lib/layout";
 import type { ModelStats } from "@/lib/stats";
 import type { ButtonDetermination, Clock, DisplayState } from "@/lib/stream";
 import type { Surface } from "./flights";
 
 export interface PokerTableProps {
-  players: PlayerState[];
+  players: PlayerStatePayload[];
   currentPlayerIdx: number;
   communityCards: string[];
   pot: number;

@@ -1,6 +1,6 @@
 import { motion } from 'motion/react';
 import LLMLogo from '@/components/LLMLogo';
-import NameForm from '@/components/NameForm';
+import FitName from '@/components/FitName';
 import { LEADS, type Look, PIN, joining } from './look';
 import { FAINT, type MatchupRow, type Total } from './rows';
 import { RankNumber } from './Names';
@@ -36,8 +36,8 @@ export function PhoneRanking({ rows, figures, leader }: { rows: MatchupRow[]; fi
         <li key={name} className={`flex items-center gap-s1 min-w-0 h-5 ${joining(joins)}`}>
           <RankNumber rank={i + 1} className="shrink-0" />
           <LLMLogo model={name} size={14} />
-          <button {...modelButton(name)} title={name} translate="no" className={`block min-w-0 max-w-full truncate rounded-sm px-px font-semibold text-left cursor-pointer text-ink ${name === leader ? LEADS : ''}`}><NameForm name={name} /></button>
-          <span data-cell={total.key} data-hands={total.hands} title={TITLE} className="ml-auto shrink-0 font-bold" style={colors(total)}><TotalFigure total={total} figure={figures[total.key]} /></span>
+          <span className="relative flex flex-1 min-w-0"><button {...modelButton(name)} title={name} translate="no" className={`block min-w-0 max-w-full truncate rounded-sm px-px font-semibold text-left cursor-pointer text-ink ${name === leader ? LEADS : ''}`}><FitName name={name} /></button></span>
+          <span data-cell={total.key} data-hands={total.hands} title={TITLE} className="shrink-0 font-bold" style={colors(total)}><TotalFigure total={total} figure={figures[total.key]} /></span>
         </li>
       ))}
     </ol>

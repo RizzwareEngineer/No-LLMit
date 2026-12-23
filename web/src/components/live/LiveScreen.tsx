@@ -7,7 +7,7 @@ import { useMoves } from '@/components/overview/useMoves';
 import { type Place, useRoom } from '@/components/overview/useRoom';
 import { useSteps } from '@/components/overview/useSteps';
 import type { Overview } from '@/components/overview/useWay';
-import { SeatNameScope } from '@/components/FitName';
+import { SameFormEverywhere } from '@/components/FitName';
 import PokerTable from '@/components/table/PokerTable';
 import StatsButton from '@/components/paging/StatsButton';
 import TablesOverview from '@/components/overview/TablesOverview';
@@ -34,13 +34,13 @@ function TableAndPanels({ layout, game: { table, stats, epoch }, overview, usage
   const seatStats = useMemo(() => (stats ? Object.fromEntries(stats.models.map(m => [m.name, m])) : undefined), [stats]);
   return (
     <div id="table" className="flex flex-col md:flex-row gap-s3 items-stretch relative max-md:contents">
-      <SeatNameScope.Provider value="live">
+      <SameFormEverywhere value>
         <PokerTable {...drawn} stats={seatStats} still={onlyOverview(way)} lod={morph ? 'morph' : undefined} view={hasOverview(way) ? stageKey : undefined} epoch={epoch} />
         <div id="phone-stats" className="flex flex-col w-full md:w-[240px] md:[contain:size] shrink-0 max-md:order-1 max-md:snap-start max-md:snap-always max-md:pt-[calc(var(--top-h)+var(--spacing-s3))]">
           <div className="flex-1 flex flex-col min-h-0"><ProfitsAndLosses players={drawn.players} /></div>
           {layout !== 'phone' && <div className="mt-s3 shrink-0 max-md:hidden"><UsageIndicator {...usage} tableKey={tableKey} /></div>}
         </div>
-      </SeatNameScope.Provider>
+      </SameFormEverywhere>
     </div>
   );
 }

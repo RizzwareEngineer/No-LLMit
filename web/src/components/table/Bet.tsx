@@ -2,7 +2,8 @@
 
 import type { CSSProperties } from "react";
 import ChipAmount from "./ChipAmount";
-import { formatAmount, useBigBlind } from "@/lib/amounts";
+import { useBigBlind } from "@/lib/amounts";
+import { formatAmount } from "@/lib/format";
 import { topChip } from "./chips";
 import { SPACE } from "@/lib/spacing";
 

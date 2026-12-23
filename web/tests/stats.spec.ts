@@ -1,10 +1,12 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { setTimeout as wait } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { brotliDecompressSync } from 'node:zlib';
 import { expect, test, type Page } from '@playwright/test';
-import { DEFAULT_TABLE, addressTrail, engineSnapshot, engineStats, expectedTable, frozenSnapshot, readTable, routeToCrowdEngine, routeToFrozenEngine, routeToStatsEngine, sortedKeys, tableName } from './fixture/table';
+import { DEFAULT_TABLE, addressTrail, engineSnapshot, engineStats, expectedTable, frozenSnapshot, readTable, routeToCrowdEngine, routeToFrozenEngine, routeToStatsEngine, sortedKeys, tableName, settled } from './fixture/table';
 import { CROWD_ENGINE_URL, STATS_ENGINE_URL } from './fixture/ports';
+import { GLIDE_MS } from '../src/lib/glide';
 import { signed } from '../src/lib/format';
 import { ALL_LLMS } from '../src/lib/families';
 import { STAT_DEFINITIONS, type ProfileKey } from '../src/lib/stats';
@@ -32,7 +34,6 @@ type Fixture = { seated: string[]; models: Played[]; scope: { big_blind: number;
 const fixtureOf = async (engine: string) => (await engineStats(engine)) as Fixture;
 
 const cellText = (raw: string) => raw.replace(/[▲▼]/g, '').replace(/95% range.*$/, '').trim();
-const settled = (page: Page) => expect(page.locator('.stats-room[data-glide]')).toHaveCount(0);
 
 const tableRows = (page: Page, id: string) => page.locator(`#${id} table tbody tr`).evaluateAll(rows =>
   rows.map(r => [...r.children].map(c => (c.textContent ?? '').trim())));
@@ -356,6 +357,20 @@ for (const panel of ['#race-panel', '#stats-panel', '#pairwise-panel']) {
   });
 
   test(`a click made while ${panel} opens does nothing in it when the browser handles it after the opening`, async ({ page }) => {
+    await page.addInitScript(() => {
+      const opens = () => !!document.querySelector('.stats-room[data-bare]');
+      const untilItOpens = () => {
+        requestAnimationFrame(opens() ? holdUntilOpened : untilItOpens);
+      };
+      const holdUntilOpened = () => {
+        const block = new XMLHttpRequest();
+        block.open('GET', '/opening-ends', false);
+        block.send();
+        const ended = performance.now();
+        window.addEventListener('click', e => { document.documentElement.dataset.clickWaited = String(e.timeStamp < ended && !opens()); }, { capture: true, once: true });
+      };
+      untilItOpens();
+    });
     await routeToCrowdEngine(page);
     await page.goto('/');
     await showStats(page);
@@ -363,15 +378,9 @@ for (const panel of ['#race-panel', '#stats-panel', '#pairwise-panel']) {
     let second: Promise<void> | undefined;
     await page.route('**/opening-ends', async route => {
       second = page.mouse.click(...at);
+      await wait(GLIDE_MS);
       await route.fulfill();
     });
-    await page.evaluate(() => window.addEventListener('glideend', () => {
-      const block = new XMLHttpRequest();
-      block.open('GET', '/opening-ends', false);
-      block.send();
-      const ended = performance.now();
-      window.addEventListener('click', e => { document.documentElement.dataset.clickWaited = String(e.timeStamp < ended); }, { capture: true, once: true });
-    }, { once: true }));
     await page.mouse.click(...at);
     await expect(page.locator('html')).toHaveAttribute('data-click-waited', 'true');
     await second;

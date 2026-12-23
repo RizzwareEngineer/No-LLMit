@@ -1,4 +1,4 @@
-import type { PlayerState } from '@/lib/api';
+import type { PlayerStatePayload } from '@/lib/contract';
 import type { SoundKind } from '@/lib/sound';
 
 export const DEAL_STAGGER = 0.14;
@@ -9,12 +9,12 @@ const SHUFFLE_CLEAR_MS = 1100;
 
 type View = string | null | undefined;
 
-export function dealOrder(players: readonly Pick<PlayerState, 'isButton'>[], idx: number) {
+export function dealOrder(players: readonly Pick<PlayerStatePayload, 'isButton'>[], idx: number) {
   const button = Math.max(0, players.findIndex(p => p.isButton));
   return (idx - button - 1 + players.length) % players.length;
 }
 
-function dealStart(players: readonly Pick<PlayerState, 'isButton'>[], idx: number, round: number) {
+function dealStart(players: readonly Pick<PlayerStatePayload, 'isButton'>[], idx: number, round: number) {
   return (round * players.length + dealOrder(players, idx)) * DEAL_STAGGER;
 }
 
@@ -22,7 +22,7 @@ export type Moment = {
   view: View;
   epoch: number;
   hand: number;
-  players: readonly Pick<PlayerState, 'id' | 'stack' | 'currentBet' | 'status' | 'isButton' | 'holeCards'>[];
+  players: readonly Pick<PlayerStatePayload, 'id' | 'stack' | 'currentBet' | 'status' | 'isButton' | 'holeCards'>[];
   winners: readonly number[];
 };
 export type Place = { on: 'deck' | 'pot' } | { on: 'seat' | 'bet' | 'sweptBet'; seat: number } | { on: 'holeCard'; seat: number; round: number };

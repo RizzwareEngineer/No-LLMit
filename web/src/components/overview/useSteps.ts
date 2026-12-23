@@ -3,7 +3,7 @@ import { dpadOf } from './dpad';
 import { type Way, hasOverview, onlyOverview, tableOfArrows } from './overviewMachine';
 import type { Dir } from './tableGrid';
 import { backToTables, openAllTables, stepTo } from '@/lib/tableSwitches';
-import type { KeyedTable } from '@/lib/tables';
+import type { TableView } from '@/lib/stream';
 import type { Overview } from './useWay';
 
 const KEYS: Record<string, Dir> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' };
@@ -36,7 +36,7 @@ function useArrivalFocus({ shown, move }: Way) {
   return centre;
 }
 
-export function useSteps({ way, change, target }: Overview, tables: KeyedTable[], rows: readonly (readonly string[])[]) {
+export function useSteps({ way, change, target }: Overview, tables: TableView[], rows: readonly (readonly string[])[]) {
   const key = tableOfArrows(way), arrows = dpadOf(rows, key, tables), still = !way.move;
   const onGo = (dir: Dir) => {
     const to = arrows.find(a => a.dir === dir)?.to;

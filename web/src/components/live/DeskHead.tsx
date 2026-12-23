@@ -10,7 +10,6 @@ import type { Way } from '@/components/overview/overviewMachine';
 import { pageTo } from '@/components/paging/paging';
 import { HEAD, SUBTITLE_LINE } from '@/lib/stageFit';
 import type { TableView } from '@/lib/stream';
-import type { KeyedTable } from '@/lib/tables';
 
 function AboutPill() {
   return (
@@ -35,7 +34,7 @@ export function TitleRow({ steps }: { steps: Steps | null }) {
   );
 }
 
-export function StatusLine({ usage: { usage, error }, ...row }: { usage: Usage; status: Status; table: TableView; tables: KeyedTable[]; way: Way }) {
+export function StatusLine({ usage: { usage, error }, ...row }: { usage: Usage; status: Status; table: TableView; tables: TableView[]; way: Way }) {
   return (
     <div className="shrink-0 w-full max-w-(--col-in) grid grid-cols-[1fr_auto_1fr] items-center gap-x-s4 max-md:hidden" style={{ marginTop: HEAD.gap, height: HEAD.status }}>
       <div aria-hidden />

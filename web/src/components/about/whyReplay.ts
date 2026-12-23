@@ -1,5 +1,5 @@
 import type { MovePayload, StreamFrame, TablePayload, TurnPayload } from '@/lib/contract';
-import { stakesText, unitText } from '@/lib/format';
+import { formatAmount, stakesText } from '@/lib/format';
 import { CARD_FLIGHT, DEAL_STAGGER } from '@/components/table/flights';
 import type { DisplayState } from '@/lib/stream';
 import { SEATS } from '@/lib/tables';
@@ -108,12 +108,12 @@ export function stepTo(beats: readonly Beat[], beat: number, by: 1 | -1): number
 
 export function pillLabel({ action, amount }: Pick<MovePayload, 'action' | 'amount'>, bb: number | null): string {
   const say = SAY[action] ?? action;
-  return amount && action !== 'FOLD' && action !== 'CHECK' ? `${say} ${unitText(amount, bb)}` : say;
+  return amount && action !== 'FOLD' && action !== 'CHECK' ? `${say} ${formatAmount(amount, bb)}` : say;
 }
 
 export function resultLine({ net, bigBlind }: Pick<WhyHand, 'net' | 'bigBlind'>): string {
   if (net === 0) return 'Broke even';
-  return `${net < 0 ? 'Lost' : 'Won'} ${unitText(Math.abs(net), bigBlind)}`;
+  return `${net < 0 ? 'Lost' : 'Won'} ${formatAmount(Math.abs(net), bigBlind)}`;
 }
 
 const DAY = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/New_York' });
