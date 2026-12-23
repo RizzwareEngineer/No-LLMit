@@ -119,7 +119,7 @@ func (gs *GameState) TryAction(action Action) (*GameState, error) {
 func (gs *GameState) processFold(player *Player, action Action) error {
 	player.Status = PlayerFolded
 	player.LastAction = &Action{Type: ActionFold, PlayerIdx: action.PlayerIdx}
-	gs.advanceToNextPlayer()
+	gs.askNextAfter(action.PlayerIdx)
 	return nil
 }
 
@@ -131,7 +131,7 @@ func (gs *GameState) processCheck(player *Player, action Action) error {
 
 	player.HasActedThisRound = true
 	player.LastAction = &Action{Type: ActionCheck, PlayerIdx: action.PlayerIdx}
-	gs.advanceToNextPlayer()
+	gs.askNextAfter(action.PlayerIdx)
 	return nil
 }
 
@@ -150,7 +150,7 @@ func (gs *GameState) processCall(player *Player, action Action) error {
 	player.TotalBetThisHand += amountToCall
 	player.HasActedThisRound = true
 	player.LastAction = &Action{Type: ActionCall, Amount: amountToCall, PlayerIdx: action.PlayerIdx}
-	gs.advanceToNextPlayer()
+	gs.askNextAfter(action.PlayerIdx)
 	return nil
 }
 
@@ -188,7 +188,7 @@ func (gs *GameState) processRaise(player *Player, action Action) error {
 	gs.CurrentBet = raiseToAmount
 	gs.reopenRaising()
 	gs.resetActedExcept(action.PlayerIdx)
-	gs.advanceToNextPlayer()
+	gs.askNextAfter(action.PlayerIdx)
 	return nil
 }
 
@@ -233,7 +233,7 @@ func (gs *GameState) processAllIn(player *Player, action Action) error {
 		gs.resetActedExcept(action.PlayerIdx)
 	}
 
-	gs.advanceToNextPlayer()
+	gs.askNextAfter(action.PlayerIdx)
 	return nil
 }
 
@@ -251,28 +251,10 @@ func (gs *GameState) resetActedExcept(playerIdx int) {
 	}
 }
 
-func (gs *GameState) advanceToNextPlayer() {
-	if gs.isBettingRoundComplete() {
-		gs.CurrentPlayerIdx = -1
-		return
-	}
-
-	startIdx := gs.CurrentPlayerIdx
-	for {
-		gs.CurrentPlayerIdx = (gs.CurrentPlayerIdx + 1) % len(gs.Players)
-		player := &gs.Players[gs.CurrentPlayerIdx]
-
-		if player.Status == PlayerActive && !player.HasActedThisRound {
-			return
-		}
-		if player.Status == PlayerActive && player.CurrentBet < gs.CurrentBet {
-			return
-		}
-
-		if gs.CurrentPlayerIdx == startIdx {
-			gs.CurrentPlayerIdx = -1
-			return
-		}
+func (gs *GameState) askNextAfter(seat int) {
+	gs.CurrentPlayerIdx = -1
+	if !gs.isBettingRoundComplete() {
+		gs.CurrentPlayerIdx = gs.nextSeat(seat, Player.mustAct)
 	}
 }
 
@@ -335,35 +317,4 @@ func (gs *GameState) resetBettingRound() {
 	}
 	gs.CurrentBet = 0
 	gs.MinRaise = gs.Stakes.BigBlind
-}
-
-func (gs *GameState) getFirstToAct() int {
-	if gs.Street == StreetPreflop {
-		_, bbIdx := gs.blindSeats()
-		utgIdx := gs.getNextActivePlayer(bbIdx)
-
-		for i := 0; i < len(gs.Players); i++ {
-			idx := (utgIdx + i) % len(gs.Players)
-			if gs.Players[idx].Status == PlayerActive {
-				return idx
-			}
-			if idx == bbIdx {
-				if gs.Players[bbIdx].Status == PlayerActive {
-					return bbIdx
-				}
-				break
-			}
-		}
-		return -1
-	}
-
-	startIdx := (gs.ButtonIdx + 1) % len(gs.Players)
-	for i := 0; i < len(gs.Players); i++ {
-		idx := (startIdx + i) % len(gs.Players)
-		if gs.Players[idx].Status == PlayerActive {
-			return idx
-		}
-	}
-
-	return -1
 }

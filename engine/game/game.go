@@ -131,11 +131,8 @@ func (gs *GameState) StartHand() error {
 	gs.postBlinds()
 	gs.dealHoleCards()
 
-	gs.CurrentPlayerIdx = gs.getFirstToAct()
-	if gs.isBettingRoundComplete() {
-		gs.CurrentPlayerIdx = -1
-	}
-
+	_, bigBlind := gs.blindSeats()
+	gs.askNextAfter(bigBlind)
 	return nil
 }
 
@@ -156,14 +153,18 @@ func (gs *GameState) ClearHand() {
 	}
 }
 
-func (gs *GameState) rotateButton() {
-	for i := 1; i <= len(gs.Players); i++ {
-		idx := (gs.ButtonIdx + i) % len(gs.Players)
-		if gs.Players[idx].Stack > 0 {
-			gs.ButtonIdx = idx
-			return
+func (gs *GameState) nextSeat(from int, holds func(Player) bool) int {
+	for i := range gs.Players {
+		seat := (from + 1 + i) % len(gs.Players)
+		if holds(gs.Players[seat]) {
+			return seat
 		}
 	}
+	return -1
+}
+
+func (gs *GameState) rotateButton() {
+	gs.ButtonIdx = gs.nextSeat(gs.ButtonIdx, Player.inHand)
 }
 
 func (gs *GameState) postBlinds() {
@@ -194,25 +195,12 @@ func (gs *GameState) postBlinds() {
 	gs.recordActionForLLMs(bbIdx, "post", bbAmount)
 }
 
-func (gs *GameState) blindSeats() (sb, bb int) {
-	sb = gs.getNextActivePlayer(gs.ButtonIdx)
-	if gs.getNextActivePlayer(sb) == gs.ButtonIdx {
-		sb = gs.ButtonIdx
+func (gs *GameState) blindSeats() (small, big int) {
+	small = gs.nextSeat(gs.ButtonIdx, Player.inHand)
+	if gs.nextSeat(small, Player.inHand) == gs.ButtonIdx {
+		small = gs.ButtonIdx
 	}
-	return sb, gs.getNextActivePlayer(sb)
-}
-
-func (gs *GameState) getNextActivePlayer(fromIdx int) int {
-	for i := 1; i <= len(gs.Players); i++ {
-		idx := (fromIdx + i) % len(gs.Players)
-		if gs.Players[idx].Stack > 0 {
-			return idx
-		}
-		if gs.Players[idx].Status == PlayerAllIn {
-			return idx
-		}
-	}
-	return -1
+	return small, gs.nextSeat(small, Player.inHand)
 }
 
 func (gs *GameState) dealHoleCards() {
@@ -236,7 +224,6 @@ func (gs *GameState) AdvanceStreet() {
 		gs.finishHand()
 		return
 	}
-	runOut := gs.CountActiveNonAllInPlayers() <= 1
 
 	switch gs.Street {
 	case StreetPreflop:
@@ -254,10 +241,7 @@ func (gs *GameState) AdvanceStreet() {
 	}
 
 	gs.resetBettingRound()
-	gs.CurrentPlayerIdx = gs.getFirstToAct()
-	if runOut {
-		gs.CurrentPlayerIdx = -1
-	}
+	gs.askNextAfter(gs.ButtonIdx)
 }
 
 func (gs *GameState) dealFlop() {
