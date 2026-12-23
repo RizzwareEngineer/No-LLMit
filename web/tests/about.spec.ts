@@ -403,7 +403,7 @@ test('a second try without an answer reads on About as the dataset keeps it, and
   const row = (await frozenAction()).tables[DEFAULT_TABLE], turn = row.turn!;
   await openAbout(page);
   await toStep(page, 3);
-  const move = { ...turn.move!, action: 'FOLD', amount: 0, reason: '', replies: ['ACTION: check\nREASON: Free card.'], parsed: { action: 'CHECK', amount: 0, reason: 'Free card.' }, status: 'illegal', retried: true };
+  const move = { ...turn.move!, action: 'FOLD', amount: 0, reason: '', replies: ['ACTION: check\nREASON: Free card.'], parsed: undefined, status: 'illegal', retried: true };
   await client.push(frameOf({ [DEFAULT_TABLE]: { ...row, turn: { ...turn, turn: turn.turn + 1, move } } }));
   await expect(frame(page).locator('[data-lit-label]')).toHaveText(new RegExp(`decision ${turn.turn + 1}$`));
   await expect(frame(page).locator('tr[data-lit] [data-cell="did"]')).toContainText('illegal reply, folded');
