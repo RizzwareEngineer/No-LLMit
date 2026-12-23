@@ -31,6 +31,8 @@ LEGALITY = [
     pytest.param(short_stack_request(), move("RAISE", 140), Problem("no_raise", "no bet or raise is legal here"), id="raise when no raise is legal"),
     pytest.param(with_(short_stack_request(), to_call=60), move("RAISE", 140), Problem("no_raise", "no bet or raise is legal here"), id="raise when the call is exactly the stack"),
     pytest.param(short_stack_request(), move("CHECK"), Problem("check_facing_bet", "there is 60 to call, so check is not legal"), id="check facing a bet that covers the stack"),
+    pytest.param(with_(OPEN, legal_actions=[{"type": "RAISE", "min": 200, "max": 1130}, {"type": "BET", "min": 10, "max": 1930}]), move("RAISE", 9),
+                 Problem("below_min", "bet 9 is below the minimum 10"), id="the bet's limits hold when a bet and a raise are both listed"),
     pytest.param(with_(OPEN, legal_actions=OPEN.legal_actions[:3]), move("ALL_IN"), Problem("not_legal", "all-in is not legal here"), id="all-in when no all-in is legal"),
     pytest.param(FACING, Reply("RAISE", problem=NOT_CHIPS), NOT_CHIPS, id="a size that is not chips"),
     pytest.param(short_raise_request(), Reply("RAISE", problem=NOT_CHIPS), Problem("only_all_in", "the only bet or raise here is all-in 150"), id="a size that is not chips when only the all-in raise is legal"),
