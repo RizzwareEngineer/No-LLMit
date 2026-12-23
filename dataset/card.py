@@ -1,6 +1,5 @@
 import os
 import re
-from collections import defaultdict
 from datetime import date
 
 import export
@@ -14,17 +13,17 @@ DECISION_NOTES = {
     "hand_id": "The hand: `session_id`, a dash and the six-digit hand number; joins to `hands` and `seats`.",
     "decision_number": "1-based order of this decision within the hand.",
     "session_id": "One table's run: a new one starts each time the engine restarts, with every stack reset to the table's buy-in.",
-    "table_key": "The table as `SB-BB-DEPTHbb`, e.g. `5-10-200bb`; null on hands saved before several tables ran at once.",
+    "table_key": "The table as `SB-BB-DEPTHbb`, e.g. `5-10-200bb`.",
     "day": "America/New_York date the hand started; the folder `day=YYYY-MM-DD` holds it.",
-    "decided_at": "UTC time the engine received the answer for this turn; null on record schema 1.",
+    "decided_at": "UTC time the engine received the answer for this turn, or learned that none would come.",
     "small_blind": "Small blind of the hand, in chips.",
     "big_blind": "Big blind of the hand, in chips.",
-    "table_buy_in": "The table's starting stack in chips (each rebuy tops a broke player back up to it); null when the record does not say.",
+    "table_buy_in": "The table's starting stack in chips (each rebuy tops a broke player back up to it).",
     "player": "The player's display name at the table; the name stays with one model in the lineup.",
-    "model_requested": "The model id the model service asked the provider for (the seat's when the turn's record has none); null on record schema 1.",
-    "model_served": "The model id the provider reported serving this turn; on record schema 1 it falls back to the seat's model.",
+    "model_requested": "The model id the model service asked the provider for (the seat's when the turn's record has none); null when no turn of this player in the hand has one.",
+    "model_served": "The model id the provider reported serving this turn, from the last call that reported one; null when none did.",
     "served_matches_requested": "True when `model_served` equals `model_requested` as text; null when either is null.",
-    "upstream_provider": "The host OpenRouter routed the call to, as reported; null when not reported.",
+    "upstream_provider": "The host OpenRouter routed the turn to, from the last call that reported one; null when none did.",
     "seat": "0-based seat index at the table.",
     "position": "The seat's position in this hand: BTN, SB, BB, UTG, UTG+1, MP, MP+1, HJ or CO (heads-up: BTN and BB).",
     "street": "preflop, flop, turn or river.",
@@ -42,17 +41,17 @@ DECISION_NOTES = {
     "prompt_version": "Hash of the prompts, the reply parser and the settings that produced this decision; see `prompt_versions`.",
     "user_prompt": "The exact user message the model was sent for this decision.",
     "raw_reply": "The model's final reply text; null when the final call returned nothing.",
-    "reasoning_text": "The reasoning text the provider returned with the final reply; null when none (and on record schema 1).",
+    "reasoning_text": "The reasoning text the provider returned with the final reply; null when none.",
     "parsed_action": "What the parser read in the final reply: fold, check, call, bet, raise or all_in; null when nothing was read.",
     "parsed_raise_to": "The bet or raise total the model stated (also for a raise to the all-in total, written all_in); null otherwise.",
     "parsed_reason": "The REASON line the parser read in the final reply; null when nothing was read.",
     "status": "How the turn ended; see Status values. Anything but `ok` means the engine played a fallback (check if free, else fold).",
     "retried": "True when the first reply was unreadable or illegal and the model was asked once more.",
     "rejected_reply": "The first reply of a retried decision; null when not retried.",
-    "rejection_reason": "The problem code of the first reply of a retried decision; null when not retried and on record schema 1.",
-    "retry_prompt": "The follow-up message sent between the two replies of a retried decision; null when not retried and on some early hands.",
+    "rejection_reason": "The problem code of the first reply of a retried decision; null when not retried.",
+    "retry_prompt": "The follow-up message sent between the two replies of a retried decision; null when not retried.",
     "error": "The provider or service error text, when there was one.",
-    "fallback_reason": "Why the engine played a fallback move, when it did; null on record schema 1.",
+    "fallback_reason": "Why the engine played a fallback move; null when it played the model's move.",
     "finish_reason": "The provider's finish reason for the final call (`stop`, `length`, ...); null when not reported.",
     "played_action": "What the engine applied: fold, check, call, bet or raise (an all-in is the move it made, with `is_all_in` true).",
     "is_all_in": "True when this move left the player with no chips behind.",
@@ -62,11 +61,11 @@ DECISION_NOTES = {
     "hand_net_bb": "This player's result for the whole hand in big blinds (copied from `seats.net_bb`): an outcome known only after the hand, the same on every decision of that player in that hand. Never sum it over decision rows.",
     "hand_all_in_ev_net_bb": "This player's all-in adjusted result for the whole hand in big blinds (copied from `seats.all_in_ev_net_bb`); the same warning as `hand_net_bb` applies.",
     "turn_latency_ms": "The whole turn in milliseconds, every call and pause included; null when the engine got no answer from the model service.",
-    "model_latency_ms": "The final call's own latency in milliseconds; null on record schema 1.",
+    "model_latency_ms": "The final call's latency in milliseconds, measured as `attempts.latency_ms` is; null when that call was never sent.",
     "tokens_in": "Prompt tokens summed over the turn's calls; null when the provider reported none.",
     "tokens_out": "Completion tokens summed over the turn's calls; null when the provider reported none.",
     "reasoning_tokens": "Reasoning tokens summed over the turn's calls; null when the provider reported none.",
-    "cached_tokens": "Cached prompt tokens summed over the turn's calls; null when the provider reported none (always on record schema 1).",
+    "cached_tokens": "Cached prompt tokens summed over the turn's calls; null when the provider reported none.",
     "cost_usd": "Provider cost in US dollars summed over the turn's calls; null when unreported. A call that timed out reports nothing, though it may have been billed.",
     "generation_id": "The provider's id for the final call; null when none.",
 }
@@ -74,7 +73,7 @@ HAND_NOTES = {
     "hand_id": "The hand: `session_id`, a dash and the six-digit hand number.",
     "session_id": DECISION_NOTES["session_id"],
     "table_key": DECISION_NOTES["table_key"],
-    "hand_number": "The hand's number within its session, from 1; gaps are voided hands (see below).",
+    "hand_number": "The hand's number within its session, from 1; gaps are hands that do not count (see What is not in the data).",
     "day": DECISION_NOTES["day"],
     "started_at": "UTC time the hand was dealt.",
     "ended_at": "UTC time the hand finished.",
@@ -86,13 +85,11 @@ HAND_NOTES = {
     "board": "The final community cards (fewer than five when the hand ended before the river).",
     "deck": "The whole shuffled deck, 52 cards in deal order.",
     "pot": "Every chip put in (blinds and moves) less uncalled chips returned; computed from the moves.",
-    "pots": "The engine's payouts: per pot its amount, the seats that could win it and the seats that took a share. The amounts are as the engine reported them: a pot won uncontested can include the winner's own uncalled bet, and a side pot holding only dead money can be missing, so their sum need not equal `pot`; use `seats.won` for chips. Null `eligible_seats` when the engine did not list them.",
+    "pots": "The pots the engine paid, main pot first: each pot's amount, the seats that could win it and the seats that took a share. Uncalled chips are not in them, so the amounts sum to `pot`.",
     "showdown": "True when two or more players showed their cards at the end.",
     "n_decisions": "Decisions in the hand (rows in `decisions`).",
-    "prompt_version": "The prompt version every decision of the hand used; null when they differ.",
-    "record_schema": "Version of the engine's hand record: 1 or 2 (see Schema history).",
-    "engine_commit": "The engine build's git commit; null when unknown and on records before it was saved.",
-    "payout_anomaly": "A note when the engine's payout differed from poker rules (an early engine kept uncalled chips in the pot); null otherwise.",
+    "prompt_version": "The prompt version every decision of the hand used; null when they differ. A hand without a decision carries the version in use at the time.",
+    "engine_commit": "The engine build's git commit; null when unknown.",
 }
 SEAT_NOTES = {
     "hand_id": HAND_NOTES["hand_id"],
@@ -101,8 +98,8 @@ SEAT_NOTES = {
     "day": DECISION_NOTES["day"],
     "seat": DECISION_NOTES["seat"],
     "player": DECISION_NOTES["player"],
-    "model_requested": "The model id last requested for this seat in the hand; null on record schema 1.",
-    "model_served": "The model id the provider reported for this seat's last decision in the hand; null when the seat made no decision or none was reported.",
+    "model_requested": "The model id last requested for this seat in the hand; null when none was.",
+    "model_served": "The model id the provider last reported for this seat in the hand; null when the seat made no decision or none was reported.",
     "position": "The seat's position in this hand.",
     "stack_at_hand_start": "Chips at the start of the hand, before the blinds.",
     "blind_posted": "Chips posted as a blind; 0 when none.",
@@ -126,7 +123,7 @@ ATTEMPT_NOTES = {
     "parsed_reason": "The REASON line this reply gave; null when nothing was read.",
     "stated_action": "The move as the parser first read it, before a raise to the all-in total is rewritten all_in; null when nothing was read.",
     "problem_code": "Why this reply could not be played, as a code (see Problem codes); null when it could.",
-    "problem": "The same problem in words, as the model was told in the retry prompt.",
+    "problem": "The same problem in words; the retry prompt tells the model the first reply's.",
     "finish_reason": "The provider's finish reason for this call.",
     "model_served": "The model id the provider reported for this call.",
     "upstream_provider": "The host the call was routed to.",
@@ -136,19 +133,19 @@ ATTEMPT_NOTES = {
     "reasoning_tokens": "Reasoning tokens of this call; null when unreported.",
     "cached_tokens": "Cached prompt tokens of this call; null when unreported.",
     "cost_usd": "Provider cost of this call in US dollars; null when unreported.",
-    "latency_ms": "This call's latency in milliseconds, its provider retries included.",
+    "latency_ms": "Latency in milliseconds of this call's last try; earlier tries (`provider_retries`) and the pauses between them are not counted; null when the call was never sent.",
     "provider_retries": "Times this call was retried after a network or provider failure.",
     "timed_out": "True when this call ran out of time.",
     "error": "The provider error text for this call, when there was one.",
 }
 PROMPT_VERSION_NOTES = {
     "prompt_version": DECISION_NOTES["prompt_version"],
-    "system_prompt": "The system prompt sent with every decision of this version; null when it was never saved.",
-    "temperature": "Sampling temperature; null for versions saved before the settings were.",
-    "max_tokens": "Completion token limit per call; null for old versions.",
-    "reasoning_max_tokens": "Reasoning token limit per call; null for old versions.",
-    "turn_budget_s": "Seconds a whole turn may take, every call included; null for old versions.",
-    "retry_limit": "Retries after an unreadable or illegal reply; null for old versions.",
+    "system_prompt": "The system prompt sent with every decision of this version; null when the version came without it.",
+    "temperature": "Sampling temperature; null when the version came without its settings.",
+    "max_tokens": "Completion token limit per call; null as for `temperature`.",
+    "reasoning_max_tokens": "Reasoning token limit per call; null as for `temperature`.",
+    "turn_budget_s": "Seconds a whole turn may take, every call included; null as for `temperature`.",
+    "retry_limit": "Retries after an unreadable or illegal reply; null as for `temperature`.",
     "first_day": "First day with a hand of this version.",
     "last_day": "Last day with a hand of this version.",
     "hands": "Hands whose decisions all used this version.",
@@ -195,7 +192,7 @@ FILES = [
     ("day=YYYY-MM-DD/decisions.parquet", "One row per decision; works alone, without a join."),
     ("day=YYYY-MM-DD/hands.parquet", "One row per hand."),
     ("day=YYYY-MM-DD/seats.parquet", "One row per player dealt into a hand."),
-    ("day=YYYY-MM-DD/attempts.parquet", "One row per model call (a retried decision has two); empty for days of record schema 1."),
+    ("day=YYYY-MM-DD/attempts.parquet", "One row per model call (a retried decision has two, one the model service failed to answer has none)."),
     ("day=YYYY-MM-DD/hands.jsonl", "The engine's raw hand records, one JSON object per line (the format of engine/history/history.go)."),
     ("day=YYYY-MM-DD/pokerstars.txt", "PokerStars-format hand histories for trackers; a fallback move carries a chat line `NAME said, \"engine fallback: STATUS\"`."),
     ("prompt_versions.parquet, prompt_versions.jsonl", "One row per prompt version, with its system prompt and settings."),
@@ -221,13 +218,10 @@ def published_fingerprint(text):
 
 def write_card(out, repo):
     repo = repo or REPO_PLACEHOLDER
-    hands = export._read_all(out, "hands", ["hand_id", "day", "record_schema"])
+    hands = export._read_all(out, "hands", ["hand_id", "day"])
     seats = export._read_all(out, "seats", ["day", "player", "model_served"])
     days = sorted({h["day"] for h in hands})
     span = f"{days[0]} to {days[-1]}" if days else "no days yet"
-    schemas = defaultdict(int)
-    for h in hands:
-        schemas[h["record_schema"]] += 1
 
     first_last = {}
     for s in seats:
@@ -395,25 +389,15 @@ Every column of every table. `prompt_versions.jsonl`: {jsonl_note}
 
 ## What is not in the data
 
-- **Voided hands.** Hands voided after the fact (for example by an engine fault) are not exported, so `hand_number`
-  can skip numbers within a session. {voided_text}
+- **Voided hands.** Hands voided after the fact (for example by an engine fault) are not exported, and a hand
+  without one playable reply in which a call failed or timed out is never saved, so `hand_number` can skip numbers
+  within a session. Only the first kind is counted here. {voided_text}
 - **Memory between hands.** Models have none: each prompt retells the current hand only, the model's own earlier
   moves included. Nothing from earlier hands is sent.
 - **The seating policy.** Each table seats the same nine models: the model service's lineup, rotated by one seat
   per table (the first table takes the lineup in order, the next starts at its second name, and so on). Seats stay fixed for a session; the button is drawn by high
   card at the start of each session and moves one seat each hand. A broke player is topped back up to the buy-in
-  before the next hand (`rebought`). Since 2026-11-09 the prompt names no models: every player is `Player N (POS)`.
-- **Old records' nulls.** Hands of record schema 1 have null `decided_at`, `model_requested`, `reasoning_text`,
-  `rejection_reason`, `fallback_reason`, `finish_reason`, `model_latency_ms`, `cached_tokens`, `generation_id` and
-  `engine_commit`, and no `attempts` rows. Their `parsed_*` columns are null when the status is `unparseable`, or a
-  provider failure without a retry, since those records kept a placeholder there.
-
-## Schema history
-
-| record_schema | hands here | what changed |
-|---|---|---|
-| 1 | {schemas.get(1, 0)} | The first record: one parsed move, one joined reply text (`--- retry ---` between replies), latency and tokens per turn. |
-| 2 | {schemas.get(2, 0)} | Each model call recorded (`attempts`), problem codes, the requested model, decision time, fallback reason, the table's starting stack, settings per prompt version, uncalled chips always returned, and later the engine commit. |
+  before the next hand (`rebought`). The prompt names no models: every player is `Player N (POS)`.
 
 ## Lineup
 

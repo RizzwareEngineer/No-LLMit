@@ -1,11 +1,12 @@
 import pytest
 
 from conftest import read
+from replay import played
 
 ALLIN = "tbl_5c4e2a7f91d03b68-000003"
 H1 = "tbl_5c4e2a7f91d03b68-000001"
 H2 = "tbl_5c4e2a7f91d03b68-000002"
-GEN = "tbl_gen001-000001"
+SIDE_POT = "tbl_5c4e2a7f91d03b68-000005"
 REPLAY = ("stacks_behind", "effective_stack", "players_in_hand", "bets_this_street", "actions_before",
           "chips_added", "street_total", "is_all_in", "amount_adjusted", "played_action")
 
@@ -80,22 +81,26 @@ def test_replay_columns_match_hand_computed_values(decisions, decision_id):
     assert {k: d[k] for k in REPLAY} == EXPECTED[decision_id]
 
 
-def test_an_all_in_call_over_a_shorter_all_in_on_a_schema_1_hand(decisions):
-    short, over = decisions[f"{GEN}-08"], decisions[f"{GEN}-11"]
-    assert {k: short[k] for k in ("played_action", "chips_added", "street_total", "is_all_in", "effective_stack",
-                                  "players_in_hand", "bets_this_street", "amount_adjusted")} == dict(
-        played_action="call", chips_added=145, street_total=150, is_all_in=True, effective_stack=145,
-        players_in_hand=5, bets_this_street=1, amount_adjusted=False)
-    assert {k: over[k] for k in ("played_action", "chips_added", "street_total", "is_all_in", "effective_stack",
-                                 "players_in_hand", "bets_this_street")} == dict(
-        played_action="call", chips_added=1990, street_total=2000, is_all_in=True, effective_stack=0,
-        players_in_hand=3, bets_this_street=1)
-    assert [(a["seat"], a["action"], a["street_total"], a["is_all_in"]) for a in over["actions_before"][-4:]] == [
-        (0, "fold", 0, False), (1, "call", 150, True), (2, "fold", 10, False), (4, "fold", 10, False)]
+def test_a_call_for_less_than_the_bet_on_a_street_with_a_shorter_all_in_behind_it(decisions):
+    short, fold = decisions[f"{SIDE_POT}-20"], decisions[f"{SIDE_POT}-21"]
+    assert {k: short[k] for k in REPLAY if k not in ("stacks_behind", "actions_before")} == dict(
+        played_action="call", chips_added=180, street_total=180, is_all_in=True, effective_stack=180,
+        players_in_hand=4, bets_this_street=1, amount_adjusted=True)
+    assert {k: fold[k] for k in ("played_action", "effective_stack", "players_in_hand", "bets_this_street")} == dict(
+        played_action="fold", effective_stack=480, players_in_hand=4, bets_this_street=1)
+    assert fold["stacks_behind"] == behind((0, "BTN", 880, False), (1, "SB", 970, False), (2, "BB", 990, False), (3, "UTG", 0, True),
+                                           (4, "MP", 480, True), (5, "HJ", 0, True), (6, "CO", 780, True))
+    assert fold["actions_before"][-3:] == [act("turn", 0, "BTN", "fold", 0), act("river", 4, "MP", "bet", 300),
+                                           act("river", 5, "HJ", "call", 180, True)]
+
+
+@pytest.mark.parametrize("amount, top, move", [(300, 310, "call"), (300, 300, "call"), (300, 290, "raise"), (300, 0, "bet")])
+def test_an_all_in_is_a_call_up_to_the_highest_bet_and_a_bet_or_raise_above_it(amount, top, move):
+    assert played("ALL_IN", amount, 10, top) == (290, move)
 
 
 def test_board_shows_only_the_cards_out_at_the_decision(decisions):
-    board = ["Ad", "7h", "2s", "Kd", "Th"]
+    board = ["3c", "8c", "5c", "7h", "2s"]
     for n, cards in (("01", 0), ("04", 3), ("07", 4), ("09", 5)):
         assert decisions[f"{H1}-{n}"]["board"] == board[:cards]
 
@@ -105,4 +110,4 @@ def test_seats_of_the_all_in_hand(exported):
     seats = {s["seat"]: s for s in read(out, "seats") if s["hand_id"] == ALLIN}
     assert [(s["blind_posted"], s["contributed"], s["won"], s["net"]) for _, s in sorted(seats.items())] == [
         (0, 700, 0, -700), (5, 300, 900, 600), (10, 700, 800, 100)]
-    assert seats[2]["model_served"] == "google/gemma-3-12b-it-2025" and seats[2]["model_requested"] == "google/gemma-3-12b-it"
+    assert seats[2]["model_served"] == "model-C" and seats[2]["model_requested"] == "vendor/m-requested"

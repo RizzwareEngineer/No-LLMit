@@ -1,4 +1,3 @@
-import sys
 import zlib
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -70,10 +69,9 @@ def render(hand: dict, r: Replay) -> str:
         for a, row in by_street[st]:
             rendered += 1
             out.append(f"{name[a['seat']]}: {_action_words(a, row)}")
-            if a.get("status", "ok") != "ok":
+            if a["status"] != "ok":
                 out.append(f'{name[a["seat"]]} said, "engine fallback: {a["status"]}"')
-        if not r.anomaly:
-            out += [f"Uncalled bet ({chips}) returned to {name[s]}" for street, s, chips in r.returns if street == st]
+        out += [f"Uncalled bet ({chips}) returned to {name[s]}" for street, s, chips in r.returns if street == st]
     if rendered != len(played):
         raise ValueError(f"{hand['hand_id']}: {len(played) - rendered} action(s) run past the board")
 
@@ -114,9 +112,6 @@ def render(hand: dict, r: Replay) -> str:
         else:
             line += "mucked"
         out.append(line)
-    note = payout_note(r)
-    if note:
-        out.append(f"#note {hand['hand_id']}: {note}")
     return "\n".join(out)
 
 
@@ -132,21 +127,8 @@ def _action_words(a: dict, row: dict) -> str:
     return {"fold": "folds", "check": "checks"}[action]
 
 
-def payout_note(r: Replay) -> str | None:
-    if not r.anomaly:
-        return None
-    return (f"engine payout: uncalled chips ({sum(chips for _, _, chips in r.returns)}) were not returned; "
-            f"collected amounts follow the engine")
-
-
 def hands_to_text(hands: list) -> str:
-    texts, noted = [], 0
-    for h in sorted(hands, key=start_order):
-        r = replay(h)
-        noted += r.anomaly
-        texts.append(render(h, r))
-    if noted:
-        print(f"pokerstars: {noted} hand(s) carry a #note (engine payout differs from poker rules)", file=sys.stderr)
+    texts = [render(h, replay(h)) for h in sorted(hands, key=start_order)]
     return "\n\n\n".join(texts) + "\n\n\n" if texts else ""
 
 

@@ -6,7 +6,7 @@ Turns the hands the engine saved into an open dataset and publishes it to a Hugg
 
 - `export.py` reads hands, prompt rows, system prompts and voided-hand counts from Supabase (`SUPABASE_URL`, `SUPABASE_SERVICE_KEY`), or local files with `--from-jsonl HANDS PROMPTS [SYSTEM_PROMPTS]`.
 - It replays every hand from its blinds and moves. The replay gives the table state at each decision (stacks behind, effective stack, the action so far, chips added, street totals, all-in) and checks the record: stack, to-call and pot at each decision must match it.
-- It refuses to write anything, with the problems on stderr and exit code 2, when a rule in `check()`, `replay()` or `check_seats()` fails (`--allow-empty-system-prompt` lets old data with an empty system prompt through).
+- It refuses to write anything, with the problems on stderr and exit code 2, when a rule in `check()`, `replay()` or `check_seats()` fails (`--allow-empty-system-prompt` lets hands without a system prompt through, such as the engine's local files).
 - It writes one folder per day (the America/New_York date the hand started): `decisions.parquet`, `hands.parquet`, `seats.parquet`, `attempts.parquet`, `hands.jsonl` and `pokerstars.txt`. At the top: `prompt_versions.parquet` and `.jsonl`, `voided_per_day.jsonl` and the dataset card `README.md` (built by `card.py` from every day in the folder).
 - The all-in adjusted net and the showdown hand name come from the Go command `engine/cmd/handev`, which runs engine/stats and the engine's hand evaluator on the same records. The export needs the Go toolchain (it runs `go run ./cmd/handev`) or a built binary named in `HANDEV`.
 - `export.py --fingerprint` prints a hash of every Parquet schema; the card carries it too.
