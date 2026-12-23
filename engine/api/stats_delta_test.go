@@ -119,10 +119,13 @@ func TestAModelsSentFiguresPrintTheTenthOfTheExactSum(t *testing.T) {
 	for _, bbs := range []float64{8177.399999999999, 1152.7748032791285, -8177.399999999999} {
 		exact := 100 * (bbs / 775)
 		curve := [][2]float64{{0, 0}, {775, bbs}}
-		sent := roundModel(stats.Model{Hands: 775, BB100: exact, AIEVBB100: exact, CumulativeBB: curve, CumulativeAIEVBB: curve})
+		sent := roundModel(stats.Model{Hands: 775, BB100: exact, AIEVBB100: exact, BB100CI: &[2]float64{exact, exact}, CumulativeBB: curve, CumulativeAIEVBB: curve,
+			ByPosition: map[string]stats.Position{"BTN": {BB100: exact}}})
+		table := roundTable(stats.Table{Models: []stats.TableModel{{BB100: exact}}})
 		end, aiev := sent.CumulativeBB[1], sent.CumulativeAIEVBB[1]
 		want := fmt.Sprintf("%.1f", exact)
-		for where, got := range map[string]float64{"bb/100": sent.BB100, "all-in EV bb/100": sent.AIEVBB100, "chart": end[1] / end[0] * 100, "all-in EV chart": aiev[1] / aiev[0] * 100} {
+		for where, got := range map[string]float64{"bb/100": sent.BB100, "all-in EV bb/100": sent.AIEVBB100, "chart": end[1] / end[0] * 100, "all-in EV chart": aiev[1] / aiev[0] * 100,
+			"by position": sent.ByPosition["BTN"].BB100, "per table": table.Models[0].BB100, "interval low": sent.BB100CI[0], "interval high": sent.BB100CI[1]} {
 			if fmt.Sprintf("%.1f", got) != want {
 				t.Errorf("%v big blinds: %s prints %.1f, want %s", bbs, where, got, want)
 			}

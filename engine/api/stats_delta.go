@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"log"
-	"math"
 
 	"github.com/rizzwareengineer/no-LLMit/engine/stats"
 )
@@ -79,18 +78,11 @@ func curveTail(prev, next [][2]float64) ([][2]float64, *int) {
 	return next[k:], &k
 }
 
-const exactPlaces = 9
-
-func roundTo(x float64, places int) float64 {
-	p := math.Pow10(places)
-	return math.Round(x*p)/p + 0
-}
-
 func roundPtr(x *float64, places int) *float64 {
 	if x == nil {
 		return nil
 	}
-	r := roundTo(*x, places)
+	r := stats.Round(*x, places)
 	return &r
 }
 
@@ -99,9 +91,9 @@ func roundCurve(pts [][2]float64) [][2]float64 {
 	for i, p := range pts {
 		places := 2
 		if i == len(pts)-1 {
-			places = exactPlaces
+			places = stats.ExactPlaces
 		}
-		out[i] = [2]float64{p[0], roundTo(p[1], places)}
+		out[i] = [2]float64{p[0], stats.Round(p[1], places)}
 	}
 	return out
 }
@@ -117,16 +109,16 @@ func roundStats(s stats.Stats) stats.Stats {
 }
 
 func roundModel(m stats.Model) stats.Model {
-	m.BB100, m.AIEVBB100 = roundTo(m.BB100, exactPlaces), roundTo(m.AIEVBB100, exactPlaces)
+	m.BB100, m.AIEVBB100 = stats.Round(m.BB100, stats.ExactPlaces), stats.Round(m.AIEVBB100, stats.ExactPlaces)
 	if m.BB100CI != nil {
-		m.BB100CI = &[2]float64{roundTo(m.BB100CI[0], 2), roundTo(m.BB100CI[1], 2)}
+		m.BB100CI = &[2]float64{stats.Round(m.BB100CI[0], stats.ExactPlaces), stats.Round(m.BB100CI[1], stats.ExactPlaces)}
 	}
 	for _, p := range []**float64{&m.VPIP, &m.PFR, &m.ThreeBet, &m.AF, &m.CBet, &m.FoldToCBet, &m.WTSD, &m.WSD, &m.FoldCheckFree, &m.MissRate} {
 		*p = roundPtr(*p, 4)
 	}
 	pos := make(map[string]stats.Position, len(m.ByPosition))
 	for k, p := range m.ByPosition {
-		pos[k] = stats.Position{Hands: p.Hands, VPIP: roundPtr(p.VPIP, 4), PFR: roundPtr(p.PFR, 4), BB100: roundTo(p.BB100, 2)}
+		pos[k] = stats.Position{Hands: p.Hands, VPIP: roundPtr(p.VPIP, 4), PFR: roundPtr(p.PFR, 4), BB100: stats.Round(p.BB100, stats.ExactPlaces)}
 	}
 	m.ByPosition = pos
 	m.CumulativeBB, m.CumulativeAIEVBB = roundCurve(m.CumulativeBB), roundCurve(m.CumulativeAIEVBB)
@@ -136,7 +128,7 @@ func roundModel(m stats.Model) stats.Model {
 func roundTable(t stats.Table) stats.Table {
 	models := make([]stats.TableModel, len(t.Models))
 	for i, m := range t.Models {
-		m.BB100 = roundTo(m.BB100, 2)
+		m.BB100 = stats.Round(m.BB100, stats.ExactPlaces)
 		models[i] = m
 	}
 	t.Models = models

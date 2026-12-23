@@ -27,6 +27,8 @@ type Rows[R any] struct {
 	Rows   []R      `json:"rows"`
 }
 
+const ExactPlaces = 9
+
 const (
 	profileStep     = 25
 	maxProfileSnaps = 120
@@ -173,7 +175,7 @@ func (b *Builder) profileRows(models []string, step int) [][]any {
 				x := aggr / calls
 				af = &x
 			}
-			per[m][w] = []any{e, m, k, round(100*(a.bbCum[k-1]/float64(k)), 2), roundPtr(vpip.rate(), 4), roundPtr(pfr.rate(), 4), roundPtr(af, 3)}
+			per[m][w] = []any{e, m, k, Round(100*(a.bbCum[k-1]/float64(k)), ExactPlaces), roundPtr(vpip.rate(), 4), roundPtr(pfr.rate(), 4), roundPtr(af, 4)}
 		}
 	}
 	out := [][]any{}
@@ -187,14 +189,14 @@ func (b *Builder) profileRows(models []string, step int) [][]any {
 	return out
 }
 
-func round(x float64, places int) float64 {
+func Round(x float64, places int) float64 {
 	p := math.Pow10(places)
-	return math.Round(x*p) / p
+	return math.Round(x*p)/p + 0
 }
 
 func roundPtr(x *float64, places int) any {
 	if x == nil {
 		return nil
 	}
-	return round(*x, places)
+	return Round(*x, places)
 }

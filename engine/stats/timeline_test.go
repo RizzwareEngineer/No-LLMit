@@ -127,8 +127,8 @@ func TestTimelineEndsAtTheTotals(t *testing.T) {
 		}
 		for _, m := range s.Models {
 			r := last[m.Name]
-			if r == nil || r[2] != m.Hands || !closeTo(r[3], &m.BB100, 0.005) || !closeTo(r[4], m.VPIP, 5e-5) ||
-				!closeTo(r[5], m.PFR, 5e-5) || !closeTo(r[6], m.AF, 5e-4) {
+			if r == nil || r[2] != m.Hands || !closeTo(r[3], &m.BB100, 5e-10) || !closeTo(r[4], m.VPIP, 5e-5) ||
+				!closeTo(r[5], m.PFR, 5e-5) || !closeTo(r[6], m.AF, 5e-5) {
 				t.Errorf("n=%d %s: last snapshot %v, totals hands %d bb100 %v vpip %v pfr %v af %v",
 					n, m.Name, r, m.Hands, m.BB100, deref(m.VPIP), deref(m.PFR), deref(m.AF))
 			}
@@ -184,6 +184,14 @@ func TestTimelineEndsAtTheTotals(t *testing.T) {
 			if len(p) > 80_000 || len(m) > 200_000 {
 				t.Errorf("10k hands: profiles %d bytes (max 80 KB), matchups %d bytes (max 200 KB)", len(p), len(m))
 			}
+		}
+	}
+}
+
+func TestRoundingLeavesNoMinusZero(t *testing.T) {
+	for x, want := range map[float64]float64{-0.004: 0, 0.004: 0, -0.006: -0.01, 2.345678: 2.35, 0.125: 0.13, -0.125: -0.13} {
+		if got := Round(x, 2); got != want || math.Signbit(got) != (want < 0) {
+			t.Errorf("Round(%v, 2) = %v, want %v", x, got, want)
 		}
 	}
 }
