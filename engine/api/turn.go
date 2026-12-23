@@ -12,15 +12,12 @@ import (
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
 )
 
-var askLLM = client.GetLLMDecision
-var renderPrompt = client.RenderPrompt
-
 func (t *Table) playTurn(day string) {
 	playerIdx := t.gs.CurrentPlayerIdx
 	playerName := t.gs.Players[playerIdx].Name
 	validActions := buildLLMValidActions(t.gs)
 	req := buildDecisionRequest(t.gs, validActions)
-	prompt, err := renderPrompt(req)
+	prompt, err := t.floor.models.RenderPrompt(req)
 	if err != nil {
 		log.Printf("%s: no prompt for the stream before the reply: %v", t.cfg.key(), err)
 	}
@@ -29,19 +26,19 @@ func (t *Table) playTurn(day string) {
 	start := time.Now()
 	t.turn = &TurnPayload{
 		Turn: t.turns, PlayerIdx: playerIdx, PlayerName: playerName,
-		BudgetMs: int(t.turnBudget.Milliseconds()), StartedAt: start.UnixMilli(),
+		BudgetMs: int(t.floor.turnBudget.Milliseconds()), StartedAt: start.UnixMilli(),
 		LegalActions: validActions, ToCall: &req.ToCall, Prompt: prompt,
 	}
 	t.publish()
 
-	turn := decideLLMTurn(t.gs, func() (*client.LLMDecisionResponse, error) { return askLLM(req, t.turnBudget) })
+	turn := decideLLMTurn(t.gs, func() (*client.LLMDecisionResponse, error) { return t.floor.models.Decide(req, t.floor.turnBudget) })
 	turn.prompt = prompt
 	decision := turn.decision
 	if decision.PromptVersion != "" {
 		t.promptInfo = decision.PromptInfo
 	}
 	log.Printf("%s: %s: %s %d (%dms)", t.cfg.key(), playerName, decision.Action, decision.Amount, time.Since(start).Milliseconds())
-	if remaining := t.paced(thinkingDuration) - time.Since(start); remaining > 0 {
+	if remaining := t.floor.paced(thinkingDuration) - time.Since(start); remaining > 0 {
 		time.Sleep(remaining)
 	}
 
@@ -98,7 +95,7 @@ type llmTurn struct {
 
 func (t llmTurn) status() string {
 	switch {
-	case t.serviceErr || t.decision == nil || t.decision.Status == "":
+	case t.serviceErr || t.decision.Status == "":
 		return history.StatusServiceError
 	case t.rejected:
 		return history.StatusEngineRejected
