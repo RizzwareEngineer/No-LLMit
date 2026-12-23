@@ -14,6 +14,7 @@ import { BLOCK, WIDE, WIDE_VARS } from '@/components/stats/sizes';
 import { SyncedMatchups } from '@/components/stats/SyncedMatchups';
 import { SyncedProfiles } from '@/components/stats/SyncedProfiles';
 import { closeTile, useTiles } from '@/components/stats/tileMoves';
+import { scrollsIn } from '@/components/stats/tiles';
 import { useMatchupsTable } from '@/components/stats/useMatchupsTable';
 import { useNameWidths } from '@/components/stats/useNameWidths';
 import { type StatsProps, type StatsView, useStatsView } from '@/components/stats/useStatsView';
@@ -21,7 +22,7 @@ import { dropEarlyClick, useEscapeCloses, useSmallOutOfSight, useTileMarks, useT
 import { CONTROL, NEXT_BUTTON, NEXT_STYLE, PILL_MIN } from '@/lib/controls';
 import { useGate } from '@/lib/screenGate';
 import { ALL_TABLES, type LiveTable, matchupField } from '@/lib/stats';
-import { END_SCREEN } from '@/lib/statsScreens';
+import { END_SCREEN, type Tile } from '@/lib/statsScreens';
 
 const ROOM_STYLE = { '--rb': '28px' } as React.CSSProperties;
 
@@ -79,8 +80,13 @@ function TrendsTile({ view }: { view: StatsView }) {
   );
 }
 
+function useRedrawOnceGrown(tile: Tile) {
+  useTiles(s => scrollsIn(s, tile));
+}
+
 function ProfilesTile({ view }: { view: StatsView }) {
   const open = useTiles(s => s.tile === 'stats-table');
+  useRedrawOnceGrown('stats-table');
   return (
     <Panel tile="stats-table" view={view} aside={<Leader tl={view.timeline} models={view.field} />}>
       <SyncedProfiles view={view} mini={!open} />
