@@ -77,7 +77,7 @@ func (c *statsCache) recompute() {
 	for _, h := range work.hands {
 		b.Add(h)
 	}
-	allStats := roundStats(b.Stats())
+	allStats := b.Stats().Rounded()
 	now := time.Now().UTC()
 	allStats.GeneratedAt = now
 	allStats.Seated = c.seated
