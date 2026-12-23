@@ -98,7 +98,7 @@ export function FilterSheet({ choices }: { choices: Choices }) {
         tabIndex={-1}
         aria-label="Trends filters"
         onClick={closeOutside}
-        className="phone-sheet outline-none fixed inset-x-0 bottom-0 top-auto m-0 w-full max-w-none max-h-[85svh] overflow-auto rounded-t-xl bg-white px-s4 pt-s3 pb-[calc(var(--spacing-s4)+env(safe-area-inset-bottom))] text-body backdrop:bg-shade/35 text-muted"
+        className="outline-none fixed inset-x-0 bottom-0 top-auto m-0 w-full max-w-none max-h-[85svh] overflow-auto rounded-t-xl bg-white px-s4 pt-s3 pb-[calc(var(--spacing-s4)+env(safe-area-inset-bottom))] text-body backdrop:bg-shade/35 text-muted"
       >
         <div aria-hidden className="mx-auto mb-s2 h-1 w-10 rounded-full bg-edge" />
         <div className="mb-s2 flex items-center justify-between">

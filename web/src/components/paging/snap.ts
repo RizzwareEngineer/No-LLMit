@@ -1,6 +1,6 @@
 import { END_SCREEN } from './screenOrder';
 
-export const SNAP = { deliberate: 0.2, reach: 0.8 } as const;
+const SNAP = { deliberate: 0.2, reach: 0.8 } as const;
 
 export function snapTop(tops: number[], y: number, from: number | null, h: number): number | null {
   if (!tops.length) return null;
@@ -13,7 +13,7 @@ export function snapTop(tops: number[], y: number, from: number | null, h: numbe
 }
 
 export type Screen = { id: string; top: number; height: number };
-export type Stop = { id: string; top: number };
+type Stop = { id: string; top: number };
 type PageStep = Stop | 'close tile' | null;
 
 const screenAt = (screens: Screen[], y: number) => screens.find(s => Math.abs(s.top - y) < 2);

@@ -4,7 +4,7 @@ import { TYPE } from '@/lib/type';
 import type { Drawn } from './glide';
 import type { Line, Span } from './lines';
 
-export type Box = { width: number; height: number };
+type Box = { width: number; height: number };
 export type Size = Box & {
   box: Box;
   scale: number;

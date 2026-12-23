@@ -10,7 +10,7 @@ export const cardText = (c: string) => `${c[0] === 'T' ? '10' : c[0]}${SUIT[c[1]
 export const cardsText = (cs: readonly string[]) => cs.map(cardText).join(' ');
 export const CARD_RE = /(?:10|[2-9JQKA])[♠♥♦♣]/g;
 
-export const positionWords = (p: string) => positionOf(p.toUpperCase())?.word ?? p.toLowerCase();
+const positionWords = (p: string) => positionOf(p.toUpperCase())?.word ?? p.toLowerCase();
 
 const MINUS = '\u2212';
 const oneDecimal = (n: number) => (Math.round(Math.abs(n) * 10) / 10).toLocaleString('en-US', { maximumFractionDigits: 1 });
@@ -34,7 +34,7 @@ export function moveText(action: string, amount: number, bb: number, sized: Saw[
 
 export const MISSED: Record<string, string> = { illegal: 'illegal reply', unparseable: 'unreadable reply', timeout: 'no reply', api_error: 'no reply', service_error: 'no reply' };
 
-export type Did = { move: string; note: string };
+type Did = { move: string; note: string };
 export function didOf(r: Pick<DataRow, 'status' | 'action' | 'amount' | 'retried' | 'bb' | 'saw'>): Did {
   const note = r.status !== 'ok' ? `${MISSED[r.status] ?? 'unplayable reply'}, ${APPLIED[r.action] ?? actionWord(r.action)}` : r.retried ? 'second try' : '';
   return { move: moveText(r.action, r.amount, r.bb, r.saw.sized), note };
@@ -42,7 +42,7 @@ export function didOf(r: Pick<DataRow, 'status' | 'action' | 'amount' | 'retried
 
 export const reasonOf = (r: Pick<DataRow, 'parsed'>) => r.parsed?.reason ?? '';
 export const NO_REASON = 'no readable reason';
-export const quoted = (s: string) => `“${s}”`;
+const quoted = (s: string) => `“${s}”`;
 
 export function netText(net: number | null, bb: number): string {
   if (net === null) return DASH;

@@ -1,9 +1,9 @@
 import { TYPE } from './type';
 
-export const CONTROL_BASE = 32;
-export const CONTROL_STEP = { sm: 0.75, md: 1, lg: 1.25 } as const;
-export type ControlSize = keyof typeof CONTROL_STEP;
-export const DPAD_STEP = 0.875;
+const CONTROL_BASE = 32;
+const CONTROL_STEP = { sm: 0.75, md: 1, lg: 1.25 } as const;
+type ControlSize = keyof typeof CONTROL_STEP;
+const DPAD_STEP = 0.875;
 
 export const controlHeight = (size: ControlSize) => CONTROL_BASE * CONTROL_STEP[size];
 export const CONTROL = {

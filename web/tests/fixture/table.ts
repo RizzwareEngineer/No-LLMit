@@ -17,7 +17,7 @@ export type DrawnTable = {
   bets: Record<string, string>;
 };
 
-export async function routeEngineTo(page: Page, target: string) {
+async function routeEngineTo(page: Page, target: string) {
   await page.route(`${ENGINE_URL}/**`, route => route.continue({ url: route.request().url().replace(ENGINE_URL, target) }));
 }
 

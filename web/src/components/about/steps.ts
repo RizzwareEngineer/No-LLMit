@@ -17,7 +17,7 @@ export const nextStep = (s: Step): Step => ((s % STEPS.length) + 1) as Step;
 
 export type Loop = { live: Step; pinned: Step | null };
 export const LOOP_START: Loop = { live: 1, pinned: null };
-export type LoopEvent = { kind: 'tick' } | { kind: 'click'; step: Step } | { kind: 'pin'; step: Step };
+type LoopEvent = { kind: 'tick' } | { kind: 'click'; step: Step } | { kind: 'pin'; step: Step };
 
 export function loopAfter(l: Loop, e: LoopEvent): Loop {
   switch (e.kind) {

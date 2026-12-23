@@ -2,8 +2,8 @@ import { DATA_COLS, type ColKey, type DataRow } from './log';
 import { actionCode } from '@/lib/actions';
 import { EXAMPLE_REPLY, EXAMPLE_USER_PROMPT } from './systemPrompt';
 
-export type RowField = [string, unknown, boolean];
-export type RowGroup = { k: ColKey | 'cost' | 'table'; title: string; fields: RowField[] };
+type RowField = [string, unknown, boolean];
+type RowGroup = { k: ColKey | 'cost' | 'table'; title: string; fields: RowField[] };
 export const EXAMPLE_ROW = {
   model: 'openai/gpt-oss-20b', provider: 'DeepInfra', prompt_version: 'a1b2c3d', reasoning: 'The small blind checked the flop and now leads the turn…',
   effective_stack: 1075,
@@ -112,7 +112,7 @@ export function rowGroups(r: DataRow, real: boolean): RowGroup[] {
 }
 
 export type ReplyPart = 'action' | 'amount' | 'reason';
-export type ReplySeg = { text: string; part?: ReplyPart };
+type ReplySeg = { text: string; part?: ReplyPart };
 export const replySegs = (text: string): ReplySeg[][] => text.split('\n').map(l => {
   const m = l.match(/^(ACTION|AMOUNT|REASON)(:\s*)(.*)$/i);
   return m ? [{ text: m[1] + m[2] }, { text: m[3], part: m[1].toLowerCase() as ReplyPart }] : [{ text: l }];
