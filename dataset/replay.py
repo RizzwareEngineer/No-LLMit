@@ -8,8 +8,7 @@ STREET_CARDS = {"preflop": 0, "flop": 3, "turn": 4, "river": 5}
 def kind(action):
     if not action:
         return ""
-    k = action.upper().replace("-", "_").replace(" ", "_")
-    return "ALL_IN" if k in ("ALL_IN", "ALLIN") else k
+    return action.upper().replace("-", "_")
 
 
 

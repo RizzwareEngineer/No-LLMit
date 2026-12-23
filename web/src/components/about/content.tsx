@@ -48,7 +48,7 @@ const SAID: Partial<Record<Status, string>> = {
   invalid: 'That doesn’t look like an email.',
   failed: 'Couldn’t join right now, try again.',
 };
-export function Waitlist({ label = 'Join the dataset waitlist' }: { label?: string }) {
+export function Waitlist() {
   const id = useId();
   const ref = useRef<HTMLFormElement>(null);
   const seen = useInView(ref, { once: true, margin: '0px 0px 300px 0px' });
@@ -89,7 +89,7 @@ export function Waitlist({ label = 'Join the dataset waitlist' }: { label?: stri
           style={{ borderColor: status === 'invalid' ? LOSS : 'rgba(55, 53, 47, 0.2)' }}
         />
         <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden className="sr-only" />
-        <button type="submit" disabled={status === 'pending'} className={`${PILL.md} shrink-0 bg-white hover:bg-[rgba(35,131,226,0.08)] disabled:opacity-60`} style={{ color: BLUE, borderColor: BLUE }}>{label}</button>
+        <button type="submit" disabled={status === 'pending'} className={`${PILL.md} shrink-0 bg-white hover:bg-[rgba(35,131,226,0.08)] disabled:opacity-60`} style={{ color: BLUE, borderColor: BLUE }}>Join the dataset waitlist</button>
       </div>
       <div className="flex items-center justify-between gap-s2 h-5 text-body whitespace-nowrap">
         <span aria-live="polite" data-waitlist-said className="truncate" style={{ color: status === 'joined' ? TEXT : MUTED }}>{said || ''}</span>

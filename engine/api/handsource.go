@@ -87,9 +87,3 @@ func eachHandIn(path string, each eachHand) error {
 	defer f.Close()
 	return history.EachHand(f, each)
 }
-
-func loadHandFile(path string) ([]history.HandRecord, error) {
-	var out []history.HandRecord
-	err := eachHandIn(path, func(h history.HandRecord) { out = append(out, h) })
-	return out, err
-}

@@ -189,12 +189,12 @@ func (t *Table) startGame() {
 	t.publish()
 
 	for _, bc := range cards {
-		t.buttonCards = append(t.buttonCards, ButtonCardPayload{PlayerIdx: bc.PlayerIdx, PlayerName: bc.PlayerName, Card: bc.Card})
+		t.buttonCards = append(t.buttonCards, ButtonCardPayload{PlayerName: bc.PlayerName, Card: bc.Card})
 		t.publish()
 		t.sleep(buttonCardDelay)
 	}
 
-	t.buttonWinner = &ButtonWinnerPayload{PlayerIdx: t.gs.ButtonIdx, PlayerName: t.gs.Players[t.gs.ButtonIdx].Name}
+	t.buttonWinner = &ButtonWinnerPayload{PlayerName: t.gs.Players[t.gs.ButtonIdx].Name}
 	log.Printf("%s: button goes to %s", t.cfg.key(), t.buttonWinner.PlayerName)
 	t.publish()
 	t.sleep(buttonWinnerDelay)

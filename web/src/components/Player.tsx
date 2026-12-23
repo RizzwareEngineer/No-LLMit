@@ -214,7 +214,6 @@ function Player({ player, active, position, winAmount, winDesc, isThinking = fal
               <div data-action className="caps truncate" style={isThinking ? { color: BLUE } : undefined}>
                 {player.status === 'folded' ? 'FOLD' : 
                  player.status === 'all-in' ? 'ALL-IN' :
-                 player.status === 'eliminated' ? 'OUT' : 
                  isThinking ? 'THINKING' : 'WAITING'}
               </div>
             )}

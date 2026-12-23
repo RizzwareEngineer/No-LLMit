@@ -35,7 +35,7 @@ export function datasetWord(action: string | null | undefined, legalKinds: strin
   if (!action) return null;
   const k = actionCode(action);
   if (k === 'RAISE' && legalKinds.includes('BET')) return 'bet';
-  return (k === 'ALLIN' ? 'ALL_IN' : k).toLowerCase();
+  return k.toLowerCase();
 }
 function playedWord(r: DataRow): string {
   if (r.action !== 'ALL_IN') return datasetWord(r.action) ?? '';

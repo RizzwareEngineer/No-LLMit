@@ -115,7 +115,7 @@ const go = (t: Tables, row: TablePayload, now = 0, receivedAt = now, key = T) =>
 
 describe('the rows of the stream as the tables on screen', () => {
   it('keeps the turn on screen through a whole update and replaces everything else', () => {
-    const cards = [{ playerIdx: 0, playerName: 'A', card: 'Ah' }], turn = thinking(5, 2, 1000);
+    const cards = [{ playerName: 'A', card: 'Ah' }], turn = thinking(5, 2, 1000);
     const t = go({}, rowOf(state(4), { notice: { kind: 'cap', message: 'x' }, buttonCards: cards, turn }), 1000);
     const kept = go(t, rowOf(state(4), { buttonCards: cards, turn }), 5000);
     expect(kept[T].display, 'same hand and turn: display kept').toBe(t[T].display);
@@ -160,7 +160,7 @@ describe('the rows of the stream as the tables on screen', () => {
   });
 
   it('never carries a turn, its clock or a notice into the next hand when turn numbers start over', () => {
-    const t = go({}, rowOf(state(4), { turn: thinking(1, 2, 1000), notice: { kind: 'saving', message: 'x' }, buttonWinner: { playerIdx: 0, playerName: 'A' } }), 1000);
+    const t = go({}, rowOf(state(4), { turn: thinking(1, 2, 1000), notice: { kind: 'saving', message: 'x' }, buttonWinner: { playerName: 'A' } }), 1000);
     const dealt = go(t, rowOf(state(5)), 2000)[T];
     expect([dealt.display, dealt.clock, dealt.notice, dealt.buttonDetermination]).toEqual([null, null, null, null]);
     const joined = go(t, rowOf(state(5), { turn: thinking(1, 3, 3000) }), 3000)[T];
@@ -170,12 +170,12 @@ describe('the rows of the stream as the tables on screen', () => {
   });
 
   it('builds one table from a sequence of rows', () => {
-    const cards = [{ playerIdx: 0, playerName: 'A', card: 'Ah' }, { playerIdx: 1, playerName: 'B', card: 'Kd' }];
+    const cards = [{ playerName: 'A', card: 'Ah' }, { playerName: 'B', card: 'Kd' }];
     let t = go({}, rowOf(state(1), { notice: { kind: 'outage', message: 'down' } }), 100);
     expect(t[T]).toEqual({ ...EMPTY_TABLE, gameState: state(1), notice: { kind: 'outage', message: 'down' } });
     t = go(t, rowOf(state(1), { buttonCards: cards }), 500);
     expect(t[T].buttonDetermination).toEqual({ cards, winnerName: null, isComplete: false });
-    t = go(t, rowOf(state(1), { buttonCards: cards, buttonWinner: { playerIdx: 0, playerName: 'A' } }), 600);
+    t = go(t, rowOf(state(1), { buttonCards: cards, buttonWinner: { playerName: 'A' } }), 600);
     expect(t[T].buttonDetermination).toEqual({ cards, winnerName: 'A', isComplete: true });
     const turn = thinking(1, 2, 800, 30_000);
     t = go(t, rowOf(state(1), { turn }), 800);
