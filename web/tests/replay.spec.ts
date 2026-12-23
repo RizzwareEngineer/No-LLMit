@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { TimelinePayload } from '../src/lib/contract';
-import { routeToFrozenEngine, routeToStatsEngine } from './fixture/table';
+import { engineSnapshot, engineStats, routeToFrozenEngine, routeToStatsEngine } from './fixture/table';
 import { FROZEN_URL, STATS_ENGINE_URL } from './fixture/ports';
 import { PLAY_MS } from '../src/lib/replay';
 
@@ -69,12 +69,23 @@ function timelineUpTo(hands: number, whole: TimelinePayload): TimelinePayload {
 test('with a timeline older than the statistics, Replay asks for it again, and paused at its end the counter, Matchups and Profiles name the same number of hands', async ({ page }) => {
   const whole = await (await fetch(`${STATS_ENGINE_URL}/api/stats/timeline`)).json() as TimelinePayload;
   const { hands } = whole;
-  let asked = 0;
+  const [snapshot, stats] = [await engineSnapshot(STATS_ENGINE_URL), await engineStats(STATS_ENGINE_URL)];
+  const older = { ...stats, scope: { ...stats.scope, hands: hands - 3 } };
+  let asked = 0, streams = 0, playHands = () => {};
+  const played = new Promise<void>(done => { playHands = done; });
   await routeToStatsEngine(page);
+  await page.route('**/live', async route => {
+    if (++streams === 1) return route.fulfill({ contentType: 'text/event-stream', body: [snapshot, { now: snapshot.now, stats: older }].map(frame => `data: ${JSON.stringify(frame)}\n\n`).join('') });
+    await played;
+    return route.fallback();
+  });
   await page.route('**/api/stats/timeline', route => (++asked === 1 ? route.fulfill({ json: timelineUpTo(hands - 3, whole) }) : route.fallback()));
   await page.goto('/');
   await page.getByRole('button', { name: 'Stats', exact: true }).click();
   await expect(bar(page).getByRole('button', { name: 'Replay', exact: true })).toBeEnabled({ timeout: 20_000 });
+  await expect.poll(() => syncedAt(page)).toEqual([hands - 3, hands - 3, hands - 3]);
+  playHands();
+  await expect.poll(() => syncedAt(page)).toEqual([hands, hands, hands]);
   expect(asked).toBe(1);
   await bar(page).getByRole('button', { name: 'Replay', exact: true }).click();
   await expect.poll(() => asked).toBe(2);

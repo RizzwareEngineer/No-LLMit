@@ -13,7 +13,7 @@ import { runningTables } from '@/lib/stream';
 import { ALL_TABLES, ModelStats, StatsResponse, type LiveTable, leaderBy, netColor, signedBrief, statsFields, tableMatchups } from '@/lib/stats';
 import { type AtTable, Timeline, lastAtOrBefore, matchupsAt, playedAt, profilesAt, sampleAt, syncAttrs, useReplay, useReplayHand, useReplaySnap, useTimeline } from '@/lib/timeline';
 import { useTabVisible } from '@/lib/visible';
-import { type TimelineAsk, atHands, timelineAsk } from '@/lib/replay';
+import { atHands, timelineDue } from '@/lib/replay';
 import { MUTED, TEXT } from '@/lib/tokens';
 
 export const ASIDE = 'flex flex-wrap items-center gap-x-s4 gap-y-s1 min-w-0';
@@ -51,13 +51,16 @@ export type StatsProps = { stats: StatsResponse | null; error: string | null; ta
 
 export const useStatsFields = (data: StatsResponse | null) => useMemo(() => statsFields(data), [data]);
 
-export function useLiveTimeline(hands: number | undefined, seen: boolean, near: boolean) {
+function useTimelineAsk(hands: number | undefined, seen: boolean, near: boolean) {
   const shown = useTabVisible();
   const replaying = useReplay(p => p < 1);
-  const [ask, setAsk] = useState<TimelineAsk | undefined>();
-  const fetched = useTimeline(ask?.times);
-  const next = timelineAsk(ask, hands, fetched?.hands, replaying);
-  if (next !== ask && shown && (seen || (!ask && near))) setAsk(next);
+  const [asked, setAsked] = useState<number | undefined>();
+  if (hands !== undefined && timelineDue(asked, hands, replaying) && shown && (seen || (asked === undefined && near))) setAsked(hands);
+  return asked;
+}
+
+export function useLiveTimeline(hands: number | undefined, seen: boolean, near: boolean) {
+  const fetched = useTimeline(useTimelineAsk(hands, seen, near));
   return useMemo(() => atHands(fetched, hands), [fetched, hands]);
 }
 

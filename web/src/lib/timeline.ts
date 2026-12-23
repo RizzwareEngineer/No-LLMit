@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { API_URL } from '@/lib/api';
 import type { FiveColumnRows, FourColumnRows, ProfileRows, TimelinePayload } from '@/lib/contract';
 import type { ModelStats } from '@/lib/stats';
@@ -130,21 +130,17 @@ export function handsAt(tl: Timeline, names: string[], hand: number, table?: num
   return n;
 }
 
-export function useTimeline(times?: number): Timeline | null {
+export function useTimeline(refreshKey?: number): Timeline | null {
   const [tl, setTl] = useState<Timeline | null>(null);
-  const newest = useRef(0);
   useEffect(() => {
-    if (times === undefined) return;
-    fetch(`${API_URL}/api/stats/timeline`)
+    if (refreshKey === undefined) return;
+    let cancelled = false;
+    fetch(`${API_URL}/api/stats/timeline`, { cache: 'no-cache' })
       .then(res => { if (!res.ok) throw new Error(`timeline ${res.status}`); return res.json(); })
-      .then(j => {
-        const next = parse(j);
-        if (times < newest.current) return;
-        newest.current = times;
-        setTl(next);
-      })
+      .then(j => { if (!cancelled) setTl(parse(j)); })
       .catch(() => {});
-  }, [times]);
+    return () => { cancelled = true; };
+  }, [refreshKey]);
   return tl;
 }
 

@@ -43,15 +43,8 @@ export function replayFrame(clock: ReplayClock, t: number, was: number) {
 
 export const TIMELINE_EVERY = 25;
 export const timelineRefresh = (hands: number | undefined) => (hands === undefined ? undefined : Math.floor(hands / TIMELINE_EVERY));
-export type TimelineAsk = { readonly times: number; readonly hands: number; readonly replaying: boolean };
-export function timelineAsk(was: TimelineAsk | undefined, hands: number | undefined, known: number | undefined, replaying: boolean) {
-  if (hands === undefined) return was;
-  const due = !was || (replaying
-    ? hands > (known ?? 0) && (!was.replaying || hands !== was.hands)
-    : timelineRefresh(hands) !== timelineRefresh(was.hands));
-  const next = { times: (was?.times ?? 0) + (due ? 1 : 0), hands: due || replaying ? hands : was.hands, replaying };
-  return was && !due && was.hands === next.hands && was.replaying === replaying ? was : next;
-}
+export const timelineDue = (asked: number | undefined, hands: number, replaying: boolean) =>
+  asked === undefined || (replaying ? hands !== asked : timelineRefresh(hands) !== timelineRefresh(asked));
 export const atHands = <T extends { hands: number }>(tl: T | null, hands: number | undefined) => (tl && hands !== undefined && hands > tl.hands ? { ...tl, hands } : tl);
 
 const ROUNDING = 1e-6;

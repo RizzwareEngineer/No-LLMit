@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PLAY_MS, REPLAY_IDLE, TIMELINE_EVERY, atHands, replayClock, replayFrame, replayHand, replayProgress, timelineAsk, timelineRefresh } from './replay';
+import { PLAY_MS, REPLAY_IDLE, TIMELINE_EVERY, atHands, replayClock, replayFrame, replayHand, replayProgress, timelineDue, timelineRefresh } from './replay';
 
 const M = PLAY_MS;
 
@@ -108,16 +108,17 @@ describe('the History replay', () => {
     expect([24, 25, 49, 50].map(timelineRefresh)).toEqual([0, 1, 1, 2]);
   });
 
-  it('asks again in a replay that knows fewer hands than the stats, once per hand, and not for going back to live', () => {
-    const asks = (steps: [hands: number | undefined, known: number | undefined, replaying: boolean][]) => {
-      let ask: ReturnType<typeof timelineAsk>;
-      return steps.map(step => (ask = timelineAsk(ask, ...step))?.times);
+  it('asks again in a replay with every new hand, and not for going back to live', () => {
+    const asks = (steps: [hands: number, replaying: boolean][]) => {
+      let asked: number | undefined, times = 0;
+      return steps.map(([hands, replaying]) => {
+        if (timelineDue(asked, hands, replaying)) { asked = hands; times++; }
+        return times;
+      });
     };
-    expect(asks([[undefined, undefined, false], [30, undefined, false], [45, 30, false], [50, 30, false]]), 'at rest').toEqual([undefined, 1, 1, 2]);
-    expect(asks([[30, undefined, false], [30, 30, true], [30, 30, false]]), 'a timeline that knows every hand').toEqual([1, 1, 1]);
-    expect(asks([[30, undefined, false], [45, 30, true], [45, 30, true], [45, 45, true], [46, 45, true], [46, 46, false]])).toEqual([1, 2, 2, 2, 3, 3]);
-    expect(asks([[30, undefined, false], [49, 50, true], [50, 50, true], [50, 50, false]]), 'a timeline ahead of the stats').toEqual([1, 1, 1, 1]);
-    expect(asks([[30, undefined, false], [45, 30, true], [45, 30, false], [45, 30, true]]), 'a failed request waits for the next hand or the next replay').toEqual([1, 2, 2, 3]);
+    expect(asks([[30, false], [45, false], [50, false]]), 'at rest').toEqual([1, 1, 2]);
+    expect(asks([[30, false], [30, true], [30, false]]), 'no hand since the last request').toEqual([1, 1, 1]);
+    expect(asks([[30, false], [45, true], [45, true], [46, true], [46, false]])).toEqual([1, 2, 2, 3, 3]);
   });
 
   it('counts the hands of the stats on a timeline that is older than them, and keeps a timeline that is not', () => {
