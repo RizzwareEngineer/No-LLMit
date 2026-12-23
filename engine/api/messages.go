@@ -1,29 +1,48 @@
 package api
 
 import (
-	"time"
+	"encoding/json"
 
 	"github.com/rizzwareengineer/no-LLMit/engine/game"
 	"github.com/rizzwareengineer/no-LLMit/engine/stats"
 )
 
-type MessageType string
+type streamFrame struct {
+	Now    int64                   `json:"now"`
+	All    bool                    `json:"all,omitempty"`
+	Tables map[string]TablePayload `json:"tables,omitempty"`
+	Stats  json.RawMessage         `json:"stats,omitempty"`
+}
 
-const (
-	MsgGameState    MessageType = "game_state"
-	MsgHandStart    MessageType = "hand_start"
-	MsgLLMThinking  MessageType = "llm_thinking"
-	MsgLLMAction    MessageType = "llm_action"
-	MsgButtonCard   MessageType = "button_card"
-	MsgButtonWinner MessageType = "button_winner"
-	MsgTableNotice  MessageType = "table_notice"
-	MsgSnapshot     MessageType = "snapshot"
-	MsgStats        MessageType = "stats"
-)
+type TablePayload struct {
+	Off           bool                 `json:"off,omitempty"`
+	StartingStack int                  `json:"startingStack"`
+	State         GameStatePayload     `json:"state"`
+	Turn          *TurnPayload         `json:"turn"`
+	Notice        *TableNoticePayload  `json:"notice"`
+	ButtonCards   []ButtonCardPayload  `json:"buttonCards"`
+	ButtonWinner  *ButtonWinnerPayload `json:"buttonWinner"`
+}
 
-type ServerMessage struct {
-	Type    MessageType `json:"type"`
-	Payload interface{} `json:"payload,omitempty"`
+type TurnPayload struct {
+	Turn       int          `json:"turn"`
+	PlayerIdx  int          `json:"playerIdx"`
+	PlayerName string       `json:"playerName"`
+	BudgetMs   int          `json:"budgetMs"`
+	StartedAt  int64        `json:"startedAt"`
+	Prompt     string       `json:"prompt,omitempty"`
+	Move       *MovePayload `json:"move,omitempty"`
+	Applied    bool         `json:"applied,omitempty"`
+}
+
+type MovePayload struct {
+	At      int64  `json:"at"`
+	Action  string `json:"action"`
+	Amount  int    `json:"amount"`
+	Reason  string `json:"reason"`
+	Reply   string `json:"reply,omitempty"`
+	Status  string `json:"status,omitempty"`
+	Retried bool   `json:"retried,omitempty"`
 }
 
 type GameStatePayload struct {
@@ -37,7 +56,7 @@ type GameStatePayload struct {
 	Winners          []WinnerPayload      `json:"winners,omitempty"`
 	Stakes           StakesPayload        `json:"stakes"`
 	GameStartTime    string               `json:"gameStartTime"`
-	NextHandInMs     int                  `json:"nextHandInMs,omitempty"`
+	NextHandAt       int64                `json:"nextHandAt,omitempty"`
 	Pace             float64              `json:"pace,omitempty"`
 	RunOut           bool                 `json:"runOut,omitempty"`
 }
@@ -76,40 +95,16 @@ type StakesPayload struct {
 type NoticeKind string
 
 const (
-	NoticeClosed  NoticeKind = "closed"
-	NoticeCap     NoticeKind = "cap"
-	NoticeOutage  NoticeKind = "outage"
-	NoticeSaving  NoticeKind = "saving"
-	NoticeCleared NoticeKind = ""
+	NoticeClosed NoticeKind = "closed"
+	NoticeCap    NoticeKind = "cap"
+	NoticeOutage NoticeKind = "outage"
+	NoticeSaving NoticeKind = "saving"
 )
 
 type TableNoticePayload struct {
 	Kind      NoticeKind `json:"kind"`
 	Message   string     `json:"message"`
 	ReopensAt string     `json:"reopensAt,omitempty"`
-}
-
-type LLMThinkingPayload struct {
-	Turn       int    `json:"turn"`
-	PlayerIdx  int    `json:"playerIdx"`
-	PlayerName string `json:"playerName"`
-	BudgetMs   int    `json:"budgetMs"`
-	ElapsedMs  int    `json:"elapsedMs"`
-	Prompt     string `json:"prompt,omitempty"`
-	startedAt  time.Time
-}
-
-type LLMActionPayload struct {
-	Turn       int    `json:"turn"`
-	PlayerIdx  int    `json:"playerIdx"`
-	PlayerName string `json:"playerName"`
-	Action     string `json:"action"`
-	Amount     int    `json:"amount"`
-	Reason     string `json:"reason"`
-	Prompt     string `json:"prompt,omitempty"`
-	Reply      string `json:"reply,omitempty"`
-	Status     string `json:"status,omitempty"`
-	Retried    bool   `json:"retried,omitempty"`
 }
 
 type ButtonCardPayload struct {

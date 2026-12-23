@@ -1,6 +1,8 @@
 import { assert, test } from 'vitest';
-import type { GameState, PlayerState, ServerMessage } from './api';
-import { type Tables, applyMessage } from './stream';
+import { frameOf, moveOf, rowOf, turnOf } from '../../tests/fixture/rows';
+import type { GameState, PlayerState } from './api';
+import type { StreamFrame } from './contract';
+import { type Tables, applyTables } from './stream';
 import {
   type DataRow, type Saw, DASH, EMPTY_LOG, LOG_MAX, NO_REASON, askedOther, barStatus, bbText, cardText, cardsText, cellText, didOf, moveText, netText, parseReply, reasonOf, sawOf, sawText, tableShape, logDecisions, newestOn, promptSections, rankScale, sectionOf,
 } from './aboutData';
@@ -12,28 +14,29 @@ const state = (hand = 7, street = 'preflop'): GameState => ({
   handNumber: hand, street, pot: 15, communityCards: [], currentPlayerIdx: 2, buttonIdx: 8,
   players: Array.from({ length: 9 }, (_, i) => player(i)), stakes: { smallBlind: 5, bigBlind: 10 }, gameStartTime: '',
 });
-const msg = (table: string, type: string, payload: unknown) => ({ seq: 1, table, type, payload }) as ServerMessage;
 const asList = (tables: Tables) => Object.entries(tables).map(([key, v]) => ({ key, gameState: v.gameState, display: v.display }));
 
-function play(messages: ServerMessage[]) {
+function play(frames: StreamFrame[]) {
   let tables: Tables = {}, log = EMPTY_LOG;
   const logs = [];
-  for (const m of messages) {
-    tables = applyMessage(tables, m, 1000);
+  for (const f of frames) {
+    tables = applyTables(tables, f, 1000);
     log = logDecisions(log, asList(tables));
     logs.push(log);
   }
   return { log, logs };
 }
 
-const think = (t: string, turn: number, idx: number) => msg(t, 'llm_thinking', { turn, playerIdx: idx, playerName: `M${idx}` });
-const act = (t: string, turn: number, idx: number, action: string, amount: number, reason = 'why') => msg(t, 'llm_action', { turn, playerIdx: idx, playerName: `M${idx}`, action, amount, reason });
+const dealt = (t: string, gs: GameState) => frameOf({ [t]: rowOf(gs) });
+const think = (t: string, gs: GameState, turn: number, idx: number) => frameOf({ [t]: rowOf(gs, { turn: turnOf(turn, idx, `M${idx}`) }) });
+const act = (t: string, gs: GameState, turn: number, idx: number, action: string, amount: number, reason = 'why', applied = false) =>
+  frameOf({ [t]: rowOf(gs, { turn: turnOf(turn, idx, `M${idx}`, { move: moveOf(action, amount, reason), applied }) }) });
 
 test('a decision becomes a row when its reply arrives, newest first, with the fields the engine records', () => {
   const T = '5-10-200bb';
   const { log, logs } = play([
-    msg(T, 'game_state', state(7)), think(T, 1, 2), act(T, 1, 2, 'RAISE', 30, 'Opens.'), msg(T, 'game_state', state(7)),
-    think(T, 2, 3), act(T, 2, 3, 'FOLD', 0, 'Weak.'),
+    dealt(T, state(7)), think(T, state(7), 1, 2), act(T, state(7), 1, 2, 'RAISE', 30, 'Opens.'), act(T, state(7), 1, 2, 'RAISE', 30, 'Opens.', true),
+    think(T, state(7), 2, 3), act(T, state(7), 2, 3, 'FOLD', 0, 'Weak.'),
   ]);
   assert.strictEqual(logs[1].rows.length, 0);
   assert.strictEqual(logs[2].rows.length, 1);
@@ -47,35 +50,31 @@ test('a decision becomes a row when its reply arrives, newest first, with the fi
 
 test('the reveal of a decision already logged adds nothing, and the same log comes back unchanged', () => {
   const T = 'a';
-  const { logs } = play([msg(T, 'game_state', state(1)), think(T, 1, 0), act(T, 1, 0, 'CALL', 10), msg(T, 'game_state', state(1)), msg(T, 'game_state', state(2))]);
+  const { logs } = play([dealt(T, state(1)), think(T, state(1), 1, 0), act(T, state(1), 1, 0, 'CALL', 10), act(T, state(1), 1, 0, 'CALL', 10, 'why', true), dealt(T, state(2))]);
   assert.strictEqual(logs[2].rows.length, 1);
   assert.strictEqual(logs[3], logs[2]);
   assert.strictEqual(logs[4], logs[3]);
 });
 
-test('a decision already revealed when a table is first seen (the snapshot) is a row; later reveals are not', () => {
+test('a decision already revealed when a table is first seen (the first update) is a row; later reveals are not', () => {
   const T = 'b';
-  let tables = applyMessage({}, msg(T, 'game_state', state(4)), 0);
-  tables = applyMessage(tables, act(T, 3, 1, 'CHECK', 0), 0);
-  tables = applyMessage(tables, msg(T, 'game_state', state(4)), 0);
+  let tables = applyTables({}, act(T, state(4), 3, 1, 'CHECK', 0, 'why', true), 0);
   assert.strictEqual(tables[T].display?.phase, 'revealed');
   const first = logDecisions(EMPTY_LOG, asList(tables));
   assert.strictEqual(first.rows.length, 1);
-  tables = applyMessage(tables, msg(T, 'game_state', state(5)), 0);
+  tables = applyTables(tables, dealt(T, state(5)), 0);
   assert.strictEqual(logDecisions(first, asList(tables)).rows.length, 1);
-  let ended = applyMessage({}, msg(T, 'game_state', state(4)), 0);
-  ended = applyMessage(ended, act(T, 3, 1, 'CALL', 10), 0);
-  ended = applyMessage(ended, msg(T, 'game_state', state(4, 'complete')), 0);
+  const ended = applyTables({}, act(T, state(4, 'complete'), 3, 1, 'CALL', 10, 'why', true), 0);
   assert.strictEqual(logDecisions(EMPTY_LOG, asList(ended)).rows.length, 0, 'its street is no longer known once the hand is over');
 });
 
 test('rows from every table, at most LOG_MAX kept, enough to fill the tallest frame', () => {
-  const ms: ServerMessage[] = [];
+  const frames: StreamFrame[] = [];
   for (let i = 0; i < LOG_MAX + 5; i++) {
     const t = i % 2 ? 'x' : 'y';
-    ms.push(msg(t, 'game_state', state(1)), think(t, i, 0), act(t, i, 0, 'BET', 20 + i));
+    frames.push(think(t, state(1), i, 0), act(t, state(1), i, 0, 'BET', 20 + i));
   }
-  const { log } = play(ms);
+  const { log } = play(frames);
   assert.strictEqual(log.rows.length, LOG_MAX);
   assert.strictEqual(log.rows[0].amount, 20 + LOG_MAX + 4);
   assert.deepEqual(new Set(log.rows.map(r => r.table)), new Set(['x', 'y']));
@@ -213,10 +212,10 @@ test('a finished hand fills the result of every row of that hand still in view, 
     return s;
   };
   const { log, logs } = play([
-    msg(T, 'game_state', state(7)), think(T, 1, 2), act(T, 1, 2, 'RAISE', 30), msg(T, 'game_state', state(7)),
-    think(T, 2, 3), act(T, 2, 3, 'CALL', 30), msg(T, 'game_state', state(7)),
-    msg(U, 'game_state', state(7)), think(U, 1, 2), act(U, 1, 2, 'FOLD', 0), msg(U, 'game_state', state(7)),
-    msg(T, 'game_state', done(7, [0, 0, 120, -120])),
+    think(T, state(7), 1, 2), act(T, state(7), 1, 2, 'RAISE', 30), act(T, state(7), 1, 2, 'RAISE', 30, 'why', true),
+    think(T, state(7), 2, 3), act(T, state(7), 2, 3, 'CALL', 30), act(T, state(7), 2, 3, 'CALL', 30, 'why', true),
+    think(U, state(7), 1, 2), act(U, state(7), 1, 2, 'FOLD', 0), act(U, state(7), 1, 2, 'FOLD', 0, 'why', true),
+    act(T, done(7, [0, 0, 120, -120]), 2, 3, 'CALL', 30, 'why', true),
   ]);
   const before = logs.at(-2)!;
   assert.deepEqual(before.rows.map(r => r.net), [null, null, null]);
@@ -237,20 +236,19 @@ test('parseReply reads the last try of a retried reply', () => {
 test('a logged row carries the live status and retry of its decision, the seat position and the prompt it was sent, and reads what it saw from that prompt', () => {
   const T = '25-50-200bb';
   const { log } = play([
-    msg(T, 'game_state', state(3)), think(T, 1, 2),
-    msg(T, 'llm_action', { turn: 1, playerIdx: 2, playerName: 'M2', action: 'FOLD', amount: 0, reason: '', reply: 'ACTION: raise\nAMOUNT: 1', status: 'illegal', retried: true }),
+    think(T, state(3), 1, 2),
+    frameOf({ [T]: rowOf(state(3), { turn: turnOf(1, 2, 'M2', { move: moveOf('FOLD', 0, '', { reply: 'ACTION: raise\nAMOUNT: 1', status: 'illegal', retried: true }) }) }) }),
   ]);
   assert.deepEqual([log.rows[0].sb, log.rows[0].bb, log.rows[0].depth, log.rows[0].status, log.rows[0].retried, log.rows[0].reply, log.rows[0].seat], [25, 50, 200, 'illegal', true, 'ACTION: raise\nAMOUNT: 1', 2]);
   assert.strictEqual(cellText(log.rows[0], 'did'), 'Fold · illegal reply, folded');
-  const ok = play([msg(T, 'game_state', state(3)), think(T, 1, 2), act(T, 1, 2, 'CALL', 50)]).log.rows[0];
-  assert.deepEqual([ok.status, ok.retried], ['ok', false], 'an older engine without the fields reads as played');
+  const ok = play([think(T, state(3), 1, 2), act(T, state(3), 1, 2, 'CALL', 50)]).log.rows[0];
+  assert.deepEqual([ok.status, ok.retried], ['ok', false], 'a move without the fields reads as played');
   const U = '5-10-200bb';
   const st = state(7);
   st.players[2].position = 'UTG';
   const sent = play([
-    msg(U, 'game_state', st),
-    msg(U, 'llm_thinking', { turn: 1, playerIdx: 2, playerName: 'M2', prompt: EXAMPLE_USER_PROMPT }),
-    act(U, 1, 2, 'CALL', 100, 'Ahead.'),
+    frameOf({ [U]: rowOf(st, { turn: turnOf(1, 2, 'M2', { prompt: EXAMPLE_USER_PROMPT }) }) }),
+    frameOf({ [U]: rowOf(st, { turn: turnOf(1, 2, 'M2', { prompt: EXAMPLE_USER_PROMPT, move: moveOf('CALL', 100, 'Ahead.') }) }) }),
   ]);
   assert.strictEqual(sent.log.rows[0].position, 'UTG');
   assert.strictEqual(sent.log.rows[0].input, EXAMPLE_USER_PROMPT);
@@ -264,7 +262,7 @@ test('without a prompt, what it saw comes from the table the stream drew', () =>
   st.pot = 120;
   st.players[2] = { ...st.players[2], position: 'CO', holeCards: ['Td', '7c'], stack: 1500, currentBet: 0 };
   st.players[3] = { ...st.players[3], currentBet: 40 };
-  const { log } = play([msg(T, 'game_state', st), think(T, 1, 2), act(T, 1, 2, 'FOLD', 0)]);
+  const { log } = play([think(T, st, 1, 2), act(T, st, 1, 2, 'FOLD', 0)]);
   assert.strictEqual(cellText(log.rows[0], 'saw'), '10♦ 7♣ · cutoff · flop 5♦ K♥ 10♠ · pot 12 BB · to call 4 BB · stack 150 BB');
 });
 

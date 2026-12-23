@@ -43,19 +43,18 @@ func testTable(t *testing.T) *Table {
 	return &Table{id: "tbl_test", hub: newHub(), floor: &floor{dailyCallCap: 1000}, cfg: tableConfig{5, 10, 100, false}, gs: gs, now: time.Now, pause: time.Sleep, waitToRetry: func(ctx context.Context, _ time.Duration) bool { return ctx.Err() == nil }}
 }
 
-func noticeKinds(h *hub) []string {
+func noticeKinds(rows []TablePayload) string {
 	var kinds []string
-	for _, f := range h.since(0, false).frames {
-		var m struct {
-			Type    MessageType
-			Payload TableNoticePayload
+	for _, r := range rows {
+		kind := ""
+		if r.Notice != nil {
+			kind = string(r.Notice.Kind)
 		}
-		json.Unmarshal(f[len("data: "):], &m)
-		if m.Type == MsgTableNotice {
-			kinds = append(kinds, string(m.Payload.Kind))
+		if len(kinds) == 0 || kinds[len(kinds)-1] != kind {
+			kinds = append(kinds, kind)
 		}
 	}
-	return kinds
+	return strings.Join(kinds, ",")
 }
 
 func TestFailingSavePausesUntilItSucceedsWaitingTwiceAsLongEachTryUpToAMinute(t *testing.T) {
@@ -65,6 +64,7 @@ func TestFailingSavePausesUntilItSucceedsWaitingTwiceAsLongEachTryUpToAMinute(t 
 	tbl.saver = saver
 	tbl.onSaved = func(h history.HandRecord) { notified = append(notified, h.HandID) }
 
+	rows := watchRows(t, tbl)
 	tbl.saveWithRetry(context.Background(), savedHand{Record: history.HandRecord{HandID: "h1"}, SystemPrompt: "sys"})
 	if saver.tries != 4 || strings.Join(saver.saved, ",") != "h1|sys" {
 		t.Errorf("%d tries, saved %v", saver.tries, saver.saved)
@@ -72,7 +72,7 @@ func TestFailingSavePausesUntilItSucceedsWaitingTwiceAsLongEachTryUpToAMinute(t 
 	if strings.Join(notified, ",") != "h1" {
 		t.Errorf("onSaved saw %v", notified)
 	}
-	if got := strings.Join(noticeKinds(tbl.hub), ","); got != "saving," {
+	if got := noticeKinds(rows()); got != "saving," {
 		t.Errorf("notices %q, want saving then cleared", got)
 	}
 	if tbl.notice.Kind != "" {
@@ -80,7 +80,7 @@ func TestFailingSavePausesUntilItSucceedsWaitingTwiceAsLongEachTryUpToAMinute(t 
 	}
 
 	tbl.saveWithRetry(context.Background(), savedHand{Record: history.HandRecord{HandID: "h2"}})
-	if got := strings.Join(noticeKinds(tbl.hub), ","); got != "saving," || len(notified) != 2 {
+	if got := noticeKinds(rows()); got != "saving," || len(notified) != 2 {
 		t.Errorf("notices %q, onSaved %v", got, notified)
 	}
 
@@ -284,8 +284,8 @@ func TestSaveHandKeepsMockHandsOutOfSupabase(t *testing.T) {
 		if voided := tbl.saveHand(context.Background()); voided || len(*posts) != c.want || saved != c.want || tbl.notice.Kind != "" {
 			t.Errorf("provider %q with %d actions: voided %v, %d saves, onSaved %d times, notice %q; want %d saves and no notice", c.provider, c.actions, voided, len(*posts), saved, tbl.notice.Kind, c.want)
 		}
-		if kinds := noticeKinds(tbl.hub); c.promptVer != "" && (len(kinds) != 0 || *fetches != 0) {
-			t.Errorf("mock hand of prompt %s: notices %v, %d fetches; want no notice and no fetch", c.promptVer, kinds, *fetches)
+		if changes := tbl.hub.seq; c.promptVer != "" && (changes != 0 || *fetches != 0) {
+			t.Errorf("mock hand of prompt %s: %d changes, %d fetches; want no notice and no fetch", c.promptVer, changes, *fetches)
 		}
 		for _, b := range *posts {
 			if b.SystemPrompt != promptV1.SystemPrompt || string(b.Settings) != string(promptV1.Settings) || b.Hand.Config.PromptVersion != "v1" {
@@ -300,12 +300,13 @@ func TestASaveWaitsUntilTheSystemPromptCanBeFetched(t *testing.T) {
 	saver, posts := fakeSupabase(t)
 	tbl := testTable(t)
 	tbl.saver = saver
+	rows := watchRows(t, tbl)
 	h := savedHand{Record: history.HandRecord{Schema: history.Schema, HandID: "h1", Config: history.HandConfig{PromptVersion: "v1", Provider: "openrouter"}}}
 	tbl.saveWithRetry(context.Background(), h)
 	if *calls != 3 || len(*posts) != 1 || (*posts)[0].SystemPrompt != promptV1.SystemPrompt {
 		t.Fatalf("%d fetches, saves %+v", *calls, *posts)
 	}
-	if got := strings.Join(noticeKinds(tbl.hub), ","); got != "saving," {
+	if got := noticeKinds(rows()); got != "saving," {
 		t.Errorf("notices %q, want saving then cleared", got)
 	}
 	tbl.saveWithRetry(context.Background(), savedHand{Record: history.HandRecord{Schema: history.Schema, HandID: "h2", Config: history.HandConfig{PromptVersion: "v1"}}})

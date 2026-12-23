@@ -8,7 +8,7 @@ The Go server that runs the poker tables, asks the LLM service for every move an
 - The tables share one `floor`: the daily call cap, the opening hours and the pace.
 - At boot the engine asks the LLM service (`GET /models`) who is seated. It retries until the service answers. Every running table seats the same nine models, rotated by table index.
 - Each table runs its own goroutine (`table.go`). A turn starts only when the cap leaves room for its two possible calls (the service asks again once after an unreadable or illegal reply), so the tables together never go past the cap. It posts the game state to the LLM service (`POST /decide`). It checks the move again and applies it.
-- Every step goes to the `hub` (`stream.go`). `GET /stream` sends each viewer a snapshot of all tables, then the later events (Server-Sent Events). A stream closes after 10 to 14 minutes, and the page reopens it.
+- After every step the table hands its whole row (`TablePayload` in `messages.go`) to the `hub` (`stream.go`), which keeps the newest row of each table and packs it once for all viewers. `GET /live` (Server-Sent Events) sends a viewer every table and the stats, then each row that changes. Every update carries the engine's time, `now`, and every moment in a row is the engine's time. A viewer who comes back with the id of the last update it got receives only what changed since. A stream closes after 10 to 14 minutes, and the page reopens it.
 - A finished hand is saved before the next one starts (`store.go`). With Supabase set, the `save_hand` database function writes the hand and its prompts. Without it, they are appended to `hands.jsonl` and `prompts.jsonl` in `HAND_LOG_DIR`. Hands from the mock provider are not sent to Supabase.
 - A hand where every model call failed is voided: it is not saved, and stacks and button are restored.
 - On SIGTERM or SIGINT the engine closes the streams, deals no new hand and waits for a hand save already in progress, then exits. A hand that ends after the signal is not saved. `drainingSeconds` in `railway.json` gives it the time.
@@ -16,7 +16,7 @@ The Go server that runs the poker tables, asks the LLM service for every move an
 
 ## HTTP routes
 
-- `/stream`: the live event stream.
+- `/live`: the live stream.
 - `/health`: `{"status":"ok"}`.
 - `/api/stats/timeline`: the timeline of the stats, all time.
 - `/api/usage`: calls today, cap, opening hours, open streams, and the LLM service's provider and spend.

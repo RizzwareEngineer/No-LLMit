@@ -1,5 +1,5 @@
-import type { ButtonCardPayload, GameState, ServerMessage, TableNoticePayload } from './api';
-import type { SnapshotTable, StatsChangePayload, TurnMessage } from './contract';
+import type { ButtonCardPayload, GameState, TableNoticePayload } from './api';
+import type { StatsChangePayload, StreamFrame, TablePayload, TurnPayload } from './contract';
 import type { StatsResponse } from './stats';
 
 type DisplayPhase = 'thinking' | 'reasoning' | 'revealed';
@@ -39,15 +39,14 @@ export interface TableView {
 export interface Clock {
   id: number;
   budgetMs: number;
-  elapsedMs: number;
-  received: number;
-  running: boolean;
-  stoppedAt?: number;
+  startedAt: number;
+  stoppedAt: number | null;
+  ahead: number;
 }
 
-export const clockKey = (c: Clock) => `${c.id}|${c.budgetMs}|${c.elapsedMs}|${c.received}|${c.running}|${c.stoppedAt}`;
+export const clockKey = (c: Clock) => `${c.id}|${c.budgetMs}|${c.startedAt}|${c.stoppedAt}|${c.ahead}`;
 
-export const clockMs = (c: Clock, now: number) => c.budgetMs - c.elapsedMs - ((c.running ? now : c.stoppedAt ?? now) - c.received);
+export const clockMs = (c: Clock, now: number) => c.budgetMs - ((c.stoppedAt ?? now - c.ahead) - c.startedAt);
 
 export const clockShare = (left: number, budgetMs: number) => Math.min(1, (left * 1000) / budgetMs);
 
@@ -67,116 +66,47 @@ export const runningTables = <T extends { off?: boolean }>(tables: readonly T[])
 
 let clockIds = 0;
 
-function applyTurn(v: TableView, turn: TurnMessage, now: number): TableView {
-  if (turn.type === 'llm_thinking') {
-    const p = turn.payload;
-    return {
-      ...v,
-      display: { phase: 'thinking', turn: p.turn, playerIdx: p.playerIdx, playerName: p.playerName, reason: null, action: null, amount: 0, ...(p.prompt ? { prompt: p.prompt } : {}) },
-      clock: p.budgetMs ? { id: ++clockIds, budgetMs: p.budgetMs, elapsedMs: p.elapsedMs ?? 0, received: now, running: true } : null,
-    };
-  }
-  const p = turn.payload;
-  const prompt = p.prompt || (v.display?.turn === p.turn ? v.display.prompt : undefined);
+const same = <T>(held: T | undefined, next: T): T => (held !== undefined && JSON.stringify(held) === JSON.stringify(next) ? held : next);
+
+const displayOf = ({ move, applied, turn, playerIdx, playerName, prompt }: TurnPayload): DisplayState => ({
+  phase: !move ? 'thinking' : applied ? 'revealed' : 'reasoning',
+  turn,
+  playerIdx,
+  playerName,
+  reason: move?.reason ?? null,
+  action: move?.action ?? null,
+  amount: move?.amount ?? 0,
+  ...(prompt ? { prompt } : {}),
+  ...(move?.reply ? { reply: move.reply } : {}),
+  ...(move?.status ? { status: move.status } : {}),
+  ...(move?.retried ? { retried: true } : {}),
+});
+
+const buttonOf = ({ buttonCards, buttonWinner }: TablePayload): ButtonDetermination | null => (buttonCards.length || buttonWinner
+  ? { cards: buttonCards, winnerIdx: buttonWinner?.playerIdx ?? null, winnerName: buttonWinner?.playerName ?? null, isComplete: !!buttonWinner }
+  : null);
+
+function viewOf(held: TableView | undefined, row: TablePayload, ahead: number): TableView {
+  const { state, turn } = row, was = held?.gameState;
+  const heldTurn = turn && was?.handNumber === state.handNumber && held?.display?.turn === turn.turn && (held.clock?.startedAt ?? turn.startedAt) === turn.startedAt ? held : undefined;
+  const clock = turn?.budgetMs
+    ? { id: heldTurn?.clock?.id ?? ++clockIds, budgetMs: turn.budgetMs, startedAt: turn.startedAt, stoppedAt: turn.move?.at ?? null, ahead: heldTurn?.clock?.ahead ?? ahead }
+    : null;
   return {
-    ...v,
-    clock: stopped(v.clock, now),
-    display: {
-      phase: 'reasoning',
-      turn: p.turn,
-      playerIdx: p.playerIdx,
-      playerName: p.playerName,
-      reason: p.reason,
-      action: p.action,
-      amount: p.amount,
-      ...(prompt ? { prompt } : {}),
-      ...(p.reply ? { reply: p.reply } : {}),
-      ...(p.status ? { status: p.status } : {}),
-      ...(p.retried ? { retried: true } : {}),
-    },
+    gameState: same(was, state),
+    notice: same(held?.notice, row.notice),
+    display: turn && same(heldTurn?.display, displayOf(turn)),
+    clock: same(heldTurn?.clock, clock),
+    buttonDetermination: same(held?.buttonDetermination, buttonOf(row)),
+    dealAt: !state.nextHandAt ? null : was?.nextHandAt === state.nextHandAt ? held!.dealAt : state.nextHandAt + ahead,
+    ...(row.startingStack ? { startingStack: row.startingStack } : {}),
+    ...(row.off ? { off: true } : {}),
   };
 }
 
-const dealAt = (g: GameState, now: number) => (g.nextHandInMs ? now + g.nextHandInMs : null);
-
-const stopped = (c: Clock | null, now: number) => (c?.running ? { ...c, running: false, stoppedAt: now } : c);
-
-function reveal(v: TableView, now: number): TableView {
-  return {
-    ...v,
-    display: v.display?.phase === 'reasoning' ? { ...v.display, phase: 'revealed' } : v.display,
-    clock: stopped(v.clock, now),
-  };
-}
-
-function applyTableMessage(v: TableView, m: ServerMessage, now: number): TableView {
-  switch (m.type) {
-    case 'game_state':
-      return reveal({ ...v, gameState: m.payload, dealAt: dealAt(m.payload, now) }, now);
-    case 'table_notice': {
-      const notice = m.payload;
-      return { ...v, notice: notice.kind ? notice : null };
-    }
-    case 'hand_start':
-      return { ...v, notice: null, buttonDetermination: null, display: null, clock: null };
-    case 'llm_thinking':
-    case 'llm_action':
-      return applyTurn(v, m, now);
-    case 'button_card':
-      return {
-        ...v,
-        buttonDetermination: {
-          cards: [...(v.buttonDetermination?.cards || []), m.payload],
-          winnerIdx: null,
-          winnerName: null,
-          isComplete: false,
-        },
-      };
-    case 'button_winner': {
-      const bw = m.payload;
-      const bd = v.buttonDetermination;
-      return { ...v, buttonDetermination: bd ? { ...bd, winnerIdx: bw.playerIdx, winnerName: bw.playerName, isComplete: true } : null };
-    }
-  }
-  return v;
-}
-
-function fromSnapshot(prev: TableView | undefined, s: SnapshotTable, now: number): TableView {
-  const sameHand = prev?.gameState?.handNumber === s.state.handNumber;
-  const base: TableView = {
-    gameState: s.state,
-    dealAt: dealAt(s.state, now),
-    ...(s.startingStack ? { startingStack: s.startingStack } : {}),
-    ...(s.off ? { off: true } : {}),
-    notice: s.notice,
-    display: null,
-    clock: null,
-    buttonDetermination: s.buttonCards.length || s.buttonWinner
-      ? {
-        cards: s.buttonCards,
-        winnerIdx: s.buttonWinner?.playerIdx ?? null,
-        winnerName: s.buttonWinner?.playerName ?? null,
-        isComplete: !!s.buttonWinner,
-      }
-      : null,
-  };
-  if (!s.turn) return base;
-  const p = s.turn.payload, d = sameHand && prev!.display?.turn === p.turn ? prev!.display : null;
-  const kept = { ...base, display: d, clock: d && prev!.clock };
-  const onScreen = s.turn.type === 'llm_thinking' ? d?.phase === 'thinking' : d?.phase === 'reasoning' || d?.phase === 'revealed';
-  const v = onScreen ? kept : applyTurn(d?.phase === 'thinking' ? kept : base, s.turn, now);
-  return s.turnApplied ? reveal(v, now) : v;
-}
-
-export function applyMessage(tables: Tables, m: ServerMessage, now: number): Tables {
-  if (m.type === 'snapshot') {
-    const snap = m.payload.tables;
-    return Object.fromEntries(Object.entries(snap).map(([id, s]) => [id, fromSnapshot(tables[id], s, now)]));
-  }
-  if (!m.table) return tables;
-  const held = tables[m.table] ?? EMPTY_TABLE;
-  const next = applyTableMessage(held, m, now);
-  return next === held ? tables : { ...tables, [m.table]: next };
+export function applyTables(tables: Tables, { all, now, tables: rows = {} }: StreamFrame, receivedAt: number): Tables {
+  const views = Object.fromEntries(Object.entries(rows).map(([key, row]) => [key, viewOf(tables[key], row, receivedAt - now)]));
+  return all ? views : { ...tables, ...views };
 }
 
 type Curve = [number, number][];

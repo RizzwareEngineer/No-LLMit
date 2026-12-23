@@ -1,8 +1,6 @@
 package api
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
 	"maps"
 	"slices"
@@ -12,23 +10,7 @@ import (
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
 )
 
-type whyCapture struct {
-	h      *hub
-	table  string
-	seen   uint64
-	frames []json.RawMessage
-}
-
-func (c *whyCapture) publish(msgs ...ServerMessage) {
-	c.h.publish(c.table, nil, nil, msgs...)
-	for ; c.seen < c.h.seq; c.seen++ {
-		f := c.h.ring[(c.seen+1)%uint64(len(c.h.ring))]
-		body := bytes.TrimSpace(bytes.TrimPrefix(f.data, []byte("data: ")))
-		c.frames = append(c.frames, json.RawMessage(body))
-	}
-}
-
-func whyState(gs *game.GameState, shown map[int]bool) ServerMessage {
+func whyRow(gs *game.GameState, shown map[int]bool, startingStack int, turn *TurnPayload) TablePayload {
 	p := ConvertGameState(gs)
 	for seat, allIn := range shown {
 		if allIn && gs.Players[seat].LastAction != nil {
@@ -36,7 +18,7 @@ func whyState(gs *game.GameState, shown map[int]bool) ServerMessage {
 			p.Players[seat].LastAmount = 0
 		}
 	}
-	return ServerMessage{Type: MsgGameState, Payload: p}
+	return TablePayload{StartingStack: startingStack, State: p, Turn: turn, ButtonCards: []ButtonCardPayload{}}
 }
 
 func whyAction(a history.AppliedAction, idx int) (game.Action, bool) {
@@ -107,8 +89,8 @@ func checkDecision(gs *game.GameState, p game.Player, idx, turns int, a history.
 	return nil
 }
 
-func ReplayHand(rec history.HandRecord) ([]json.RawMessage, error) {
-	fail := func(format string, args ...any) ([]json.RawMessage, error) {
+func ReplayHand(rec history.HandRecord) ([]TablePayload, error) {
+	fail := func(format string, args ...any) ([]TablePayload, error) {
 		return nil, fmt.Errorf("hand %s: %s", rec.HandID, fmt.Sprintf(format, args...))
 	}
 	gs, err := whyGame(rec)
@@ -116,15 +98,17 @@ func ReplayHand(rec history.HandRecord) ([]json.RawMessage, error) {
 		return fail("%v", err)
 	}
 
-	c := &whyCapture{h: newHubFor(1), table: fmt.Sprintf("why-%d", rec.HandNumber)}
+	var rows []TablePayload
+	var turn *TurnPayload
 	shown := map[int]bool{}
-	c.publish(ServerMessage{Type: MsgHandStart}, whyState(gs, shown))
+	add := func() { rows = append(rows, whyRow(gs, shown, rec.Config.StartingStack, turn)) }
+	add()
 
 	turns := 0
 	for settled := 0; ; {
 		if settled < 5 && streetDue(gs) {
 			gs.AdvanceStreet()
-			c.publish(whyState(gs, shown))
+			add()
 			settled++
 			continue
 		}
@@ -141,9 +125,9 @@ func ReplayHand(rec history.HandRecord) ([]json.RawMessage, error) {
 		if err := checkDecision(gs, p, idx, turns, a); err != nil {
 			return fail("%v", err)
 		}
-		c.publish(ServerMessage{Type: MsgLLMThinking, Payload: LLMThinkingPayload{
-			Turn: turns, PlayerIdx: idx, PlayerName: p.Name, BudgetMs: int(client.DefaultTurnBudget.Milliseconds()),
-		}})
+		thinking := TurnPayload{Turn: turns, PlayerIdx: idx, PlayerName: p.Name, BudgetMs: int(client.DefaultTurnBudget.Milliseconds())}
+		turn = &thinking
+		add()
 		act, ok := whyAction(a.Applied, idx)
 		if !ok {
 			return fail("decision %d: %q is not an action", a.N, a.Applied.Type)
@@ -156,20 +140,27 @@ func ReplayHand(rec history.HandRecord) ([]json.RawMessage, error) {
 		if applied != a.Applied {
 			return fail("decision %d: the game applied %v, the record says %v", a.N, applied, a.Applied)
 		}
-		said := LLMActionPayload{Turn: turns, PlayerIdx: idx, PlayerName: p.Name, Action: applied.Type, Amount: applied.Amount, Status: a.Status, Retried: a.Retried}
+		said := &MovePayload{Action: applied.Type, Amount: applied.Amount, Status: a.Status, Retried: a.Retried}
 		if a.Status == history.StatusOK && a.Parsed != nil {
 			said.Reason = a.Parsed.Reason
 		}
-		shown[idx] = calledAllIn(a)
-		if shown[idx] {
+		wasAllIn := calledAllIn(a)
+		if wasAllIn {
 			said.Action, said.Amount = a.Parsed.Action, 0
 		}
-		c.publish(ServerMessage{Type: MsgLLMAction, Payload: said})
+		moved := thinking
+		moved.Move = said
+		turn = &moved
+		add()
+		shown[idx] = wasAllIn
 		*gs = *next
 		if streetDueAfterAction(gs) {
 			gs.AdvanceStreet()
 		}
-		c.publish(whyState(gs, shown))
+		played := moved
+		played.Applied = true
+		turn = &played
+		add()
 	}
 
 	if !gs.IsHandComplete() {
@@ -190,5 +181,5 @@ func ReplayHand(rec history.HandRecord) ([]json.RawMessage, error) {
 	if !maps.Equal(net, rec.Result.Net) {
 		return fail("the net per seat is %v, the record says %v", net, rec.Result.Net)
 	}
-	return c.frames, nil
+	return rows, nil
 }
