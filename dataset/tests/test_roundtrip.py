@@ -118,7 +118,7 @@ def test_an_attempt_keeps_its_provider_retries_and_its_timed_out_flag_as_two_sep
 def test_a_service_error_leaves_the_reply_the_move_and_the_tokens_unknown_not_zero(tmp_path):
     saved = saved_record("won_by_folds_after_a_service_error")
     failed = next(a for a in saved["p_hand"]["actions"] if a["status"] == "service_error")
-    assert failed["attempts"] == [] and not {"model", "upstream_provider", "prompt_version"} & set(failed)
+    assert failed["attempts"] == [] and not {"model", "prompt_version"} & set(failed)
     out = tmp_path / "out"
     export.export([saved["p_hand"]], saved["p_prompts"], export.known_systems(str(out), systems()), str(out))
     r = by(read(out, "decisions"), "decision_id")[failed["prompt_id"]]
@@ -137,7 +137,6 @@ def test_a_call_that_never_named_a_model_or_a_host_leaves_both_unknown(tmp_path)
     h = saved["p_hand"]
     a = next(a for a in h["actions"] if a["attempts"])
     a.pop("model", None)
-    a.pop("upstream_provider", None)
     for at in a["attempts"]:
         at.update(model=None, upstream_provider=None)
     out = tmp_path / "out"
@@ -149,6 +148,21 @@ def test_a_call_that_never_named_a_model_or_a_host_leaves_both_unknown(tmp_path)
     assert called and all(x["model_served"] is x["upstream_provider"] is None for x in called)
 
 
+def test_a_decision_with_two_calls_sums_what_is_known_and_keeps_the_last_named_host(tmp_path):
+    saved = saved_record("a_second_try_and_an_unreadable_reply")
+    h = saved["p_hand"]
+    first_named, both_named = h["actions"][2], h["actions"][1]
+    assert [at["cost_usd"] for at in first_named["attempts"]] == [0.00011, None]
+    first_named["attempts"][0]["upstream_provider"], first_named["attempts"][1]["upstream_provider"] = "host-1", None
+    both_named["attempts"][0]["upstream_provider"], both_named["attempts"][1]["upstream_provider"] = "host-1", "host-2"
+    out = tmp_path / "out"
+    export.export([h], saved["p_prompts"], export.known_systems(str(out), systems()), str(out))
+    rows = by(read(out, "decisions"), "decision_id")
+    columns = ("tokens_in", "tokens_out", "reasoning_tokens", "cached_tokens", "cost_usd", "upstream_provider")
+    assert [rows[first_named["prompt_id"]][k] for k in columns] == [480 + 560, 120 + 140, 60 + 70, 256, 0.00011, "host-1"]
+    assert [rows[both_named["prompt_id"]][k] for k in columns] == [460 + 540, 115 + 135, 57 + 67, 256, 0.00022, "host-2"]
+
+
 def test_a_hand_without_a_decision_because_the_blinds_put_everybody_all_in(tmp_path):
     h = json.loads(json.dumps(HEADS_UP))
     h["actions"] = []
@@ -156,7 +170,7 @@ def test_a_hand_without_a_decision_because_the_blinds_put_everybody_all_in(tmp_p
         seat["stack_start"] = stack
         del seat["model"]
     h["result"].update(net={"0": 5, "1": -5}, uncalled=[{"seat": 0, "amount": 5}],
-                       pots=[{"amount": 10, "winner_seat": 0, "eligible_seats": [1, 0], "pot_number": 1}])
+                       pots=[{"amount": 10, "eligible_seats": [1, 0], "winner_seats": [0]}])
     h["aiev"] = {"0": 5, "1": -5}
     out = tmp_path / "out"
     export.export([h], [], export.known_systems(str(out), systems()), str(out))
@@ -204,7 +218,7 @@ def test_nets_chips_and_returned_chips(exported):
     assert len(net) == len(hands) and not any(net.values())
     by_hand = {h["hand_id"]: h for h in hands}
     for s in seats:
-        assert s["net"] == by_hand[s["hand_id"]]["result"]["net"].get(str(s["seat"]), 0)
+        assert s["net"] == by_hand[s["hand_id"]]["result"]["net"][str(s["seat"])]
 
     totals = defaultdict(dict)
     added = Counter()
@@ -241,6 +255,8 @@ def test_pot_and_pots(exported):
     assert rows["tbl_5c4e2a7f91d03b68-000004"]["pots"] == [
         {"amount": 16, "eligible_seats": [2, 0, 3], "winner_seats": [2]},
         {"amount": 13, "eligible_seats": [0, 3], "winner_seats": [3, 0]}]
+    assert {s["seat"]: (s["won"], s["net"]) for s in read(out, "seats") if s["hand_id"] == "tbl_5c4e2a7f91d03b68-000004"} == {
+        0: (6, -4), 1: (0, -5), 2: (16, 12), 3: (7, -3)}
     seats = Counter()
     for s in read(out, "seats"):
         seats[s["hand_id"]] += s["contributed"]
@@ -510,59 +526,59 @@ HEADS_UP = {
         {'n': 1, 'street': 'preflop', 'seat': 1, 'player': 'Bo', 'pot_before': 15, 'to_call': 5, 'stack_before': 1995,
          'legal_actions': [{'type': 'FOLD'}, {'type': 'CALL', 'amount': 5}, {'type': 'RAISE', 'min': 20, 'max': 2000}, {'type': 'ALL-IN', 'amount': 2000}],
          'prompt_id': 'tbl_b00000-000002-01', 'parsed': {'action': 'RAISE', 'amount': 30, 'reason': 'because'}, 'status': 'ok', 'retried': False,
-         'applied': {'type': 'RAISE', 'amount': 30}, 'latency_ms': 0, 'tokens_in': None, 'tokens_out': None, 'cost_usd': None, 'prompt_version': 'v1',
+         'applied': {'type': 'RAISE', 'amount': 30}, 'latency_ms': 0, 'prompt_version': 'v1',
          'model': 'model-Bo', 'decided_at': '2026-12-04T17:48:57.850335211Z', 'model_requested': None, 'error': None, 'fallback_reason': None,
          'attempts': []},
         {'n': 2, 'street': 'preflop', 'seat': 0, 'player': 'Ada', 'pot_before': 40, 'to_call': 20, 'stack_before': 1990,
          'legal_actions': [{'type': 'FOLD'}, {'type': 'CALL', 'amount': 20}, {'type': 'RAISE', 'min': 50, 'max': 2000}, {'type': 'ALL-IN', 'amount': 2000}],
          'prompt_id': 'tbl_b00000-000002-02', 'parsed': {'action': 'CALL', 'amount': 0, 'reason': 'because'}, 'status': 'ok', 'retried': False,
-         'applied': {'type': 'CALL', 'amount': 20}, 'latency_ms': 0, 'tokens_in': None, 'tokens_out': None, 'cost_usd': None, 'prompt_version': 'v1',
+         'applied': {'type': 'CALL', 'amount': 20}, 'latency_ms': 0, 'prompt_version': 'v1',
          'model': 'model-Ada', 'decided_at': '2026-12-04T17:48:57.850339802Z', 'model_requested': None, 'error': None, 'fallback_reason': None,
          'attempts': []},
         {'n': 3, 'street': 'flop', 'seat': 0, 'player': 'Ada', 'pot_before': 60, 'to_call': 0, 'stack_before': 1970,
          'legal_actions': [{'type': 'FOLD'}, {'type': 'CHECK'}, {'type': 'BET', 'min': 10, 'max': 1970}, {'type': 'ALL-IN', 'amount': 1970}],
          'prompt_id': 'tbl_b00000-000002-03', 'parsed': {'action': 'CHECK', 'amount': 0, 'reason': 'because'}, 'status': 'ok', 'retried': False,
-         'applied': {'type': 'CHECK'}, 'latency_ms': 0, 'tokens_in': None, 'tokens_out': None, 'cost_usd': None, 'prompt_version': 'v1',
+         'applied': {'type': 'CHECK'}, 'latency_ms': 0, 'prompt_version': 'v1',
          'model': 'model-Ada', 'decided_at': '2026-12-04T17:48:57.850346111Z', 'model_requested': None, 'error': None, 'fallback_reason': None,
          'attempts': []},
         {'n': 4, 'street': 'flop', 'seat': 1, 'player': 'Bo', 'pot_before': 60, 'to_call': 0, 'stack_before': 1970,
          'legal_actions': [{'type': 'FOLD'}, {'type': 'CHECK'}, {'type': 'BET', 'min': 10, 'max': 1970}, {'type': 'ALL-IN', 'amount': 1970}],
          'prompt_id': 'tbl_b00000-000002-04', 'parsed': {'action': 'RAISE', 'amount': 40, 'reason': 'because'}, 'status': 'ok', 'retried': False,
-         'applied': {'type': 'BET', 'amount': 40}, 'latency_ms': 0, 'tokens_in': None, 'tokens_out': None, 'cost_usd': None, 'prompt_version': 'v1',
+         'applied': {'type': 'BET', 'amount': 40}, 'latency_ms': 0, 'prompt_version': 'v1',
          'model': 'model-Bo', 'decided_at': '2026-12-04T17:48:57.850375887Z', 'model_requested': None, 'error': None, 'fallback_reason': None,
          'attempts': []},
         {'n': 5, 'street': 'flop', 'seat': 0, 'player': 'Ada', 'pot_before': 100, 'to_call': 40, 'stack_before': 1970,
          'legal_actions': [{'type': 'FOLD'}, {'type': 'CALL', 'amount': 40}, {'type': 'RAISE', 'min': 80, 'max': 1970}, {'type': 'ALL-IN', 'amount': 1970}],
          'prompt_id': 'tbl_b00000-000002-05', 'parsed': {'action': 'CALL', 'amount': 0, 'reason': 'because'}, 'status': 'ok', 'retried': False,
-         'applied': {'type': 'CALL', 'amount': 40}, 'latency_ms': 0, 'tokens_in': None, 'tokens_out': None, 'cost_usd': None, 'prompt_version': 'v1',
+         'applied': {'type': 'CALL', 'amount': 40}, 'latency_ms': 0, 'prompt_version': 'v1',
          'model': 'model-Ada', 'decided_at': '2026-12-04T17:48:57.850378222Z', 'model_requested': None, 'error': None, 'fallback_reason': None,
          'attempts': []},
         {'n': 6, 'street': 'turn', 'seat': 0, 'player': 'Ada', 'pot_before': 140, 'to_call': 0, 'stack_before': 1930,
          'legal_actions': [{'type': 'FOLD'}, {'type': 'CHECK'}, {'type': 'BET', 'min': 10, 'max': 1930}, {'type': 'ALL-IN', 'amount': 1930}],
          'prompt_id': 'tbl_b00000-000002-06', 'parsed': {'action': 'CHECK', 'amount': 0, 'reason': 'because'}, 'status': 'ok', 'retried': False,
-         'applied': {'type': 'CHECK'}, 'latency_ms': 0, 'tokens_in': None, 'tokens_out': None, 'cost_usd': None, 'prompt_version': 'v1',
+         'applied': {'type': 'CHECK'}, 'latency_ms': 0, 'prompt_version': 'v1',
          'model': 'model-Ada', 'decided_at': '2026-12-04T17:48:57.850383896Z', 'model_requested': None, 'error': None, 'fallback_reason': None,
          'attempts': []},
         {'n': 7, 'street': 'turn', 'seat': 1, 'player': 'Bo', 'pot_before': 140, 'to_call': 0, 'stack_before': 1930,
          'legal_actions': [{'type': 'FOLD'}, {'type': 'CHECK'}, {'type': 'BET', 'min': 10, 'max': 1930}, {'type': 'ALL-IN', 'amount': 1930}],
          'prompt_id': 'tbl_b00000-000002-07', 'parsed': {'action': 'CHECK', 'amount': 0, 'reason': 'because'}, 'status': 'ok', 'retried': False,
-         'applied': {'type': 'CHECK'}, 'latency_ms': 0, 'tokens_in': None, 'tokens_out': None, 'cost_usd': None, 'prompt_version': 'v1',
+         'applied': {'type': 'CHECK'}, 'latency_ms': 0, 'prompt_version': 'v1',
          'model': 'model-Bo', 'decided_at': '2026-12-04T17:48:57.850385484Z', 'model_requested': None, 'error': None, 'fallback_reason': None,
          'attempts': []},
         {'n': 8, 'street': 'river', 'seat': 0, 'player': 'Ada', 'pot_before': 140, 'to_call': 0, 'stack_before': 1930,
          'legal_actions': [{'type': 'FOLD'}, {'type': 'CHECK'}, {'type': 'BET', 'min': 10, 'max': 1930}, {'type': 'ALL-IN', 'amount': 1930}],
          'prompt_id': 'tbl_b00000-000002-08', 'parsed': {'action': 'CHECK', 'amount': 0, 'reason': 'because'}, 'status': 'ok', 'retried': False,
-         'applied': {'type': 'CHECK'}, 'latency_ms': 0, 'tokens_in': None, 'tokens_out': None, 'cost_usd': None, 'prompt_version': 'v1',
+         'applied': {'type': 'CHECK'}, 'latency_ms': 0, 'prompt_version': 'v1',
          'model': 'model-Ada', 'decided_at': '2026-12-04T17:48:57.850386807Z', 'model_requested': None, 'error': None, 'fallback_reason': None,
          'attempts': []},
         {'n': 9, 'street': 'river', 'seat': 1, 'player': 'Bo', 'pot_before': 140, 'to_call': 0, 'stack_before': 1930,
          'legal_actions': [{'type': 'FOLD'}, {'type': 'CHECK'}, {'type': 'BET', 'min': 10, 'max': 1930}, {'type': 'ALL-IN', 'amount': 1930}],
          'prompt_id': 'tbl_b00000-000002-09', 'parsed': {'action': 'CHECK', 'amount': 0, 'reason': 'because'}, 'status': 'ok', 'retried': False,
-         'applied': {'type': 'CHECK'}, 'latency_ms': 0, 'tokens_in': None, 'tokens_out': None, 'cost_usd': None, 'prompt_version': 'v1',
+         'applied': {'type': 'CHECK'}, 'latency_ms': 0, 'prompt_version': 'v1',
          'model': 'model-Bo', 'decided_at': '2026-12-04T17:48:57.850388051Z', 'model_requested': None, 'error': None, 'fallback_reason': None,
          'attempts': []},
     ],
-    'result': {'pots': [{'amount': 140, 'winner_seat': 0, 'eligible_seats': [0, 1], 'pot_number': 1}], 'uncalled': [], 'showdown': [{'seat': 0, 'hole_cards': ['6h', '7d'], 'hand': 'Two Pair, Aces and 7s'},
+    'result': {'pots': [{'amount': 140, 'eligible_seats': [0, 1], 'winner_seats': [0]}], 'uncalled': [], 'showdown': [{'seat': 0, 'hole_cards': ['6h', '7d'], 'hand': 'Two Pair, Aces and 7s'},
               {'seat': 1, 'hole_cards': ['Qh', '9d'], 'hand': 'Pair of Aces'}], 'net': {'0': 70, '1': -70}},
     'aiev': {'0': 70, '1': -70},
 }

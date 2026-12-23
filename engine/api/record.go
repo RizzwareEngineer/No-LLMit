@@ -115,10 +115,9 @@ func (r *handRecorder) endDecision(turn llmTurn) {
 		latency := d.LatencyMs
 		a.LatencyMs = &latency
 	}
-	a.TokensIn, a.TokensOut, a.CostUSD = d.TokensIn, d.TokensOut, d.CostUSD
 	a.Retried = d.Retried
 	a.Status = turn.status()
-	a.PromptVersion, a.Model, a.UpstreamProvider, a.ReasoningTokens = d.PromptVersion, d.Model, d.UpstreamProvider, d.ReasoningTokens
+	a.PromptVersion, a.Model = d.PromptVersion, d.Model
 	a.Applied = turn.applied
 	decidedAt := turn.decidedAt.UTC()
 	a.DecidedAt = &decidedAt
@@ -206,9 +205,14 @@ func (r *handRecorder) finish(gs *game.GameState) (history.HandRecord, []HandPro
 	r.record.Board = game.CardStrings(gs.CommunityCards)
 
 	wentToShowdown := gs.CountActivePlayers() > 1
-	r.record.Result = history.HandResult{Pots: []history.PotRecord{}, Uncalled: []history.UncalledRecord{}, Showdown: []history.ShowdownRecord{}, Net: map[string]int{}}
-	for _, w := range gs.Winners {
-		r.record.Result.Pots = append(r.record.Result.Pots, history.PotRecord{Amount: w.Amount, WinnerSeat: w.PlayerIdx, EligibleSeats: w.EligiblePlayers, PotNumber: w.PotNumber})
+	r.record.Result = history.HandResult{Pots: []history.PotRecord{}, Uncalled: []history.UncalledRecord{}, Showdown: []history.ShowdownRecord{}, Net: map[int]int{}}
+	for i, w := range gs.Winners {
+		if i == 0 || w.PotNumber != gs.Winners[i-1].PotNumber {
+			r.record.Result.Pots = append(r.record.Result.Pots, history.PotRecord{EligibleSeats: w.EligiblePlayers})
+		}
+		pot := &r.record.Result.Pots[len(r.record.Result.Pots)-1]
+		pot.Amount += w.Amount
+		pot.WinnerSeats = append(pot.WinnerSeats, w.PlayerIdx)
 	}
 	for _, u := range gs.Uncalled {
 		r.record.Result.Uncalled = append(r.record.Result.Uncalled, history.UncalledRecord{Seat: u.PlayerIdx, Amount: u.Amount})
@@ -216,9 +220,7 @@ func (r *handRecorder) finish(gs *game.GameState) (history.HandRecord, []HandPro
 
 	for _, seat := range r.record.Seats {
 		p := gs.Players[seat.Seat]
-		if net := p.Stack - seat.StackStart; net != 0 {
-			r.record.Result.Net[fmt.Sprint(seat.Seat)] = net
-		}
+		r.record.Result.Net[seat.Seat] = p.Stack - seat.StackStart
 		if wentToShowdown && (p.Status == game.PlayerActive || p.Status == game.PlayerAllIn) {
 			r.record.Result.Showdown = append(r.record.Result.Showdown, history.ShowdownRecord{
 				Seat:      seat.Seat,

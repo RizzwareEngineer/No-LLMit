@@ -178,13 +178,8 @@
           "amount": 10
         },
         "latency_ms": 1234,
-        "tokens_in": 812,
-        "tokens_out": 203,
-        "cost_usd": 0.00042,
         "prompt_version": "c8afdf7",
         "model": "model-D",
-        "upstream_provider": "upstream-x",
-        "reasoning_tokens": 101,
         "decided_at": "2026-12-02T03:30:01Z",
         "model_requested": "vendor/m-requested",
         "error": null,
@@ -255,13 +250,8 @@
           "amount": 10
         },
         "latency_ms": 1234,
-        "tokens_in": 812,
-        "tokens_out": 203,
-        "cost_usd": 0.00042,
         "prompt_version": "c8afdf7",
         "model": "model-A",
-        "upstream_provider": "upstream-x",
-        "reasoning_tokens": 101,
         "decided_at": "2026-12-02T03:30:02Z",
         "model_requested": "vendor/m-requested",
         "error": null,
@@ -327,9 +317,6 @@
           "type": "FOLD"
         },
         "latency_ms": 45000,
-        "tokens_in": null,
-        "tokens_out": null,
-        "cost_usd": null,
         "prompt_version": "c8afdf7",
         "model": "model-B",
         "decided_at": "2026-12-02T03:30:03Z",
@@ -396,13 +383,8 @@
           "type": "CHECK"
         },
         "latency_ms": 1234,
-        "tokens_in": 812,
-        "tokens_out": 203,
-        "cost_usd": 0.00042,
         "prompt_version": "c8afdf7",
         "model": "model-D",
-        "upstream_provider": "upstream-x",
-        "reasoning_tokens": 101,
         "decided_at": "2026-12-02T03:30:04Z",
         "model_requested": "vendor/m-requested",
         "error": null,
@@ -471,13 +453,8 @@
           "type": "CHECK"
         },
         "latency_ms": 1234,
-        "tokens_in": 812,
-        "tokens_out": 203,
-        "cost_usd": 0.00042,
         "prompt_version": "c8afdf7",
         "model": "model-A",
-        "upstream_provider": "upstream-x",
-        "reasoning_tokens": 101,
         "decided_at": "2026-12-02T03:30:05Z",
         "model_requested": "vendor/m-requested",
         "error": null,
@@ -546,13 +523,8 @@
           "type": "CHECK"
         },
         "latency_ms": 1234,
-        "tokens_in": 812,
-        "tokens_out": 203,
-        "cost_usd": 0.00042,
         "prompt_version": "c8afdf7",
         "model": "model-D",
-        "upstream_provider": "upstream-x",
-        "reasoning_tokens": 101,
         "decided_at": "2026-12-02T03:30:06Z",
         "model_requested": "vendor/m-requested",
         "error": null,
@@ -621,13 +593,8 @@
           "type": "CHECK"
         },
         "latency_ms": 1234,
-        "tokens_in": 812,
-        "tokens_out": 203,
-        "cost_usd": 0.00042,
         "prompt_version": "c8afdf7",
         "model": "model-A",
-        "upstream_provider": "upstream-x",
-        "reasoning_tokens": 101,
         "decided_at": "2026-12-02T03:30:07Z",
         "model_requested": "vendor/m-requested",
         "error": null,
@@ -696,13 +663,8 @@
           "type": "CHECK"
         },
         "latency_ms": 1234,
-        "tokens_in": 812,
-        "tokens_out": 203,
-        "cost_usd": 0.00042,
         "prompt_version": "c8afdf7",
         "model": "model-D",
-        "upstream_provider": "upstream-x",
-        "reasoning_tokens": 101,
         "decided_at": "2026-12-02T03:30:08Z",
         "model_requested": "vendor/m-requested",
         "error": null,
@@ -771,13 +733,8 @@
           "type": "CHECK"
         },
         "latency_ms": 1234,
-        "tokens_in": 812,
-        "tokens_out": 203,
-        "cost_usd": 0.00042,
         "prompt_version": "c8afdf7",
         "model": "model-A",
-        "upstream_provider": "upstream-x",
-        "reasoning_tokens": 101,
         "decided_at": "2026-12-02T03:30:09Z",
         "model_requested": "vendor/m-requested",
         "error": null,
@@ -814,31 +771,25 @@
       "pots": [
         {
           "amount": 16,
-          "winner_seat": 2,
           "eligible_seats": [
             2,
             0,
             3
           ],
-          "pot_number": 1
+          "winner_seats": [
+            2
+          ]
         },
         {
-          "amount": 7,
-          "winner_seat": 3,
+          "amount": 13,
           "eligible_seats": [
             0,
             3
           ],
-          "pot_number": 2
-        },
-        {
-          "amount": 6,
-          "winner_seat": 0,
-          "eligible_seats": [
-            0,
-            3
-          ],
-          "pot_number": 2
+          "winner_seats": [
+            3,
+            0
+          ]
         }
       ],
       "uncalled": [],

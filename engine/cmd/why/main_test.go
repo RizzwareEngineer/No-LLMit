@@ -95,7 +95,7 @@ func TestGenerateFailsLoudly(t *testing.T) {
 		"no such n":         {list: []pick{{hand, 99}}, want: "has no decision 99"},
 		"n is zero":         {list: []pick{{hand, 0}}, want: "has no decision 0"},
 		"one model twice":   {list: []pick{{hand, 16}, {"tbl_048a61-000031", 5}}, want: "already has a hand"},
-		"bad record":        {list: []pick{{hand, 3}}, change: func(r *history.HandRecord) { r.Result.Net["8"]++ }, want: "the net per seat"},
+		"bad record":        {list: []pick{{hand, 3}}, change: func(r *history.HandRecord) { r.Result.Net[8]++ }, want: "the net per seat"},
 		"no starting stack": {list: []pick{{hand, 3}}, change: func(r *history.HandRecord) { r.Config.StartingStack = 0 }, want: "no starting stack"},
 	} {
 		records, err := readRecords("../../history/testdata/why_hands.jsonl")

@@ -17,7 +17,7 @@ func TestADatabasePageRefusesUnreadableHandsAndKeepsTheHandsBeside(t *testing.T)
 	for i, doc := range []string{
 		`{"schema":3,"hand_id":"first"}`, `{"schema":2,"hand_id":"old"}`, `{"schema":4,"hand_id":"new"}`,
 		`{"schema":"3","hand_id":"text"}`, `{"schema":3.5,"hand_id":"half"}`, `{"schema":3,"hand_id":"kept"}`, `{"hand_id":"bare"}`,
-		`{"schema":3,"hand_id":"partial","seats":[{"seat":0},{"seat":4}],"aiev":{"0":2.5}}`,
+		`{"schema":3,"hand_id":"partial","seats":[{"seat":0},{"seat":4}],"result":{"net":{"0":0,"4":0}},"aiev":{"0":2.5}}`,
 	} {
 		rows = append(rows, fmt.Sprintf(`{"hand_id":"row %d","started_at":"2026-12-01T00:00:0%dZ","doc":%s}`, i, i, doc))
 	}

@@ -87,16 +87,18 @@ func TestReadHandsRefusesEveryOtherSchemaAndKeepsTheHandsBeside(t *testing.T) {
 	}
 }
 
-func TestReadHandsRefusesAHandInWhichASeatHasNoAllInEV(t *testing.T) {
+func TestReadHandsRefusesAHandInWhichASeatHasNoNetOrNoAllInEV(t *testing.T) {
 	var logged bytes.Buffer
 	before := log.Writer()
 	log.SetOutput(&logged)
 	t.Cleanup(func() { log.SetOutput(before) })
 	in := strings.Join([]string{
-		`{"schema":3,"hand_id":"first","seats":[{"seat":0},{"seat":4}],"aiev":{"0":0,"4":-2.5}}`,
-		`{"schema":3,"hand_id":"without","seats":[{"seat":0},{"seat":4}]}`,
-		`{"schema":3,"hand_id":"partial","seats":[{"seat":0},{"seat":4}],"aiev":{"0":2.5}}`,
-		`{"schema":3,"hand_id":"last","seats":[{"seat":0}],"aiev":{"0":0}}`,
+		`{"schema":3,"hand_id":"first","seats":[{"seat":0},{"seat":4}],"result":{"net":{"0":0,"4":0}},"aiev":{"0":0,"4":-2.5}}`,
+		`{"schema":3,"hand_id":"without","seats":[{"seat":0},{"seat":4}],"result":{"net":{"0":0,"4":0}}}`,
+		`{"schema":3,"hand_id":"partial","seats":[{"seat":0},{"seat":4}],"result":{"net":{"0":0,"4":0}},"aiev":{"0":2.5}}`,
+		`{"schema":3,"hand_id":"netless","seats":[{"seat":0},{"seat":4}],"aiev":{"0":0,"4":0}}`,
+		`{"schema":3,"hand_id":"short","seats":[{"seat":0},{"seat":4}],"result":{"net":{"0":0}},"aiev":{"0":0,"4":0}}`,
+		`{"schema":3,"hand_id":"last","seats":[{"seat":0}],"result":{"net":{"0":0}},"aiev":{"0":0}}`,
 	}, "\n")
 	hands, err := ReadHands(strings.NewReader(in))
 	if err != nil || len(hands) != 2 || hands[0].HandID != "first" || hands[0].AIEV[4] != -2.5 || hands[1].HandID != "last" {
@@ -105,6 +107,8 @@ func TestReadHandsRefusesAHandInWhichASeatHasNoAllInEV(t *testing.T) {
 	for _, want := range []string{
 		"!!! Skipping unreadable hand on line 2: hand without has no all-in EV for seat 0",
 		"!!! Skipping unreadable hand on line 3: hand partial has no all-in EV for seat 4",
+		"!!! Skipping unreadable hand on line 4: hand netless has no net for seat 0",
+		"!!! Skipping unreadable hand on line 5: hand short has no net for seat 4",
 	} {
 		if !strings.Contains(logged.String(), want) {
 			t.Errorf("logged %q, want %q", logged.String(), want)

@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"fmt"
 	"testing"
 	"time"
 
@@ -68,13 +67,13 @@ func TestACompletedHandWithNoDecisionIsSaved(t *testing.T) {
 	}
 	net := 0
 	for i, start := range []int{3, 7} {
-		n := h.Result.Net[fmt.Sprint(i)]
+		n := h.Result.Net[i]
 		net += n
 		if moved := tbl.gs.Players[i].Stack - start; moved != n {
 			t.Errorf("seat %d saved net %d, its stack moved by %d", i, n, moved)
 		}
 	}
-	if net != 0 || len(h.Result.Net) > 2 {
+	if net != 0 || len(h.Result.Net) != 2 {
 		t.Errorf("nets %v", h.Result.Net)
 	}
 }

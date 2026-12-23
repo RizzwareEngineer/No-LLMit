@@ -106,9 +106,9 @@ func TestFixtureScope(t *testing.T) {
 			Blinds: []history.BlindRecord{{Seat: 0, Amount: 5}, {Seat: 1, Amount: 10}},
 			Board:  []string{"2c", "7d", "9h", "Js", "3s"},
 			Result: history.HandResult{
-				Pots:     []history.PotRecord{{Amount: 10, WinnerSeat: 1, PotNumber: 1}},
+				Pots:     []history.PotRecord{{Amount: 10, EligibleSeats: []int{0, 1}, WinnerSeats: []int{1}}},
 				Showdown: []history.ShowdownRecord{{Seat: 0, HoleCards: []string{"4c", "5d"}}, {Seat: 1, HoleCards: []string{"Ah", "Kd"}}},
-				Net:      map[string]int{"0": -5, "1": 5},
+				Net:      map[int]int{0: -5, 1: 5},
 			},
 		}
 		if ev := AIEV(h); !reflect.DeepEqual(ev, map[int]float64{0: -5, 1: 5}) {
@@ -354,8 +354,8 @@ func TestProfileFiguresOfTheFixture(t *testing.T) {
 	})
 	t.Run("a hand the model put chips in and broke even on is neither its biggest pot won nor lost", func(t *testing.T) {
 		even := fixtureHands(t)[7]
-		even.Result.Net = map[string]int{"0": 0, "1": 10, "2": -10}
-		even.Result.Pots = []history.PotRecord{{Amount: 150, WinnerSeat: 1}}
+		even.Result.Net = map[int]int{0: 0, 1: 10, 2: -10}
+		even.Result.Pots = []history.PotRecord{{Amount: 150, EligibleSeats: []int{1}, WinnerSeats: []int{1}}}
 		c := modelsByName(Compute([]history.HandRecord{even}))[claude]
 		if c.BiggestPotWon != 0 || c.BiggestPotLost != 0 {
 			t.Errorf("Claude won %d lost %d, want 0 and 0", c.BiggestPotWon, c.BiggestPotLost)

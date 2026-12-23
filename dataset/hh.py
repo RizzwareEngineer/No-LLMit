@@ -76,7 +76,7 @@ def render(hand: dict, r: Replay) -> str:
         raise ValueError(f"{hand['hand_id']}: {len(played) - rendered} action(s) run past the board")
 
     net = {int(k): v for k, v in hand["result"]["net"].items()}
-    collected = {s: net.get(s, 0) + r.contributed[s] for s in seats if net.get(s, 0) + r.contributed[s] > 0}
+    collected = {s: net[s] + r.contributed[s] for s in seats if net[s] + r.contributed[s] > 0}
     if showdown:
         out.append("*** SHOW DOWN ***")
         for sd in showdown:

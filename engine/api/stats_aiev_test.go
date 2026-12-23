@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -72,7 +71,7 @@ func TestAFinishedHandCarriesTheAllInEVOfEverySeat(t *testing.T) {
 					t.Errorf("seat %d has no all-in EV in %v", s.Seat, c.hand.AIEV)
 				}
 				sum += ev
-				differs = differs || ev != float64(c.hand.Result.Net[strconv.Itoa(s.Seat)])
+				differs = differs || ev != float64(c.hand.Result.Net[s.Seat])
 			}
 			if len(c.hand.AIEV) != len(c.hand.Seats) || math.Abs(sum) > 1e-6 {
 				t.Errorf("all-in EV %v for %d seats adds up to %v", c.hand.AIEV, len(c.hand.Seats), sum)

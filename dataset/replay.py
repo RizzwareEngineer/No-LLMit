@@ -177,6 +177,8 @@ def check(hands, prompts_by_id, systems, seen, allow_empty_system_prompt=False):
             problems.append(f"{hid}: nets sum to {sum(net.values())}, not zero")
         aiev, names = h.get("aiev") or {}, set()
         for s in h["seats"]:
+            if net.get(str(s["seat"])) is None:
+                problems.append(f"{hid}: no net for seat {s['seat']}")
             if aiev.get(str(s["seat"])) is None:
                 problems.append(f"{hid}: no all-in EV for seat {s['seat']}")
             if s["name"] in names:
@@ -207,8 +209,8 @@ def check_seats(h, r, seat_rows):
     net = {int(k): v for k, v in h["result"]["net"].items()}
     for row in seat_rows:
         s = row["seat"]
-        if row["net"] != net.get(s, 0) or row["won"] - row["contributed"] != row["net"]:
-            problems.append(f"{h['hand_id']}: seat {s} net {row['net']} differs from result.net {net.get(s, 0)}")
+        if row["net"] != net[s] or row["won"] - row["contributed"] != row["net"]:
+            problems.append(f"{h['hand_id']}: seat {s} net {row['net']} differs from result.net {net[s]}")
         if row["won"] < 0:
             problems.append(f"{h['hand_id']}: seat {s} lost {-row['net']}, more than the {row['contributed']} it put in")
         most = sum(min(chips, row["contributed"]) for chips in r.contributed.values())
