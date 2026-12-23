@@ -1,7 +1,7 @@
 'use client';
 
 import { Eye, X } from '@phosphor-icons/react';
-import { AnimatePresence, inView, motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import PlaySoonButton from '@/components/PlaySoonButton';
 import DonateButton from '@/components/DonateButton';
@@ -25,7 +25,7 @@ import { SPACE } from '@/lib/spacing';
 import { BAR_H } from '@/lib/stageFit';
 import { BLUE, EASE_CURVE, MUTED, TEXT } from '@/lib/tokens';
 import { stakesText } from '@/lib/format';
-import { useTabVisible } from '@/lib/visible';
+import { intersectingNow, useTabVisible } from '@/lib/visible';
 
 export const ABOUT_ROOM = BAR_H + SPACE.s4 + SPACE.s3;
 const EXAMPLE = exampleDecision(EXAMPLE_USER_PROMPT, EXAMPLE_REPLY);
@@ -236,8 +236,9 @@ export default function About({ heading = 'h2', room = ABOUT_ROOM }: { heading?:
   const visible = useTabVisible();
   const [onScreen, setOnScreen] = useState(false);
   useEffect(() => {
-    const stop = inView(article.current!, () => { setOnScreen(true); return () => setOnScreen(false); });
-    return () => { stop(); setOnScreen(false); };
+    const io = new IntersectionObserver(es => setOnScreen(intersectingNow(es)));
+    io.observe(article.current!);
+    return () => io.disconnect();
   }, []);
   const runs = loopRuns(loop, tab === 'how', onScreen, visible);
   useEffect(() => {
@@ -261,7 +262,7 @@ export default function About({ heading = 'h2', room = ABOUT_ROOM }: { heading?:
   };
   const close = () => {
     if (!sheet) return;
-    setSheet(null);
+    setSheet(now => (now?.k === sheet.k ? null : now));
     [...(article.current?.querySelectorAll<HTMLElement>(openerOf(sheet.k)) ?? [])].find(b => b.offsetParent)?.focus({ preventScroll: true });
   };
   const toggle = (k: Opened['k']) => (sheet?.k === k ? close() : open(k));

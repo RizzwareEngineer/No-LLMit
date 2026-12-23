@@ -258,6 +258,10 @@ test('one panel is open at a time: another step, the caveats, a prompt panel or 
   await page.keyboard.press('Escape');
   await expect(anySheet(page)).toHaveCount(0);
   await expect(action(page, 1)).toBeFocused();
+  await action(page, 1).click(IN_VIEW);
+  await expect(sheet(page, 1)).toBeVisible();
+  await action(page, 1).click(IN_VIEW);
+  await expect(anySheet(page)).toHaveCount(0);
 
   for (const opener of [action(page, 1), caveatsButton(page)]) {
     await opener.click(IN_VIEW);
@@ -268,6 +272,19 @@ test('one panel is open at a time: another step, the caveats, a prompt panel or 
     await expect(opener).toBeVisible();
     await expect(anySheet(page)).toHaveCount(0);
   }
+});
+
+test('a click on the close button of a panel that is fading out leaves the panel that replaced it open', async ({ page }) => {
+  await routeToFrozenEngine(page);
+  await openAbout(page);
+  await toStep(page, 1);
+  await caveatsButton(page).click(IN_VIEW);
+  const x = caveatsSheet(page).getByRole('button', { name: 'Close caveats' });
+  await expect(x).toBeVisible();
+  await action(page, 1).dispatchEvent('click');
+  await x.dispatchEvent('click');
+  await expect(caveatsSheet(page)).toHaveCount(0);
+  await expect(sheet(page, 1)).toBeVisible();
 });
 
 test('a click on the held step closes its open panel at once', async ({ page }) => {
