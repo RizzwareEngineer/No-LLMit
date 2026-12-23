@@ -3,6 +3,7 @@
 import { SPACE } from '@/lib/spacing';
 import { memo, useLayoutEffect, useRef } from 'react';
 import Link from 'next/link';
+import { noticeLabel } from '@/components/live/status';
 import PokerTable from '@/components/table/PokerTable';
 import { DonateButton, DonationLines } from '@/components/Donation';
 import { TableBigBlind } from '@/lib/amounts';
@@ -30,7 +31,7 @@ function Cell({ t, tw, th, far }: { t: TableView; tw: number; th: number; far: b
   const head = (
     <div className="flex items-center gap-s2 whitespace-nowrap overflow-hidden" style={{ height: LABEL_H - SPACE.s1, marginBottom: SPACE.s1 }}>
       <span className="text-body leading-5 font-bold tabular-nums text-ink">{label}</span>
-      {t.notice && <span className="text-body leading-5 font-semibold text-loss">{t.notice.kind === 'closed' ? 'Closed' : 'Paused'}</span>}
+      {t.notice && <span className="text-body leading-5 font-semibold text-loss">{noticeLabel(t.notice)}</span>}
     </div>
   );
   if (t.off) return (

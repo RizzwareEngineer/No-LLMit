@@ -14,7 +14,7 @@ import { MUTED } from '@/lib/tokens';
 
 const EDGE_FADE = 24;
 const NAME_W = 'w-[30%]', VALUE_W = 'w-20', HANDS_W = 'w-24';
-const GLIDE = 'motion-safe:transition-[left,width] motion-safe:duration-300 motion-safe:ease-out';
+const SLIDE = 'motion-safe:transition-[left,width] motion-safe:duration-300 motion-safe:ease-out';
 const at = ([lo, hi]: [number, number], v: number) => Math.min(100, Math.max(0, ((v - lo) / (hi - lo)) * 100));
 const edgeMask = (l: boolean, r: boolean) => (l || r ? `linear-gradient(to right, ${l ? `transparent, black ${EDGE_FADE}px` : 'black'}, ${r ? `black calc(100% - ${EDGE_FADE}px), transparent` : 'black'})` : undefined);
 
@@ -39,10 +39,10 @@ function RankRow({ name, m, acting, scale, index }: { name: string; m: ModelStat
         {acting && <span className="shrink-0 text-muted">acting</span>}
       </span>
       <span className="relative flex-1 min-w-0 self-stretch">
-        <span aria-hidden className={`absolute inset-y-0 w-px ${GLIDE} bg-ink/40`} style={{ left: `${at(scale, 0)}%` }} />
-        {ci && <span aria-hidden className={`absolute top-1/2 -translate-y-1/2 h-1.5 rounded-full ${GLIDE}`}
+        <span aria-hidden className={`absolute inset-y-0 w-px ${SLIDE} bg-ink/40`} style={{ left: `${at(scale, 0)}%` }} />
+        {ci && <span aria-hidden className={`absolute top-1/2 -translate-y-1/2 h-1.5 rounded-full ${SLIDE}`}
           style={{ left: `${l}%`, width: `${r - l}%`, background: color, opacity: 0.25, maskImage: edgeMask(ci[0] < scale[0], ci[1] > scale[1]), WebkitMaskImage: edgeMask(ci[0] < scale[0], ci[1] > scale[1]) }} />}
-        {m && <span aria-hidden className={`absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ${GLIDE}`} style={{ left: `${at(scale, m.bb100)}%`, background: color }} />}
+        {m && <span aria-hidden className={`absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ${SLIDE}`} style={{ left: `${at(scale, m.bb100)}%`, background: color }} />}
         {m && ci && <span className="sr-only">{ciTitle(m)}</span>}
       </span>
       <span className={`${VALUE_W} shrink-0 text-right font-bold whitespace-nowrap`} style={{ color: m ? netColor(m.bb100) : MUTED }}>{m ? signed(m.bb100, 1) : DASH}</span>
@@ -59,7 +59,7 @@ function RankAxis({ scale }: { scale: [number, number] }) {
       <span className={`${NAME_W} shrink-0`} />
       <span className="relative flex-1 min-w-0">
         {far(scale[0]) && <span className="absolute left-0">{signed(scale[0], 0)}</span>}
-        <span className={`absolute -translate-x-1/2 ${GLIDE}`} style={{ left: `${zero}%` }}>0</span>
+        <span className={`absolute -translate-x-1/2 ${SLIDE}`} style={{ left: `${zero}%` }}>0</span>
         {far(scale[1]) && <span className="absolute right-0">{signed(scale[1], 0)}</span>}
       </span>
       <span className={`${VALUE_W} shrink-0`} />
