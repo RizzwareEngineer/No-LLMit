@@ -11,9 +11,9 @@ import { SEATS } from '@/lib/constants';
 import { defaultTableOf } from '@/lib/tableSwitches';
 import { runningTables } from '@/lib/stream';
 import { ALL_TABLES, ModelStats, StatsResponse, type LiveTable, leaderBy, netColor, signedBrief, statsFields, tableMatchups } from '@/lib/stats';
-import { type AtTable, Timeline, matchupsAt, playedAt, profilesAt, sampleAt, syncAttrs, useReplayHand, useReplaySnap, useTimeline } from '@/lib/timeline';
+import { type AtTable, Timeline, lastAtOrBefore, matchupsAt, playedAt, profilesAt, sampleAt, syncAttrs, useReplay, useReplayHand, useReplaySnap, useTimeline } from '@/lib/timeline';
 import { useTabVisible } from '@/lib/visible';
-import { atHands, timelineRefresh } from '@/lib/replay';
+import { atHands, timelineDue } from '@/lib/replay';
 import { MUTED, TEXT } from '@/lib/tokens';
 
 export const ASIDE = 'flex flex-wrap items-center gap-x-s4 gap-y-s1 min-w-0';
@@ -51,15 +51,16 @@ export type StatsProps = { stats: StatsResponse | null; error: string | null; ta
 
 export const useStatsFields = (data: StatsResponse | null) => useMemo(() => statsFields(data), [data]);
 
-function useTimelineAsk(want: number | undefined, seen: boolean, near: boolean) {
+function useTimelineAsk(hands: number | undefined, seen: boolean, near: boolean) {
   const shown = useTabVisible();
-  const [ask, setAsk] = useState<number | undefined>();
-  if (want !== undefined && want !== ask && shown && (seen || (ask === undefined && near))) setAsk(want);
-  return ask;
+  const replaying = useReplay(p => p < 1);
+  const [asked, setAsked] = useState<number | undefined>();
+  if (hands !== undefined && timelineDue(asked, hands, replaying) && shown && (seen || (asked === undefined && near))) setAsked(hands);
+  return asked;
 }
 
 export function useLiveTimeline(hands: number | undefined, seen: boolean, near: boolean) {
-  const fetched = useTimeline(useTimelineAsk(timelineRefresh(hands), seen, near));
+  const fetched = useTimeline(useTimelineAsk(hands, seen, near));
   return useMemo(() => atHands(fetched, hands), [fetched, hands]);
 }
 
@@ -87,13 +88,14 @@ export function AtHand({ tl, models, at, children }: { tl: Timeline | null; mode
 
 function useProfilesAt(tl: Timeline | null, models: ModelStats[]) {
   const want = useReplaySnap(tl);
-  const [i, setI] = useState(want);
+  const [snap, setSnap] = useState(want);
   const at = useRef(0);
   useEffect(() => {
-    if (want === i) return;
-    const t = setTimeout(() => { at.current = performance.now(); setI(want); }, Math.max(0, at.current + SLIDE_MS - performance.now()));
+    if (want === snap) return;
+    const t = setTimeout(() => { at.current = performance.now(); setSnap(want); }, Math.max(0, at.current + SLIDE_MS - performance.now()));
     return () => clearTimeout(t);
-  }, [want, i]);
+  }, [want, snap]);
+  const i = snap === null ? null : lastAtOrBefore(tl!.snaps, snap);
   return useMemo(
     () => (i === null ? { shown: models, pending: [], hand: null } : { ...profilesAt(tl!, models, i), hand: i < 0 ? 0 : tl!.snaps[i] }),
     [tl, models, i],
