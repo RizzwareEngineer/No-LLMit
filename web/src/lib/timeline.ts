@@ -218,11 +218,14 @@ export function matchupsAt(tl: Timeline, models: ModelStats[], hand: number, at?
   const table = at && tl.tables.indexOf(at.key);
   if (table === -1) return models.map(m => ({ ...m, hands: 0, net_chips: 0, bb100: 0, vs: {} }));
   const vs = new Map<string, Record<string, { pots: null; net_chips: number; hands: number }>>(models.map(m => [m.name, {}]));
-  for (const [i, a] of models.entries()) for (const b of models.slice(i + 1)) {
-    const hands = handsAt(tl, [a.name, b.name], hand, table);
+  const seated = at ? tl.lineups.flatMap(r => (r.table === table ? [...r.seated] : [])) : [];
+  const names = [...new Set([...vs.keys(), ...seated])];
+  for (const [i, { name }] of models.entries()) for (const other of names.slice(i + 1)) {
+    const hands = handsAt(tl, [name, other], hand, table);
     if (!hands) continue;
-    vs.get(a.name)![b.name] = { pots: null, net_chips: 0, hands };
-    vs.get(b.name)![a.name] = { pots: null, net_chips: 0, hands };
+    vs.get(name)![other] = { pots: null, net_chips: 0, hands };
+    const back = vs.get(other);
+    if (back) back[name] = { pots: null, net_chips: 0, hands };
   }
   for (const p of at ? tl.tablePairs.filter(p => p.table === table) : tl.pairs) {
     const i = lastAtOrBefore(p.at, hand);

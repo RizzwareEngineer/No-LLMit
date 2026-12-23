@@ -140,6 +140,37 @@ describe('the replay timeline of one table', () => {
   });
 });
 
+describe('a table that a model has left', () => {
+  const tl = parse({
+    ...defaults,
+    hands: 10, models: ['A', 'B', 'C', 'D'],
+    profiles: base.profiles, matchups: base.matchups, tables: base.tables,
+    lineups: [[1, 0, 1], [3, 0, 1, 2], [6, 0, 1], [9, 0, 3]], lineup_tables: [0, 0, 0, 1],
+    hand_tables: [0, 0, 0, 0, 0, 0, 0, 0, 1, 1],
+    table_matchups: { fields: ['hand', 'table', 'a', 'b', 'chips'], rows: [[2, 0, 0, 1, 30], [4, 0, 0, 2, 50], [5, 0, 0, 2, -10], [9, 1, 0, 3, 70]] },
+    table_nets: { fields: ['hand', 'table', 'model', 'chips'], rows: [[2, 0, 0, 30], [2, 0, 1, -30], [4, 0, 0, 50], [4, 0, 2, -50], [5, 0, 0, -10], [5, 0, 2, 10], [9, 1, 0, 70], [9, 1, 3, -70]] },
+  });
+  const shown = [model({ name: 'A' }), model({ name: 'B' })];
+  const at = (hand: number) => matchupsAt(tl, shown, hand, { key: '1-2-200bb', bigBlind: 2 });
+
+  it('keeps it among the opponents of the models shown, from its first hand on, so a row adds up to its own result', () => {
+    expect(at(2).map(m => Object.keys(m.vs))).toEqual([['B'], ['A']]);
+    expect(at(4)[0].vs.C).toEqual({ pots: null, net_chips: 50, hands: 2 });
+    for (const hand of [5, 6, 10]) {
+      const [a, b] = at(hand);
+      expect(a.vs.C, `hand ${hand}`).toEqual({ pots: null, net_chips: 40, hands: 3 });
+      expect(b.vs.C, 'met, and no chips either way').toEqual({ pots: null, net_chips: 0, hands: 3 });
+      expect([a, b].map(m => m.name)).toEqual(['A', 'B']);
+      for (const m of [a, b]) expect(Object.values(m.vs).reduce((sum, v) => sum + v.net_chips, 0)).toBe(m.net_chips);
+    }
+  });
+
+  it('lists nobody who sat only at another table, and nobody else under All tables', () => {
+    expect(at(10).flatMap(m => Object.keys(m.vs)).includes('D')).toBe(false);
+    expect(matchupsAt(tl, shown, 10).map(m => Object.keys(m.vs))).toEqual([['B'], ['A']]);
+  });
+});
+
 describe('onTable', () => {
   const tl = { hands: 50, snaps: [25, 50], profiles: [new Map([['A', { hands: 10 }]]), new Map([['A', { hands: 10 }], ['B', { hands: 20 }]])] } as unknown as Timeline;
 
