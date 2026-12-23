@@ -3,7 +3,7 @@ import type { Overview } from '@/components/overview/useWay';
 import ReasoningPanel, { Caption } from '@/components/ReasoningPanel';
 import { hasOverview } from '@/lib/overviewMachine';
 import type { TableView } from '@/lib/stream';
-import { type ViewReason, reasonWholeOf, viewReasonOf } from '@/lib/tableMotion';
+import { type ViewReason, reasonWholeOf, viewReasonOf } from '@/components/table/reasoning';
 
 const turnKeyOf = ({ gameState, display }: TableView) => (display ? `${gameState?.handNumber ?? 0}:${display.turn}` : '');
 
