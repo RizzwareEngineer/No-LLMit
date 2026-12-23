@@ -4,24 +4,22 @@ import { useCallback, useMemo, useState, useEffect, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import { GameStream } from '@/lib/api';
 import { StatsResponse } from '@/lib/stats';
-import { DEFAULT_TABLE } from '@/lib/tableSwitches';
-import { EMPTY_TABLE, TableView, Tables, applyStats, applyTables, arrive, tableFor } from '@/lib/stream';
-import { keyedTables } from '@/lib/tables';
+import { type Tables, applyStats, applyTables, arrive } from '@/lib/stream';
+import { type KeyedTable, keyedTables } from '@/lib/tables';
 
 const OFFLINE_AFTER_MS = 4000;
 
-type Connection = 'connecting' | 'open' | 'down' | 'gave_up';
+export type Connection = 'connecting' | 'open' | 'down' | 'gave_up';
 
 interface UseGameStateReturn {
-  table: TableView;
   connection: Connection;
   stats: StatsResponse | null;
-  tables: (TableView & { key: string })[];
+  tables: KeyedTable[];
   epoch: number;
   retry: () => void;
 }
 
-export function useGameState(focus: string | null = null): UseGameStateReturn {
+export function useGameState(): UseGameStateReturn {
   const [tables, setTables] = useState<Tables>({});
   const [stats, setStats] = useState<StatsResponse | null>(null);
   const [connection, setConnection] = useState<Connection>('connecting');
@@ -29,7 +27,6 @@ export function useGameState(focus: string | null = null): UseGameStateReturn {
   const streamRef = useRef<GameStream | null>(null);
 
   const all = useMemo(() => keyedTables(tables), [tables]);
-  const table = tableFor(all, focus, DEFAULT_TABLE) ?? EMPTY_TABLE;
 
   useEffect(() => {
     const stream = new GameStream();
@@ -86,12 +83,5 @@ export function useGameState(focus: string | null = null): UseGameStateReturn {
   }, []);
 
   const retry = useCallback(() => streamRef.current?.retry(), []);
-  return useMemo(() => ({
-    table,
-    connection,
-    stats,
-    tables: all,
-    epoch,
-    retry,
-  }), [table, connection, stats, all, epoch, retry]);
+  return useMemo(() => ({ connection, stats, tables: all, epoch, retry }), [connection, stats, all, epoch, retry]);
 }

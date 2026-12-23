@@ -7,29 +7,20 @@ import PokerTable from '@/components/PokerTable';
 import DonateButton from '@/components/DonateButton';
 import { DonationLines } from '@/components/about/content';
 import { TableBigBlind } from '@/lib/amounts';
+import type { Place } from '@/components/overview/useRoom';
+import { TABLE_H, TABLE_W } from '@/lib/sizes';
 import type { TableView } from '@/lib/stream';
-import { GY, LABEL_H, TABLE_H, TABLE_W, type Grid } from '@/lib/tableGrid';
+import { GY, LABEL_H, tableLabel } from '@/lib/tableGrid';
 import { tableProps } from '@/lib/tableProps';
+import type { KeyedTable } from '@/lib/tables';
+import { pushFocus } from '@/lib/tableSwitches';
 import { LOSS, TEXT } from '@/lib/tokens';
-import { stakesText } from '@/lib/format';
 
-
-type KeyedTable = TableView & { key: string };
-
-const DOWN = LOSS;
-export const ZOOM_MS = 360;
-
-const stakesOf = (t: TableView) => t.gameState?.stakes ?? { smallBlind: 0, bigBlind: 0 };
-export const tableLabel = (t: TableView) => {
-  const { smallBlind, bigBlind } = stakesOf(t);
-  return `${stakesText(smallBlind, bigBlind)}${t.startingStack && bigBlind ? ` · ${t.startingStack / bigBlind} BB` : ''}`;
-};
-
-const SmallTable = memo(function SmallTable({ t, width, far = false, named = false }: { t: TableView; width: number; far?: boolean; named?: boolean }) {
+const SmallTable = memo(function SmallTable({ t, width, far }: { t: TableView; width: number; far: boolean }) {
   const scale = width / TABLE_W;
   return (
-    <TableBigBlind.Provider value={stakesOf(t).bigBlind || null}>
-      <div data-small-table inert={!named || undefined} aria-hidden={!named || undefined} className={named ? 'pointer-events-none' : undefined} style={{ width, height: TABLE_H * scale }}>
+    <TableBigBlind.Provider value={t.gameState?.stakes.bigBlind || null}>
+      <div data-small-table className="pointer-events-none" style={{ width, height: TABLE_H * scale }}>
         <div style={{ width: TABLE_W, transform: `scale(${scale})`, transformOrigin: '0 0', WebkitTextSizeAdjust: '100%', textSizeAdjust: '100%' }}>
           <PokerTable {...tableProps(t)} still surface="small" lod={far ? 'far' : undefined} />
         </div>
@@ -38,19 +29,19 @@ const SmallTable = memo(function SmallTable({ t, width, far = false, named = fal
   );
 });
 
-function Cell({ t, tw, th, far, onOpen }: { t: KeyedTable; tw: number; th: number; far: boolean; onOpen: (key: string) => void }) {
+function Cell({ t, tw, th, far }: { t: KeyedTable; tw: number; th: number; far: boolean }) {
   const label = tableLabel(t), name = `Table ${label.replace(' · ', ', ')}`;
   const head = (
     <div className="flex items-center gap-s2 whitespace-nowrap overflow-hidden" style={{ height: LABEL_H - SPACE.s1, marginBottom: SPACE.s1 }}>
       <span className="text-body leading-5 font-bold tabular-nums" style={{ color: TEXT }}>{label}</span>
-      {t.notice && <span className="text-body leading-5 font-semibold" style={{ color: DOWN }}>{t.notice.kind === 'closed' ? 'Closed' : 'Paused'}</span>}
+      {t.notice && <span className="text-body leading-5 font-semibold" style={{ color: LOSS }}>{t.notice.kind === 'closed' ? 'Closed' : 'Paused'}</span>}
     </div>
   );
   if (t.off) return (
     <div role="link" aria-disabled="true" data-overview-cell={t.key} aria-label={name} className="block opacity-40" style={{ width: tw }}>
       {head}
       <div className="relative rounded" style={{ width: tw, height: th }}>
-        <SmallTable t={t} width={tw} far={far} named />
+        <SmallTable t={t} width={tw} far={far} />
       </div>
     </div>
   );
@@ -60,13 +51,13 @@ function Cell({ t, tw, th, far, onOpen }: { t: KeyedTable; tw: number; th: numbe
       prefetch={false}
       data-overview-cell={t.key}
       aria-label={name}
-      onClick={e => { if (e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) { e.preventDefault(); onOpen(t.key); } }}
+      onClick={e => { if (e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) { e.preventDefault(); pushFocus(t.key); } }}
       className="group block rounded outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[rgb(31,111,196)]"
       style={{ width: tw }}
     >
       {head}
       <div className="relative rounded transition-[transform,box-shadow] duration-150 ease-out group-hover:-translate-y-0.5 group-hover:shadow-[0_0_0_2px_rgba(31,111,196,0.6),0_8px_20px_rgba(15,15,15,0.14)] group-focus-visible:-translate-y-0.5 group-focus-visible:shadow-[0_0_0_2px_rgba(31,111,196,0.6),0_8px_20px_rgba(15,15,15,0.14)]" style={{ width: tw, height: th }}>
-        <SmallTable t={t} width={tw} far={far} named />
+        <SmallTable t={t} width={tw} far={far} />
       </div>
     </Link>
   );
@@ -89,25 +80,30 @@ function GreyedHint({ onHeight }: { onHeight: (h: number) => void }) {
   );
 }
 
-export default function TablesOverview({ tables, grid, nearW, onOpen, onHint }: { tables: KeyedTable[]; grid: Grid; nearW: number; onOpen: (key: string) => void; onHint: (h: number) => void }) {
+function Tables({ tables, place: { room, grid }, onHint }: { tables: KeyedTable[]; place: Place; onHint: (h: number) => void }) {
   const byKey = new Map(tables.map(t => [t.key, t]));
   const { cols, tw, th, gx, rows } = grid;
-  const far = tw < nearW;
   return (
     <div data-overview className="absolute inset-0 flex flex-col items-center justify-center">
       {tw > 0 && (
         <div className="flex flex-col items-center" style={{ width: cols * tw + (cols - 1) * gx, rowGap: GY }}>
           {rows.map((row, r) => (
             <div key={r} className="flex justify-center" style={{ columnGap: gx }}>
-              {row.map(k => {
-                const t = byKey.get(k)!;
-                return <Cell key={t.key} t={t} tw={tw} th={th} far={far} onOpen={onOpen} />;
-              })}
+              {row.map(k => <Cell key={k} t={byKey.get(k)!} tw={tw} th={th} far={tw < room.tableWidth} />)}
             </div>
           ))}
         </div>
       )}
       {tables.some(t => t.off) && <GreyedHint onHeight={onHint} />}
+    </div>
+  );
+}
+
+export default function TablesOverview({ tables, place, seen, onHint, ref }: { tables: KeyedTable[]; place: Place; seen: boolean; onHint: (h: number) => void; ref: React.Ref<HTMLDivElement> }) {
+  const { left, top, width, height } = place.room;
+  return (
+    <div ref={ref} className="absolute z-20" data-hidden={seen ? undefined : ''} style={{ left, top, width, height, ...(seen ? null : { pointerEvents: 'none' }) }} aria-hidden={!seen || undefined}>
+      <Tables tables={tables} place={place} onHint={onHint} />
     </div>
   );
 }
