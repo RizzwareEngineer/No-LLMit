@@ -69,6 +69,32 @@ func TestAHandAllInFromTheBlindsPausesBeforeEveryStreet(t *testing.T) {
 	}
 }
 
+func TestTheLastAllInOnTheRiverEndsTheHandWithoutAnotherPause(t *testing.T) {
+	tbl := testTable(t)
+	tbl.floor.pace = 1e-6
+	tbl.floor.models = fakeModels{decide: func(req client.DecisionRequest, _ time.Duration) (*client.LLMDecisionResponse, error) {
+		r := reply(req.LegalActions[1].Type, 0)
+		if len(req.Streets) == 4 {
+			r = reply(req.LegalActions[len(req.LegalActions)-1].Type, 0)
+		}
+		return &r, nil
+	}}
+	if err := tbl.dealHand(); err != nil {
+		t.Fatal(err)
+	}
+	allIn := 0
+	tbl.pause = func(time.Duration) {
+		if tbl.gs.IsStreetDue() {
+			t.Errorf("a pause on the %s with nobody left to act", tbl.gs.Street)
+		}
+		allIn = tbl.gs.CountInHand() - tbl.gs.CountAbleToAct()
+	}
+	tbl.playStreets()
+	if board := len(tbl.gs.CommunityCards); board != 5 || allIn < 2 {
+		t.Errorf("%d cards on the board and %d players all-in, want 5 and at least 2", board, allIn)
+	}
+}
+
 func TestAFallbackMovePausesForTheShortestReadingTime(t *testing.T) {
 	unread, rejected := reply("FOLD", 0), reply("CHECK", 0)
 	unread.Status = history.StatusIllegal
