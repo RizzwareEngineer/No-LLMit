@@ -10,7 +10,6 @@ import { useRowFit } from './useRowFit';
 import type { ProfilesView, ViewChange } from './view';
 import { GLIDE, GLIDE_MS } from '@/lib/glide';
 import { type ModelStats, NOT_SEATED, NOT_SEATED_HINT } from '@/lib/stats';
-import { MUTED, TEXT } from '@/lib/tokens';
 
 function useMove(look: Look): Transition {
   const [was, setWas] = useState(look), [opening, setOpening] = useState(false);
@@ -27,7 +26,7 @@ function GroupRow() {
   return (
     <tr className="add-in">
       <td className={CARD.pin} />
-      {CARD_GROUPS.map(g => <th key={g.label} scope="colgroup" colSpan={g.columns.length} className="px-s2 pt-s1 pb-s1 text-left font-semibold text-body border-b border-notion" style={{ color: TEXT }}>{g.label}</th>)}
+      {CARD_GROUPS.map(g => <th key={g.label} scope="colgroup" colSpan={g.columns.length} className="px-s2 pt-s1 pb-s1 text-left font-semibold text-body border-b border-line text-ink">{g.label}</th>)}
     </tr>
   );
 }
@@ -37,8 +36,8 @@ const CARD_TEXT = { fontSize: 'var(--card-fs)' };
 
 function NotSeated({ names }: { names: string[] }) {
   return (
-    <tbody className="add-in" style={{ color: MUTED }}>
-      <tr className="border-t border-notion" title={NOT_SEATED_HINT}>
+    <tbody className="add-in text-muted">
+      <tr className="border-t border-line" title={NOT_SEATED_HINT}>
         <td colSpan={WHOLE_WIDTH} className={`${CARD.cell} pt-s2 text-body`}>
           <span className="font-semibold">{NOT_SEATED}</span>
           <span className="sr-only">: {NOT_SEATED_HINT}</span>
@@ -65,8 +64,8 @@ export default function ProfilesTable({ look, rows, view, change }: { look: Look
       <caption className="sr-only">Profiles per model. Column headers sort the table; the info buttons explain each stat.</caption>
       <thead>
         {opened && <GroupRow />}
-        <tr className={`border-b border-notion ${look.headRow}`}>
-          <th scope="col" className={`${head} ${look.pin} text-left font-semibold align-bottom`} style={{ color: MUTED }}>
+        <tr className={`border-b border-line ${look.headRow}`}>
+          <th scope="col" className={`${head} ${look.pin} text-left font-semibold align-bottom text-muted`}>
             <Glides at={String(opened)} move={GLIDE}><span className={opened ? '' : '@max-2xs:sr-only'}>Model</span></Glides>
           </th>
           {look.columns.map(c => <HeaderCell key={c.key} column={c} sort={sort} onSort={opened ? () => change({ type: 'sort', key: c.key }) : undefined} className={`${head} ${look.figure} ${fadesIn(look, c) ? 'add-in' : ''}`} />)}
@@ -77,8 +76,8 @@ export default function ProfilesTable({ look, rows, view, change }: { look: Look
         {rows.noHands.map(name => <DashRow key={name} name={name} look={look} />)}
       </tbody>
       {rows.elsewhere.length > 0 && (
-        <tbody className="add-in divide-y divide-black/10 border-t-2 border-[rgba(55,53,47,0.16)]" style={CARD_TEXT}>
-          <tr><td colSpan={WHOLE_WIDTH} className={`${CARD.cell} pt-s3 pb-s1 text-body font-semibold`} style={{ color: MUTED }}>Not at the table</td></tr>
+        <tbody className="add-in divide-y divide-black/10 border-t-2 border-rule" style={CARD_TEXT}>
+          <tr><td colSpan={WHOLE_WIDTH} className={`${CARD.cell} pt-s3 pb-s1 text-body font-semibold text-muted`}>Not at the table</td></tr>
           {rows.elsewhere.map(m => row(m, plainFigures(m, look.columns), null))}
         </tbody>
       )}

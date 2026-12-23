@@ -5,7 +5,6 @@ import { InfoButton, Tip, useTip } from '@/components/ui';
 import { GLIDE } from '@/lib/glide';
 import { type ProfileSort, ariaSortOf } from '@/lib/sorting';
 import { STAT_DEFINITIONS } from '@/lib/stats';
-import { MUTED, TEXT } from '@/lib/tokens';
 
 function inTwoLines(label: string) {
   const words = label.split(' '), above = words.length > 1 ? Math.ceil(words.length / 2) : 0;
@@ -25,8 +24,7 @@ export default function HeaderCell({ column, sort, onSort, className }: { column
     <th
       scope="col"
       aria-sort={way}
-      className={`${className} font-semibold text-right align-bottom leading-tight max-md:whitespace-nowrap`}
-      style={{ color: sort.key === column.key ? TEXT : MUTED }}
+      className={`${className} font-semibold text-right align-bottom leading-tight max-md:whitespace-nowrap ${sort.key === column.key ? 'text-ink' : 'text-muted'}`}
       {...(onSort && tip.hover)}
     >
       <Glides at={String(!onSort)} move={GLIDE}>

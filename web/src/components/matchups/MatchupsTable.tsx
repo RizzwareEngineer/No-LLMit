@@ -1,7 +1,7 @@
 import { memo } from 'react';
 import { motion } from 'motion/react';
 import LLMLogo from '@/components/LLMLogo';
-import { LEADS, type Look, PIN, joining } from './look';
+import { LEADS_OVER_WHITE, type Look, PIN, joining } from './look';
 import type { Cell, MatchupRow } from './rows';
 import { RankNumber } from './Names';
 import type { Size } from './size';
@@ -10,7 +10,6 @@ import type { Spot } from './useHover';
 import { SEATS } from '@/lib/tables';
 import { GLIDE } from '@/lib/glide';
 import { DASH } from '@/lib/stats';
-import { TEXT } from '@/lib/tokens';
 
 const CORNER = `p-0 ${PIN} top-0 z-[1]`;
 
@@ -38,8 +37,8 @@ function MatchupCell({ cell, figure, look, lit, className }: { cell: Cell; figur
       data-glide={look.oneTable ? key : undefined}
       tabIndex={!look.oneTable || itself ? undefined : lit ? 0 : -1}
       title={named ? cell.title : undefined}
-      className={`p-0 rounded-sm text-center ${met ? 'relative whitespace-nowrap overflow-hidden' : ''} ${className}`}
-      style={{ color, background, outline: lit && (met || look.oneTable) ? `2px solid ${TEXT}` : undefined }}
+      className={`p-0 rounded-sm text-center ${met ? 'relative whitespace-nowrap overflow-hidden' : ''} ${lit && (met || look.oneTable) ? 'outline-2 outline-ink' : ''} ${className}`}
+      style={{ color, background }}
     >
       {met ? !named && <Figure text={figure} opened={look.opened} fadesIn={look.figures === 'fading in'} />
         : !itself && look.opened && <span aria-hidden>{DASH}</span>}
@@ -50,7 +49,7 @@ function MatchupCell({ cell, figure, look, lit, className }: { cell: Cell; figur
 
 export default function MatchupsTable({ rows, figures, look, size, spot, best }: { rows: MatchupRow[]; figures: Figures; look: Look; size: Size; spot: Spot | null; best?: string }) {
   const { opened } = look, logo = !opened ? 16 : rows.length > SEATS ? 20 : 24;
-  const edge = (name: string) => (opened ? `0 0 0 1px white${spot?.col === name ? `, inset 0 -2px 0 ${TEXT}` : ''}` : undefined);
+  const edge = (name: string) => (opened ? spot?.col === name ? 'shadow-[0_0_0_1px_white,inset_0_-2px_0_var(--color-ink)]' : 'shadow-[0_0_0_1px_white]' : '');
   return (
     <table className="w-full h-full table-fixed border-separate border-spacing-px">
       <caption className="sr-only">Matchups: big blinds each row model won from each column model per 100 hands they were dealt in together, in bb/100 rank order</caption>
@@ -59,7 +58,7 @@ export default function MatchupsTable({ rows, figures, look, size, spot, best }:
         <tr style={{ height: size.strip - 1 }}>
           <th aria-hidden className={opened ? CORNER : 'p-0'} />
           {rows.map(({ name, joins }, i) => (
-            <th key={name} scope="col" title={name} className={`${opened ? CORNER : 'p-0'} font-semibold rounded-sm ${joining(joins)}`} style={{ background: name === best ? `linear-gradient(${LEADS}, ${LEADS}) white` : undefined, boxShadow: edge(name) }}>
+            <th key={name} scope="col" title={name} className={`${opened ? CORNER : 'p-0'} font-semibold rounded-sm ${name === best ? LEADS_OVER_WHITE : ''} ${edge(name)} ${joining(joins)}`}>
               <Heading name={name} rank={i + 1} logo={logo} look={look} />
             </th>
           ))}

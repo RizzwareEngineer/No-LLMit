@@ -5,11 +5,10 @@ import { placeBeside } from './place';
 import type { Spot } from './useHover';
 import { signed } from '@/lib/format';
 import { MIN_PAIR_HANDS, chips, netColor, plural } from '@/lib/stats';
-import { MUTED, TEXT, TIP_SHADOW } from '@/lib/tokens';
 
 const WIDEST = 480, MARGIN = 8;
 const Bold = ({ children }: { children: React.ReactNode }) => <span className="font-bold">{children}</span>;
-const Line = ({ children }: { children: React.ReactNode }) => <div style={{ color: MUTED }}>{children}</div>;
+const Line = ({ children }: { children: React.ReactNode }) => <div className="text-muted">{children}</div>;
 
 function Pair({ cell: { row, col, met } }: { cell: Cell }) {
   if (!met) return <div><Bold>{row}</Bold> and <Bold>{col}</Bold> {NEVER_MET}.</div>;
@@ -40,8 +39,8 @@ function Card({ spot, children }: { spot: Spot; children: React.ReactNode }) {
     <div
       ref={usePlace(spot)}
       role="tooltip"
-      className="absolute z-10 pointer-events-none rounded bg-white px-s3 py-s2 text-body leading-snug tabular-nums w-max"
-      style={{ left: 0, top: 0, maxWidth: `min(${WIDEST}px, 100% - ${2 * MARGIN}px, 100vw - ${2 * MARGIN}px)`, color: TEXT, boxShadow: TIP_SHADOW }}
+      className="absolute z-10 pointer-events-none rounded bg-white px-s3 py-s2 text-body leading-snug tabular-nums w-max text-ink shadow-tip"
+      style={{ left: 0, top: 0, maxWidth: `min(${WIDEST}px, 100% - ${2 * MARGIN}px, 100vw - ${2 * MARGIN}px)` }}
     >
       {children}
     </div>
@@ -53,7 +52,7 @@ export default function HoverCard({ spot, rows }: { spot: Spot | null; rows: Mat
   const col = rows.findIndex(r => r.name === spot.col), cell = rows.find(r => r.name === spot.row)?.cells[col];
   if (col < 0 || (spot.row !== null && !cell)) return null;
   return createPortal(
-    <Card spot={spot}>{cell ? <Pair cell={cell} /> : <div><span style={{ color: MUTED }}>{col + 1}</span> <Bold>{spot.col}</Bold></div>}</Card>,
+    <Card spot={spot}>{cell ? <Pair cell={cell} /> : <div><span className="text-muted">{col + 1}</span> <Bold>{spot.col}</Bold></div>}</Card>,
     spot.host,
   );
 }

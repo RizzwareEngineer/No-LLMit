@@ -7,7 +7,7 @@ function flash(el: HTMLElement) {
   playing.get(el)?.cancel();
   const to = el.style.backgroundColor, ink = el.style.color || 'transparent';
   const from = to ? `color-mix(in srgb, ${ink} 25%, ${to})` : `color-mix(in srgb, ${ink} 18%, transparent)`;
-  playing.set(el, el.animate([{ backgroundColor: from }, { backgroundColor: to || 'rgba(0, 0, 0, 0)' }], { duration: FLASH_MS, easing: 'ease-out' }));
+  playing.set(el, el.animate([{ backgroundColor: from }, { backgroundColor: to || 'transparent' }], { duration: FLASH_MS, easing: 'ease-out' }));
 }
 
 export function useFlashes(frame: React.RefObject<HTMLElement | null>, figures: Figures, drawnFor: string) {

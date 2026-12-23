@@ -5,19 +5,18 @@ import { CARD, type Glide, Glides, type Look, fadesIn } from './look';
 import type { Figure } from './rows';
 import { modelButton } from '@/lib/modelView';
 import { DASH, MIN_HANDS, type ModelStats, ciTitle, netColor } from '@/lib/stats';
-import { MUTED, TEXT, TIP_SHADOW } from '@/lib/tokens';
 
 const NAME = 'flex items-center gap-s2 min-w-0';
 const Name = ({ name, look }: { name: string; look: Look }) => (
   <><LLMLogo model={name} size={16} /><span translate="no" className={`truncate ${look.nameFit}`}>{look.shortens ? <NameForm name={name} /> : name}</span></>
 );
-const PlainName = (props: { name: string; look: Look }) => <span className={NAME} style={{ color: TEXT }} title={props.name}><Name {...props} /></span>;
+const PlainName = (props: { name: string; look: Look }) => <span className={`${NAME} text-ink`} title={props.name}><Name {...props} /></span>;
 
 function NameButton({ m }: { m: ModelStats }) {
   return (
-    <button {...modelButton(m.name)} className={`${NAME} w-full text-left cursor-pointer hover:underline`} style={{ color: TEXT }} title={m.name}>
+    <button {...modelButton(m.name)} className={`${NAME} w-full text-left cursor-pointer hover:underline text-ink`} title={m.name}>
       <Name name={m.name} look={CARD} />
-      {m.hands < MIN_HANDS && <Warning size={14} weight="bold" className="shrink-0 @max-md:hidden" style={{ color: 'rgb(140, 95, 20)' }} aria-label={`Fewer than ${MIN_HANDS} hands`} />}
+      {m.hands < MIN_HANDS && <Warning size={14} weight="bold" className="shrink-0 @max-md:hidden text-warning-text" aria-label={`Fewer than ${MIN_HANDS} hands`} />}
     </button>
   );
 }
@@ -27,14 +26,14 @@ function WinRate({ m, text }: { m: ModelStats; text: string }) {
   return (
     <span className="group/ci relative inline-block" style={{ color: netColor(m.bb100) }}>
       {text}
-      {range && <span role="tooltip" className="pointer-events-none absolute right-0 top-full z-20 mt-s1 [tr:last-child_&]:top-auto [tr:last-child_&]:bottom-full [tr:last-child_&]:mt-0 [tr:last-child_&]:mb-s1 hidden whitespace-nowrap rounded bg-white px-s2 py-s1 text-body font-normal group-hover/ci:block" style={{ color: TEXT, boxShadow: TIP_SHADOW }}>{range}</span>}
+      {range && <span role="tooltip" className="pointer-events-none absolute right-0 top-full z-20 mt-s1 [tr:last-child_&]:top-auto [tr:last-child_&]:bottom-full [tr:last-child_&]:mt-0 [tr:last-child_&]:mb-s1 hidden whitespace-nowrap rounded bg-white px-s2 py-s1 text-body font-normal group-hover/ci:block text-ink shadow-tip">{range}</span>}
     </span>
   );
 }
 
 function ExtremeMark({ extreme }: { extreme: NonNullable<Figure['extreme']> }) {
   const [title, sign] = extreme === 'highest' ? ['Highest', '▲'] : ['Lowest', '▼'];
-  return <span className="mr-s1 text-body @max-md:hidden" style={{ color: MUTED }} title={title} aria-label={extreme}>{sign}</span>;
+  return <span className="mr-s1 text-body @max-md:hidden text-muted" title={title} aria-label={extreme}>{sign}</span>;
 }
 
 const nameCell = (look: Look) => `${look.cell} ${look.name} w-px whitespace-nowrap text-left`;
@@ -44,7 +43,7 @@ export function DashRow({ name, look }: { name: string; look: Look }) {
   return (
     <tr className={look.row}>
       <th scope="row" className={nameCell(look)}><PlainName name={name} look={look} /></th>
-      {look.columns.map(c => <td key={c.key} className={figureCell(look, c)} style={{ color: MUTED }}>{DASH}</td>)}
+      {look.columns.map(c => <td key={c.key} className={`${figureCell(look, c)} text-muted`}>{DASH}</td>)}
     </tr>
   );
 }
@@ -64,9 +63,9 @@ export default function ModelRow({ m, figures, look, glide, picks, onPick }: { m
   const inCard = look === CARD, picked = picks.has(m.name);
   return (
     <tr
-      className={`lift relative hover:z-10 ${look.row} ${inCard ? 'cursor-pointer' : ''}`}
+      className={`lift relative hover:z-10 ${look.row} ${inCard ? 'cursor-pointer' : ''} ${picked ? 'bg-picked!' : ''}`}
       {...(inCard && pickable(picked, () => onPick(m.name)))}
-      style={{ opacity: picks.size && !picked ? 0.35 : 1, background: picked ? 'rgba(35, 131, 226, 0.08)' : undefined }}
+      style={{ opacity: picks.size && !picked ? 0.35 : 1 }}
     >
       <th scope="row" className={nameCell(look)}>
         <Glides {...glide}>{inCard ? <NameButton m={m} /> : <PlainName name={m.name} look={look} />}</Glides>
