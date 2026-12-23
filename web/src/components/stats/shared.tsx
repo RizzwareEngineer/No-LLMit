@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import LLMLogo from '@/components/LLMLogo';
-import { Segmented } from '@/components/Section';
+import { Segmented } from '@/components/ui';
 import StatsTable, { MINI_CHROME, SLIDE, type TableView } from '@/components/StatsTable';
 import { NAMES, STRIP, TOTALS } from '@/components/HeadToHead';
 import { H, W } from '@/lib/series';
@@ -10,8 +10,11 @@ import { gaps, muColumn, muRow } from '@/lib/matrixFit';
 import { SEATS } from '@/lib/constants';
 import { defaultTableOf } from '@/lib/tableSwitches';
 import { runningTables } from '@/lib/stream';
-import { ALL_TABLES, ModelStats, StatsResponse, type LiveTable, leaderBy, netColor, signedBrief, statsFields, tableMatchups } from '@/lib/stats';
-import { type AtTable, Timeline, lastAtOrBefore, matchupsAt, playedAt, profilesAt, sampleAt, syncAttrs, useReplay, useReplayHand, useReplaySnap, useTimeline } from '@/lib/timeline';
+import { ALL_TABLES, ModelStats, StatsResponse, type LiveTable, leaderBy, netColor, statsFields, tableMatchups } from '@/lib/stats';
+import { signedBrief } from '@/lib/format';
+import { type AtTable, Timeline, lastAtOrBefore, matchupsAt, playedAt, profilesAt, sampleAt, syncAttrs } from '@/lib/timeline';
+import { useReplay, useReplayHand, useReplaySnap } from '@/lib/replayPlayer';
+import { useTimeline } from '@/hooks/useTimeline';
 import { useTabVisible } from '@/lib/visible';
 import { atHands, timelineDue } from '@/lib/replay';
 import { MUTED, TEXT } from '@/lib/tokens';

@@ -7,7 +7,7 @@ import PokerTable, { type PokerTableProps } from '@/components/PokerTable';
 import { Caption } from '@/components/ReasoningPanel';
 import Fit from '@/components/Fit';
 import { useGameState } from '@/hooks/useGameState';
-import { useLayout } from '@/lib/tableSwitches';
+import { useLayout } from '@/lib/layout';
 import { useSettle } from '@/lib/settle';
 import { TABLE_W } from '@/lib/sizes';
 import type { StatsResponse } from '@/lib/stats';

@@ -12,7 +12,7 @@ import { TableBigBlind } from "@/lib/amounts";
 import UsageIndicator, { useUsage } from "@/components/UsageIndicator";
 import StatsSections from "@/components/StatsScreens";
 import { LiveCtx, useLiveValue } from "@/components/about/live";
-import { ModelDrawer, loadDrawer, onDrawerLoaded } from "@/lib/drawer";
+import { late } from "@/lib/late";
 import { closeModel, forgetModel, useModelView } from "@/lib/modelView";
 import StickyBar, { PhoneBar } from "@/components/StickyBar";
 import StatsButton from "@/components/StatsButton";
@@ -23,10 +23,11 @@ import { isSoundOn, unlockOnFirstGesture } from "@/lib/sound";
 import { useGameState } from "@/hooks/useGameState";
 import { approach } from "@/lib/screenGate";
 import { EARLY_STREAM } from "@/lib/api";
-import { NEXT_BUTTON, NEXT_STYLE, PILL_MIN, backToOverview, pageBy, pageTo, stopPaging, useScreen } from "@/components/Section";
+import { NEXT_BUTTON, NEXT_STYLE, PILL_MIN } from "@/lib/controls";
+import { backToOverview, pageBy, pageTo, stopPaging, useScreen } from "@/lib/paging";
 import { holdBoxes } from "@/lib/boxes";
-import { FIT_ARGS, PICTURE_ARGS, fitPicture, isPhone, pictureK, stageBox, pageColumn, FIT, PHONE, prefersReducedMotion } from "@/lib/layout";
-import { OVERVIEW_FIRST, backToTables as toAllTables, clearFocus, defaultTableOf, openAllTables, pushFocus, stepTo, urlIsLanding, useFocusParam, useLayout, useTablesOverview } from "@/lib/tableSwitches";
+import { FIT_ARGS, PICTURE_ARGS, fitPicture, isPhone, pictureK, stageBox, pageColumn, FIT, PHONE, prefersReducedMotion, useLayout } from "@/lib/layout";
+import { OVERVIEW_FIRST, backToTables as toAllTables, clearFocus, defaultTableOf, openAllTables, pushFocus, stepTo, urlIsLanding, useFocusParam, useTablesOverview } from "@/lib/tableSwitches";
 import { type Anim, nextAnim, stageKeyOf, targetOf } from "@/lib/overviewMachine";
 import TablesOverview, { ZOOM_MS, tableLabel } from "@/components/TablesOverview";
 import { type Dir, byStakesThenDepth, gridOf, neighbourKey, placeOf } from "@/lib/tableGrid";
@@ -43,6 +44,8 @@ import { tableProps } from "@/lib/tableProps";
 import type { LiveTable } from "@/lib/stats";
 import StatusRow from "@/components/StatusRow";
 import { usePagedInput } from "@/lib/usePagedInput";
+
+const drawer = late(() => import('@/components/ModelDrawer').then(m => m.default));
 
 function fitStage(phone: string, box: typeof stageBox, scale: typeof stageScale, column: typeof pageColumn, f: typeof FIT) {
   const stage = document.querySelector<HTMLElement>('.stage-zoom'), screen = stage?.closest('section');
@@ -175,10 +178,10 @@ export default function Home() {
   useEffect(() => {
     if (!drawerModel || drawerEver) return;
     let live = true;
-    loadDrawer().then(() => { if (live) { setDrawerFailed(false); setDrawerEver(true); } }, () => { if (live) { setDrawerFailed(true); closeModel(); } });
+    drawer.load().then(() => { if (live) { setDrawerFailed(false); setDrawerEver(true); } }, () => { if (live) { setDrawerFailed(true); closeModel(); } });
     return () => { live = false; };
   }, [drawerModel, drawerEver]);
-  useEffect(() => onDrawerLoaded(() => setDrawerFailed(false)), []);
+  useEffect(() => drawer.subscribe(() => setDrawerFailed(false)), []);
   useEffect(() => {
     if (!drawerFailed) return;
     const clear = () => setDrawerFailed(false);
@@ -188,7 +191,7 @@ export default function Home() {
     return () => { clearTimeout(t); removeEventListener('pointerdown', clear, { capture: true }); removeEventListener('keydown', clear, { capture: true }); };
   }, [drawerFailed]);
   useEffect(() => {
-    const near = (e: Event) => { if (e.target instanceof Element && e.target.closest('[data-model]')) { loadDrawer().catch(() => {}); off(); } };
+    const near = (e: Event) => { if (e.target instanceof Element && e.target.closest('[data-model]')) { drawer.load().catch(() => {}); off(); } };
     const off = () => { removeEventListener('pointerover', near, true); removeEventListener('touchstart', near, true); };
     addEventListener('pointerover', near, { capture: true, passive: true });
     addEventListener('touchstart', near, { capture: true, passive: true });
@@ -539,7 +542,7 @@ export default function Home() {
         {phone && <PhoneBar blank={players.length === 0} live={isLive} watching={watching} handNumber={handNumber} />}
       </header>
       {phone && <TabBar tab={tab} onTab={onTab} />}
-      {drawerEver && ModelDrawer && <ModelDrawer models={stats?.models ?? null} error={statsError} name={drawerModel} onClose={closeModel} />}
+      {drawerEver && drawer.View && <drawer.View models={stats?.models ?? null} error={statsError} name={drawerModel} onClose={closeModel} />}
       {drawerFailed && !drawerEver && (
         <p role="status" className="fixed left-1/2 -translate-x-1/2 z-50 rounded bg-white px-s3 py-s2 text-body leading-5 whitespace-nowrap" style={{ top: 'calc(var(--top-h, 0px) + var(--spacing-s2))', color: TEXT, boxShadow: SHADOW }}>
           Model page did not load. Reload the page.

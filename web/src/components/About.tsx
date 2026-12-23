@@ -5,7 +5,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import PlaySoonButton from '@/components/PlaySoonButton';
 import DonateButton from '@/components/DonateButton';
-import { pageTo } from '@/components/Section';
+import { pageTo } from '@/lib/paging';
 import { Tabs } from '@/components/ui';
 import { SYSTEM_PROMPT } from '@/lib/systemPrompt';
 import { CAVEATS, DATASET_DATE, DonationLines, Fact, HANDS_A_DAY, LABEL, RULE, Waitlist, fade } from '@/components/about/content';

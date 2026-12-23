@@ -3,7 +3,8 @@
 import { useEffect, useRef } from 'react';
 import { Pause, Play } from '@phosphor-icons/react';
 import { checkVisible } from '@/lib/visible';
-import { Timeline, pauseReplay, playReplay, replayable, resumeReplay, seekReplay, skipReplay, useReplayHand, useReplayHeld } from '@/lib/timeline';
+import { pauseReplay, playReplay, resumeReplay, seekReplay, skipReplay, useReplayHand, useReplayHeld } from '@/lib/replayPlayer';
+import { Timeline, replayable } from '@/lib/timeline';
 import { BLUE, MUTED, TEXT } from '@/lib/tokens';
 
 

@@ -4,9 +4,10 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowRight, X } from '@phosphor-icons/react';
 import LLMLogo from '@/components/LLMLogo';
-import { pageTo } from '@/components/Section';
+import { pageTo } from '@/lib/paging';
 import { Caps } from '@/components/ui';
-import { DASH, ModelStats, chips, ciHalf, grouped, netColor, signed } from '@/lib/stats';
+import { DASH, ModelStats, chips, ciHalf, netColor } from '@/lib/stats';
+import { grouped, signed } from '@/lib/format';
 import { BLUE, MUTED, TEXT } from '@/lib/tokens';
 
 export default function SeatStats({ name, stats: m, at, onClose }: { name: string; stats?: ModelStats; at: { x: number; y: number }; onClose: () => void }) {

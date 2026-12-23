@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { isPaging, pageBy, resnap, scrollsInside } from "@/components/Section";
+import { isPaging, pageBy, resnap, scrollsInside } from "@/lib/paging";
 import { isPhone } from "@/lib/layout";
 import { wheelPaged, wheelStart, wheelStep } from "@/lib/wheel";
 

@@ -1,13 +1,13 @@
 'use client';
 
-import { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { AnimatePresence, animate, motion } from 'motion/react';
 import { SpeakerHigh, SpeakerSlash } from '@phosphor-icons/react';
 import SoundToggle, { UnitToggle } from '@/components/SoundToggle';
 import DonateButton from '@/components/DonateButton';
 import { PILL } from '@/lib/controls';
 import { useFillIn } from '@/lib/boxes';
-import { isSoundOn, setSoundOn, subscribeSound } from '@/lib/sound';
+import { setSoundOn, useSoundOn } from '@/lib/sound';
 import { prefersReducedMotion } from '@/lib/layout';
 import { BAR_ITEMS, barStatus, type BarPlace } from '@/lib/aboutData';
 import { BLUE, EASE_CURVE, MUTED, TEXT } from '@/lib/tokens';
@@ -89,7 +89,7 @@ export default function TopBar({ show, slide = true, blank = false, label, table
 const TAP = "[&_button]:relative [&_button]:after:absolute [&_button]:after:-inset-x-1 [&_button]:after:-inset-y-[11px] [&_button]:after:content-['']";
 
 export function PhoneBar({ blank = false, live, watching, handNumber }: { blank?: boolean; live: boolean; watching?: number; handNumber: number }) {
-  const sound = useSyncExternalStore(subscribeSound, isSoundOn, () => false);
+  const sound = useSoundOn();
   const row = useRef<HTMLDivElement>(null);
   useFillIn(row, !blank);
   return (

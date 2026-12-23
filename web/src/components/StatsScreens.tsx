@@ -1,20 +1,20 @@
 'use client';
 
-import { memo, startTransition, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { memo, startTransition, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { LiveTable, StatsResponse } from '@/lib/stats';
-import { isPhone, onLayoutChange } from '@/lib/layout';
+import { late } from '@/lib/late';
+import { useLayout } from '@/lib/layout';
 import { ABOUT_WINDOW, END_SCREEN, SCREENS, WINDOW } from '@/lib/statsScreens';
 import { TEXT } from '@/lib/tokens';
 
-let StatsSections: typeof import('@/components/StatsSections').default | null = null;
-const loadStats = () => import('@/components/StatsSections').catch(() => import('@/components/StatsSections')).then(m => { StatsSections = m.default; });
+const sections = late(() => import('@/components/StatsSections').then(m => m.default));
 
 export default memo(function StatsScreens(props: { stats: StatsResponse | null; error: string | null; tables?: LiveTable[] }) {
-  const phone = useSyncExternalStore(onLayoutChange, isPhone, () => false);
+  const phone = useLayout() === 'phone';
   const hold = useRef<HTMLDivElement>(null);
   const [on, failed] = useStatsMount(hold);
-  return on && StatsSections ? <StatsSections {...props} /> : <StatsHold ref={hold} phone={phone} failed={failed} />;
+  return on && sections.View ? <sections.View {...props} /> : <StatsHold ref={hold} phone={phone} failed={failed} />;
 });
 
 const EARLY_MS = 3000;
@@ -26,17 +26,17 @@ function useStatsMount(hold: React.RefObject<HTMLDivElement | null>): [boolean, 
     if (on) return;
     let done = false, live = true;
     const go = (now = false) => {
-      if (now && StatsSections && live) { done = true; flushSync(() => setOn(true)); return; }
+      if (now && sections.View && live) { done = true; flushSync(() => setOn(true)); return; }
       if (done) return;
       done = true;
-      loadStats().then(() => { if (live) setOn(true); }, () => { done = false; if (live) setFailed(true); });
+      sections.load().then(() => { if (live) setOn(true); }, () => { done = false; if (live) setFailed(true); });
     };
-    const early = () => { if (!done) loadStats().then(() => { if (live && !done) { done = true; startTransition(() => setOn(true)); } }, () => {}); };
+    const early = () => { if (!done) sections.load().then(() => { if (live && !done) { done = true; startTransition(() => setOn(true)); } }, () => {}); };
     const byIdle = typeof window.requestIdleCallback === 'function';
     const idle = byIdle ? window.requestIdleCallback(early, { timeout: EARLY_MS }) : window.setTimeout(early, EARLY_MS);
     const near = (e: Event) => { if (e.target instanceof Element && e.target.closest(NAV)) go(e.type === 'pointerdown'); };
     const soon = () => go(true);
-    loadStats().catch(() => {});
+    sections.load().catch(() => {});
     const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) go(true); }, { rootMargin: '0px 0px -2px 0px' });
     if (hold.current) io.observe(hold.current);
     const gestures = ['keydown', 'wheel', 'touchstart'] as const;

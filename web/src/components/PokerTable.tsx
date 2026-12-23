@@ -14,7 +14,7 @@ import { ModelStats } from "@/lib/stats";
 import { formatAmount, useBigBlind } from "@/lib/amounts";
 import { SAY } from "@/lib/actions";
 import { FELT, LOGO, MIDDLE, POT_TOP, type Spot, SEAT_SPOTS, css, seatPlace } from "@/lib/phoneTable";
-import { useLayout } from "@/lib/tableSwitches";
+import { useLayout } from "@/lib/layout";
 import SeatStats from "@/components/SeatStats";
 import { FAR_LOGO, SEAT_CELL_CLASS, SEAT_LOGO, SEAT_ROW_CLASS, TABLE_W } from "@/lib/sizes";
 import { CARD_FLIGHT, NO_DECK, type Surface, dealStart, deckAfter, deckNext, deckOf, firstHandOf, holeCardsDealt, shownAtOf } from "@/lib/tableMotion";

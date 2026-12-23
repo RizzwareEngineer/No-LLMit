@@ -1,8 +1,6 @@
-'use client';
-
-import { useState } from 'react';
 import { ALL_LLMS } from '@/lib/families';
 import type { ModelStatsPayload, StatsPayload, VsStatsPayload } from '@/lib/contract';
+import { signed } from '@/lib/format';
 import { LOSS, MUTED_RGBA, WIN } from '@/lib/tokens';
 
 export type ModelStats = Omit<ModelStatsPayload, 'aiev_bb100' | 'vs'> & {
@@ -25,35 +23,6 @@ export const bb100Of = (net: number, bigBlind: number, hands: number) => (hands 
 
 export function leaderBy<T extends { hands: number; bb100: number }>(rows: T[]): T | null {
   return rows.filter(r => r.hands >= MIN_HANDS).sort((a, b) => b.bb100 - a.bb100)[0] ?? null;
-}
-
-type Figures = Record<string, number | string>;
-export function diffValues(prev: Figures, next: Figures) {
-  const out = new Map<string, number>();
-  for (const k in next) {
-    const a = prev[k], b = next[k];
-    if (k in prev && b !== a) out.set(k, typeof a === 'number' && typeof b === 'number' ? b - a : NaN);
-  }
-  return out;
-}
-
-export const sameValues = (a: Figures, b: Figures) =>
-  Object.keys(a).length === Object.keys(b).length && Object.keys(b).every(k => a[k] === b[k]);
-
-export function useChanges(values: Figures, basis?: string) {
-  const [s, setS] = useState({ prev: values, deltas: new Map<string, number>(), seq: 0, basis });
-  if (s.basis !== basis) {
-    const next = { ...s, prev: values, basis };
-    setS(next);
-    return next;
-  }
-  if (!sameValues(s.prev, values)) {
-    const deltas = diffValues(s.prev, values);
-    const next = deltas.size ? { prev: values, deltas, seq: s.seq + 1, basis } : { ...s, prev: values };
-    setS(next);
-    return next;
-  }
-  return s;
 }
 
 export function rosterGroups(models: { name: string }[], seated: string[] | undefined) {
@@ -111,9 +80,6 @@ export const ciHalf = (m: ModelStats) => (m.bb100_ci ? (m.bb100_ci[1] - m.bb100_
 export const ciTitle = (m: ModelStats) => (m.bb100_ci ? `95% range: ${signed(m.bb100_ci[0], 0)} to ${signed(m.bb100_ci[1], 0)}` : undefined);
 
 export const DASH = '—';
-
-export { grouped, signed, signedBrief } from '@/lib/format';
-import { signed } from '@/lib/format';
 
 export const chips = (n: number) => signed(n, 0);
 

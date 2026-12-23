@@ -1,7 +1,7 @@
 'use client';
 
 import { ArrowDown, ArrowUp } from '@phosphor-icons/react';
-import { NEXT_BUTTON, NEXT_STYLE, PILL_MIN } from '@/components/Section';
+import { NEXT_BUTTON, NEXT_STYLE, PILL_MIN } from '@/lib/controls';
 
 type Props = { onClick: () => void; up?: boolean; className?: string; ref?: React.Ref<HTMLButtonElement> } & Record<`data-${string}`, unknown>;
 

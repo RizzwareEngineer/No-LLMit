@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { DESK, isPhone, onLayoutChange } from "@/lib/layout";
+import { DESK } from "@/lib/layout";
 
 export type View = { t: string | null; tables: boolean };
 export function resolveView(search: string, nav: string, state: unknown): { view: View; legacy: boolean } {
@@ -63,5 +63,3 @@ export const backToTables = () => {
   addEventListener('popstate', landed);
   history.go(-d);
 };
-
-export const useLayout = () => useSyncExternalStore(onLayoutChange, () => (isPhone() ? 'phone' : 'desk'), () => null);

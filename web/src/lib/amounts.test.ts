@@ -41,21 +41,21 @@ describe('the Chips/BB switch', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it('starts in chips, and in big blinds when the stored choice says bb', async () => {
-    expect((await load()).isBB()).toBe(false);
+    expect((await load()).inBB.get()).toBe(false);
     store['nollmit:amounts'] = 'bb';
-    expect((await load()).isBB()).toBe(true);
+    expect((await load()).inBB.get()).toBe(true);
   });
 
   it('starts in chips where storage throws', async () => {
     vi.stubGlobal('localStorage', { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); } });
-    const { isBB, setBB } = await load();
+    const { inBB: { get: isBB, set: setBB } } = await load();
     expect(isBB()).toBe(false);
     setBB(true);
     expect(isBB()).toBe(true);
   });
 
   it('stores the choice and tells every listener until it unsubscribes', async () => {
-    const { isBB, setBB, subscribeAmounts } = await load();
+    const { inBB: { get: isBB, set: setBB, subscribe: subscribeAmounts } } = await load();
     const heard = vi.fn();
     const off = subscribeAmounts(heard);
     setBB(true);
