@@ -47,7 +47,7 @@ function PhoneStats({ stats: data, error, tables }: StatsProps) {
     return () => { io.disconnect(); setScreen(''); };
   }, []);
   useEffect(() => {
-    const els = room.current ? [...room.current.querySelectorAll<HTMLElement>('.panel-scroll, .panel-scroll [class*="overflow-x-auto"]')] : [];
+    const els = room.current ? [...room.current.querySelectorAll<HTMLElement>('section:not(#race) .panel-scroll, .panel-scroll [class*="overflow-x-auto"]')] : [];
     const fade = (el: HTMLElement) => {
       const more = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
       el.toggleAttribute('data-more-right', more);
