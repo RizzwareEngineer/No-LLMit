@@ -13,14 +13,13 @@ const state = (hand = 7, street = 'preflop'): GameState => ({
   handNumber: hand, street, pot: 15, communityCards: [], currentPlayerIdx: 2,
   players: Array.from({ length: 9 }, (_, i) => player(i)), stakes: { smallBlind: 5, bigBlind: 10 }, gameStartTime: '',
 });
-const asList = (tables: Tables) => Object.entries(tables).map(([key, v]) => ({ key, gameState: v.gameState, display: v.display }));
 
 function play(frames: StreamFrame[]) {
   let tables: Tables = {}, log = EMPTY_LOG;
   const logs = [];
   for (const f of frames) {
     tables = applyTables(tables, f, 1000);
-    log = logDecisions(log, asList(tables));
+    log = logDecisions(log, Object.values(tables));
     logs.push(log);
   }
   return { log, logs };
@@ -59,12 +58,12 @@ test('a decision already revealed when a table is first seen (the first update) 
   const T = 'b';
   let tables = applyTables({}, act(T, state(4), 3, 1, 'CHECK', 0, 'why', true), 0);
   assert.strictEqual(tables[T].display?.phase, 'revealed');
-  const first = logDecisions(EMPTY_LOG, asList(tables));
+  const first = logDecisions(EMPTY_LOG, Object.values(tables));
   assert.strictEqual(first.rows.length, 1);
   tables = applyTables(tables, dealt(T, state(5)), 0);
-  assert.strictEqual(logDecisions(first, asList(tables)).rows.length, 1);
+  assert.strictEqual(logDecisions(first, Object.values(tables)).rows.length, 1);
   const ended = applyTables({}, act(T, state(4, 'complete'), 3, 1, 'CALL', 10, 'why', true), 0);
-  assert.strictEqual(logDecisions(EMPTY_LOG, asList(ended)).rows.length, 0, 'its street is no longer known once the hand is over');
+  assert.strictEqual(logDecisions(EMPTY_LOG, Object.values(ended)).rows.length, 0, 'its street is no longer known once the hand is over');
 });
 
 test('rows from every table, at most LOG_MAX kept, enough to fill the tallest frame', () => {
@@ -89,7 +88,7 @@ function shownAt(frames: StreamFrame[], table = T1) {
   let tables: Tables = {}, log = EMPTY_LOG;
   return frames.map(f => {
     tables = applyTables(tables, f, 1000);
-    log = logDecisions(log, asList(tables));
+    log = logDecisions(log, Object.values(tables));
     return { asked: promptOn(log, table, tables[table]?.display ?? null), answered: replyOn(log, table) };
   });
 }

@@ -4,8 +4,7 @@ import { useCallback, useMemo, useState, useEffect, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import { GameStream } from './api';
 import { StatsResponse } from './stats';
-import { type Tables, applyStats, applyTables, arrive } from './stream';
-import { type KeyedTable, keyedTables } from './tables';
+import { type TableView, type Tables, applyStats, applyTables, arrive, listed } from './stream';
 
 const OFFLINE_AFTER_MS = 4000;
 
@@ -14,7 +13,7 @@ export type Connection = 'connecting' | 'open' | 'down' | 'gave_up';
 interface UseGameStateReturn {
   connection: Connection;
   stats: StatsResponse | null;
-  tables: KeyedTable[];
+  tables: TableView[];
   epoch: number;
   retry: () => void;
 }
@@ -26,7 +25,7 @@ export function useGameState(): UseGameStateReturn {
   const [epoch, setEpoch] = useState(0);
   const streamRef = useRef<GameStream | null>(null);
 
-  const all = useMemo(() => keyedTables(tables), [tables]);
+  const all = useMemo(() => listed(tables), [tables]);
 
   useEffect(() => {
     const stream = new GameStream();

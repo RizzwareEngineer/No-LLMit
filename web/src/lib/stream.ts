@@ -28,6 +28,7 @@ export interface ButtonDetermination {
 }
 
 export interface TableView {
+  key: string;
   gameState: GameState | null;
   notice: TableNoticePayload | null;
   display: DisplayState | null;
@@ -54,9 +55,9 @@ export const clockShare = (left: number, budgetMs: number) => Math.min(1, (left 
 
 export type Tables = Record<string, TableView>;
 
-export const EMPTY_TABLE: TableView = { gameState: null, notice: null, display: null, clock: null, buttonDetermination: null, dealAt: null };
+export const EMPTY_TABLE: TableView = { key: '', gameState: null, notice: null, display: null, clock: null, buttonDetermination: null, dealAt: null };
 
-export function tableFor<T extends TableView>(tables: readonly (T & { key: string })[], focus: string | null, fallback: string): (T & { key: string }) | null {
+export function tableFor(tables: readonly TableView[], focus: string | null, fallback: string): TableView | null {
   const focused = focus === null ? undefined : tables.find(t => t.key === focus);
   if (focused && !focused.off) return focused;
   if (focus !== null && !focused) return null;
@@ -65,6 +66,8 @@ export function tableFor<T extends TableView>(tables: readonly (T & { key: strin
 }
 
 export const runningTables = <T extends { off?: boolean }>(tables: readonly T[]) => tables.filter(t => !t.off);
+
+export const listed = (tables: Tables) => { const all = Object.values(tables); return runningTables(all).length ? all : []; };
 
 let clockIds = 0;
 
@@ -106,8 +109,9 @@ function turnOf(held: TableView | undefined, turn: TurnPayload | null, ahead: nu
   return { display: same(was?.display, displayOf(turn)), clock: same(was?.clock, clockOf(was?.clock, turn, ahead)) };
 }
 
-function viewOf(held: TableView | undefined, row: TablePayload, ahead: number): TableView {
+function viewOf(key: string, held: TableView | undefined, row: TablePayload, ahead: number): TableView {
   return {
+    key,
     gameState: same(held?.gameState, row.state),
     notice: same(held?.notice, row.notice),
     ...turnOf(held, row.turn, ahead),
@@ -119,7 +123,7 @@ function viewOf(held: TableView | undefined, row: TablePayload, ahead: number): 
 }
 
 export function applyTables(tables: Tables, { all, now, tables: rows = {} }: StreamFrame, receivedAt: number): Tables {
-  const views = Object.fromEntries(Object.entries(rows).map(([key, row]) => [key, viewOf(tables[key], row, receivedAt - now)]));
+  const views = Object.fromEntries(Object.entries(rows).map(([key, row]) => [key, viewOf(key, tables[key], row, receivedAt - now)]));
   return all ? views : { ...tables, ...views };
 }
 

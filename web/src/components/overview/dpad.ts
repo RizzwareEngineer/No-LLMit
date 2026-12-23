@@ -1,4 +1,4 @@
-import type { KeyedTable } from '@/lib/tables';
+import type { TableView } from '@/lib/stream';
 import { type Dir, neighbourKey, tableLabel } from './tableGrid';
 import { CONTROL_BORDER, DPAD_CELL } from '@/lib/controls';
 import { HEAD } from '@/lib/stageFit';
@@ -7,7 +7,7 @@ import { TEXT } from '@/lib/tokens';
 const DPAD_DIRS: readonly Dir[] = ['up', 'left', 'right', 'down'];
 export type DpadArrow = { dir: Dir; label: string | null; to: string | null };
 
-export function dpadOf(rows: readonly (readonly string[])[], key: string | null, tables: readonly KeyedTable[]): DpadArrow[] {
+export function dpadOf(rows: readonly (readonly string[])[], key: string | null, tables: readonly TableView[]): DpadArrow[] {
   return DPAD_DIRS.map(dir => {
     const next = key ? neighbourKey(rows, key, dir) : null, table = tables.find(t => t.key === next);
     return { dir, label: table ? tableLabel(table) : null, to: table && !table.off ? table.key : null };

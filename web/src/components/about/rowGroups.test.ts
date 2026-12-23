@@ -26,7 +26,7 @@ function logged(rows: TablePayload[]): DataRow {
   let tables: Tables = {}, log = EMPTY_LOG;
   for (const row of rows) {
     tables = applyTables(tables, frameOf({ [T]: row }), 0);
-    log = logDecisions(log, Object.entries(tables).map(([key, v]) => ({ key, gameState: v.gameState, display: v.display })));
+    log = logDecisions(log, Object.values(tables));
   }
   return log.rows[0];
 }

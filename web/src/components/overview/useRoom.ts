@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useState } from 'react';
 import { sameFields } from '@/lib/kept';
 import { type Way, hasOverview } from './overviewMachine';
 import { gridOf } from './tableGrid';
-import type { KeyedTable } from '@/lib/tables';
+import type { TableView } from '@/lib/stream';
 
 type Room = { left: number; top: number; width: number; height: number; tableWidth: number };
 const GAP = 6;
@@ -20,7 +20,7 @@ function roomOf(stage: HTMLElement, screen: HTMLElement): Room {
   };
 }
 
-export function useRoom(stage: React.RefObject<HTMLElement | null>, way: Way, tables: KeyedTable[]) {
+export function useRoom(stage: React.RefObject<HTMLElement | null>, way: Way, tables: TableView[]) {
   const [room, setRoom] = useState<Room | null>(null), [hintHeight, setHintHeight] = useState(0);
   const measuring = hasOverview(way) && !way.move;
   useLayoutEffect(() => {
