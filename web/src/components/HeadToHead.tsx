@@ -198,7 +198,8 @@ export default memo(function HeadToHead({
       setCell(td ? td.offsetWidth + 1 : el.offsetWidth / models.length);
       if (!mini || !td) return;
       const z = (td as HTMLElement & { currentCSSZoom?: number }).currentCSSZoom ?? 1;
-      const b = !tileFigures({ cellW: td.offsetWidth * z, cellH: td.offsetHeight * z, px: TILE_PX * z, line: (parseFloat(getComputedStyle(td).lineHeight) || TILE_PX * 1.5) * z });
+      const { height, lineHeight } = getComputedStyle(td);
+      const b = !tileFigures({ cellW: td.offsetWidth * z, cellH: Math.round(parseFloat(height)) * z, px: TILE_PX * z, line: (parseFloat(lineHeight) || TILE_PX * 1.5) * z });
       setBare(b);
       setTileBare(b);
     };
@@ -280,9 +281,9 @@ export default memo(function HeadToHead({
   const grow = mini ? 1 : n / Math.max(1, Math.min(n, fitTo?.length ?? n));
   const adds = (name: string) => (!mini && fitTo?.includes(name) === false ? 'add-in add-moves' : '');
   const extras = sorted.some(m => adds(m.name));
-  const namesW = mini ? `clamp(0px, 100cqw - (100cqh - ${strip}px), var(--names, ${NAMES}px))` : sized ? `${(box!.names * step) / box!.at + NUM_W}px` : 'auto';
-  const Mh = mini ? tileHeight(`100cqw - ${namesW}`, `100cqh - ${strip}px`, gaps(n)) : sized ? `${sized.height}px` : `calc(var(--card-m-phone, var(--card-mh)) * ${grow})`;
-  const Mw = mini ? matrixWidth(`100cqw - ${namesW}`, Mh, gaps(n)) : sized ? `${sized.width}px` : `calc(${matrixWidth('var(--card-m-phone, var(--card-m))', 'var(--card-m-phone, var(--card-mh))', 0)} * ${grow})`;
+  const namesW = mini ? `clamp(0px, var(--mu-w) - (var(--mu-h) - ${strip}px), var(--names))` : sized ? `${(box!.names * step) / box!.at + NUM_W}px` : 'auto';
+  const Mh = mini ? tileHeight(`var(--mu-w) - ${namesW}`, `var(--mu-h) - ${strip}px`, gaps(n)) : sized ? `${sized.height}px` : `calc(var(--card-m-phone, var(--card-mh)) * ${grow})`;
+  const Mw = mini ? matrixWidth(`var(--mu-w) - ${namesW}`, Mh, gaps(n)) : sized ? `${sized.width}px` : `calc(${matrixWidth('var(--card-m-phone, var(--card-m))', 'var(--card-m-phone, var(--card-mh))', 0)} * ${grow})`;
   const slot = { height: `calc(${Mh} / ${n})` };
   const rowH = { height: `calc((${Mh} - ${gaps(n)}px) / ${n})` };
   const pin = mini ? '' : 'sticky bg-white';
@@ -298,7 +299,7 @@ export default memo(function HeadToHead({
   return (
     <Glide dep={table} off={!single} root={outer}>
     <div ref={outer} className={`relative flex flex-col ${mini ? 'flex-1 min-h-0' : phone ? 'w-max flex-1' : sized ? 'mx-auto my-auto' : 'w-max mx-auto my-auto'} ${extras ? 'adds' : ''}`} style={sized ? { width: box!.w, height: box!.h - sized.spareH } : undefined}>
-      <div className={`flex ${sized ? 'justify-start' : 'justify-center-safe'} tabular-nums ${mini ? 'flex-1 min-h-0' : 'text-body md:text-body'}`} style={{ containerType: mini ? 'size' : undefined, fontSize: px }} onMouseLeave={() => setTip(null)}>
+      <div className={`flex ${sized ? 'justify-start' : 'justify-center-safe'} tabular-nums ${mini ? 'flex-1 min-h-0' : 'text-body md:text-body'}`} style={{ fontSize: px }} onMouseLeave={() => setTip(null)}>
         <div className={`shrink-0 flex flex-col ${mini ? '' : `${pin} left-0 z-[2]`}`} style={{ width: namesW, fontSize: px }}>
           <span className={`flex shrink-0 items-end justify-end pr-s1 pb-s1 ${pin && `${pin} top-0 z-[1]`}`} style={{ height: strip }}>
             {wide && <span className={`add-in ${label}`} style={{ color: MUTED }} title="Rows and columns run in the same order: best bb/100 first">{RANKED}</span>}

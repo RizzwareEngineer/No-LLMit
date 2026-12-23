@@ -159,7 +159,7 @@ function Bb100({ m }: { m: ModelStats }) {
   );
 }
 
-const nameFit = (mini: boolean) => (mini ? '@max-2xs:sr-only max-w-[calc(100cqw-14rem)]' : '@max-md:max-w-[6.5rem]');
+const nameFit = (mini: boolean) => (mini ? '@max-2xs:sr-only max-w-[calc(var(--block-w)-var(--spacing-s3)-var(--mu-col)-16rem)]' : '@max-md:max-w-[6.5rem]');
 function Name({ open = false, name, mini = false, children }: { open?: boolean; name: string; mini?: boolean; children?: React.ReactNode }) {
   const inner = <><LLMLogo model={name} size={16} /><span translate="no" className={`truncate ${nameFit(mini)}`}>{mini ? name : <NameForm name={name} />}</span>{children}</>;
   return open
