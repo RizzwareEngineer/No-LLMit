@@ -26,7 +26,7 @@ export const EXAMPLE: DataRow = {
   action: 'CALL', amount: 100, sb: 5, bb: 10, depth: 200,
   legalActions: [{ type: 'FOLD' }, { type: 'CALL', amount: 100 }, { type: 'RAISE', min: 200, max: 1130 }, { type: 'ALL-IN', amount: 1130 }],
   replies: [EXAMPLE_REPLY], parsed: { action: 'CALL', amount: 0, reason: EXAMPLE_REASON }, status: 'ok', retried: false,
-  saw: { hole: ['As', 'Kd'], position: 'UTG+1', street: 'turn', board: ['Qh', '7s', '2c', '9d'], pot: 250, toCall: 100, stack: 1130, sized: 'raise' }, toCall: 100, net: null,
+  saw: { hole: ['As', 'Kd'], position: 'UTG+1', street: 'turn', board: ['Qh', '7s', '2c', '9d'], pot: 250, toCall: 100, stack: 1130, sized: 'raise' }, net: null,
 };
 
 const TITLE = Object.fromEntries(DATA_COLS.map(c => [c.k, c.label])) as Record<ColKey, string>;
@@ -62,7 +62,7 @@ export function rowGroups(r: DataRow, real: boolean): RowGroup[] {
       ['hole_cards', r.saw.hole, real],
       ['board', r.saw.board, real],
       ['pot_before', r.saw.pot, real],
-      ['to_call', r.toCall, real],
+      ['to_call', r.saw.toCall, real],
       ['stack_before', r.saw.stack, real],
       ['effective_stack', EXAMPLE_ROW.effective_stack, false],
       ['stacks_behind', EXAMPLE_ROW.stacks_behind, false],

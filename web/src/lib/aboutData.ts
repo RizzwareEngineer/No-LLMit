@@ -11,7 +11,7 @@ export type DataRow = {
   key: string; table: string; session: string; hand: number; turn: number; seat: number; street: string; model: string; position: string; input: string;
   action: string; amount: number; sb: number; bb: number; depth: number | null;
   legalActions: LegalAction[]; replies: string[]; parsed: ParsedAction | null; status: string; retried: boolean;
-  saw: Saw; toCall: number; net: number | null;
+  saw: Saw; net: number | null;
 };
 export type LogTable = { key: string; gameState: GameState | null; display: DisplayState | null; startingStack?: number };
 export type DataLog = { rows: DataRow[]; seen: string[] };
@@ -43,7 +43,7 @@ export function rowOf(t: LogTable, first: boolean): DataRow | null {
     key: `${t.key}|${gs.gameStartTime}|${gs.handNumber}:${d.turn}`, table: t.key, session: gs.gameStartTime, hand: gs.handNumber, turn: d.turn, seat: d.playerIdx, street: saw.street,
     model: d.playerName, position: me?.position ?? '', input: d.prompt ?? '',
     action: d.action, amount: d.amount, ...tableShape(t.key, gs, t.startingStack),
-    legalActions: d.legalActions ?? [], replies, parsed: d.parsed ?? null, status: d.status ?? 'ok', retried, saw, toCall: d.toCall ?? saw.toCall, net: null,
+    legalActions: d.legalActions ?? [], replies, parsed: d.parsed ?? null, status: d.status ?? 'ok', retried, saw: { ...saw, toCall: d.toCall ?? saw.toCall }, net: null,
   };
 }
 
@@ -137,7 +137,7 @@ export function sawText(s: Saw, bb: number): string {
   const street = s.street === 'preflop' || !s.board.length ? s.street : `${s.street} ${cardsText(s.board)}`;
   return [
     cardsText(s.hole), s.position && positionWords(s.position), street,
-    `pot ${bbText(s.pot, bb)}`, s.toCall > 0 && `to call ${bbText(s.toCall, bb)}`, `stack ${bbText(s.stack, bb)}`,
+    `pot ${bbText(s.pot, bb)}`, s.toCall > 0 && `to call ${bbText(Math.min(s.toCall, s.stack), bb)}`, `stack ${bbText(s.stack, bb)}`,
   ].filter(Boolean).join(' · ');
 }
 

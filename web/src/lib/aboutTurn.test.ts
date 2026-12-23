@@ -155,7 +155,6 @@ test('the example reads as its own prompt and reply', () => {
   assert.deepEqual(EXAMPLE.saw, sawOf(EXAMPLE_USER_PROMPT, { ...EXAMPLE.saw, hole: [], board: [] }));
   assert.strictEqual(EXAMPLE_REPLY, `ACTION: call\nAMOUNT: 0\nREASON: ${EXAMPLE.parsed!.reason}`);
   assert.deepEqual([EXAMPLE.parsed!.action, EXAMPLE.parsed!.amount, EXAMPLE.action, EXAMPLE.amount], ['CALL', 0, 'CALL', EXAMPLE.saw.toCall]);
-  assert.strictEqual(EXAMPLE.toCall, EXAMPLE.saw.toCall);
   assert.deepEqual(values(EXAMPLE).legal_actions, [
     { type: 'fold', amount: null, min: null, max: null }, { type: 'call', amount: 100, min: null, max: null },
     { type: 'raise', amount: null, min: 200, max: 1130 }, { type: 'all_in', amount: 1130, min: null, max: null },
