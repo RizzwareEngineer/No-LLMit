@@ -97,7 +97,7 @@ func TestDecisionRequestRetellsTheHandAsData(t *testing.T) {
 		t.Errorf("river: %+v", r)
 	}
 
-	wantLegal := []game.LegalAction{{Type: "FOLD"}, {Type: "CHECK"}, {Type: "BET", Min: 10, Max: 1930}, {Type: "ALL-IN", Amount: 1930}}
+	wantLegal := []game.LegalAction{{Type: "FOLD"}, {Type: "CHECK"}, {Type: "BET", Min: 10, Max: 1930}, {Type: "ALL_IN", Amount: 1930}}
 	if !reflect.DeepEqual(req.LegalActions, wantLegal) {
 		t.Errorf("legal actions: %+v", req.LegalActions)
 	}
@@ -142,7 +142,7 @@ func TestEveryToldMoveIsPlayedAndTheRetoldHandAddsUp(t *testing.T) {
 func playRandomHands(t *testing.T, seed uint64, games int) []history.HandRecord {
 	t.Helper()
 	rng := rand.New(rand.NewPCG(seed, 4))
-	reply := map[string]string{"FOLD": "FOLD", "CHECK": "CHECK", "CALL": "CALL", "BET": "RAISE", "RAISE": "RAISE", "ALL-IN": "ALL_IN"}
+	reply := map[string]string{"FOLD": "FOLD", "CHECK": "CHECK", "CALL": "CALL", "BET": "RAISE", "RAISE": "RAISE", "ALL_IN": "ALL_IN"}
 	var records []history.HandRecord
 	for g := range games {
 		names := []string{"A", "B", "C", "D", "E", "F"}[:2+g%5]
@@ -171,7 +171,7 @@ func playRandomHands(t *testing.T, seed uint64, games int) []history.HandRecord 
 				l := legal[rng.IntN(len(legal))]
 				amount := l.Amount
 				switch {
-				case l.Type == "ALL-IN":
+				case l.Type == "ALL_IN":
 					amount = []int{0, 1, -1, l.Amount, l.Amount * 3, 1_000_000_000}[rng.IntN(6)]
 				case l.Max > 0 && rng.IntN(4) == 0:
 					amount = l.Max
@@ -186,18 +186,14 @@ func playRandomHands(t *testing.T, seed uint64, games int) []history.HandRecord 
 				if turn.fallback {
 					t.Fatalf("told %+v, replied %s %d: the engine fell back (%s)", l, reply[l.Type], amount, turn.fallbackReason)
 				}
-				if l.Type == "ALL-IN" && (turn.applied.Type != "ALL_IN" || turn.applied.Amount != l.Amount) {
-					t.Fatalf("ALL_IN %d with ALL-IN %d legal was played as %+v", amount, l.Amount, turn.applied)
+				if l.Type == "ALL_IN" && (turn.applied.Type != "ALL_IN" || turn.applied.Amount != l.Amount) {
+					t.Fatalf("ALL_IN %d with %d legal was played as %+v", amount, l.Amount, turn.applied)
 				}
 				*gs = *turn.next
 				rec.endDecision(turn)
 				done := *gs.Players[idx].LastAction
-				name := done.Name()
-				if done.Type == game.ActionAllIn {
-					name = "ALL_IN"
-				}
-				if turn.applied.Type != name || turn.applied.Amount != done.Amount {
-					t.Fatalf("shown %+v, but the engine applied %s %d", turn.applied, name, done.Amount)
+				if turn.applied.Type != done.Name() || turn.applied.Amount != done.Amount {
+					t.Fatalf("shown %+v, but the engine applied %s %d", turn.applied, done.Name(), done.Amount)
 				}
 				if gs.NeedToAdvanceStreet() {
 					gs.AdvanceStreet()

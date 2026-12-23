@@ -107,7 +107,7 @@ func bets(gs *GameState) []int {
 }
 
 func typeOf(l LegalAction) ActionType {
-	return map[string]ActionType{"FOLD": ActionFold, "CHECK": ActionCheck, "CALL": ActionCall, "BET": ActionRaise, "RAISE": ActionRaise, "ALL-IN": ActionAllIn}[l.Type]
+	return map[string]ActionType{"FOLD": ActionFold, "CHECK": ActionCheck, "CALL": ActionCall, "BET": ActionRaise, "RAISE": ActionRaise, "ALL_IN": ActionAllIn}[l.Type]
 }
 
 func smallest(l LegalAction) int { return max(l.Amount, l.Min) }

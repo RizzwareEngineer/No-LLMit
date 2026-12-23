@@ -186,7 +186,7 @@ func TestShownMoveIsTheAppliedMove(t *testing.T) {
 		amount                       int
 	}{
 		{&call, nil, "CALL", "CALL", "because", "ok", 30},
-		{&allIn, nil, "ALL_IN", "ALL-IN", "because", "ok", 1000},
+		{&allIn, nil, "ALL_IN", "ALL_IN", "because", "ok", 1000},
 		{&client.LLMDecisionResponse{Action: "RAISE", Amount: 40, Status: "ok"}, nil, "FOLD", "FOLD", "", "engine_rejected", 0},
 		{&client.LLMDecisionResponse{Action: "RAISE", Amount: 80, Status: "timeout"}, nil, "FOLD", "FOLD", "", "timeout", 0},
 		{&illegal, nil, "FOLD", "FOLD", "", "illegal", 0},

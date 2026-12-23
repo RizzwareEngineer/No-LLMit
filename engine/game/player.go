@@ -23,7 +23,7 @@ const (
 )
 
 func (at ActionType) String() string {
-	return []string{"FOLD", "CHECK", "CALL", "RAISE", "ALL-IN"}[at]
+	return []string{"FOLD", "CHECK", "CALL", "RAISE", "ALL_IN"}[at]
 }
 
 type Action struct {

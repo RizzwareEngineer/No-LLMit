@@ -162,7 +162,7 @@ func chipCheckStack(rng *rand.Rand) int {
 
 func randomReply(rng *rand.Rand, legal []game.LegalAction) func() (*client.LLMDecisionResponse, error) {
 	return func() (*client.LLMDecisionResponse, error) {
-		weights := map[string]int{"FOLD": 15, "CHECK": 30, "CALL": 35, "RAISE": 18, "BET": 18, "ALL-IN": 14}
+		weights := map[string]int{"FOLD": 15, "CHECK": 30, "CALL": 35, "RAISE": 18, "BET": 18, "ALL_IN": 14}
 		total := 0
 		for _, a := range legal {
 			total += weights[a.Type]
@@ -183,7 +183,7 @@ func randomReply(rng *rand.Rand, legal []game.LegalAction) func() (*client.LLMDe
 				hi = min(chosen.Max, chosen.Min*3)
 			}
 			r = reply("RAISE", chosen.Min+rng.IntN(hi-chosen.Min+1))
-		case "ALL-IN":
+		case "ALL_IN":
 			r = reply("ALL_IN", chosen.Amount)
 		default:
 			r = reply(chosen.Type, 0)

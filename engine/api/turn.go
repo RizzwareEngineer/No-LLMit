@@ -248,7 +248,7 @@ func buildDecisionRequest(gs *game.GameState) client.DecisionRequest {
 			a := gs.LLMActionsThisHand[next]
 			st.Actions = append(st.Actions, client.StreetAction{
 				Seat:   a.Seat,
-				Action: strings.ToLower(strings.ReplaceAll(a.Action, "-", "_")),
+				Action: strings.ToLower(a.Action),
 				Amount: a.Amount,
 			})
 			pot = a.Pot

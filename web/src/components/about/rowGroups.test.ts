@@ -20,7 +20,7 @@ const state = (hand = 7): GameState => ({
   stakes: { smallBlind: 5, bigBlind: 10 }, gameStartTime: '',
 });
 const raised = moveOf('RAISE', 30, 'Ace-king opens from early position.', { replies: [REPLY], parsed: { action: 'RAISE', amount: 30, reason: 'Ace-king opens from early position.' } });
-const LEGAL = [{ type: 'FOLD' }, { type: 'CALL', amount: 10 }, { type: 'RAISE', min: 20, max: 2000 }, { type: 'ALL-IN', amount: 2000 }];
+const LEGAL = [{ type: 'FOLD' }, { type: 'CALL', amount: 10 }, { type: 'RAISE', min: 20, max: 2000 }, { type: 'ALL_IN', amount: 2000 }];
 
 function logged(rows: TablePayload[]): DataRow {
   let tables: Tables = {}, log = EMPTY_LOG;
@@ -123,7 +123,7 @@ test('a raise that can only be the all-in keeps its size, and a first bet is cal
     const row = values(decided(moveOf(action, amount, 'Jam.', { replies: ['ACTION: raise'], parsed: { action, amount, reason: 'Jam.' }, status: 'ok' }), { legalActions }));
     return [row.parsed_action, row.parsed_raise_to];
   };
-  assert.deepEqual(parsedOf('ALL_IN', 300, [{ type: 'FOLD' }, { type: 'CALL', amount: 200 }, { type: 'ALL-IN', amount: 300 }]), ['all_in', 300]);
+  assert.deepEqual(parsedOf('ALL_IN', 300, [{ type: 'FOLD' }, { type: 'CALL', amount: 200 }, { type: 'ALL_IN', amount: 300 }]), ['all_in', 300]);
   assert.deepEqual(parsedOf('RAISE', 60, [{ type: 'CHECK' }, { type: 'BET', min: 10, max: 2000 }]), ['bet', 60]);
 });
 

@@ -24,7 +24,7 @@ const EXAMPLE_REASON = 'Top pair top kicker is well ahead of a turn lead from th
 export const EXAMPLE: DataRow = {
   key: 'example', table: '', session: '', hand: 0, turn: 4, seat: 3, street: 'turn', model: 'Player 4', position: 'UTG+1', input: EXAMPLE_USER_PROMPT,
   action: 'CALL', amount: 100, sb: 5, bb: 10, depth: 200,
-  legalActions: [{ type: 'FOLD' }, { type: 'CALL', amount: 100 }, { type: 'RAISE', min: 200, max: 1130 }, { type: 'ALL-IN', amount: 1130 }],
+  legalActions: [{ type: 'FOLD' }, { type: 'CALL', amount: 100 }, { type: 'RAISE', min: 200, max: 1130 }, { type: 'ALL_IN', amount: 1130 }],
   replies: [EXAMPLE_REPLY], parsed: { action: 'CALL', amount: 0, reason: EXAMPLE_REASON }, status: 'ok', retried: false,
   saw: { hole: ['As', 'Qd'], position: 'UTG+1', street: 'turn', board: ['Qh', '7s', '2c', '9d'], pot: 250, toCall: 100, stack: 1130, sized: 'raise' }, net: null,
 };

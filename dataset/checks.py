@@ -1,5 +1,3 @@
-from replay import kind
-
 RECORD_SCHEMA = 4
 NO_ANSWER = ("timeout", "api_error")
 
@@ -7,7 +5,7 @@ NO_ANSWER = ("timeout", "api_error")
 def agrees(parsed, applied):
     if not parsed:
         return False
-    p, t, amount = kind(parsed["action"]), kind(applied["type"]), applied.get("amount", 0)
+    p, t, amount = parsed["action"], applied["type"], applied.get("amount", 0)
     if p == "RAISE":
         return t in ("RAISE", "BET", "ALL_IN") and amount == parsed["amount"]
     if p == "CALL":

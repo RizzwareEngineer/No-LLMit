@@ -11,7 +11,7 @@ func check() LegalAction           { return LegalAction{Type: "CHECK"} }
 func call(n int) LegalAction       { return LegalAction{Type: "CALL", Amount: n} }
 func bet(lo, hi int) LegalAction   { return LegalAction{Type: "BET", Min: lo, Max: hi} }
 func raise(lo, hi int) LegalAction { return LegalAction{Type: "RAISE", Min: lo, Max: hi} }
-func allIn(total int) LegalAction  { return LegalAction{Type: "ALL-IN", Amount: total} }
+func allIn(total int) LegalAction  { return LegalAction{Type: "ALL_IN", Amount: total} }
 
 func TestLegalActions(t *testing.T) {
 	cases := []struct {
@@ -238,8 +238,8 @@ func TestRaiseName(t *testing.T) {
 	})
 	t.Run("an all-in that opens the betting is recorded as all-in, not bet", func(t *testing.T) {
 		gs := dealtAndPlayed(t, []int{1000, 1000, 1000}, callMove, callMove, checkMove, streetMove, allInMove)
-		if got := gs.Players[1].LastAction.Name(); got != "ALL-IN" {
-			t.Errorf("recorded %s, want ALL-IN", got)
+		if got := gs.Players[1].LastAction.Name(); got != "ALL_IN" {
+			t.Errorf("recorded %s, want ALL_IN", got)
 		}
 	})
 }

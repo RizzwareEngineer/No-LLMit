@@ -77,11 +77,7 @@ func (r *handRecorder) beginDecision(gs *game.GameState) {
 
 func appliedAction(next *game.GameState, idx int) history.AppliedAction {
 	applied := next.Players[idx].LastAction
-	name := applied.Name()
-	if applied.Type == game.ActionAllIn {
-		name = "ALL_IN"
-	}
-	return history.AppliedAction{Type: name, Amount: applied.Amount}
+	return history.AppliedAction{Type: applied.Name(), Amount: applied.Amount}
 }
 
 func (r *handRecorder) endDecision(turn llmTurn) {

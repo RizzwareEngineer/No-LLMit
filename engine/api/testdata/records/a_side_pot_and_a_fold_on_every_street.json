@@ -197,7 +197,7 @@
             "max": 120
           },
           {
-            "type": "ALL-IN",
+            "type": "ALL_IN",
             "amount": 120
           }
         ],
@@ -269,7 +269,7 @@
             "max": 1000
           },
           {
-            "type": "ALL-IN",
+            "type": "ALL_IN",
             "amount": 1000
           }
         ],
@@ -341,7 +341,7 @@
             "max": 400
           },
           {
-            "type": "ALL-IN",
+            "type": "ALL_IN",
             "amount": 400
           }
         ],
@@ -413,7 +413,7 @@
             "max": 1000
           },
           {
-            "type": "ALL-IN",
+            "type": "ALL_IN",
             "amount": 1000
           }
         ],
@@ -485,7 +485,7 @@
             "max": 1000
           },
           {
-            "type": "ALL-IN",
+            "type": "ALL_IN",
             "amount": 1000
           }
         ],
@@ -557,7 +557,7 @@
             "max": 1000
           },
           {
-            "type": "ALL-IN",
+            "type": "ALL_IN",
             "amount": 1000
           }
         ],
@@ -629,7 +629,7 @@
             "max": 1000
           },
           {
-            "type": "ALL-IN",
+            "type": "ALL_IN",
             "amount": 1000
           }
         ],
@@ -699,7 +699,7 @@
             "max": 970
           },
           {
-            "type": "ALL-IN",
+            "type": "ALL_IN",
             "amount": 970
           }
         ],
@@ -769,7 +769,7 @@
             "max": 90
           },
           {
-            "type": "ALL-IN",
+            "type": "ALL_IN",
             "amount": 90
           }
         ],
@@ -841,7 +841,7 @@
             "max": 970
           },
           {
-            "type": "ALL-IN",
+            "type": "ALL_IN",
             "amount": 970
           }
         ],
@@ -913,7 +913,7 @@
             "max": 370
           },
           {
-            "type": "ALL-IN",
+            "type": "ALL_IN",
             "amount": 370
           }
         ],
@@ -985,7 +985,7 @@
             "max": 970
           },
           {
-            "type": "ALL-IN",
+            "type": "ALL_IN",
             "amount": 970
           }
         ],
@@ -1057,7 +1057,7 @@
             "max": 970
           },
           {
-            "type": "ALL-IN",
+            "type": "ALL_IN",
             "amount": 970
           }
         ],
@@ -1129,7 +1129,7 @@
             "max": 970
           },
           {
-            "type": "ALL-IN",
+            "type": "ALL_IN",
             "amount": 970
           }
         ],
@@ -1199,7 +1199,7 @@
             "max": 880
           },
           {
-            "type": "ALL-IN",
+            "type": "ALL_IN",
             "amount": 880
           }
         ],
@@ -1271,7 +1271,7 @@
             "max": 280
           },
           {
-            "type": "ALL-IN",
+            "type": "ALL_IN",
             "amount": 280
           }
         ],
@@ -1343,7 +1343,7 @@
             "max": 880
           },
           {
-            "type": "ALL-IN",
+            "type": "ALL_IN",
             "amount": 880
           }
         ],
@@ -1415,7 +1415,7 @@
             "max": 880
           },
           {
-            "type": "ALL-IN",
+            "type": "ALL_IN",
             "amount": 880
           }
         ],
@@ -1485,7 +1485,7 @@
             "max": 780
           },
           {
-            "type": "ALL-IN",
+            "type": "ALL_IN",
             "amount": 780
           }
         ],
@@ -1552,7 +1552,7 @@
             "amount": 180
           },
           {
-            "type": "ALL-IN",
+            "type": "ALL_IN",
             "amount": 180
           }
         ],
@@ -1624,7 +1624,7 @@
             "max": 780
           },
           {
-            "type": "ALL-IN",
+            "type": "ALL_IN",
             "amount": 780
           }
         ],
