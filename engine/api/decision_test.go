@@ -34,9 +34,7 @@ func act(t *testing.T, at game.ActionType, amount int) func(*game.GameState) {
 			t.Fatal(err)
 		}
 		if gs.NeedToAdvanceStreet() {
-			if err := gs.AdvanceStreet(); err != nil {
-				t.Fatal(err)
-			}
+			gs.AdvanceStreet()
 		}
 	}
 }

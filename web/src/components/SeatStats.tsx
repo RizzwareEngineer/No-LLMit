@@ -4,8 +4,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowRight, X } from '@phosphor-icons/react';
 import LLMLogo from '@/components/LLMLogo';
-import { pageTo, pageToStats } from '@/components/Section';
-import { isDraftA } from '@/lib/layout';
+import { pageTo } from '@/components/Section';
 import { Caps } from '@/components/ui';
 import { DASH, ModelStats, chips, ciHalf, grouped, netColor, signed } from '@/lib/stats';
 import { BLUE, MUTED, TEXT } from '@/lib/tokens';
@@ -64,7 +63,7 @@ export default function SeatStats({ name, stats: m, at, onClose }: { name: strin
         )}
         <button
           type="button"
-          onClick={() => { onClose(); if (isDraftA()) pageToStats(); else pageTo('phone-stats'); }}
+          onClick={() => { onClose(); pageTo('phone-stats'); }}
           className="sticky bottom-0 mt-s3 w-full h-11 flex items-center justify-center gap-s2 rounded bg-white text-body font-bold"
           style={{ color: BLUE, boxShadow: 'rgba(15, 15, 15, 0.1) 0px 0px 0px 1px inset' }}
         >

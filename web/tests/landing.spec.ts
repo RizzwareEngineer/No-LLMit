@@ -5,7 +5,7 @@ import type { GameStatePayload, StreamFrame } from '../src/lib/contract';
 import { ENGINE_URL } from './fixture/ports';
 import { DEFAULT_TABLE, expectedTable, frozenSnapshot, readPnl, readTable, routeToFrozenEngine, statusRow } from './fixture/table';
 
-const RUN_OUT = JSON.parse(readFileSync(path.join(__dirname, '..', 'public', 'why', 'hand-71.json'), 'utf8')) as { frames: StreamFrame[] };
+const RUN_OUT = JSON.parse(readFileSync(path.join(__dirname, '..', 'public', 'example-hands.json'), 'utf8')).hands['71'] as { frames: StreamFrame[] };
 const states = RUN_OUT.frames.filter(f => f.type === 'game_state').map(f => f.payload as GameStatePayload);
 const byBoard = (n: number) => states.find(s => s.communityCards.length === n && s.street !== 'complete')!;
 const shove = states.find(s => s.players.some(p => p.winChance != null))!;
@@ -108,7 +108,7 @@ test('a Stats click made before the page has finished loading is not undone when
   await expect(page.locator('#stats'), 'the end of loading leaves the page on Stats').toBeInViewport({ ratio: 0.5 });
 });
 
-const STATS_CODE = 'Back to the stats';
+const STATS_CODE = 'Stats replay';
 
 test('with Stats not built yet, the first key acts even when it is the gesture that builds Stats: Escape on 5/10 opened by a ?t= link goes to All tables', async ({ page }) => {
   const snapshot = await frozenSnapshot();

@@ -91,10 +91,8 @@ func (gs *GameState) collectBetsIntoPot() {
 
 func (gs *GameState) awardPots(communityCards []Card, evaluateFunc func([]Player, []Card, []int) []int) []Winner {
 	var winners []Winner
-	amountWon := make(map[int]int)
 	for _, u := range gs.Uncalled {
 		gs.Players[u.PlayerIdx].Stack += u.Amount
-		amountWon[u.PlayerIdx] += u.Amount
 	}
 
 	potNumber := 0
@@ -127,7 +125,6 @@ func (gs *GameState) awardPots(communityCards []Card, evaluateFunc func([]Player
 			}
 
 			gs.Players[winnerIdx].Stack += amount
-			amountWon[winnerIdx] += amount
 
 			winners = append(winners, Winner{
 				PlayerIdx:       winnerIdx,
@@ -138,71 +135,7 @@ func (gs *GameState) awardPots(communityCards []Card, evaluateFunc func([]Player
 		}
 	}
 
-	for playerIdx, won := range amountWon {
-		contributed := gs.Players[playerIdx].TotalBetThisHand
-		profit := won - contributed
-		gs.Players[playerIdx].Winnings += profit
-	}
-
-	for i := range gs.Players {
-		if _, won := amountWon[i]; !won && gs.Players[i].TotalBetThisHand > 0 {
-			gs.Players[i].Winnings -= gs.Players[i].TotalBetThisHand
-		}
-	}
-
 	return winners
-}
-
-func (gs *GameState) awardPotToLastPlayer() *Winner {
-	lastPlayerIdx := -1
-	for i, p := range gs.Players {
-		if p.Status == PlayerActive || p.Status == PlayerAllIn {
-			if lastPlayerIdx != -1 {
-				return nil
-			}
-			lastPlayerIdx = i
-		}
-	}
-
-	if lastPlayerIdx == -1 {
-		return nil
-	}
-
-	covered := gs.Players[lastPlayerIdx].TotalBetThisHand
-	matched := 0
-	for i, p := range gs.Players {
-		if i != lastPlayerIdx {
-			matched = max(matched, min(p.TotalBetThisHand, covered))
-		}
-	}
-	pot := matched
-	for i := range gs.Players {
-		p := &gs.Players[i]
-		returned := covered - matched
-		if i != lastPlayerIdx {
-			lost := min(p.TotalBetThisHand, covered)
-			returned = p.TotalBetThisHand - lost
-			p.Winnings -= lost
-			pot += lost
-		}
-		if returned > 0 {
-			p.Stack += returned
-			gs.Uncalled = append(gs.Uncalled, Uncalled{PlayerIdx: i, Amount: returned})
-		}
-	}
-
-	winner := &gs.Players[lastPlayerIdx]
-	winner.Stack += pot
-	winner.Winnings += pot - matched
-	eligible := []int{lastPlayerIdx}
-
-	return &Winner{
-		PlayerIdx:       lastPlayerIdx,
-		Amount:          pot,
-		HandDesc:        "others folded",
-		EligiblePlayers: eligible,
-		PotNumber:       1,
-	}
 }
 
 func (gs *GameState) resetPotsForNewHand() {

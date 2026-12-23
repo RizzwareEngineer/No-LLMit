@@ -1,4 +1,4 @@
-import type { StreamFrame } from './contract';
+import type { GameStatePayload, LLMActionPayload, StreamFrame } from './contract';
 import { stakesText, unitText } from './format';
 import { CARD_FLIGHT, DEAL_STAGGER } from './tableMotion';
 import type { DisplayState } from './stream';
@@ -6,52 +6,53 @@ import { SEATS } from './constants';
 import { SAY } from './actions';
 import type { View } from './aboutViews';
 
-export type WhyApplied = { type: string; amount?: number };
+export type WhyMessages = { startingStack: number; frames: StreamFrame[] };
 
-export type WhyDecision = {
-  n: number;
-  turn: number;
-  seat: number;
-  player: string;
-  street: string;
-  status: string;
-  fallback: boolean;
-  reason: string;
-  action: string;
-  amount: number;
-  recorded: WhyApplied;
-  asCall?: boolean;
-  toCall: number;
-  stackBefore: number;
-  holeCards: string[];
-  featured: boolean;
-  thinking: number;
-  acted: number;
-  applied: number;
-};
+export type WhyDecision = LLMActionPayload & { street: string; thinking: number; acted: number; applied: number };
 
-export type WhyHand = {
-  handId: string;
+export type WhyHand = WhyMessages & {
+  table: string;
   handNumber: number;
   startedAt: string;
-  table: string;
   smallBlind: number;
   bigBlind: number;
-  startingStack?: number;
-  featured: number;
-  runOutBurns?: boolean;
-  net: Record<string, number>;
   decisions: WhyDecision[];
-  frames: StreamFrame[];
+  featured: WhyDecision;
+  net: number;
 };
 
-export type WhyIndexEntry = { file?: string; hand?: number; n?: number; player: string };
+export type WhyExample = { player: string; hand: string; n: number } | { player: string; hand?: undefined };
+export type WhyExamples = { picks: WhyExample[]; hands: Record<string, WhyMessages> };
 export type WhyPick = { player: string; hand: number | null };
 
-export const whyPicks = (index: readonly WhyIndexEntry[]): WhyPick[] => {
+export const whyPicks = (picks: readonly WhyExample[]): WhyPick[] => {
   let at = 0;
-  return index.map(e => ({ player: e.player, hand: e.file ? at++ : null }));
+  return picks.map(e => ({ player: e.player, hand: e.hand ? at++ : null }));
 };
+
+export function whyHand({ startingStack, frames }: WhyMessages, n: number): WhyHand {
+  const decisions: WhyDecision[] = [];
+  let first: GameStatePayload | undefined, last: GameStatePayload | undefined, thinking = -1;
+  let said: Omit<WhyDecision, 'applied'> | undefined;
+  for (const [i, f] of frames.entries()) {
+    if (f.type === 'llm_thinking') thinking = i;
+    if (f.type === 'llm_action' && last) said = { ...f.payload, street: last.street, thinking, acted: i };
+    if (f.type !== 'game_state') continue;
+    if (said) decisions.push({ ...said, applied: i });
+    said = undefined;
+    first ??= f.payload;
+    last = f.payload;
+  }
+  const table = frames[0]?.table, featured = decisions.find(d => d.turn === n);
+  const net = featured && last?.players[featured.playerIdx].handNet;
+  if (!table || !first || !featured || typeof net !== 'number') throw new Error(`hand ${first?.handNumber} has no finished decision ${n}`);
+  return {
+    startingStack, frames, table, handNumber: first.handNumber, startedAt: first.gameStartTime,
+    smallBlind: first.stakes.smallBlind, bigBlind: first.stakes.bigBlind, decisions, featured, net,
+  };
+}
+
+export const whyHands = ({ picks, hands }: WhyExamples): WhyHand[] => picks.flatMap(e => (e.hand ? [whyHand(hands[e.hand], e.n)] : []));
 
 export const WHY_MS = {
   shown: 500,
@@ -128,12 +129,6 @@ export function panelState(display: DisplayState | null, featured: WhyDecision |
 export type BeatKind = 'deal' | 'street' | 'act' | 'think' | 'stop' | 'result';
 export type Beat = { upto: number; ms: number; kind: BeatKind };
 
-export const featuredOf = (h: WhyHand): WhyDecision => {
-  const d = h.decisions.find(x => x.featured);
-  if (!d) throw new Error(`hand ${h.handNumber} has no featured decision`);
-  return d;
-};
-
 export function whyBeats(h: WhyHand): Beat[] {
   const beats: Beat[] = [{ upto: 2, ms: WHY_MS.deal, kind: 'deal' }];
   let i = 2, past = false;
@@ -142,7 +137,7 @@ export function whyBeats(h: WhyHand): Beat[] {
   };
   for (const d of h.decisions) {
     streets(d.thinking);
-    if (d.featured) {
+    if (d === h.featured) {
       beats.push({ upto: d.thinking + 1, ms: WHY_MS.think, kind: 'think' });
       beats.push({ upto: d.acted + 1, ms: WHY_MS.hold, kind: 'stop' });
       past = true;
@@ -218,8 +213,9 @@ export const beatAt = (beat: number, beats: readonly Beat[]) => (beats.length > 
 export function whyTicks(h: WhyHand, beats: readonly Beat[]): WhyTick[] {
   const stop = stopOf(beats);
   return h.decisions.flatMap(d => {
-    const beat = d.featured ? stop : beats.findIndex(b => b.kind === 'act' && b.upto === d.applied + 1);
-    return beat < 0 ? [] : [{ n: d.n, beat, at: beatAt(beat, beats), featured: d.featured, player: d.player, street: d.street }];
+    const featured = d === h.featured;
+    const beat = featured ? stop : beats.findIndex(b => b.kind === 'act' && b.upto === d.applied + 1);
+    return beat < 0 ? [] : [{ n: d.turn, beat, at: beatAt(beat, beats), featured, player: d.playerName, street: d.street }];
   });
 }
 
@@ -238,24 +234,20 @@ export function scrubKey(key: string, ticks: readonly WhyTick[]): WhyEvent | nul
   return null;
 }
 
-export function moveLabel(a: WhyApplied, bb: number | null): string {
-  const say = SAY[a.type] ?? a.type;
-  return a.amount && a.type !== 'FOLD' && a.type !== 'CHECK' ? `${say} ${unitText(a.amount, bb)}` : say;
+export function pillLabel({ action, amount }: Pick<LLMActionPayload, 'action' | 'amount'>, bb: number | null): string {
+  const say = SAY[action] ?? action;
+  return amount && action !== 'FOLD' && action !== 'CHECK' ? `${say} ${unitText(amount, bb)}` : say;
 }
 
-export const pillLabel = (d: WhyDecision, bb: number | null) => moveLabel(d.asCall ? { type: d.recorded.type } : d.recorded, bb);
-
-
-export function resultLine(h: WhyHand, d: WhyDecision): string {
-  const net = h.net[String(d.seat)] ?? 0;
+export function resultLine({ net, bigBlind }: Pick<WhyHand, 'net' | 'bigBlind'>): string {
   if (net === 0) return 'Broke even';
-  return `${net < 0 ? 'Lost' : 'Won'} ${unitText(Math.abs(net), h.bigBlind)}`;
+  return `${net < 0 ? 'Lost' : 'Won'} ${unitText(Math.abs(net), bigBlind)}`;
 }
 
 const DAY = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/New_York' });
 export function sourceLine(h: WhyHand): string {
-  const deep = h.startingStack ? `${(h.startingStack / h.bigBlind).toLocaleString('en-US', { maximumFractionDigits: 1 })} BB` : null;
-  return [DAY.format(new Date(h.startedAt)), stakesText(h.smallBlind, h.bigBlind), deep].filter(Boolean).join(' · ');
+  const deep = `${(h.startingStack / h.bigBlind).toLocaleString('en-US', { maximumFractionDigits: 1 })} BB`;
+  return [DAY.format(new Date(h.startedAt)), stakesText(h.smallBlind, h.bigBlind), deep].join(' · ');
 }
 
 export const whyFrames = (h: WhyHand, beat: Beat | undefined) => h.frames.slice(0, beat?.upto ?? 0);

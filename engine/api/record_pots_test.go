@@ -78,7 +78,7 @@ func TestAHandOfSchema3IsReadByEveryReader(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(read.Result, record.Result) {
 		t.Fatalf("history read %+v, %v; want %+v", read.Result, err, record.Result)
 	}
-	if _, err := ReplayHand(read, 0); err != nil {
+	if _, err := ReplayHand(read); err != nil {
 		t.Errorf("the replay refuses it: %v", err)
 	}
 	dir := t.TempDir()
@@ -154,9 +154,7 @@ func playRandomHand(t *testing.T, rng *rand.Rand, gs *game.GameState, rec *handR
 	t.Helper()
 	for !gs.IsHandComplete() {
 		if gs.NeedToAdvanceStreet() {
-			if err := gs.AdvanceStreet(); err != nil {
-				t.Fatal(err)
-			}
+			gs.AdvanceStreet()
 			continue
 		}
 		if !gs.IsWaitingForAction() {

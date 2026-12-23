@@ -36,9 +36,7 @@ func play(t *testing.T, gs *GameState, moves ...move) {
 	t.Helper()
 	for _, m := range moves {
 		if m.typ == nextStreet {
-			if err := gs.AdvanceStreet(); err != nil {
-				t.Fatal(err)
-			}
+			gs.AdvanceStreet()
 			continue
 		}
 		act(t, gs, m.typ, m.amount)
@@ -88,9 +86,7 @@ func playOut(t *testing.T, gs *GameState) {
 		if gs.IsWaitingForAction() {
 			t.Fatalf("player %d was asked to act during a run-out", gs.CurrentPlayerIdx)
 		}
-		if err := gs.AdvanceStreet(); err != nil {
-			t.Fatal(err)
-		}
+		gs.AdvanceStreet()
 	}
 }
 

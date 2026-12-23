@@ -22,7 +22,6 @@ function tick(t: number) {
 }
 export const playReplay = () => { clock = replayClock(clock, { type: 'play', at: performance.now(), speed: testSpeed() }); tick(clock.start!); };
 export const skipReplay = () => { clock = replayClock(clock, { type: 'skip' }); tick(0); };
-export const replayStarted = () => clock.start !== null;
 export const pauseReplay = () => { if (progress < 1) { clock = replayClock(clock, { type: 'pause', progress }); tick(performance.now()); } };
 export const resumeReplay = () => {
   if (clock.held === null) return;

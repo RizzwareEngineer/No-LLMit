@@ -1,7 +1,6 @@
 'use client';
 
 import { useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { flushSync } from 'react-dom';
 import { AnimatePresence, MotionConfig, PresenceContext, cubicBezier, motion, usePresence } from 'motion/react';
 import { PILL } from '@/lib/controls';
 import { useRememberedBox } from '@/lib/boxes';
@@ -81,16 +80,6 @@ const subscribe = (l: () => void) => {
 };
 export const useScreen = () => useSyncExternalStore(subscribe, currentScreen, () => '');
 export const backToOverview = () => window.dispatchEvent(new Event('overview'));
-let asked: string | null = null;
-export const takePart = () => { const p = asked; asked = null; return p; };
-export function openPart(part: string) {
-  flushSync(() => window.dispatchEvent(new CustomEvent('tileopen', { detail: part })));
-  if (!document.getElementById(part)) asked = part;
-  const el = document.getElementById(part) ?? document.getElementById('stats');
-  if (el && Math.abs(el.getBoundingClientRect().top) > 1) pageTo(el.id);
-}
-export const pageToStats = (instant = false) => pageTo(document.querySelector('.stats-room > section[data-screen]:not(#about)')?.id ?? 'stats', instant);
-
 export const isPaging = () => pendingId !== null;
 let restY: number | null = null;
 
@@ -246,7 +235,7 @@ export default function Panel({
   );
 }
 
-export const OPEN = <span aria-hidden className="text-body font-semibold whitespace-nowrap" style={{ color: BLUE }}>Open ↓</span>;
+const OPEN = <span aria-hidden className="text-body font-semibold whitespace-nowrap" style={{ color: BLUE }}>Open ↓</span>;
 const IN_FADE = [300, 80] as const, OUT_FADE = [120, 0] as const, MAX_STEP = 0.34;
 function stepFade(el: HTMLElement, to: number, [ms, delay]: readonly [number, number], done?: () => void) {
   const was = parseFloat(el.style.getPropertyValue('--fade'));

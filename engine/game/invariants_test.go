@@ -21,6 +21,7 @@ const (
 	ruleRefusalLeavesTable  = "trying an action never changes the table"
 	ruleHandEnds            = "every hand ends within a bounded number of actions"
 	ruleWinningsZeroSum     = "the winnings of all seats add up to zero after every hand"
+	ruleWinningsFollowStack = "each seat's winnings change by exactly the change of its stack in the hand"
 	ruleCardsUnique         = "no card is dealt twice"
 	ruleBoardMatchesStreet  = "the board holds no cards preflop, three on the flop, four on the turn and five on the river"
 	ruleButtonMoves         = "the button moves to the nearest seat clockwise with chips"
@@ -137,6 +138,10 @@ func checkButtonAndBlinds(gs *GameState, before []int, oldButton int, run *invar
 
 func playCheckedHand(rng *rand.Rand, gs *GameState, chips int, before []int, run *invariantRun) {
 	checkTable(gs, chips, run)
+	winningsBefore := make([]int, len(gs.Players))
+	for i, p := range gs.Players {
+		winningsBefore[i] = p.Winnings
+	}
 	withChips := 0
 	for _, p := range gs.Players {
 		if p.Stack+p.TotalBetThisHand > 0 {
@@ -158,10 +163,7 @@ func playCheckedHand(rng *rand.Rand, gs *GameState, chips int, before []int, run
 					run.seen["side pots"]++
 				}
 			}
-			if err := gs.AdvanceStreet(); err != nil {
-				run.fail(ruleHandEnds, "advance: %v", err)
-				return
-			}
+			gs.AdvanceStreet()
 			checkTable(gs, chips, run)
 			continue
 		}
@@ -199,8 +201,11 @@ func playCheckedHand(rng *rand.Rand, gs *GameState, chips int, before []int, run
 		}
 	}
 	winnings := 0
-	for _, p := range gs.Players {
+	for i, p := range gs.Players {
 		winnings += p.Winnings
+		if won, moved := p.Winnings-winningsBefore[i], p.Stack-before[i]; won != moved {
+			run.fail(ruleWinningsFollowStack, "seat %d's winnings changed by %d, its stack by %d", i, won, moved)
+		}
 	}
 	if winnings != 0 {
 		run.fail(ruleWinningsZeroSum, "winnings add up to %d", winnings)
