@@ -23,7 +23,7 @@ export const shortPrompt = (p: string) => {
 const EXAMPLE_REASON = 'Top pair top kicker is well ahead of a turn probe from the small blind; raising folds out worse and only gets action from better.';
 export const EXAMPLE: DataRow = {
   key: 'example', table: '', session: '', hand: 0, turn: 4, seat: 3, street: 'turn', model: 'Player 4', position: 'UTG+1', input: EXAMPLE_USER_PROMPT,
-  action: 'CALL', amount: 100, reason: EXAMPLE_REASON, sb: 5, bb: 10, depth: 200,
+  action: 'CALL', amount: 100, sb: 5, bb: 10, depth: 200,
   legalActions: [{ type: 'FOLD' }, { type: 'CALL', amount: 100 }, { type: 'RAISE', min: 200, max: 1130 }, { type: 'ALL-IN', amount: 1130 }],
   replies: [EXAMPLE_REPLY], parsed: { action: 'CALL', amount: 0, reason: EXAMPLE_REASON }, status: 'ok', retried: false,
   saw: { hole: ['As', 'Kd'], position: 'UTG+1', street: 'turn', board: ['Qh', '7s', '2c', '9d'], pot: 250, toCall: 100, stack: 1130, sized: 'raise' }, net: null,
@@ -75,7 +75,7 @@ export function rowGroups(r: DataRow, real: boolean): RowGroup[] {
     ] },
     { k: 'did', title: TITLE.did, fields: [
       ['parsed_action', datasetWord(said?.action, kinds), read],
-      ['parsed_raise_to', said && SIZED.includes(said.action) ? said.amount || null : null, read],
+      ['parsed_raise_to', said?.amount || null, read],
       ['played_action', playedWord(r), real],
       ['is_all_in', r.action === 'ALL_IN', real],
       ['chips_added', r.action === 'CALL' ? r.amount : r.action === 'FOLD' || r.action === 'CHECK' ? 0 : 60, real && !total],

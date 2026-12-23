@@ -105,6 +105,15 @@ test('a raise whose size could not be read has no parsed size', () => {
   assert.deepEqual([values(r).parsed_action, values(r).parsed_raise_to], ['raise', null]);
 });
 
+test('a raise that can only be the all-in keeps its size, and a first bet is called a bet', () => {
+  const parsedOf = (action: string, amount: number, legalActions: TurnPayload['legalActions']) => {
+    const row = values(decided(moveOf(action, amount, 'Jam.', { replies: ['ACTION: raise'], parsed: { action, amount, reason: 'Jam.' }, status: 'ok' }), { legalActions }));
+    return [row.parsed_action, row.parsed_raise_to];
+  };
+  assert.deepEqual(parsedOf('ALL_IN', 300, [{ type: 'FOLD' }, { type: 'CALL', amount: 200 }, { type: 'ALL-IN', amount: 300 }]), ['all_in', 300]);
+  assert.deepEqual(parsedOf('RAISE', 60, [{ type: 'CHECK' }, { type: 'BET', min: 10, max: 2000 }]), ['bet', 60]);
+});
+
 test('a decision without a reply or a prompt still shows the legal moves the engine sent', () => {
   const row = flat(decided(moveOf('FOLD', 0, '', { status: 'service_error' }), { prompt: undefined }), true);
   assert.strictEqual((row.legal_actions.v as unknown[]).length, 4);
@@ -114,6 +123,7 @@ test('a decision without a reply or a prompt still shows the legal moves the eng
 test('the example reads as its own prompt and reply', () => {
   assert.deepEqual(EXAMPLE.saw, sawOf(EXAMPLE_USER_PROMPT, { ...EXAMPLE.saw, hole: [], board: [] }));
   assert.strictEqual(EXAMPLE_REPLY, `ACTION: call\nAMOUNT: 0\nREASON: ${EXAMPLE.parsed!.reason}`);
+  assert.deepEqual([EXAMPLE.parsed!.action, EXAMPLE.parsed!.amount, EXAMPLE.action, EXAMPLE.amount], ['CALL', 0, 'CALL', EXAMPLE.saw.toCall]);
   assert.deepEqual(values(EXAMPLE).legal_actions, [
     { type: 'fold', amount: null, min: null, max: null }, { type: 'call', amount: 100, min: null, max: null },
     { type: 'raise', amount: null, min: 200, max: 1130 }, { type: 'all_in', amount: 1130, min: null, max: null },

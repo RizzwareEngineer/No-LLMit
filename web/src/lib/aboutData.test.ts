@@ -5,7 +5,7 @@ import type { GameState, PlayerState } from './api';
 import type { StreamFrame } from './contract';
 import { type Tables, applyTables } from './stream';
 import {
-  type DataLog, type DataRow, type Saw, DASH, EMPTY_LOG, LOG_MAX, NO_REASON, barStatus, bbText, cardText, cardsText, cellText, didOf, moveText, netText, sawOf, sawText, tableShape, logDecisions, newestOn, promptOn, promptSections, rankScale, replyOn, replyText, sectionOf,
+  type DataLog, type DataRow, type Saw, DASH, EMPTY_LOG, LOG_MAX, NO_REASON, barStatus, bbText, cardText, cardsText, cellText, didOf, moveText, netText, sawOf, sawText, tableShape, logDecisions, newestOn, promptOn, promptSections, rankScale, reasonOf, replyOn, replyText, sectionOf,
 } from './aboutData';
 import { actionWord } from './actions';
 import { EXAMPLE_USER_PROMPT } from './systemPrompt';
@@ -31,7 +31,7 @@ function play(frames: StreamFrame[]) {
 const dealt = (t: string, gs: GameState) => frameOf({ [t]: rowOf(gs) });
 const think = (t: string, gs: GameState, turn: number, idx: number) => frameOf({ [t]: rowOf(gs, { turn: turnOf(turn, idx, `M${idx}`) }) });
 const act = (t: string, gs: GameState, turn: number, idx: number, action: string, amount: number, reason = 'why', applied = false) =>
-  frameOf({ [t]: rowOf(gs, { turn: turnOf(turn, idx, `M${idx}`, { move: moveOf(action, amount, reason), applied }) }) });
+  frameOf({ [t]: rowOf(gs, { turn: turnOf(turn, idx, `M${idx}`, { move: moveOf(action, amount, reason, { parsed: { action, amount, reason } }), applied }) }) });
 
 test('a decision becomes a row when its reply arrives, newest first, with the fields the engine records', () => {
   const T = '5-10-200bb';
@@ -41,7 +41,7 @@ test('a decision becomes a row when its reply arrives, newest first, with the fi
   ]);
   assert.strictEqual(logs[1].rows.length, 0);
   assert.strictEqual(logs[2].rows.length, 1);
-  assert.deepEqual(log.rows.map(r => [r.table, r.hand, r.turn, r.street, r.model, r.action, r.amount, r.reason]), [
+  assert.deepEqual(log.rows.map(r => [r.table, r.hand, r.turn, r.street, r.model, r.action, r.amount, reasonOf(r)]), [
     [T, 7, 2, 'preflop', 'M3', 'FOLD', 0, 'Weak.'],
     [T, 7, 1, 'preflop', 'M2', 'RAISE', 30, 'Opens.'],
   ]);
@@ -83,7 +83,7 @@ test('rows from every table, at most LOG_MAX kept, enough to fill the tallest fr
 
 const T1 = '5-10-200bb', T2 = '25-50-200bb';
 const answered = (t: string, gs: GameState, turn: number, idx: number, applied = false) => frameOf({ [t]: rowOf(gs, { turn: turnOf(turn, idx, `M${idx}`, {
-  prompt: EXAMPLE_USER_PROMPT, applied, move: moveOf('CALL', 100, 'Ahead.', { replies: [`ACTION: call\nAMOUNT: 0\nREASON: Ahead ${turn}.`] }),
+  prompt: EXAMPLE_USER_PROMPT, applied, move: moveOf('CALL', 100, 'Ahead.', { replies: [`ACTION: call\nAMOUNT: 0\nREASON: Ahead ${turn}.`], parsed: { action: 'CALL', amount: 0, reason: `Ahead ${turn}.` } }),
 }) }) });
 const lastReply = (log: DataLog, table: string) => replyOn(log, table)?.replies.at(-1)?.split('\n').at(-1);
 
@@ -102,8 +102,8 @@ test('before any decision there is no prompt and no reply; a turn gives its prom
   assert.deepEqual(seen[0], { asked: null, answered: null });
   assert.deepEqual(seen[1], { asked: { seat: 2, model: 'M2', input: EXAMPLE_USER_PROMPT }, answered: null });
   assert.deepEqual(seen[2].asked, seen[1].asked);
-  const { model, seat, action, reason, replies } = seen[2].answered!;
-  assert.deepEqual([model, seat, action, reason, replies[0].split('\n')[0]], ['M2', 2, 'CALL', 'Ahead.', 'ACTION: call']);
+  const { model, seat, action, replies } = seen[2].answered!;
+  assert.deepEqual([model, seat, action, reasonOf(seen[2].answered!), replies[0].split('\n')[0]], ['M2', 2, 'CALL', 'Ahead 1.', 'ACTION: call']);
   assert.strictEqual(seen[3].answered, seen[2].answered);
 });
 
@@ -206,7 +206,7 @@ const SAW = sawOf(EXAMPLE_USER_PROMPT, NO_SAW);
 const said = (action: string, amount: number, reason = '') => ({ action, amount, reason });
 const row = (o: Partial<DataRow> = {}): DataRow => ({
   key: 'k', table: '5-10-200bb', session: '', hand: 2, turn: 13, seat: 3, street: 'turn', model: 'M1', position: 'UTG+1', input: EXAMPLE_USER_PROMPT,
-  action: 'CALL', amount: 100, reason: 'Ahead.', sb: 5, bb: 10, depth: 200,
+  action: 'CALL', amount: 100, sb: 5, bb: 10, depth: 200,
   legalActions: [], replies: ['ACTION: call\nAMOUNT: 0\nREASON: Ahead.'], parsed: said('CALL', 0, 'Ahead.'), status: 'ok', retried: false,
   saw: SAW, net: null, ...o,
 });
@@ -279,9 +279,9 @@ test('a note follows only when the reply was not played or took a second try', (
 test('why is the reason line word for word in quotation marks, or a muted note when there is none', () => {
   assert.strictEqual(cellText(row(), 'why'), '“Ahead.”');
   const long = 'Top pair top kicker is well ahead of a turn probe; raising folds out worse.';
-  assert.strictEqual(cellText(row({ parsed: said('CALL', 0, long), reason: '' }), 'why'), `“${long}”`);
-  assert.strictEqual(cellText(row({ replies: [], parsed: null, reason: '' }), 'why'), NO_REASON);
-  assert.strictEqual(cellText(row({ replies: ['ACTION: fold'], parsed: said('FOLD', 0), reason: '' }), 'why'), NO_REASON);
+  assert.strictEqual(cellText(row({ parsed: said('CALL', 0, long) }), 'why'), `“${long}”`);
+  assert.strictEqual(cellText(row({ replies: [], parsed: null }), 'why'), NO_REASON);
+  assert.strictEqual(cellText(row({ replies: ['ACTION: fold'], parsed: said('FOLD', 0) }), 'why'), NO_REASON);
 });
 
 test('the hand result is the net in big blinds with a sign, and a dash while the hand runs', () => {

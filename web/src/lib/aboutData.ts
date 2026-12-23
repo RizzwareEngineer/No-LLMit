@@ -9,7 +9,7 @@ import { APPLIED, SAY, actionWord } from './actions';
 export type Saw = { hole: string[]; position: string; street: string; board: string[]; pot: number; toCall: number; stack: number; sized: 'bet' | 'raise' };
 export type DataRow = {
   key: string; table: string; session: string; hand: number; turn: number; seat: number; street: string; model: string; position: string; input: string;
-  action: string; amount: number; reason: string; sb: number; bb: number; depth: number | null;
+  action: string; amount: number; sb: number; bb: number; depth: number | null;
   legalActions: LegalAction[]; replies: string[]; parsed: ParsedAction | null; status: string; retried: boolean;
   saw: Saw; net: number | null;
 };
@@ -41,7 +41,7 @@ export function rowOf(t: LogTable, first: boolean): DataRow | null {
   return {
     key: `${t.key}|${gs.gameStartTime}|${gs.handNumber}:${d.turn}`, table: t.key, session: gs.gameStartTime, hand: gs.handNumber, turn: d.turn, seat: d.playerIdx, street: saw.street,
     model: d.playerName, position: me?.position ?? '', input: d.prompt ?? '',
-    action: d.action, amount: d.amount, reason: d.reason ?? '', ...tableShape(t.key, gs, t.startingStack),
+    action: d.action, amount: d.amount, ...tableShape(t.key, gs, t.startingStack),
     legalActions: d.legalActions ?? [], replies: d.replies ?? [], parsed: d.parsed ?? null, status: d.status ?? 'ok', retried: !!d.retried, saw, net: null,
   };
 }
@@ -156,7 +156,7 @@ export function didOf(r: Pick<DataRow, 'status' | 'action' | 'amount' | 'retried
   return { move: moveText(r.action, r.amount, r.bb, r.saw.sized), note };
 }
 
-export const reasonOf = (r: Pick<DataRow, 'parsed' | 'reason'>) => r.parsed?.reason || r.reason;
+export const reasonOf = (r: Pick<DataRow, 'parsed'>) => r.parsed?.reason ?? '';
 export const NO_REASON = 'no readable reason';
 export const quoted = (s: string) => `“${s}”`;
 
