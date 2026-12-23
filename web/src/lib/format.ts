@@ -10,6 +10,8 @@ export const grouped = (n: number, digits = 0) =>
 export const signed = (n: number, digits = 1) =>
   `${n > 0 ? '+' : n < 0 ? '−' : ''}${grouped(n, digits)}`;
 
+export const roundAway = (n: number) => Math.sign(n) * Math.round(Math.abs(n));
+
 export const signedBrief = (n: number) => signed(n, Math.abs(n) < 99.95 ? 1 : 0);
 
 export const signedCompact = (n: number, digits = 1) =>

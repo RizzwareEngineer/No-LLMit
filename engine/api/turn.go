@@ -75,7 +75,7 @@ func (t *Table) publishMove(turn llmTurn) string {
 		Amount:  turn.applied.Amount,
 		Reason:  reason,
 		Replies: turn.replies(),
-		Parsed:  turn.parsed(),
+		Parsed:  turn.readInLastAttempt(),
 		Status:  turn.status(),
 		Retried: turn.retried(),
 	}
@@ -112,6 +112,19 @@ func (t llmTurn) parsed() *history.ParsedAction {
 		return nil
 	}
 	return &history.ParsedAction{Action: d.Action, Amount: d.Amount, Reason: d.Reason}
+}
+
+func (t llmTurn) readInLastAttempt() *history.ParsedAction {
+	n := len(t.decision.Attempts)
+	if n == 0 || t.decision.Attempts[n-1].Parsed == nil {
+		return nil
+	}
+	move := t.decision.Attempts[n-1].Parsed
+	read := &history.ParsedAction{Action: move.Action, Reason: move.Reason}
+	if move.Amount != nil {
+		read.Amount = *move.Amount
+	}
+	return read
 }
 
 func (t llmTurn) retried() bool { return len(t.decision.Attempts) > 1 }
