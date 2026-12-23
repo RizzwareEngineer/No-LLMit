@@ -168,16 +168,16 @@ export default function Home() {
   const statsTables = useMemo(() => JSON.parse(statsTablesKey) as LiveTable[], [statsTablesKey]);
   const seatStats = useMemo(() => (stats ? Object.fromEntries(stats.models.map(m => [m.name, m])) : undefined), [stats]);
 
-  const drawerSlug = useModelView();
+  const drawerModel = useModelView();
   useEffect(() => { forgetModel(); }, []);
   const [drawerEver, setDrawerEver] = useState(false);
   const [drawerFailed, setDrawerFailed] = useState(false);
   useEffect(() => {
-    if (!drawerSlug || drawerEver) return;
+    if (!drawerModel || drawerEver) return;
     let live = true;
     loadDrawer().then(() => { if (live) { setDrawerFailed(false); setDrawerEver(true); } }, () => { if (live) { setDrawerFailed(true); closeModel(); } });
     return () => { live = false; };
-  }, [drawerSlug, drawerEver]);
+  }, [drawerModel, drawerEver]);
   useEffect(() => onDrawerLoaded(() => setDrawerFailed(false)), []);
   useEffect(() => {
     if (!drawerFailed) return;
@@ -539,7 +539,7 @@ export default function Home() {
         {phone && <PhoneBar blank={players.length === 0} live={isLive} watching={watching} handNumber={handNumber} />}
       </header>
       {phone && <TabBar tab={tab} onTab={onTab} />}
-      {drawerEver && ModelDrawer && <ModelDrawer models={stats?.models ?? []} error={statsError} slug={drawerSlug} onClose={closeModel} />}
+      {drawerEver && ModelDrawer && <ModelDrawer models={stats?.models ?? null} error={statsError} name={drawerModel} onClose={closeModel} />}
       {drawerFailed && !drawerEver && (
         <p role="status" className="fixed left-1/2 -translate-x-1/2 z-50 rounded bg-white px-s3 py-s2 text-body leading-5 whitespace-nowrap" style={{ top: 'calc(var(--top-h, 0px) + var(--spacing-s2))', color: TEXT, boxShadow: SHADOW }}>
           Model page did not load. Reload the page.

@@ -9,7 +9,7 @@ import BandTable from '@/components/BandTable';
 import { roundAway } from '@/lib/format';
 import LLMLogo from '@/components/LLMLogo';
 import { family, modelColor, openWeights } from '@/lib/families';
-import { ModelStats, chips, ciHalf, netColor, signed } from '@/lib/stats';
+import { ModelStats, NO_HANDS, chips, ciHalf, netColor, signed } from '@/lib/stats';
 import { PLAY_MS, Timeline, crossing, onTable, playedAt, replaySpeed, sampleAt, replayStep, skipReplay, syncAttrs, useReplay } from '@/lib/timeline';
 import { playSound } from '@/lib/sound';
 import { H, RATE_FROM, SCALE_FROM, W, band, fitFrom, robustRange, series, settledFrom, type Metric } from '@/lib/series';
@@ -839,7 +839,7 @@ export default function CumulativeChart({
             </svg>
             {!shown.length && (
               <p className="absolute inset-0 flex items-center justify-center text-body" style={{ color: MUTED }}>
-                {listed.length ? 'Every line is switched off in the legend.' : 'No model matches these filters.'}
+                {listed.length ? 'Every line is switched off in the legend.' : byName.size ? 'No model matches these filters.' : NO_HANDS}
               </p>
             )}
             {ends.map((e, i) => (
