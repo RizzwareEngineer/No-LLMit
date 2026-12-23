@@ -98,7 +98,7 @@ def turn_request() -> DecisionRequest:
                 {"seat": 0, "action": "raise", "amount": 100},
             ]},
         ],
-        seat=3, position="UTG+1", hole_cards=["As", "Kd"], pot=250, to_call=100, stack=1130,
+        seat=3, position="UTG+1", hole_cards=["As", "Qd"], pot=250, to_call=100, stack=1130,
         legal_actions=[
             {"type": "FOLD"}, {"type": "CALL", "amount": 100}, {"type": "RAISE", "min": 200, "max": 1130},
             {"type": "ALL-IN", "amount": 1130},

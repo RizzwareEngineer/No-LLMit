@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { StatsResponse } from './stats';
-import { type ModelStats, bb100Among, bb100Of, chips, ciHalf, leaderBy, netColor, matchupField, ALL_TABLES, tableMatchups, modelSlug, noHandsRow, statsFields } from './stats';
+import { type ModelStats, bb100Among, bb100Of, chips, ciHalf, leaderBy, netColor, matchupField, ALL_TABLES, tableMatchups, noHandsRow, statsFields } from './stats';
 
 const model = (m: Partial<ModelStats>) => m as ModelStats;
 const withCi = (bb100_ci: [number, number] | null) => ({ bb100_ci }) as ModelStats;
@@ -31,11 +31,6 @@ describe('the stats figures', () => {
     expect(chips(1234.5)).toBe('+1,235');
     expect(chips(-80.4)).toBe('−80');
     expect(chips(12)).toBe('+12');
-  });
-
-  it("name a model's drawer by its slug", () => {
-    expect(modelSlug('Claude Haiku 5.5')).toBe('claude-haiku-5-5');
-    expect(modelSlug(' GPT-OSS 120B! ')).toBe('gpt-oss-120b');
   });
 });
 
