@@ -16,8 +16,8 @@ import { EMPTY_TABLE, applyMessage, arrive, tableFor, type Tables } from '@/lib/
 import { keyedTables } from '@/lib/tables';
 import { useLayout } from '@/lib/tableSwitches';
 import {
-  REPLY_BADGE, TABLE_CHROME, beatAt, liftMs, hiddenFrames, holdFrames, zoomFrames, zoomOf, panelState, pillLabel, featuredOf, WHY_MS, WHY_SWITCH_MS, resultLine, scrubKey, sideShift, sourceLine, stepTo, stopOf, tickAt, whyAfter, whyBeats, whyFrames, whyJump, whyLoads, whyPicks, whyStart, whyTicks,
-  type Beat, type WhyEvent, type WhyHand, type WhyIndexEntry, type WhyPick, type WhyPlay, type WhyTick,
+  REPLY_BADGE, TABLE_CHROME, beatAt, liftMs, hiddenFrames, holdFrames, zoomFrames, zoomOf, panelState, pillLabel, WHY_MS, WHY_SWITCH_MS, resultLine, scrubKey, sideShift, sourceLine, stepTo, stopOf, tickAt, whyAfter, whyBeats, whyFrames, whyHands, whyJump, whyLoads, whyPicks, whyStart, whyTicks,
+  type Beat, type WhyEvent, type WhyExamples, type WhyHand, type WhyPick, type WhyPlay, type WhyTick,
 } from '@/lib/whyReplay';
 import { BLUE, MUTED, TEXT } from '@/lib/tokens';
 
@@ -289,9 +289,8 @@ function gameOf(tables: Tables, key: string): Game {
 }
 
 async function loadHands(): Promise<{ picks: WhyPick[]; hands: WhyHand[] }> {
-  const index = (await (await fetch('/why/index.json')).json()) as WhyIndexEntry[];
-  const hands = await Promise.all(index.flatMap(e => (e.file ? [e.file] : [])).map(async f => (await (await fetch(`/why/${f}`)).json()) as WhyHand));
-  return { picks: whyPicks(index), hands };
+  const examples = (await (await fetch('/example-hands.json')).json()) as WhyExamples;
+  return { picks: whyPicks(examples.picks), hands: whyHands(examples) };
 }
 
 export type WhySlot = { w: number; h: number };
@@ -380,7 +379,7 @@ export default function WhyReplay({ shown: viewShown, on, instant, late, slot, w
   const shift = useSideShift(side, block);
   useNoFade(box, state?.round);
   const hand = data && state ? data.hands[state.play.hand] : null;
-  const d = hand ? featuredOf(hand) : null;
+  const d = hand?.featured ?? null;
   const handBeats = state ? beats[state.play.hand] : undefined;
   const stop = handBeats ? stopOf(handBeats) : -1;
   const atMoment = !!state && state.play.beat === stop && stop >= 0;
@@ -442,14 +441,14 @@ export default function WhyReplay({ shown: viewShown, on, instant, late, slot, w
             {value && (
               <TableBigBlind.Provider value={bb}>
                 <LiveCtx.Provider value={value}>
-                  <LiveTable fill status={head} under={under} quiet={!!d && value.actor === d.seat} />
+                  <LiveTable fill status={head} under={under} quiet={!!d && value.actor === d.playerIdx} />
                 </LiveCtx.Provider>
               </TableBigBlind.Provider>
             )}
           </div>
-          {d && !lifting && !state?.next?.eased && <Raised box={box} seat={d.seat} />}
-          {d && <SeatMove box={box} seat={d.seat} move={move} show={atMoment} />}
-          {d && lifting && on && visible && <Zoom key={liftKey} box={box} seat={d.seat} back={!!state?.next} onDone={landed} />}
+          {d && !lifting && !state?.next?.eased && <Raised box={box} seat={d.playerIdx} />}
+          {d && <SeatMove box={box} seat={d.playerIdx} move={move} show={atMoment} />}
+          {d && lifting && on && visible && <Zoom key={liftKey} box={box} seat={d.playerIdx} back={!!state?.next} onDone={landed} />}
         </div>
         {chosen && chosenBeats && (
           <div role="group" aria-label="Replay controls" className={`max-md:order-2 md:mt-s6 flex flex-wrap md:flex-nowrap items-center max-md:justify-between gap-s2 min-w-0 shrink-0 md:w-(--why-tw) ${fade(viewShown)} ${after}`}>
@@ -472,7 +471,7 @@ export default function WhyReplay({ shown: viewShown, on, instant, late, slot, w
           {hand && d && (
             <div className="max-md:order-3 flex flex-col gap-s1 min-w-0 shrink-0 md:absolute md:top-full md:inset-x-0 md:mt-s4 md:items-center">
               <p data-why-result data-shown={atResult ? '' : undefined} className={`text-lead leading-6 font-bold tabular-nums whitespace-nowrap ${atResult ? '' : 'invisible'}`} style={{ color: BLUNDER_RED }}>
-                {resultLine(hand, d)}
+                {resultLine(hand)}
               </p>
             </div>
           )}

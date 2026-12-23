@@ -22,7 +22,6 @@ import { formatDuration, formatLocalTime } from "@/lib/time";
 import { useFillIn } from "@/lib/boxes";
 import { DECK } from "@/lib/phoneTable";
 import { CARD_CLASS, useCardSize } from "@/lib/tableSwitches";
-import { useDraftA } from "@/lib/visible";
 import { arrivedDealAt } from "@/lib/stream";
 import { BLUE, SHADOW, TEXT } from "@/lib/tokens";
 
@@ -51,7 +50,6 @@ interface TableFeltProps {
   deck?: DeckPhase | null;
   blank?: boolean;
   compact?: boolean;
-  plain?: boolean;
   fillIn?: boolean;
   view?: string | null;
   board?: BoardFrame & { dealing: boolean };
@@ -153,13 +151,12 @@ export default function TableFelt({
   deck,
   blank = false,
   compact = false,
-  plain = false,
   fillIn = true,
   view,
   board,
   runOut = false,
 }: TableFeltProps) {
-  const bb = useBigBlind(), size = useCardSize(), still = useDraftA();
+  const bb = useBigBlind(), size = useCardSize();
   const potIn = amountParts(pot, bb);
   const far = useFar() && !compact;
   const potTexts = useAmountTexts(pot), collectedTexts = useAmountTexts(Math.max(0, pot - betsOut));
@@ -191,7 +188,7 @@ export default function TableFelt({
       ref={ref}
       data-felt
       className={`relative flex flex-col items-center w-full h-full ${compact ? 'justify-start' : `justify-center gap-s3 ${bets ? 'pt-[44px] pb-s3' : 'py-s2'}`} ${blank ? '[&>*]:invisible' : ''}`}
-      style={compact || plain ? undefined : GRID}
+      style={compact ? undefined : GRID}
     >
       {bets?.map(b => <BetStack key={b.seat} seat={b.seat} amount={b.amount} style={EDGE[b.side](b.at)} />)}
 
@@ -222,7 +219,7 @@ export default function TableFelt({
               <div data-lod-text data-lod-pot-label className={`caps ${compact ? '' : 'leading-4'}`}>POT</div>
               <div className={`${compact ? 'text-body leading-5' : 'text-title leading-7'} relative grid justify-items-center text-(--ink) font-bold tabular-nums`}>
                 {potTexts.map(t => <span key={t} aria-hidden className="whitespace-nowrap" style={{ gridArea: '1 / 1', visibility: 'hidden' }}>{t}</span>)}
-                <span className="absolute left-1/2 top-0 -translate-x-1/2 whitespace-nowrap"><NumberFlow animated={!still && view === potView} value={potIn.value} format={potIn.format} suffix={potIn.suffix} locales="en-US" /></span>
+                <span className="absolute left-1/2 top-0 -translate-x-1/2 whitespace-nowrap"><NumberFlow animated={view === potView} value={potIn.value} format={potIn.format} suffix={potIn.suffix} locales="en-US" /></span>
               </div>
             </div>
             {!compact && <div data-pot className={`flex items-end h-[18px] ${collected > 0 ? '' : 'invisible'}`} aria-hidden={collected <= 0} title="Chips collected so far">
@@ -240,7 +237,7 @@ export default function TableFelt({
           <TableNotice notice={notice} compact />
         ) : showButtonDetermination ? (
           <div className="flex flex-col items-center gap-s2">
-            <div className={`flex gap-s1 justify-center${plain ? ' flex-wrap' : ''}`}>
+            <div className="flex gap-s1 justify-center">
               {buttonDetermination.cards.map((bc, i) => (
                 <div key={i} className="flex flex-col items-center gap-s1">
                   <Card value={bc.card} className={cls} rise={rises(`b${i}-${bc.card}`)} />

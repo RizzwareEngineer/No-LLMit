@@ -70,25 +70,33 @@ export function setSoundOn(on: boolean) {
   }
 }
 
+function noiseOf(c: AudioContext, seconds: number, shape: (through: number) => number) {
+  const buffer = c.createBuffer(1, Math.ceil(c.sampleRate * seconds), c.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * shape(i / data.length);
+  return buffer;
+}
+
 function getNoise(c: AudioContext) {
-  if (!noise) {
-    noise = c.createBuffer(1, Math.ceil(c.sampleRate * 0.08), c.sampleRate);
-    const data = noise.getChannelData(0);
-    for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
-  }
+  noise ??= noiseOf(c, 0.08, through => 1 - through);
   return noise;
 }
 
-function flick(c: AudioContext, at: number, length: number, freq: number, peak: number) {
+function hiss(c: AudioContext, buffer: AudioBuffer) {
   const src = c.createBufferSource();
   const filter = c.createBiquadFilter();
   const gain = c.createGain();
-  src.buffer = getNoise(c);
+  src.buffer = buffer;
   filter.type = 'bandpass';
+  src.connect(filter).connect(gain).connect(c.destination);
+  return { src, filter, gain };
+}
+
+function flick(c: AudioContext, at: number, length: number, freq: number, peak: number) {
+  const { src, filter, gain } = hiss(c, getNoise(c));
   filter.frequency.value = freq;
   gain.gain.setValueAtTime(peak, at);
   gain.gain.exponentialRampToValueAtTime(0.0001, at + length);
-  src.connect(filter).connect(gain).connect(c.destination);
   src.start(at, 0, length);
 }
 
@@ -119,23 +127,14 @@ export function playSound(kind: SoundKind) {
     if (kind === 'overtake' && now < raceUntil) return;
     const at = Math.max(now, raceUntil);
     if (kind === 'overtake') {
-      if (!whooshNoise) {
-        whooshNoise = c.createBuffer(1, Math.ceil(c.sampleRate * 0.12), c.sampleRate);
-        const data = whooshNoise.getChannelData(0);
-        for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-      }
-      const src = c.createBufferSource();
-      const filter = c.createBiquadFilter();
-      const gain = c.createGain();
-      src.buffer = whooshNoise;
-      filter.type = 'bandpass';
+      whooshNoise ??= noiseOf(c, 0.12, () => 1);
+      const { src, filter, gain } = hiss(c, whooshNoise);
       filter.Q.value = 1.2;
       filter.frequency.setValueAtTime(700, at);
       filter.frequency.exponentialRampToValueAtTime(2600, at + 0.12);
       gain.gain.setValueAtTime(0.0001, at);
       gain.gain.exponentialRampToValueAtTime(0.09, at + 0.04);
       gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.12);
-      src.connect(filter).connect(gain).connect(c.destination);
       src.start(at);
       raceUntil = at + 0.12;
     } else {
@@ -147,18 +146,13 @@ export function playSound(kind: SoundKind) {
   }
   if (kind === 'deal') {
     const at = Math.max(now, dealUntil);
-    const src = c.createBufferSource();
-    const filter = c.createBiquadFilter();
-    const gain = c.createGain();
-    src.buffer = getNoise(c);
+    const { src, filter, gain } = hiss(c, getNoise(c));
     src.playbackRate.value = 0.9 + Math.random() * 0.2;
-    filter.type = 'bandpass';
     filter.frequency.value = 1900 + Math.random() * 600;
     filter.Q.value = 0.8;
     gain.gain.setValueAtTime(0.0001, at);
     gain.gain.exponentialRampToValueAtTime(0.07, at + 0.012);
     gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.06);
-    src.connect(filter).connect(gain).connect(c.destination);
     src.start(at, 0, 0.065);
     dealUntil = at + 0.065;
   } else if (kind === 'shuffle') {

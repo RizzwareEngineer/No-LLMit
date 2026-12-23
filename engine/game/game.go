@@ -32,7 +32,6 @@ type GameConfig struct {
 }
 
 type GameState struct {
-	ID                 string
 	Players            []Player
 	CommunityCards     []Card
 	Pots               []Pot
@@ -63,7 +62,6 @@ func NewGame(config GameConfig) *GameState {
 	}
 
 	gs := &GameState{
-		ID:                 generateGameID(),
 		Players:            players,
 		CommunityCards:     []Card{},
 		Pots:               []Pot{},
@@ -233,11 +231,12 @@ func (gs *GameState) dealHoleCards() {
 	}
 }
 
-func (gs *GameState) AdvanceStreet() error {
+func (gs *GameState) AdvanceStreet() {
 	gs.collectBetsIntoPot()
 
 	if gs.CountActivePlayers() == 1 {
-		return gs.finishHandOnePlayerRemains()
+		gs.finishHand()
+		return
 	}
 	runOut := gs.CountActiveNonAllInPlayers() <= 1
 
@@ -252,7 +251,8 @@ func (gs *GameState) AdvanceStreet() error {
 		gs.Street = StreetRiver
 		gs.dealOne()
 	case StreetRiver:
-		return gs.resolveShowdown()
+		gs.finishHand()
+		return
 	}
 
 	gs.resetBettingRound()
@@ -260,8 +260,6 @@ func (gs *GameState) AdvanceStreet() error {
 	if runOut {
 		gs.CurrentPlayerIdx = -1
 	}
-
-	return nil
 }
 
 func (gs *GameState) dealFlop() {
@@ -274,20 +272,16 @@ func (gs *GameState) dealOne() {
 	gs.CommunityCards = append(gs.CommunityCards, gs.deck.Deal(1)[0])
 }
 
-func (gs *GameState) finishHandOnePlayerRemains() error {
-	winner := gs.awardPotToLastPlayer()
-	if winner != nil {
-		gs.Winners = []Winner{*winner}
-	}
-	gs.completeHand()
-	return nil
-}
-
-func (gs *GameState) resolveShowdown() error {
+func (gs *GameState) finishHand() {
 	gs.calculatePots()
 	gs.Winners = gs.awardPots(gs.CommunityCards, findWinners)
+	wonByFolds := gs.CountActivePlayers() == 1
 
 	for i := range gs.Winners {
+		if wonByFolds {
+			gs.Winners[i].HandDesc = "others folded"
+			continue
+		}
 		playerIdx := gs.Winners[i].PlayerIdx
 		allCards := append([]Card{}, gs.Players[playerIdx].HoleCards...)
 		allCards = append(allCards, gs.CommunityCards...)
@@ -296,11 +290,10 @@ func (gs *GameState) resolveShowdown() error {
 		gs.Winners[i].HandDesc = getHandDescription(result)
 	}
 
-	gs.completeHand()
-	return nil
-}
-
-func (gs *GameState) completeHand() {
+	for i := range gs.Players {
+		p := &gs.Players[i]
+		p.Winnings += p.Stack - p.HandStartStack
+	}
 	gs.Street = StreetComplete
 	gs.LLMActionsThisHand = []LLMAction{}
 }
@@ -372,8 +365,4 @@ func (gs *GameState) PositionName(playerIdx int) string {
 		return "MP"
 	}
 	return middlePositions[numPlayers-3][distFromButton-3]
-}
-
-func generateGameID() string {
-	return fmt.Sprintf("game_%d", time.Now().UnixNano())
 }

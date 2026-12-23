@@ -3,26 +3,22 @@
 import { memo, startTransition, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
 import type { LiveTable, StatsResponse } from '@/lib/stats';
-import { PHONE } from '@/lib/layout';
-import { useDraftA } from '@/lib/visible';
+import { isPhone, onLayoutChange } from '@/lib/layout';
 import { ABOUT_WINDOW, END_SCREEN, SCREENS, WINDOW, backOf } from '@/lib/statsScreens';
 import { TEXT } from '@/lib/tokens';
 
 let StatsSections: typeof import('@/components/StatsSections').default | null = null;
 const loadStats = () => import('@/components/StatsSections').catch(() => import('@/components/StatsSections')).then(m => { StatsSections = m.default; });
 
-const onPhoneChange = (cb: () => void) => { const m = matchMedia(PHONE); m.addEventListener('change', cb); return () => m.removeEventListener('change', cb); };
-const usePhone = () => useSyncExternalStore(onPhoneChange, () => matchMedia(PHONE).matches, () => false);
-
 export default memo(function StatsScreens(props: { stats: StatsResponse | null; error: string | null; tables?: LiveTable[] }) {
-  const phone = usePhone();
+  const phone = useSyncExternalStore(onLayoutChange, isPhone, () => false);
   const hold = useRef<HTMLDivElement>(null);
   const [on, failed] = useStatsMount(hold);
   return on && StatsSections ? <StatsSections {...props} /> : <StatsHold ref={hold} phone={phone} failed={failed} />;
 });
 
 const EARLY_MS = 3000;
-const NAV = '[data-stats-button], [data-about-pill], [data-about-link], [data-pill], [data-tab-bar], header';
+const NAV = '[data-stats-button], [data-about-pill], [data-pill], [data-tab-bar], header';
 function useStatsMount(hold: React.RefObject<HTMLDivElement | null>): [boolean, boolean] {
   const [on, setOn] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -59,15 +55,12 @@ function useStatsMount(hold: React.RefObject<HTMLDivElement | null>): [boolean, 
 }
 
 function StatsHold({ phone, failed, ref }: { phone: boolean; failed: boolean; ref: React.Ref<HTMLDivElement> }) {
-  const draftA = useDraftA();
   const note = failed ? <p role="status" className="absolute inset-x-0 top-1/2 -translate-y-1/2 text-center text-body leading-5 whitespace-nowrap" style={{ color: TEXT }}>Stats did not load. Reload the page.</p> : null;
   if (phone) return (
     <div ref={ref} className="stats-room relative w-full">
-      {draftA ? <section id="stats" data-screen aria-label="Stats" className={WINDOW}>{note}</section> : <>
-        <section id="race" data-screen aria-label="Trends" className={WINDOW}><div id="stats" aria-hidden className="absolute top-0" />{note}</section>
-        <section id="stats-table" data-screen aria-label="Profiles" className={WINDOW}>{note}</section>
-        <section id="pairwise" data-screen aria-label="Matchups" className={WINDOW}>{note}</section>
-      </>}
+      <section id="race" data-screen aria-label="Trends" className={WINDOW}><div id="stats" aria-hidden className="absolute top-0" />{note}</section>
+      <section id="stats-table" data-screen aria-label="Profiles" className={WINDOW}>{note}</section>
+      <section id="pairwise" data-screen aria-label="Matchups" className={WINDOW}>{note}</section>
       <section id={END_SCREEN} data-screen data-end aria-label="About" className={ABOUT_WINDOW}>{note}</section>
     </div>
   );

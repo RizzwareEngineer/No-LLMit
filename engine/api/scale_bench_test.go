@@ -46,7 +46,7 @@ func scaleCache(hands []history.HandRecord) *statsCache {
 	for _, cfg := range defaultTables {
 		c.tables = append(c.tables, &Table{cfg: cfg, seated: []string{"a"}})
 	}
-	c.replace(holdAll(hands))
+	c.replace(projectAll(hands))
 	c.recompute()
 	return c
 }

@@ -356,12 +356,12 @@ describe('the shot clock', () => {
 });
 
 describe('the all-time stats message', () => {
-  const full = { generated_at: 'a', seated: [], partial: true, models: [{ name: 'A', hands: 1 }, { name: 'B', hands: 1 }] } as unknown as StatsResponse;
+  const full = { generated_at: 'a', seated: [], models: [{ name: 'A', hands: 1 }, { name: 'B', hands: 1 }] } as unknown as StatsResponse;
 
   it('replaces the held stats with a full body, and held rows by name in model_names order with the changed form, dropping names it holds no row for', () => {
-    const next = applyStats(full, { generated_at: 'b', seated: [], partial: false, model_names: ['C', 'B', 'A'], changed: [{ name: 'C', hands: 1 }, { name: 'A', hands: 2 }] } as never)!;
+    const next = applyStats(full, { generated_at: 'b', seated: [], model_names: ['C', 'B', 'A'], changed: [{ name: 'C', hands: 1 }, { name: 'A', hands: 2 }] } as never)!;
     expect(next.models).toEqual([{ name: 'C', hands: 1 }, { name: 'B', hands: 1 }, { name: 'A', hands: 2 }]);
-    expect(next.partial).toBe(false);
+    expect(next.generated_at).toBe('b');
     expect('changed' in next).toBe(false);
     expect('model_names' in next).toBe(false);
     expect(applyStats(null, full), 'a full body replaces what is held').toBe(full);
@@ -370,14 +370,14 @@ describe('the all-time stats message', () => {
   });
 
   const curved = {
-    generated_at: 'a', seated: [], partial: false,
+    generated_at: 'a', seated: [],
     models: [{ name: 'A', hands: 3, cumulative_bb: [[0, 0], [1, 1.234], [2, 2.5], [3, 3.1]], cumulative_aiev_bb: [[0, 0], [1, 1], [2, 2], [3, 3]] }],
     tables: [{ key: 'a', hands: 1, models: [] }, { key: 'b', hands: 2, models: [] }],
   } as unknown as StatsResponse;
 
   it('keeps the held curve up to the tail start and appends the tail', () => {
     const next = applyStats(curved, {
-      generated_at: 'b', partial: false, model_names: ['A'],
+      generated_at: 'b', model_names: ['A'],
       changed: [{ name: 'A', hands: 4, cumulative_bb: [[3, 3.25], [4, 4]], cumulative_bb_from: 3, cumulative_aiev_bb: [[4, 4]], cumulative_aiev_bb_from: 4 }],
     } as never)!;
     expect(next.models[0].cumulative_bb).toEqual([[0, 0], [1, 1.234], [2, 2.5], [3, 3.25], [4, 4]]);
@@ -387,7 +387,7 @@ describe('the all-time stats message', () => {
 
   it('replaces a curve sent whole when its stride changed', () => {
     const next = applyStats(curved, {
-      generated_at: 'b', partial: false, model_names: ['A'],
+      generated_at: 'b', model_names: ['A'],
       changed: [{ name: 'A', hands: 4, cumulative_bb: [[0, 0], [2, 2.5], [4, 4]], cumulative_aiev_bb: [[0, 0], [2, 2], [4, 4]] }],
     } as never)!;
     expect(next.models[0].cumulative_bb).toEqual([[0, 0], [2, 2.5], [4, 4]]);
@@ -395,12 +395,12 @@ describe('the all-time stats message', () => {
   });
 
   it('replaces only the tables sent, adds a table it did not hold, and keeps the others in key order', () => {
-    const next = applyStats(curved, { generated_at: 'b', partial: false, model_names: ['A'], changed: [], tables: [{ key: 'b', hands: 3, models: [] }] } as never)!;
+    const next = applyStats(curved, { generated_at: 'b', model_names: ['A'], changed: [], tables: [{ key: 'b', hands: 3, models: [] }] } as never)!;
     expect(next.tables).toEqual([{ key: 'a', hands: 1, models: [] }, { key: 'b', hands: 3, models: [] }]);
     expect(next.models[0]).toBe(curved.models[0]);
-    const kept = applyStats(curved, { generated_at: 'c', partial: false, model_names: ['A'], changed: [] } as never)!;
+    const kept = applyStats(curved, { generated_at: 'c', model_names: ['A'], changed: [] } as never)!;
     expect(kept.tables).toEqual(curved.tables);
-    const added = applyStats(curved, { generated_at: 'b', partial: false, model_names: ['A'], changed: [], tables: [{ key: '0', hands: 1, models: [] }] } as never)!;
+    const added = applyStats(curved, { generated_at: 'b', model_names: ['A'], changed: [], tables: [{ key: '0', hands: 1, models: [] }] } as never)!;
     expect(added.tables!.map(t => t.key), 'a table it did not hold is added').toEqual(['0', 'a', 'b']);
   });
 });

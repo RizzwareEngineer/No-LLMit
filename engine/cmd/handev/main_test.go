@@ -1,6 +1,9 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
+	"io"
 	"math"
 	"os"
 	"path/filepath"
@@ -13,24 +16,39 @@ import (
 	"github.com/rizzwareengineer/no-LLMit/engine/stats"
 )
 
-var fixtures = []string{"generated/hands.jsonl", "schema2/hands.jsonl", "repro_hands.jsonl"}
-
 func loadFixtures(t *testing.T) []history.HandRecord {
 	t.Helper()
-	var all []history.HandRecord
-	for _, name := range fixtures {
-		f, err := os.Open(filepath.Join("..", "..", "..", "dataset", "tests", "fixtures", name))
-		if err != nil {
-			t.Fatal(err)
-		}
-		hands, err := readHands(f)
-		f.Close()
-		if err != nil {
-			t.Fatal(err)
-		}
-		all = append(all, hands...)
+	mock, err := os.Open("../../../dataset/tests/fixtures/mock/hands.jsonl")
+	if err != nil {
+		t.Fatal(err)
 	}
-	return all
+	defer mock.Close()
+	files, err := filepath.Glob("../../api/testdata/records/*.json")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("%d saved records, %v", len(files), err)
+	}
+	var scripted bytes.Buffer
+	for _, file := range files {
+		b, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var saved struct {
+			Hand json.RawMessage `json:"p_hand"`
+		}
+		if err := json.Unmarshal(b, &saved); err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Compact(&scripted, saved.Hand); err != nil {
+			t.Fatal(err)
+		}
+		scripted.WriteByte('\n')
+	}
+	hands, err := readHands(io.MultiReader(&scripted, mock))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return hands
 }
 
 func TestPerSeatValuesAgreeWithEngineStatsAndTheRecords(t *testing.T) {
@@ -77,8 +95,8 @@ func TestPerSeatValuesAgreeWithEngineStatsAndTheRecords(t *testing.T) {
 		t.Error("no showdown in the fixtures")
 	}
 	s := stats.Compute(hands)
-	if s.Partial || len(s.Models) != len(sum) {
-		t.Fatalf("partial %v, %d models, %d names", s.Partial, len(s.Models), len(sum))
+	if len(s.Models) != len(sum) {
+		t.Fatalf("%d models, %d names", len(s.Models), len(sum))
 	}
 	adjusted := 0
 	for _, m := range s.Models {

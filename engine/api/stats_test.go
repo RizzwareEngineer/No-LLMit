@@ -61,10 +61,10 @@ func fromSlice(load func() ([]history.HandRecord, error)) func(eachHand) error {
 	}
 }
 
-func holdAll(hands []history.HandRecord) []heldHand {
-	out := make([]heldHand, len(hands))
+func projectAll(hands []history.HandRecord) []stats.Hand {
+	out := make([]stats.Hand, len(hands))
 	for i, h := range hands {
-		out[i] = hold(h)
+		out[i] = stats.Project(h)
 	}
 	return out
 }
@@ -101,19 +101,6 @@ func waitFor(t *testing.T, what string, ok func() bool) {
 		if time.Now().After(deadline) {
 			t.Fatal("timed out waiting for " + what)
 		}
-	}
-}
-
-func TestTrimHandKeepsWhatStatsRead(t *testing.T) {
-	hands := statsHands(t)
-	var trimmed []history.HandRecord
-	for _, h := range hands {
-		trimmed = append(trimmed, trimHand(h))
-	}
-	want, _ := json.Marshal(stats.Compute(hands))
-	got, _ := json.Marshal(stats.Compute(trimmed))
-	if string(got) != string(want) {
-		t.Errorf("trimmed stats differ:\n%s\nwant\n%s", got, want)
 	}
 }
 
@@ -177,8 +164,8 @@ func TestLoadSupabaseHandsPagesByStartAndHandIDWithASmallRowCap(t *testing.T) {
 		q := r.URL.Query()
 		filters = append(filters, q.Get("or"))
 		limit, _ := strconv.Atoi(q.Get("limit"))
-		if q.Get("order") != "started_at,hand_id" || r.Header.Get("Range") != "" || q.Get("created_at") != "gte.2026-11-10T01:56:46.280093Z" {
-			t.Errorf("order %q, range %q, created_at %q", q.Get("order"), r.Header.Get("Range"), q.Get("created_at"))
+		if q.Get("select") != "hand_id,started_at,doc" || q.Get("order") != "started_at,hand_id" || r.Header.Get("Range") != "" || q.Get("created_at") != "gte.2026-11-10T01:56:46.280093Z" {
+			t.Errorf("select %q, order %q, range %q, created_at %q", q.Get("select"), q.Get("order"), r.Header.Get("Range"), q.Get("created_at"))
 		}
 		var afterAt, afterID string
 		if f := q.Get("or"); f != "" {
@@ -202,7 +189,7 @@ func TestLoadSupabaseHandsPagesByStartAndHandIDWithASmallRowCap(t *testing.T) {
 
 	var hands []history.HandRecord
 	since := time.Date(2026, 11, 9, 20, 56, 46, 280093000, time.FixedZone("EST", -5*3600))
-	err := loadSupabaseHands(srv.URL, "k", since, "hand_id,started_at,doc", func(h history.HandRecord) { hands = append(hands, h) })
+	err := loadSupabaseHands(srv.URL, "k", since, func(h history.HandRecord) { hands = append(hands, h) })
 	if err != nil || len(hands) != total {
 		t.Fatalf("%d hands, %v", len(hands), err)
 	}
@@ -262,15 +249,14 @@ func TestStatsPollsOnlyNewHands(t *testing.T) {
 
 func TestStatsOfRandomHandsAddUp(t *testing.T) {
 	hands := playRandomHands(t, 5, 2)
-	stats.WarmAIEV(hands, -1)
 	s := stats.Compute(hands)
 	net, aiev := 0, 0.0
 	for _, m := range s.Models {
 		net += m.NetChips
 		aiev += m.AIEVBB100 * float64(m.Hands) / 100
 	}
-	if s.Partial || net != 0 || math.Abs(aiev) > 1e-6 {
-		t.Errorf("partial %v, nets add up to %d chips, all-in EV to %.9f BB; want false, 0, 0", s.Partial, net, aiev)
+	if net != 0 || math.Abs(aiev) > 1e-6 {
+		t.Errorf("nets add up to %d chips, all-in EV to %.9f BB; want 0, 0", net, aiev)
 	}
 }
 

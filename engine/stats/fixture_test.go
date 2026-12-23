@@ -29,7 +29,6 @@ func fixtureHands(t *testing.T) []history.HandRecord {
 	if err != nil || len(hands) != 8 {
 		t.Fatalf("fixture: %d hands, %v", len(hands), err)
 	}
-	WarmAIEV(hands, -1)
 	return hands
 }
 
@@ -115,14 +114,11 @@ func TestFixtureScope(t *testing.T) {
 		if ev := AIEV(h); ev != nil {
 			t.Errorf("all-in EV %v, want none", ev)
 		}
-		if Compute([]history.HandRecord{h}).Partial {
-			t.Error("partial")
-		}
 	})
 
-	t.Run("a hand that ended before any showdown needs no all-in EV so it never makes the stats partial", func(t *testing.T) {
-		if Compute(hands[:1]).Partial {
-			t.Error("partial")
+	t.Run("a hand that ended before any showdown needs no all-in EV", func(t *testing.T) {
+		if ev := AIEV(hands[0]); ev != nil {
+			t.Errorf("all-in EV %v, want none", ev)
 		}
 	})
 }
@@ -232,6 +228,14 @@ func TestAllInAdjustedBB100ScoresTheTurnAllInByEquity(t *testing.T) {
 	t.Run("GPT's kings win 2 of the 44 rivers so its river king counts 1/22 of the pot less the 1000 put in", func(t *testing.T) {
 		wantFloat(t, gpt, m[gpt].AIEVBB100, 100*(28+gptEV/20)/8)
 	})
+	t.Run("the all-in EV that the record carries is the one worked out from its cards", func(t *testing.T) {
+		h := fixtureHands(t)[4]
+		for _, ev := range []map[string]float64{h.AIEV, AIEV(h)} {
+			wantFloat(t, claude, ev["0"], claudeEV)
+			wantFloat(t, gpt, ev["1"], gptEV)
+			wantFloat(t, llama, ev["2"], -10)
+		}
+	})
 	t.Run("a model in no all-in has its all-in adjusted bb/100 equal to its bb/100", func(t *testing.T) {
 		wantFloat(t, gemma, m[gemma].AIEVBB100, -800)
 		wantFloat(t, llama, m[llama].AIEVBB100, 850.0/3)
@@ -243,40 +247,23 @@ func TestAllInAdjustedBB100ScoresTheTurnAllInByEquity(t *testing.T) {
 		}
 		wantFloat(t, "sum", sum, 0)
 	})
-	t.Run("all-in EVs that arrive after their hands complete the stats in any order, the first hand's included", func(t *testing.T) {
+	t.Run("the all-in adjusted curve follows each all-in, whichever seat is listed first", func(t *testing.T) {
 		e := claudeEV / 20
 		for _, c := range []struct {
 			name     string
-			order    []int
 			reversed bool
-		}{{"first hand first", []int{0, 2}, false}, {"last hand first, the folded seat listed first", []int{2, 0}, true}} {
+		}{{"seats in order", false}, {"the folded seat listed first", true}} {
 			fixture := fixtureHands(t)
 			records := []history.HandRecord{fixture[4], fixture[2], againAt(fixture[4], 4)}
 			b := NewBuilder(20)
-			var full []Hand
-			for i, r := range records {
+			for _, r := range records {
 				if c.reversed {
 					r.Seats = slices.Clone(r.Seats)
 					slices.Reverse(r.Seats)
 				}
-				h := Project(r)
-				full = append(full, h)
-				if i != 1 {
-					h.ev = nil
-				}
-				b.Add(h)
+				b.Add(Project(r))
 			}
-			if !b.Stats().Partial {
-				t.Fatalf("%s: not partial before the all-in EVs arrived", c.name)
-			}
-			for _, i := range c.order {
-				b.SetEV(i, full[i])
-			}
-			s := b.Stats()
-			if s.Partial {
-				t.Errorf("%s: still partial after the all-in EVs arrived", c.name)
-			}
-			m := modelsByName(s)[claude]
+			m := modelsByName(b.Stats())[claude]
 			wantFloat(t, c.name, m.AIEVBB100, 100*(2*e+4)/3)
 			want := [][2]float64{{0, 0}, {1, e}, {2, e + 4}, {3, 2*e + 4}}
 			for k, w := range want {
@@ -286,15 +273,6 @@ func TestAllInAdjustedBB100ScoresTheTurnAllInByEquity(t *testing.T) {
 				}
 			}
 		}
-	})
-	t.Run("before the all-in is worked out the stats are partial and count it at its result", func(t *testing.T) {
-		hands := fixtureHands(t)
-		hands[4].AIEV = nil
-		s := Compute(hands)
-		if !s.Partial {
-			t.Error("not partial")
-		}
-		wantFloat(t, claude, modelsByName(s)[claude].AIEVBB100, -587.5)
 	})
 }
 
