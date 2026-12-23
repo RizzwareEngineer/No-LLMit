@@ -138,3 +138,38 @@ for (const width of [320, 393]) {
     await expect(matchups).toHaveCSS('mask-image', /linear-gradient/);
   });
 }
+
+for (const width of [320, 393]) {
+  test(`on a phone ${width} wide, a tap on the chart of Trends opens a tooltip that lies inside the card and shows every figure in full`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 852 });
+    await routeToFrozenEngine(page);
+    await page.goto('/');
+    const card = page.locator('#race-panel .panel-scroll');
+    const plot = page.locator('#race-panel [role=group]').filter({ has: page.locator('[data-pill]') });
+    const tip = plot.locator('[aria-hidden]').filter({ hasText: /^Hand [\d,]+/ });
+    await expect(async () => {
+      await page.locator('[data-tab-bar]').getByRole('button', { name: 'Stats' }).tap({ timeout: 2000 });
+      await expect(plot).toBeInViewport({ timeout: 3000 });
+    }).toPass();
+    await page.locator('#race').evaluate(el => el.scrollIntoView({ behavior: 'instant' }));
+    for (const at of [0.3, 0.45, 0.6]) {
+      await expect(async () => {
+        const box = (await plot.boundingBox())!;
+        await page.touchscreen.tap(box.x + box.width * at, box.y + box.height / 2);
+        await expect(tip).toBeVisible({ timeout: 1000 });
+      }).toPass();
+      await expect.poll(() => card.evaluate(el => el.scrollWidth - el.clientWidth), { message: `tapped at ${at}` }).toBe(0);
+      const cut = await tip.evaluate(el => {
+        const room = el.closest('.panel-scroll')!.getBoundingClientRect(), box = el.getBoundingClientRect();
+        const figures = [...el.querySelectorAll<HTMLElement>(':scope > div > span:last-child')];
+        return {
+          figures: figures.length,
+          past: [el, ...figures].filter(e => { const r = e.getBoundingClientRect(); return r.left < room.left - 0.5 || r.right > room.right + 0.5; }).length,
+          short: figures.filter(e => e.scrollWidth > e.clientWidth || e.getBoundingClientRect().right > box.right).length,
+        };
+      });
+      expect(cut, `tapped at ${at}`).toEqual({ figures: expect.any(Number), past: 0, short: 0 });
+      expect(cut.figures).toBeGreaterThan(0);
+    }
+  });
+}
