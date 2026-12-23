@@ -32,11 +32,10 @@ func withAttempts(r client.LLMDecisionResponse, attempts ...client.Attempt) clie
 }
 
 func retriedCall() client.LLMDecisionResponse {
-	r := withAttempts(reply("CALL", 0),
+	return withAttempts(reply("CALL", 0),
 		attempt(1, "ACTION: check", "check_facing_bet", "there is 10 to call, so check is not legal", &history.AttemptMove{Action: "CHECK", Amount: ptr(0)}),
-		attempt(2, "ACTION: call", "", "", &history.AttemptMove{Action: "CALL", Amount: ptr(0), Reason: "because"}))
-	r.Retried, r.RetryPrompt, r.Raw = true, "Your reply was invalid: there is 10 to call", "ACTION: check\n\n--- retry ---\nACTION: call"
-	return r
+		askedAgain("Your reply was invalid: there is 10 to call",
+			attempt(2, "ACTION: call", "", "", &history.AttemptMove{Action: "CALL", Amount: ptr(0), Reason: "because"})))
 }
 
 func TestTheRecordHoldsEachAttemptAndThePromptRowsHoldTheTexts(t *testing.T) {
@@ -75,8 +74,25 @@ func TestTheRecordHoldsEachAttemptAndThePromptRowsHoldTheTexts(t *testing.T) {
 			t.Errorf("seat %+v", s)
 		}
 	}
-	if prompts[2].RawReply != "ACTION: FOLD" {
-		t.Errorf("a reply with no attempts keeps its raw text: %q", prompts[2].RawReply)
+}
+
+func TestASeatKeepsTheLastModelThatAnsweredWhenALaterTurnNamesNone(t *testing.T) {
+	gs := threeHanded(t)
+	rec := newHandRecorder(gs, "tbl_test", "", nil)
+	for _, model := range []*string{ptr("first"), ptr("second"), nil} {
+		rec.beginDecision(gs, buildLLMValidActions(gs))
+		turn := decideLLMTurn(gs, func() (*client.LLMDecisionResponse, error) {
+			answer := withAttempts(reply("CALL", 0), attempt(1, "ACTION: call", "", "", nil))
+			answer.Attempts[0].Model = model
+			return &answer, nil
+		})
+		rec.endDecision(turn)
+	}
+	if got := rec.record.Seats[gs.CurrentPlayerIdx].Model; got != "second" {
+		t.Errorf("the seat names %q, want the last model that answered", got)
+	}
+	if got := rec.record.Actions[2].Model; got != "" {
+		t.Errorf("the turn without a model names %q", got)
 	}
 }
 
@@ -92,7 +108,7 @@ func TestAMoveTheServiceAcceptedAndTheEngineRefusedIsEngineRejected(t *testing.T
 }
 
 func TestNothingParsedIsANullParsedAndTheFallbackSaysWhy(t *testing.T) {
-	miss := withAttempts(client.LLMDecisionResponse{Status: "unparseable", Retried: true},
+	miss := withAttempts(client.LLMDecisionResponse{Status: "unparseable"},
 		attempt(1, "hmm", "no_action", "no ACTION line was found", nil),
 		attempt(2, "still hmm", "no_action", "no ACTION line was found", nil))
 	record, prompts := playTable(t, abc, nil, nil, nil, []client.LLMDecisionResponse{miss, reply("FOLD", 0)})
