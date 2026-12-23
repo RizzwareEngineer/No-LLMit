@@ -4,7 +4,6 @@ import { type MatchupRow, isStep, nextPlace } from './rows';
 export type Spot = { row: string | null; col: string; at: DOMRect; host: HTMLElement };
 
 const cellAt = (target: EventTarget | null) => (target instanceof Element ? target.closest<HTMLTableCellElement>('td[data-cell], th[scope=col]') : null);
-const tableOf = (cell: Element) => cell.closest('table')!;
 
 export function useHover(rows: MatchupRow[]) {
   const [spot, setSpot] = useState<Spot | null>(null), hide = () => setSpot(null);
@@ -32,7 +31,7 @@ export function useHover(rows: MatchupRow[]) {
       if (!el || !isStep(e.key)) return;
       e.preventDefault();
       const to = nextPlace(e.key, (el.parentElement as HTMLTableRowElement).sectionRowIndex, el.cellIndex - 1, rows.length);
-      if (to) tableOf(el).tBodies[0].rows[to.row].cells[to.col + 1].focus();
+      if (to) el.closest('table')!.tBodies[0].rows[to.row].cells[to.col + 1].focus();
     },
   };
   return { spot, hide, pointer, keys };

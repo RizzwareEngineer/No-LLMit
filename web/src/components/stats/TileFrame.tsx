@@ -9,11 +9,11 @@ import { placeOf, scrollsIn } from '@/components/paging/tiles';
 import type { StatsView } from './useStatsView';
 import { useRememberedBox } from '@/lib/boxes';
 import { GLIDE } from '@/lib/glide';
-import { isPhone, prefersReducedMotion } from '@/lib/layout';
+import { prefersReducedMotion } from '@/lib/layout';
 import { CARD, HEADER, TITLE } from '@/components/ui';
 import { TILES, type Tile } from '@/components/paging/screenOrder';
 
-const statsZoom = () => (typeof window === 'undefined' || isPhone() ? 1 : parseFloat(document.documentElement.style.getPropertyValue('--sz')) || 1);
+const statsZoom = () => parseFloat(document.documentElement.style.getPropertyValue('--sz')) || 1;
 const toLayout = (p: { x: number; y: number }) => { const z = statsZoom(); return z === 1 ? p : { x: p.x / z, y: p.y / z }; };
 export function StatsZoom({ children }: { children: React.ReactNode }) {
   return <MotionConfig transformPagePoint={toLayout}>{children}</MotionConfig>;
@@ -21,9 +21,9 @@ export function StatsZoom({ children }: { children: React.ReactNode }) {
 
 const HOME = { x: 0, y: 0 };
 const PLACES: Record<Tile, { cell: string; away: { x: number; y: number }; asideWhenOpen: boolean }> = {
-  race: { cell: 'row-start-1 md:col-span-2', away: { x: 0, y: -1 }, asideWhenOpen: false },
-  'stats-table': { cell: 'row-start-2 md:col-start-1', away: { x: -1, y: 0 }, asideWhenOpen: true },
-  pairwise: { cell: 'row-start-2 md:col-start-2', away: { x: 1, y: 0 }, asideWhenOpen: true },
+  race: { cell: 'row-start-1 col-span-2', away: { x: 0, y: -1 }, asideWhenOpen: false },
+  'stats-table': { cell: 'row-start-2 col-start-1', away: { x: -1, y: 0 }, asideWhenOpen: true },
+  pairwise: { cell: 'row-start-2 col-start-2', away: { x: 1, y: 0 }, asideWhenOpen: true },
 };
 
 type TileFrameProps = { tile: Tile; view: StatsView; aside: React.ReactNode; children: React.ReactNode };
@@ -121,7 +121,7 @@ function Body({ tile, landed, children }: { tile: Tile; landed: boolean; childre
   const place = useTiles(s => placeOf(s, tile));
   const open = place === 'open', whole = !PLACES[tile].asideWhenOpen;
   useLayoutEffect(() => { if (!open && scroller.current) scroller.current.scrollTop = 0; }, [open]);
-  const overflow = open && whole ? 'overflow-auto md:overflow-clip' : landed ? 'overflow-auto' : 'overflow-hidden';
+  const overflow = open && whole ? 'overflow-clip' : landed ? 'overflow-auto' : 'overflow-hidden';
   return (
     <motion.div ref={scroller} layout layoutDependency={place} layoutScroll transition={GLIDE} className={`panel-scroll flex-1 min-h-0 min-w-0 flex flex-col [&>*]:shrink-0 ${overflow}`}>
       {children}

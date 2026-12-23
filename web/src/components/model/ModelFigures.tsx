@@ -1,5 +1,5 @@
+import { Warning } from '@phosphor-icons/react';
 import ModelChart from './ModelChart';
-import { SmallSampleNote } from '@/components/stats/messages';
 import { MISTAKES } from '@/components/profiles/columns';
 import { Caps } from '@/components/ui';
 import { grouped, signed } from '@/lib/format';
@@ -50,7 +50,10 @@ export default function ModelFigures({ m }: { m: ModelStats }) {
       <KeyFacts m={m} />
       {m.hands < MIN_HANDS && (
         <div className="mt-s4">
-          <SmallSampleNote>Fewer than {MIN_HANDS} hands, so this win rate is mostly luck so far.</SmallSampleNote>
+          <p className="mb-s4 flex items-start gap-s2 rounded p-s2 text-body bg-warning/12 text-ink">
+            <Warning size={16} weight="bold" className="relative top-0.5 shrink-0 text-warning-text" aria-hidden />
+            Fewer than {MIN_HANDS} hands, so this win rate is mostly luck so far.
+          </p>
         </div>
       )}
       <Block title="Results"><ModelChart m={m} /></Block>
