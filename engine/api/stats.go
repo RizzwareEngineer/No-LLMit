@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -58,25 +59,10 @@ func (c *statsCache) take(all bool) batch {
 }
 
 func (c *statsCache) tag(h stats.Hand) stats.Hand {
-	h.TableKey = c.tableKey(h)
+	if !slices.ContainsFunc(c.tables, func(t *Table) bool { return t.cfg.key() == h.TableKey }) {
+		h.TableKey = ""
+	}
 	return h
-}
-
-func (c *statsCache) tableKey(h stats.Hand) string {
-	if h.TableKey != "" {
-		for _, t := range c.tables {
-			if t.cfg.key() == h.TableKey {
-				return h.TableKey
-			}
-		}
-		return ""
-	}
-	for _, t := range c.tables {
-		if t.cfg.SmallBlind == h.SmallBlind && t.cfg.BigBlind == h.BigBlind {
-			return t.cfg.key()
-		}
-	}
-	return ""
 }
 
 func (c *statsCache) blinds(hands []stats.Hand) []int {
