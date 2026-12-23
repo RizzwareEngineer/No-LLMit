@@ -109,7 +109,6 @@ const eslintConfig = defineConfig([
   { files: ["src/lib/families.ts", "src/components/table/chips.ts"], rules: { "no-restricted-syntax": restrict(TYPE_SCALE, NO_ITALIC, SPACING, PLAIN, THEME_COLOUR) } },
   { files: ["src/app/layout.tsx"], rules: { "no-restricted-syntax": restrict(TYPE_SCALE, NO_ITALIC, SPACING, INLINE_SPACING, PLAIN, THEME_COLOUR) } },
   { files: ["src/lib/copy.ts"], rules: { "no-restricted-syntax": restrict(TYPE_SCALE, NO_ITALIC, SPACING, SOURCE, NO_WIDTH_TEST, EASING, COLOUR) } },
-  { files: ["src/lib/layout.ts"], rules: { "no-restricted-syntax": restrict(TYPE_SCALE, NO_ITALIC, SPACING, SOURCE, TAGLINE_ONCE, EASING, COLOUR) } },
   { files: ["src/lib/tokens.ts"], rules: { "no-restricted-syntax": restrict(TYPE_SCALE, NO_ITALIC, SPACING, SOURCE, NO_WIDTH_TEST, TAGLINE_ONCE, noColour(WIN_LOSS)) } },
   globalIgnores([
     ".next/**",
