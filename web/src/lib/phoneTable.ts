@@ -19,16 +19,13 @@ function onRim(deg: number): Pick<Spot, 'x' | 'y'> {
   const s = Math.sin((deg * Math.PI) / 180), c = Math.cos((deg * Math.PI) / 180);
   return { x: [0.5 + s / 2, -FELT.side * s], y: [(1 - c) / 2, FELT.top - ((1 - c) / 2) * (FELT.top + FELT.bottom)] };
 }
-const NORTH: Spot = { ...onRim(0), cards: [0, 86], bet: [0, 133] };
-const EAST_SIDE: readonly Spot[] = [
-  { ...onRim(37.94), cards: [-14, 82], bet: [-9, 112] },
-  { ...onRim(72.56), cards: [-24, 83], bet: [-60, 48], bubble: { x: 5, top: LOGO / 2 + 18, align: 'center' } },
-  { ...onRim(126.92), cards: [-18, -34], bet: [-86, -45], bubble: { x: 12, top: LOGO / 2 + 18, align: 'center' } },
-  { ...onRim(158.9), cards: [-18, -36], bet: [-21, -80] },
-];
+const SEAT_1: Spot = { ...onRim(0), cards: [0, 86], bet: [0, 133] };
+const SEAT_2: Spot = { ...onRim(37.94), cards: [-14, 82], bet: [-9, 112] };
+const SEAT_3: Spot = { ...onRim(72.56), cards: [-24, 83], bet: [-60, 48], bubble: { x: 5, top: LOGO / 2 + 18, align: 'center' } };
+const SEAT_4: Spot = { ...onRim(126.92), cards: [-18, -34], bet: [-86, -45], bubble: { x: 12, top: LOGO / 2 + 18, align: 'center' } };
+const SEAT_5: Spot = { ...onRim(158.9), cards: [-18, -36], bet: [-21, -80] };
 const mirrored = ({ x, y, cards, bet, bubble }: Spot): Spot => ({ x: [1 - x[0], -x[1]], y, cards: [-cards[0], cards[1]], bet: [-bet[0], bet[1]], ...(bubble && { bubble: { ...bubble, x: -bubble.x } }) });
-const [northEast, ...southEast] = EAST_SIDE;
-export const SEAT_SPOTS: readonly Spot[] = [mirrored(northEast), NORTH, ...EAST_SIDE, ...southEast.map(mirrored).reverse()];
+export const SEAT_SPOTS: readonly Spot[] = [mirrored(SEAT_2), SEAT_1, SEAT_2, SEAT_3, SEAT_4, SEAT_5, mirrored(SEAT_5), mirrored(SEAT_4), mirrored(SEAT_3)];
 
 export const MIDDLE: Lin = [0.5, (FELT.top - FELT.bottom) / 2 + 6];
 
