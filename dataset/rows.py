@@ -65,21 +65,16 @@ def _replies(a, prompt):
             "rejection_reason": rejected["problem_code"] if rejected else None, "retry_prompt": prompt.get("retry_prompt")}
 
 
-def _stated_total(parsed, a, state):
-    before, action, raise_to = state["street_in_before"], parsed["parsed_action"], parsed["parsed_raise_to"]
-    if action in ("fold", "check"):
-        return before
-    if action == "call":
-        return before + a["to_call"]
-    if action == "all_in" and raise_to is None:
-        return before + a["stack_before"]
-    return raise_to
-
-
 def _amount_adjusted(parsed, a, state):
     if a["status"] != "ok":
         return False
-    stated = _stated_total(parsed, a, state)
+    before, action, stated = state["street_in_before"], parsed["parsed_action"], parsed["parsed_raise_to"]
+    if action in ("fold", "check"):
+        stated = before
+    elif action == "call":
+        stated = before + a["to_call"]
+    elif action == "all_in" and stated is None:
+        stated = before + a["stack_before"]
     return None if stated is None else stated != state["street_total"]
 
 
@@ -87,25 +82,21 @@ def _legal_kinds(a):
     return {kind(la["type"]) for la in a["legal_actions"]}
 
 
-def _hand_key(h):
-    return {"hand_id": h["hand_id"], "session_id": h["table_id"], "table_key": h["table_key"], "day": hand_day(h)}
-
-
-def _stakes(h):
+def _of_the_hand(h):
     cfg = h["config"]
-    return {"small_blind": cfg["small_blind"], "big_blind": cfg["big_blind"], "table_buy_in": cfg["starting_stack"]}
+    return {"hand_id": h["hand_id"], "session_id": h["table_id"], "table_key": h["table_key"], "day": hand_day(h),
+            "small_blind": cfg["small_blind"], "big_blind": cfg["big_blind"], "table_buy_in": cfg["starting_stack"]}
 
 
 def seat_rows(h, r):
-    net = {int(k): v for k, v in h["result"]["net"].items()}
-    shown = {s["seat"]: s["hand"] for s in h["result"]["showdown"]}
+    net, shown = h["result"]["net"], {s["seat"]: s["hand"] for s in h["result"]["showdown"]}
     seats, bb = {s["seat"]: s for s in h["seats"]}, h["config"]["big_blind"]
     return [{
-        **_hand_key(h), "seat": s, "player": seats[s]["name"], "model_requested": seats[s]["model_requested"],
+        **_of_the_hand(h), "seat": s, "player": seats[s]["name"], "model_requested": seats[s]["model_requested"],
         "model_served": seats[s].get("model"), "position": seats[s]["position"],
         "stack_at_hand_start": seats[s]["stack_start"], "blind_posted": seat.blind,
-        "hole_cards": seats[s]["hole_cards"], "contributed": seat.put_in, "won": net[s] + seat.put_in,
-        "net": net[s], "net_bb": net[s] / bb, "all_in_ev_net_bb": h["aiev"][str(s)] / bb, "showdown": s in shown,
+        "hole_cards": seats[s]["hole_cards"], "contributed": seat.put_in, "won": net[str(s)] + seat.put_in,
+        "net": net[str(s)], "net_bb": net[str(s)] / bb, "all_in_ev_net_bb": h["aiev"][str(s)] / bb, "showdown": s in shown,
         "showdown_hand": shown.get(s), "rebought": seats[s].get("rebought", False),
     } for s, seat in r.seats.items()]
 
@@ -115,7 +106,7 @@ def decision_row(h, a, state, prompt, seat_row):
     final = attempts[-1] if attempts else dict.fromkeys(("finish_reason", "latency_ms", "generation_id"))
     requested, served = a["model_requested"] or seat_row["model_requested"], a.get("model")
     return {
-        **_hand_key(h), **_stakes(h), **state, **parsed, **_replies(a, prompt), **{k: a[k] for k in COPIED_FROM_TURN},
+        **_of_the_hand(h), **state, **parsed, **_replies(a, prompt), **{k: a[k] for k in COPIED_FROM_TURN},
         **{k: _sum(x[k] for x in attempts) for k in USAGE},
         "decision_id": a["prompt_id"], "decision_number": a["n"], "decided_at": when(a["decided_at"]),
         "model_requested": requested, "model_served": served,
@@ -145,7 +136,7 @@ def attempt_row(a, attempt, prompt):
 def hand_row(h, r, decisions):
     versions = {d["prompt_version"] for d in decisions} or {h["config"]["prompt_version"]}
     return {
-        **_hand_key(h), **_stakes(h), "hand_number": h["hand_number"], "started_at": when(h["started_at"]),
+        **_of_the_hand(h), "hand_number": h["hand_number"], "started_at": when(h["started_at"]),
         "ended_at": when(h["ended_at"]), "button_seat": h["button_seat"], "players_dealt": len(h["seats"]),
         "board": h["board"], "deck": h["deck"], "pot": r.pot, "pots": h["result"]["pots"],
         "showdown": bool(h["result"]["showdown"]), "n_decisions": len(h["actions"]),

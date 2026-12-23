@@ -4,9 +4,7 @@ STREET_CARDS = {"preflop": 0, "flop": 3, "turn": 4, "river": 5}
 
 
 def kind(action):
-    if not action:
-        return ""
-    return action.upper().replace("-", "_")
+    return (action or "").upper().replace("-", "_")
 
 
 def played(applied, amount, street_in, top):

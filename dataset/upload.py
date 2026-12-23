@@ -33,15 +33,10 @@ def days_to_delete(remote_files, window, exported):
     return sorted(d for d in set(window) - set(exported) if any(f.startswith(f"{folder.day_folder(d)}/") for f in remote_files))
 
 
-def month_tag(now=None):
-    now = now or datetime.now(timezone.utc)
-    return f"v{now:%Y.%m}"
-
-
 def tag_month(api, repo, out, now=None):
     refs = api.list_repo_refs(repo, repo_type="dataset")
     tags = sorted(t.name for t in refs.tags if t.name.startswith("v"))
-    tag = month_tag(now)
+    tag = f"v{now or datetime.now(timezone.utc):%Y.%m}"
     if tag not in tags and refs.branches:
         api.create_tag(repo, tag=tag, revision="main", repo_type="dataset",
                        tag_message=f"The dataset as it was before the first nightly update of {tag[1:]}")
@@ -59,7 +54,7 @@ def published_fingerprint(repo, token):
         path = hf_hub_download(repo, folder.CARD, repo_type="dataset", token=token)
     except (EntryNotFoundError, RepositoryNotFoundError, RevisionNotFoundError):
         return ""
-    return card.published_fingerprint(folder.read_card(path))
+    return card.published_fingerprint(Path(path).read_text())
 
 
 def upload(api, repo, out):

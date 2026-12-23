@@ -6,7 +6,6 @@ import folder
 from card_text import CARD_TEXT
 from schema import DAY_TABLES, TABLES, fingerprint
 
-REPO_PLACEHOLDER = "OWNER/NAME"
 FINGERPRINT_RE = re.compile(r"Schema fingerprint: `([0-9a-f]{16})`")
 
 DECISION_NOTES = {
@@ -71,16 +70,11 @@ DECISION_NOTES = {
     "generation_id": "The provider's id for the final call; null when none.",
 }
 HAND_NOTES = {
+    **{c: DECISION_NOTES[c] for c in ("session_id", "table_key", "day", "small_blind", "big_blind", "table_buy_in")},
     "hand_id": "The hand: `session_id`, a dash and the six-digit hand number.",
-    "session_id": DECISION_NOTES["session_id"],
-    "table_key": DECISION_NOTES["table_key"],
     "hand_number": "The hand's number within its session, from 1; gaps are hands that do not count (see What is not in the data).",
-    "day": DECISION_NOTES["day"],
     "started_at": "UTC time the hand was dealt.",
     "ended_at": "UTC time the hand finished.",
-    "small_blind": DECISION_NOTES["small_blind"],
-    "big_blind": DECISION_NOTES["big_blind"],
-    "table_buy_in": DECISION_NOTES["table_buy_in"],
     "button_seat": "0-based seat index of the button.",
     "players_dealt": "Players dealt into the hand.",
     "board": "The final community cards (fewer than five when the hand ended before the river).",
@@ -94,11 +88,7 @@ HAND_NOTES = {
 }
 SEAT_NOTES = {
     "hand_id": HAND_NOTES["hand_id"],
-    "session_id": DECISION_NOTES["session_id"],
-    "table_key": DECISION_NOTES["table_key"],
-    "day": DECISION_NOTES["day"],
-    "seat": DECISION_NOTES["seat"],
-    "player": DECISION_NOTES["player"],
+    **{c: DECISION_NOTES[c] for c in ("session_id", "table_key", "day", "seat", "player")},
     "model_requested": "The model id last requested for this seat in the hand; null when none was.",
     "model_served": "The model id the provider last reported for this seat in the hand; null when the seat made no decision or none was reported.",
     "position": "The seat's position in this hand.",
@@ -223,10 +213,6 @@ def code_rows(notes):
     return rows((f"`{code}`", note) for code, note in notes.items())
 
 
-def day_span(days):
-    return f"{min(days)} to {max(days)}" if days else "no days yet"
-
-
 def lineup_rows(seats):
     days = defaultdict(set)
     for s in seats:
@@ -257,26 +243,19 @@ def tag_list(tags, repo):
 
 
 def write_card(out, repo):
-    repo = repo or REPO_PLACEHOLDER
+    repo = repo or "OWNER/NAME"
     hands = folder.read_table(out, "hands", ["day"])
     days = {h["day"] for h in hands}
     text = CARD_TEXT.substitute(
         {f"{name}_files": folder.every_day(name) for name in DAY_TABLES},
-        prompt_versions_file=folder.PROMPT_VERSIONS_FILE,
-        repo=repo,
-        hand_count=len(hands),
-        day_count=len(days),
-        span=day_span(days),
+        prompt_versions_file=folder.PROMPT_VERSIONS_FILE, repo=repo, fingerprint=fingerprint(), year=date.today().year,
+        hand_count=len(hands), day_count=len(days), span=f"{min(days)} to {max(days)}" if days else "no days yet",
         tags=tag_list(folder.read_words(out, folder.TAGS), repo),
-        files=code_rows(FILE_NOTES),
+        files=code_rows(FILE_NOTES), statuses=code_rows(STATUS_NOTES), problems=code_rows(PROBLEM_NOTES),
         tables="\n\n".join(f"### {name}\n\n{schema_md(name)}" for name in TABLES),
-        statuses=code_rows(STATUS_NOTES),
-        problems=code_rows(PROBLEM_NOTES),
         voided=voided_text(folder.read_voided(out)),
         lineup=lineup_rows(folder.read_table(out, "seats", ["day", "player", "model_served"])),
         prompt_versions=prompt_version_rows(folder.read_prompt_versions(out)),
-        fingerprint=fingerprint(),
-        year=date.today().year,
     )
     folder.write_card(out, text)
     return text

@@ -69,9 +69,5 @@ def write_tags(out, tags):
     Path(out, TAGS).write_text("".join(t + "\n" for t in tags))
 
 
-def read_card(path):
-    return Path(path).read_text()
-
-
 def write_card(out, text):
     Path(out, CARD).write_text(text)

@@ -17,14 +17,9 @@ def agrees(parsed, applied):
     return False
 
 
-def system_text(systems, version):
-    row = systems.get(version)
-    return (row or {}).get("system_prompt") or ""
-
-
 def same_move(a, b):
     if a is None or b is None:
-        return a is None and b is None
+        return a is b
     return (a["action"], a["amount"] or 0, a["reason"]) == (b["action"], b["amount"] or 0, b["reason"])
 
 
@@ -63,7 +58,7 @@ def check(hands, prompts_by_id, systems, seen, allow_empty_system_prompt=False):
             if a["attempts"] and not same_move(a["parsed"], answers[-1]):
                 problems.append(f"{a['prompt_id']}: parsed {a['parsed']} is not the last answer's parsed {answers[-1]}")
             version = a.get("prompt_version") or h["config"]["prompt_version"]
-            if not allow_empty_system_prompt and not system_text(systems, version):
+            if not allow_empty_system_prompt and not (systems.get(version) or {}).get("system_prompt"):
                 empty.setdefault(version, a["prompt_id"])
     for version, first in empty.items():
         problems.append(f"prompt_version {version} has an empty system prompt (first used by {first}); "
