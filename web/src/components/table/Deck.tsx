@@ -5,7 +5,6 @@ import { motion } from "motion/react";
 import { RIFFLE } from "@/lib/sound";
 import { HOLE_CARD, PHONE_CARD } from "@/lib/tableSizes";
 import type { DeckPhase } from "./flights";
-import { CARD_BACK } from "@/lib/tokens";
 
 const SIZE = { phone: PHONE_CARD, desk: HOLE_CARD } as const;
 
@@ -25,7 +24,7 @@ const RiffleCard = memo(function RiffleCard({ k, spread }: { k: number; spread: 
   const lean = (((k * 7) % 5) - 2) * 1.5;
   return (
     <motion.div
-      className={`absolute inset-0 ${CARD_BACK}`}
+      className="absolute inset-0 card-back"
       style={{ zIndex: k, y: -k * 0.5 }}
       animate={{ x: [0, side * spread, side * spread, 0, 0, 0], rotate: [0, side * 8, side * 8, lean, lean, 0] }}
       transition={{ duration: RIFFLE.length, times: [0, at(RIFFLE.start - 0.04), at(fall), at(fall + RIFFLE.land), at(RIFFLE.square), 1], ease: 'easeInOut' }}

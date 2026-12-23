@@ -5,7 +5,6 @@ import { createPortal } from "react-dom";
 import { animate, useReducedMotion } from "motion/react";
 import { playSound } from "@/lib/sound";
 import { HOLE_CARD, PHONE_CARD } from "@/lib/tableSizes";
-import { CARD_BACK } from "@/lib/tokens";
 import { isPhone, noSub } from "@/lib/layout";
 import { CARD_FLIGHT, CHIP_FLIGHT, type DeckChange, type Flight, type Moment, type Pause, type Place, movesBetween, winnersKey } from "./flights";
 import { type Root, onScreen, rootOf, visibleRect } from "./onScreen";
@@ -15,8 +14,8 @@ import { useShuffle } from "./useShuffle";
 type Point = { x: number; y: number };
 type Route = { from: Point; to: Point; delay: number; zoom: number };
 
-const CARD_CLASS = `absolute left-0 top-0 opacity-0 will-change-transform ${CARD_BACK}`;
-const CHIP_CLASS = 'absolute left-0 top-0 -ml-[7px] -mt-[4px] w-3.5 h-[7px] rounded-[50%] bg-white opacity-0 will-change-transform shadow-[0_0_0_0.6px_#37352f,0_2px_0_#37352f]';
+const CARD_CLASS = 'absolute left-0 top-0 opacity-0 will-change-transform card-back';
+const CHIP_CLASS = 'absolute -left-[7px] -top-[4px] w-3.5 h-[7px] rounded-[50%] bg-white opacity-0 will-change-transform shadow-[0_0_0_0.6px_var(--color-ink),0_2px_0_var(--color-ink)]';
 const STACK = { duration: 0.75, chips: 6, rise: 2.5 } as const;
 const STACK_EASE = [0.45, 0, 0.2, 1] as const;
 

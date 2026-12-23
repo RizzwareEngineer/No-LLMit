@@ -2,7 +2,7 @@
 
 import { useEffectEvent, useLayoutEffect } from 'react';
 import { arrivedClock, clockKey, clockMs, type Clock } from '@/lib/stream';
-import { BLUE } from '@/lib/tokens';
+import { ERROR, LINK } from '@/lib/tokens';
 
 type Scheduler = { postTask?: (cb: () => void, o: { priority: 'user-blocking'; delay: number; signal: AbortSignal }) => Promise<unknown> };
 function atEdge(cb: () => void, delay: number): () => void {
@@ -41,4 +41,4 @@ export function useClockDraw(clock: Clock | null, draw: (seconds: number | null)
   useSecondsDraw(clock && (now => clockMs(arrivedClock(clock), now)), draw, () => !!clock && arrivedClock(clock).stoppedAt === null, clock && clockKey(arrivedClock(clock)));
 }
 
-export const clockColor = (seconds: number | null) => (seconds !== null && seconds <= 5 ? 'rgb(235, 87, 87)' : BLUE);
+export const clockColor = (seconds: number | null) => (seconds !== null && seconds <= 5 ? ERROR : LINK);

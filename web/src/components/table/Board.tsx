@@ -4,7 +4,6 @@ import { motion } from "motion/react";
 import Card from "./Card";
 import { BOARD_DROP, BOARD_MS, type BoardFrame, type SlotPhase } from "./boardDeal";
 import { CARD_CLASS } from "@/lib/tableSizes";
-import { CARD_BACK } from "@/lib/tokens";
 
 const HALF = BOARD_MS.flip / 2000;
 
@@ -12,10 +11,10 @@ function BoardSlot({ i, card, phase, turning, cardClass }: { i: number; card?: s
   const face = phase === 'up' ? 'up' : phase === 'hidden' || !card ? undefined : 'down';
   return (
     <div data-board-slot={i} data-face={face} className={`relative shrink-0 ${cardClass}`} style={{ perspective: 600 }}>
-      {phase === 'flying' && <motion.div className={`absolute inset-0 ${CARD_BACK}`} initial={{ y: -BOARD_DROP, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ duration: BOARD_MS.flight / 1000, ease: [0.2, 0.7, 0.3, 1] }} />}
-      {phase === 'down' && <div className={`absolute inset-0 ${CARD_BACK}`} />}
+      {phase === 'flying' && <motion.div className="absolute inset-0 card-back" initial={{ y: -BOARD_DROP, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ duration: BOARD_MS.flight / 1000, ease: [0.2, 0.7, 0.3, 1] }} />}
+      {phase === 'down' && <div className="absolute inset-0 card-back" />}
       {phase === 'up' && card && (turning ? <>
-        <motion.div className={`absolute inset-0 ${CARD_BACK}`} initial={{ rotateY: 0 }} animate={{ rotateY: 90 }} transition={{ duration: HALF, ease: 'easeIn' }} />
+        <motion.div className="absolute inset-0 card-back" initial={{ rotateY: 0 }} animate={{ rotateY: 90 }} transition={{ duration: HALF, ease: 'easeIn' }} />
         <motion.div className="absolute inset-0" initial={{ rotateY: -90 }} animate={{ rotateY: 0 }} transition={{ duration: HALF, delay: HALF, ease: 'easeOut' }}>
           <Card value={card} className={cardClass} />
         </motion.div>

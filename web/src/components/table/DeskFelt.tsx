@@ -1,6 +1,5 @@
 "use client";
 
-import { type CSSProperties } from "react";
 import Board from "./Board";
 import { DeskBet } from "./Bet";
 import ButtonDraw from "./ButtonDraw";
@@ -14,18 +13,11 @@ import { BETS_AT } from "./deskPlaces";
 import type { Felt } from "./felt";
 import { useFirstFillIn } from "./useFirstFillIn";
 import { useNewCards } from "./useNewCards";
-import { SHADOW, TEXT } from "@/lib/tokens";
-
-export const GRID: CSSProperties = {
-  backgroundImage: 'linear-gradient(to right, rgba(0,0,0,0.03) 1px, transparent 1px), linear-gradient(to bottom, rgba(0,0,0,0.03) 1px, transparent 1px)',
-  backgroundSize: '20px 20px',
-};
 
 function RunOutPill() {
   return (
-    <div data-run-out data-lod-text role="status" className="flex items-center gap-s2 rounded-full bg-white px-s3 py-s1 text-small leading-4 font-bold uppercase tracking-wider whitespace-nowrap"
-      style={{ color: TEXT, boxShadow: SHADOW }}>
-      <span aria-hidden className="size-2 rounded-full" style={{ background: 'rgb(235, 87, 87)' }} />
+    <div data-run-out data-lod-text role="status" className="flex items-center gap-s2 rounded-full bg-white px-s3 py-s1 text-small leading-4 font-bold uppercase tracking-wider whitespace-nowrap text-ink shadow-panel">
+      <span aria-hidden className="size-2 rounded-full bg-error" />
       All-in · no more betting
     </div>
   );
@@ -48,7 +40,7 @@ export default function DeskFelt({ felt }: { felt: Felt }) {
   const drawn = draw?.cards.map(c => c.card) ?? [];
   const rises = useNewCards(view, blank, [...cards, ...drawn]);
   return (
-    <div ref={ref} data-felt className={`relative flex flex-col items-center w-full h-full justify-center gap-s3 pt-[44px] pb-s3 ${blank ? '[&>*]:invisible' : ''}`} style={GRID}>
+    <div ref={ref} data-felt className={`felt-grid relative flex flex-col items-center w-full h-full justify-center gap-s3 pt-[calc(var(--spacing-s8)+var(--spacing-s3))] pb-s3 ${blank ? '[&>*]:invisible' : ''}`}>
       {BETS_AT.map(({ seat, style }) => <DeskBet key={seat} seat={seat} amount={felt.bets[seat] ?? 0} style={style} />)}
       <div className="h-[74px] w-full flex items-start justify-center">
         {winners.length ? <DeskWinnerBox winners={winners} /> : <PotAndCollected pot={felt.pot} collected={felt.collected} view={view} />}

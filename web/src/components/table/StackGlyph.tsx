@@ -1,14 +1,12 @@
 'use client';
 
 import { createContext, memo, useContext, useLayoutEffect, useRef, useState } from 'react';
-import { ARMS, INLAY, R0, SEAT_GLYPH, SW, T, chipColumns, columnsLayout, radius, roomColumns, type Denom } from './chips';
+import { ARMS, INLAY, R0, SEAT_GLYPH, SW, T, chipColumns, columnsLayout, radius, rimOf, roomColumns, type Denom } from './chips';
 import { useAmountTexts } from '@/lib/amounts';
 import { Held } from '@/components/ui';
 
 export const FarContext = createContext(false);
 export const useFar = () => useContext(FarContext);
-
-const rimOf = (d: Denom) => (d.value === 100 ? '#b9b9b9' : '#37352f');
 
 const BANDS = 12, BAND = 360 / BANDS, rad = (a: number) => (a * Math.PI) / 180, f = (n: number) => +n.toFixed(2);
 const arc = (cx: number, cy: number, r: number, a: number, b: number, dy = 0) =>
@@ -61,11 +59,11 @@ export const ChipColumns = memo(function ChipColumns({ amount, was, room }: { am
   const top = cols.reduce((k, c, i) => (c.denom.value === cols[k]?.denom.value && c.n > cols[k].n ? i : k), 0);
   return (
     <svg ref={ref} width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden className="block shrink-0 overflow-visible">
-      {!cols.length && <ellipse cx={1 + R0} cy={base + T} rx={R0} ry={R0 / 2} fill="none" stroke="#37352f" strokeOpacity={0.75} strokeWidth={SW} strokeDasharray="2.5 1.5" />}
+      {!cols.length && <ellipse cx={1 + R0} cy={base + T} rx={R0} ry={R0 / 2} fill="none" className="stroke-ink" strokeOpacity={0.75} strokeWidth={SW} strokeDasharray="2.5 1.5" />}
       {cols.map((col, k) => ({ col, k })).reverse().map(({ col, k }) => (
         <g key={k} data-col data-denom={col.denom.value}>
           {Array.from({ length: col.n }, (_, i) => <Chip key={i} cx={cx[k]} cy={base - i * T} d={col.denom} turn={turnOf(i, k)} top={i === col.n - 1} />)}
-          {capped && k === top && <path d={`M ${cx[k] - 2.4} ${base - (col.n - 1) * T + 1} l 2.4 -1.8 l 2.4 1.8`} fill="none" stroke="#ffffff" strokeWidth={1.1} strokeLinecap="round" strokeLinejoin="round" />}
+          {capped && k === top && <path d={`M ${cx[k] - 2.4} ${base - (col.n - 1) * T + 1} l 2.4 -1.8 l 2.4 1.8`} fill="none" stroke="white" strokeWidth={1.1} strokeLinecap="round" strokeLinejoin="round" />}
         </g>
       ))}
     </svg>

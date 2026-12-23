@@ -11,7 +11,6 @@ import type { Felt } from "./felt";
 import { useFirstFillIn } from "./useFirstFillIn";
 import { useNewCards } from "./useNewCards";
 import { DECK } from "./phonePlaces";
-import { TEXT } from "@/lib/tokens";
 
 export default function PhoneFelt({ felt }: { felt: Felt }) {
   const { view, blank, winners, cards, draw, deck, notice, nextDealAt, runOut } = felt;
@@ -29,8 +28,8 @@ export default function PhoneFelt({ felt }: { felt: Felt }) {
           : deck ? <div className="relative" style={{ top: DECK.top + 2, width: DECK.w, height: DECK.h }}><Deck phase={deck} size="phone" /></div>
           : <Board cards={cards} deal={felt.deal} rises={rises} size="phone" />}
       </div>
-      <div className="h-[36px] mt-s1 flex flex-col items-center text-small leading-[18px] whitespace-nowrap" style={{ color: TEXT }}>
-        {winners[0]?.handDesc && <span className="max-w-[240px] truncate text-(--win)">{winners[0].handDesc}</span>}
+      <div className="h-[36px] mt-s1 flex flex-col items-center text-small leading-[18px] whitespace-nowrap text-ink">
+        {winners[0]?.handDesc && <span className="max-w-[240px] truncate text-win">{winners[0].handDesc}</span>}
         {nextDealAt !== null && <NextHand dealAt={nextDealAt} />}
         {nextDealAt === null && runOut && <span data-run-out className="max-w-[136px] whitespace-normal text-center font-bold uppercase tracking-wider text-small leading-[14px]">All-in · no more betting</span>}
       </div>
