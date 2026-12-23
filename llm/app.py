@@ -54,11 +54,6 @@ def get_usage():
     return {"provider": PROVIDER, "spend": get_spend()}
 
 
-@app.get("/prompt")
-def get_prompt():
-    return {"prompt_version": prompt_version, "system_prompt": system_prompt, "provider": PROVIDER, "settings": decide.settings()}
-
-
 @app.post("/prompt")
 def render_prompt(request: DecisionRequest):
     return {"prompt_version": prompt_version, "prompt": render_user_prompt(request)}
@@ -87,6 +82,8 @@ def decide_turn(request: DecisionRequest):
     response.latency_ms = int((time.time() - start) * 1000)
     response.provider = PROVIDER
     response.model_requested = requested_model(request.player_name)
+    response.system_prompt = system_prompt
+    response.settings = decide.settings()
 
     ok = response.status == "ok"
     logger.log(

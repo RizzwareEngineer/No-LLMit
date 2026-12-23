@@ -76,11 +76,17 @@ type LLMDecisionResponse struct {
 	Prompt      string `json:"prompt"`
 	RetryPrompt string `json:"retry_prompt"`
 
-	Provider       string `json:"provider"`
-	PromptVersion  string `json:"prompt_version"`
+	PromptInfo
 	ModelRequested string `json:"model_requested"`
 
 	Attempts []Attempt `json:"attempts"`
+}
+
+type PromptInfo struct {
+	PromptVersion string          `json:"prompt_version"`
+	SystemPrompt  string          `json:"system_prompt"`
+	Provider      string          `json:"provider"`
+	Settings      json.RawMessage `json:"settings"`
 }
 
 type Attempt struct {
@@ -135,17 +141,6 @@ func GetLLMDecision(req DecisionRequest, budget time.Duration) (*LLMDecisionResp
 
 func GetLLMUsage() (json.RawMessage, error) {
 	return call[json.RawMessage](infoTimeout, http.MethodGet, "/usage", nil)
-}
-
-type PromptInfo struct {
-	PromptVersion string          `json:"prompt_version"`
-	SystemPrompt  string          `json:"system_prompt"`
-	Provider      string          `json:"provider"`
-	Settings      json.RawMessage `json:"settings"`
-}
-
-func GetPromptInfo() (PromptInfo, error) {
-	return call[PromptInfo](infoTimeout, http.MethodGet, "/prompt", nil)
 }
 
 func RenderPrompt(req DecisionRequest) (string, error) {
