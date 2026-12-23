@@ -50,6 +50,9 @@ func TestGetLLMDecisionPostsTheStateAndReadsTheMove(t *testing.T) {
 		if r.URL.Path != "/decide" || r.Method != http.MethodPost {
 			t.Errorf("unexpected request %s %s", r.Method, r.URL)
 		}
+		if kind := r.Header.Get("Content-Type"); kind != "application/json" {
+			t.Errorf("Content-Type %q, which the service refuses", kind)
+		}
 		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
 			t.Error(err)
 		}

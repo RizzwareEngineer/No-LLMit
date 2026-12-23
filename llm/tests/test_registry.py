@@ -1,5 +1,6 @@
 import os
 import re
+import runpy
 from pathlib import Path
 
 os.environ["LLM_PROVIDER"] = "mock"
@@ -51,6 +52,15 @@ def test_parse_lineup_reads_a_full_lineup_and_rejects_naming_the_entry(value, wa
             registry.parse_lineup(value)
     else:
         assert registry.parse_lineup(value) == want
+
+
+def test_the_lineup_comes_from_the_environment_and_a_wrong_one_stops_the_start(monkeypatch):
+    names = list(registry.MODELS)[-registry.SEATS:]
+    monkeypatch.setenv("LINEUP", ",".join(names))
+    assert runpy.run_path(str(registry.__file__))["LINEUP"] == names
+    monkeypatch.setenv("LINEUP", ",".join(names[1:]))
+    with pytest.raises(ValueError, match="has 8 names"):
+        runpy.run_path(str(registry.__file__))
 
 
 def test_the_engines_usage_and_models_routes_in_mock():
