@@ -377,3 +377,34 @@ func TestFileSaverKeepsEachTablesHandsWhole(t *testing.T) {
 		}
 	}
 }
+
+func TestFileSaverRetryKeepsTheHandOnceWithAllItsPrompts(t *testing.T) {
+	s := &fileSaver{dir: t.TempDir()}
+	h := savedHand{Record: history.HandRecord{HandID: "h1"}, Prompts: []HandPrompt{{PromptID: "h1-01"}, {PromptID: "h1-02"}}}
+	hands, prompts := filepath.Join(s.dir, "hands.jsonl"), filepath.Join(s.dir, "prompts.jsonl")
+	if err := os.Mkdir(prompts, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.save(&h); err == nil {
+		t.Fatal("the save did not fail")
+	}
+	if got, err := loadHandFile(hands); err != nil || len(got) != 0 {
+		t.Errorf("after the failed save: %d hands, %v; want none without their prompts", len(got), err)
+	}
+	if err := os.Remove(prompts); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.save(&h); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := loadHandFile(hands); err != nil || len(got) != 1 {
+		t.Errorf("after the retry: %d hands, %v; want 1", len(got), err)
+	}
+	raw, err := os.ReadFile(prompts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if lines := strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n"); len(lines) != 2 || !strings.Contains(lines[0], "h1-01") || !strings.Contains(lines[1], "h1-02") {
+		t.Errorf("prompt lines %q, want h1-01 and h1-02 once each", lines)
+	}
+}
