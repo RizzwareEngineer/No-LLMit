@@ -1,7 +1,6 @@
 import { PHONE_CARD } from './sizes';
 
 export type Lin = readonly [frac: number, px: number];
-export const at = (l: Lin, size: number) => l[0] * size + l[1];
 export const css = (l: Lin) => `calc(${+(l[0] * 100).toFixed(4)}% + ${+l[1].toFixed(2)}px)`;
 
 export const FELT = { side: 30, top: 40, bottom: 60 } as const;
@@ -20,42 +19,16 @@ function onRim(deg: number): Pick<Spot, 'x' | 'y'> {
   const s = Math.sin((deg * Math.PI) / 180), c = Math.cos((deg * Math.PI) / 180);
   return { x: [0.5 + s / 2, -FELT.side * s], y: [(1 - c) / 2, FELT.top - ((1 - c) / 2) * (FELT.top + FELT.bottom)] };
 }
-type Hands = Pick<Spot, 'cards' | 'bet' | 'bubble'>;
-const H = (cards: readonly [number, number], bet: readonly [number, number], bubble?: Bubble): Hands => ({ cards, bet, ...(bubble && { bubble }) });
-const NINE: [Pick<Spot, 'x' | 'y'>, Hands][] = [
-  [onRim(0), H([0, 86], [0, 133])],
-  [onRim(37.94), H([-14, 82], [-9, 112])],
-  [onRim(72.56), H([-24, 83], [-60, 48], { x: 5, top: LOGO / 2 + 18, align: 'center' })],
-  [onRim(126.92), H([-18, -34], [-86, -45], { x: 12, top: LOGO / 2 + 18, align: 'center' })],
-  [onRim(158.9), H([-18, -36], [-21, -80])],
+const NORTH: Spot = { ...onRim(0), cards: [0, 86], bet: [0, 133] };
+const EAST_SIDE: readonly Spot[] = [
+  { ...onRim(37.94), cards: [-14, 82], bet: [-9, 112] },
+  { ...onRim(72.56), cards: [-24, 83], bet: [-60, 48], bubble: { x: 5, top: LOGO / 2 + 18, align: 'center' } },
+  { ...onRim(126.92), cards: [-18, -34], bet: [-86, -45], bubble: { x: 12, top: LOGO / 2 + 18, align: 'center' } },
+  { ...onRim(158.9), cards: [-18, -36], bet: [-21, -80] },
 ];
-const MIRROR: Record<number, number> = { 0: 2, 8: 3, 7: 4, 6: 5 };
-const flip = (p: Pick<Spot, 'x' | 'y'>): Pick<Spot, 'x' | 'y'> => ({ x: [1 - p.x[0], -p.x[1]], y: p.y });
-
-const REF = { w: 374, h: 600 };
-const meets = (a: number[], b: number[], gap = 0) => Math.min(a[2], b[2]) - Math.max(a[0], b[0]) > -gap && Math.min(a[3], b[3]) - Math.max(a[1], b[1]) > -gap;
-const around = (x: number, y: number, hw: number, hh: number) => [x - hw, y - hh, x + hw, y + hh];
-function toward(x: number, y: number): Pick<Spot, 'cards' | 'bet'> {
-  const mx = REF.w / 2, my = at(MIDDLE, REF.h), d = Math.hypot(mx - x, my - y), ux = (mx - x) / d, uy = (my - y) / d;
-  const logo = around(0, 0, LOGO / 2 + 2, LOGO / 2 + 2), text = [-28, LOGO / 2 + 4, 28, LOGO / 2 + 4 + TEXT_H];
-  let t = 30;
-  while (meets(around(ux * t, uy * t, 32, 26), text, 2) || meets(around(ux * t, uy * t, 30, 20), logo)) t++;
-  const cards = around(ux * t, uy * t, 30, 20);
-  let u = t;
-  while (meets(around(ux * u, uy * u, 24, 9), cards, 4) || meets(around(ux * u, uy * u, 24, 9), text, 4) || meets(around(ux * u, uy * u, 24, 9), logo, 4)) u++;
-  return { cards: [Math.round(ux * t), Math.round(uy * t)], bet: [Math.round(ux * u), Math.round(uy * u)] };
-}
-const withHands = (p: Pick<Spot, 'x' | 'y'>): Spot => ({ ...p, ...toward(at(p.x, REF.w), at(p.y, REF.h)) });
-
-export function seatSpots(n: number): Spot[] {
-  if (n !== 9) {
-    return Array.from({ length: n }, (_, i) => withHands(onRim((360 / n) * i - (n % 2 ? 0 : 180 / n))));
-  }
-  return Array.from({ length: 9 }, (_, i) => {
-    const m = MIRROR[i], [p, h] = NINE[(m ?? i) - 1];
-    return m === undefined ? { ...p, ...h } : { ...flip(p), cards: [-h.cards[0], h.cards[1]], bet: [-h.bet[0], h.bet[1]], ...(h.bubble && { bubble: { ...h.bubble, x: -h.bubble.x } }) };
-  });
-}
+const mirrored = ({ x, y, cards, bet, bubble }: Spot): Spot => ({ x: [1 - x[0], -x[1]], y, cards: [-cards[0], cards[1]], bet: [-bet[0], bet[1]], ...(bubble && { bubble: { ...bubble, x: -bubble.x } }) });
+const [northEast, ...southEast] = EAST_SIDE;
+export const SEAT_SPOTS: readonly Spot[] = [mirrored(northEast), NORTH, ...EAST_SIDE, ...southEast.map(mirrored).reverse()];
 
 export const MIDDLE: Lin = [0.5, (FELT.top - FELT.bottom) / 2 + 6];
 
