@@ -112,9 +112,6 @@ func ReplayHand(rec history.HandRecord) ([]json.RawMessage, error) {
 	fail := func(format string, args ...any) ([]json.RawMessage, error) {
 		return nil, fmt.Errorf("hand %s: %s", rec.HandID, fmt.Sprintf(format, args...))
 	}
-	if rec.Schema != history.SchemaV3 {
-		return fail("record schema %d, not %d", rec.Schema, history.SchemaV3)
-	}
 	gs, err := whyGame(rec)
 	if err != nil {
 		return fail("%v", err)

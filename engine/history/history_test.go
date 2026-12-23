@@ -1,14 +1,16 @@
 package history
 
 import (
+	"bytes"
 	"encoding/json"
+	"log"
 	"os"
 	"strings"
 	"testing"
 )
 
 func TestReadHandsSkipsAnUnreadableLine(t *testing.T) {
-	in := `{"hand_id":"a"}` + "\n\n" + `{"hand_id":"b"}` + "\n" + `{"schema":1,"hand_id":"x`
+	in := `{"schema":3,"hand_id":"a"}` + "\n\n" + `{"schema":3,"hand_id":"b"}` + "\n" + `{"schema":3,"hand_id":"x`
 	hands, err := ReadHands(strings.NewReader(in))
 	if err != nil || len(hands) != 2 || hands[0].HandID != "a" || hands[1].HandID != "b" {
 		t.Errorf("%+v %v", hands, err)
@@ -36,7 +38,7 @@ func readSaved(t *testing.T, name string) HandRecord {
 
 func TestReadHandReadsWhatTheEngineSaves(t *testing.T) {
 	hands := []HandRecord{readSaved(t, "a_second_try_and_an_unreadable_reply"), readSaved(t, "won_by_folds_after_a_service_error")}
-	if hands[0].Schema != SchemaV3 || hands[0].Config.StartingStack != 1000 || hands[0].TableKey != "5-10-100bb" {
+	if hands[0].Schema != Schema || hands[0].Config.StartingStack != 1000 || hands[0].TableKey != "5-10-100bb" {
 		t.Fatalf("%+v", hands[0])
 	}
 	fallback := hands[0].Actions[2]
@@ -61,10 +63,26 @@ func TestReadHandReadsWhatTheEngineSaves(t *testing.T) {
 	}
 }
 
-func TestReadHandsSkipsASchemaItDoesNotKnow(t *testing.T) {
-	in := `{"schema":2,"hand_id":"a"}` + "\n" + `{"schema":3,"hand_id":"b"}` + "\n" + `{"schema":4,"hand_id":"c"}`
+func TestReadHandsRefusesEveryOtherSchemaAndKeepsTheHandsBeside(t *testing.T) {
+	var logged bytes.Buffer
+	before := log.Writer()
+	log.SetOutput(&logged)
+	t.Cleanup(func() { log.SetOutput(before) })
+	in := strings.Join([]string{
+		`{"schema":3,"hand_id":"first"}`, `{"schema":2,"hand_id":"old"}`, `{"schema":4,"hand_id":"new"}`,
+		`{"hand_id":"bare"}`, `{"schema":3,"hand_id":"last"}`,
+	}, "\n")
 	hands, err := ReadHands(strings.NewReader(in))
-	if err != nil || len(hands) != 2 || hands[0].HandID != "a" || hands[1].HandID != "b" {
+	if err != nil || len(hands) != 2 || hands[0].HandID != "first" || hands[1].HandID != "last" {
 		t.Errorf("%+v %v", hands, err)
+	}
+	for _, want := range []string{
+		"!!! Skipping unreadable hand on line 2: hand old has schema 2",
+		"!!! Skipping unreadable hand on line 3: hand new has schema 4",
+		"!!! Skipping unreadable hand on line 4: hand bare has schema 0",
+	} {
+		if !strings.Contains(logged.String(), want) {
+			t.Errorf("logged %q, want %q", logged.String(), want)
+		}
 	}
 }

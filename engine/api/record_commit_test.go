@@ -26,7 +26,7 @@ func dealtConfigJSON(t *testing.T) (string, map[string]any) {
 	return tbl.recorder.record.Config.EngineCommit, doc["config"].(map[string]any)
 }
 
-func TestASchema2HandRecordsTheEngineCommitFromTheBuildVariable(t *testing.T) {
+func TestAHandRecordsTheEngineCommitFromTheBuildVariable(t *testing.T) {
 	t.Setenv("ENGINE_COMMIT", "from-env")
 	old := engineCommit
 	engineCommit = "0123abcd"
