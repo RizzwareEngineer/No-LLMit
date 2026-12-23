@@ -149,3 +149,30 @@ test('/robots.txt allows every crawler and names the sitemap, /sitemap.xml lists
     await expect.poll(() => address(page), gone).toBe('/');
   }
 });
+
+test('a table opened as its own view is left behind when / is opened again, by the address bar or from inside the page', async ({ page }) => {
+  const snapshot = await frozenSnapshot();
+  const view = () => page.evaluate(() => (window.history.state as { view?: unknown } | null)?.view);
+  const openOwn = async () => {
+    await allTables(page).click();
+    await page.getByRole('link', { name: `Table ${tableName(DEFAULT_TABLE)}` }).click();
+    await expect.poll(view).toEqual({ t: DEFAULT_TABLE, tables: true });
+    await expect.poll(() => readTable(page)).toEqual(expectedTable(snapshot.tables[DEFAULT_TABLE]));
+  };
+  const reopenings = {
+    'page.goto': async () => { await page.goto('/'); },
+    'location.href': async () => {
+      const loaded = page.waitForEvent('load');
+      await page.evaluate(url => { location.href = url; }, '/');
+      await loaded;
+    },
+  };
+  await routeToFrozenEngine(page);
+  await page.goto('/');
+  for (const [how, reopen] of Object.entries(reopenings)) {
+    await openOwn();
+    await reopen();
+    await expect.poll(() => readTable(page), { message: how }).toEqual(expectedTable(snapshot.tables[DEFAULT_TABLE]));
+    await expect.poll(view, { message: how }).toEqual({ t: null, tables: false });
+  }
+});
