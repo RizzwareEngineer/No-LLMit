@@ -54,7 +54,7 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
-          if git diff --name-only "$BASE_SHA"...HEAD > "$RUNNER_TEMP/changed.txt"; then
+          if git diff --no-renames --name-only "$BASE_SHA"...HEAD > "$RUNNER_TEMP/changed.txt"; then
             node --experimental-strip-types --no-warnings --input-type=module -e 'import { readFileSync } from "node:fs"; import { canChangeScreen } from "./web/src/lib/tier.ts"; console.log(`needed=${canChangeScreen(readFileSync(process.argv[1], "utf8").split("\n").filter(Boolean))}`)' "$RUNNER_TEMP/changed.txt" >> "$GITHUB_OUTPUT"
           else
             echo "needed=true" >> "$GITHUB_OUTPUT"
@@ -158,5 +158,5 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          git diff --name-only "$BASE_SHA"...HEAD > "$RUNNER_TEMP/changed.txt"
+          git diff --no-renames --name-only "$BASE_SHA"...HEAD > "$RUNNER_TEMP/changed.txt"
           node --experimental-strip-types --no-warnings web/tests/proof/tier-check.ts "$RUNNER_TEMP/changed.txt" "$RUNNER_TEMP/proof/proof-diff.json"

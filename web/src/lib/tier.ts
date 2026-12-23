@@ -7,13 +7,11 @@ export const GROUNDBREAKING = {
   files: [
     ...locked.locked.map(l => l.path),
     'dataset/schema.py', 'dataset/rows.py', 'engine/api/record.go', 'llm/decide.py', 'web/src/lib/tier.ts',
+    'web/eslint.config.mjs', 'web/playwright.config.ts', 'web/vitest.config.ts', 'web/tsconfig.json',
+    'ruff.toml', 'pyrightconfig.json', 'engine/api/staticcheck.conf', 'llm/pytest.ini', 'dataset/pytest.ini',
     'railway.json', 'Makefile', 'web/package.json', 'web/package-lock.json', 'engine/go.mod', 'engine/go.sum',
   ],
-  patterns: [
-    /(^|\/)([^/]*\.)?Dockerfile(\.[^/]*)?$/, /^(llm|dataset)\/requirements[^/]*\.txt$/,
-    /(^|\/)eslint\.config\.[cm]?[jt]s$/, /(^|\/)playwright\.config\.[cm]?[jt]s$/, /(^|\/)vitest\.config\.[cm]?[jt]s$/,
-    /(^|\/)ruff\.toml$/, /(^|\/)pyrightconfig\.json$/, /(^|\/)staticcheck\.conf$/, /(^|\/)pytest\.ini$/, /(^|\/)tsconfig\.json$/,
-  ],
+  patterns: [/(^|\/)([^/]*\.)?Dockerfile(\.[^/]*)?$/, /^(llm|dataset)\/requirements[^/]*\.txt$/],
 };
 const SCREEN_FOLDERS = ['web/', 'engine/', 'llm/'];
 
