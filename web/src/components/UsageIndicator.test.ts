@@ -39,3 +39,15 @@ test('the bars turn red past 80 percent of the daily cap, and are amber, not red
   assert.lengthOf(fills(3950), 2);
   assert.notInclude(fills(3950), 'rgb(235, 87, 87)');
 });
+
+test('the spend of the day shows with its limit and colours the bars too, and is left out for mock models', () => {
+  const drawn = (llm: UsagePayload['llm']) => renderToStaticMarkup(createElement(UsageIndicator, { usage: usage({ llm }), error: false, tableKey: null }));
+  const spent = drawn({ provider: 'openrouter', spend: { used_usd: 4.5, limit_usd: 5 } });
+  assert.include(spent, '$4.50 / $5<');
+  assert.include(spent, 'background:rgb(235, 87, 87)');
+  assert.include(drawn({ provider: 'openrouter', spend: { used_usd: null, limit_usd: null } }), '$0.00<');
+  const mock = drawn({ provider: 'mock', spend: { used_usd: 4.5, limit_usd: 5 } });
+  assert.notInclude(mock, 'Spend today');
+  assert.include(mock, 'Mock data');
+  assert.notInclude(mock, 'background:rgb(235, 87, 87)');
+});

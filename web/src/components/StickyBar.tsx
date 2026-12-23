@@ -2,14 +2,17 @@
 
 import { useLayoutEffect, useRef } from 'react';
 import { AnimatePresence, animate, motion } from 'motion/react';
-import { SpeakerHigh, SpeakerSlash } from '@phosphor-icons/react';
-import SoundToggle, { UnitToggle } from '@/components/SoundToggle';
 import DonateButton from '@/components/DonateButton';
-import { PILL } from '@/lib/controls';
+import LiveDot from '@/components/live/LiveDot';
+import { type Status, watchingText } from '@/components/live/status';
+import SoundToggle, { SoundButton, UnitToggle } from '@/components/SoundToggle';
+import { BAR_ITEMS, barPlace, barStatus, type BarPlace } from '@/lib/aboutData';
 import { useFillIn } from '@/lib/boxes';
-import { setSoundOn, useSoundOn } from '@/lib/sound';
+import { PILL } from '@/lib/controls';
+import { grouped } from '@/lib/format';
 import { prefersReducedMotion } from '@/lib/layout';
-import { BAR_ITEMS, barStatus, type BarPlace } from '@/lib/aboutData';
+import { backToOverview, pageTo, useScreen } from '@/lib/paging';
+import { approach } from '@/lib/screenGate';
 import { BLUE, EASE_CURVE, MUTED, TEXT } from '@/lib/tokens';
 
 const NAV_LABEL: Record<BarPlace, string> = { table: 'Tables', stats: 'Stats', about: 'About' };
@@ -21,21 +24,14 @@ function wordmarkFrom(home: DOMRect, bar: DOMRect, zoom: number, scrollY: number
 const PILL_STYLE = { color: TEXT, borderColor: 'rgba(55, 53, 47, 0.2)' };
 const HERE_STYLE = { color: BLUE, borderColor: BLUE, background: 'rgba(35, 131, 226, 0.08)' };
 
-type BarProps = {
-  show: boolean;
-  slide?: boolean;
-  blank?: boolean;
-  label: string;
-  tables: readonly { off?: boolean }[];
-  watching?: number;
-  place: BarPlace;
-  go: Record<BarPlace, () => void>;
-};
+function goTo(item: BarPlace, screen: string) {
+  if (item === 'table') { approach(0); window.scrollTo({ top: 0 }); }
+  else if (item === 'about' || barPlace(screen) !== 'stats') pageTo(item);
+  else if (screen !== 'stats') backToOverview();
+}
 
-export default function TopBar({ show, slide = true, blank = false, label, tables, watching, place, go }: BarProps) {
-  const status = barStatus(label, tables, watching);
-  const row = useRef<HTMLDivElement>(null), brand = useRef<HTMLSpanElement>(null);
-  useFillIn(row, !blank);
+function useWordmarkFlight(show: boolean) {
+  const brand = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     const el = brand.current, home = document.querySelector('[data-wordmark]');
     if (!show || !el || !home) return;
@@ -47,6 +43,33 @@ export default function TopBar({ show, slide = true, blank = false, label, table
     const fly = animate(el, { x: [from.x, 0], y: [from.y, 0], scale: [from.scale, 1] }, TRAVEL);
     return () => fly.stop();
   }, [show]);
+  return brand;
+}
+
+function BarNav() {
+  const screen = useScreen(), place = barPlace(screen);
+  return (
+    <nav aria-label="Screens" data-bar-nav className="min-w-0 flex items-center justify-end gap-s2">
+      {BAR_ITEMS.map(k => {
+        const here = k === place;
+        return (
+          <button key={k} type="button" data-bar-item={k} aria-current={here ? 'page' : undefined} onClick={() => goTo(k, screen)}
+            className={`${PILL.md} shrink-0 ${here ? '' : 'bg-white hover:bg-[rgba(55,53,47,0.04)]'}`} style={here ? HERE_STYLE : PILL_STYLE}>
+            {NAV_LABEL[k]}
+          </button>
+        );
+      })}
+      {place !== 'table' && <DonateButton />}
+    </nav>
+  );
+}
+
+type BarProps = { show: boolean; slide: boolean; blank: boolean; status: Status; tables: readonly { off?: boolean }[] };
+
+export default function TopBar({ show, slide, blank, status, tables }: BarProps) {
+  const said = barStatus(status.label, tables, status.watching);
+  const row = useRef<HTMLDivElement>(null), brand = useWordmarkFlight(show);
+  useFillIn(row, !blank);
   return (
     <AnimatePresence>
       {show && (
@@ -61,24 +84,13 @@ export default function TopBar({ show, slide = true, blank = false, label, table
           <div className="page-gutter"><div ref={row} className={`max-w-[calc(var(--col-w,1328px)/var(--k,1))] mx-auto h-bar grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-s4 text-body whitespace-nowrap ${blank ? '[&>*]:invisible' : ''}`} style={{ color: TEXT }}>
             <div data-bar-left className="flex items-center gap-s3 min-w-0">
               <span data-bar-status role="status" className="flex items-center gap-s2 tabular-nums min-w-0">
-                <span aria-hidden className="inline-block size-2 rounded-full shrink-0" style={{ background: status.live ? 'rgb(220, 38, 38)' : MUTED }} />
-                <span className="truncate" style={{ color: status.live ? TEXT : MUTED }}>{status.text}</span>
+                <LiveDot live={said.live} className="size-2 shrink-0" />
+                <span className="truncate" style={{ color: said.live ? TEXT : MUTED }}>{said.text}</span>
               </span>
               <SoundToggle />
             </div>
             <span ref={brand} data-brand className="text-lead leading-none font-bold justify-self-center origin-top-left">No-LLMit</span>
-            <nav aria-label="Screens" data-bar-nav className="min-w-0 flex items-center justify-end gap-s2">
-              {BAR_ITEMS.map(k => {
-                const here = k === place;
-                return (
-                  <button key={k} type="button" data-bar-item={k} aria-current={here ? 'page' : undefined} onClick={go[k]}
-                    className={`${PILL.md} shrink-0 ${here ? '' : 'bg-white hover:bg-[rgba(55,53,47,0.04)]'}`} style={here ? HERE_STYLE : PILL_STYLE}>
-                    {NAV_LABEL[k]}
-                  </button>
-                );
-              })}
-              {place !== 'table' && <DonateButton />}
-            </nav>
+            <BarNav />
           </div></div>
         </motion.div>
       )}
@@ -88,25 +100,22 @@ export default function TopBar({ show, slide = true, blank = false, label, table
 
 const TAP = "[&_button]:relative [&_button]:after:absolute [&_button]:after:-inset-x-1 [&_button]:after:-inset-y-[11px] [&_button]:after:content-['']";
 
-export function PhoneBar({ blank = false, live, watching, handNumber }: { blank?: boolean; live: boolean; watching?: number; handNumber: number }) {
-  const sound = useSoundOn();
+export function PhoneBar({ blank, status: { live, watching }, handNumber }: { blank: boolean; status: Status; handNumber: number }) {
   const row = useRef<HTMLDivElement>(null);
   useFillIn(row, !blank);
+  const seen = watching === undefined ? undefined : watchingText(watching);
   return (
     <div data-phone-bar className="md:hidden fixed top-0 inset-x-0 z-40 border-b border-notion bg-white pt-[env(safe-area-inset-top)]">
       <div ref={row} className={`h-11 px-s3 flex items-center gap-s3 text-body whitespace-nowrap ${blank ? '[&>*]:invisible' : ''}`} style={{ color: TEXT }}>
         <span data-brand className="font-bold">No-LLMit</span>
-        <span data-watching className="flex items-center gap-s2 tabular-nums" title={watching === undefined ? undefined : `${watching.toLocaleString('en-US')} watching`}
-          aria-label={`${live ? 'Live' : 'Not live'}${watching !== undefined ? `, ${watching.toLocaleString('en-US')} watching` : ''}`} role="status">
-          <span aria-hidden className="inline-block w-2 h-2 rounded-full" style={{ background: live ? 'rgb(220, 38, 38)' : MUTED }} />
-          {watching !== undefined && <span aria-hidden>{watching.toLocaleString('en-US')}<span className="max-[374px]:hidden"> watching</span></span>}
+        <span data-watching className="flex items-center gap-s2 tabular-nums" title={seen} aria-label={[live ? 'Live' : 'Not live', seen].filter(Boolean).join(', ')} role="status">
+          <LiveDot live={live} className="w-2 h-2" />
+          {watching !== undefined && <span aria-hidden>{grouped(watching)}<span className="max-[374px]:hidden"> watching</span></span>}
         </span>
         {handNumber > 0 && <span className="tabular-nums max-[359px]:hidden" style={{ color: MUTED }}><span className="max-[429px]:hidden">Hand </span>#{handNumber}</span>}
         <div className="ml-auto shrink-0 flex items-center gap-s1">
           <span className={TAP}><UnitToggle /></span>
-          <button type="button" onClick={() => setSoundOn(!sound)} aria-pressed={sound} aria-label="Sound" data-sound className="flex items-center justify-center w-11 h-11 -mr-s2" style={{ color: sound ? TEXT : MUTED }}>
-            {sound ? <SpeakerHigh size={18} weight="bold" aria-hidden /> : <SpeakerSlash size={18} weight="bold" aria-hidden />}
-          </button>
+          <SoundButton size={18} aria-label="Sound" className="flex items-center justify-center w-11 h-11 -mr-s2" />
         </div>
       </div>
     </div>

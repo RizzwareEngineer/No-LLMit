@@ -91,19 +91,28 @@ const buttonOf = ({ buttonCards, buttonWinner }: TablePayload): ButtonDeterminat
   ? { cards: buttonCards, winnerName: buttonWinner?.playerName ?? null, isComplete: !!buttonWinner }
   : null);
 
+const clockOf = (held: Clock | null | undefined, { budgetMs, startedAt, move }: TurnPayload, ahead: number): Clock | null => (budgetMs
+  ? { id: held?.id ?? ++clockIds, budgetMs, startedAt, stoppedAt: move?.at ?? null, ahead: held?.ahead ?? ahead }
+  : null);
+
+function dealAtOf(held: TableView | undefined, { nextHandAt }: GameState, ahead: number) {
+  if (!nextHandAt) return null;
+  return held?.gameState?.nextHandAt === nextHandAt ? held.dealAt : nextHandAt + ahead;
+}
+
+function turnOf(held: TableView | undefined, turn: TurnPayload | null, ahead: number): Pick<TableView, 'display' | 'clock'> {
+  if (!turn) return { display: null, clock: null };
+  const was = held?.display?.turn === turn.turn && held.clock?.startedAt === turn.startedAt ? held : undefined;
+  return { display: same(was?.display, displayOf(turn)), clock: same(was?.clock, clockOf(was?.clock, turn, ahead)) };
+}
+
 function viewOf(held: TableView | undefined, row: TablePayload, ahead: number): TableView {
-  const { state, turn } = row, was = held?.gameState;
-  const heldTurn = turn && held?.display?.turn === turn.turn && held.clock?.startedAt === turn.startedAt ? held : undefined;
-  const clock = turn?.budgetMs
-    ? { id: heldTurn?.clock?.id ?? ++clockIds, budgetMs: turn.budgetMs, startedAt: turn.startedAt, stoppedAt: turn.move?.at ?? null, ahead: heldTurn?.clock?.ahead ?? ahead }
-    : null;
   return {
-    gameState: same(was, state),
+    gameState: same(held?.gameState, row.state),
     notice: same(held?.notice, row.notice),
-    display: turn && same(heldTurn?.display, displayOf(turn)),
-    clock: same(heldTurn?.clock, clock),
+    ...turnOf(held, row.turn, ahead),
     buttonDetermination: same(held?.buttonDetermination, buttonOf(row)),
-    dealAt: !state.nextHandAt ? null : was?.nextHandAt === state.nextHandAt ? held!.dealAt : state.nextHandAt + ahead,
+    dealAt: dealAtOf(held, row.state, ahead),
     ...(row.startingStack ? { startingStack: row.startingStack } : {}),
     ...(row.off ? { off: true } : {}),
   };
