@@ -8,11 +8,11 @@ Writes, per day (America/New_York date the hand started):
   out/day=YYYY-MM-DD/decisions.parquet  one row per decision (the main table)
   out/day=YYYY-MM-DD/hands.parquet      one row per hand
   out/day=YYYY-MM-DD/seats.parquet      one row per player dealt into a hand
-  out/day=YYYY-MM-DD/attempts.parquet   one row per model call (empty for record schema 1)
+  out/day=YYYY-MM-DD/attempts.parquet   one row per model call
   out/day=YYYY-MM-DD/hands.jsonl        the raw hand records
   out/day=YYYY-MM-DD/pokerstars.txt     PokerStars-format hand histories
 and for the whole output dir:
-  out/prompt_versions.parquet, out/prompt_versions.jsonl, out/voided_per_day.jsonl, out/README.md
+  out/prompt_versions.parquet, out/voided_per_day.jsonl, out/README.md
 
 A day is refused (exit code 2, nothing more written) when its records break a rule: see check(), replay()
 and check_seats().
@@ -48,6 +48,7 @@ GET_ATTEMPTS = 3
 EXPORTED = ".exported-days"
 WINDOW = ".export-window"
 TAGS = ".hf-tags"
+PROMPT_VERSIONS_FILE = "prompt_versions.parquet"
 
 
 def _read_jsonl(path):
@@ -124,16 +125,16 @@ def load_supabase(base, key, day=None, back=0):
 
 def export(hands, prompts, systems, out, seen=None, allow_empty_system_prompt=False, window=None):
     seen = set() if seen is None else seen
+    by_id = {p["prompt_id"]: p for p in prompts}
+    problems = check(hands, by_id, systems, seen, allow_empty_system_prompt)
+    if problems:
+        raise Refused(problems)
     days, prompts_by_day = defaultdict(list), defaultdict(list)
     for h in hands:
         days[hand_day(h)].append(h)
     day_of = {h["hand_id"]: hand_day(h) for h in hands}
     for p in prompts:
         prompts_by_day[day_of.get(p["prompt_id"].rsplit("-", 1)[0])].append(p)
-    by_id = {p["prompt_id"]: p for p in prompts}
-    problems = check(hands, by_id, systems, seen, allow_empty_system_prompt)
-    if problems:
-        raise Refused(problems)
     tables = {}
     for day, day_hands in sorted(days.items()):
         day_hands.sort(key=hh.start_order)
@@ -166,8 +167,13 @@ def _read_all(out, name, columns):
     return pa.concat_tables([pq.read_table(f, columns=columns) for f in files]).to_pylist() if files else []
 
 
+def read_prompt_versions(out):
+    path = os.path.join(out, PROMPT_VERSIONS_FILE)
+    return pq.read_table(path).to_pylist() if os.path.exists(path) else []
+
+
 def known_systems(out, systems):
-    known = {row["prompt_version"]: row for row in _read_jsonl_if_exists(os.path.join(out, "prompt_versions.jsonl"))}
+    known = {row["prompt_version"]: row for row in read_prompt_versions(out)}
     for s in systems:
         old = known.get(s["prompt_version"], {})
         settings = s.get("settings") or {}
@@ -198,9 +204,7 @@ def write_prompt_versions(out, systems):
                      **{c: k.get(c) for c in ("temperature", "max_tokens", "reasoning_max_tokens", "turn_budget_s",
                                               "retry_limit")},
                      "first_day": lo, "last_day": hi, "hands": n})
-    pq.write_table(pa.Table.from_pylist(rows, schema=PROMPT_VERSIONS), os.path.join(out, "prompt_versions.parquet"))
-    with open(os.path.join(out, "prompt_versions.jsonl"), "w") as f:
-        f.writelines(json.dumps(r) + "\n" for r in rows)
+    pq.write_table(pa.Table.from_pylist(rows, schema=PROMPT_VERSIONS), os.path.join(out, PROMPT_VERSIONS_FILE))
     return rows
 
 
@@ -220,7 +224,7 @@ def main(argv=None):
     ap.add_argument("--day", help="YYYY-MM-DD or 'yesterday' (ET); Supabase only, default every day, one day at a time")
     ap.add_argument("--back", type=int, default=0, help="also re-export this many days before --day")
     ap.add_argument("--allow-empty-system-prompt", action="store_true",
-                    help="export old prompt versions whose system prompt was never saved")
+                    help="export prompt versions that come without a system prompt, such as the engine's local files")
     ap.add_argument("--fingerprint", action="store_true", help="print the schema fingerprint and exit")
     args = ap.parse_args(argv)
     if args.fingerprint:

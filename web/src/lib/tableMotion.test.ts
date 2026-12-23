@@ -6,7 +6,7 @@ import {
 
 type Seat = { id: string; stack: number; currentBet: number };
 const seats = (...s: [number, number][]): Seat[] => s.map(([stack, currentBet], i) => ({ id: `p${i}`, stack, currentBet }));
-const frame = (view: string | null | undefined, hand: number, players: Seat[], board = 0, winners = ''): MotionFrame => motionFrame(view, hand, players, board, winners);
+const frame = (view: string | null | undefined, hand: number, players: Seat[], winners = ''): MotionFrame => motionFrame(view, hand, players, winners);
 const events = (prev: MotionFrame | null, next: MotionFrame) => {
   const a = animationsFor(prev, next);
   if (a.kind !== 'events') throw new Error(`no events: ${a.kind}`);
@@ -21,7 +21,7 @@ describe('what a view change animates', () => {
 
   it('adopts another table, and the table a zoom out leaves for the overview, silently: no deal, no chips, no showdown', () => {
     const before = frame('5-10-200bb', 7, seats([100, 0], [90, 10]));
-    const other = frame('1-2-200bb', 40, seats([50, 2], [30, 0]), 3, '40:0');
+    const other = frame('1-2-200bb', 40, seats([50, 2], [30, 0]), '40:0');
     expect(animationsFor(before, other)).toEqual({ kind: 'adopt' });
     expect(animationsFor(frame('a', 7, seats([100, 0])), frame(null, 8, seats([100, 0])))).toEqual({ kind: 'adopt' });
     expect(animationsFor(frame(undefined, 7, seats([100, 0])), frame('a', 8, seats([100, 0])))).toEqual({ kind: 'adopt' });
@@ -37,39 +37,36 @@ describe('what a view change animates', () => {
 });
 
 describe('what a new state on the same table animates', () => {
-  it("deals a new hand on the same table, without the overview too, but not the session's first hand, and sounds a board card only when the board grows within the hand", () => {
+  it("deals a new hand on the same table, without the overview too, but not the session's first hand", () => {
     expect(events(frame('a', 7, seats([100, 0], [100, 0])), frame('a', 8, seats([95, 5], [90, 10])))).toEqual({
-      kind: 'events', newHand: true, deal: true, boardCard: false, chipsOut: ['p0', 'p1'], pushes: [], betsToPot: [], showdown: false,
+      kind: 'events', newHand: true, deal: true, chipsOut: ['p0', 'p1'], pushes: [], betsToPot: [], showdown: false,
     });
     expect(events(frame('a', 0, seats([100, 0])), frame('a', 1, seats([100, 0])))).toMatchObject({ newHand: true, deal: false });
     expect(events(frame(undefined, 3, seats([100, 0])), frame(undefined, 4, seats([100, 0])))).toMatchObject({ newHand: true, deal: true });
-    expect(events(frame('a', 7, seats([100, 0]), 0), frame('a', 7, seats([100, 0]), 3)).boardCard).toBe(true);
-    expect(events(frame('a', 7, seats([100, 0]), 3), frame('a', 7, seats([100, 0]), 3)).boardCard).toBe(false);
-    expect(events(frame('a', 7, seats([100, 0]), 5), frame('a', 8, seats([100, 0]), 0)).boardCard).toBe(false);
   });
 
   it('tosses chips from a seat whose stack went down, and none from a seat whose stack went up or that just sat down', () => {
     const a = events(frame('a', 7, seats([100, 0], [100, 0])), frame('a', 7, seats([100, 0], [80, 20])));
     expect(a.chipsOut).toEqual(['p1']);
     expect(a.betsToPot).toEqual([]);
-    const next = motionFrame('a', 7, [{ id: 'p0', stack: 120, currentBet: 0 }, { id: 'new', stack: 50, currentBet: 0 }], 0, '');
+    const next = motionFrame('a', 7, [{ id: 'p0', stack: 120, currentBet: 0 }, { id: 'new', stack: 50, currentBet: 0 }], '');
     expect(events(frame('a', 7, seats([100, 0])), next).chipsOut).toEqual([]);
   });
 
   it('pushes a whole stack as one all-in, and tosses every other bet as before', () => {
-    const was = motionFrame('a', 7, [{ id: 'p0', stack: 300, currentBet: 0, status: 'active' }, { id: 'p1', stack: 500, currentBet: 0, status: 'active' }], 0, '');
-    const shove = motionFrame('a', 7, [{ id: 'p0', stack: 0, currentBet: 300, status: 'all-in' }, { id: 'p1', stack: 500, currentBet: 0, status: 'active' }], 0, '');
+    const was = motionFrame('a', 7, [{ id: 'p0', stack: 300, currentBet: 0, status: 'active' }, { id: 'p1', stack: 500, currentBet: 0, status: 'active' }], '');
+    const shove = motionFrame('a', 7, [{ id: 'p0', stack: 0, currentBet: 300, status: 'all-in' }, { id: 'p1', stack: 500, currentBet: 0, status: 'active' }], '');
     expect(shove.allIn).toEqual(['p0']);
     expect(events(was, shove)).toMatchObject({ pushes: ['p0'], chipsOut: [] });
-    const call = motionFrame('a', 7, [{ id: 'p0', stack: 0, currentBet: 300, status: 'all-in' }, { id: 'p1', stack: 200, currentBet: 300, status: 'active' }], 0, '');
+    const call = motionFrame('a', 7, [{ id: 'p0', stack: 0, currentBet: 300, status: 'all-in' }, { id: 'p1', stack: 200, currentBet: 300, status: 'active' }], '');
     expect(events(shove, call)).toMatchObject({ pushes: [], chipsOut: ['p1'] });
-    const callAllIn = motionFrame('a', 7, [{ id: 'p0', stack: 0, currentBet: 300, status: 'all-in' }, { id: 'p1', stack: 0, currentBet: 500, status: 'all-in' }], 0, '');
+    const callAllIn = motionFrame('a', 7, [{ id: 'p0', stack: 0, currentBet: 300, status: 'all-in' }, { id: 'p1', stack: 0, currentBet: 500, status: 'all-in' }], '');
     expect(events(shove, callAllIn)).toMatchObject({ pushes: ['p1'], chipsOut: [] });
     expect(events(callAllIn, callAllIn)).toMatchObject({ pushes: [], chipsOut: [] });
   });
 
   it('sweeps the bets into the pot when a street closes, and nothing while a bet is still out, when no bet was out, or on a new hand', () => {
-    const a = events(frame('a', 7, seats([80, 20], [80, 20], [100, 0])), frame('a', 7, seats([80, 0], [80, 0], [100, 0]), 3));
+    const a = events(frame('a', 7, seats([80, 20], [80, 20], [100, 0])), frame('a', 7, seats([80, 0], [80, 0], [100, 0])));
     expect(a.betsToPot).toEqual(['p0', 'p1']);
     expect(a.chipsOut).toEqual([]);
     expect(events(frame('a', 7, seats([80, 20], [100, 0])), frame('a', 7, seats([80, 20], [80, 20]))).betsToPot).toEqual([]);
@@ -79,11 +76,11 @@ describe('what a new state on the same table animates', () => {
   });
 
   it('pays a showdown once, when its winners first show', () => {
-    const before = frame('a', 7, seats([100, 0]), 5, '');
-    const won = frame('a', 7, seats([100, 0]), 5, winnersKey(7, [0]));
+    const before = frame('a', 7, seats([100, 0]), '');
+    const won = frame('a', 7, seats([100, 0]), winnersKey(7, [0]));
     expect(events(before, won).showdown).toBe(true);
     expect(events(won, won).showdown).toBe(false);
-    expect(events(won, frame('a', 7, seats([100, 0]), 5, '')).showdown).toBe(false);
+    expect(events(won, frame('a', 7, seats([100, 0]), '')).showdown).toBe(false);
   });
 });
 

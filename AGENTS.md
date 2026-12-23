@@ -1,4 +1,4 @@
-Agents on David's Mac: read `~/dcstack/rules/coding.md` before you write or review code. In the cloud, your brief carries those rules.
+Agents on David's Mac: read `~/dcstack/rules/everyone.md` and your role's file beside it (`manager.md`, `worker.md` or `reviewer.md`) before you write or review code. In the cloud, your brief carries those rules.
 
 ## Project
 A real-time poker benchmark for LLMs: Go engine (`engine/`), Python model service (`llm/`), Next.js site (`web/`), dataset exporter (`dataset/`).
@@ -8,6 +8,7 @@ Live: https://no-llmit.com and the engine https://no-llmit-engine-production.up.
 - All checks: `make verify` (runs `scripts/gate.sh`).
 - Screen proof: `make proof OUT=dir`, then `make proof-compare BASE=dir HEAD=dir`.
 - Run on mock models: `scripts/dev.sh [--seed N]`. Stop: `scripts/stop-server.sh PORT`.
+- Deal the test hands again (web and dataset, about 8 minutes): `node --experimental-strip-types web/tests/fixture/gen-snapshot.ts`.
 - Check the live app: `scripts/smoke.sh ENGINE_URL SITE_URL`.
 
 ## CI

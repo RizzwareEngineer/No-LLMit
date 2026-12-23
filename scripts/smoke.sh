@@ -34,17 +34,21 @@ c=$(code "$ENGINE/dev/pace")
 c=$(code "$ENGINE/api/waitlist" -X POST -H 'Origin: https://smoke-test.invalid' -H 'Content-Type: application/json' --data '{}')
 [ "$c" = 403 ] && pass "waitlist foreign Origin" "403" || fail "waitlist foreign Origin" "status $c, want 403"
 
-for path in / /about; do
-  c=$(code "$SITE$path")
-  missing=""
-  [ "$(header X-Content-Type-Options)" = nosniff ] || missing+=" X-Content-Type-Options"
-  [ "$(header X-Frame-Options)" = DENY ] || missing+=" X-Frame-Options"
-  [ "$(header Referrer-Policy)" = strict-origin-when-cross-origin ] || missing+=" Referrer-Policy"
-  if [ "$c" != 200 ]; then fail "site $path" "status $c"
-  elif [ -n "$missing" ]; then fail "site $path" "200, missing or wrong:$missing"
-  else pass "site $path" "200 with the security headers"
-  fi
-done
+c=$(code "$SITE/")
+missing=""
+[ "$(header X-Content-Type-Options)" = nosniff ] || missing+=" X-Content-Type-Options"
+[ "$(header X-Frame-Options)" = DENY ] || missing+=" X-Frame-Options"
+[ "$(header Referrer-Policy)" = strict-origin-when-cross-origin ] || missing+=" Referrer-Policy"
+if [ "$c" != 200 ]; then fail "site /" "status $c"
+elif [ -n "$missing" ]; then fail "site /" "200, missing or wrong:$missing"
+else pass "site /" "200 with the security headers"
+fi
+
+c=$(code "$SITE/about")
+to=$(header Location)
+if [ "$c" = 307 ] && { [ "$to" = / ] || [ "$to" = "$SITE/" ]; }; then pass "site /about" "307 to /"
+else fail "site /about" "status $c, Location '$to', want 307 to /"
+fi
 
 [ "$FAILS" -eq 0 ] && echo "ALL PASS" || echo "$FAILS FAILED"
 exit $((FAILS > 0))

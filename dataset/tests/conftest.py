@@ -1,7 +1,9 @@
 import json
 import os
+import shutil
 import subprocess
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
@@ -10,10 +12,9 @@ from rows import ENGINE
 
 HERE = Path(__file__).parent
 FIX = HERE / "fixtures"
-GENERATED = FIX / "generated"
-SCHEMA2 = FIX / "schema2"
-REPRO = FIX / "repro_hands.jsonl"
-OLD_VERSIONS = ("d7fd8ae", "f605559", "v1")
+MOCK = FIX / "mock"
+RECORDS = ENGINE / "api" / "testdata" / "records"
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
 
 def jsonl(path):
@@ -37,41 +38,54 @@ def handev(tmp_path_factory):
     os.environ.pop("HANDEV", None)
 
 
-def example():
-    doc = json.loads((FIX / "hand-record-example.json").read_text())
-    return [doc["hand"]], doc["prompts"]
+def is_local(url):
+    parts = urlsplit(url)
+    return (parts.hostname in LOCAL_HOSTS and "," not in parts.netloc.rpartition("@")[2]
+            and not {"host", "hostaddr"} & parse_qs(parts.query, keep_blank_values=True).keys())
 
 
-def repro():
-    hands = jsonl(REPRO)
-    prompts = [{"prompt_id": a["prompt_id"], "n": a["n"], "prompt": "P", "raw_reply": "R"}
-               for h in hands for a in h["actions"]]
-    prompts[0]["retry_prompt"] = "F"
-    return hands, prompts
+@pytest.fixture
+def database(request):
+    url = os.environ.get("PG_TEST_URL")
+    if url and not is_local(url):
+        pytest.fail("PG_TEST_URL must have localhost, 127.0.0.1 or ::1 as its only host: "
+                    "the database tests drop the public schema of the database it names", pytrace=False)
+    missing = []
+    if not url:
+        missing.append("PG_TEST_URL is not set")
+    if not shutil.which("psql"):
+        missing.append("psql is not on the PATH")
+    if missing:
+        reason = f"{request.node.name} needs a database: {' and '.join(missing)}"
+        if os.environ.get("CI"):
+            pytest.fail(f"{reason}. CI is set, so this is a failure, not a skip", pytrace=False)
+        pytest.skip(reason)
 
 
-def schema1():
-    hands, prompts = [], []
-    for hs, ps in (example(), (jsonl(GENERATED / "hands.jsonl"), jsonl(GENERATED / "prompts.jsonl")), repro()):
-        hands += hs
-        prompts += ps
-    return hands, prompts
+def saved_record(name):
+    return json.loads((RECORDS / f"{name}.json").read_text())
 
 
-def schema2():
-    hands = jsonl(SCHEMA2 / "hands.jsonl") + jsonl(SCHEMA2 / "allin_hands.jsonl")
-    prompts = jsonl(SCHEMA2 / "prompts.jsonl") + jsonl(SCHEMA2 / "allin_prompts.jsonl")
-    return hands, prompts, jsonl(SCHEMA2 / "system_prompts.jsonl")
+def scripted():
+    saved = sorted((json.loads(f.read_text()) for f in RECORDS.glob("*.json")), key=lambda r: r["p_hand"]["hand_id"])
+    systems_rows = {r["p_hand"]["config"]["prompt_version"]: {
+        "prompt_version": r["p_hand"]["config"]["prompt_version"], "system_prompt": r["p_system_prompt"],
+        "settings": r["p_settings"]} for r in saved}
+    return [r["p_hand"] for r in saved], [p for r in saved for p in r["p_prompts"]], list(systems_rows.values())
+
+
+def mock():
+    return jsonl(MOCK / "hands.jsonl"), jsonl(MOCK / "prompts.jsonl")
 
 
 def systems():
-    return schema2()[2] + [{"prompt_version": v, "system_prompt": f"System prompt {v}", "settings": None}
-                           for v in OLD_VERSIONS]
+    versions = sorted({h["config"]["prompt_version"] for h in mock()[0]} | {"v1"})
+    return scripted()[2] + [{"prompt_version": v, "system_prompt": f"System prompt {v}", "settings": None} for v in versions]
 
 
 def all_sources():
-    h1, p1 = schema1()
-    h2, p2, _ = schema2()
+    h1, p1 = mock()
+    h2, p2, _ = scripted()
     return h1 + h2, p1 + p2, systems()
 
 

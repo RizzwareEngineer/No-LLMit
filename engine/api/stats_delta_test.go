@@ -56,6 +56,7 @@ func lastStatsPayload(t *testing.T, c *statsCache, since uint64) json.RawMessage
 }
 
 func TestTheHandEndStatsMessageCarriesRoundedChangesThatRebuildTheRows(t *testing.T) {
+	t.Parallel()
 	hands := mixedHands(t, 320)
 	c := scaleCache(hands[:150])
 	held := &heldStats{models: map[string]stats.Model{}, tables: map[string]stats.Table{}}

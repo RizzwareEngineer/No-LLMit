@@ -37,7 +37,7 @@ export function columnsLayout(cols: Column[], tall: number) {
   const pitch = last > 0 ? Math.min(PITCH, (MAX_W - 2 - rs[0] - rs[last]) / last) : PITCH;
   const cx = rs.map((_, k) => 1 + rs[0] + k * pitch);
   const w = Math.max(...cx.map((x, k) => x + rs[k])) + 1, h = Math.max(1, tall) * T + 2 * ry + 2;
-  return { cx, rs, w, h, base: h - T - ry - 1 };
+  return { cx, w, h, base: h - T - ry - 1 };
 }
 
 export function splitTall(cols: Column[], maxTall: number): Column[] {
@@ -50,7 +50,7 @@ export function splitTall(cols: Column[], maxTall: number): Column[] {
 
 export const tallIn = (room: number) => Math.floor((room - 2 - Math.max(...DENOMS.map(radius))) / T);
 
-export const SEAT_GLYPH = { room: 30, gap: 6, right: 188 } as const;
+export const SEAT_GLYPH = { room: 30, gap: 6 } as const;
 
 export const FELT_ROOM = 28;
 
@@ -58,11 +58,6 @@ export function roomColumns(amount: number, room: number) {
   const { cols, capped } = chipColumns(amount);
   const split = splitTall(cols, tallIn(room));
   return { cols: split, capped, ...columnsLayout(split, Math.max(0, ...split.map(c => c.n))) };
-}
-
-export function seatGlyphAt(textW: number, glyph: { w: number; h: number }) {
-  const left = Math.ceil(textW) + SEAT_GLYPH.gap;
-  return { left, top: 0, fits: glyph.h <= SEAT_GLYPH.room };
 }
 
 export const topChip = (amount: number) => DENOMS.find(d => d.value <= amount)?.value ?? 0;
