@@ -411,3 +411,9 @@ func TestFileSaverRetryKeepsTheHandOnceWithAllItsPrompts(t *testing.T) {
 		t.Errorf("prompt lines %q, want h1-01 and h1-02 once each", lines)
 	}
 }
+
+func loadHandFile(path string) ([]history.HandRecord, error) {
+	var out []history.HandRecord
+	err := eachHandIn(path, func(h history.HandRecord) { out = append(out, h) })
+	return out, err
+}

@@ -91,7 +91,6 @@ export interface PlayerStatePayload {
 export interface WinnerPayload {
   playerIdx: number;
   amount: number;
-  handType: string;
   handDesc: string;
 }
 
@@ -107,13 +106,11 @@ export interface TableNoticePayload {
 }
 
 export interface ButtonCardPayload {
-  playerIdx: number;
   playerName: string;
   card: string;
 }
 
 export interface ButtonWinnerPayload {
-  playerIdx: number;
   playerName: string;
 }
 

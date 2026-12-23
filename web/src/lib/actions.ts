@@ -5,4 +5,4 @@ export const actionWord = (a: string) => ACTION_WORD[a] ?? a.toLowerCase().repla
 
 export const APPLIED: Record<string, string> = { FOLD: 'folded', CHECK: 'checked', CALL: 'called', BET: 'bet', RAISE: 'raised', ALL_IN: 'went all-in' };
 
-export const actionCode = (a: string) => a.toUpperCase().replace(/[- ]/g, '_');
+export const actionCode = (a: string) => a.toUpperCase().replace('-', '_');

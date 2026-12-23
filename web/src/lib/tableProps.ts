@@ -8,7 +8,7 @@ const NO_PLAYERS: GameState['players'] = [], NO_CARDS: string[] = [], NO_WINNERS
 function winnersOf({ winners }: GameState): Winners {
   if (!winners?.length) return NO_WINNERS;
   const byIdx: Winners = {};
-  for (const w of winners) (byIdx[w.playerIdx] ??= { amount: 0, handDesc: w.handDesc || w.handType }).amount += w.amount;
+  for (const w of winners) (byIdx[w.playerIdx] ??= { amount: 0, handDesc: w.handDesc }).amount += w.amount;
   return byIdx;
 }
 

@@ -84,7 +84,6 @@ type PlayerStatePayload struct {
 type WinnerPayload struct {
 	PlayerIdx int    `json:"playerIdx"`
 	Amount    int    `json:"amount"`
-	HandType  string `json:"handType"`
 	HandDesc  string `json:"handDesc"`
 }
 
@@ -109,13 +108,11 @@ type TableNoticePayload struct {
 }
 
 type ButtonCardPayload struct {
-	PlayerIdx  int    `json:"playerIdx"`
 	PlayerName string `json:"playerName"`
 	Card       string `json:"card"`
 }
 
 type ButtonWinnerPayload struct {
-	PlayerIdx  int    `json:"playerIdx"`
 	PlayerName string `json:"playerName"`
 }
 
@@ -209,7 +206,6 @@ func convertWinners(winners []game.Winner) []WinnerPayload {
 		result = append(result, WinnerPayload{
 			PlayerIdx: w.PlayerIdx,
 			Amount:    w.Amount,
-			HandType:  w.HandType.String(),
 			HandDesc:  w.HandDesc,
 		})
 	}

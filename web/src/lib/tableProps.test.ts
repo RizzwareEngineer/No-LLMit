@@ -11,7 +11,7 @@ const state = (o: Partial<GameState> = {}): GameState => ({
   players: [0, 1, 2].map(i => player(i)), stakes: { smallBlind: 5, bigBlind: 10 }, gameStartTime: '', ...o,
 });
 const drawn = (row: TablePayload) => tableProps(applyTables({}, frameOf({ t: row }), 0).t);
-const won = (playerIdx: number, amount: number): WinnerPayload => ({ playerIdx, amount, handType: 'Straight', handDesc: 'Straight to the king' });
+const won = (playerIdx: number, amount: number): WinnerPayload => ({ playerIdx, amount, handDesc: 'Straight to the king' });
 
 test('an all-in with no more betting is a run-out before any win chance is known', () => {
   const allIn = [player(0, { status: 'all-in', stack: 0 }), player(1, { status: 'all-in', stack: 0 }), player(2, { status: 'folded' })];
@@ -48,7 +48,7 @@ test('a table without a state is blank, and its empty inputs are the same object
 
 test('a notice and the draw for the button are passed on', () => {
   const notice = { kind: 'closed' as const, message: 'The table is closed.' };
-  const props = drawn(rowOf(state({ handNumber: 0 }), { notice, buttonCards: [{ playerIdx: 1, playerName: 'M1', card: 'As' }] }));
+  const props = drawn(rowOf(state({ handNumber: 0 }), { notice, buttonCards: [{ playerName: 'M1', card: 'As' }] }));
   assert.deepEqual(props.notice, notice);
-  assert.deepEqual(props.buttonDetermination, { cards: [{ playerIdx: 1, playerName: 'M1', card: 'As' }], winnerName: null, isComplete: false });
+  assert.deepEqual(props.buttonDetermination, { cards: [{ playerName: 'M1', card: 'As' }], winnerName: null, isComplete: false });
 });

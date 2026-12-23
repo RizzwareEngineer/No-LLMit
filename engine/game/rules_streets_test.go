@@ -88,7 +88,7 @@ func TestShowdown(t *testing.T) {
 	t.Run("the best hand wins the pot and its hand is described", func(t *testing.T) {
 		gs := dealtAndPlayed(t, []int{1000, 1000, 1000}, checkedToTheRiver...)
 		toShowdown(t, gs, "2c 7d 9h Js Kd", "Ah Ad", "3s 4s", "Kh Qc")
-		want := []Winner{{PlayerIdx: 0, Amount: 30, HandType: OnePair, HandDesc: "Pair of Aces", EligiblePlayers: []int{0, 1, 2}, PotNumber: 1}}
+		want := []Winner{{PlayerIdx: 0, Amount: 30, HandDesc: "Pair of Aces", EligiblePlayers: []int{0, 1, 2}, PotNumber: 1}}
 		if !reflect.DeepEqual(gs.Winners, want) || !gs.IsHandComplete() || gs.Players[0].Stack != 1020 {
 			t.Errorf("winners %+v, want %+v; winner has %d (1020)", gs.Winners, want, gs.Players[0].Stack)
 		}
@@ -98,8 +98,8 @@ func TestShowdown(t *testing.T) {
 			checkMove, checkMove, streetMove, checkMove, checkMove, streetMove, checkMove, checkMove)
 		toShowdown(t, gs, "2c 7d 9h Js Kd", "Ah Ad", "3s 4s", "Kh Qc")
 		want := []Winner{
-			{PlayerIdx: 0, Amount: 300, HandType: OnePair, HandDesc: "Pair of Aces", EligiblePlayers: []int{0, 1, 2}, PotNumber: 1},
-			{PlayerIdx: 2, Amount: 400, HandType: OnePair, HandDesc: "Pair of Kings", EligiblePlayers: []int{1, 2}, PotNumber: 2},
+			{PlayerIdx: 0, Amount: 300, HandDesc: "Pair of Aces", EligiblePlayers: []int{0, 1, 2}, PotNumber: 1},
+			{PlayerIdx: 2, Amount: 400, HandDesc: "Pair of Kings", EligiblePlayers: []int{1, 2}, PotNumber: 2},
 		}
 		if !reflect.DeepEqual(gs.Winners, want) {
 			t.Errorf("winners\n %+v\nwant\n %+v", gs.Winners, want)

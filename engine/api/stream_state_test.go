@@ -177,7 +177,7 @@ func compareStream(gs *game.GameState, c *streamCheck) {
 		return
 	}
 	for i, w := range gs.Winners {
-		want := WinnerPayload{PlayerIdx: w.PlayerIdx, Amount: w.Amount, HandType: w.HandType.String(), HandDesc: w.HandDesc}
+		want := WinnerPayload{PlayerIdx: w.PlayerIdx, Amount: w.Amount, HandDesc: w.HandDesc}
 		if !reflect.DeepEqual(s.Winners[i], want) {
 			c.fail(streamRuleWinners, "winner %d streamed %+v, engine %+v", i, s.Winners[i], want)
 		}

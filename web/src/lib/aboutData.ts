@@ -4,6 +4,7 @@ import { type DisplayState, runningTables } from './stream';
 import type { ModelStats } from './stats';
 import { END_SCREEN } from './statsScreens';
 import { positionOf } from './positions';
+import { specOfKey } from './tableGrid';
 import { APPLIED, SAY, actionWord } from './actions';
 
 export type Saw = { hole: string[]; position: string; street: string; board: string[]; pot: number; toCall: number; stack: number; sized: 'bet' | 'raise' };
@@ -20,8 +21,8 @@ export const LOG_MAX = 16;
 
 export type TableShape = { sb: number; bb: number; depth: number | null };
 export function tableShape(key: string | null, gs?: Pick<GameState, 'stakes'> | null, startingStack?: number): TableShape {
-  const m = key?.match(/^(\d+)-(\d+)-(\d+)bb$/);
-  if (m) return { sb: +m[1], bb: +m[2], depth: +m[3] };
+  const spec = key && specOfKey(key);
+  if (spec) return { sb: spec.smallBlind, bb: spec.bigBlind, depth: spec.depth };
   const sb = gs?.stakes.smallBlind ?? 0, bb = gs?.stakes.bigBlind ?? 0;
   return { sb, bb, depth: startingStack && bb ? Math.round(startingStack / bb) : null };
 }

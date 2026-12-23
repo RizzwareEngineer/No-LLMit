@@ -27,7 +27,7 @@ class FakeEventSource {
 }
 
 const gs = (handNumber: number, more: Record<string, unknown> = {}) => ({ handNumber, players: [], pot: 0, ...more });
-const cards = [{ playerIdx: 0, playerName: 'A', card: 'Ah' }, { playerIdx: 1, playerName: 'B', card: 'Kd' }], buttonWinner = { playerIdx: 0, playerName: 'A' };
+const cards = [{ playerName: 'A', card: 'Ah' }, { playerName: 'B', card: 'Kd' }], buttonWinner = { playerName: 'A' };
 const thinks = turnOf(1, 1, 'B', { startedAt: 16_000 }), acts = { ...thinks, move: moveOf('CALL', 20, 'odds', { at: 18_000 }) };
 
 type Change = { table: string; row: TablePayload } | { whole: unknown; change: unknown };
