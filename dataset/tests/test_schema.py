@@ -1,15 +1,7 @@
 import json
-import os
-import shutil
-import subprocess
 from pathlib import Path
 
-import pytest
-
 MIGRATIONS = sorted((Path(__file__).parents[2] / "supabase" / "migrations").glob("*.sql"))
-URL = os.environ.get("PG_TEST_URL")
-
-pytestmark = pytest.mark.skipif(not URL or not shutil.which("psql"), reason="needs PG_TEST_URL and psql")
 
 BOOTSTRAP = """
 drop schema if exists public cascade;
@@ -21,12 +13,6 @@ do $$ begin
 do $$ begin
   create role service_role; exception when duplicate_object then null; end $$;
 """
-
-
-def psql(sql=None, file=None):
-    args = ["psql", URL, "-X", "-q", "-At", "-v", "ON_ERROR_STOP=1"]
-    args += ["-f", str(file)] if file else ["-c", sql]
-    return subprocess.run(args, check=True, capture_output=True, text=True).stdout.strip()
 
 
 def hand(table_id, key, n=1):
@@ -50,21 +36,21 @@ def text(v):
     return "null" if v is None else "'" + v.replace("'", "''") + "'"
 
 
-def fresh(migrations):
+def fresh(psql, migrations):
     psql(BOOTSTRAP)
     for m in migrations:
         psql(file=m)
 
 
-def save(h, prompts, system_prompt, settings):
+def save(psql, h, prompts, system_prompt, settings):
     mine = [p for p in prompts if p["prompt_id"].startswith(h["hand_id"] + "-")]
     psql(f"select public.save_hand(p_hand => {lit(h)}, p_prompts => {lit(mine)}, "
          f"p_system_prompt => {text(system_prompt)}, p_settings => {lit(settings) if settings is not None else 'null'})")
 
 
-def test_the_migration_is_additive_and_the_running_engines_call_still_works():
+def test_the_migration_is_additive_and_the_running_engines_call_still_works(psql):
     assert len(NEW) == 1
-    fresh(OLD)
+    fresh(psql, OLD)
     old = hand("tbl_old", "1-2-100bb")
     old_prompts = [{"prompt_id": old["hand_id"] + "-01", "n": 1, "prompt": "P", "raw_reply": "A", "retry_prompt": "F"}]
     psql(f"select public.save_hand(p_hand => {lit(old)}, p_prompts => {lit(old_prompts)}, p_system_prompt => 'S')")
@@ -79,20 +65,20 @@ def test_the_migration_is_additive_and_the_running_engines_call_still_works():
     assert psql("select pg_get_function_identity_arguments('public.save_hand'::regproc)") == "p_hand jsonb, p_prompts jsonb, p_system_prompt text, p_settings jsonb"
 
 
-def test_only_the_service_role_may_save():
-    fresh(MIGRATIONS)
+def test_only_the_service_role_may_save(psql):
+    fresh(psql, MIGRATIONS)
     grants = psql("select grantee from information_schema.routine_privileges where routine_name = 'save_hand' order by grantee").split()
     assert "service_role" in grants and not {"anon", "authenticated", "PUBLIC"} & set(grants)
 
 
-def test_a_hand_and_its_decision_prompts_move_to_the_voided_tables_column_for_column():
+def test_a_hand_and_its_decision_prompts_move_to_the_voided_tables_column_for_column(psql):
     from conftest import scripted as fixtures
-    fresh(MIGRATIONS)
+    fresh(psql, MIGRATIONS)
     psql(f"select public.save_hand(p_hand => {lit(hand('tbl_void', '1-2-100bb'))}, p_prompts => '[]'::jsonb, p_system_prompt => 'S')")
     psql("insert into public.hands_voided select * from public.hands")
     assert psql("select count(*) from public.hands_voided") == "1"
     hands, prompts, systems = fixtures()
-    save(hands[0], prompts, systems[0]["system_prompt"], systems[0]["settings"])
+    save(psql, hands[0], prompts, systems[0]["system_prompt"], systems[0]["settings"])
     psql("insert into public.decision_prompts_voided select * from public.decision_prompts")
     rows = "select coalesce(json_agg(to_jsonb(t) order by prompt_id), '[]') from public.{} t"
     moved, kept = json.loads(psql(rows.format("decision_prompts_voided"))), json.loads(psql(rows.format("decision_prompts")))
@@ -100,14 +86,14 @@ def test_a_hand_and_its_decision_prompts_move_to_the_voided_tables_column_for_co
     assert any(r["retry_prompt"] for r in moved) and all(r["attempts"] for r in moved)
 
 
-def test_rows_saved_by_save_hand_export_like_the_engine_files(tmp_path):
+def test_rows_saved_by_save_hand_export_like_the_engine_files(psql, tmp_path):
     import export
     from conftest import read, scripted as fixtures
     from schema import DAY_TABLES
-    fresh(MIGRATIONS)
+    fresh(psql, MIGRATIONS)
     hands, prompts, systems = fixtures()
     for h in hands:
-        save(h, prompts, systems[0]["system_prompt"], systems[0]["settings"])
+        save(psql, h, prompts, systems[0]["system_prompt"], systems[0]["settings"])
     docs = json.loads(psql("select coalesce(json_agg(doc order by hand_id), '[]') from public.hands"))
     rows = json.loads(psql("select json_agg(json_build_object('prompt_id', prompt_id, 'n', n, 'prompt', prompt, "
                            "'raw_reply', raw_reply, 'retry_prompt', retry_prompt, 'attempts', attempts) order by prompt_id) "

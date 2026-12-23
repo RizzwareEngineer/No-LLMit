@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -33,6 +34,28 @@ def handev(tmp_path_factory):
     os.environ["HANDEV"] = str(binary)
     yield str(binary)
     os.environ.pop("HANDEV", None)
+
+
+@pytest.fixture
+def psql(request):
+    url = os.environ.get("PG_TEST_URL")
+    missing = []
+    if not url:
+        missing.append("PG_TEST_URL is not set (the address of a scratch Postgres; its public schema is dropped)")
+    if not shutil.which("psql"):
+        missing.append("psql is not on the PATH (install the PostgreSQL client)")
+    if missing:
+        reason = f"{request.node.name} needs a database: {'; '.join(missing)}"
+        if os.environ.get("CI"):
+            pytest.fail(f"{reason}. CI is set, so this is a failure: provide what is missing, or unset CI to skip.", pytrace=False)
+        pytest.skip(reason)
+
+    def run(sql=None, file=None):
+        args = ["psql", url, "-X", "-q", "-At", "-v", "ON_ERROR_STOP=1"]
+        args += ["-f", str(file)] if file else ["-c", sql]
+        return subprocess.run(args, check=True, capture_output=True, text=True).stdout.strip()
+
+    return run
 
 
 def saved_record(name):

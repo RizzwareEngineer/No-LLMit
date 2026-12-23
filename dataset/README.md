@@ -33,3 +33,5 @@ uv pip install -p .venv/bin/python -r requirements-dev.txt
 .venv/bin/python -m pytest -q
 PG_TEST_URL=postgresql://localhost/scratch .venv/bin/python -m pytest -q tests/test_schema.py   # the Supabase migrations on a scratch Postgres (its public schema is dropped)
 ```
+
+The database tests need `PG_TEST_URL` and `psql`. Without them they are skipped, or fail when `CI` is set. The `gate` job runs them against a throwaway Postgres 16.
