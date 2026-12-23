@@ -38,12 +38,12 @@ export function rowOf(t: LogTable, first: boolean): DataRow | null {
     toCall: Math.min(stack, Math.max(0, top - (me?.currentBet ?? 0))), stack, sized: gs.street === 'preflop' || top > 0 ? 'raise' : 'bet',
   };
   const saw = sawOf(d.prompt ?? '', held);
-  const replies = d.replies ?? [], retried = !!d.retried, answered = replies.length > (retried ? 1 : 0);
+  const replies = d.replies ?? [], retried = !!d.retried;
   return {
     key: `${t.key}|${gs.gameStartTime}|${gs.handNumber}:${d.turn}`, table: t.key, session: gs.gameStartTime, hand: gs.handNumber, turn: d.turn, seat: d.playerIdx, street: saw.street,
     model: d.playerName, position: me?.position ?? '', input: d.prompt ?? '',
     action: d.action, amount: d.amount, ...tableShape(t.key, gs, t.startingStack),
-    legalActions: d.legalActions ?? [], replies, parsed: (answered && d.parsed) || null, status: d.status ?? 'ok', retried, saw, net: null,
+    legalActions: d.legalActions ?? [], replies, parsed: d.parsed ?? null, status: d.status ?? 'ok', retried, saw, net: null,
   };
 }
 

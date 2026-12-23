@@ -94,7 +94,7 @@ test('a decision with two tries shows the first as the rejected one and the reas
 });
 
 test('a second try without an answer leaves the parsed columns and the raw reply empty and puts the first reply under rejected_reply, as the dataset does', () => {
-  const r = decided(moveOf('FOLD', 0, '', { replies: ['ACTION: check\nREASON: Free card.'], parsed: { action: 'CHECK', amount: 0, reason: 'Free card.' }, status: 'illegal', retried: true }));
+  const r = decided(moveOf('FOLD', 0, '', { replies: ['ACTION: check\nREASON: Free card.'], status: 'illegal', retried: true }));
   const row = values(r);
   assert.deepEqual(didOf(r), { move: 'Fold', note: 'illegal reply, folded' });
   assert.deepEqual([row.parsed_action, row.parsed_raise_to, row.parsed_reason, row.raw_reply], [null, null, null, null]);
