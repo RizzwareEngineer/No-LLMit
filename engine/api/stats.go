@@ -41,13 +41,12 @@ type batch struct {
 	start   int
 	hands   []stats.Hand
 	rebuild bool
-	added   bool
 }
 
 func (c *statsCache) take(all bool) batch {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	b := batch{start: c.applied, rebuild: all || c.rebuild, added: c.added}
+	b := batch{start: c.applied, rebuild: all || c.rebuild}
 	if b.rebuild {
 		b.start = 0
 	}
@@ -55,7 +54,7 @@ func (c *statsCache) take(all bool) batch {
 	for i, h := range c.hands[b.start:] {
 		b.hands[i] = c.tag(h)
 	}
-	c.applied, c.rebuild, c.added = len(c.hands), false, false
+	c.applied, c.rebuild = len(c.hands), false
 	return b
 }
 
@@ -100,7 +99,6 @@ func (c *statsCache) blinds(hands []stats.Hand) []int {
 
 func (c *statsCache) recompute() {
 	work := c.take(false)
-	added := work.added
 	c.bmu.Lock()
 	b := c.builder
 	if !work.rebuild && b != nil {
@@ -109,7 +107,6 @@ func (c *statsCache) recompute() {
 		}
 		if work.rebuild && work.start > 0 {
 			work = c.take(true)
-			added = added || work.added
 		}
 	}
 	if !work.rebuild && b != nil && len(work.hands) == 0 {
@@ -144,7 +141,7 @@ func (c *statsCache) recompute() {
 	c.mu.Unlock()
 	c.bmu.Unlock()
 
-	if c.hub != nil && all[0].json != nil && added {
+	if c.hub != nil && all[0].json != nil {
 		first := c.rows == nil
 		var ev any = c.changedRows(allStats)
 		if first {
@@ -251,7 +248,6 @@ type statsCache struct {
 	mu       sync.Mutex
 	hands    []stats.Hand
 	seen     map[string]bool
-	added    bool
 	rebuild  bool
 	applied  int
 	all      payload
@@ -347,7 +343,6 @@ func (c *statsCache) add(h history.HandRecord) {
 		return
 	}
 	c.seen[h.HandID] = true
-	c.added = true
 	i := sort.Search(len(c.hands), func(i int) bool { return c.hands[i].StartedAt.After(h.StartedAt) })
 	if i < len(c.hands) {
 		c.rebuild = true
@@ -361,7 +356,7 @@ func (c *statsCache) replace(loaded []stats.Hand) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	old := c.hands
-	c.hands, c.seen, c.added, c.rebuild = nil, map[string]bool{}, true, true
+	c.hands, c.seen, c.rebuild = nil, map[string]bool{}, true
 	for _, src := range [][]stats.Hand{loaded, old} {
 		for _, h := range src {
 			if !c.seen[h.ID] {
