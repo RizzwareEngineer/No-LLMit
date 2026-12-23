@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useReducer, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useReducer, useState } from 'react';
 import { NO_OVERVIEW, hasOverview, tableOnStage, targetOf, wayAfter } from '@/lib/overviewMachine';
 import { runningTables } from '@/lib/stream';
 import { clearFocus, defaultTableOf, useFocusParam, useTablesOverview } from '@/lib/tableSwitches';
@@ -14,9 +14,12 @@ export function useWay(tables: KeyedTable[], desk: boolean) {
   const param = useFocusParam(), wantsOverview = useTablesOverview();
   const running = useMemo(() => runningTables(tables).map(t => t.key), [tables]);
   const first = defaultTableOf(running), target = targetOf(param, running) ?? (wantsOverview ? null : first);
-  const wish = { kind: 'wish' as const, on: desk && tables.length > 1, target, landing: !param && !wantsOverview };
-  const [held, change] = useReducer(wayAfter, NO_OVERVIEW), way = wayAfter(held, wish);
-  if (way !== held) change(wish);
+  const wanted = desk && tables.length > 1, landing = !param && !wantsOverview;
+  const wish = useMemo(() => ({ kind: 'wish' as const, on: wanted, target, landing }), [wanted, target, landing]);
+  const [held, change] = useReducer(wayAfter, NO_OVERVIEW), begins = wanted !== hasOverview(held);
+  if (begins) change(wish);
+  const way = begins ? wayAfter(held, wish) : held;
+  useLayoutEffect(() => change(wish), [way, wish]);
   const on = hasOverview(way), stageKey = useLastKey(on ? tableOnStage(way) : param);
   useEffect(() => {
     if (on && param && running.length && !running.includes(param)) clearFocus();

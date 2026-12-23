@@ -46,8 +46,8 @@ function useWordmarkFlight(show: boolean) {
   return brand;
 }
 
-function BarNav() {
-  const screen = useScreen(), place = barPlace(screen);
+function BarNav({ screen }: { screen: string }) {
+  const place = barPlace(screen);
   return (
     <nav aria-label="Screens" data-bar-nav className="min-w-0 flex items-center justify-end gap-s2">
       {BAR_ITEMS.map(k => {
@@ -67,7 +67,7 @@ function BarNav() {
 type BarProps = { show: boolean; slide: boolean; blank: boolean; status: Status; tables: readonly { off?: boolean }[] };
 
 export default function TopBar({ show, slide, blank, status, tables }: BarProps) {
-  const said = barStatus(status.label, tables, status.watching);
+  const screen = useScreen(), said = barStatus(status.label, tables, status.watching);
   const row = useRef<HTMLDivElement>(null), brand = useWordmarkFlight(show);
   useFillIn(row, !blank);
   return (
@@ -90,7 +90,7 @@ export default function TopBar({ show, slide, blank, status, tables }: BarProps)
               <SoundToggle />
             </div>
             <span ref={brand} data-brand className="text-lead leading-none font-bold justify-self-center origin-top-left">No-LLMit</span>
-            <BarNav />
+            <BarNav screen={screen} />
           </div></div>
         </motion.div>
       )}
