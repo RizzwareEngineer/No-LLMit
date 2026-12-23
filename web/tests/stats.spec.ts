@@ -331,31 +331,69 @@ const onlyOpen = async (page: Page, panel: string) => {
   await expect(pickedRows(page)).toHaveCount(0);
 };
 
+const stopTime = async (page: Page) => page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+const partOfTheOpening = async (page: Page, ms: number) => {
+  await page.clock.runFor(ms);
+  await expect(page.locator('.stats-room[data-bare]')).toHaveCount(1);
+};
+
 for (const panel of ['#race-panel', '#stats-panel', '#pairwise-panel']) {
   test(`three quick clicks on ${panel} open it and do nothing in it`, async ({ page }) => {
+    await page.clock.install();
     await routeToCrowdEngine(page);
     await page.goto('/');
     await showStats(page);
     const at = await middleOf(page, panel);
-    for (let i = 0; i < 3; i++) {
+    await stopTime(page);
+    await page.mouse.click(...at);
+    for (const ms of [100, 300]) {
+      await partOfTheOpening(page, ms);
       await page.mouse.click(...at);
-      await page.waitForTimeout(40);
     }
+    await page.clock.resume();
+    await settled(page);
+    await onlyOpen(page, panel);
+  });
+
+  test(`a click made while ${panel} opens does nothing in it when the browser handles it after the opening`, async ({ page }) => {
+    await routeToCrowdEngine(page);
+    await page.goto('/');
+    await showStats(page);
+    const at = await middleOf(page, panel);
+    await page.evaluate(() => window.addEventListener('glideend', () => {
+      const { scheduling } = navigator as unknown as { scheduling: { isInputPending: () => boolean } };
+      const busyUntil = (done: () => boolean) => { while (!done()); };
+      console.log('busy');
+      const start = performance.now();
+      busyUntil(() => scheduling.isInputPending() || performance.now() > start + 5000);
+      document.documentElement.dataset.clickWaits = String(scheduling.isInputPending());
+      const clicked = performance.now();
+      busyUntil(() => performance.now() > clicked + 100);
+    }, { once: true }));
+    const busy = page.waitForEvent('console', m => m.text() === 'busy');
+    await page.mouse.click(...at);
+    await busy;
+    await page.mouse.click(...at);
+    await expect(page.locator('html')).toHaveAttribute('data-click-waits', 'true');
     await settled(page);
     await onlyOpen(page, panel);
   });
 }
 
 test('clicks on Matchups while Profiles opens leave Profiles open and picks nothing in it', async ({ page }) => {
+  await page.clock.install();
   await routeToCrowdEngine(page);
   await page.goto('/');
   await showStats(page);
+  const profiles = await middleOf(page, '#stats-panel');
   const matchups = await middleOf(page, '#pairwise-panel');
-  await page.mouse.click(...await middleOf(page, '#stats-panel'));
-  await page.waitForTimeout(80);
+  await stopTime(page);
+  await page.mouse.click(...profiles);
+  await partOfTheOpening(page, 100);
   await page.mouse.click(...matchups);
-  await page.waitForTimeout(80);
+  await partOfTheOpening(page, 100);
   await page.mouse.click(matchups[0], matchups[1] + 60);
+  await page.clock.resume();
   await settled(page);
   await onlyOpen(page, '#stats-panel');
 });
