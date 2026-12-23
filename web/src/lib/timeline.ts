@@ -4,7 +4,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { API_URL } from '@/lib/api';
 import type { FiveColumnRows, FourColumnRows, ProfileRows, TimelinePayload } from '@/lib/contract';
 import type { ModelStats } from '@/lib/stats';
-import { PLAY_MS, REPLAY_IDLE, type ReplayClock, replayClock, replayFrame, replayHand } from '@/lib/replay';
+import { PLAY_MS, REPLAY_IDLE, type ReplayClock, replayClock, replayHand, replayProgress } from '@/lib/replay';
 
 export { PLAY_MS };
 let clock: ReplayClock = REPLAY_IDLE;
@@ -12,10 +12,9 @@ export const replaySpeed = () => clock.speed;
 let progress = 1;
 let frame = 0;
 const subs = new Set<() => void>();
-let step = 0;
 const testSpeed = () => (window as { __replaySpeed?: number }).__replaySpeed;
 function tick(t: number) {
-  ({ progress, step } = replayFrame(clock, t, progress));
+  progress = replayProgress(clock, t);
   subs.forEach(f => f());
   cancelAnimationFrame(frame);
   if (progress < 1 && clock.held === null) frame = requestAnimationFrame(tick);
@@ -29,7 +28,6 @@ export const resumeReplay = () => {
 };
 export const seekReplay = (p: number) => { clock = replayClock(clock, { type: 'seek', to: p, at: performance.now(), progress }); tick(performance.now()); };
 export const replayHeld = () => clock.held !== null;
-export const replayStep = () => step;
 const subscribe = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
 export const useReplay = <T,>(select: (p: number) => T): T => useSyncExternalStore(subscribe, () => select(progress), () => select(1));
 export const useReplayHeld = () => useSyncExternalStore(subscribe, replayHeld, () => false);
