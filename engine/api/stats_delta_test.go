@@ -55,17 +55,23 @@ func lastStatsPayload(t *testing.T, c *statsCache, since uint64) json.RawMessage
 	return last
 }
 
-func TestTheHandEndStatsMessageCarriesRoundedChangesThatRebuildTheRows(t *testing.T) {
+func TestTheHandEndStatsMessageCarriesChangesThatRebuildTheRoundedFullStats(t *testing.T) {
 	t.Parallel()
 	hands := mixedHands(t, 320)
 	c := scaleCache(hands[:150])
 	held := &heldStats{models: map[string]stats.Model{}, tables: map[string]stats.Table{}}
 	_, s := fullStats(t, c)
 	for _, m := range s.Models {
-		held.models[m.Name] = roundModel(m)
+		if !reflect.DeepEqual(m, roundModel(m)) {
+			t.Fatalf("the first message holds %s with more digits than a change carries", m.Name)
+		}
+		held.models[m.Name] = m
 	}
 	for _, tb := range s.Tables {
-		held.tables[tb.Key] = roundTable(tb)
+		if !reflect.DeepEqual(tb, roundTable(tb)) {
+			t.Fatalf("the first message holds table %s with more digits than a change carries", tb.Key)
+		}
+		held.tables[tb.Key] = tb
 	}
 	tails, wholes, ref := 0, 0, s.Scope.BigBlind
 	for k, h := range hands[150:] {
@@ -77,13 +83,13 @@ func TestTheHandEndStatsMessageCarriesRoundedChangesThatRebuildTheRows(t *testin
 		ev, rows := held.apply(t, raw)
 		_, now := fullStats(t, c)
 		for _, m := range now.Models {
-			if want := roundModel(m); !reflect.DeepEqual(held.models[m.Name], want) {
-				t.Fatalf("hand %d: %s rebuilt from the changes differs from the rounded row", k, m.Name)
+			if !reflect.DeepEqual(held.models[m.Name], m) {
+				t.Fatalf("hand %d: %s rebuilt from the changes differs from the full stats", k, m.Name)
 			}
 		}
 		for _, tb := range now.Tables {
-			if want := roundTable(tb); !reflect.DeepEqual(held.tables[tb.Key], want) {
-				t.Fatalf("hand %d: table %s rebuilt from the changes differs", k, tb.Key)
+			if !reflect.DeepEqual(held.tables[tb.Key], tb) {
+				t.Fatalf("hand %d: table %s rebuilt from the changes differs from the full stats", k, tb.Key)
 			}
 		}
 		sameBlind := now.Scope.BigBlind == ref

@@ -52,7 +52,7 @@ func TestAHandWithoutAStoredAllInEVCountsAtItsAllInEVInTheNextStats(t *testing.T
 	stored := statsHands(t)
 	want := map[string]stats.Model{}
 	for _, m := range stats.Compute(stored).Models {
-		want[m.Name] = m
+		want[m.Name] = roundModel(m)
 	}
 	bare := slices.Clone(stored)
 	for i := range bare {
@@ -66,7 +66,7 @@ func TestAHandWithoutAStoredAllInEVCountsAtItsAllInEVInTheNextStats(t *testing.T
 		}
 		adjusted := 0
 		for _, m := range s.Models {
-			if math.Abs(m.AIEVBB100-want[m.Name].AIEVBB100) > 1e-9 {
+			if m.AIEVBB100 != want[m.Name].AIEVBB100 {
 				t.Errorf("%s: all-in EV %v bb/100, want %v; its net result is %v", m.Name, m.AIEVBB100, want[m.Name].AIEVBB100, m.BB100)
 			}
 			if math.Abs(m.AIEVBB100-m.BB100) > 1 {
