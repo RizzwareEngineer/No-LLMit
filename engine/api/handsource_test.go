@@ -6,6 +6,8 @@ import (
 	"log"
 	"strings"
 	"testing"
+
+	"github.com/rizzwareengineer/no-LLMit/engine/history"
 )
 
 func TestADatabasePageRefusesUnreadableHandsAndKeepsTheHandsBeside(t *testing.T) {
@@ -36,5 +38,16 @@ func TestADatabasePageRefusesUnreadableHandsAndKeepsTheHandsBeside(t *testing.T)
 		if !strings.Contains(logged.String(), "!!! Skipping unreadable hand "+want) {
 			t.Errorf("logged %q, want the skip: %s", logged.String(), want)
 		}
+	}
+}
+
+func TestADatabasePageThatIsCutOffIsRefused(t *testing.T) {
+	row := `{"hand_id":"row","started_at":"2026-12-01T00:00:00Z","doc":{"schema":4,"hand_id":"first"}}`
+	for name, page := range map[string]string{"after the opening bracket": "[", "after a row": "[" + row, "after a comma": "[" + row + ","} {
+		t.Run(name, func(t *testing.T) {
+			if n, _, _, err := readHandPage(strings.NewReader(page), func(history.HandRecord) {}); err == nil {
+				t.Errorf("page %q read as whole with %d rows", page, n)
+			}
+		})
 	}
 }

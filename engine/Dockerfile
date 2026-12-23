@@ -1,4 +1,4 @@
-FROM public.ecr.aws/docker/library/golang:1.25-alpine AS builder
+FROM public.ecr.aws/docker/library/golang:1.27-alpine AS builder
 
 WORKDIR /app
 COPY go.mod go.sum ./
