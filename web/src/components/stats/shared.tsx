@@ -6,7 +6,7 @@ import { Segmented } from '@/components/ui';
 import StatsTable, { MINI_CHROME } from '@/components/StatsTable';
 import { SLIDE } from '@/components/profiles/look';
 import type { TableView } from '@/components/profiles/view';
-import { NAMES, STRIP, TOTALS } from '@/components/HeadToHead';
+import { NAMES, STRIP, TOTALS } from '@/components/matchups/size';
 import { H, W } from '@/lib/series';
 import { gaps, muColumn, muRow } from '@/lib/matrixFit';
 import { SEATS } from '@/lib/constants';
