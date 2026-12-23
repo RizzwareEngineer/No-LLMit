@@ -92,7 +92,7 @@ function PhoneStats({ stats: data, error, tables }: StatsProps) {
         <div id="stats" aria-hidden className="absolute top-0" />
         {phoneBar}
         {card('race-panel', 'Trends', ready && <Leader tl={tl} models={field} />, ready ? (
-          <CumulativeChart race compact bigBlind={bigBlind} models={field} everyone={models} timeline={tl} />
+          <CumulativeChart compact bigBlind={bigBlind} models={field} everyone={models} timeline={tl} />
         ) : message)}
       </section>
       <section id="stats-table" data-screen aria-label="Profiles" className={WINDOW}>

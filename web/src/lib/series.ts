@@ -1,6 +1,7 @@
-import type { ModelStats } from '@/lib/stats';
+import { type ModelStats, ciHalf } from '@/lib/stats';
 
 export const RATE_FROM = 20;
+export const SCALE_FROM = 100;
 
 export const W = 1220, H = 470;
 
@@ -11,6 +12,10 @@ export function series(m: ModelStats, metric: Metric, bigBlind = 1, ev = false):
   if (metric === 'bb100') return curve.map(([n, v]) => [n, n ? (v / n) * 100 : 0]);
   const k = metric === 'chips' ? bigBlind : 1;
   return curve.map(([n, v]) => [n, v * k]);
+}
+
+export function band(m: ModelStats, n: number) {
+  return ((ciHalf(m) ?? 0) * Math.sqrt(m.hands * n)) / 100;
 }
 
 export function robustRange(vs: number[], keep: number[] = [], must: number[] = []): [number, number] {
