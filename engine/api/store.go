@@ -121,9 +121,7 @@ func (t *Table) saveWithRetry(ctx context.Context, h savedHand) {
 		log.Printf("!!! Saving hand %s failed, table paused, retrying in %s: %v", h.Record.HandID, wait, err)
 		if !failed {
 			failed = true
-			t.mu.Lock()
 			t.setNotice(TableNoticePayload{Kind: NoticeSaving, Message: "The table is paused until the last hand is saved."})
-			t.mu.Unlock()
 		}
 		if !t.waitToRetry(ctx, wait) {
 			log.Printf("!!! Hand %s not saved: the engine is stopping", h.Record.HandID)
@@ -132,9 +130,7 @@ func (t *Table) saveWithRetry(ctx context.Context, h savedHand) {
 	}
 	if failed {
 		log.Printf("Hand %s saved, table resumed", h.Record.HandID)
-		t.mu.Lock()
 		t.setNotice(TableNoticePayload{})
-		t.mu.Unlock()
 	}
 	if t.onSaved != nil && !skipped {
 		t.onSaved(h.Record)

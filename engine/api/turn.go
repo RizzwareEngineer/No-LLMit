@@ -16,17 +16,14 @@ var askLLM = client.GetLLMDecision
 var renderPrompt = client.RenderPrompt
 
 func (t *Table) playTurn(day string) {
-	t.mu.Lock()
 	playerIdx := t.gs.CurrentPlayerIdx
 	playerName := t.gs.Players[playerIdx].Name
 	validActions := buildLLMValidActions(t.gs)
 	req := buildDecisionRequest(t.gs, validActions)
-	t.mu.Unlock()
 	prompt, err := renderPrompt(req)
 	if err != nil {
 		log.Printf("%s: no prompt for the stream before the reply: %v", t.cfg.key(), err)
 	}
-	t.mu.Lock()
 	t.recorder.beginDecision(t.gs, validActions)
 	t.turns++
 	turnNum := t.turns
@@ -36,16 +33,13 @@ func (t *Table) playTurn(day string) {
 	}}
 	t.turn, t.turnApplied = &thinking, false
 	t.publish(thinking)
-	t.mu.Unlock()
 
 	start := time.Now()
 	turn := decideLLMTurn(t.gs, func() (*client.LLMDecisionResponse, error) { return askLLM(req, t.turnBudget) })
 	turn.prompt = prompt
 	decision := turn.decision
 	if decision.PromptVersion != "" {
-		t.mu.Lock()
 		t.promptVer, t.provider = decision.PromptVersion, decision.Provider
-		t.mu.Unlock()
 	}
 	log.Printf("%s: %s: %s %d (%dms)", t.cfg.key(), playerName, decision.Action, decision.Amount, time.Since(start).Milliseconds())
 	if remaining := t.paced(thinkingDuration) - time.Since(start); remaining > 0 {
@@ -58,7 +52,6 @@ func (t *Table) playTurn(day string) {
 	reasoning := time.Duration(len(reason))*25*time.Millisecond + 200*time.Millisecond
 	t.sleep(min(max(reasoning, minReasoning), maxReasoning))
 
-	t.mu.Lock()
 	*t.gs = *turn.next
 	t.recorder.endDecision(turn)
 	if streetDueAfterAction(t.gs) {
@@ -66,7 +59,6 @@ func (t *Table) playTurn(day string) {
 	}
 	t.turnApplied = true
 	t.publish(ServerMessage{Type: MsgGameState})
-	t.mu.Unlock()
 
 	t.showWinChances()
 	t.sleep(postActionDelay)
@@ -74,7 +66,6 @@ func (t *Table) playTurn(day string) {
 
 func (t *Table) publishAction(turn llmTurn, turnNum, playerIdx int, playerName, prompt string) string {
 	decision := turn.decision
-	t.mu.Lock()
 	reason := decision.Reason
 	if turn.fallback {
 		reason = ""
@@ -98,7 +89,6 @@ func (t *Table) publishAction(turn llmTurn, turnNum, playerIdx int, playerName, 
 	acted := ServerMessage{Type: MsgLLMAction, Payload: live}
 	t.turn = &ServerMessage{Type: MsgLLMAction, Payload: whole}
 	t.publish(acted)
-	t.mu.Unlock()
 	return reason
 }
 
