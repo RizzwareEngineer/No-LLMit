@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"compress/gzip"
+	"context"
 	"encoding/json"
 	"log"
 	"net/http"
@@ -86,11 +87,8 @@ const (
 )
 
 type statsCache struct {
-	saved     store.HandLoader
-	pollEvery time.Duration
-	minGap    time.Duration
-	dirty     chan struct{}
-	retryWait time.Duration
+	saved store.HandLoader
+	dirty chan struct{}
 
 	mu       sync.Mutex
 	hands    []stats.Hand
@@ -110,22 +108,23 @@ type statsCache struct {
 }
 
 func newStatsCache(h *hub, saved store.HandLoader, tables []tableConfig) *statsCache {
-	c := &statsCache{hub: h, saved: saved, dirty: make(chan struct{}, 1), pollEvery: statsPollEvery, retryWait: statsRetryEvery, minGap: statsMinGap, seen: map[string]bool{}}
+	c := &statsCache{hub: h, saved: saved, dirty: make(chan struct{}, 1), seen: map[string]bool{}}
 	for _, cfg := range tables {
 		c.tableKeys = append(c.tableKeys, cfg.key())
 	}
 	return c
 }
 
-func (c *statsCache) run(seated []string) {
+func (c *statsCache) run(ctx context.Context, seated []string) {
 	c.seated = seated
-	loadedAt := c.loadUntilItWorks()
-	poll := time.NewTicker(c.pollEvery)
+	loadedAt := c.loadUntilItWorks(ctx)
+	poll := time.NewTicker(statsPollEvery)
 	defer poll.Stop()
-	for {
+	for ctx.Err() == nil {
 		c.recompute()
-		time.Sleep(c.minGap)
+		waitOrStop(ctx, statsMinGap)
 		select {
+		case <-ctx.Done():
 		case <-c.dirty:
 		case <-poll.C:
 			loadedAt = c.loadNew(loadedAt)
@@ -133,9 +132,9 @@ func (c *statsCache) run(seated []string) {
 	}
 }
 
-func (c *statsCache) loadUntilItWorks() time.Time {
-	for {
-		at := time.Now()
+func (c *statsCache) loadUntilItWorks(ctx context.Context) (at time.Time) {
+	for ctx.Err() == nil {
+		at = time.Now()
 		var hands []stats.Hand
 		err := c.saved.LoadAll(func(h history.HandRecord) { hands = append(hands, stats.Project(h)) })
 		if err == nil {
@@ -143,8 +142,9 @@ func (c *statsCache) loadUntilItWorks() time.Time {
 			return at
 		}
 		log.Printf("!!! Stats: loading hands failed: %v", err)
-		time.Sleep(c.retryWait)
+		waitOrStop(ctx, statsRetryEvery)
 	}
+	return at
 }
 
 func (c *statsCache) loadNew(loadedAt time.Time) time.Time {

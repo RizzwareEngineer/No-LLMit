@@ -52,7 +52,7 @@ func (s *Server) Start(ctx context.Context) error {
 		for _, t := range s.tables {
 			t.seatLineup(seated)
 		}
-		go s.stats.run(seated)
+		go s.stats.run(ctx, seated)
 		for _, t := range s.tables {
 			go t.Run(ctx)
 		}

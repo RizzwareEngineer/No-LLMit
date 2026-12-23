@@ -10,8 +10,8 @@ import (
 	"net/http/httptest"
 	"reflect"
 	"slices"
-	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/rizzwareengineer/no-LLMit/engine/client"
@@ -64,7 +64,7 @@ func (f fakeLoader) LoadNew(since time.Time, each store.EachHand) error {
 }
 
 func newTestCache(load func() ([]history.HandRecord, error)) *statsCache {
-	return &statsCache{saved: fakeLoader{all: load}, dirty: make(chan struct{}, 1), pollEvery: statsPollEvery, retryWait: time.Hour, seen: map[string]bool{}, hub: newHub()}
+	return newStatsCache(newHub(), fakeLoader{all: load}, nil)
 }
 
 func fullStats(t *testing.T, c *statsCache) (json.RawMessage, stats.Stats) {
@@ -104,28 +104,31 @@ func waitFor(t *testing.T, what string, ok func() bool) {
 }
 
 func TestStatsStay503UntilALoadSucceeds(t *testing.T) {
-	hands := statsHands(t)
-	failed := make(chan struct{})
-	calls := 0
-	c := newTestCache(func() ([]history.HandRecord, error) {
-		if calls++; calls == 1 {
-			close(failed)
-			return nil, fmt.Errorf("database down")
+	synctest.Test(t, func(t *testing.T) {
+		hands := statsHands(t)
+		calls := 0
+		c := newTestCache(func() ([]history.HandRecord, error) {
+			if calls++; calls == 1 {
+				return nil, fmt.Errorf("database down")
+			}
+			return hands, nil
+		})
+		go c.run(t.Context(), nil)
+		synctest.Wait()
+		c.Add(hands[0])
+		time.Sleep(statsRetryEvery - 1)
+		if raw, _ := fullStats(t, c); raw != nil {
+			t.Errorf("after a failed first load the stream holds stats %s", raw)
 		}
-		return hands, nil
+		if code, tl := c.getTimeline(); code != http.StatusServiceUnavailable {
+			t.Errorf("after a failed first load: %d with %d hands", code, tl.Hands)
+		}
+		time.Sleep(1)
+		synctest.Wait()
+		if _, s := fullStats(t, c); s.Scope.Hands != 5 {
+			t.Errorf("after the retry: %d hands, want 5", s.Scope.Hands)
+		}
 	})
-	c.retryWait = 200 * time.Millisecond
-	go c.run(nil)
-	<-failed
-	c.Add(hands[0])
-	time.Sleep(20 * time.Millisecond)
-	if raw, _ := fullStats(t, c); raw != nil {
-		t.Errorf("after a failed first load the stream holds stats %s", raw)
-	}
-	if code, tl := c.getTimeline(); code != http.StatusServiceUnavailable {
-		t.Errorf("after a failed first load: %d with %d hands", code, tl.Hands)
-	}
-	waitFor(t, "the retry", func() bool { _, s := fullStats(t, c); return s.Scope.Hands == 5 })
 }
 
 func TestStatsHandsInPlayOrder(t *testing.T) {
@@ -157,48 +160,48 @@ func (c *statsCache) getTimeline() (int, stats.Timeline) {
 }
 
 func TestStatsPollsOnlyNewHands(t *testing.T) {
-	hands := statsHands(t)
-	var mu sync.Mutex
-	loads, since := 0, []time.Time{}
-	load := func() ([]history.HandRecord, error) {
-		mu.Lock()
-		defer mu.Unlock()
-		loads++
-		return hands[:2:2], nil
-	}
-	poll := func(s time.Time, each store.EachHand) error {
-		mu.Lock()
-		since = append(since, s)
-		first := len(since) == 1
-		mu.Unlock()
-		if !first {
-			each(hands[2])
-			each(hands[3])
+	synctest.Test(t, func(t *testing.T) {
+		hands := statsHands(t)
+		loads, since := 0, []time.Time{}
+		c := newTestCache(nil)
+		c.saved = fakeLoader{
+			all: func() ([]history.HandRecord, error) {
+				loads++
+				return hands[:2:2], nil
+			},
+			new: func(s time.Time, each store.EachHand) error {
+				if since = append(since, s); len(since) > 1 {
+					each(hands[2])
+					each(hands[3])
+				}
+				return nil
+			},
 		}
-		return nil
-	}
-	c := newTestCache(nil)
-	c.saved = fakeLoader{all: load, new: poll}
-	c.pollEvery = 20 * time.Millisecond
-	start := time.Now()
-	go c.run([]string{"A", "B"})
-	waitFor(t, "2 hands", func() bool { _, s := fullStats(t, c); return s.Scope.Hands == 2 })
-	c.Add(hands[3])
-	waitFor(t, "4 hands", func() bool { _, s := fullStats(t, c); return s.Scope.Hands == 4 })
-	time.Sleep(60 * time.Millisecond)
-	mu.Lock()
-	defer mu.Unlock()
-	if _, s := fullStats(t, c); s.Scope.Hands != 4 || loads != 1 {
-		t.Errorf("%d hands after %d full loads, want 4 after 1", s.Scope.Hands, loads)
-	}
-	if len(since) < 2 || since[0].Before(start.Add(-time.Minute)) || since[0].After(time.Now().Add(-time.Minute)) {
-		t.Fatalf("polled since %v, want a minute before the load at %v", since, start)
-	}
-	for i := 1; i < len(since); i++ {
-		if since[i].Before(since[i-1]) {
-			t.Errorf("polled since %v, want each poll to start where the last one did", since)
+		start := time.Now()
+		go c.run(t.Context(), []string{"A", "B"})
+		want := func(hands, polls int) {
+			t.Helper()
+			synctest.Wait()
+			if _, s := fullStats(t, c); s.Scope.Hands != hands || loads != 1 || len(since) != polls {
+				t.Errorf("%d hands after %d full loads and %d polls, want %d after 1 and %d", s.Scope.Hands, loads, len(since), hands, polls)
+			}
 		}
-	}
+		want(2, 0)
+		c.Add(hands[3])
+		time.Sleep(statsMinGap)
+		want(3, 0)
+		time.Sleep(statsPollEvery - statsMinGap)
+		want(3, 1)
+		time.Sleep(statsPollEvery)
+		want(4, 2)
+		time.Sleep(statsPollEvery)
+		want(4, 3)
+		for i, at := range since {
+			if loaded := start.Add(time.Duration(i) * statsPollEvery); !at.Equal(loaded.Add(-time.Minute)) {
+				t.Errorf("poll %d reads from %v, want a minute before the last load at %v", i+1, at, loaded)
+			}
+		}
+	})
 }
 
 func TestStatsOfRandomHandsAddUp(t *testing.T) {

@@ -147,7 +147,7 @@ func TestASavedHandWithoutAnAllInEVIsLeftOutOfTheStats(t *testing.T) {
 	dir := t.TempDir()
 	writeHands(t, dir, hands)
 	c := newStatsCache(newHub(), store.Open(store.Config{Dir: dir}).Loader, nil)
-	go c.run(nil)
+	go c.run(t.Context(), nil)
 	waitFor(t, "the load", func() bool { raw, _ := fullStats(t, c); return raw != nil })
 	_, got := fullStats(t, c)
 	if got.Scope.Hands != 4 || !reflect.DeepEqual(modelNets(got), modelNets(want)) {
