@@ -1,8 +1,8 @@
 import { type Page, expect, test } from '@playwright/test';
 import { applyTables, clockMs, type Tables } from '../src/lib/stream';
-import type { StreamFrame, TablePayload } from '../src/lib/contract';
+import type { StreamFrame, TablePayload, UsagePayload } from '../src/lib/contract';
 import { ENGINE_URL } from './fixture/ports';
-import { DEFAULT_TABLE, type FrozenClient, chips, expectedTable, finishedHand, frozenSnapshot, liveFrames, readTable, routeToFrozenEngine, statusRow } from './fixture/table';
+import { DEFAULT_TABLE, type FrozenClient, chips, expectedTable, finishedHand, frozenAction, frozenSnapshot, liveFrames, readTable, routeToFrozenEngine, statusRow } from './fixture/table';
 
 async function comesBackTo(page: Page, client: FrozenClient, first: StreamFrame) {
   await client.offline(true);
@@ -80,6 +80,17 @@ test('chips that moved while a viewer was away do not fly when the viewer is bac
   expect(await flightsOnceDrawn(missed), 'flights for the bet that was missed').toBe(before);
   await client.push(frame(3000, next));
   expect(await flightsOnceDrawn(next), 'flights for the next bet').toBe(before + 1);
+});
+
+test('the recorded frame has every table that is on in the first turn of its first hand with no move yet, and the recorded move belongs to that turn', async () => {
+  const { tables } = await frozenSnapshot(), { turn } = (await frozenAction()).tables[DEFAULT_TABLE];
+  const usage = await (await fetch(`${ENGINE_URL}/api/usage`)).json() as UsagePayload;
+  const on = Object.keys(usage.tables).filter(key => !usage.tables[key].off);
+  expect(on).toContain(DEFAULT_TABLE);
+  expect(on.map(key => [key, tables[key].state.handNumber, tables[key].turn?.turn, tables[key].turn?.move])).toEqual(on.map(key => [key, 1, 1, undefined]));
+  const { startedAt, playerName } = tables[DEFAULT_TABLE].turn!;
+  expect(turn).toMatchObject({ turn: 1, startedAt, playerName, move: { status: 'ok' } });
+  expect(turn!.applied).toBeUndefined();
 });
 
 test('a run of the engine read with gaps ends in the same view as the whole run at every moment that both have seen, the clock included', async () => {

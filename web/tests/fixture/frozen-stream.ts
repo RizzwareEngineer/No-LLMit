@@ -1,7 +1,8 @@
 import http from 'node:http';
-import type { StreamFrame } from '../../src/lib/contract.ts';
+import { setTimeout as wait } from 'node:timers/promises';
+import type { StreamFrame, TablePayload, UsagePayload } from '../../src/lib/contract.ts';
 
-const [enginePort, ownPort] = process.argv.slice(2).map(Number);
+const [enginePort, modelPort, ownPort] = process.argv.slice(2).map(Number);
 const engine = { host: '127.0.0.1', port: enginePort };
 const DEFAULT_TABLE = '5-10-200bb';
 
@@ -12,6 +13,7 @@ function blocks(onBlock: (block: Block) => boolean): Promise<void> {
     const req = http.get({ ...engine, path: '/live' }, res => {
       let buffer = '';
       res.setEncoding('utf8');
+      res.on('close', () => reject(new Error('the engine closed the stream')));
       res.on('data', chunk => {
         buffer += chunk;
         for (let end = buffer.indexOf('\n\n'); end >= 0; end = buffer.indexOf('\n\n')) {
@@ -25,46 +27,6 @@ function blocks(onBlock: (block: Block) => boolean): Promise<void> {
     });
     req.on('error', reject);
   });
-}
-
-async function everyTableDealt() {
-  const waiting = new Set<string>();
-  await blocks(({ frame }) => {
-    for (const [key, row] of Object.entries(frame.tables ?? {})) {
-      if (row.off || row.state.handNumber > 0) waiting.delete(key);
-      else waiting.add(key);
-    }
-    return waiting.size === 0;
-  });
-}
-
-type Recording = { snapshot: string; stats: string; action: string };
-
-async function recordOnce(): Promise<Recording | null> {
-  const got = { snapshot: '', stats: '', action: '' };
-  let startedAt = 0, missed = false;
-  await blocks(({ text, frame }) => {
-    const turn = frame.tables?.[DEFAULT_TABLE]?.turn;
-    if (frame.all) {
-      if (!turn || turn.move) return (missed = true);
-      got.snapshot = text;
-      startedAt = turn.startedAt;
-    } else if (frame.stats && !got.stats) got.stats = text;
-    else if (turn && !got.action) {
-      if (turn.startedAt !== startedAt || !turn.move || turn.applied) return (missed = true);
-      got.action = text;
-    }
-    return !!got.action && !!got.stats;
-  });
-  return missed ? null : got;
-}
-
-async function record(): Promise<Recording> {
-  await everyTableDealt();
-  for (;;) {
-    const got = await recordOnce();
-    if (got) return got;
-  }
 }
 
 type Body = { status: number; encoding: string | undefined; type: string | undefined; bytes: Buffer };
@@ -85,6 +47,62 @@ const bodyOnce = (url: string) => {
   return bodies.get(url)!;
 };
 
+async function untilAnswered<T>(ask: () => Promise<T>): Promise<T> {
+  for (;;) {
+    try { return await ask(); } catch { await wait(50); }
+  }
+}
+
+const watch = (onBlock: (block: Block) => boolean) => untilAnswered(() => blocks(onBlock));
+
+let holdsAnswers = true;
+
+async function recordFirstTurns() {
+  const usage = await untilAnswered(() => getBody('/api/usage'));
+  const tablesOn = Object.entries((JSON.parse(usage.bytes.toString()) as UsagePayload).tables).flatMap(([key, { off }]) => (off ? [] : [key]));
+  const rows: Record<string, TablePayload> = {};
+  await watch(({ frame }) => {
+    Object.assign(rows, frame.tables);
+    return tablesOn.every(key => rows[key]?.turn);
+  });
+  const got = { snapshot: '', stats: '', row: rows[DEFAULT_TABLE] };
+  await watch(({ text, frame }) => {
+    if (frame.all) got.snapshot = text;
+    if (frame.stats) got.stats = text;
+    return !!got.snapshot && !!got.stats;
+  });
+  const timeline = await untilAnswered(() => getBody('/api/stats/timeline'));
+  bodies.set('/api/stats/timeline', Promise.resolve(timeline));
+  holdsAnswers = false;
+  return got;
+}
+
+async function recordMove({ snapshot, stats, row }: Awaited<ReturnType<typeof recordFirstTurns>>) {
+  let action = '';
+  await watch(({ frame }) => {
+    const turn = frame.tables?.[DEFAULT_TABLE]?.turn;
+    if (!turn?.move) return false;
+    if (turn.startedAt !== row.turn!.startedAt) throw new Error('the move of the recorded turn was missed');
+    action = `data: ${JSON.stringify({ now: frame.now, tables: { [DEFAULT_TABLE]: { ...row, turn: { ...turn, applied: undefined } } } })}\n\n`;
+    return true;
+  });
+  return { snapshot, stats, action };
+}
+
+const firstTurns = recordFirstTurns();
+const recorded = firstTurns.then(recordMove);
+
+async function askModel(req: http.IncomingMessage, res: http.ServerResponse, path: string) {
+  if (path === '/decide') await firstTurns;
+  if (path === '/prompt' && !holdsAnswers) await recorded;
+  const asked = http.request({ host: '127.0.0.1', port: modelPort, path, method: req.method, headers: req.headers, agent: false }, answer => {
+    res.writeHead(answer.statusCode ?? 502, answer.headers);
+    answer.pipe(res);
+  });
+  asked.on('error', () => res.destroy());
+  req.pipe(asked);
+}
+
 type Client = { streams: Set<http.ServerResponse>; offline: boolean; first: string | null };
 const clients = new Map<string, Client>();
 const clientOf = (id: string) => {
@@ -93,7 +111,6 @@ const clientOf = (id: string) => {
 };
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' };
-const recorded = record();
 
 const readBody = (req: http.IncomingMessage) => new Promise<string>(resolve => {
   let text = '';
@@ -154,7 +171,8 @@ async function serveEngine(req: http.IncomingMessage, res: http.ServerResponse, 
 http.createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', 'http://x');
   const path = url.pathname;
-  if (path === '/health') { await recorded; res.writeHead(200, cors); res.end('ok'); return; }
+  if (path === '/health') { res.writeHead(200, cors); res.end('ok'); return; }
+  if (path.startsWith('/model/')) { await askModel(req, res, path.slice('/model'.length)); return; }
   if (path === '/__frozen/snapshot') { const r = await recorded; res.writeHead(200, { ...cors, 'Content-Type': 'text/plain' }); res.end(r.snapshot + r.stats); return; }
   if (path === '/__frozen/action') { const r = await recorded; res.writeHead(200, { ...cors, 'Content-Type': 'text/plain' }); res.end(r.action); return; }
   const controlled = /^\/__frozen\/c\/([\w-]+)\/(\w+)$/.exec(path);
