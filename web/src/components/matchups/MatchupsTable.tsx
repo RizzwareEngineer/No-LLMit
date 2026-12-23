@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { motion } from 'motion/react';
 import LLMLogo from '@/components/LLMLogo';
 import { LEADS, type Look, PIN, joining } from '@/components/matchups/look';
@@ -25,6 +26,10 @@ function Heading({ name, rank, logo, look }: { name: string; rank: number; logo:
   );
 }
 
+const Figure = memo(function Figure({ text, opened, fadesIn }: { text: string; opened: boolean; fadesIn: boolean }) {
+  return <motion.span aria-hidden layout="position" layoutDependency={opened} transition={GLIDE} className={`inline-block ${fadesIn ? 'add-in' : ''}`}>{text}</motion.span>;
+});
+
 function MatchupCell({ cell, figure, look, lit, className }: { cell: Cell; figure: string; look: Look; lit: boolean; className: string }) {
   const { key, met, itself, spoken, color, background } = cell, named = met && look.figures === 'none';
   return (
@@ -36,7 +41,7 @@ function MatchupCell({ cell, figure, look, lit, className }: { cell: Cell; figur
       className={`p-0 rounded-sm text-center ${met ? 'relative whitespace-nowrap overflow-hidden' : ''} ${className}`}
       style={{ color, background, outline: lit && (met || look.oneTable) ? `2px solid ${TEXT}` : undefined }}
     >
-      {met ? !named && <motion.span aria-hidden layout="position" layoutDependency={look.opened} transition={GLIDE} className={`inline-block ${look.figures === 'fading in' ? 'add-in' : ''}`}>{figure}</motion.span>
+      {met ? !named && <Figure text={figure} opened={look.opened} fadesIn={look.figures === 'fading in'} />
         : !itself && look.opened && <span aria-hidden>{DASH}</span>}
       {spoken && <span className="sr-only">{spoken}</span>}
     </td>
