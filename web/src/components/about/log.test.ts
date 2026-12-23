@@ -1,17 +1,13 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { assert, test } from 'vitest';
-import { frameOf, moveOf, rowOf, turnOf } from '../../../tests/fixture/rows';
-import type { GameStatePayload, PlayerStatePayload, StreamFrame } from '@/lib/contract';
+import { NO_SAW, SAW, frameOf, moveOf, rowOf, stateOf, turnOf } from '../../../tests/fixture/rows';
+import type { GameStatePayload, StreamFrame } from '@/lib/contract';
 import { type Tables, applyTables } from '@/lib/stream';
 import { cellText, reasonOf } from './rowWords';
-import { type DataLog, type Saw, EMPTY_LOG, LOG_MAX, logDecisions, newestOn, promptOn, replyOn, replyText, sawOf, tableShape } from './log';
+import { type DataLog, EMPTY_LOG, LOG_MAX, logDecisions, newestOn, promptOn, replyOn, replyText, sawOf, tableShape } from './log';
 import { EXAMPLE_USER_PROMPT } from './systemPrompt';
 
-const player = (i: number, o: Partial<PlayerStatePayload> = {}): PlayerStatePayload => ({ id: `p${i}`, name: `M${i}`, stack: 2000, status: 'active', currentBet: 0, isButton: false, position: '', winnings: 0, ...o });
-const state = (hand = 7, street = 'preflop'): GameStatePayload => ({
-  handNumber: hand, street, pot: 15, communityCards: [], currentPlayerIdx: 2,
-  players: Array.from({ length: 9 }, (_, i) => player(i)), stakes: { smallBlind: 5, bigBlind: 10 }, gameStartTime: '',
-});
+const state = (handNumber: number, street = 'preflop') => stateOf({ handNumber, street });
 
 function play(frames: StreamFrame[]) {
   let tables: Tables = {}, log = EMPTY_LOG;
@@ -177,9 +173,6 @@ test('after the engine starts again at hand 1, its decisions are new rows, and i
   assert.deepEqual(log.rows.map(r => [r.session, r.turn, r.net]), [['after', 1, 50], ['before', 2, null], ['before', 1, null]]);
   assert.strictEqual(replyOn(log, T1), log.rows[0]);
 });
-
-const NO_SAW: Saw = { hole: [], position: '', street: '', board: [], pot: 0, toCall: 0, stack: 0, sized: 'raise' };
-const SAW = sawOf(EXAMPLE_USER_PROMPT, NO_SAW);
 
 test('a row reads its blinds and starting stack from the table key', () => {
   assert.deepEqual(tableShape('5-10-200bb'), { sb: 5, bb: 10, depth: 200 });

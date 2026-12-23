@@ -2,6 +2,7 @@ import http from 'node:http';
 import { setTimeout as wait } from 'node:timers/promises';
 import type { StreamFrame, TablePayload, UsagePayload } from '../../src/lib/contract.ts';
 
+const { blockReader, frameIn }: typeof import('./stream') = await import(new URL('./stream.ts', import.meta.url).href);
 const [enginePort, modelPort, ownPort] = process.argv.slice(2).map(Number);
 const engine = { host: '127.0.0.1', port: enginePort };
 const DEFAULT_TABLE = '5-10-200bb';
@@ -11,18 +12,11 @@ type Block = { text: string; frame: StreamFrame };
 function blocks(onBlock: (block: Block) => boolean): Promise<void> {
   return new Promise((resolve, reject) => {
     const req = http.get({ ...engine, path: '/live' }, res => {
-      let buffer = '';
+      const read = blockReader();
       res.setEncoding('utf8');
       res.on('close', () => reject(new Error('the engine closed the stream')));
       res.on('data', chunk => {
-        buffer += chunk;
-        for (let end = buffer.indexOf('\n\n'); end >= 0; end = buffer.indexOf('\n\n')) {
-          const text = buffer.slice(0, end + 2);
-          buffer = buffer.slice(end + 2);
-          if (text.startsWith(':')) continue;
-          const frame = JSON.parse(text.slice('data: '.length, text.indexOf('\n'))) as StreamFrame;
-          if (onBlock({ text, frame })) { req.destroy(); resolve(); return; }
-        }
+        for (const block of read(chunk)) if (onBlock({ text: `${block}\n\n`, frame: frameIn(block) })) { req.destroy(); resolve(); return; }
       });
     });
     req.on('error', reject);

@@ -1,11 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { DONATION } from '../src/lib/copy';
-import { DEFAULT_TABLE, addressTrail, expectedTable, frozenSnapshot, readPnl, readTable, routeToFrozenEngine, sortedKeys, tableName } from './fixture/table';
+import { DEFAULT_TABLE, addressTrail, expectedTable, frozenSnapshot, readPnl, readTable, routeToFrozenEngine, sortedKeys, tableName, allTables, dpad, overview } from './fixture/table';
 
 const address = (page: Page) => { const u = new URL(page.url()); return u.pathname + u.search + u.hash; };
-const overview = (page: Page) => page.getByRole('link', { name: /^Table / });
-const dpad = (page: Page) => page.getByRole('group', { name: 'Neighbour tables' });
-const allTables = (page: Page) => dpad(page).getByRole('button', { name: 'All tables' });
 const escaped = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 test('with only 5/10 running, moving between tables keeps the address at /: the arrow keys and the d-pad never leave 5/10 for a greyed table, All tables shows every table in order with the greyed ones not openable and the donation text with its Donate button beside them, covering none, 5/10 opened there is its own, Back and Forward land on the view they left, and a reload keeps the view while a new tab starts on the landing', async ({ page, context }) => {

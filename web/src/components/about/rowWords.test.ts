@@ -1,13 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { assert, test } from 'vitest';
-import { sawOf, type DataRow, type Saw } from './log';
+import { NO_SAW, SAW } from '../../../tests/fixture/rows';
+import { sawOf, type DataRow } from './log';
 import { actionWord } from '@/lib/actions';
 import { DASH } from '@/lib/stats';
 import { EXAMPLE_USER_PROMPT } from './systemPrompt';
 import { MISSED, NO_REASON, bbText, cardText, cardsText, cellText, didOf, moveText, netText, sawText } from './rowWords';
 
-const NO_SAW: Saw = { hole: [], position: '', street: '', board: [], pot: 0, toCall: 0, stack: 0, sized: 'raise' };
-const SAW = sawOf(EXAMPLE_USER_PROMPT, NO_SAW);
 const said = (action: string, amount: number, reason = '') => ({ action, amount, reason });
 const row = (o: Partial<DataRow> = {}): DataRow => ({
   key: 'k', table: '5-10-200bb', session: '', hand: 2, turn: 13, seat: 3, street: 'turn', model: 'M1', position: 'UTG+1', input: EXAMPLE_USER_PROMPT,
