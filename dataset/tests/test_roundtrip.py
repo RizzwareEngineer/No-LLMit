@@ -2,6 +2,7 @@ import io
 import json
 import re
 import shutil
+import sys
 from collections import Counter, defaultdict
 from datetime import date
 
@@ -9,9 +10,10 @@ import pyarrow.parquet as pq
 import pytest
 
 import export
+import folder
 import hh
 from conftest import all_sources, jsonl, mock, read, run_export, saved_record, scripted, systems
-from replay import kind
+from replay import kind, replay
 from rows import hand_day, when, word
 from schema import DAY_TABLES
 from upload import PULLED
@@ -35,6 +37,23 @@ def test_every_file_of_every_day_and_the_row_counts(exported):
     assert len(read(out, "attempts")) == sum(len(a["attempts"]) for h in hands for a in h["actions"])
     raw = [json.loads(line) for f in out.glob("day=*/hands.jsonl") for line in f.read_text().splitlines()]
     assert sorted(raw, key=lambda h: h["hand_id"]) == sorted(hands, key=lambda h: h["hand_id"])
+
+
+def test_every_hand_is_replayed_once_and_rendered_once(tmp_path):
+    hands, prompts, system_rows = all_sources()
+    watched, calls = {replay.__code__: "replay", hh.render.__code__: "render"}, Counter()
+
+    def count(frame, event, _):
+        if event == "call" and frame.f_code in watched:
+            hand = frame.f_locals[frame.f_code.co_varnames[0]]
+            calls[watched[frame.f_code], hand["hand_id"]] += 1
+
+    sys.setprofile(count)
+    try:
+        run_export(tmp_path, hands, prompts, system_rows)
+    finally:
+        sys.setprofile(None)
+    assert calls == {(step, h["hand_id"]): 1 for step in ("replay", "render") for h in hands}
 
 
 def test_decisions_round_trip(exported):
@@ -302,21 +321,25 @@ def test_prompt_versions(exported):
     assert version["temperature"] is None and version["hands"] == len(mocked)
 
 
-def test_an_older_prompt_version_survives_a_pull_and_the_next_export(tmp_path, exported):
+def test_older_prompt_versions_and_voided_counts_survive_a_pull_and_the_next_export(tmp_path, exported):
     published, _, _ = exported
     out = tmp_path / "out"
     for f in {f for pattern in PULLED for f in published.glob(pattern)}:
         (out / f.relative_to(published)).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(f, out / f.relative_to(published))
-    before = by(export.read_prompt_versions(published), "prompt_version")
+    voided = '{"day": "2026-11-02", "voided_hands": 3}\n'
+    assert (out / "voided_per_day.jsonl").exists()
+    (out / "voided_per_day.jsonl").write_text(voided)
+    before = by(folder.read_prompt_versions(published), "prompt_version")
     new = {"prompt_version": "new", "system_prompt": "S", "settings": {"temperature": 0.3}}
     hand = {**HEADS_UP, "config": {**HEADS_UP["config"], "prompt_version": "new"}}
     hand["actions"] = [{**a, "prompt_version": "new"} for a in hand["actions"]]
-    run_export(tmp_path, [hand], HEADS_UP_PROMPTS, [new], out=out)
-    after = by(export.read_prompt_versions(out), "prompt_version")
+    run_export(tmp_path, [hand], HEADS_UP_PROMPTS, [new, {"prompt_version": "c8afdf7", "system_prompt": None, "settings": None}], out=out)
+    after = by(folder.read_prompt_versions(out), "prompt_version")
     assert (after["new"]["system_prompt"], after["new"]["temperature"], after["new"]["hands"]) == ("S", 0.3, 1)
     assert before["c8afdf7"]["max_tokens"] == 1536
     assert {v: after[v] for v in before} == before
+    assert (out / "voided_per_day.jsonl").read_text() == voided
     assert all(v in (out / "README.md").read_text() for v in after)
 
 
@@ -533,13 +556,14 @@ def test_tables_dealing_at_once_stay_apart(tmp_path):
     assert len(numbers) == len(set(numbers)) == 3
 
 
-def test_the_export_runs_twice_into_one_folder_and_gives_the_same_tables(tmp_path):
+def test_the_export_runs_twice_into_one_folder_and_gives_the_same_tables_in_the_order_the_hands_started(tmp_path):
     hs, ps, sy = all_sources()
     out = run_export(tmp_path, hs, ps, sy)
     first = {n: read(out, n) for n in DAY_TABLES}
-    run_export(tmp_path, hs, ps, sy, out=out)
+    assert [h["hand_id"] for h in first["hands"]] == [h["hand_id"] for h in sorted(hs, key=hh.start_order)]
+    run_export(tmp_path, hs[::-1], ps, sy, out=out)
     assert {n: read(out, n) for n in DAY_TABLES} == first
-    assert len(export.read_prompt_versions(out)) == 3
+    assert len(folder.read_prompt_versions(out)) == 3
 
 
 HEADS_UP = {
