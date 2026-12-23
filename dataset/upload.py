@@ -17,9 +17,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import card
-from export import EXPORTED, TAGS, WINDOW, _lines
+from export import EXPORTED, PROMPT_VERSIONS_FILE, TAGS, WINDOW, _lines
 
-PULLED = ["day=*/hands.parquet", "day=*/seats.parquet", "prompt_versions.jsonl", "voided_per_day.jsonl"]
+PULLED = ["day=*/hands.parquet", "day=*/seats.parquet", PROMPT_VERSIONS_FILE, "voided_per_day.jsonl"]
 LOCAL = (".cache", ".huggingface", EXPORTED, WINDOW, TAGS)
 
 

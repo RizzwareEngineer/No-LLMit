@@ -1,9 +1,9 @@
 import io
 import json
 import re
+import shutil
 from collections import Counter, defaultdict
 from datetime import date
-from pathlib import Path
 
 import pyarrow.parquet as pq
 import pytest
@@ -14,6 +14,7 @@ from conftest import all_sources, jsonl, mock, read, run_export, saved_record, s
 from replay import kind
 from rows import hand_day, when, word
 from schema import DAY_TABLES
+from upload import PULLED
 
 SCRIPTED_DAYS = {"2026-12-01", "2026-12-02", "2026-12-03"}
 VOCAB = {"fold", "check", "call", "bet", "raise", "all_in"}
@@ -282,8 +283,24 @@ def test_prompt_versions(exported):
     mocked = mock()[0]
     version = rows[mocked[0]["config"]["prompt_version"]]
     assert version["temperature"] is None and version["hands"] == len(mocked)
-    assert [json.loads(line) for line in (out / "prompt_versions.jsonl").read_text().splitlines()] == \
-        pq.read_table(out / "prompt_versions.parquet").to_pylist()
+
+
+def test_an_older_prompt_version_survives_a_pull_and_the_next_export(tmp_path, exported):
+    published, _, _ = exported
+    out = tmp_path / "out"
+    for f in {f for pattern in PULLED for f in published.glob(pattern)}:
+        (out / f.relative_to(published)).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(f, out / f.relative_to(published))
+    before = by(export.read_prompt_versions(published), "prompt_version")
+    new = {"prompt_version": "new", "system_prompt": "S", "settings": {"temperature": 0.3}}
+    hand = {**HEADS_UP, "config": {**HEADS_UP["config"], "prompt_version": "new"}}
+    hand["actions"] = [{**a, "prompt_version": "new"} for a in hand["actions"]]
+    run_export(tmp_path, [hand], HEADS_UP_PROMPTS, [new], out=out)
+    after = by(export.read_prompt_versions(out), "prompt_version")
+    assert (after["new"]["system_prompt"], after["new"]["temperature"], after["new"]["hands"]) == ("S", 0.3, 1)
+    assert before["c8afdf7"]["max_tokens"] == 1536
+    assert {v: after[v] for v in before} == before
+    assert all(v in (out / "README.md").read_text() for v in after)
 
 
 ACTION = re.compile(r"^(?P<who>.+?): (?P<verb>folds|checks|calls|bets|raises|posts (?:small|big) blind)"
@@ -505,7 +522,7 @@ def test_the_export_runs_twice_into_one_folder_and_gives_the_same_tables(tmp_pat
     first = {n: read(out, n) for n in DAY_TABLES}
     run_export(tmp_path, hs, ps, sy, out=out)
     assert {n: read(out, n) for n in DAY_TABLES} == first
-    assert Path(out / "prompt_versions.jsonl").read_text().count("\n") == 3
+    assert len(export.read_prompt_versions(out)) == 3
 
 
 HEADS_UP = {
