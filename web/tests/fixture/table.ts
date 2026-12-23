@@ -114,6 +114,9 @@ export function readPnl(page: Page): Promise<{ names: string[]; amounts: string[
   });
 }
 
+export const sizesOf = (page: Page, selector: string) => page.locator(selector).filter({ visible: true })
+  .evaluateAll(all => [...new Set((all as HTMLElement[]).map(e => `${e.offsetWidth}x${e.offsetHeight}`))]);
+
 export const settled = (page: Page) => expect(page.locator('.stats-room[data-glide]')).toHaveCount(0);
 export const overview = (page: Page) => page.getByRole('link', { name: /^Table / });
 export const dpad = (page: Page) => page.getByRole('group', { name: 'Neighbour tables' });

@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent, useRef, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { animate, useReducedMotion } from "motion/react";
 import { playSound } from "@/lib/sound";
-import { HOLE_CARD, PHONE_CARD } from "@/lib/tableSizes";
+import { CARD } from "@/lib/tableSizes";
 import { isPhone, noSub } from "@/lib/layout";
 import { CARD_FLIGHT, CHIP_FLIGHT, type DeckChange, type Flight, type Moment, type Pause, type Place, movesBetween, winnersKey } from "./flights";
 import { type Root, onScreen, rootOf, visibleRect } from "./onScreen";
@@ -30,7 +30,7 @@ function launch(layer: HTMLElement, name: string, className: string) {
 }
 
 function flyCard(layer: HTMLElement, { from, to, delay, zoom }: Route) {
-  const el = launch(layer, 'card', CARD_CLASS), card = isPhone() ? PHONE_CARD : HOLE_CARD;
+  const el = launch(layer, 'card', CARD_CLASS), card = CARD[isPhone() ? 'phone' : 'desk'];
   Object.assign(el.style, { width: `${card.w}px`, height: `${card.h}px`, marginLeft: `${-card.w / 2}px`, marginTop: `${-card.h / 2}px` });
   animate(el, { x: [from.x, to.x], y: [from.y, to.y], scale: [zoom, zoom], opacity: [1, 1] }, { duration: CARD_FLIGHT, delay, ease: 'easeOut' }).then(() => el.remove());
 }

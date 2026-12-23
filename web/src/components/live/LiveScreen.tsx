@@ -18,6 +18,7 @@ import type { useLayout } from '@/lib/layout';
 import { type Way, hasOverview, onlyOverview, overviewSeen, reopens, zoomOf } from '@/components/overview/overviewMachine';
 import { pageBy } from '@/components/paging/pageBy';
 import { unitBoxAttr } from '@/components/overview/stageUnit';
+import { SIDE_W } from '@/lib/stageFit';
 import type { TableView } from '@/lib/stream';
 import { tableProps } from '@/components/table/tableProps';
 import { pushFocus } from '@/lib/tableSwitches';
@@ -36,7 +37,7 @@ function TableAndPanels({ layout, game: { table, stats, epoch }, overview, usage
     <div id="table" className="flex flex-col md:flex-row gap-s3 items-stretch relative max-md:contents">
       <SameFormEverywhere value>
         <PokerTable {...drawn} stats={seatStats} still={onlyOverview(way)} lod={morph ? 'morph' : undefined} view={hasOverview(way) ? stageKey : undefined} epoch={epoch} />
-        <div id="phone-stats" className="flex flex-col w-full md:w-[240px] md:[contain:size] shrink-0 max-md:order-1 max-md:snap-start max-md:snap-always max-md:pt-[calc(var(--top-h)+var(--spacing-s3))]">
+        <div id="phone-stats" className="flex flex-col w-full md:w-(--side-w) md:[contain:size] shrink-0 max-md:order-1 max-md:snap-start max-md:snap-always max-md:pt-[calc(var(--top-h)+var(--spacing-s3))]" style={{ '--side-w': `${SIDE_W}px` } as React.CSSProperties}>
           <div className="flex-1 flex flex-col min-h-0"><ProfitsAndLosses players={drawn.players} /></div>
           {layout !== 'phone' && <div className="mt-s3 shrink-0 max-md:hidden"><UsageIndicator {...usage} tableKey={tableKey} /></div>}
         </div>

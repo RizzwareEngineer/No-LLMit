@@ -6,7 +6,7 @@ import { EASE } from '@/lib/tokens';
 import { CENTRE, DPAD_BOX, DPAD_TOP, type DpadHot, dpadLabelOf, dpadLabels, noTableName } from './dpad';
 import { HEAD, SUBTITLE_LINE } from '@/lib/stageFit';
 import type { Steps } from './useSteps';
-import { DPAD_CELL, DPAD_RADIUS, ICON as CONTROL_ICON } from '@/lib/controls';
+import { CONTROL, DPAD_CELL, DPAD_RADIUS } from '@/lib/controls';
 import { prefersReducedMotion } from '@/lib/layout';
 
 const ICON = { left: ArrowLeft, right: ArrowRight, up: ArrowUp, down: ArrowDown };
@@ -41,7 +41,7 @@ export function DPad({ arrows, still, onGo, onCentre, centreRef, warm }: Steps) 
                 onClick={to ? () => onGo(dir) : undefined} {...hover(dir)}
                 className={`${CELL[dir]} group flex items-center justify-center outline-none ${to ? 'cursor-pointer' : 'cursor-default'}`}>
                 <span className={`${FACE} ${to ? HOT : ''}`}>
-                  <Icon size={CONTROL_ICON.md} weight="bold" aria-hidden className={to ? '' : 'text-ink/22'} />
+                  <Icon size={CONTROL.md.icon} weight="bold" aria-hidden className={to ? '' : 'text-ink/22'} />
                 </span>
               </button>
             );
@@ -49,7 +49,7 @@ export function DPad({ arrows, still, onGo, onCentre, centreRef, warm }: Steps) 
           <button ref={centreRef} type="button" aria-label={CENTRE} title={CENTRE} onClick={onCentre} onPointerDown={warm} {...hover('centre', warm)}
             className="col-start-2 row-start-2 group flex items-center justify-center outline-none cursor-pointer">
             <span className={`${FACE} ${HOT}`}>
-              <SquaresFour size={CONTROL_ICON.md} weight="bold" aria-hidden />
+              <SquaresFour size={CONTROL.md.icon} weight="bold" aria-hidden />
             </span>
           </button>
         </div>

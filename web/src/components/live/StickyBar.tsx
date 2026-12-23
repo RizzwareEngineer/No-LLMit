@@ -105,7 +105,7 @@ export function PhoneBar({ blank, status: { live, watching }, handNumber }: { bl
   const seen = watching === undefined ? undefined : watchingText(watching);
   return (
     <div data-phone-bar className="md:hidden fixed top-0 inset-x-0 z-40 border-b border-line bg-white pt-[env(safe-area-inset-top)]">
-      <div ref={row} className={`h-11 px-s3 flex items-center gap-s3 text-body whitespace-nowrap ${blank ? '[&>*]:invisible' : ''} text-ink`}>
+      <div ref={row} className={`h-bar px-s3 flex items-center gap-s3 text-body whitespace-nowrap ${blank ? '[&>*]:invisible' : ''} text-ink`}>
         <span data-brand className="font-bold">No-LLMit</span>
         <span data-watching className="flex items-center gap-s2 tabular-nums" title={seen} aria-label={[live ? 'Live' : 'Not live', seen].filter(Boolean).join(', ')} role="status">
           <LiveDot live={live} className="w-2 h-2" />

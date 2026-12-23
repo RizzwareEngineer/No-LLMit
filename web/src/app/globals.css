@@ -304,7 +304,7 @@ html:has([data-screen]) {
 @property --bar-h { syntax: '<length>'; inherits: true; initial-value: 0px; }
 @variant max-md {
   [data-page] {
-    --top-h: calc(44px + env(safe-area-inset-top));
+    --top-h: calc(var(--spacing-bar) + env(safe-area-inset-top));
     --tab-h: calc(52px + env(safe-area-inset-bottom));
     --oval-h: max(460px, 100svh - var(--tab-h) - 150px - env(safe-area-inset-top));
     --phone-slack: max(0px, 100svh - var(--oval-h) - var(--tab-h) - 138px - env(safe-area-inset-top));
