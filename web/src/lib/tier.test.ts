@@ -76,7 +76,7 @@ describe('the groundbreaking lists', () => {
       'dataset/schema.py', 'dataset/rows.py', 'engine/api/record.go', 'llm/decide.py',
       'web/src/lib/tier.ts', 'web/tests/proof/run.ts', 'web/tests/proof/compare.ts', 'scripts/no-new-comments.mjs', 'scripts/gate.sh', 'scripts/removed.sh',
       'web/eslint.config.mjs', 'web/playwright.config.ts', 'web/vitest.config.ts', 'web/tsconfig.json', 'ruff.toml', 'pyrightconfig.json', 'llm/pytest.ini',
-      'engine/api/save.go', 'engine/store/store.go', 'engine/store/supabase.go', 'llm/tests/conftest.py', 'dataset/tests/conftest.py',
+      'engine/api/save.go', 'engine/api/config.go', 'engine/main.go', 'engine/store/store.go', 'engine/store/supabase.go', 'llm/tests/conftest.py', 'dataset/tests/conftest.py',
       'engine/game/pot.go', 'engine/history/history.go', 'engine/go.mod', 'engine/go.sum', 'railway.json', 'web/package.json', 'web/package-lock.json', 'dataset/pytest.ini',
     ];
     expect(tiersOf(paths)).toEqual(all(paths, 'groundbreaking'));
