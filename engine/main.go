@@ -26,7 +26,7 @@ func main() {
 	}()
 	models := client.New(cfg.LLMServiceURL, cfg.LLMServiceToken)
 	saved := store.Open(cfg.SupabaseURL, cfg.SupabaseKey, cfg.HandLogDir)
-	if err := api.NewServer(models, saved).Start(ctx, cfg); err != nil {
+	if err := api.NewServer(cfg, models, saved).Start(ctx); err != nil {
 		log.Fatalf("Server error: %v", err)
 	}
 }

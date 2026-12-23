@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/rizzwareengineer/no-LLMit/engine/stats"
+	"github.com/rizzwareengineer/no-LLMit/engine/store"
 )
 
 func serveTimeline(c *statsCache, header map[string]string) *httptest.ResponseRecorder {
@@ -97,7 +98,9 @@ func TestATimelineStillLoadingIsNotCached(t *testing.T) {
 }
 
 func TestOnlyTheTimelineIsServedAndItTakesNoTableOption(t *testing.T) {
-	routes := (&Server{floor: &floor{hub: newHub()}}).routes(scaleCache(mixedHands(t, 40)), Config{})
+	s := NewServer(Config{}, nil, store.Store{})
+	s.stats = scaleCache(mixedHands(t, 40))
+	routes := s.routes()
 	get := func(url string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
 		routes.ServeHTTP(w, httptest.NewRequest("GET", url, nil))

@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"log"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -26,7 +25,8 @@ func TestUsageRequestsDoNotQueueBehindAFetch(t *testing.T) {
 		<-release
 		return json.RawMessage(`"new"`), nil
 	}
-	s := &Server{floor: &floor{models: fakeModels{usage: usage}}, usageLLM: json.RawMessage(`"old"`)}
+	s := NewServer(Config{}, fakeModels{usage: usage}, store.Store{})
+	s.usageLLM = json.RawMessage(`"old"`)
 	done := make(chan json.RawMessage)
 	go func() { done <- s.llmUsage() }()
 	waitFor(t, "the fetch to start", func() bool {
@@ -113,26 +113,18 @@ func TestTheTurnBudgetTheModelServiceNamesReachesEveryDecideCall(t *testing.T) {
 	defer log.SetOutput(log.Writer())
 	log.SetOutput(io.Discard)
 	budgets := make(chan time.Duration, 100)
-	saved := store.Open("", "", t.TempDir())
-	free, err := net.Listen("tcp", "127.0.0.1:0")
+	s := NewServer(Config{Tables: []tableConfig{{5, 10, 100, false}}, DailyCallCap: 1000, Pace: 1e-6},
+		watchedModels{client.New(service.URL, ""), budgets}, store.Open("", "", t.TempDir()))
+	site := httptest.NewServer(s.routes())
+	defer site.Close()
+	stream, err := (&http.Client{Timeout: 30 * time.Second}).Get(site.URL + "/live")
 	if err != nil {
 		t.Fatal(err)
 	}
-	port := free.Addr().(*net.TCPAddr).Port
-	free.Close()
+	defer stream.Body.Close()
 	ctx, cancel := context.WithCancel(context.Background())
 	stopped := make(chan error, 1)
-	go func() {
-		stopped <- NewServer(watchedModels{client.New(service.URL, ""), budgets}, saved).Start(ctx, Config{Port: port, Tables: []tableConfig{{5, 10, 100, false}}, DailyCallCap: 1000, Pace: 1e-6})
-	}()
-	viewer := &http.Client{Timeout: 30 * time.Second}
-	var stream *http.Response
-	for start := time.Now(); stream == nil; time.Sleep(10 * time.Millisecond) {
-		if stream, err = viewer.Get(fmt.Sprintf("http://127.0.0.1:%d/live", port)); err != nil && time.Since(start) > 30*time.Second {
-			t.Fatalf("no stream in 30s: %v", err)
-		}
-	}
-	defer stream.Body.Close()
+	go func() { stopped <- s.Start(ctx) }()
 	updates := bufio.NewReader(stream.Body)
 	for turn := (*TurnPayload)(nil); turn == nil; {
 		b, err := readBlock(updates)
@@ -163,11 +155,7 @@ func TestPagesAreReadWhileATablePlays(t *testing.T) {
 	usage := func() (json.RawMessage, error) { return json.RawMessage(`{}`), nil }
 	const allInHand, outageHand, hands = 1, 2, 12
 
-	tables, h := testTables(tableConfig{5, 10, 200, false})
-	tbl := tables[0]
-	tbl.now, tbl.pause = time.Now, func(time.Duration) {}
-	tbl.floor.saver = &fakeSaver{fails: 1}
-	tbl.waitToRetry = func(context.Context, time.Duration) {}
+	var tbl *Table
 	decide := func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
 		r := reply("FOLD", 0)
 		switch tbl.gs.HandNumber {
@@ -179,9 +167,14 @@ func TestPagesAreReadWhileATablePlays(t *testing.T) {
 		r.PromptVersion, r.Provider = "v1", "test"
 		return &r, nil
 	}
-	tbl.floor.models = fakeModels{decide: decide, usage: usage}
-	c := newTestCache(func() ([]history.HandRecord, error) { return nil, nil })
-	c.hub, c.tableKeys = h, []string{tbl.cfg.key()}
+	none := fakeLoader{all: func() ([]history.HandRecord, error) { return nil, nil }}
+	s := NewServer(Config{Tables: []tableConfig{{5, 10, 200, false}}, DailyCallCap: 1000, Pace: 1e-6},
+		fakeModels{decide: decide, usage: usage}, store.Store{Saver: &fakeSaver{fails: 1}, Loader: none})
+	tbl = s.tables[0]
+	tbl.seatLineup([]string{"A", "B", "C"})
+	tbl.pause, tbl.waitToRetry = func(time.Duration) {}, func(context.Context, time.Duration) {}
+	c, h := s.stats, s.floor.hub
+	c.minGap = 0
 	c.recompute()
 	go c.run()
 	saved, runOuts := 0, 0
@@ -204,7 +197,7 @@ func TestPagesAreReadWhileATablePlays(t *testing.T) {
 		}
 	}
 	reads := []func() error{
-		get((&Server{floor: tbl.floor, tables: tables, now: time.Now}).handleUsage, "/api/usage"),
+		get(s.handleUsage, "/api/usage"),
 		get(c.handleTimeline, "/api/stats/timeline"),
 		func() error {
 			if len(received(t, h.since(0, true, false))) != 2 {

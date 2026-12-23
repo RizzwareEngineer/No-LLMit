@@ -14,50 +14,57 @@ import (
 )
 
 type Server struct {
-	models modelService
-	saved  store.Store
-	floor  *floor
-	tables []*Table
-	now    func() time.Time
+	port     int
+	floor    *floor
+	stats    *statsCache
+	tables   []*Table
+	waitlist *waitlist
+	now      func() time.Time
 
 	usageMu  sync.Mutex
 	usageAt  time.Time
 	usageLLM json.RawMessage
 }
 
-func NewServer(models modelService, saved store.Store) *Server {
-	return &Server{models: models, saved: saved, now: time.Now}
+func NewServer(c Config, models modelService, saved store.Store) *Server {
+	f := newFloor(c, models, saved.Saver)
+	s := &Server{
+		port:     c.Port,
+		floor:    f,
+		stats:    newStatsCache(f.hub, saved.Loader),
+		waitlist: newWaitlist(saved.Waitlist, c.WaitlistDailyMax, c.SiteURL),
+		now:      time.Now,
+	}
+	f.onSaved = s.stats.Add
+	for i, cfg := range c.Tables {
+		s.tables = append(s.tables, NewTable(f, cfg, i))
+		s.stats.tableKeys = append(s.stats.tableKeys, cfg.key())
+		log.Printf("Table %s: blinds %d/%d, starting stack %d, off %t", cfg.key(), cfg.SmallBlind, cfg.BigBlind, cfg.startingStack(), cfg.Off)
+	}
+	return s
 }
 
 const httpShutdownTimeout = 5 * time.Second
 
-func (s *Server) Start(ctx context.Context, c Config) error {
-	s.floor = newFloor(c, s.models, s.saved.Saver)
-	stats := newStatsCache(s.floor.hub, s.saved.Loader)
-	s.floor.onSaved = stats.Add
-	for i, cfg := range c.Tables {
-		s.tables = append(s.tables, NewTable(s.floor, cfg, i))
-		stats.tableKeys = append(stats.tableKeys, cfg.key())
-		log.Printf("Table %s: blinds %d/%d, starting stack %d, off %t", cfg.key(), cfg.SmallBlind, cfg.BigBlind, cfg.startingStack(), cfg.Off)
-	}
+func (s *Server) Start(ctx context.Context) error {
 	go func() {
-		seated, budget := lineup(s.models, lineupWait)
+		seated, budget := lineup(s.floor.models, lineupWait)
 		s.floor.turnBudget = budget
 		for _, t := range s.tables {
 			t.seatLineup(seated)
 		}
-		stats.seated = seated
-		go stats.run()
+		s.stats.seated = seated
+		go s.stats.run()
 		for _, t := range s.tables {
 			go t.Run(ctx)
 		}
 	}()
 
-	addr := fmt.Sprintf(":%d", c.Port)
+	addr := fmt.Sprintf(":%d", s.port)
 	log.Printf("Starting server on %s", addr)
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           s.routes(stats, c),
+		Handler:           s.routes(),
 		BaseContext:       func(net.Listener) context.Context { return ctx },
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
@@ -106,13 +113,13 @@ type usagePayload struct {
 	Tables map[string]TableCalls `json:"tables"`
 }
 
-func (s *Server) routes(stats *statsCache, c Config) *http.ServeMux {
+func (s *Server) routes() *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/live", handleCORS(s.floor.hub.handleStream))
 	mux.HandleFunc("/health", handleHealth)
 	mux.HandleFunc("/api/usage", handleCORS(s.handleUsage))
-	mux.HandleFunc("/api/stats/timeline", handleCORS(stats.handleTimeline))
-	mux.HandleFunc("/api/waitlist", handleCORS(newWaitlist(s.saved.Waitlist, c.WaitlistDailyMax, c.SiteURL).ServeHTTP))
+	mux.HandleFunc("/api/stats/timeline", handleCORS(s.stats.handleTimeline))
+	mux.HandleFunc("/api/waitlist", handleCORS(s.waitlist.ServeHTTP))
 	return mux
 }
 
