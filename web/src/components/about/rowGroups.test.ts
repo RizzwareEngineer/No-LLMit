@@ -157,7 +157,7 @@ test('the example reads as its own prompt and reply', () => {
 });
 
 test('action words are the exporter\'s: lower case, all_in, and a raise with nothing to call is a bet', () => {
-  assert.deepEqual(['FOLD', 'ALL-IN', 'ALL_IN', 'RAISE', 'CALL'].map(a => datasetWord(a)), ['fold', 'all_in', 'all_in', 'raise', 'call']);
+  assert.deepEqual(['FOLD', 'ALL_IN', 'RAISE', 'CALL'].map(a => datasetWord(a)), ['fold', 'all_in', 'raise', 'call']);
   assert.equal(datasetWord('RAISE', ['FOLD', 'CHECK', 'BET']), 'bet');
   assert.equal(datasetWord(null), null);
 });

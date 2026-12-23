@@ -8,5 +8,3 @@ export const APPLIED: Record<string, string> = { FOLD: 'folded', CHECK: 'checked
 export const actionLabel = (a: string) => a.replace('_', '-');
 
 export const carriesAmount = (action: string, amount: number) => amount > 0 && action !== 'FOLD' && action !== 'CHECK';
-
-export const actionCode = (a: string) => a.toUpperCase().replace('-', '_');

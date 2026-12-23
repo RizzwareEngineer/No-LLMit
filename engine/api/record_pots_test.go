@@ -17,7 +17,6 @@ import (
 	"github.com/rizzwareengineer/no-LLMit/engine/client"
 	"github.com/rizzwareengineer/no-LLMit/engine/game"
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
-	"github.com/rizzwareengineer/no-LLMit/engine/stats"
 	"github.com/rizzwareengineer/no-LLMit/engine/store"
 )
 
@@ -83,7 +82,7 @@ func TestEveryWinnerOfASplitPotWithAnOddChipIsSavedPaidAndCountedAsAWinner(t *te
 	if want := map[int]int{0: 6 - 10, 1: -5, 2: 16 - 4, 3: 7 - 10}; !maps.Equal(h.Result.Net, want) || !maps.Equal(netFromThePots(h), want) {
 		t.Errorf("net %v and from the pots %v, want %v", h.Result.Net, netFromThePots(h), want)
 	}
-	for _, m := range stats.Compute([]history.HandRecord{h}).Models {
+	for _, m := range statsOf(projectAll([]history.HandRecord{h})).Models {
 		if folded := m.Name == "B"; folded != (m.WSD == nil) || !folded && *m.WSD != 1 {
 			t.Errorf("%s won at showdown %v, want 1 for each of the three winners and nothing for the folded B", m.Name, m.WSD)
 		}

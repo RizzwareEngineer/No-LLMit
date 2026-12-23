@@ -232,6 +232,10 @@ func TestRebuyInAVoidedHandIsFlaggedOnTheNextHand(t *testing.T) {
 	if len(saved) != 1 || !saved[0].Seats[1].Rebought || saved[0].ButtonSeat != button || saved[0].HandNumber != number+2 {
 		t.Errorf("next hand: saved %+v, want hand %d with B rebought and the button still on seat %d", saved, number+2, button)
 	}
+	tbl.playHand(context.Background())
+	if len(saved) != 2 || saved[1].Seats[1].Rebought {
+		t.Errorf("the hand after it: saved %+v, want B no longer marked as rebought", saved)
+	}
 }
 
 func fakeClock(tbl *Table, at time.Time) *time.Time {

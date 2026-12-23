@@ -1,5 +1,4 @@
 import { DATA_COLS, type ColKey, type DataRow } from './log';
-import { actionCode } from '@/lib/actions';
 import { EXAMPLE_REPLY, EXAMPLE_USER_PROMPT } from './systemPrompt';
 
 export type RowField = [string, unknown, boolean];
@@ -33,9 +32,8 @@ const TITLE = Object.fromEntries(DATA_COLS.map(c => [c.k, c.label])) as Record<C
 const SIZED = ['BET', 'RAISE'];
 export function datasetWord(action: string | null | undefined, legalKinds: string[] = []): string | null {
   if (!action) return null;
-  const k = actionCode(action);
-  if (k === 'RAISE' && legalKinds.includes('BET')) return 'bet';
-  return k.toLowerCase();
+  if (action === 'RAISE' && legalKinds.includes('BET')) return 'bet';
+  return action.toLowerCase();
 }
 function playedWord(r: DataRow): string {
   if (r.action !== 'ALL_IN') return datasetWord(r.action) ?? '';
