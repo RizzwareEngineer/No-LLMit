@@ -103,3 +103,26 @@ func TestTheHandEndStatsMessageCarriesChangesThatRebuildTheRoundedFullStats(t *t
 		t.Errorf("%d curve tails and %d whole curves; want both, the stride changes at 200 hands", tails, wholes)
 	}
 }
+
+func TestAChangeHoldsTheNewEndOfEachCurveAndTheWholeCurveWhenItsStepChanged(t *testing.T) {
+	model := func(name string, step, hands int) stats.Model {
+		m := stats.Model{Name: name, Hands: hands}
+		for hand := 0; hand <= hands; hand += step {
+			m.CumulativeBB = append(m.CumulativeBB, [2]float64{float64(hand), float64(hand)})
+			m.CumulativeAIEVBB = append(m.CumulativeAIEVBB, [2]float64{float64(hand), float64(2 * hand)})
+		}
+		return m
+	}
+	was := stats.Stats{Models: []stats.Model{model("played", 1, 5), model("sat out", 1, 5), model("at a new step", 1, 5)}}
+	now := stats.Stats{Models: []stats.Model{model("at a new step", 2, 6), model("played", 1, 6), model("sat out", 1, 5), model("new", 1, 2)}}
+	change := changeBetween(was, now)
+	if want := []string{"at a new step", "played", "sat out", "new"}; !reflect.DeepEqual(change.ModelNames, want) {
+		t.Errorf("model names %v, want %v", change.ModelNames, want)
+	}
+	from := 6
+	end := model("played", 1, 6)
+	end.CumulativeBB, end.CumulativeAIEVBB = end.CumulativeBB[from:], end.CumulativeAIEVBB[from:]
+	if want := []rowChange{{Model: now.Models[0]}, {end, &from, &from}, {Model: now.Models[3]}}; !reflect.DeepEqual(change.Changed, want) {
+		t.Errorf("changed %+v, want %+v", change.Changed, want)
+	}
+}

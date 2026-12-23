@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"reflect"
 	"slices"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -162,14 +163,19 @@ func (c *statsCache) getTimeline() (int, stats.Timeline) {
 func TestStatsPollsOnlyNewHands(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		hands := statsHands(t)
+		var mu sync.Mutex
 		loads, since := 0, []time.Time{}
 		c := newTestCache(nil)
 		c.saved = fakeLoader{
 			all: func() ([]history.HandRecord, error) {
+				mu.Lock()
+				defer mu.Unlock()
 				loads++
 				return hands[:2:2], nil
 			},
 			new: func(s time.Time, each store.EachHand) error {
+				mu.Lock()
+				defer mu.Unlock()
 				if since = append(since, s); len(since) > 1 {
 					each(hands[2])
 					each(hands[3])
@@ -182,6 +188,8 @@ func TestStatsPollsOnlyNewHands(t *testing.T) {
 		want := func(hands, polls int) {
 			t.Helper()
 			synctest.Wait()
+			mu.Lock()
+			defer mu.Unlock()
 			if _, s := fullStats(t, c); s.Scope.Hands != hands || loads != 1 || len(since) != polls {
 				t.Errorf("%d hands after %d full loads and %d polls, want %d after 1 and %d", s.Scope.Hands, loads, len(since), hands, polls)
 			}
