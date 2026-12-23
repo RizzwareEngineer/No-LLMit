@@ -78,13 +78,6 @@ pre, code, kbd, samp { font-family: inherit; }
 
 :root {
   color-scheme: light;
-  --page: var(--color-page);
-  --ink: var(--color-ink);
-  --muted: var(--color-muted);
-  --win: var(--color-win);
-  --club: var(--color-club);
-  --loss: var(--color-loss);
-  --win-tint: var(--color-win-tint);
 }
 
 [data-usage-mock] { font-size: 11px; }
@@ -210,10 +203,6 @@ dialog.drawer::backdrop {
   opacity: 0;
   pointer-events: none;
   animation: seat-glow 6s ease-in-out infinite;
-}
-
-.border-notion {
-  border-color: var(--color-line);
 }
 
 @keyframes seat-glow {
