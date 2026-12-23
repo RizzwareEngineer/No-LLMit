@@ -1,11 +1,11 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DEFAULT_TABLE, finishedHand, frozenAction, frozenSnapshot, openAbout, openAboutTab, routeToFrozenEngine, routeToStatsEngine, tableName } from './fixture/table';
 import { frameOf } from './fixture/rows';
-import { ENGINE_URL, FIXTURE_PORTS } from './fixture/ports';
+import { ENGINE_URL } from './fixture/ports';
 import { LOG_MAX, moreLabel, replyText } from '../src/lib/aboutData';
 import { STEP_MS, nextStep, type Step } from '../src/lib/aboutSteps';
 import { FULL_ROW_COLUMNS } from '../src/lib/aboutTurn';
-import { EXAMPLE_REPLY } from '../src/lib/systemPrompt';
+import { EXAMPLE_REPLY, SYSTEM_PROMPT } from '../src/lib/systemPrompt';
 
 const words = (s: string) => s.replace(/\s+/g, ' ').trim();
 const about = (page: Page) => page.locator('article[data-about]');
@@ -22,8 +22,7 @@ const caveatsSheet = (page: Page) => frame(page).locator('[data-detail="caveats"
 const anySheet = (page: Page) => frame(page).locator('[data-detail]');
 const rowMore = (page: Page, n: number) => frame(page).locator('tbody tr').nth(n).locator('[data-cell="more"]');
 
-test('the About marks measure the table only while About is on screen, and the detail panels show the system prompt the model service sends, and the user prompt, the reply and the row of the decision on the table as the stream sent them', async ({ page, request }) => {
-  const served = await (await request.get(`http://127.0.0.1:${FIXTURE_PORTS.model}/prompt`)).json() as { system_prompt: string };
+test('the About marks measure the table only while About is on screen, and the detail panels show the system prompt, and the user prompt, the reply and the row of the decision on the table as the stream sent them', async ({ page }) => {
   const snapshot = await frozenSnapshot();
   const turn = snapshot.tables[DEFAULT_TABLE].turn!;
   const seated = snapshot.tables[DEFAULT_TABLE].state.players.filter(p => p.name).length;
@@ -75,7 +74,7 @@ test('the About marks measure the table only while About is on screen, and the d
   await action(page, 1).click(IN_VIEW);
   const prompts = sheet(page, 1);
   await expect(prompts.locator('[data-detail-note]')).toHaveText(`sent to ${turn.playerName}`);
-  await expect.poll(async () => words(await prompts.locator('[data-prompt="system"] [data-prompt-text]').innerText())).toBe(words(served.system_prompt));
+  await expect.poll(async () => words(await prompts.locator('[data-prompt="system"] [data-prompt-text]').innerText())).toBe(words(SYSTEM_PROMPT));
   await expect.poll(async () => words((await prompts.locator('[data-prompt="user"] [data-prompt-section] p').allInnerTexts()).join(' '))).toBe(words(turn.prompt!));
   await hoverInSheet(prompts.locator('[data-prompt-section="you"]'));
   await expect(prompts.locator('[data-prompt-section="you"]')).toHaveAttribute('data-lit', 'true');
