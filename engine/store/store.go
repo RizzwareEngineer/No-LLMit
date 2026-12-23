@@ -36,9 +36,9 @@ type Waitlist interface {
 }
 
 type Store struct {
-	HandSaver
-	HandLoader
-	Waitlist
+	Saver    HandSaver
+	Loader   HandLoader
+	Waitlist Waitlist
 }
 
 func Open(supabaseURL, supabaseKey, dir string) Store {

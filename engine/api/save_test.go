@@ -298,7 +298,7 @@ func fakeSupabase(t *testing.T) (store.HandSaver, *[]rpcBody) {
 		got = append(got, b)
 	}))
 	t.Cleanup(srv.Close)
-	return store.Open(srv.URL, "k", ""), &got
+	return store.Open(srv.URL, "k", "").Saver, &got
 }
 
 var (

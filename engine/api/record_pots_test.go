@@ -117,7 +117,7 @@ func TestAHandTheEngineRecordsIsReadByEveryReader(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "hands.jsonl"), append(line, '\n'), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	loaded, err := loadedFrom(store.Open("", "", dir))
+	loaded, err := loadedFrom(store.Open("", "", dir).Loader)
 	if err != nil || len(loaded) != 1 || !reflect.DeepEqual(loaded[0].Result, record.Result) {
 		t.Errorf("the stats loader read %d hands, %v", len(loaded), err)
 	}
@@ -129,7 +129,7 @@ func TestAHandTheEngineRecordsIsReadByEveryReader(t *testing.T) {
 		w.Write([]byte(page))
 	}))
 	defer database.Close()
-	fromPage, err := loadedFrom(store.Open(database.URL, "k", ""))
+	fromPage, err := loadedFrom(store.Open(database.URL, "k", "").Loader)
 	if err != nil || len(fromPage) != 1 {
 		t.Errorf("the database page reader passed on %d hands, %v", len(fromPage), err)
 	}

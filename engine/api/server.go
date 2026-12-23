@@ -34,9 +34,9 @@ const httpShutdownTimeout = 5 * time.Second
 
 func (s *Server) Start(ctx context.Context, c Config) error {
 	s.hub, s.floor = newHub(), newFloor(c)
-	stats := newStatsCache(s.hub, s.saved)
+	stats := newStatsCache(s.hub, s.saved.Loader)
 	for i, cfg := range c.Tables {
-		s.tables = append(s.tables, NewTable(s.hub, s.floor, cfg, i, s.models, s.saved, stats.Add))
+		s.tables = append(s.tables, NewTable(s.hub, s.floor, cfg, i, s.models, s.saved.Saver, stats.Add))
 		stats.tableKeys = append(stats.tableKeys, cfg.key())
 		log.Printf("Table %s: blinds %d/%d, starting stack %d, off %t", cfg.key(), cfg.SmallBlind, cfg.BigBlind, cfg.startingStack(), cfg.Off)
 	}
@@ -112,7 +112,7 @@ func (s *Server) routes(stats *statsCache, c Config) *http.ServeMux {
 	mux.HandleFunc("/health", handleHealth)
 	mux.HandleFunc("/api/usage", handleCORS(s.handleUsage))
 	mux.HandleFunc("/api/stats/timeline", handleCORS(stats.handleTimeline))
-	mux.HandleFunc("/api/waitlist", handleCORS(newWaitlist(s.saved, c.WaitlistDailyMax, c.SiteURL).ServeHTTP))
+	mux.HandleFunc("/api/waitlist", handleCORS(newWaitlist(s.saved.Waitlist, c.WaitlistDailyMax, c.SiteURL).ServeHTTP))
 	return mux
 }
 

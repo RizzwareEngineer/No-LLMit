@@ -146,7 +146,7 @@ func TestASavedHandWithoutAnAllInEVIsLeftOutOfTheStats(t *testing.T) {
 	hands[4].AIEV = nil
 	dir := t.TempDir()
 	writeHands(t, dir, hands)
-	c := newStatsCache(newHub(), store.Open("", "", dir))
+	c := newStatsCache(newHub(), store.Open("", "", dir).Loader)
 	go c.run()
 	waitFor(t, "the load", func() bool { raw, _ := fullStats(t, c); return raw != nil })
 	_, got := fullStats(t, c)

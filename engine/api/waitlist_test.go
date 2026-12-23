@@ -16,7 +16,7 @@ import (
 	"github.com/rizzwareengineer/no-LLMit/engine/store"
 )
 
-func emptyWaitlist() store.Waitlist { return store.Open("", "", "") }
+func emptyWaitlist() store.Waitlist { return store.Open("", "", "").Waitlist }
 
 func waitlistCall(t *testing.T, h http.Handler, method, body string) (int, map[string]any) {
 	t.Helper()
@@ -146,7 +146,7 @@ func TestWaitlistSupabase(t *testing.T) {
 
 func waitlistThroughTheCountsLife(t *testing.T, fake *fakePostgREST) {
 	const remembered = 30 * time.Second
-	h := newWaitlist(store.Open("https://x.supabase.co", "k", ""), defaultWaitlistDailyMax, "https://no-llmit.com")
+	h := newWaitlist(store.Open("https://x.supabase.co", "k", "").Waitlist, defaultWaitlistDailyMax, "https://no-llmit.com")
 
 	if code, out := waitlistCall(t, h, "GET", ""); code != 200 || out["count"] != 0.0 {
 		t.Errorf(`GET empty ("*/0"): %d %v`, code, out)
@@ -198,7 +198,7 @@ func TestWaitlistSupabaseDownFromTheStart(t *testing.T) {
 	fake := &fakePostgREST{emails: map[string]bool{}, down: true}
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
-	h := newWaitlist(store.Open(srv.URL, "k", ""), defaultWaitlistDailyMax, "https://no-llmit.com")
+	h := newWaitlist(store.Open(srv.URL, "k", "").Waitlist, defaultWaitlistDailyMax, "https://no-llmit.com")
 	for range 3 {
 		if code, out := waitlistCall(t, h, "GET", ""); code != 503 || out["error"] != "unavailable" {
 			t.Errorf("GET: %d %v", code, out)
@@ -213,7 +213,7 @@ func TestWaitlistStoredSignUpWithoutCount(t *testing.T) {
 	fake := &fakePostgREST{emails: map[string]bool{}, countDown: true}
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
-	h := newWaitlist(store.Open(srv.URL, "k", ""), defaultWaitlistDailyMax, "https://no-llmit.com")
+	h := newWaitlist(store.Open(srv.URL, "k", "").Waitlist, defaultWaitlistDailyMax, "https://no-llmit.com")
 	if code, out := waitlistCall(t, h, "POST", `{"email": "ada@example.com"}`); code != 201 || out["count"] != nil || out["error"] != nil {
 		t.Errorf("POST new, count failing: %d %v", code, out)
 	}
@@ -229,7 +229,7 @@ func TestWaitlistCountsOnceUnderABurst(t *testing.T) {
 	fake := &fakePostgREST{emails: map[string]bool{"ada@example.com": true}}
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
-	h := newWaitlist(store.Open(srv.URL, "k", ""), defaultWaitlistDailyMax, "https://no-llmit.com")
+	h := newWaitlist(store.Open(srv.URL, "k", "").Waitlist, defaultWaitlistDailyMax, "https://no-llmit.com")
 	var wg sync.WaitGroup
 	for range 50 {
 		wg.Add(1)

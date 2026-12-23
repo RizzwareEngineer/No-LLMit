@@ -26,16 +26,16 @@ func handOf(id, provider string) *Hand {
 
 func useAll(t *testing.T, s Store) (ids []string) {
 	t.Helper()
-	if err := s.Save(handOf("h1", "openrouter")); err != nil {
+	if err := s.Saver.Save(handOf("h1", "openrouter")); err != nil {
 		t.Error(err)
 	}
-	if added, err := s.Add("ada@example.com"); err != nil || !added {
+	if added, err := s.Waitlist.Add("ada@example.com"); err != nil || !added {
 		t.Errorf("added %v, %v", added, err)
 	}
-	if n, err := s.Count(); err != nil || n != 1 {
+	if n, err := s.Waitlist.Count(); err != nil || n != 1 {
 		t.Errorf("%d on the waitlist, %v; want 1", n, err)
 	}
-	hands, err := collect(s.LoadAll)
+	hands, err := collect(s.Loader.LoadAll)
 	if err != nil {
 		t.Error(err)
 	}
@@ -73,7 +73,7 @@ func TestWithAnAddressHandsStatisticsAndWaitlistAllGoThereWithTheKey(t *testing.
 	if !slices.Equal(asked, want) {
 		t.Errorf("asked %q, want %q", asked, want)
 	}
-	if err := s.Save(handOf("m1", "mock")); !errors.Is(err, ErrMockHand) || len(asked) != len(want) {
+	if err := s.Saver.Save(handOf("m1", "mock")); !errors.Is(err, ErrMockHand) || len(asked) != len(want) {
 		t.Errorf("a mock hand: %v after %d requests, want it refused and not sent", err, len(asked)-len(want))
 	}
 	if _, err := os.Stat(dir); !os.IsNotExist(err) {
@@ -84,13 +84,13 @@ func TestWithAnAddressHandsStatisticsAndWaitlistAllGoThereWithTheKey(t *testing.
 func TestWithoutAnAddressHandsGoIntoTheFolderAndTheWaitlistStaysInMemory(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "data")
 	s := Open("", "", dir)
-	if hands, err := collect(s.LoadAll); err != nil || len(hands) != 0 {
+	if hands, err := collect(s.Loader.LoadAll); err != nil || len(hands) != 0 {
 		t.Errorf("before the first hand: %d hands, %v", len(hands), err)
 	}
 	if ids := useAll(t, s); !slices.Equal(ids, []string{"h1"}) {
 		t.Errorf("read back %v, want the saved h1", ids)
 	}
-	if err := s.Save(handOf("m1", "mock")); err != nil {
+	if err := s.Saver.Save(handOf("m1", "mock")); err != nil {
 		t.Error(err)
 	}
 	var files []string
@@ -101,13 +101,13 @@ func TestWithoutAnAddressHandsGoIntoTheFolderAndTheWaitlistStaysInMemory(t *test
 	if !slices.Equal(files, []string{"hands.jsonl", "prompts.jsonl"}) {
 		t.Errorf("the folder holds %v", files)
 	}
-	if hands, err := collect(Open("", "", dir).LoadAll); err != nil || len(hands) != 2 || !reflect.DeepEqual(hands[1], handOf("m1", "mock").Record) {
+	if hands, err := collect(Open("", "", dir).Loader.LoadAll); err != nil || len(hands) != 2 || !reflect.DeepEqual(hands[1], handOf("m1", "mock").Record) {
 		t.Errorf("a new start reads %+v, %v; want the mock hand too", hands, err)
 	}
-	if hands, err := collect(func(each EachHand) error { return s.LoadNew(time.Time{}, each) }); err != nil || len(hands) != 0 {
+	if hands, err := collect(func(each EachHand) error { return s.Loader.LoadNew(time.Time{}, each) }); err != nil || len(hands) != 0 {
 		t.Errorf("a poll read %d hands from the files, %v; they are read once", len(hands), err)
 	}
-	if n, err := Open("", "", dir).Count(); err != nil || n != 0 {
+	if n, err := Open("", "", dir).Waitlist.Count(); err != nil || n != 0 {
 		t.Errorf("a new start counts %d on the waitlist, %v; want the list only in memory", n, err)
 	}
 }
@@ -119,9 +119,9 @@ func TestAFailureNeverShowsTheKey(t *testing.T) {
 	gone.Close()
 	for _, url := range []string{refusing.URL, gone.URL} {
 		s := Open(url, "s3cret-key", "")
-		_, added := s.Add("ada@example.com")
-		_, counted := s.Count()
-		for _, err := range []error{s.Save(handOf("h1", "openrouter")), s.LoadAll(func(history.HandRecord) {}), added, counted} {
+		_, added := s.Waitlist.Add("ada@example.com")
+		_, counted := s.Waitlist.Count()
+		for _, err := range []error{s.Saver.Save(handOf("h1", "openrouter")), s.Loader.LoadAll(func(history.HandRecord) {}), added, counted} {
 			if err == nil || strings.Contains(err.Error(), "s3cret-key") {
 				t.Errorf("%s: %v; want an error without the key", url, err)
 			}
