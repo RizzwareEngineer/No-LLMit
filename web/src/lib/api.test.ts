@@ -27,10 +27,10 @@ class FakeEventSource {
 const m = (seq: number, type: string, payload: unknown, table?: string) => ({ seq, type, payload, ...(table ? { table } : {}) }) as ServerMessage;
 const gs = (handNumber: number, more: Record<string, unknown> = {}) => ({ handNumber, players: [], pot: 0, ...more });
 const seat = (playerIdx: number, playerName: string) => ({ playerIdx, playerName });
-const pnlA0 = { hands: 3, models: [{ name: 'A', net: 5 }] }, pnlA1 = { hands: 4, models: [{ name: 'A', net: 9 }] }, pnlB0 = { hands: 2, models: [] };
-const row = (state: unknown, stats: unknown, more: Record<string, unknown> = {}) => ({ startingStack: 2000, stats, state, turn: null, turnApplied: false, notice: null, buttonCards: [], buttonWinner: null, ...more });
+const capD = { kind: 'cap', message: 'd' };
+const row = (state: unknown, more: Record<string, unknown> = {}) => ({ startingStack: 2000, state, turn: null, turnApplied: false, notice: null, buttonCards: [], buttonWinner: null, ...more });
 
-const S0 = m(10, 'snapshot', { tables: { tbl_a: row(gs(4), pnlA0), tbl_b: row(gs(7), pnlB0, { notice: { kind: 'cap', message: 'old' } }) } });
+const S0 = m(10, 'snapshot', { tables: { tbl_a: row(gs(4)), tbl_b: row(gs(7), { notice: { kind: 'cap', message: 'old' } }), tbl_d: row(gs(2)) } });
 const F0 = m(9, 'stats', { generated_at: 'a', seated: [], models: [{ name: 'A', hands: 1, cumulative_bb: [[1, 1]] }, { name: 'B', hands: 1 }] });
 const RING = [
   m(11, 'hand_start', { handNumber: 5 }, 'tbl_a'),
@@ -42,14 +42,14 @@ const RING = [
   m(17, 'table_notice', { kind: 'cap', message: 'x' }, 'tbl_b'),
   m(18, 'llm_action', { turn: 1, ...seat(1, 'B'), action: 'CALL', amount: 20, reason: 'odds' }, 'tbl_a'),
   m(19, 'stats', { generated_at: 'b', seated: [], model_names: ['A', 'B'], changed: [{ name: 'A', hands: 2, cumulative_bb: [[2, 3]], cumulative_bb_from: 1 }] }),
-  m(20, 'table_stats', pnlA1, 'tbl_a'),
+  m(20, 'table_notice', capD, 'tbl_d'),
   m(21, 'game_state', gs(5, { pot: 40 }), 'tbl_a'),
   m(22, 'hand_start', { handNumber: 8 }, 'tbl_b'),
   m(23, 'game_state', gs(8), 'tbl_b'),
   m(24, 'hand_start', { handNumber: 6 }, 'tbl_a'),
   m(25, 'game_state', gs(6), 'tbl_a'),
 ];
-const SN = m(25, 'snapshot', { tables: { tbl_a: row(gs(6), pnlA1), tbl_b: row(gs(8), pnlB0) } });
+const SN = m(25, 'snapshot', { tables: { tbl_a: row(gs(6)), tbl_b: row(gs(8)), tbl_d: row(gs(2), { notice: capD }) } });
 const FN = m(19, 'stats', { generated_at: 'b', seated: [], models: [{ name: 'A', hands: 2, cumulative_bb: [[1, 1], [2, 3]] }, { name: 'B', hands: 1 }] });
 
 type Snap = { snapshot: ServerMessage; stats: ServerMessage };
@@ -177,7 +177,7 @@ describe('a dropped stream resumes where it left off and ends in the same state 
   });
 
   it('after an engine restart the old id is refused and the page holds exactly what a fresh visitor gets', () => {
-    const S1 = m(3, 'snapshot', { tables: { tbl_c: row(gs(1), pnlB0) } });
+    const S1 = m(3, 'snapshot', { tables: { tbl_c: row(gs(1)) } });
     const F1 = m(2, 'stats', { generated_at: 'z', seated: [], models: [{ name: 'C', hands: 0 }] });
     const restarted = new FakeEngine(BASE + 5_000_000, 50, [], { 3: { snapshot: S1, stats: F1 } }, 3);
     const b = firstVisit(engine(), 16);

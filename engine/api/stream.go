@@ -36,7 +36,6 @@ type frame struct {
 type tableSnap struct {
 	Off           bool                 `json:"off,omitempty"`
 	StartingStack int                  `json:"startingStack"`
-	Stats         json.RawMessage      `json:"stats,omitempty"`
 	State         GameStatePayload     `json:"state"`
 	Turn          *ServerMessage       `json:"turn"`
 	TurnApplied   bool                 `json:"turnApplied"`
@@ -48,18 +47,17 @@ type tableSnap struct {
 }
 
 type hub struct {
-	mu         sync.RWMutex
-	seq        uint64
-	base       uint64
-	ver        uint64
-	ring       []frame
-	tables     map[string]*tableSnap
-	stats      []byte
-	statsZ     []byte
-	statsSeq   uint64
-	tableStats map[string]json.RawMessage
-	wake       chan struct{}
-	open       atomic.Int64
+	mu       sync.RWMutex
+	seq      uint64
+	base     uint64
+	ver      uint64
+	ring     []frame
+	tables   map[string]*tableSnap
+	stats    []byte
+	statsZ   []byte
+	statsSeq uint64
+	wake     chan struct{}
+	open     atomic.Int64
 
 	snapMu sync.Mutex
 	snapT  *snapTemplate
@@ -71,7 +69,7 @@ type hub struct {
 }
 
 func newHubFor(n int) *hub {
-	return &hub{ring: make([]frame, ringSize*max(n, 1)), base: uint64(time.Now().UnixMilli()) * 1000, tables: map[string]*tableSnap{}, tableStats: map[string]json.RawMessage{}, wake: make(chan struct{}), addrs: map[string]int{}}
+	return &hub{ring: make([]frame, ringSize*max(n, 1)), base: uint64(time.Now().UnixMilli()) * 1000, tables: map[string]*tableSnap{}, wake: make(chan struct{}), addrs: map[string]int{}}
 }
 
 type envelope struct {
@@ -93,7 +91,7 @@ func (h *hub) publish(table string, snap *tableSnap, statsFull []byte, msgs ...S
 	}
 	var stats []byte
 	var statsPack packedBody
-	if statsFull != nil && table == "" {
+	if statsFull != nil {
 		stats = append(append([]byte(`{"type":"stats","payload":`), statsFull...), '}')
 		statsPack = packBody(stats)
 	}
@@ -106,9 +104,6 @@ func (h *hub) publish(table string, snap *tableSnap, statsFull []byte, msgs ...S
 	h.ver++
 	if snap != nil {
 		h.tables[table] = snap
-	}
-	if statsFull != nil && table != "" {
-		h.tableStats[table] = statsFull
 	}
 	if stats != nil {
 		h.stats = sseFrame(h.seq, stats)
@@ -152,19 +147,18 @@ func sseFrame(seq uint64, body []byte) []byte {
 }
 
 type view struct {
-	seq        uint64
-	ver        uint64
-	frames     [][]byte
-	wire       [][]byte
-	packed     [][]byte
-	snap       bool
-	tables     map[string]*tableSnap
-	tableStats map[string]json.RawMessage
-	stats      []byte
-	statsZ     []byte
-	statsSeq   uint64
-	wake       <-chan struct{}
-	h          *hub
+	seq      uint64
+	ver      uint64
+	frames   [][]byte
+	wire     [][]byte
+	packed   [][]byte
+	snap     bool
+	tables   map[string]*tableSnap
+	stats    []byte
+	statsZ   []byte
+	statsSeq uint64
+	wake     <-chan struct{}
+	h        *hub
 }
 
 func (h *hub) since(last uint64, first bool) view {
@@ -185,7 +179,7 @@ func (h *hub) since(last uint64, first bool) view {
 		}
 	}
 	v.frames, v.wire, v.packed = nil, nil, nil
-	v.snap, v.tables, v.tableStats, v.stats, v.statsZ, v.statsSeq = true, maps.Clone(h.tables), maps.Clone(h.tableStats), h.stats, h.statsZ, h.statsSeq
+	v.snap, v.tables, v.stats, v.statsZ, v.statsSeq = true, maps.Clone(h.tables), h.stats, h.statsZ, h.statsSeq
 	return v
 }
 
@@ -220,7 +214,6 @@ func (v view) template() (*snapTemplate, error) {
 	t := &snapTemplate{ver: v.ver, parts: make([][]byte, len(ids)), next: make([]time.Time, len(ids)), start: make([]time.Time, len(ids))}
 	for i, id := range ids {
 		c := *v.tables[id]
-		c.Stats = v.tableStats[id]
 		c.State.NextHandInMs = 0
 		if !c.nextHandAt.IsZero() {
 			c.State.NextHandInMs, t.next[i] = sentinel, c.nextHandAt

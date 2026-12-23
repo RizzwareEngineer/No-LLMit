@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
-	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -61,7 +60,7 @@ func TestAHandWithoutAStoredAllInEVCountsAtItsAllInEVInTheNextStats(t *testing.T
 	}
 	check := func(t *testing.T, c *statsCache) {
 		t.Helper()
-		_, s := c.get("/api/stats")
+		_, s := fullStats(t, c)
 		if s.Scope.Hands != len(bare) {
 			t.Fatalf("%d hands, want %d", s.Scope.Hands, len(bare))
 		}
@@ -84,8 +83,9 @@ func TestAHandWithoutAStoredAllInEVCountsAtItsAllInEVInTheNextStats(t *testing.T
 		t.Setenv("SUPABASE_URL", "")
 		writeHands(t, dir, bare)
 		c := newStatsCache()
+		c.hub = newHub()
 		go c.run()
-		waitFor(t, "the load", func() bool { code, _ := c.get("/api/stats"); return code == http.StatusOK })
+		waitFor(t, "the load", func() bool { raw, _ := fullStats(t, c); return raw != nil })
 		check(t, c)
 	})
 	t.Run("added", func(t *testing.T) {

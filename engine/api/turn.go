@@ -68,7 +68,6 @@ func (t *Table) playTurn(day string) {
 	t.publish(ServerMessage{Type: MsgGameState})
 	t.mu.Unlock()
 
-	t.showWinChances()
 	t.sleep(postActionDelay)
 }
 

@@ -3,10 +3,11 @@ import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { brotliDecompressSync } from 'node:zlib';
 import { expect, test, type Page } from '@playwright/test';
-import { DEFAULT_TABLE, addressTrail, engineSnapshot, expectedTable, frozenSnapshot, readTable, routeToCrowdEngine, routeToFrozenEngine, routeToStatsEngine, sortedKeys, tableName } from './fixture/table';
+import { DEFAULT_TABLE, addressTrail, engineSnapshot, engineStats, expectedTable, frozenSnapshot, readTable, routeToCrowdEngine, routeToFrozenEngine, routeToStatsEngine, sortedKeys, tableName } from './fixture/table';
 import { CROWD_ENGINE_URL, STATS_ENGINE_URL } from './fixture/ports';
 import { signed } from '../src/lib/format';
 import { ALL_LLMS } from '../src/lib/constants';
+import { STAT_DEFINITIONS, type ProfileKey } from '../src/lib/stats';
 import { defaultTableOf } from '../src/lib/tableSwitches';
 
 const PROFILES_BY_HAND = [
@@ -28,7 +29,7 @@ const NEVER = 'never sat together';
 type Vs = Record<string, { net_chips: number; hands: number; pots: number }>;
 type Played = { name: string; hands: number; bb100: number; vs?: Vs };
 type Fixture = { seated: string[]; models: Played[]; scope: { big_blind: number; hands: number }; tables: { key: string; hands: number; models: Played[] }[] };
-const fixtureOf = async (engine: string) => (await (await fetch(`${engine}/api/stats`)).json()) as Fixture;
+const fixtureOf = async (engine: string) => (await engineStats(engine)) as Fixture;
 
 const cellText = (raw: string) => raw.replace(/[▲▼]/g, '').replace(/95% range.*$/, '').trim();
 const settled = (page: Page) => expect(page.locator('.stats-room[data-glide]')).toHaveCount(0);
@@ -37,7 +38,10 @@ const tableRows = (page: Page, id: string) => page.locator(`#${id} table tbody t
   rows.map(r => [...r.children].map(c => (c.textContent ?? '').trim())));
 
 const headers = (page: Page, id: string) => page.locator(`#${id} table thead th`).evaluateAll(ths => ths.map(th => (th.textContent ?? '').trim()));
-const PROFILE_COLUMNS = ['Model', 'Hands', 'bb/100', 'All-in EV', 'VPIP', 'PFR', '3-bet', 'AF', 'C-bet', 'Fold to c-bet', 'WTSD', 'W$SD', 'Fold when check free', 'Misses'];
+const PROFILE_COLUMNS: [string, ProfileKey][] = [
+  ['Hands', 'hands'], ['bb/100', 'bb100'], ['All-in EV', 'aiev_bb100'], ['VPIP', 'vpip'], ['PFR', 'pfr'], ['3-bet', 'three_bet'], ['AF', 'af'],
+  ['C-bet', 'cbet'], ['Fold to c-bet', 'fold_to_cbet'], ['WTSD', 'wtsd'], ['W$SD', 'wsd'], ['Fold when check free', 'fold_when_check_free'], ['Misses', 'miss_rate'],
+];
 
 async function arrowTo(page: Page, arrow: string, to: string, from: string) {
   await page.keyboard.press(arrow);
@@ -60,8 +64,8 @@ test('the right and left arrow keys move between the two tables, Stats shows the
   await settled(page);
   await expect(page.locator('#race-panel')).toBeFocused();
   await expect.poll(() => headers(page, 'stats-panel')).toEqual(['Model', 'Hands', 'VPIP', 'PFR', 'AF']);
-  await expect.poll(async () => (await headers(page, 'stats-card')).filter(h => !['Results', 'Preflop', 'Postflop', 'Mistakes'].includes(h))
-    .map((h, i) => (h === PROFILE_COLUMNS[i] || h.startsWith(`${PROFILE_COLUMNS[i]} `) ? PROFILE_COLUMNS[i] : h))).toEqual(PROFILE_COLUMNS);
+  await expect.poll(async () => (await headers(page, 'stats-card')).filter(h => !['Results', 'Preflop', 'Postflop', 'Mistakes'].includes(h)))
+    .toEqual(['Model', ...PROFILE_COLUMNS.map(([label, key]) => `${label} ${STAT_DEFINITIONS[key]}`)]);
   await expect.poll(async () => (await tableRows(page, 'stats-card')).filter(r => r[1] !== '—').map(r => r.map(cellText))).toEqual(PROFILES_BY_HAND);
   const expected = Object.fromEntries(played.map(row => [row, Object.fromEntries(played.filter(col => col !== row).map(col => [col, MATCHUPS_BY_HAND[row]?.[col] ?? NEVER]))]));
   await page.locator('#pairwise-card').getByRole('button', { name: 'All tables' }).dispatchEvent('click');
@@ -97,6 +101,33 @@ test('the right and left arrow keys move between the two tables, Stats shows the
   }
   expect(new URL(page.url()).pathname + new URL(page.url()).search + new URL(page.url()).hash).toBe('/');
   expect(await seen()).toEqual(['/']);
+});
+
+test('a click on a column header of the opened Profiles table sorts it best first and marks that column alone as sorted, a second click turns the order round, and a missing figure stays last both times', async ({ page }) => {
+  await routeToStatsEngine(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Stats', exact: true }).click();
+  await expect(page.locator('#race-panel [data-pill]').first()).toBeVisible({ timeout: 20_000 });
+  await settled(page);
+  await page.locator('#stats-panel').click({ position: { x: 30, y: 20 } });
+  await expect(page.locator('#stats-card')).toBeInViewport();
+  await settled(page);
+  const card = page.locator('#stats-card');
+  const marked = () => card.locator('thead th[aria-sort]:not([aria-sort="none"])').evaluateAll(ths => ths.map(th => [th.querySelector('button')?.textContent, th.getAttribute('aria-sort')]));
+  const column = async (label: string) => (await tableRows(page, 'stats-card')).filter(r => r[1] !== '—').map(r => cellText(r[1 + PROFILE_COLUMNS.findIndex(([l]) => l === label)]));
+  await expect.poll(marked).toEqual([['bb/100', 'descending']]);
+  for (const [label, best, bestFirst, turned] of [
+    ['W$SD', 'descending', ['75%', '60%', '0%', '—'], ['0%', '60%', '75%', '—']],
+    ['Misses', 'ascending', ['0.0%', '0.0%', '4.2%', '7.7%'], ['7.7%', '4.2%', '0.0%', '0.0%']],
+  ] as const) {
+    const header = card.getByRole('button', { name: label, exact: true });
+    await header.click();
+    await expect.poll(marked).toEqual([[label, best]]);
+    await expect.poll(() => column(label), `${label}, first click`).toEqual(bestFirst);
+    await header.click();
+    await expect.poll(marked).toEqual([[label, best === 'descending' ? 'ascending' : 'descending']]);
+    await expect.poll(() => column(label), `${label}, second click`).toEqual(turned);
+  }
 });
 
 test('with only 5/10 running, the Matchups table picker lists every table in order with All tables last, 5/10 chosen, and the greyed tables cannot be chosen', async ({ page }) => {
