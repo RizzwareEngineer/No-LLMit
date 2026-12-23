@@ -103,6 +103,31 @@ test('the right and left arrow keys move between the two tables, Stats shows the
   expect(await seen()).toEqual(['/']);
 });
 
+test('the details sheet of a model draws its line, its 95% band, every hand mark in full and, as its last value, the big blinds it won', async ({ page }) => {
+  const { models } = await engineStats(STATS_ENGINE_URL);
+  await routeToStatsEngine(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Stats', exact: true }).click();
+  await expect(page.locator('#race-panel [data-pill]').first()).toBeVisible({ timeout: 20_000 });
+  await settled(page);
+  await page.locator('#stats-panel').click({ position: { x: 30, y: 20 } });
+  await settled(page);
+  for (const [name, hands] of [['GPT-OSS 20B', 8], ['Llama 3.1 8B', 3]] as const) {
+    const m = models.find(x => x.name === name)!;
+    const won = signed((m.bb100 * m.hands) / 100);
+    await page.locator(`#stats-card [data-model="${name}"]`).click();
+    const chart = page.locator('dialog[open]').getByLabel(/^Big blinds won over hands played/);
+    await expect(chart).toHaveAttribute('aria-label', `Big blinds won over hands played. ${name} ${won} bb after ${hands} hands. Shaded: 95% band for ${name}.`);
+    await expect(chart.locator('path[fill="none"]')).toHaveAttribute('d', /^M.+L/);
+    await expect(chart.locator('path:not([fill="none"])')).toHaveAttribute('d', /^M.+L.+Z$/);
+    await expect(chart.locator('[data-last-value]')).toHaveText(won);
+    await expect(chart.locator('[data-hand-mark]').last()).toHaveText(String(hands));
+    await expect(chart.locator('[data-hand-mark]').last()).toHaveCSS('opacity', '1');
+    await page.keyboard.press('Escape');
+    await expect(chart).toHaveCount(0);
+  }
+});
+
 test('a click on a column header of the opened Profiles table sorts it best first and marks that column alone as sorted, a second click turns the order round, and a missing figure stays last both times', async ({ page }) => {
   await routeToStatsEngine(page);
   await page.goto('/');
