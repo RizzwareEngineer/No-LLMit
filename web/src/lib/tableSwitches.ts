@@ -22,11 +22,7 @@ function bootView(resolve: typeof resolveView, desk: string | null) {
 }
 export const OVERVIEW_FIRST = `try{(${bootView})(${resolveView},${JSON.stringify(DESK)})}catch(e){}`;
 const current = () => resolveView('', 'reload', history.state).view;
-const onPop = () => {
-  if (!history.state?.view) history.replaceState({ tablesDepth: 0, ...history.state, view: current() }, '');
-  dispatchEvent(new Event('focuschange'));
-};
-if (typeof window !== 'undefined') addEventListener('popstate', onPop);
+if (typeof window !== 'undefined') addEventListener('popstate', () => dispatchEvent(new Event('focuschange')));
 const onView = (cb: () => void) => { addEventListener('focuschange', cb); return () => removeEventListener('focuschange', cb); };
 export const DEFAULT_TABLE = '5-10-200bb';
 export const defaultTableOf = (keys: readonly string[]) => (keys.includes(DEFAULT_TABLE) ? DEFAULT_TABLE : keys[0] ?? null);
