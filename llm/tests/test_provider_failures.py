@@ -2,7 +2,9 @@ import json
 
 import httpx
 import pytest
+from fastapi.testclient import TestClient
 
+import app
 import decide
 from conftest import preflop_request
 from fakes import NO_ANSWER, FakeClock, FakeTransport, ScriptedProvider
@@ -133,3 +135,36 @@ def test_the_retry_for_a_models_miss_needs_a_minimum_request_left_in_the_budget(
     out = decide.decide(preflop_request(), provider)
     assert (out.status, provider.count, len(out.attempts)) == (status, calls, calls)
     assert [a.retry_prompt is not None for a in out.attempts] == [False, True][:calls]
+
+
+def answer_with(content: str, **message) -> dict:
+    body = openrouter_body(content)
+    body["choices"][0]["message"].update(message)
+    return body
+
+
+@pytest.mark.parametrize("answers,action,saved", [
+    pytest.param([answer_with("ACTION: ca\0ll\nAMOUNT: 0\nREASON: Price\0 is right.")], "CALL", [{"raw": GOOD}],
+                 id="NUL in the reply"),
+    pytest.param([answer_with(GOOD + "\ud83d")], "CALL", [{"raw": GOOD + "\ufffd"}], id="half a pair at the end of the reply"),
+    pytest.param([answer_with(GOOD + " \U0001f600")], "CALL", [{"raw": GOOD + " \U0001f600"}], id="a whole emoji"),
+    pytest.param([answer_with(GOOD, reasoning="Odds\0 are \ude00fine")], "CALL", [{"raw": GOOD, "reasoning": "Odds are \ufffdfine"}],
+                 id="both in the reasoning"),
+    pytest.param([{**answer_with(GOOD), "id": "gen\0-1", "model": "phi\ud83d", "provider": "Deep\0Infra\ud83d"}], "CALL",
+                 [{"generation_id": "gen-1", "model": "phi\ufffd", "upstream_provider": "DeepInfra\ufffd"}], id="both in the names and the id"),
+    pytest.param([{"error": {"message": "over\0loaded \ud83d"}}] * ATTEMPTS_WITH_FULL_BUDGET, None,
+                 [{"error": "microsoft/phi-4: overloaded \ufffd"}], id="both in an error message"),
+    pytest.param([answer_with("\0\0"), answer_with(GOOD)], "CALL", [{"raw": "", "problem_code": "no_action"}, {"raw": GOOD}],
+                 id="a reply of only NUL is an empty reply"),
+    pytest.param([answer_with(ILLEGAL + "\ud83d"), answer_with(GOOD)], "CALL", [{"raw": ILLEGAL + "\ufffd"}, {"raw": GOOD}],
+                 id="half a pair in a reply that is sent back with the retry"),
+])
+def test_every_text_of_the_providers_answer_can_be_saved(clock, transport_for, monkeypatch, answers, action, saved):
+    transport = transport_for(*[http_response(200, answer) for answer in answers])
+    monkeypatch.setattr(app, "complete", openrouter.complete)
+    response = TestClient(app.app, raise_server_exceptions=False).post("/decide", json=preflop_request().model_dump())
+    assert (response.status_code, transport.count) == (200, len(answers))
+    body = response.json()
+    assert body["action"] == action
+    assert [{field: attempt[field] for field in want} for attempt, want in zip(body["attempts"], saved, strict=True)] == saved
+    assert b"\\u0000" not in json.dumps(body, ensure_ascii=False).encode()

@@ -1,5 +1,6 @@
 import asyncio
 import os
+from typing import Any
 
 import httpx
 
@@ -11,6 +12,7 @@ TEMPERATURE = 0.7
 MAX_TOKENS = 1536
 REASONING_TOKENS = 1024
 CONNECT_TIMEOUT = 10.0
+STORABLE = {0: None, **dict.fromkeys(range(0xD800, 0xE000), "\ufffd")}
 
 
 class ProviderError(Exception):
@@ -39,6 +41,16 @@ def _request(method: str, url: str, timeout: float, headers: dict, json: dict | 
         loop.close()
 
 
+def _storable(value: Any) -> Any:
+    if isinstance(value, str):
+        return value.translate(STORABLE)
+    if isinstance(value, list):
+        return [_storable(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _storable(item) for key, item in value.items()}
+    return value
+
+
 def complete(request: DecisionRequest, messages: list[dict], timeout: float) -> dict:
     model_id = MODELS[request.player_name]
     try:
@@ -62,7 +74,7 @@ def complete(request: DecisionRequest, messages: list[dict], timeout: float) -> 
         )
         if not response.is_success:
             raise ProviderError(f"{model_id}: HTTP {response.status_code} {response.reason_phrase}")
-        body = response.json()
+        body = _storable(response.json())
         if "error" in body:
             raise ProviderError(f"{model_id}: {body['error'].get('message', body['error'])}")
 
