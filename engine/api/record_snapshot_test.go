@@ -80,7 +80,9 @@ func savedHandOf(t *testing.T, s scriptedHand) rpcBody {
 		if r.Status == history.StatusServiceError {
 			return nil, errors.New(r.Error)
 		}
-		r.Provider, r.PromptVersion, r.Attempts = "test", "c8afdf7", answeredBy("model-"+req.PlayerName, r.Attempts)
+		r.Attempts = answeredBy("model-"+req.PlayerName, r.Attempts)
+		r.PromptInfo = client.PromptInfo{PromptVersion: "c8afdf7", SystemPrompt: "You are an expert No-Limit Texas Hold'em player.", Provider: "test",
+			Settings: json.RawMessage(`{"temperature":0.7,"max_tokens":1536,"reasoning_max_tokens":1024,"turn_budget_s":45,"retry_limit":1}`)}
 		return &r, nil
 	}
 	tbl := testTable(t)
@@ -114,8 +116,6 @@ func savedHandOf(t *testing.T, s scriptedHand) rpcBody {
 		decided := s.startedAt.Add(time.Duration(i+1) * time.Second)
 		h.Actions[i].DecidedAt = &decided
 	}
-	stubPromptInfo(t, client.PromptInfo{PromptVersion: "c8afdf7", SystemPrompt: "You are an expert No-Limit Texas Hold'em player.", Provider: "test",
-		Settings: json.RawMessage(`{"temperature":0.7,"max_tokens":1536,"reasoning_max_tokens":1024,"turn_budget_s":45,"retry_limit":1}`)})
 	database, posts := fakeSupabase(t)
 	if err := database.save(&saved); err != nil || len(*posts) != 1 {
 		t.Fatalf("%d saves, %v", len(*posts), err)

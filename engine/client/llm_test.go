@@ -107,9 +107,6 @@ func TestLLMServiceTokenIsSentOnEveryCall(t *testing.T) {
 	if _, err := RenderPrompt(DecisionRequest{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := GetPromptInfo(); err != nil {
-		t.Fatal(err)
-	}
 	if _, _, err := GetSeated(); err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +118,6 @@ func TestLLMServiceTokenIsSentOnEveryCall(t *testing.T) {
 		"POST /decide Bearer s3cret",
 		"GET /usage Bearer s3cret",
 		"POST /prompt Bearer s3cret",
-		"GET /prompt Bearer s3cret",
 		"GET /models Bearer s3cret",
 		"GET /usage ",
 	}
@@ -182,11 +178,10 @@ func TestADecisionGetsTheTurnsTimeAndTheOtherCallsFiveSeconds(t *testing.T) {
 	})
 	GetLLMDecision(DecisionRequest{}, 45*time.Second)
 	RenderPrompt(DecisionRequest{})
-	GetPromptInfo()
 	GetLLMUsage()
 	GetSeated()
 	want := map[string]time.Duration{"POST /decide": 50 * time.Second, "POST /prompt": 5 * time.Second,
-		"GET /prompt": 5 * time.Second, "GET /usage": 5 * time.Second, "GET /models": 5 * time.Second}
+		"GET /usage": 5 * time.Second, "GET /models": 5 * time.Second}
 	if !maps.Equal(waits, want) {
 		t.Errorf("the calls wait %v, want %v", waits, want)
 	}

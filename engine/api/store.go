@@ -2,7 +2,6 @@ package api
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -16,7 +15,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/rizzwareengineer/no-LLMit/engine/client"
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
 )
 
@@ -26,8 +24,6 @@ type savedHand struct {
 	SystemPrompt string
 	Settings     json.RawMessage
 }
-
-var fetchPromptInfo = client.GetPromptInfo
 
 var errMockHand = errors.New("a hand played by the mock provider is not saved to Supabase")
 
@@ -97,18 +93,17 @@ func newSaver() handSaver {
 	return saver
 }
 
-func waitOrStop(ctx context.Context, wait time.Duration) bool {
+func waitOrStop(ctx context.Context, wait time.Duration) {
 	select {
 	case <-ctx.Done():
-		return false
 	case <-time.After(wait):
-		return true
 	}
 }
 
 func (t *Table) saveWithRetry(ctx context.Context, h savedHand) {
 	failed, skipped := false, false
 	for wait := firstSaveWait; ; wait = min(wait*2, maxSaveWait) {
+		lastTry := ctx.Err() != nil
 		err := t.saver.save(&h)
 		if errors.Is(err, errMockHand) {
 			log.Printf("Hand %s: %v", h.Record.HandID, err)
@@ -118,15 +113,16 @@ func (t *Table) saveWithRetry(ctx context.Context, h savedHand) {
 		if err == nil {
 			break
 		}
-		log.Printf("!!! Saving hand %s failed, table paused, retrying in %s: %v", h.Record.HandID, wait, err)
+		if lastTry {
+			log.Printf("!!! Hand %s: the last try to save it failed, the engine is stopping: %v", h.Record.HandID, err)
+			return
+		}
+		log.Printf("!!! Saving hand %s failed, table paused, retrying within %s: %v", h.Record.HandID, wait, err)
 		if !failed {
 			failed = true
 			t.setNotice(TableNoticePayload{Kind: NoticeSaving, Message: "The table is paused until the last hand is saved."})
 		}
-		if !t.waitToRetry(ctx, wait) {
-			log.Printf("!!! Hand %s not saved: the engine is stopping", h.Record.HandID)
-			return
-		}
+		t.waitToRetry(ctx, wait)
 	}
 	if failed {
 		log.Printf("Hand %s saved, table resumed", h.Record.HandID)
@@ -141,9 +137,6 @@ type supabaseSaver struct {
 	url  string
 	key  string
 	http *http.Client
-
-	mu      sync.Mutex
-	prompts map[[2]string]client.PromptInfo
 }
 
 func (s *supabaseSaver) describe() string { return "Supabase (" + s.url + ")" }
@@ -151,41 +144,6 @@ func (s *supabaseSaver) describe() string { return "Supabase (" + s.url + ")" }
 func (s *supabaseSaver) save(h *savedHand) error {
 	if h.Record.Config.Provider == "mock" {
 		return errMockHand
-	}
-	if h.SystemPrompt == "" {
-		table, version := h.Record.TableID, h.Record.Config.PromptVersion
-		s.mu.Lock()
-		info, known := s.prompts[[2]string{table, version}]
-		s.mu.Unlock()
-		if !known || version == "" {
-			fetched, err := fetchPromptInfo()
-			if err == nil && fetched.SystemPrompt == "" {
-				err = fmt.Errorf("the LLM service returned an empty system prompt for %s", fetched.PromptVersion)
-			}
-			if err != nil {
-				return fmt.Errorf("fetching the system prompt of %s: %w", cmp.Or(version, "a hand with no decision"), err)
-			}
-			s.mu.Lock()
-			if s.prompts == nil {
-				s.prompts = map[[2]string]client.PromptInfo{}
-			}
-			s.prompts[[2]string{table, fetched.PromptVersion}] = fetched
-			s.mu.Unlock()
-			if version == "" {
-				version = fetched.PromptVersion
-				h.Record.Config.PromptVersion = version
-				h.Record.Config.Provider = cmp.Or(h.Record.Config.Provider, fetched.Provider)
-				if h.Record.Config.Provider == "mock" {
-					return errMockHand
-				}
-			}
-			info, known = fetched, fetched.PromptVersion == version
-		}
-		if known {
-			h.SystemPrompt, h.Settings = info.SystemPrompt, info.Settings
-		} else {
-			log.Printf("Hand %s ran prompt %s but the LLM service now runs %s; saving it on the system prompt already stored for %s", h.Record.HandID, version, info.PromptVersion, version)
-		}
 	}
 	body, err := json.Marshal(map[string]any{
 		"p_hand":          h.Record,

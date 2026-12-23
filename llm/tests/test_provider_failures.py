@@ -170,3 +170,79 @@ def test_every_text_of_the_providers_answer_can_be_saved(clock, transport_for, m
     assert body["action"] == action
     assert [{field: attempt[field] for field in want} for attempt, want in zip(body["attempts"], saved, strict=True)] == saved
     assert b"\\u0000" not in json.dumps(body, ensure_ascii=False).encode().replace(rb"\\", b"")
+
+
+REPORTED = {
+    "reasoning": "Odds are fine.", "finish_reason": "stop", "model": "vendor/served", "upstream_provider": "DeepInfra", "generation_id": "gen-1",
+    "tokens_in": 100, "tokens_out": 20, "reasoning_tokens": 12, "cached_tokens": 8, "cost_usd": 0.002,
+}
+SENT_AT = {
+    "reasoning": ("choices", 0, "message", "reasoning"), "finish_reason": ("choices", 0, "finish_reason"),
+    "model": ("model",), "upstream_provider": ("provider",), "generation_id": ("id",),
+    "tokens_in": ("usage", "prompt_tokens"), "tokens_out": ("usage", "completion_tokens"),
+    "reasoning_tokens": ("usage", "completion_tokens_details", "reasoning_tokens"),
+    "cached_tokens": ("usage", "prompt_tokens_details", "cached_tokens"), "cost_usd": ("usage", "cost"),
+}
+TEXTS = ("reasoning", "finish_reason", "model", "upstream_provider", "generation_id")
+COUNTS = ("tokens_in", "tokens_out", "reasoning_tokens", "cached_tokens")
+NOT_A_VALUE = {"list": "[5]", "object": '{"a": 5}', "NaN": "NaN", "too large": "9" * 5000}
+ODD_VALUES = [
+    *[(SENT_AT[f], (f,), kind, odd) for f in TEXTS for kind, odd in {**NOT_A_VALUE, "number": "5", "negative": "-5", "true": "true"}.items()],
+    *[(SENT_AT[f], (f,), kind, odd) for f in COUNTS for kind, odd in {
+        **NOT_A_VALUE, "number": "5.5", "text": '"many"', "one past 64 bits": str(2**63), "as text": f'"{2**63}"', "negative": "-1"}.items()],
+    *[(SENT_AT["cost_usd"], ("cost_usd",), kind, odd) for kind, odd in {
+        **NOT_A_VALUE, "text": '"free"', "infinite": "1e999", "infinite as text": '"1e999"', "NaN as text": '"nan"'}.items()],
+    *[(path, missing, kind, odd) for path, missing in [
+        (("usage",), (*COUNTS, "cost_usd")),
+        (("usage", "completion_tokens_details"), ("reasoning_tokens",)),
+        (("usage", "prompt_tokens_details"), ("cached_tokens",)),
+    ] for kind, odd in {"number": "5", "text": '"none"', "list": "[5]", "true": "true", "NaN": "NaN"}.items()],
+]
+
+
+def reported_answer(content: str, odd_at: tuple = (), odd: str = "") -> httpx.Response:
+    body = {
+        "id": "gen-1", "model": "vendor/served", "provider": "DeepInfra",
+        "choices": [{"finish_reason": "stop", "message": {"content": content, "reasoning": "Odds are fine."}}],
+        "usage": {"prompt_tokens": 100, "completion_tokens": 20, "cost": 0.002,
+                  "completion_tokens_details": {"reasoning_tokens": 12}, "prompt_tokens_details": {"cached_tokens": 8}},
+    }
+    if odd_at:
+        *parents, last = odd_at
+        holder = body
+        for key in parents:
+            holder = holder[key]
+        holder[last] = "<odd>"
+    return http_response(200, raw=json.dumps(body).replace('"<odd>"', odd).encode())
+
+
+def reported_without(*missing: str) -> dict:
+    return {**REPORTED, **{field: "microsoft/phi-4" if field == "model" else None for field in missing}}
+
+
+def decided_over_http(monkeypatch) -> httpx.Response:
+    monkeypatch.setattr(app, "complete", openrouter.complete)
+    return TestClient(app.app, raise_server_exceptions=False).post("/decide", json=preflop_request().model_dump())
+
+
+@pytest.mark.parametrize("odd_at,missing,odd", [
+    pytest.param(path, missing, odd, id=f"{path[-1]}: {kind}") for path, missing, kind, odd in ODD_VALUES
+])
+def test_a_fact_the_provider_sends_oddly_counts_as_not_reported_and_the_reply_is_played(clock, transport_for, monkeypatch, odd_at, missing, odd):
+    transport = transport_for(reported_answer(GOOD, odd_at, odd))
+    response = decided_over_http(monkeypatch)
+    assert (response.status_code, transport.count) == (200, 1)
+    body = response.json()
+    [attempt] = body["attempts"]
+    assert (body["status"], body["action"], body["reason"]) == ("ok", "CALL", "Price is right.")
+    assert {field: attempt[field] for field in REPORTED} == reported_without(*missing)
+
+
+def test_an_odd_fact_in_the_answer_to_the_second_question_keeps_both_attempts(clock, transport_for, monkeypatch):
+    transport = transport_for(reported_answer(ILLEGAL), reported_answer(GOOD, SENT_AT["tokens_in"], "[5]"))
+    response = decided_over_http(monkeypatch)
+    assert (response.status_code, transport.count) == (200, 2)
+    body = response.json()
+    assert (body["status"], body["action"]) == ("ok", "CALL")
+    assert [(a["raw"], {field: a[field] for field in REPORTED}) for a in body["attempts"]] == [
+        (ILLEGAL, REPORTED), (GOOD, reported_without("tokens_in"))]

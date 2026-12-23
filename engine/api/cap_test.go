@@ -1,8 +1,11 @@
 package api
 
 import (
+	"errors"
 	"testing"
 	"time"
+
+	"github.com/rizzwareengineer/no-LLMit/engine/client"
 )
 
 func TestTheDailyCallCap(t *testing.T) {
@@ -88,4 +91,25 @@ func TestTheDailyCallCap(t *testing.T) {
 			t.Errorf("first turn of the new day: %d calls, want 1", c)
 		}
 	})
+}
+
+func TestATurnWhoseCallToTheModelServiceFailedCountsAsTwoCalls(t *testing.T) {
+	defer func(ask func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error), render func(client.DecisionRequest) (string, error)) {
+		askLLM, renderPrompt = ask, render
+	}(askLLM, renderPrompt)
+	renderPrompt = func(client.DecisionRequest) (string, error) { return "", nil }
+	askLLM = func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
+		return nil, errors.New("LLM service returned status 500")
+	}
+	tbl := testTable(t)
+	tbl.floor.pace, tbl.dailyCallCap = 1e-6, 100
+	if _, err := tbl.dealHand(); err != nil {
+		t.Fatal(err)
+	}
+	day := tbl.waitForBudget()
+	before := tbl.calls - 1
+	tbl.playTurn(day)
+	if got, atTable := tbl.calls-before, tbl.Calls().CallsToday; got != 2 || atTable != 2 || tbl.held != 0 {
+		t.Errorf("the day's count is %d higher, %d at the table, %d held; want 2, 2 and 0", got, atTable, tbl.held)
+	}
 }
