@@ -1,5 +1,5 @@
 import type { ButtonCardPayload, GameState, TableNoticePayload } from './api';
-import type { StatsChangePayload, StreamFrame, TablePayload, TurnPayload } from './contract';
+import type { LegalAction, ParsedAction, StatsChangePayload, StreamFrame, TablePayload, TurnPayload } from './contract';
 import type { StatsResponse } from './stats';
 
 type DisplayPhase = 'thinking' | 'reasoning' | 'revealed';
@@ -12,8 +12,10 @@ export interface DisplayState {
   reason: string | null;
   action: string | null;
   amount: number;
+  legalActions?: LegalAction[];
   prompt?: string;
-  reply?: string;
+  replies?: string[];
+  parsed?: ParsedAction;
   status?: string;
   retried?: boolean;
 }
@@ -67,7 +69,7 @@ let clockIds = 0;
 
 const same = <T>(held: T | undefined, next: T): T => (held !== undefined && JSON.stringify(held) === JSON.stringify(next) ? held : next);
 
-const displayOf = ({ move, applied, turn, playerIdx, playerName, prompt }: TurnPayload): DisplayState => ({
+const displayOf = ({ move, applied, turn, playerIdx, playerName, legalActions, prompt }: TurnPayload): DisplayState => ({
   phase: !move ? 'thinking' : applied ? 'revealed' : 'reasoning',
   turn,
   playerIdx,
@@ -75,8 +77,10 @@ const displayOf = ({ move, applied, turn, playerIdx, playerName, prompt }: TurnP
   reason: move?.reason ?? null,
   action: move?.action ?? null,
   amount: move?.amount ?? 0,
+  ...(legalActions ? { legalActions } : {}),
   ...(prompt ? { prompt } : {}),
-  ...(move?.reply ? { reply: move.reply } : {}),
+  ...(move?.replies ? { replies: move.replies } : {}),
+  ...(move?.parsed ? { parsed: move.parsed } : {}),
   ...(move?.status ? { status: move.status } : {}),
   ...(move?.retried ? { retried: true } : {}),
 });

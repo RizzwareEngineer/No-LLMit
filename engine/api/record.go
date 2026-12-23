@@ -108,9 +108,7 @@ func (r *handRecorder) endDecision(turn llmTurn) {
 	}
 	r.pending = nil
 
-	if d.Action != "" {
-		a.Parsed = &history.ParsedAction{Action: d.Action, Amount: d.Amount, Reason: d.Reason}
-	}
+	a.Parsed = turn.parsed()
 	if !turn.serviceErr {
 		latency := d.LatencyMs
 		a.LatencyMs = &latency
