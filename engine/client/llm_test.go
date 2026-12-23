@@ -53,10 +53,9 @@ func TestGetLLMDecisionPostsTheStateAndReadsTheMove(t *testing.T) {
 		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
 			t.Error(err)
 		}
-		w.Write([]byte(`{"action":"RAISE","amount":30,"reason":"Open.","raw":"ACTION: RAISE","latency_ms":9,"status":"ok",
-			"retried":false,"error":null,"prompt":"Blinds 5/10","retry_prompt":null,"provider":"openrouter","model":"m",
-			"tokens_in":100,"tokens_out":10,"cost_usd":0.001,"prompt_version":"abc1234","reasoning_tokens":null,
-			"finish_reason":"stop","upstream_provider":"Host"}`))
+		w.Write([]byte(`{"action":"RAISE","amount":30,"reason":"Open.","latency_ms":9,"status":"ok",
+			"error":null,"prompt":"Blinds 5/10","provider":"openrouter","prompt_version":"abc1234",
+			"attempts":[{"attempt":1,"raw":"ACTION: RAISE","model":"m"}]}`))
 	}))
 	defer srv.Close()
 	old := llmServiceURL
@@ -75,7 +74,7 @@ func TestGetLLMDecisionPostsTheStateAndReadsTheMove(t *testing.T) {
 		t.Errorf("request sent: %+v", got)
 	}
 	if d.Action != "RAISE" || d.Amount != 30 || d.Status != "ok" || d.Prompt != "Blinds 5/10" ||
-		d.Model != "m" || d.PromptVersion != "abc1234" {
+		*d.Attempts[0].Model != "m" || d.PromptVersion != "abc1234" {
 		t.Errorf("decoded: %+v", d)
 	}
 }

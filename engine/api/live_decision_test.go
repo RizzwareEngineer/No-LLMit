@@ -27,11 +27,6 @@ func TestTheRowAndTheSavedHandHoldTheSameDecision(t *testing.T) {
 	illegalCheck := func(n int, raw string) client.Attempt {
 		return attempt(n, raw, "check_facing_bet", "there is 195 to call, so check is not legal", check)
 	}
-	second := func(r client.LLMDecisionResponse, attempts ...client.Attempt) client.LLMDecisionResponse {
-		r = withAttempts(r, attempts...)
-		r.Retried = true
-		return r
-	}
 	parsed := func(action string, amount int) *history.ParsedAction {
 		return &history.ParsedAction{Action: action, Amount: amount, Reason: "because"}
 	}
@@ -50,17 +45,17 @@ func TestTheRowAndTheSavedHandHoldTheSameDecision(t *testing.T) {
 	}{
 		{"a move that was played, a call for the whole stack", withAttempts(reply("CALL", 0), attempt(1, "**ACTION:** call 195", "", "", nil)), nil,
 			parsed("CALL", 0), []string{"**ACTION:** call 195"}, "ok", "ALL_IN"},
-		{"an unreadable reply with a second try", second(reply("FOLD", 0), unread(1, "hmm"), attempt(2, "ACTION: fold", "", "", nil)), nil,
+		{"an unreadable reply with a second try", withAttempts(reply("FOLD", 0), unread(1, "hmm"), attempt(2, "ACTION: fold", "", "", nil)), nil,
 			parsed("FOLD", 0), []string{"hmm", "ACTION: fold"}, "ok", "FOLD"},
-		{"an unreadable reply after an illegal one", second(client.LLMDecisionResponse{Status: history.StatusUnparseable}, illegalCheck(1, "ACTION: check"), unread(2, "hmm")), nil,
+		{"an unreadable reply after an illegal one", withAttempts(client.LLMDecisionResponse{Status: history.StatusUnparseable}, illegalCheck(1, "ACTION: check"), unread(2, "hmm")), nil,
 			nil, []string{"ACTION: check", "hmm"}, "unparseable", "FOLD"},
-		{"an illegal reply", second(illegal, illegalCheck(1, "ACTION: check"), illegalCheck(2, "action: Check")), nil,
+		{"an illegal reply", withAttempts(illegal, illegalCheck(1, "ACTION: check"), illegalCheck(2, "action: Check")), nil,
 			parsed("CHECK", 0), []string{"ACTION: check", "action: Check"}, "illegal", "FOLD"},
-		{"a time-out on the second try", second(illegal, illegalCheck(1, "ACTION: check"), noText(2)), nil,
+		{"a time-out on the second try", withAttempts(illegal, illegalCheck(1, "ACTION: check"), noText(2)), nil,
 			parsed("CHECK", 0), []string{"ACTION: check"}, "illegal", "FOLD"},
 		{"a time-out on the first try", withAttempts(client.LLMDecisionResponse{Status: history.StatusTimeout}, noText(1)), nil,
 			nil, nil, "timeout", "FOLD"},
-		{"a reply that is empty text", second(reply("FOLD", 0), unread(1, ""), attempt(2, "ACTION: fold", "", "", nil)), nil,
+		{"a reply that is empty text", withAttempts(reply("FOLD", 0), unread(1, ""), attempt(2, "ACTION: fold", "", "", nil)), nil,
 			parsed("FOLD", 0), []string{"", "ACTION: fold"}, "ok", "FOLD"},
 		{"a refusal by the engine", withAttempts(reply("RAISE", 400), attempt(1, "ACTION: raise to 400", "", "", nil)), nil,
 			parsed("RAISE", 400), []string{"ACTION: raise to 400"}, "engine_rejected", "FOLD"},

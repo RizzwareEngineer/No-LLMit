@@ -45,7 +45,7 @@ func (t *Table) playTurn(day string) {
 		time.Sleep(remaining)
 	}
 
-	t.settle(day, decision.Retried)
+	t.settle(day, turn.retried())
 	reason := t.publishMove(turn)
 
 	reasoning := time.Duration(len(reason))*25*time.Millisecond + 200*time.Millisecond
@@ -77,7 +77,7 @@ func (t *Table) publishMove(turn llmTurn) string {
 		Replies: turn.replies(),
 		Parsed:  turn.parsed(),
 		Status:  turn.status(),
-		Retried: decision.Retried,
+		Retried: turn.retried(),
 	}
 	t.publish()
 	return reason
@@ -113,6 +113,8 @@ func (t llmTurn) parsed() *history.ParsedAction {
 	}
 	return &history.ParsedAction{Action: d.Action, Amount: d.Amount, Reason: d.Reason}
 }
+
+func (t llmTurn) retried() bool { return len(t.decision.Attempts) > 1 }
 
 func (t llmTurn) replies() []string {
 	var texts []string

@@ -8,8 +8,9 @@ A FastAPI service. The engine calls it for every move. It builds the prompt, ask
 - The reply is parsed (`parsing.py`) and checked against the legal actions. If it is illegal or unreadable, the model gets one retry with a corrective prompt.
 - Provider failures (network, 429, 5xx) are retried while the turn budget lasts. The budget is `TURN_BUDGET`, 45 seconds.
 - If no valid move comes back, the response carries a non-`ok` status and the engine plays its own fallback.
-- The response also carries the reason, latency, tokens and cost.
+- The response also carries the reason, the latency and every attempt: its raw text, problem, model, tokens and cost, and on the second attempt the question that asked for it.
 - Providers (`providers/`): `openrouter` calls the model behind the seat's name; `mock` picks a random legal action and calls nothing.
+- Every model gets 1,536 tokens for one reply and may think with 1,024 of them. Most hosts count the thinking in the total, so 512 stay free for the three lines; Anthropic asks for at least 1,024 thinking tokens and a total above that. The temperature is sent too, so every host samples the same way instead of using its own default.
 - `registry.py` maps display names to OpenRouter model IDs and holds the default nine-seat lineup.
 
 ## Routes

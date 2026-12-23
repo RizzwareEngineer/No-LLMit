@@ -23,6 +23,8 @@ describe('ModelChart', () => {
     expect(texts(html, 'data-hand-mark')).toEqual(hands);
     expect(html.match(/<path /g)).toHaveLength(1);
     expect(html).not.toContain('Shaded');
+    expect(html).toContain('<caption>A: Big blinds won</caption>');
+    expect(html).toContain('<tr><th scope="col">Hand</th><th scope="col">bb</th></tr>');
     expect(html).not.toMatch(/NaN|Infinity/);
   });
 
@@ -34,7 +36,9 @@ describe('ModelChart', () => {
   });
 
   it('reads out each value with the low and the high end of its band', () => {
-    expect(draw([[0, 0], [100, 10]], [-10, 30])).toContain('<th scope="row">100</th><td>+10.0</td><td>−10.0</td><td>+30.0</td>');
+    const html = draw([[0, 0], [100, 10]], [-10, 30]);
+    expect(html).toContain('<caption>A: Big blinds won with 95% band</caption>');
+    expect(html).toContain('<th scope="row">100</th><td>+10.0</td><td>−10.0</td><td>+30.0</td>');
   });
 
   it('puts a win near the top and a loss near the bottom', () => {

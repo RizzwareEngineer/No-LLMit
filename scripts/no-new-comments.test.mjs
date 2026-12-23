@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { MARKDOWN_FILES, PROMPT_VERSION_INPUTS, SUPPRESSIONS, ceilingProblems, findComments, findSuppressions, markdownProblems } from './no-new-comments.mjs';
+import { MARKDOWN_FILES, SUPPRESSIONS, ceilingProblems, findComments, findSuppressions, markdownProblems } from './no-new-comments.mjs';
 
 const check = (path, text) => findComments([path], () => text).map(f => `${f.line}: ${f.text}`);
 
@@ -52,11 +52,6 @@ test('python: comments and docstrings fail; strings holding # and plain assignme
   assert.deepEqual(check('llm/a.py', 'try:\n    x = 1\nexcept Exception:  # noqa: BLE001\n    pass\n'), []);
   assert.deepEqual(check('llm/a.py', 'try:\n    x = 1\nexcept Exception:  # noqa: BLE001 - why\n    pass\n'), ['3: # noqa: BLE001 - why']);
   assert.deepEqual(check('llm/a.py', '#!/usr/bin/env python3\n# -*- coding: utf-8 -*-\nx = 1  # type: ignore\n'), []);
-});
-
-test('the prompt_version inputs are skipped, since their bytes are the stored version', () => {
-  for (const path of PROMPT_VERSION_INPUTS) assert.deepEqual(check(path, '# held\nx = 1\n'), []);
-  assert.deepEqual(check('llm/other.py', '# held\nx = 1\n'), ['1: # held']);
 });
 
 test('css and sql: comments fail; strings and urls pass', () => {
@@ -234,11 +229,10 @@ test('every eslint-disable form counts, and the message names the fix', () => {
   assert.match(ceilingCheck(over)[0], /^eslint-disable: \d+ found, ceiling \d+; fix the code the rule flags instead of disabling the rule\n {2}web\/src\/a\.ts:1\n/);
 });
 
-test('suppressions inside strings and the prompt_version inputs do not count', () => {
+test('suppressions inside strings do not count', () => {
   const tree = {
     'web/src/a.ts': 'export const s = "// eslint-disable-next-line no-console";\nexport const t = `/* eslint-disable */ // @ts-ignore`;\n',
     'llm/a.py': 'S = "# noqa: E501"\nT = """\n# type: ignore\n"""\n',
-    [PROMPT_VERSION_INPUTS[0]]: 'import os  # noqa: F401\n',
   };
   const found = findSuppressions(Object.keys(tree), p => tree[p]);
   assert.deepEqual(Object.values(found).flat(), []);

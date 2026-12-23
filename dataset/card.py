@@ -172,7 +172,6 @@ PROBLEM_NOTES = {
     "one_action": "The reply held more than one ACTION line.",
     "too_long": "The reply was longer than three short lines.",
     "cut_off": "The token limit cut the reply off before its end.",
-    "unreadable": "The reply could not be read for another reason.",
     "no_size": "A bet or raise gave no size.",
     "one_number": "AMOUNT was not one whole number of chips.",
     "not_chips": "AMOUNT was in big blinds, a multiple or a percentage, not chips.",

@@ -62,15 +62,15 @@ def transport_for(monkeypatch):
 def test_a_provider_failure_that_persists_is_retried_with_backoff_then_reported_with_its_status(clock, transport_for, failure, status):
     transport = transport_for(*[failure() for _ in range(ATTEMPTS_WITH_FULL_BUDGET)])
     out = decide.decide(preflop_request(), openrouter.complete)
-    assert (out["status"], out["retried"], transport.count) == (status, False, ATTEMPTS_WITH_FULL_BUDGET)
+    assert (out.status, len(out.attempts), transport.count) == (status, 1, ATTEMPTS_WITH_FULL_BUDGET)
     assert clock.slept == list(decide.BACKOFF)
-    assert out["error"] and out["raw"] == "" and out["reason"] == ""
+    assert out.error and out.attempts[0].raw is None and out.reason == ""
 
 
 def test_a_provider_failure_that_clears_is_followed_by_the_models_move(clock, transport_for):
     transport = transport_for(http_response(502), http_response(200, openrouter_body(GOOD)))
     out = decide.decide(preflop_request(), openrouter.complete)
-    assert (out["action"], out["status"], out["retried"], transport.count) == ("CALL", "ok", False, 2)
+    assert (out.action, out.status, len(out.attempts), transport.count) == ("CALL", "ok", 1, 2)
     assert clock.slept == [decide.BACKOFF[0]]
 
 
@@ -79,25 +79,25 @@ def test_an_empty_reply_is_the_models_miss_with_its_usage_and_gets_the_one_retry
     good = http_response(200, openrouter_body(GOOD, usage={"prompt_tokens": 130, "completion_tokens": 20, "cost": 0.125}))
     transport = transport_for(empty, good)
     out = decide.decide(preflop_request(), openrouter.complete)
-    assert (transport.count, out["status"], out["retried"], out["action"]) == (2, "ok", True, "CALL")
-    first, second = out["attempts"]
-    assert (first["raw"], first["tokens_in"], first["tokens_out"], first["cost_usd"]) == ("", 100, 7, 0.0625)
-    assert (first["problem_code"], second["problem_code"]) == (decide.PROBLEM_NO_ACTION, None)
-    assert out["usage"] == {"prompt_tokens": 230, "completion_tokens": 27, "cost": 0.1875}
+    assert (transport.count, out.status, out.action) == (2, "ok", "CALL")
+    first, second = out.attempts
+    assert (first.raw, first.tokens_in, first.tokens_out, first.cost_usd) == ("", 100, 7, 0.0625)
+    assert (first.problem_code, second.problem_code) == ("no_action", None)
+    assert (second.tokens_in, second.tokens_out, second.cost_usd) == (130, 20, 0.125)
     assert clock.slept == []
 
 
 def test_an_empty_reply_twice_is_unparseable_after_two_calls(clock, transport_for):
     transport = transport_for(http_response(200, openrouter_body("")), http_response(200, openrouter_body("")))
     out = decide.decide(preflop_request(), openrouter.complete)
-    assert (transport.count, out["status"], out["retried"], len(out["attempts"])) == (2, "unparseable", True, 2)
+    assert (transport.count, out.status, len(out.attempts)) == (2, "unparseable", 2)
 
 
-def test_a_read_timeout_through_the_transport_is_not_retried(clock, transport_for, monkeypatch):
+def test_a_read_timeout_is_not_sent_again_because_the_model_got_the_request_and_is_billed_for_it(clock, transport_for, monkeypatch):
     monkeypatch.setattr(decide, "REQUEST_TIMEOUT", 0.05)
     transport = transport_for(NO_ANSWER, http_response(200, openrouter_body(GOOD)))
     out = decide.decide(preflop_request(), openrouter.complete)
-    assert (out["status"], transport.count, clock.slept) == ("timeout", 1, [])
+    assert (out.status, transport.count, clock.slept) == ("timeout", 1, [])
 
 
 @pytest.mark.parametrize("seconds_per_call,calls,slept", [
@@ -112,7 +112,7 @@ def test_a_read_timeout_through_the_transport_is_not_retried(clock, transport_fo
 def test_provider_retries_stop_when_the_fake_clock_says_the_turn_budget_is_spent(clock, seconds_per_call, calls, slept):
     provider = ScriptedProvider(*[ProviderError("502 Bad Gateway")] * 3, clock=clock, seconds_per_call=seconds_per_call)
     out = decide.decide(preflop_request(), provider)
-    assert (out["status"], provider.count, clock.slept) == ("api_error", calls, slept)
+    assert (out.status, provider.count, clock.slept) == ("api_error", calls, slept)
     assert sum(min(seconds_per_call, c["timeout"]) for c in provider.calls) + sum(slept) <= decide.TURN_BUDGET
 
 
@@ -131,6 +131,5 @@ def test_each_call_is_given_no_more_time_than_the_turn_budget_has_left(clock):
 def test_the_retry_for_a_models_miss_needs_a_minimum_request_left_in_the_budget(clock, past_the_minimum, status, calls):
     provider = ScriptedProvider(ILLEGAL, GOOD, clock=clock, seconds_per_call=decide.TURN_BUDGET - decide.MIN_REQUEST + past_the_minimum)
     out = decide.decide(preflop_request(), provider)
-    sent_retry = calls == 2
-    assert (out["status"], provider.count, len(out["attempts"])) == (status, calls, calls)
-    assert (out["retried"], out["retry_prompt"] is not None) == (sent_retry, sent_retry)
+    assert (out.status, provider.count, len(out.attempts)) == (status, calls, calls)
+    assert [a.retry_prompt is not None for a in out.attempts] == [False, True][:calls]
