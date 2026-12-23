@@ -102,11 +102,11 @@ def seat_rows(h, r):
     return [{
         **_hand_key(h), "seat": s, "player": seats[s]["name"], "model_requested": seats[s]["model_requested"],
         "model_served": seats[s].get("model"), "position": seats[s]["position"],
-        "stack_at_hand_start": seats[s]["stack_start"], "blind_posted": r.blind[s],
-        "hole_cards": seats[s]["hole_cards"], "contributed": put_in, "won": net[s] + put_in,
+        "stack_at_hand_start": seats[s]["stack_start"], "blind_posted": seat.blind,
+        "hole_cards": seats[s]["hole_cards"], "contributed": seat.put_in, "won": net[s] + seat.put_in,
         "net": net[s], "net_bb": net[s] / bb, "all_in_ev_net_bb": h["aiev"][str(s)] / bb, "showdown": s in shown,
         "showdown_hand": shown.get(s), "rebought": seats[s].get("rebought", False),
-    } for s, put_in in r.contributed.items()]
+    } for s, seat in r.seats.items()]
 
 
 def decision_row(h, a, state, prompt, seat_row):
@@ -146,7 +146,7 @@ def hand_row(h, r, decisions):
     return {
         **_hand_key(h), **_stakes(h), "hand_number": h["hand_number"], "started_at": when(h["started_at"]),
         "ended_at": when(h["ended_at"]), "button_seat": h["button_seat"], "players_dealt": len(h["seats"]),
-        "board": h["board"], "deck": h["deck"], "pot": sum(r.contributed.values()), "pots": h["result"]["pots"],
+        "board": h["board"], "deck": h["deck"], "pot": r.pot, "pots": h["result"]["pots"],
         "showdown": bool(h["result"]["showdown"]), "n_decisions": len(h["actions"]),
         "prompt_version": versions.pop() if len(versions) == 1 else None,
         "engine_commit": h["config"]["engine_commit"] or None,

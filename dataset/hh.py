@@ -76,7 +76,7 @@ def render(hand: dict, r: Replay) -> str:
         raise ValueError(f"{hand['hand_id']}: {len(played) - rendered} action(s) run past the board")
 
     net = {int(k): v for k, v in hand["result"]["net"].items()}
-    collected = {s: net[s] + r.contributed[s] for s in seats if net[s] + r.contributed[s] > 0}
+    collected = {s: net[s] + r.seats[s].put_in for s in seats if net[s] + r.seats[s].put_in > 0}
     if showdown:
         out.append("*** SHOW DOWN ***")
         for sd in showdown:
@@ -88,7 +88,7 @@ def render(hand: dict, r: Replay) -> str:
             out.append(f"{name[s]}: doesn't show hand")
 
     out.append("*** SUMMARY ***")
-    out.append(f"Total pot {sum(r.contributed.values())} | Rake 0")
+    out.append(f"Total pot {r.pot} | Rake 0")
     if board:
         out.append(f"Board {_cards(board)}")
     shown = {sd["seat"] for sd in showdown}
@@ -102,7 +102,7 @@ def render(hand: dict, r: Replay) -> str:
         if s in folded_on:
             st = folded_on[s]
             line += "folded before Flop" if st == "preflop" else f"folded on the {STREET_TITLE[st]}"
-            if r.contributed[s] == 0:
+            if r.seats[s].put_in == 0:
                 line += " (didn't bet)"
         elif s in shown:
             hole = _cards(seats[s]["hole_cards"])
