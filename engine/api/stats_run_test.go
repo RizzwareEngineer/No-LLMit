@@ -38,7 +38,7 @@ func TestTwoHandsWithinTheGapGiveOneCalculation(t *testing.T) {
 		c.Add(hands[2])
 		time.Sleep(statsMinGap*7/8 - 1)
 		want("at the end of the gap", 1, 1)
-		time.Sleep(1)
+		time.Sleep(time.Nanosecond)
 		want("after the gap", 2, 3)
 		time.Sleep(statsMinGap * 3 / 2)
 		want("after a gap without a hand", 2, 3)

@@ -124,7 +124,7 @@ func TestStatsStay503UntilALoadSucceeds(t *testing.T) {
 		if code, tl := c.getTimeline(); code != http.StatusServiceUnavailable {
 			t.Errorf("after a failed first load: %d with %d hands", code, tl.Hands)
 		}
-		time.Sleep(1)
+		time.Sleep(time.Nanosecond)
 		synctest.Wait()
 		if _, s := fullStats(t, c); s.Scope.Hands != 5 {
 			t.Errorf("after the retry: %d hands, want 5", s.Scope.Hands)
