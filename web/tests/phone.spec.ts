@@ -1,4 +1,4 @@
-import { devices, expect, test } from '@playwright/test';
+import { type Locator, devices, expect, test } from '@playwright/test';
 import { frameOf } from './fixture/rows';
 import { DEFAULT_TABLE, chips, expectedTable, finishedHand, frozenSnapshot, openAbout, readTable, routeToFrozenEngine } from './fixture/table';
 import { ENGINE_URL } from './fixture/ports';
@@ -42,10 +42,10 @@ for (const width of [320, 393]) {
     });
     await page.goto('/');
     await expect(async () => {
-      await page.locator('[data-tab-bar]').getByRole('button', { name: 'About' }).dispatchEvent('click');
+      await page.locator('[data-tab-bar]').getByRole('button', { name: 'About' }).tap({ timeout: 2000 });
       await expect(page.locator('article[data-about]').filter({ visible: true })).toBeInViewport({ timeout: 3000 });
     }).toPass();
-    await page.locator('article[data-about]').filter({ visible: true }).getByRole('tab', { name: 'Next', exact: true }).dispatchEvent('click');
+    await page.locator('article[data-about]').filter({ visible: true }).getByRole('tab', { name: 'Next', exact: true }).tap();
     const panel = page.locator('article[data-about]').filter({ visible: true }).locator('[data-view-panel="next"]');
     const form = panel.getByRole('form', { name: 'Dataset waitlist' });
     const join = form.getByRole('button', { name: 'Join the dataset waitlist' });
@@ -79,3 +79,36 @@ for (const width of [320, 393]) {
     expect(await past()).toEqual([]);
   });
 }
+
+test('on a phone 320 wide with four tables, no tab is wider than the window and a tap on All tables in the switch chooses it', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await routeToFrozenEngine(page);
+  await page.goto('/');
+  const bar = page.locator('[data-tab-bar]');
+  const fits = () => page.evaluate(() => {
+    const nav = document.querySelector('[data-tab-bar]')!.getBoundingClientRect();
+    return { past: document.documentElement.scrollWidth - 320, window: innerWidth, barEnds: Math.round(nav.bottom) };
+  });
+  const whole = { past: 0, window: 320, barEnds: 640 };
+  const tap = async (target: Locator) => {
+    const box = (await target.boundingBox())!;
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+  };
+  const card = page.locator('#pairwise-card');
+  const all = card.getByRole('button', { name: 'All tables' });
+  await expect(async () => {
+    await tap(bar.getByRole('button', { name: 'Stats' }));
+    await expect(card).toBeAttached({ timeout: 2000 });
+  }).toPass();
+  await expect(card.getByRole('group', { name: 'Table' }).getByRole('button')).toHaveCount(5);
+  await expect.poll(fits).toEqual(whole);
+  await card.evaluate(el => el.scrollIntoView({ behavior: 'instant' }));
+  await expect(all).toBeInViewport({ ratio: 1 });
+  await tap(all);
+  await expect(all).toHaveAttribute('aria-pressed', 'true');
+  for (const name of ['Table', 'About']) {
+    await tap(bar.getByRole('button', { name }));
+    await expect(bar.getByRole('button', { name })).toHaveAttribute('aria-current', 'page');
+    await expect.poll(fits).toEqual(whole);
+  }
+});
