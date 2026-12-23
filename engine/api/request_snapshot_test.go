@@ -143,6 +143,9 @@ func TestTheRequestsTheEngineSendsTheModelServiceAreTheSavedOnes(t *testing.T) {
 		{"facing_an_all_in_raise_with_chips_behind", func(t *testing.T) *game.GameState {
 			return playOn(t, seededDeal(t, 707, 0, 400, 1000, 1000), act(t, allIn, 0))
 		}},
+		{"preflop_the_big_blind_may_check_or_raise_after_two_calls", func(t *testing.T) *game.GameState {
+			return playOn(t, seededDeal(t, 121, 0, 12000, 1000, 1000), act(t, call, 0), act(t, call, 0))
+		}},
 		{"flop_facing_a_bet_with_too_few_chips_for_a_full_raise", func(t *testing.T) *game.GameState {
 			return playOn(t, seededDeal(t, 808, 0, 1000, 180, 135),
 				act(t, raise, 30), act(t, call, 0), act(t, call, 0),
