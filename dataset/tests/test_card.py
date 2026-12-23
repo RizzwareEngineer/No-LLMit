@@ -1,10 +1,14 @@
 import re
 from pathlib import Path
+from string import Template
 
 import pyarrow as pa
+import pytest
 
 import card
 import folder
+from card_text import CARD_TEXT
+from conftest import run_export
 from schema import DECISIONS, HANDS, SEATS, TABLES, fingerprint
 
 REPO = Path(__file__).resolve().parents[2]
@@ -38,6 +42,19 @@ def test_the_card_carries_the_fingerprint_and_it_can_be_read_back(exported):
     t = text(exported)
     assert card.published_fingerprint(t) == fingerprint()
     assert card.published_fingerprint("no card") == ""
+
+
+def test_a_card_has_no_place_left_to_fill_in(tmp_path, exported):
+    empty = run_export(tmp_path, [], [], None)
+    for t in ((empty / "README.md").read_text(), text(exported)):
+        assert "## Licence" in t and "$" not in t
+    assert "holds 0 hands over 0 days (no days yet)" in (empty / "README.md").read_text()
+
+
+def test_a_place_without_a_value_is_an_error(tmp_path, monkeypatch):
+    monkeypatch.setattr(card, "CARD_TEXT", Template(CARD_TEXT.template + "$forgotten"))
+    with pytest.raises(KeyError, match="forgotten"):
+        card.write_card(str(tmp_path), repo=None)
 
 
 def test_the_card_header_names_every_config_load_dataset_reads(exported):

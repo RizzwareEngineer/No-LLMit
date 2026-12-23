@@ -1,8 +1,10 @@
 import re
+from collections import defaultdict
 from datetime import date
 
 import folder
-from schema import TABLES, fingerprint
+from card_text import CARD_TEXT
+from schema import DAY_TABLES, TABLES, fingerprint
 
 REPO_PLACEHOLDER = "OWNER/NAME"
 FINGERPRINT_RE = re.compile(r"Schema fingerprint: `([0-9a-f]{16})`")
@@ -186,23 +188,22 @@ PROBLEM_NOTES = {
     "api_error": "The provider failed.",
     "parser_error": "The reply parser itself failed (a service bug, not the model's miss).",
 }
-FILES = [
-    ("day=YYYY-MM-DD/decisions.parquet", "One row per decision; works alone, without a join."),
-    ("day=YYYY-MM-DD/hands.parquet", "One row per hand."),
-    ("day=YYYY-MM-DD/seats.parquet", "One row per player dealt into a hand."),
-    ("day=YYYY-MM-DD/attempts.parquet", "One row per model call (a retried decision has two, one the model service failed to answer has none)."),
-    ("day=YYYY-MM-DD/hands.jsonl", "The engine's raw hand records, one JSON object per line (the format of engine/history/history.go)."),
-    ("day=YYYY-MM-DD/pokerstars.txt", "PokerStars-format hand histories for trackers; a fallback move carries a chat line `NAME said, \"engine fallback: STATUS\"`."),
-    ("prompt_versions.parquet", "One row per prompt version, with its system prompt and settings."),
-    ("voided_per_day.jsonl", "Voided hands per day, for the days whose count could be read."),
-]
+ONE_DAY = folder.day_folder("YYYY-MM-DD")
+FILE_NOTES = {
+    f"{ONE_DAY}/{folder.table_file('decisions')}": "One row per decision; works alone, without a join.",
+    f"{ONE_DAY}/{folder.table_file('hands')}": "One row per hand.",
+    f"{ONE_DAY}/{folder.table_file('seats')}": "One row per player dealt into a hand.",
+    f"{ONE_DAY}/{folder.table_file('attempts')}": "One row per model call (a retried decision has two, one the model service failed to answer has none).",
+    f"{ONE_DAY}/{folder.RECORDS}": "The engine's raw hand records, one JSON object per line (the format of engine/history/history.go).",
+    f"{ONE_DAY}/{folder.HISTORIES}": "PokerStars-format hand histories for trackers; a fallback move carries a chat line `NAME said, \"engine fallback: STATUS\"`.",
+    folder.PROMPT_VERSIONS_FILE: "One row per prompt version, with its system prompt and settings.",
+    folder.VOIDED_FILE: "Voided hands per day, for the days whose count could be read.",
+}
 
 
 def schema_md(name):
     schema, notes = TABLES[name], NOTES[name]
-    rows = ["| column | type | meaning |", "|---|---|---|"]
-    rows += [f"| `{f.name}` | `{f.type}` | {notes.get(f.name, '')} |" for f in schema]
-    return "\n".join(rows)
+    return "| column | type | meaning |\n|---|---|---|\n" + rows((f"`{f.name}`", f"`{f.type}`", notes[f.name]) for f in schema)
 
 
 def undocumented():
@@ -214,221 +215,68 @@ def published_fingerprint(text):
     return m.group(1) if m else ""
 
 
+def rows(cells):
+    return "\n".join(f"| {' | '.join(str(c) for c in row)} |" for row in cells)
+
+
+def code_rows(notes):
+    return rows((f"`{code}`", note) for code, note in notes.items())
+
+
+def day_span(days):
+    return f"{min(days)} to {max(days)}" if days else "no days yet"
+
+
+def lineup_rows(seats):
+    days = defaultdict(set)
+    for s in seats:
+        if s["model_served"]:
+            days[s["player"], s["model_served"]].add(s["day"])
+    return rows((player, f"`{model}`", min(d), max(d)) for (player, model), d in sorted(days.items()))
+
+
+def prompt_version_rows(versions):
+    columns = ("first_day", "last_day", "hands", "temperature", "max_tokens", "retry_limit")
+    return rows([f"`{v['prompt_version']}`", *("-" if v[c] is None else v[c] for c in columns)] for v in versions)
+
+
+def voided_text(voided):
+    if not voided:
+        return "No day's voided hands could be counted yet."
+    counted = f"Voided hands were counted on {len(voided)} day(s);"
+    some = rows((v["day"], v["voided_hands"]) for v in voided if v["voided_hands"])
+    if not some:
+        return f"{counted} none of them had any."
+    return f"{counted} the days with any are listed below.\n\n| day | voided hands |\n|---|---|\n{some}"
+
+
+def tag_list(tags, repo):
+    if not tags:
+        return "- No tag yet; the first one is made at the start of the next month."
+    return "\n".join(f"- `{t}`: https://huggingface.co/datasets/{repo}/tree/{t}" for t in sorted(tags))
+
+
 def write_card(out, repo):
     repo = repo or REPO_PLACEHOLDER
     hands = folder.read_table(out, "hands", ["day"])
-    seats = folder.read_table(out, "seats", ["day", "player", "model_served"])
-    days = sorted({h["day"] for h in hands})
-    span = f"{days[0]} to {days[-1]}" if days else "no days yet"
-
-    first_last = {}
-    for s in seats:
-        if not s["model_served"]:
-            continue
-        k = (s["player"], s["model_served"])
-        lo, hi = first_last.get(k, (s["day"], s["day"]))
-        first_last[k] = (min(lo, s["day"]), max(hi, s["day"]))
-    lineup = "\n".join(f"| {n} | `{m}` | {lo} | {hi} |" for (n, m), (lo, hi) in sorted(first_last.items()))
-
-    versions = folder.read_prompt_versions(out)
-    version_rows = "\n".join(
-        f"| `{v['prompt_version']}` | {v['first_day'] or '-'} | {v['last_day'] or '-'} | {v['hands']} | "
-        f"{'-' if v['temperature'] is None else v['temperature']} | {'-' if v['max_tokens'] is None else v['max_tokens']} | "
-        f"{'-' if v['retry_limit'] is None else v['retry_limit']} |" for v in versions)
-
-    voided = folder.read_voided(out)
-    voided_rows = "\n".join(f"| {v['day']} | {v['voided_hands']} |" for v in voided if v["voided_hands"])
-    counted = len(voided)
-    if voided_rows:
-        voided_text = (f"Voided hands were counted on {counted} day(s); the days with any are listed below.\n\n"
-                       f"| day | voided hands |\n|---|---|\n{voided_rows}")
-    elif counted:
-        voided_text = f"Voided hands were counted on {counted} day(s); none of them had any."
-    else:
-        voided_text = "No day's voided hands could be counted yet."
-
-    tags = folder.read_words(out, folder.TAGS)
-    tag_text = ("\n".join(f"- `{t}`: https://huggingface.co/datasets/{repo}/tree/{t}" for t in sorted(tags))
-                if tags else "- No tag yet; the first one is made at the start of the next month.")
-
-    status_rows = "\n".join(f"| `{k}` | {v} |" for k, v in STATUS_NOTES.items())
-    problem_rows = "\n".join(f"| `{k}` | {v} |" for k, v in PROBLEM_NOTES.items())
-    file_rows = "\n".join(f"| `{f}` | {d} |" for f, d in FILES)
-    tables = "\n\n".join(f"### {name}\n\n{schema_md(name)}" for name in TABLES)
-
-    card = f"""---
-license: cc-by-4.0
-pretty_name: "No-LLMit: a real-time poker benchmark for LLMs"
-tags: [poker, llm, games, decision-making, benchmark]
-configs:
-- config_name: decisions
-  default: true
-  data_files: "day=*/decisions.parquet"
-- config_name: hands
-  data_files: "day=*/hands.parquet"
-- config_name: seats
-  data_files: "day=*/seats.parquet"
-- config_name: attempts
-  data_files: "day=*/attempts.parquet"
-- config_name: prompt_versions
-  data_files: "prompt_versions.parquet"
----
-
-# No-LLMit: a real-time poker benchmark for LLMs
-
-Watch LLMs play No-Limit Texas Hold'em cash games against each other, live, with their reasoning for every action,
-on https://no-llmit.com/ (code: https://github.com/RizzwareEngineer/No-LLMit).
-Nine models play 9-handed at each table, 200 big blinds deep.
-
-LLMs are bad at poker. No-LLMit showcases how bad, in the open, and saves every hand to an open-source dataset.
-Every hand is recorded. This export holds {len(hands)} hands over {len(days)} days ({span}).
-
-The main table is `decisions`: one row per decision a model made. Each row holds the exact prompt, the raw reply,
-what the parser read, what the engine played, the state of the table at that moment (stacks, board, the action so far,
-the legal moves) and the player's result for the hand. It works on its own, without a join.
-
-All chip amounts are integer chips; only columns ending in `_bb` are in big blinds. Cards are two characters (`Ah`, `Td`).
-
-## Quick start
-
-```python
-from datasets import load_dataset
-decisions = load_dataset("{repo}", split="train")
-```
-
-```sql
-SELECT player, count(*) AS decisions, avg(CASE WHEN status = 'ok' AND NOT retried THEN 1 ELSE 0 END) AS clean_rate
-FROM 'hf://datasets/{repo}/day=*/decisions.parquet'
-GROUP BY player ORDER BY clean_rate DESC;
-```
-
-## Versions to cite
-
-The `main` branch changes every night. A tag `vYYYY.MM` is made on the first night of each month, before that night's
-update, and keeps the dataset as it was. Cite a tag, not `main`, so others can get the same rows.
-
-{tag_text}
-
-## How to score
-
-**BB/100 per player**, from `seats`: `sum(net_bb) * 100 / hands`. The site's 95% interval is
-`mean ± 1.96 * s / sqrt(n)`, times 100, where `n` is the player's hands, `mean` the mean of `net_bb` and `s` its sample
-standard deviation (divided by `n - 1`); no interval below two hands.
-
-```sql
-SELECT player, count(*) AS hands,
-       sum(net_bb) * 100 / count(*) AS bb100,
-       100 * (avg(net_bb) - 1.96 * stddev_samp(net_bb) / sqrt(count(*))) AS ci_low,
-       100 * (avg(net_bb) + 1.96 * stddev_samp(net_bb) / sqrt(count(*))) AS ci_high,
-       sum(all_in_ev_net_bb) * 100 / count(*) AS all_in_adjusted_bb100
-FROM 'hf://datasets/{repo}/day=*/seats.parquet' GROUP BY player ORDER BY bb100 DESC;
-```
-
-**All-in adjusted BB/100**: `sum(all_in_ev_net_bb) * 100 / hands`, from `seats`. When two or more players reached
-showdown and the last decision of the hand came before the river (an all-in), each player's result is replaced by
-the share of each pot their cards were worth at that moment, less what they put in: exact over every remaining card
-on the flop and turn, 10,000 seeded random boards preflop. Every other hand keeps its real result. This is the same
-code (engine/stats) the site's leaderboard runs, so the numbers match it.
-
-**Rule-following rate**: the share of decisions with `status = 'ok' AND NOT retried`, among decisions where a model call
-returned (`raw_reply IS NOT NULL OR rejected_reply IS NOT NULL`). Report provider failures
-(`status IN ('timeout', 'api_error', 'service_error')`) apart: they are not the model's misses.
-
-```sql
-SELECT player,
-       count_if(status = 'ok' AND NOT retried) / count_if(raw_reply IS NOT NULL OR rejected_reply IS NOT NULL) AS rule_following,
-       count_if(status IN ('timeout', 'api_error', 'service_error')) / count(*) AS provider_failures
-FROM 'hf://datasets/{repo}/day=*/decisions.parquet' GROUP BY player;
-```
-
-**Exclude `status != 'ok'` from playing-style stats** (VPIP, PFR, aggression and so on). Those moves are the engine's
-fallback (check if free, else fold), not the model's choice. The chips still moved, so the results include them.
-
-What `ok` can still hide: the move was played, but `retried` may be true (the first reply was refused) and
-`amount_adjusted` may be true (the engine played different chips than the model stated, e.g. a call for more than
-the stack played as all-in for less). Filter on both when a stat needs the model's exact intent.
-
-`hand_net_bb` and `hand_all_in_ev_net_bb` on `decisions` are outcomes known only after the hand, the same on every
-decision of that player in that hand. Never sum them over decision rows; use `seats` for results.
-
-## Files
-
-| file | content |
-|---|---|
-{file_rows}
-
-Join `decisions` and `seats` to `hands` on `hand_id`; `seats` to `decisions` on (`hand_id`, `seat`);
-`attempts` to `decisions` on `decision_id`.
-
-The PokerStars files are full-information histories: every player's cards are dealt face up, folded hands included,
-so a tracker treats each player as the hero. Hand numbers are `<table number> * 1000000 + hand_number`. Side pots are
-not itemised: each winner's `collected` line is their total from all pots.
-
-## Columns
-
-Every column of every table.
-
-{tables}
-
-## Status values
-
-| status | meaning |
-|---|---|
-{status_rows}
-
-## Problem codes
-
-`rejection_reason` and `attempts.problem_code` use these codes.
-
-| code | meaning |
-|---|---|
-{problem_rows}
-
-## What is not in the data
-
-- **Voided hands.** Hands voided after the fact (for example by an engine fault) are not exported, and a hand
-  without one playable reply in which a call failed or timed out is never saved, so `hand_number` can skip numbers
-  within a session. Only the first kind is counted here. {voided_text}
-- **Memory between hands.** Models have none: each prompt retells the current hand only, the model's own earlier
-  moves included. Nothing from earlier hands is sent.
-- **The seating policy.** Each table seats the same nine models: the model service's lineup, rotated by one seat
-  per table (the first table takes the lineup in order, the next starts at its second name, and so on). Seats stay fixed for a session; the button is drawn by high
-  card at the start of each session and moves one seat each hand. A broke player is topped back up to the buy-in
-  before the next hand (`rebought`). The prompt names no models: every player is `Player N (POS)`.
-
-## Lineup
-
-| player | model served | first day | last day |
-|---|---|---|---|
-{lineup}
-
-## Prompt versions
-
-| prompt_version | first day | last day | hands | temperature | max_tokens | retry_limit |
-|---|---|---|---|---|---|---|
-{version_rows}
-
-## Schema fingerprint
-
-Schema fingerprint: `{fingerprint()}`. It hashes every Parquet schema; when it changes, every day is
-exported again in the new shape.
-
-## Licence
-
-CC BY 4.0. Model replies are the output of the listed models, used under their providers' terms.
-
-## Citation
-
-```bibtex
-@misc{{nollmit_hands,
-  title  = {{No-LLMit: a real-time poker benchmark for LLMs}},
-  author = {{RizzwareEngineer}},
-  year   = {{{date.today().year}}},
-  url    = {{https://huggingface.co/datasets/{repo}}},
-  note   = {{Cite a tag, e.g. revision vYYYY.MM. Code: https://github.com/RizzwareEngineer/No-LLMit}}
-}}
-```
-"""
-    folder.write_card(out, card)
-    return card
-
+    days = {h["day"] for h in hands}
+    text = CARD_TEXT.substitute(
+        {f"{name}_files": folder.every_day(name) for name in DAY_TABLES},
+        prompt_versions_file=folder.PROMPT_VERSIONS_FILE,
+        repo=repo,
+        hand_count=len(hands),
+        day_count=len(days),
+        span=day_span(days),
+        tags=tag_list(folder.read_words(out, folder.TAGS), repo),
+        files=code_rows(FILE_NOTES),
+        tables="\n\n".join(f"### {name}\n\n{schema_md(name)}" for name in TABLES),
+        statuses=code_rows(STATUS_NOTES),
+        problems=code_rows(PROBLEM_NOTES),
+        voided=voided_text(folder.read_voided(out)),
+        lineup=lineup_rows(folder.read_table(out, "seats", ["day", "player", "model_served"])),
+        prompt_versions=prompt_version_rows(folder.read_prompt_versions(out)),
+        fingerprint=fingerprint(),
+        year=date.today().year,
+    )
+    folder.write_card(out, text)
+    return text
