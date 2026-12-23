@@ -1,9 +1,10 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { GLIDE_MS } from '@/lib/glide';
 import { prefersReducedMotion } from '@/lib/layout';
 
 const LAYER = 'col-start-1 row-start-1 isolate flex flex-col min-h-0 min-w-0';
 type Layer = { value: string; key: number };
+export type TileFigures = [fit: boolean, setFit: (fit: boolean) => void];
 
 function useFadeIn(over: Layer | null, landed: () => void) {
   const top = useRef<HTMLDivElement>(null), under = useRef<HTMLDivElement>(null), land = useRef(landed);
@@ -30,8 +31,9 @@ function useFadeIn(over: Layer | null, landed: () => void) {
   return { top, under };
 }
 
-export default function MatrixFade({ value, glides, tile, render }: { value: string; glides: (from: string, to: string) => boolean; tile: boolean; render: (value: string) => React.ReactNode }) {
+export default function MatrixFade({ value, glides, tile, render }: { value: string; glides: (from: string, to: string) => boolean; tile: boolean; render: (value: string, tileFigures: TileFigures) => React.ReactNode }) {
   const [now, setNow] = useState({ value, key: 0, tile }), [old, setOld] = useState<Layer | null>(null);
+  const [fits, setFits] = useState(false), tileFigures = useMemo<TileFigures>(() => [fits, setFits], [fits]);
   const { top, under } = useFadeIn(old, () => setOld(null));
   if (value !== now.value || tile !== now.tile) {
     const swaps = tile === now.tile && !glides(now.value, value);
@@ -40,8 +42,8 @@ export default function MatrixFade({ value, glides, tile, render }: { value: str
   }
   return (
     <div className="grid flex-1 min-h-0 min-w-0">
-      {old && <div key={old.key} ref={under} aria-hidden inert className={LAYER}>{render(old.value)}</div>}
-      <div key={now.key} ref={top} className={`${LAYER} ${old ? 'bg-white' : ''}`} style={old ? { opacity: 0 } : undefined}>{render(now.value)}</div>
+      {old && <div key={old.key} ref={under} aria-hidden inert className={LAYER}>{render(old.value, tileFigures)}</div>}
+      <div key={now.key} ref={top} className={`${LAYER} ${old ? 'bg-white' : ''}`} style={old ? { opacity: 0 } : undefined}>{render(now.value, tileFigures)}</div>
     </div>
   );
 }
