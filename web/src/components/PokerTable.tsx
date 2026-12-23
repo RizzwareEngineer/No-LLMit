@@ -26,7 +26,7 @@ interface WinnerInfo {
   handDesc: string;
 }
 
-interface PokerTableProps {
+export interface PokerTableProps {
   players: PlayerState[];
   currentPlayerIdx: number;
   communityCards: string[];
