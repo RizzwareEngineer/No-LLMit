@@ -49,7 +49,7 @@ export default function ModelChart({ m }: { m: ModelStats }) {
         <div className="mt-s6 text-center font-semibold">Hands played</div>
       </div>
       {shaded && <p className="mt-s2 text-body" style={{ color: MUTED }}>Shaded: 95% band</p>}
-      <BandTable caption={`${m.name}: ${TITLE} with 95% band`} unit="bb" rows={rows} text={signed} />
+      <BandTable title={`${m.name}: ${TITLE}`} band={shaded} unit="bb" rows={rows} text={signed} />
     </>
   );
 }

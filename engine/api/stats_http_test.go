@@ -1,11 +1,15 @@
 package api
 
 import (
+	"encoding/json"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/rizzwareengineer/no-LLMit/engine/stats"
 )
 
 func serveTimeline(c *statsCache, header map[string]string) *httptest.ResponseRecorder {
@@ -64,6 +68,33 @@ func TestTheTimelineSendsThePlainBodyToAClientThatDoesNotAcceptGzip(t *testing.T
 	w := serveTimeline(c, map[string]string{"Accept-Encoding": "gzip, br"})
 	if w.Header().Get("Content-Encoding") != "gzip" || w.Body.Bytes()[0] != 0x1f {
 		t.Errorf("gzip: Content-Encoding %q", w.Header().Get("Content-Encoding"))
+	}
+}
+
+func TestTheTimelineSaysWhenItsStatsWereMade(t *testing.T) {
+	before := time.Now()
+	c := scaleCache(mixedHands(t, 40))
+	made := func() time.Time {
+		var tl stats.Timeline
+		if err := json.Unmarshal(serveTimeline(c, nil).Body.Bytes(), &tl); err != nil {
+			t.Fatal(err)
+		}
+		return tl.GeneratedAt
+	}
+	first := made()
+	if first.Before(before) || first.After(time.Now()) {
+		t.Errorf("made at %v, the stats were made after %v", first, before)
+	}
+	if again := made(); !again.Equal(first) {
+		t.Errorf("a second request says %v, the first said %v", again, first)
+	}
+}
+
+func TestRoundingLeavesNoMinusZero(t *testing.T) {
+	for x, want := range map[float64]float64{-0.004: 0, 0.004: 0, -0.006: -0.01, 2.345678: 2.35} {
+		if got := roundTo(x, 2); got != want || math.Signbit(got) != (want < 0) {
+			t.Errorf("roundTo(%v, 2) = %v, want %v", x, got, want)
+		}
 	}
 }
 

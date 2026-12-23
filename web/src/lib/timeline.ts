@@ -230,7 +230,7 @@ export function matchupsAt(tl: Timeline, models: ModelStats[], hand: number, at?
   }
   if (!at) return models.map(m => {
     const hands = Math.floor(playedAt(tl, m.name, hand));
-    return { ...m, hands, bb100: hands ? (sampleAt(m.cumulative_bb ?? [], [hands])[0] / hands) * 100 : 0, vs: vs.get(m.name)! };
+    return { ...m, hands, bb100: hands ? (sampleAt(m.cumulative_bb, [hands])[0] / hands) * 100 : 0, vs: vs.get(m.name)! };
   });
   return models.map(m => {
     const hands = handsAt(tl, [m.name], hand, table), net = sumAt(tl.tableNets.get(`${table}|${m.name}`), hand);
