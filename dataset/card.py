@@ -389,9 +389,9 @@ Every column of every table. `prompt_versions.jsonl`: {jsonl_note}
 
 ## What is not in the data
 
-- **Voided hands.** Hands voided after the fact (for example by an engine fault) are not exported, and a hand in which
-  no model could be reached is never saved, so `hand_number` can skip numbers within a session. Only the first kind is
-  counted here. {voided_text}
+- **Voided hands.** Hands voided after the fact (for example by an engine fault) are not exported, and a hand
+  without one playable reply in which a call failed or timed out is never saved, so `hand_number` can skip numbers
+  within a session. Only the first kind is counted here. {voided_text}
 - **Memory between hands.** Models have none: each prompt retells the current hand only, the model's own earlier
   moves included. Nothing from earlier hands is sent.
 - **The seating policy.** Each table seats the same nine models: the model service's lineup, rotated by one seat

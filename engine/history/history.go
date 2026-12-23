@@ -189,20 +189,13 @@ func ReadHand(b []byte) (HandRecord, error) {
 	if err := json.Unmarshal(b, &h); err != nil {
 		return HandRecord{}, err
 	}
-	if err := Check(h); err != nil {
-		return HandRecord{}, err
-	}
-	return h, nil
-}
-
-func Check(h HandRecord) error {
 	if h.Schema != Schema {
-		return fmt.Errorf("hand %s has schema %d; this engine reads only %d", h.HandID, h.Schema, Schema)
+		return HandRecord{}, fmt.Errorf("hand %s has schema %d; this engine reads only %d", h.HandID, h.Schema, Schema)
 	}
 	for _, s := range h.Seats {
 		if _, ok := h.AIEV[s.Seat]; !ok {
-			return fmt.Errorf("hand %s has no all-in EV for seat %d", h.HandID, s.Seat)
+			return HandRecord{}, fmt.Errorf("hand %s has no all-in EV for seat %d", h.HandID, s.Seat)
 		}
 	}
-	return nil
+	return h, nil
 }
