@@ -3,8 +3,6 @@ package api
 import (
 	"cmp"
 	"fmt"
-	"os"
-	"runtime/debug"
 	"slices"
 	"time"
 
@@ -14,25 +12,9 @@ import (
 	"github.com/rizzwareengineer/no-LLMit/engine/stats"
 )
 
-type HandPrompt struct {
-	PromptID    string          `json:"prompt_id"`
-	N           int             `json:"n"`
-	Prompt      string          `json:"prompt"`
-	RawReply    string          `json:"raw_reply"`
-	RetryPrompt string          `json:"retry_prompt,omitempty"`
-	Attempts    []PromptAttempt `json:"attempts"`
-}
-
-type PromptAttempt struct {
-	Attempt     int     `json:"attempt"`
-	Raw         *string `json:"raw"`
-	Reasoning   *string `json:"reasoning"`
-	RetryPrompt *string `json:"retry_prompt"`
-}
-
 type handRecorder struct {
 	record     history.HandRecord
-	prompts    []HandPrompt
+	prompts    []history.HandPrompt
 	pending    *history.ActionRecord
 	promptInfo client.PromptInfo
 }
@@ -45,7 +27,7 @@ func newHandRecorder(gs *game.GameState, tableID, tableKey string, rebought []in
 		TableKey:   tableKey,
 		HandNumber: gs.HandNumber,
 		StartedAt:  time.Now().UTC(),
-		Config:     history.HandConfig{SmallBlind: gs.Stakes.SmallBlind, BigBlind: gs.Stakes.BigBlind, Memory: "none", EngineCommit: buildCommit()},
+		Config:     history.HandConfig{SmallBlind: gs.Stakes.SmallBlind, BigBlind: gs.Stakes.BigBlind, Memory: "none"},
 		ButtonSeat: gs.ButtonIdx,
 		Deck:       gs.DeckOrder(),
 		Board:      []string{},
@@ -90,7 +72,7 @@ func (r *handRecorder) beginDecision(gs *game.GameState, legal []game.LLMValidAc
 		LegalActions: legal,
 		PromptID:     fmt.Sprintf("%s-%02d", r.record.HandID, n),
 	}
-	r.prompts = append(r.prompts, HandPrompt{PromptID: r.pending.PromptID, N: n, Attempts: []PromptAttempt{}})
+	r.prompts = append(r.prompts, history.HandPrompt{PromptID: r.pending.PromptID, N: n, Attempts: []history.PromptAttempt{}})
 }
 
 func appliedAction(next *game.GameState, idx int) history.AppliedAction {
@@ -130,9 +112,9 @@ func (r *handRecorder) endDecision(turn llmTurn) {
 	p.Prompt = cmp.Or(d.Prompt, turn.prompt)
 	for _, at := range d.Attempts {
 		a.Attempts = append(a.Attempts, at.AttemptRecord)
-		pa := PromptAttempt{Attempt: at.Attempt, Raw: at.Raw, Reasoning: at.Reasoning}
+		pa := history.PromptAttempt{Attempt: at.Attempt, Raw: at.Raw, Reasoning: at.Reasoning}
 		if at.Attempt > 1 {
-			p.RetryPrompt = cmp.Or(at.RetryPrompt, d.RetryPrompt)
+			p.RetryPrompt = at.RetryPrompt
 			pa.RetryPrompt = nonEmpty(p.RetryPrompt)
 		}
 		if at.Model != nil {
@@ -160,22 +142,6 @@ func (r *handRecorder) endDecision(turn llmTurn) {
 	}
 }
 
-var engineCommit string
-
-func buildCommit() string {
-	if v := cmp.Or(engineCommit, os.Getenv("ENGINE_COMMIT"), os.Getenv("RAILWAY_GIT_COMMIT_SHA")); v != "" {
-		return v
-	}
-	if info, ok := debug.ReadBuildInfo(); ok {
-		for _, s := range info.Settings {
-			if s.Key == "vcs.revision" {
-				return s.Value
-			}
-		}
-	}
-	return ""
-}
-
 func nonEmpty(s string) *string {
 	if s == "" {
 		return nil
@@ -198,7 +164,7 @@ func agrees(parsed *history.ParsedAction, applied history.AppliedAction) bool {
 	return false
 }
 
-func (r *handRecorder) finish(gs *game.GameState) (history.HandRecord, []HandPrompt) {
+func (r *handRecorder) finish(gs *game.GameState) (history.HandRecord, []history.HandPrompt) {
 	r.record.EndedAt = time.Now().UTC()
 	r.record.Config.Provider, r.record.Config.PromptVersion = r.promptInfo.Provider, r.promptInfo.PromptVersion
 	r.record.Board = game.CardStrings(gs.CommunityCards)

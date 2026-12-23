@@ -44,7 +44,7 @@ func rebuilt(c *statsCache) *statsCache {
 	hands := slices.Clone(c.hands)
 	c.mu.Unlock()
 	f := newTestCache(nil)
-	f.tables, f.seated = c.tables, c.seated
+	f.tableKeys, f.seated = c.tableKeys, c.seated
 	f.replace(hands)
 	f.recompute()
 	return f
@@ -76,9 +76,7 @@ func TestIncrementalStatsEqualAFullRebuildForShuffledArrival(t *testing.T) {
 		}
 	}
 	c := newTestCache(nil)
-	for _, cfg := range defaultTables {
-		c.tables = append(c.tables, &Table{cfg: cfg, seated: []string{"x"}})
-	}
+	c.tableKeys = keys(defaultTables)
 	checked := 0
 	for k, i := range arrival {
 		h := hands[i]
@@ -123,8 +121,8 @@ func TestIncrementalStatsEqualAFullRebuildForShuffledArrival(t *testing.T) {
 func TestEachTablesRowsMatchTheStatsOfItsOwnHands(t *testing.T) {
 	c := scaleCache(mixedHands(t, 300))
 	_, all := fullStats(t, c)
-	if len(all.Tables) != len(c.tables) {
-		t.Fatalf("%d tables in the stats, want %d", len(all.Tables), len(c.tables))
+	if len(all.Tables) != len(c.tableKeys) {
+		t.Fatalf("%d tables in the stats, want %d", len(all.Tables), len(c.tableKeys))
 	}
 	for _, tb := range all.Tables {
 		var hands []stats.Hand

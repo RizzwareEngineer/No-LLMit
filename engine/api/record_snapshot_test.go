@@ -12,12 +12,12 @@ import (
 	"github.com/rizzwareengineer/no-LLMit/engine/client"
 	"github.com/rizzwareengineer/no-LLMit/engine/game"
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
+	"github.com/rizzwareengineer/no-LLMit/engine/store"
 )
 
-type keptSaver struct{ hands []savedHand }
+type keptSaver struct{ hands []store.Hand }
 
-func (k *keptSaver) save(h *savedHand) error { k.hands = append(k.hands, *h); return nil }
-func (k *keptSaver) describe() string        { return "kept" }
+func (k *keptSaver) Save(h *store.Hand) error { k.hands = append(k.hands, *h); return nil }
 
 type scriptedHand struct {
 	name           string
@@ -61,17 +61,11 @@ func timedOut() client.LLMDecisionResponse {
 
 func savedHandOf(t *testing.T, s scriptedHand) rpcBody {
 	t.Helper()
-	defer func(old func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error)) {
-		askLLM = old
-	}(askLLM)
-	defer func(old func(client.DecisionRequest) (string, error)) { renderPrompt = old }(renderPrompt)
-	defer func(old string) { engineCommit = old }(engineCommit)
-	engineCommit = "0123abcd"
-	renderPrompt = func(req client.DecisionRequest) (string, error) {
+	render := func(req client.DecisionRequest) (string, error) {
 		return fmt.Sprintf("You are Player %d (%s). Pot %d, %d to call.", req.Seat+1, req.Position, req.Pot, req.ToCall), nil
 	}
 	script := s.script
-	askLLM = func(req client.DecisionRequest, _ time.Duration) (*client.LLMDecisionResponse, error) {
+	decide := func(req client.DecisionRequest, _ time.Duration) (*client.LLMDecisionResponse, error) {
 		if len(script) == 0 {
 			t.Fatal("script ran out")
 		}
@@ -86,9 +80,10 @@ func savedHandOf(t *testing.T, s scriptedHand) rpcBody {
 		return &r, nil
 	}
 	tbl := testTable(t)
+	tbl.floor.models = fakeModels{decide: decide, render: render}
 	kept := &keptSaver{}
-	tbl.id, tbl.saver, tbl.dailyCallCap = "tbl_5c4e2a7f91d03b68", kept, 100
-	tbl.pace = 1e-6
+	tbl.id, tbl.floor.saver, tbl.floor.dailyCallCap = "tbl_5c4e2a7f91d03b68", kept, 100
+	tbl.floor.pace, tbl.floor.engineCommit = 1e-6, "0123abcd"
 	fakeClock(tbl, s.startedAt)
 	tbl.gs = game.NewGame(game.GameConfig{PlayerNames: []string{"A", "B", "C", "D", "E", "F", "G"}[:len(s.stacks)], StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}, Seed: s.seed})
 	for i, stack := range s.stacks {
@@ -117,7 +112,7 @@ func savedHandOf(t *testing.T, s scriptedHand) rpcBody {
 		h.Actions[i].DecidedAt = &decided
 	}
 	database, posts := fakeSupabase(t)
-	if err := database.save(&saved); err != nil || len(*posts) != 1 {
+	if err := database.Save(&saved); err != nil || len(*posts) != 1 {
 		t.Fatalf("%d saves, %v", len(*posts), err)
 	}
 	return (*posts)[0]

@@ -16,7 +16,7 @@ import (
 func TestAStalledHandGivesBackItsChipsAndTheButton(t *testing.T) {
 	tbl := testTable(t)
 	saver := &fakeSaver{}
-	tbl.saver = saver
+	tbl.floor.saver = saver
 	tbl.gs = game.NewGame(game.GameConfig{PlayerNames: []string{"A", "B", "C", "D"}, StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}})
 	tbl.gs.HandNumber, tbl.gs.ButtonIdx = 4, 2
 	start, err := tbl.dealHand()
@@ -31,12 +31,11 @@ func TestAStalledHandGivesBackItsChipsAndTheButton(t *testing.T) {
 		t.Fatal("the hand is not stalled")
 	}
 
-	asked := askLLM
-	defer func() { askLLM = asked }()
-	askLLM = func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
+	decide := func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
 		t.Error("a model was asked in a hand with nobody to act")
 		return nil, errors.New("nobody to act")
 	}
+	tbl.floor.models = fakeModels{decide: decide}
 
 	tbl.playStreets()
 	tbl.endHand(context.Background(), start)
@@ -48,7 +47,7 @@ func TestAStalledHandGivesBackItsChipsAndTheButton(t *testing.T) {
 	if tbl.gs.ButtonIdx != 2 || tbl.recorder != nil || len(saver.saved) != 0 {
 		t.Errorf("button %d, recorder %v, saved %v", tbl.gs.ButtonIdx, tbl.recorder, saver.saved)
 	}
-	if row := shownRow(t, tbl.hub, tbl.cfg.key()); row.State.Players[0].Stack != start.stacks[0] || row.State.Pot != 0 {
+	if row := shownRow(t, tbl.floor.hub, tbl.cfg.key()); row.State.Players[0].Stack != start.stacks[0] || row.State.Pot != 0 {
 		t.Errorf("the table still shows %+v", row.State)
 	}
 }
@@ -57,19 +56,17 @@ func TestACompletedHandWithNoDecisionIsSaved(t *testing.T) {
 	tbl := testTable(t)
 	saver := &fakeSaver{}
 	var saved []history.HandRecord
-	tbl.saver, tbl.onSaved = saver, func(h history.HandRecord) { saved = append(saved, h) }
+	tbl.floor.saver, tbl.floor.onSaved = saver, func(h history.HandRecord) { saved = append(saved, h) }
 	tbl.promptInfo = promptA
 	tbl.gs = game.NewGame(game.GameConfig{PlayerNames: []string{"A", "B"}, StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}})
 	tbl.gs.Players[0].Stack, tbl.gs.Players[1].Stack = 3, 7
 	asked := 0
-	defer func(old func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error)) {
-		askLLM = old
-	}(askLLM)
-	askLLM = func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
+	decide := func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
 		asked++
 		r := reply("FOLD", 0)
 		return &r, nil
 	}
+	tbl.floor.models = fakeModels{decide: decide}
 
 	tbl.playHand(context.Background())
 	if asked != 0 || len(saved) != 1 {
@@ -101,8 +98,8 @@ func TestAHandAllInFromTheBlindsPausesBeforeEveryStreet(t *testing.T) {
 	}
 	var paused []game.Street
 	tbl.pause = func(d time.Duration) {
-		if d != tbl.paced(postActionDelay) {
-			t.Errorf("a pause of %v on %s, want %v", d, tbl.gs.Street, tbl.paced(postActionDelay))
+		if d != tbl.floor.paced(postActionDelay) {
+			t.Errorf("a pause of %v on %s, want %v", d, tbl.gs.Street, tbl.floor.paced(postActionDelay))
 		}
 		paused = append(paused, tbl.gs.Street)
 	}
@@ -113,16 +110,13 @@ func TestAHandAllInFromTheBlindsPausesBeforeEveryStreet(t *testing.T) {
 }
 
 func TestAFallbackMovePausesForTheShortestReadingTime(t *testing.T) {
-	defer func(ask func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error), render func(client.DecisionRequest) (string, error)) {
-		askLLM, renderPrompt = ask, render
-	}(askLLM, renderPrompt)
-	renderPrompt = func(client.DecisionRequest) (string, error) { return "", nil }
 	unread, rejected := reply("FOLD", 0), reply("CHECK", 0)
 	unread.Status = history.StatusIllegal
 	for name, r := range map[string]client.LLMDecisionResponse{"an illegal reply": unread, "a move the engine rejects": rejected} {
 		r.Reason = strings.Repeat("because ", 100)
-		askLLM = func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) { return &r, nil }
+		decide := func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) { return &r, nil }
 		tbl := testTable(t)
+		tbl.floor.models = fakeModels{decide: decide}
 		tbl.floor.pace = 1e-3
 		if _, err := tbl.dealHand(); err != nil {
 			t.Fatal(err)
@@ -130,7 +124,7 @@ func TestAFallbackMovePausesForTheShortestReadingTime(t *testing.T) {
 		var paused []time.Duration
 		tbl.pause = func(d time.Duration) { paused = append(paused, d) }
 		tbl.playTurn("2026-11-13")
-		if want := []time.Duration{tbl.paced(minReasoning), tbl.paced(postActionDelay)}; !slices.Equal(paused, want) {
+		if want := []time.Duration{tbl.floor.paced(minReasoning), tbl.floor.paced(postActionDelay)}; !slices.Equal(paused, want) {
 			t.Errorf("%s: paused %v, want %v", name, paused, want)
 		}
 	}

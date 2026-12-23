@@ -14,6 +14,7 @@ import (
 	"github.com/rizzwareengineer/no-LLMit/engine/game"
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
 	"github.com/rizzwareengineer/no-LLMit/engine/stats"
+	"github.com/rizzwareengineer/no-LLMit/engine/store"
 )
 
 func blindsAllInHand(t *testing.T) history.HandRecord {
@@ -144,12 +145,9 @@ func TestASavedHandWithoutAnAllInEVIsLeftOutOfTheStats(t *testing.T) {
 	want := stats.Compute(hands[:4])
 	hands[4].AIEV = nil
 	dir := t.TempDir()
-	t.Setenv("HAND_LOG_DIR", dir)
-	t.Setenv("SUPABASE_URL", "")
 	writeHands(t, dir, hands)
-	c := newStatsCache()
-	c.hub = newHub()
-	go c.run()
+	c := newStatsCache(newHub(), store.Open(store.Config{Dir: dir}).Loader, nil)
+	go c.run(nil)
 	waitFor(t, "the load", func() bool { raw, _ := fullStats(t, c); return raw != nil })
 	_, got := fullStats(t, c)
 	if got.Scope.Hands != 4 || !reflect.DeepEqual(modelNets(got), modelNets(want)) {

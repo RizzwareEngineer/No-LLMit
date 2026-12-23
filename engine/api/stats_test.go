@@ -9,10 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
-	"regexp"
 	"slices"
-	"strconv"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -20,6 +17,7 @@ import (
 	"github.com/rizzwareengineer/no-LLMit/engine/client"
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
 	"github.com/rizzwareengineer/no-LLMit/engine/stats"
+	"github.com/rizzwareengineer/no-LLMit/engine/store"
 )
 
 type replies = []client.LLMDecisionResponse
@@ -45,21 +43,28 @@ func statsHands(t *testing.T) []history.HandRecord {
 	return hands
 }
 
-func newTestCache(load func() ([]history.HandRecord, error)) *statsCache {
-	return &statsCache{load: fromSlice(load), dirty: make(chan struct{}, 1), pollEvery: statsPollEvery, retryWait: time.Hour, seen: map[string]bool{}, hub: newHub()}
+type fakeLoader struct {
+	all func() ([]history.HandRecord, error)
+	new func(since time.Time, each store.EachHand) error
 }
 
-func fromSlice(load func() ([]history.HandRecord, error)) func(eachHand) error {
-	if load == nil {
+func (f fakeLoader) LoadAll(each store.EachHand) error {
+	hands, err := f.all()
+	for _, h := range hands {
+		each(h)
+	}
+	return err
+}
+
+func (f fakeLoader) LoadNew(since time.Time, each store.EachHand) error {
+	if f.new == nil {
 		return nil
 	}
-	return func(each eachHand) error {
-		hands, err := load()
-		for _, h := range hands {
-			each(h)
-		}
-		return err
-	}
+	return f.new(since, each)
+}
+
+func newTestCache(load func() ([]history.HandRecord, error)) *statsCache {
+	return &statsCache{saved: fakeLoader{all: load}, dirty: make(chan struct{}, 1), pollEvery: statsPollEvery, retryWait: time.Hour, seen: map[string]bool{}, hub: newHub()}
 }
 
 func projectAll(hands []history.HandRecord) []stats.Hand {
@@ -68,12 +73,6 @@ func projectAll(hands []history.HandRecord) []stats.Hand {
 		out[i] = stats.Project(h)
 	}
 	return out
-}
-
-func collect(load func(eachHand) error) ([]history.HandRecord, error) {
-	var out []history.HandRecord
-	err := load(func(h history.HandRecord) { out = append(out, h) })
-	return out, err
 }
 
 func fullStats(t *testing.T, c *statsCache) (json.RawMessage, stats.Stats) {
@@ -124,7 +123,7 @@ func TestStatsStay503UntilALoadSucceeds(t *testing.T) {
 		return hands, nil
 	})
 	c.retryWait = 200 * time.Millisecond
-	go c.run()
+	go c.run(nil)
 	<-failed
 	c.Add(hands[0])
 	time.Sleep(20 * time.Millisecond)
@@ -165,65 +164,17 @@ func (c *statsCache) getTimeline() (int, stats.Timeline) {
 	return w.Code, tl
 }
 
-func TestLoadSupabaseHandsPagesByStartAndHandIDWithASmallRowCap(t *testing.T) {
-	const total, cap = 1201, 500
-	at := func(i int) string { return fmt.Sprintf("2026-11-01T00:00:%02d.5+00:00", i/50) }
-	keyset := regexp.MustCompile(`^\(started_at\.gt\."([^"]*)",and\(started_at\.eq\."([^"]*)",hand_id\.gt\."([^"]*)"\)\)$`)
-	var filters []string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		q := r.URL.Query()
-		filters = append(filters, q.Get("or"))
-		limit, _ := strconv.Atoi(q.Get("limit"))
-		if q.Get("select") != "hand_id,started_at,doc" || q.Get("order") != "started_at,hand_id" || r.Header.Get("Range") != "" || q.Get("created_at") != "gte.2026-11-10T01:56:46.280093Z" {
-			t.Errorf("select %q, order %q, range %q, created_at %q", q.Get("select"), q.Get("order"), r.Header.Get("Range"), q.Get("created_at"))
-		}
-		var afterAt, afterID string
-		if f := q.Get("or"); f != "" {
-			m := keyset.FindStringSubmatch(f)
-			if m == nil || m[1] != m[2] {
-				t.Fatalf("keyset filter %q", f)
-			}
-			afterAt, afterID = m[1], m[3]
-		}
-		rows := []string{}
-		for i := 0; i < total && len(rows) < min(cap, limit); i++ {
-			id := fmt.Sprintf("h%04d", i)
-			if afterAt != "" && (at(i) < afterAt || at(i) == afterAt && id <= afterID) {
-				continue
-			}
-			rows = append(rows, fmt.Sprintf(`{"hand_id":%q,"started_at":%q,"doc":{"schema":%d,"hand_id":%q}}`, id, at(i), history.Schema, id))
-		}
-		w.Write([]byte("[" + strings.Join(rows, ",") + "]"))
-	}))
-	defer srv.Close()
-
-	var hands []history.HandRecord
-	since := time.Date(2026, 11, 9, 20, 56, 46, 280093000, time.FixedZone("EST", -5*3600))
-	err := loadSupabaseHands(srv.URL, "k", since, func(h history.HandRecord) { hands = append(hands, h) })
-	if err != nil || len(hands) != total {
-		t.Fatalf("%d hands, %v", len(hands), err)
-	}
-	for i, h := range hands {
-		if h.HandID != fmt.Sprintf("h%04d", i) {
-			t.Fatalf("hand %d is %s", i, h.HandID)
-		}
-	}
-	if len(filters) != 4 || filters[0] != "" || filters[1] != `(started_at.gt."2026-11-01T00:00:09.5+00:00",and(started_at.eq."2026-11-01T00:00:09.5+00:00",hand_id.gt."h0499"))` {
-		t.Errorf("filters %q", filters)
-	}
-}
-
 func TestStatsPollsOnlyNewHands(t *testing.T) {
 	hands := statsHands(t)
 	var mu sync.Mutex
 	loads, since := 0, []time.Time{}
-	c := newTestCache(func() ([]history.HandRecord, error) {
+	load := func() ([]history.HandRecord, error) {
 		mu.Lock()
 		defer mu.Unlock()
 		loads++
 		return hands[:2:2], nil
-	})
-	c.loadSince = func(s time.Time, each eachHand) error {
+	}
+	poll := func(s time.Time, each store.EachHand) error {
 		mu.Lock()
 		since = append(since, s)
 		first := len(since) == 1
@@ -234,10 +185,11 @@ func TestStatsPollsOnlyNewHands(t *testing.T) {
 		}
 		return nil
 	}
+	c := newTestCache(nil)
+	c.saved = fakeLoader{all: load, new: poll}
 	c.pollEvery = 20 * time.Millisecond
-	c.seated = []string{"A", "B"}
 	start := time.Now()
-	go c.run()
+	go c.run([]string{"A", "B"})
 	waitFor(t, "2 hands", func() bool { _, s := fullStats(t, c); return s.Scope.Hands == 2 })
 	c.Add(hands[3])
 	waitFor(t, "4 hands", func() bool { _, s := fullStats(t, c); return s.Scope.Hands == 4 })
@@ -280,11 +232,7 @@ func TestStatsPerTable(t *testing.T) {
 	high := hands[1]
 	high.HandID, high.TableKey, high.Config.SmallBlind, high.Config.BigBlind = "high-1", "25-50-500bb", 25, 50
 	c := newTestCache(nil)
-	c.tables = []*Table{
-		{cfg: tableConfig{1, 2, 100, false}},
-		{cfg: tableConfig{5, 10, 200, false}},
-		{cfg: tableConfig{5, 10, 100, false}},
-	}
+	c.tableKeys = keys([]tableConfig{{1, 2, 100, false}, {5, 10, 200, false}, {5, 10, 100, false}})
 	if code, _ := c.getTimeline(); code != http.StatusServiceUnavailable {
 		t.Errorf("before the first load: %d", code)
 	}
@@ -337,9 +285,7 @@ func TestStatsServeEachLiveTablesMatrixFromTheSameRecompute(t *testing.T) {
 	hands[1].TableKey = "1-2-200bb"
 	hands[2].TableKey = "9-18-200bb"
 	c := newTestCache(nil)
-	for _, cfg := range []tableConfig{{1, 2, 200, true}, {5, 10, 200, false}} {
-		c.tables = append(c.tables, &Table{cfg: cfg})
-	}
+	c.tableKeys = keys([]tableConfig{{1, 2, 200, true}, {5, 10, 200, false}})
 	for _, h := range hands {
 		c.add(h)
 	}

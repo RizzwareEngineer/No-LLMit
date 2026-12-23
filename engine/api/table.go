@@ -4,9 +4,9 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"log"
-	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -15,6 +15,7 @@ import (
 	"github.com/rizzwareengineer/no-LLMit/engine/client"
 	"github.com/rizzwareengineer/no-LLMit/engine/game"
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
+	"github.com/rizzwareengineer/no-LLMit/engine/store"
 )
 
 const (
@@ -86,9 +87,15 @@ func parseTables(v string) ([]tableConfig, error) {
 
 const defaultDailyCallCap = 5000
 
+type modelService interface {
+	Seated() ([]string, time.Duration, error)
+	RenderPrompt(client.DecisionRequest) (string, error)
+	Decide(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error)
+	Usage() (json.RawMessage, error)
+}
+
 type Table struct {
 	gs           *game.GameState
-	hub          *hub
 	buttonCards  []ButtonCardPayload
 	buttonWinner *ButtonWinnerPayload
 	turn         *TurnPayload
@@ -96,14 +103,12 @@ type Table struct {
 	nextHandAt   time.Time
 	notice       TableNoticePayload
 
-	*floor
+	floor *floor
 	cfg   tableConfig
 	index int
 
 	id          string
-	saver       handSaver
 	waitToRetry func(context.Context, time.Duration)
-	onSaved     func(history.HandRecord)
 	recorder    *handRecorder
 	rebought    []int
 	promptInfo  client.PromptInfo
@@ -114,11 +119,11 @@ type Table struct {
 	seated []string
 }
 
-func NewTable(h *hub, f *floor, cfg tableConfig, index int, saver handSaver, onSaved func(history.HandRecord)) *Table {
+func NewTable(f *floor, cfg tableConfig, index int) *Table {
 	idBytes := make([]byte, 8)
 	rand.Read(idBytes)
 	if cfg.Off {
-		h.publishTable(cfg.key(), index, TablePayload{
+		f.hub.publishTable(cfg.key(), index, TablePayload{
 			Off:           true,
 			StartingStack: cfg.startingStack(),
 			State:         GameStatePayload{Stakes: StakesPayload{cfg.SmallBlind, cfg.BigBlind}, Players: []PlayerStatePayload{}, CommunityCards: []string{}},
@@ -127,13 +132,10 @@ func NewTable(h *hub, f *floor, cfg tableConfig, index int, saver handSaver, onS
 	}
 	return &Table{
 		id:          "tbl_" + hex.EncodeToString(idBytes),
-		hub:         h,
 		floor:       f,
 		cfg:         cfg,
 		index:       index,
-		saver:       saver,
 		waitToRetry: waitOrStop,
-		onSaved:     onSaved,
 		now:         time.Now,
 		pause:       time.Sleep,
 	}
@@ -152,18 +154,18 @@ func (t *Table) publish() {
 		ButtonCards:   append([]ButtonCardPayload{}, t.buttonCards...),
 		ButtonWinner:  t.buttonWinner,
 	}
-	row.State.Pace = t.pace
+	row.State.Pace = t.floor.pace
 	if t.notice.Kind != "" {
 		row.Notice = &t.notice
 	}
 	if t.gs.IsHandComplete() && time.Now().Before(t.nextHandAt) {
 		row.State.NextHandAt = t.nextHandAt.UnixMilli()
 	}
-	t.hub.publishTable(t.cfg.key(), t.index, row)
+	t.floor.hub.publishTable(t.cfg.key(), t.index, row)
 }
 
 func (t *Table) sleep(d time.Duration) {
-	t.pause(t.paced(d))
+	t.pause(t.floor.paced(d))
 }
 
 func (t *Table) Run(ctx context.Context) {
@@ -181,7 +183,7 @@ func (t *Table) startGame() {
 		PlayerNames:   t.seated,
 		StartingStack: t.cfg.startingStack(),
 		Stakes:        game.Stakes{SmallBlind: t.cfg.SmallBlind, BigBlind: t.cfg.BigBlind},
-		Seed:          fixtureSeed(),
+		Seed:          t.floor.seed,
 	})
 	cards := t.gs.DetermineButton()
 	log.Printf("Shared table %s created: %s", t.cfg.key(), t.id)
@@ -199,22 +201,24 @@ func (t *Table) startGame() {
 	t.sleep(buttonWinnerDelay)
 }
 
-func fixtureSeed() int64 {
-	seed, _ := strconv.ParseInt(os.Getenv("FIXTURE_SEED"), 10, 64)
-	return seed
-}
-
-func lineup() ([]string, time.Duration) {
-	budget := client.DefaultTurnBudget
-	seated := seatedPlayers(func() ([]string, error) {
-		names, b, err := client.GetSeated()
-		budget = b
-		return names, err
-	}, lineupWait)
-	return seated, budget
-}
-
 const lineupWait = 5 * time.Second
+
+func lineup(models modelService, wait time.Duration) ([]string, time.Duration) {
+	for i := 1; ; i++ {
+		names, turnBudget, err := models.Seated()
+		if err == nil && len(names) < 2 {
+			err = fmt.Errorf("only %d seated", len(names))
+		}
+		if err == nil {
+			log.Printf("Lineup: %v", names)
+			return names, turnBudget
+		}
+		if i%12 == 0 {
+			log.Printf("!!! Lineup unavailable after %d tries (%v); waiting for the LLM service", i, err)
+		}
+		time.Sleep(wait)
+	}
+}
 
 func (t *Table) seatLineup(lineup []string) {
 	if !t.cfg.Off {
@@ -227,23 +231,6 @@ func rotated(seated []string, n int) []string {
 	return append(append([]string{}, seated[n:]...), seated[:n]...)
 }
 
-func seatedPlayers(fetch func() ([]string, error), wait time.Duration) []string {
-	for i := 1; ; i++ {
-		names, err := fetch()
-		if err == nil && len(names) < 2 {
-			err = fmt.Errorf("only %d seated", len(names))
-		}
-		if err == nil {
-			log.Printf("Lineup: %v", names)
-			return names
-		}
-		if i%12 == 0 {
-			log.Printf("!!! Lineup unavailable after %d tries (%v); waiting for the LLM service", i, err)
-		}
-		time.Sleep(wait)
-	}
-}
-
 func (t *Table) dealHand() (handStart, error) {
 	t.rebought = append(t.rebought, t.gs.RebuyBrokePlayers(t.cfg.startingStack())...)
 	start := startOf(t.gs)
@@ -251,7 +238,7 @@ func (t *Table) dealHand() (handStart, error) {
 		return start, err
 	}
 	t.recorder = newHandRecorder(t.gs, t.id, t.cfg.key(), t.rebought)
-	t.recorder.record.Config.StartingStack = t.cfg.startingStack()
+	t.recorder.record.Config.StartingStack, t.recorder.record.Config.EngineCommit = t.cfg.startingStack(), t.floor.engineCommit
 	t.buttonCards = nil
 	t.buttonWinner = nil
 	t.turn, t.turns = nil, 0
@@ -281,16 +268,25 @@ func (t *Table) playStreets() {
 	if streetDue(t.gs) {
 		t.sleep(postActionDelay)
 	}
-	for settled := 0; ; {
-		if settled < 5 && t.settleStreet() && !t.gs.IsHandComplete() {
-			settled++
-			t.sleep(postActionDelay)
-			continue
-		}
-		if t.gs.IsHandComplete() || !t.gs.IsWaitingForAction() {
-			return
-		}
+	playOut(t.gs, t.settleStreet, func() error {
 		t.playTurn(t.waitForBudget())
+		return nil
+	})
+}
+
+func playOut(gs *game.GameState, settleStreet func(), takeTurn func() error) error {
+	for settled := 0; ; {
+		switch {
+		case settled < 5 && streetDue(gs):
+			settleStreet()
+			settled++
+		case gs.IsHandComplete() || !gs.IsWaitingForAction():
+			return nil
+		default:
+			if err := takeTurn(); err != nil {
+				return err
+			}
+		}
 	}
 }
 
@@ -304,7 +300,7 @@ func (t *Table) endHand(ctx context.Context, start handStart) {
 		return
 	}
 	if t.saveHand(ctx) {
-		wait := t.paced(outagePause)
+		wait := t.floor.paced(outagePause)
 		start.restore(t.gs)
 		t.nextHandAt = time.Now().Add(wait)
 		t.notice = TableNoticePayload{
@@ -375,18 +371,17 @@ func (t *Table) saveHand(ctx context.Context) (voided bool) {
 		log.Printf("!!! Hand #%d not saved: the engine is stopping", t.gs.HandNumber)
 		return false
 	}
-	defer t.floor.saves.Done()
-	t.saveWithRetry(ctx, savedHand{Record: record, Prompts: prompts, SystemPrompt: info.SystemPrompt, Settings: info.Settings})
+	defer t.floor.endSave()
+	t.saveWithRetry(ctx, store.Hand{Record: record, Prompts: prompts, SystemPrompt: info.SystemPrompt, Settings: info.Settings})
 	return false
 }
 
-func (t *Table) settleStreet() bool {
-	if !streetDue(t.gs) {
-		return false
-	}
+func (t *Table) settleStreet() {
 	t.advanceStreet()
 	t.publish()
-	return true
+	if !t.gs.IsHandComplete() {
+		t.sleep(postActionDelay)
+	}
 }
 
 func streetDue(gs *game.GameState) bool {
@@ -400,6 +395,6 @@ func streetDueAfterAction(gs *game.GameState) bool {
 func (t *Table) advanceStreet() {
 	t.gs.AdvanceStreet()
 	if t.gs.IsHandComplete() {
-		t.nextHandAt = time.Now().Add(t.paced(postActionDelay + nextHandDelay))
+		t.nextHandAt = time.Now().Add(t.floor.paced(postActionDelay + nextHandDelay))
 	}
 }

@@ -13,9 +13,6 @@ import (
 )
 
 func TestTheRowHoldsWhatTheLastReplySaidAndTheSavedHandTheLastAnswer(t *testing.T) {
-	defer func(old func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error)) {
-		askLLM = old
-	}(askLLM)
 	noText := func(n int) client.Attempt {
 		a := client.Attempt{}
 		a.Attempt, a.TimedOut = n, true
@@ -87,14 +84,14 @@ func TestTheRowHoldsWhatTheLastReplySaidAndTheSavedHandTheLastAnswer(t *testing.
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			tbl := testTable(t)
-			tbl.pace = 1e-6
+			tbl.floor.pace = 1e-6
 			tbl.gs = dealtWithStacks(t, 1000, 200, 1000)
 			if err := tbl.gs.ProcessAction(game.Action{Type: game.ActionRaise, Amount: 200, PlayerIdx: 0}); err != nil {
 				t.Fatal(err)
 			}
 			tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", nil)
-			askLLM = func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
-				if turn := shownRow(t, tbl.hub, tbl.cfg.key()).Turn; !reflect.DeepEqual(turn.LegalActions, legal) || turn.Move != nil {
+			decide := func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
+				if turn := shownRow(t, tbl.floor.hub, tbl.cfg.key()).Turn; !reflect.DeepEqual(turn.LegalActions, legal) || turn.Move != nil {
 					t.Errorf("while the model thinks the row holds %+v, want the legal moves %+v and no move", turn, legal)
 				}
 				if c.err != nil {
@@ -103,9 +100,10 @@ func TestTheRowHoldsWhatTheLastReplySaidAndTheSavedHandTheLastAnswer(t *testing.
 				r := c.reply
 				return &r, nil
 			}
+			tbl.floor.models = fakeModels{decide: decide}
 			tbl.playTurn("")
 
-			turn := shownRow(t, tbl.hub, tbl.cfg.key()).Turn
+			turn := shownRow(t, tbl.floor.hub, tbl.cfg.key()).Turn
 			saved, prompt := tbl.recorder.record.Actions[0], tbl.recorder.prompts[0]
 			var savedReplies []string
 			for _, a := range prompt.Attempts {
@@ -130,9 +128,6 @@ func TestTheRowHoldsWhatTheLastReplySaidAndTheSavedHandTheLastAnswer(t *testing.
 }
 
 func TestTheLiveTurnCarriesTheAmountToCallOfTheRequest(t *testing.T) {
-	defer func(old func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error)) {
-		askLLM = old
-	}(askLLM)
 	for _, c := range []struct {
 		name   string
 		stacks []int
@@ -145,7 +140,7 @@ func TestTheLiveTurnCarriesTheAmountToCallOfTheRequest(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			tbl := testTable(t)
-			tbl.pace = 1e-6
+			tbl.floor.pace = 1e-6
 			tbl.gs = dealtWithStacks(t, c.stacks...)
 			for _, m := range c.moves {
 				if err := tbl.gs.ProcessAction(m); err != nil {
@@ -154,7 +149,7 @@ func TestTheLiveTurnCarriesTheAmountToCallOfTheRequest(t *testing.T) {
 			}
 			tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", nil)
 			sent := func() any {
-				raw, err := json.Marshal(shownRow(t, tbl.hub, tbl.cfg.key()).Turn)
+				raw, err := json.Marshal(shownRow(t, tbl.floor.hub, tbl.cfg.key()).Turn)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -164,13 +159,14 @@ func TestTheLiveTurnCarriesTheAmountToCallOfTheRequest(t *testing.T) {
 				}
 				return turn["toCall"]
 			}
-			askLLM = func(req client.DecisionRequest, _ time.Duration) (*client.LLMDecisionResponse, error) {
+			decide := func(req client.DecisionRequest, _ time.Duration) (*client.LLMDecisionResponse, error) {
 				if got := sent(); req.ToCall != c.want || got != float64(c.want) {
 					t.Errorf("while the model thinks: request %d, live turn %v, want %d", req.ToCall, got, c.want)
 				}
 				r := reply("FOLD", 0)
 				return &r, nil
 			}
+			tbl.floor.models = fakeModels{decide: decide}
 			tbl.playTurn("")
 			if got, saved := sent(), tbl.recorder.record.Actions[0].ToCall; got != float64(c.want) || saved != c.want {
 				t.Errorf("after the move: live turn %v, saved %d, want %d", got, saved, c.want)
