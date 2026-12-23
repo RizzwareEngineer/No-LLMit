@@ -6,9 +6,9 @@ export const GROUNDBREAKING = {
   folders: ['supabase/migrations/', 'engine/game/', 'engine/history/', '.github/workflows/', 'scripts/', 'web/tests/proof/'],
   files: [
     ...locked.locked.map(l => l.path),
-    'dataset/schema.py', 'dataset/rows.py', 'engine/api/record.go', 'llm/decide.py', 'web/src/lib/tier.ts',
+    'dataset/schema.py', 'dataset/rows.py', 'engine/api/record.go', 'engine/api/store.go', 'llm/decide.py', 'web/src/lib/tier.ts',
     'web/eslint.config.mjs', 'web/playwright.config.ts', 'web/vitest.config.ts', 'web/tsconfig.json',
-    'ruff.toml', 'pyrightconfig.json', 'engine/api/staticcheck.conf', 'llm/pytest.ini', 'dataset/pytest.ini',
+    'ruff.toml', 'pyrightconfig.json', 'engine/api/staticcheck.conf', 'llm/pytest.ini', 'dataset/pytest.ini', 'llm/tests/conftest.py', 'dataset/tests/conftest.py',
     'railway.json', 'Makefile', 'web/package.json', 'web/package-lock.json', 'engine/go.mod', 'engine/go.sum',
   ],
   patterns: [/(^|\/)([^/]*\.)?Dockerfile(\.[^/]*)?$/, /^(llm|dataset)\/requirements[^/]*\.txt$/],
