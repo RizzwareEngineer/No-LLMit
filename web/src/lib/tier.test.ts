@@ -1,4 +1,8 @@
 import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { canChangeScreen, GROUNDBREAKING, pathsIn, tier } from './tier';
 
@@ -47,6 +51,19 @@ describe('the list of changed files as git diff -z writes it', () => {
       expect(tier(pathsIn(listOf(['README.md', name])), true)).toEqual({ name: 'groundbreaking', paths: [name] });
     }
     for (const name of names.slice(0, -1)) expect(canChangeScreen(pathsIn(listOf(['README.md', name])))).toBe(true);
+  });
+
+  it('gets no command line into the log of the tier job from such a name', () => {
+    const folder = mkdtempSync(join(tmpdir(), 'tier-'));
+    try {
+      const list = join(folder, 'changed.txt');
+      writeFileSync(list, listOf(['engine/game/a\n::error::x']));
+      const script = fileURLToPath(new URL('../../tests/proof/tier-check.ts', import.meta.url));
+      const log = execFileSync(process.execPath, ['--experimental-strip-types', '--no-warnings', script, list], { encoding: 'utf8', env: { ...process.env, GITHUB_STEP_SUMMARY: '' } });
+      expect(log.split('\n').filter(line => line.startsWith('::'))).toEqual([expect.stringMatching(/^::notice title=tier::/)]);
+    } finally {
+      rmSync(folder, { recursive: true });
+    }
   });
 });
 
