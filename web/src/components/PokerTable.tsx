@@ -219,7 +219,7 @@ function PokerTable({
       betsOut={betsOut}
       bets={compact ? undefined : feltBets}
       compact={compact}
-      winners={Object.entries(winnersByIdx).map(([idx, info]) => ({
+      winners={Object.entries(winnersByIdx).sort(([, a], [, b]) => b.amount - a.amount).map(([idx, info]) => ({
         name: players[Number(idx)]?.name || `Player ${idx}`,
         amount: info.amount,
         handDesc: info.handDesc,
