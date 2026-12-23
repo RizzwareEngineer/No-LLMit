@@ -3,7 +3,6 @@ import { grouped, signed } from '@/lib/format';
 import { modelButton } from '@/lib/modelView';
 import { POSITIONS } from '@/lib/positions';
 import { DASH, type ModelStats, chips, netColor, pct } from '@/lib/stats';
-import { TEXT } from '@/lib/tokens';
 import type { SheetRow } from './SheetTable';
 
 const seat = (position: string) => POSITIONS.findIndex(p => p.id === position) + 1 || 99;
@@ -17,7 +16,7 @@ export const opponentRows = (m: ModelStats): SheetRow[] =>
   Object.entries(m.vs).sort(([, a], [, b]) => b.net_chips - a.net_chips).map(([name, v]) => ({
     key: name,
     name: (
-      <button {...modelButton(name)} className="flex w-full items-center gap-s2 text-left cursor-pointer hover:underline" style={{ color: TEXT }}>
+      <button {...modelButton(name)} className="flex w-full items-center gap-s2 text-left cursor-pointer hover:underline text-ink">
         <LLMLogo model={name} size={18} />
         {name}
       </button>

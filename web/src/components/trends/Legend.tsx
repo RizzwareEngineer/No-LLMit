@@ -1,7 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
 import { motion } from 'motion/react';
 import { modelColor } from '@/lib/families';
-import { MUTED, TEXT } from '@/lib/tokens';
 import { LEGEND_HEIGHT } from './frame';
 import { LAYOUT_GLIDE } from './glide';
 
@@ -30,10 +29,10 @@ export function Legend({ lines, onToggle, onPoint, onHeight }: {
           onPointerEnter={() => on && onPoint(name)}
           onPointerLeave={() => onPoint()}
           aria-pressed={on}
-          className="flex items-center gap-s2 rounded px-s1 max-md:min-h-6 transition-opacity duration-300 hover:bg-[rgba(55,53,47,0.06)]"
-          style={{ color: on ? TEXT : MUTED, textDecoration: on ? undefined : 'line-through', opacity: on && !inView ? 0.4 : 1 }}
+          className={`flex items-center gap-s2 rounded px-s1 max-md:min-h-6 transition-opacity duration-300 hover:bg-ink/6 ${on ? 'text-ink' : 'text-muted'}`}
+          style={{ textDecoration: on ? undefined : 'line-through', opacity: on && !inView ? 0.4 : 1 }}
         >
-          <span aria-hidden className="inline-block w-3 h-[3px] rounded-full" style={{ background: on ? modelColor(name) : 'rgba(55, 53, 47, 0.25)' }} />
+          <span aria-hidden className="inline-block w-3 h-[3px] rounded-full bg-ink/25" style={{ background: on ? modelColor(name) : undefined }} />
           {name}
         </button>
       ))}

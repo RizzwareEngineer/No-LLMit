@@ -3,26 +3,25 @@ import { curveOf } from './curve';
 import { modelColor } from '@/lib/families';
 import { signed } from '@/lib/format';
 import { type ModelStats, NO_HANDS, netColor } from '@/lib/stats';
-import { AXIS, GRID, MUTED, MUTED_RGBA, ZERO_LINE } from '@/lib/tokens';
 
 const TITLE = 'Big blinds won';
 
 export default function ModelChart({ m }: { m: ModelStats }) {
   const curve = curveOf(m);
-  if (!curve) return <p className="text-body" style={{ color: MUTED }}>{NO_HANDS}</p>;
+  if (!curve) return <p className="text-body text-muted">{NO_HANDS}</p>;
   const { points, values, hands, last, margins, viewBox, line, shade } = curve;
   return (
     <>
-      <div role="img" aria-label={`${TITLE} over hands played. ${m.name} ${last.text} bb after ${m.hands} hands.${shade ? ` Shaded: 95% band for ${m.name}.` : ''}`} className="text-body leading-5 tabular-nums" style={{ color: MUTED_RGBA }}>
+      <div role="img" aria-label={`${TITLE} over hands played. ${m.name} ${last.text} bb after ${m.hands} hands.${shade ? ` Shaded: 95% band for ${m.name}.` : ''}`} className="text-body leading-5 tabular-nums text-muted">
         <div className="mb-s2 font-semibold">{TITLE}</div>
-        <div className="relative h-60 border-l" style={{ borderColor: GRID, ...margins }}>
+        <div className="relative h-60 border-l border-grid" style={margins}>
           {values.map(({ at, text, place }) => (
-            <div key={at} className="absolute inset-x-0 border-t" style={{ top: place, borderColor: at === 0 ? ZERO_LINE : GRID }}>
+            <div key={at} className={`absolute inset-x-0 border-t ${at === 0 ? 'border-zero' : 'border-grid'}`} style={{ top: place }}>
               <span className="absolute right-full mr-s2 -translate-y-1/2">{text}</span>
             </div>
           ))}
           {hands.map(({ at, text, place }) => (
-            <div key={at} className="absolute top-full h-1 border-l" style={{ left: place, borderColor: AXIS }}>
+            <div key={at} className="absolute top-full h-1 border-l border-axis" style={{ left: place }}>
               <span data-hand-mark className="absolute top-1 -translate-x-1/2">{text}</span>
             </div>
           ))}
@@ -34,7 +33,7 @@ export default function ModelChart({ m }: { m: ModelStats }) {
         </div>
         <div className="mt-s6 text-center font-semibold">Hands played</div>
       </div>
-      {shade && <p className="mt-s2 text-body" style={{ color: MUTED }}>Shaded: 95% band</p>}
+      {shade && <p className="mt-s2 text-body text-muted">Shaded: 95% band</p>}
       <BandTable title={`${m.name}: ${TITLE}`} band={!!shade} unit="bb" rows={points} text={signed} />
     </>
   );

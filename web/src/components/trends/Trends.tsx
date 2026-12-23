@@ -8,7 +8,6 @@ import { useReplay } from '@/components/replay/replayPlayer';
 import { RATE_FROM, SCALE_FROM, settledFrom } from './series';
 import { type ModelStats, NO_HANDS, ciHalf } from '@/lib/stats';
 import { type Timeline, syncAttrs } from '@/components/replay/timeline';
-import { MUTED } from '@/lib/tokens';
 import { FilterRow, FilterSheet } from './FilterControls';
 import { Legend } from './Legend';
 import { Plot } from './Plot';
@@ -23,7 +22,7 @@ import { useGlide, useHeights, useJumps } from './useMotion';
 import { useZoom } from './useZoom';
 import { handsToShow, replayStart, replayWindow } from './window';
 
-const TileFilters = ({ text }: { text: string }) => text && <div className="-mt-s1 mb-s1 text-small truncate" style={{ color: MUTED }}>{text}</div>;
+const TileFilters = ({ text }: { text: string }) => text && <div className="-mt-s1 mb-s1 text-small truncate text-muted">{text}</div>;
 
 const hasBand = (m?: ModelStats) => !!m && ciHalf(m) !== null;
 
