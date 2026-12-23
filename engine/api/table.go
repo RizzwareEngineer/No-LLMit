@@ -365,7 +365,7 @@ func (t *Table) saveHand(ctx context.Context) (voided bool) {
 	record, prompts := t.recorder.finish(t.gs)
 	t.recorder = nil
 	if outage(record) {
-		log.Printf("Hand #%d voided: no model call succeeded", t.gs.HandNumber)
+		log.Printf("Hand #%d voided: no playable reply, and a call failed or timed out", t.gs.HandNumber)
 		return true
 	}
 	if !t.floor.beginSave(ctx) {

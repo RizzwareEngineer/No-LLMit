@@ -7,7 +7,8 @@ import card
 import export
 from schema import DECISIONS, HANDS, SEATS, TABLES, fingerprint
 
-LLM = Path(__file__).resolve().parents[2] / "llm"
+REPO = Path(__file__).resolve().parents[2]
+LLM = REPO / "llm"
 
 
 def text(exported):
@@ -51,7 +52,12 @@ def test_statuses_and_every_problem_code_of_the_model_service_are_explained():
     codes = re.findall(r'\bProblem\("(\w+)", ', source)
     assert len(codes) == len(re.findall(r"\bProblem\(", source)) and len(set(codes)) >= 19
     assert set(card.PROBLEM_NOTES) == set(codes)
-    assert set(card.STATUS_NOTES) == {"ok", "illegal", "unparseable", "timeout", "api_error", "service_error", "engine_rejected"}
+    history = (REPO / "engine" / "history" / "history.go").read_text()
+    statuses = re.findall(r'^\s+Status\w+\s*=\s*"(\w+)"', history, re.M)
+    assert len(statuses) >= 7
+    assert set(card.STATUS_NOTES) == set(statuses)
+    max_reply = int(re.search(r"^MAX_REPLY = ([\d_]+)$", (LLM / "parsing.py").read_text(), re.M)[1])
+    assert f"{max_reply:,} characters" in card.PROBLEM_NOTES["too_long"]
 
 
 def test_tags_and_voided_hands_are_listed(tmp_path, exported):
