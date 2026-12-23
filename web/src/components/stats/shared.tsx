@@ -3,7 +3,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import LLMLogo from '@/components/LLMLogo';
 import { Segmented } from '@/components/ui';
-import StatsTable, { MINI_CHROME, SLIDE, type TableView } from '@/components/StatsTable';
+import StatsTable, { MINI_CHROME } from '@/components/StatsTable';
+import { SLIDE } from '@/components/profiles/look';
+import type { TableView } from '@/components/profiles/view';
 import { NAMES, STRIP, TOTALS } from '@/components/HeadToHead';
 import { H, W } from '@/lib/series';
 import { gaps, muColumn, muRow } from '@/lib/matrixFit';

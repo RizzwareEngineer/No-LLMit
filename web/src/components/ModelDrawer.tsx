@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react';
 import { X } from '@phosphor-icons/react';
 import LLMLogo from '@/components/LLMLogo';
 import ModelChart from '@/components/ModelChart';
-import { missPct } from '@/components/StatsTable';
+import { missPct } from '@/components/profiles/columns';
 import { SmallSampleNote, StatsMessage } from '@/components/StatsPanel';
 import { modelButton } from '@/lib/modelView';
 import { Caps } from '@/components/ui';

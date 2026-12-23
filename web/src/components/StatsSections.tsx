@@ -5,7 +5,7 @@ import { AboutPhoneScreen } from '@/components/about/screens';
 import { CARD, CARD_SHADOW, HEADER, TITLE } from '@/components/ui';
 import { currentScreen, setScreen } from '@/lib/paging';
 import CumulativeChart from '@/components/CumulativeChart';
-import { TABLE_VIEW, type TableView } from '@/components/StatsTable';
+import { TABLE_VIEW, type TableView } from '@/components/profiles/view';
 import HeadToHead from '@/components/HeadToHead';
 import { StatsMessage } from '@/components/StatsPanel';
 import { WINDOW } from '@/lib/statsScreens';
