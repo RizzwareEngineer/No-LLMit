@@ -136,6 +136,6 @@ export const STAT_DEFINITIONS: Record<ProfileKey, string> = {
   fold_to_cbet: 'Share of continuation bets faced that it folded to.',
   wtsd: 'Went to showdown: share of hands that saw the flop and reached showdown.',
   wsd: 'Won money at showdown: share of showdowns it won.',
-  fold_when_check_free: 'Share of decisions where it folded although checking was free. Always a mistake.',
+  fold_when_check_free: 'Share of decisions with a free check where it folded anyway. Always a mistake.',
   miss_rate: 'Share of decisions where its last answer was illegal or unreadable, so the engine checked or folded for it.',
 };
