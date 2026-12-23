@@ -1,21 +1,19 @@
 'use client';
 
-import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { memo, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { AboutPhoneScreen } from '@/components/about/screens';
 import { CARD, CARD_SHADOW, HEADER, TITLE, currentScreen, setScreen } from '@/components/Section';
 import CumulativeChart from '@/components/CumulativeChart';
 import { TABLE_VIEW, type TableView } from '@/components/StatsTable';
 import HeadToHead from '@/components/HeadToHead';
 import { StatsMessage } from '@/components/StatsPanel';
-import { matchupField, seatedModels } from '@/lib/stats';
 import { WINDOW } from '@/lib/statsScreens';
-import { syncAttrs, useTimeline } from '@/lib/timeline';
-import { timelineRefresh } from '@/lib/replay';
+import { syncAttrs } from '@/lib/timeline';
 import { StatsReplayBar } from '@/components/ReplayBar';
 import { useGate } from '@/lib/screenGate';
 import { isPhone, onLayoutChange } from '@/lib/layout';
 import { MUTED, TEXT } from '@/lib/tokens';
-import { ASIDE, AtHand, BLOCK_VARS, Leader, SyncedProfiles, leaderAt, type StatsProps, useTableChoice, useTimelineAsk } from '@/components/stats/shared';
+import { ASIDE, AtHand, BLOCK_VARS, Leader, SyncedProfiles, leaderAt, type StatsProps, useLiveTimeline, useStatsFields, useTableChoice } from '@/components/stats/shared';
 import { WideStats } from '@/components/stats/WideStats';
 
 export default memo(function StatsSections(props: StatsProps) {
@@ -28,15 +26,9 @@ function PhoneStats({ stats: data, error, tables }: StatsProps) {
   const ready = !!data;
   const blank = !ready && !error;
   const message = <StatsMessage error={error} />;
-  const models = ready ? data.models : [];
-  const seated = data?.seated;
-  const field = useMemo(() => seatedModels(data?.models ?? [], seated), [data, seated]);
-  const muField = useMemo(() => matchupField(data?.models ?? [], seated), [data, seated]);
-  const bigBlind = data?.scope.big_blind ?? 10;
-  const hands = data?.scope.hands;
+  const { models, seated, field, muField, bigBlind, hands } = useStatsFields(data);
   const room = useRef<HTMLDivElement>(null);
-  const fetched = useTimeline(useTimelineAsk(timelineRefresh(hands), useGate(room, false), true));
-  const tl = useMemo(() => (fetched && hands !== undefined && hands > fetched.hands ? { ...fetched, hands } : fetched), [fetched, hands]);
+  const tl = useLiveTimeline(hands, useGate(room, false), true);
   const { key: muTable, models: muModels, at: muAt, choice } = useTableChoice(data, tables);
   const profView = useState<TableView>(TABLE_VIEW);
   const phoneBar = <StatsReplayBar tl={tl} phone />;

@@ -10,9 +10,10 @@ import { gaps, muColumn, muRow } from '@/lib/matrixFit';
 import { SEATS } from '@/lib/constants';
 import { defaultTableOf } from '@/lib/tableSwitches';
 import { runningTables } from '@/lib/stream';
-import { ALL_TABLES, ModelStats, StatsResponse, type LiveTable, leaderBy, netColor, signedBrief, tableMatchups } from '@/lib/stats';
-import { type AtTable, Timeline, matchupsAt, playedAt, profilesAt, sampleAt, syncAttrs, useReplayHand, useReplaySnap } from '@/lib/timeline';
+import { ALL_TABLES, ModelStats, StatsResponse, type LiveTable, leaderBy, netColor, signedBrief, statsFields, tableMatchups } from '@/lib/stats';
+import { type AtTable, Timeline, matchupsAt, playedAt, profilesAt, sampleAt, syncAttrs, useReplayHand, useReplaySnap, useTimeline } from '@/lib/timeline';
 import { useTabVisible } from '@/lib/visible';
+import { atHands, timelineRefresh } from '@/lib/replay';
 import { MUTED, TEXT } from '@/lib/tokens';
 
 export const ASIDE = 'flex flex-wrap items-center gap-x-s4 gap-y-s1 min-w-0';
@@ -45,11 +46,18 @@ export const WIDE = `pt-[calc(var(--spacing-bar)*var(--k,1)+var(--top))] pb-[cal
 
 export type StatsProps = { stats: StatsResponse | null; error: string | null; tables?: LiveTable[] };
 
-export function useTimelineAsk(want: number | undefined, seen: boolean, near: boolean) {
+export const useStatsFields = (data: StatsResponse | null) => useMemo(() => statsFields(data), [data]);
+
+function useTimelineAsk(want: number | undefined, seen: boolean, near: boolean) {
   const shown = useTabVisible();
   const [ask, setAsk] = useState<number | undefined>();
   if (want !== undefined && want !== ask && shown && (seen || (ask === undefined && near))) setAsk(want);
   return ask;
+}
+
+export function useLiveTimeline(hands: number | undefined, seen: boolean, near: boolean) {
+  const fetched = useTimeline(useTimelineAsk(timelineRefresh(hands), seen, near));
+  return useMemo(() => atHands(fetched, hands), [fetched, hands]);
 }
 
 export function useTableChoice(data: StatsResponse | null, tables: LiveTable[] | undefined) {
@@ -58,7 +66,7 @@ export function useTableChoice(data: StatsResponse | null, tables: LiveTable[] |
   const running = runningTables(live);
   const main = defaultTableOf(running.map(t => t.key)) ?? ALL_TABLES;
   const key = want === ALL_TABLES || running.some(t => t.key === want) ? want! : main;
-  const bigBlind = data?.scope.big_blind ?? 10;
+  const { bigBlind } = useStatsFields(data);
   const lineups = useMemo(() => new Map([ALL_TABLES, ...live.map(t => t.key)].map(k => [k, tableMatchups(data, k)])), [data, live]);
   const ats = useMemo(() => new Map<string, AtTable | undefined>(live.map(t => [t.key, { key: t.key, bigBlind }])), [live, bigBlind]);
   const models = lineups.get(key) ?? [];
