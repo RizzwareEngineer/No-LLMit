@@ -10,8 +10,6 @@ import (
 
 const preflopSamples = 10000
 
-var boardAt = map[string]int{"preflop": 0, "flop": 3, "turn": 4}
-
 func AIEV(h history.HandRecord) map[int]float64 {
 	out := make(map[int]float64, len(h.Seats))
 	for _, s := range h.Seats {
@@ -20,8 +18,8 @@ func AIEV(h history.HandRecord) map[int]float64 {
 	if len(h.Actions) == 0 || len(h.Result.Showdown) < 2 || len(h.Board) != 5 {
 		return out
 	}
-	known, open := boardAt[h.Actions[len(h.Actions)-1].Street]
-	if !open {
+	known, ok := game.BoardCards[h.Actions[len(h.Actions)-1].Street]
+	if !ok || known == len(h.Board) {
 		return out
 	}
 

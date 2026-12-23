@@ -142,7 +142,7 @@
             "max": 1080
           },
           {
-            "type": "ALL-IN",
+            "type": "ALL_IN",
             "amount": 1080
           }
         ],
@@ -214,7 +214,7 @@
             "max": 990
           },
           {
-            "type": "ALL-IN",
+            "type": "ALL_IN",
             "amount": 990
           }
         ],
@@ -254,7 +254,7 @@
             "max": 930
           },
           {
-            "type": "ALL-IN",
+            "type": "ALL_IN",
             "amount": 930
           }
         ],

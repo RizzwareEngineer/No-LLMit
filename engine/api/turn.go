@@ -15,19 +15,18 @@ import (
 func (t *Table) playTurn(day string) {
 	playerIdx := t.gs.CurrentPlayerIdx
 	playerName := t.gs.Players[playerIdx].Name
-	validActions := buildLLMValidActions(t.gs)
-	req := buildDecisionRequest(t.gs, validActions)
+	req := buildDecisionRequest(t.gs)
 	prompt, err := t.floor.models.RenderPrompt(req)
 	if err != nil {
 		log.Printf("%s: no prompt for the stream before the reply: %v", t.cfg.key(), err)
 	}
-	t.recorder.beginDecision(t.gs, validActions)
+	t.recorder.beginDecision(t.gs)
 	t.turns++
 	start := time.Now()
 	t.turn = &TurnPayload{
 		Turn: t.turns, PlayerIdx: playerIdx, PlayerName: playerName,
 		BudgetMs: int(t.floor.lineup.TurnBudget.Milliseconds()), StartedAt: start.UnixMilli(),
-		LegalActions: validActions, ToCall: &req.ToCall, Prompt: prompt,
+		LegalActions: req.LegalActions, ToCall: &req.ToCall, Prompt: prompt,
 	}
 	t.publish()
 
@@ -50,7 +49,7 @@ func (t *Table) playTurn(day string) {
 
 	*t.gs = *turn.next
 	t.recorder.endDecision(turn)
-	if streetDueAfterAction(t.gs) {
+	if streetFollowsAtOnce(t.gs) {
 		t.advanceStreet()
 	}
 	t.turn.Applied = true
@@ -218,47 +217,20 @@ func fallbackAction(gs *game.GameState, idx int) *game.GameState {
 	return next
 }
 
-func amountToCall(gs *game.GameState, p game.Player) int { return max(gs.CurrentBet-p.CurrentBet, 0) }
-
-func buildLLMValidActions(gs *game.GameState) []game.LLMValidAction {
-	validActions := gs.GetValidActions()
-	var llmActions []game.LLMValidAction
-	player := gs.Players[gs.CurrentPlayerIdx]
-
-	for _, va := range validActions {
-		llmAction := game.LLMValidAction{Type: va.Type.String()}
-		switch va.Type {
-		case game.ActionCall:
-			llmAction.Amount = va.MinAmount
-		case game.ActionRaise:
-			llmAction.Type = gs.RaiseName()
-			llmAction.Min = va.MinAmount
-			llmAction.Max = va.MaxAmount
-		case game.ActionAllIn:
-			if amountToCall(gs, player) >= player.Stack {
-				llmActions = append(llmActions, game.LLMValidAction{Type: "CALL", Amount: player.Stack})
-			}
-			llmAction.Amount = va.MaxAmount
-		}
-		llmActions = append(llmActions, llmAction)
-	}
-
-	return llmActions
-}
-
-func buildDecisionRequest(gs *game.GameState, validActions []game.LLMValidAction) client.DecisionRequest {
+func buildDecisionRequest(gs *game.GameState) client.DecisionRequest {
 	idx := gs.CurrentPlayerIdx
 	you := gs.Players[idx]
 	req := client.DecisionRequest{
-		PlayerName: you.Name,
-		SmallBlind: gs.Stakes.SmallBlind,
-		BigBlind:   gs.Stakes.BigBlind,
-		Seat:       idx,
-		Position:   gs.PositionName(idx),
-		HoleCards:  game.CardStrings(you.HoleCards),
-		Pot:        gs.PotTotal(),
-		ToCall:     amountToCall(gs, you),
-		Stack:      you.Stack,
+		PlayerName:   you.Name,
+		SmallBlind:   gs.Stakes.SmallBlind,
+		BigBlind:     gs.Stakes.BigBlind,
+		Seat:         idx,
+		Position:     gs.PositionName(idx),
+		HoleCards:    game.CardStrings(you.HoleCards),
+		Pot:          gs.PotTotal(),
+		ToCall:       gs.ToCall(you),
+		Stack:        you.Stack,
+		LegalActions: gs.LegalActions(),
 	}
 
 	n := len(gs.Players)
@@ -270,26 +242,21 @@ func buildDecisionRequest(gs *game.GameState, validActions []game.LLMValidAction
 	}
 
 	board := game.CardStrings(gs.CommunityCards)
-	boardSize := map[game.Street]int{game.StreetFlop: 3, game.StreetTurn: 4, game.StreetRiver: 5}
 	pot, next := 0, 0
-	for _, street := range []game.Street{game.StreetPreflop, game.StreetFlop, game.StreetTurn, game.StreetRiver} {
-		if street > gs.Street {
-			break
-		}
-		st := client.Street{Street: street.String(), Board: board[:min(boardSize[street], len(board))], Pot: pot, Actions: []client.StreetAction{}}
-		for next < len(gs.LLMActionsThisHand) && gs.LLMActionsThisHand[next].Street == street {
-			a := gs.LLMActionsThisHand[next]
-			st.Actions = append(st.Actions, client.StreetAction{
-				Seat:   a.Seat,
-				Action: strings.ToLower(strings.ReplaceAll(a.Action, "-", "_")),
-				Amount: a.Amount,
-			})
-			pot = a.Pot
+	for street := range gs.Street + 1 {
+		st := client.Street{Street: street.String(), Board: board[:game.BoardCards[street.String()]], Pot: pot, Actions: []client.StreetAction{}}
+		for next < len(gs.Moves) && gs.Moves[next].Street == street {
+			m := gs.Moves[next]
+			action := strings.ToLower(m.Name)
+			if action == "bet" {
+				action = "raise"
+			}
+			st.Actions = append(st.Actions, client.StreetAction{Seat: m.Seat, Action: action, Amount: m.Amount})
+			pot = m.Pot
 			next++
 		}
 		req.Streets = append(req.Streets, st)
 	}
 
-	req.LegalActions = validActions
 	return req
 }

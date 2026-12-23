@@ -224,14 +224,12 @@ func rotated(seated []string, n int) []string {
 	return append(append([]string{}, seated[n:]...), seated[:n]...)
 }
 
-func (t *Table) dealHand() (handStart, error) {
+func (t *Table) dealHand() error {
 	t.rebought = append(t.rebought, t.gs.RebuyBrokePlayers(t.cfg.startingStack())...)
-	start := startOf(t.gs)
 	if err := t.gs.StartHand(); err != nil {
-		return start, err
+		return err
 	}
-	t.recorder = newHandRecorder(t.gs, t.id, t.cfg.key(), t.rebought)
-	t.recorder.record.Config.StartingStack, t.recorder.record.Config.EngineCommit = t.cfg.startingStack(), t.floor.engineCommit
+	t.recorder = newHandRecorder(t.gs, t.id, t.cfg.key(), t.cfg.startingStack(), t.floor.engineCommit, t.rebought)
 	t.buttonCards = nil
 	t.buttonWinner = nil
 	t.turn, t.turns = nil, 0
@@ -240,25 +238,24 @@ func (t *Table) dealHand() (handStart, error) {
 	}
 	log.Printf("%s: started hand #%d", t.cfg.key(), t.gs.HandNumber)
 	t.publish()
-	return start, nil
+	return nil
 }
 
 func (t *Table) playHand(ctx context.Context) {
 	t.waitForOpenHours()
 
-	start, err := t.dealHand()
-	if err != nil {
+	if err := t.dealHand(); err != nil {
 		log.Printf("Could not start hand: %v", err)
 		time.Sleep(5 * time.Second)
 		return
 	}
 
 	t.playStreets()
-	t.endHand(ctx, start)
+	t.endHand(ctx)
 }
 
 func (t *Table) playStreets() {
-	if streetDue(t.gs) {
+	if t.gs.IsStreetDue() {
 		t.sleep(postActionDelay)
 	}
 	playOut(t.gs, t.settleStreet, func() error {
@@ -268,33 +265,20 @@ func (t *Table) playStreets() {
 }
 
 func playOut(gs *game.GameState, settleStreet func(), takeTurn func() error) error {
-	for settled := 0; ; {
-		switch {
-		case settled < 5 && streetDue(gs):
+	for !gs.IsHandComplete() {
+		if gs.IsStreetDue() {
 			settleStreet()
-			settled++
-		case gs.IsHandComplete() || !gs.IsWaitingForAction():
-			return nil
-		default:
-			if err := takeTurn(); err != nil {
-				return err
-			}
+		} else if err := takeTurn(); err != nil {
+			return err
 		}
 	}
+	return nil
 }
 
-func (t *Table) endHand(ctx context.Context, start handStart) {
-	if !t.gs.IsHandComplete() {
-		log.Printf("Hand #%d stalled on %s with nobody to act; its chips go back and a new hand is dealt", t.gs.HandNumber, t.gs.Street)
-		t.recorder = nil
-		start.restore(t.gs)
-		t.publish()
-		t.sleep(nextHandDelay)
-		return
-	}
+func (t *Table) endHand(ctx context.Context) {
 	if t.saveHand(ctx) {
 		wait := t.floor.paced(outagePause)
-		start.restore(t.gs)
+		t.gs.TakeBackHand()
 		t.nextHandAt = time.Now().Add(wait)
 		t.notice = TableNoticePayload{
 			Kind:      NoticeOutage,
@@ -310,29 +294,6 @@ func (t *Table) endHand(ctx context.Context, start handStart) {
 }
 
 const outagePause = 5 * time.Minute
-
-type handStart struct {
-	stacks, winnings []int
-	button           int
-}
-
-func startOf(gs *game.GameState) handStart {
-	s := handStart{button: gs.ButtonIdx}
-	for _, p := range gs.Players {
-		s.stacks = append(s.stacks, p.Stack)
-		s.winnings = append(s.winnings, p.Winnings)
-	}
-	return s
-}
-
-func (s handStart) restore(gs *game.GameState) {
-	for i := range gs.Players {
-		gs.Players[i].Stack = s.stacks[i]
-		gs.Players[i].Winnings = s.winnings[i]
-	}
-	gs.ButtonIdx = s.button
-	gs.ClearHand()
-}
 
 func outage(r history.HandRecord) bool {
 	failed := false
@@ -375,12 +336,8 @@ func (t *Table) settleStreet() {
 	}
 }
 
-func streetDue(gs *game.GameState) bool {
-	return !gs.IsHandComplete() && !gs.IsWaitingForAction() && gs.NeedToAdvanceStreet()
-}
-
-func streetDueAfterAction(gs *game.GameState) bool {
-	return gs.NeedToAdvanceStreet() && !(RunningOut(gs) && gs.Street != game.StreetRiver)
+func streetFollowsAtOnce(gs *game.GameState) bool {
+	return gs.IsStreetDue() && (gs.Street == game.StreetRiver || !RunningOut(gs))
 }
 
 func (t *Table) advanceStreet() {

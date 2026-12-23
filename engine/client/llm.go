@@ -22,18 +22,18 @@ func decideTimeout(budget time.Duration) time.Duration {
 }
 
 type DecisionRequest struct {
-	PlayerName   string                `json:"player_name"`
-	SmallBlind   int                   `json:"small_blind"`
-	BigBlind     int                   `json:"big_blind"`
-	Seats        []Seat                `json:"seats"`
-	Streets      []Street              `json:"streets"`
-	Seat         int                   `json:"seat"`
-	Position     string                `json:"position"`
-	HoleCards    []string              `json:"hole_cards"`
-	Pot          int                   `json:"pot"`
-	ToCall       int                   `json:"to_call"`
-	Stack        int                   `json:"stack"`
-	LegalActions []game.LLMValidAction `json:"legal_actions"`
+	PlayerName   string             `json:"player_name"`
+	SmallBlind   int                `json:"small_blind"`
+	BigBlind     int                `json:"big_blind"`
+	Seats        []Seat             `json:"seats"`
+	Streets      []Street           `json:"streets"`
+	Seat         int                `json:"seat"`
+	Position     string             `json:"position"`
+	HoleCards    []string           `json:"hole_cards"`
+	Pot          int                `json:"pot"`
+	ToCall       int                `json:"to_call"`
+	Stack        int                `json:"stack"`
+	LegalActions []game.LegalAction `json:"legal_actions"`
 }
 
 type Seat struct {

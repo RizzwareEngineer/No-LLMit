@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -13,45 +12,6 @@ import (
 	"github.com/rizzwareengineer/no-LLMit/engine/game"
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
 )
-
-func TestAStalledHandGivesBackItsChipsAndTheButton(t *testing.T) {
-	tbl := testTable(t)
-	saver := &fakeSaver{}
-	tbl.floor.saver = saver
-	tbl.gs = game.NewGame(game.GameConfig{PlayerNames: []string{"A", "B", "C", "D"}, StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}})
-	tbl.gs.HandNumber, tbl.gs.ButtonIdx = 4, 2
-	start, err := tbl.dealHand()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := tbl.gs.ProcessAction(game.Action{Type: game.ActionRaise, Amount: 40, PlayerIdx: tbl.gs.CurrentPlayerIdx}); err != nil {
-		t.Fatal(err)
-	}
-	tbl.gs.CurrentPlayerIdx = -1
-	if tbl.gs.IsHandComplete() || tbl.gs.NeedToAdvanceStreet() {
-		t.Fatal("the hand is not stalled")
-	}
-
-	decide := func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
-		t.Error("a model was asked in a hand with nobody to act")
-		return nil, errors.New("nobody to act")
-	}
-	tbl.floor.models = fakeModels{decide: decide}
-
-	tbl.playStreets()
-	tbl.endHand(context.Background(), start)
-	for i, p := range tbl.gs.Players {
-		if p.Stack != start.stacks[i] || p.Winnings != 0 || p.TotalBetThisHand != 0 {
-			t.Errorf("%s has %d (winnings %d, in pot %d), want %d back", p.Name, p.Stack, p.Winnings, p.TotalBetThisHand, start.stacks[i])
-		}
-	}
-	if tbl.gs.ButtonIdx != 2 || tbl.recorder != nil || len(saver.saved) != 0 {
-		t.Errorf("button %d, recorder %v, saved %v", tbl.gs.ButtonIdx, tbl.recorder, saver.saved)
-	}
-	if row := shownRow(t, tbl.floor.hub, tbl.cfg.key()); row.State.Players[0].Stack != start.stacks[0] || row.State.Pot != 0 {
-		t.Errorf("the table still shows %+v", row.State)
-	}
-}
 
 func TestACompletedHandWithNoDecisionIsSaved(t *testing.T) {
 	tbl := testTable(t)
@@ -97,7 +57,7 @@ func TestAHandAllInFromTheBlindsPausesBeforeEveryStreet(t *testing.T) {
 		tbl.gs = game.NewGame(game.GameConfig{PlayerNames: []string{"A", "B"}, StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}})
 		tbl.gs.Players[0].Stack, tbl.gs.Players[1].Stack = 3, 7
 		rows := watchRows(t, tbl.floor.hub)
-		if _, err := tbl.dealHand(); err != nil {
+		if err := tbl.dealHand(); err != nil {
 			t.Fatal(err)
 		}
 		tbl.playStreets()
@@ -117,6 +77,40 @@ func TestAHandAllInFromTheBlindsPausesBeforeEveryStreet(t *testing.T) {
 	})
 }
 
+func TestTheLastAllInOnTheRiverEndsTheHandWithoutAnotherPause(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		tbl := testTable(t)
+		tbl.floor.pace = 1e-6
+		tbl.floor.models = fakeModels{decide: func(req client.DecisionRequest, _ time.Duration) (*client.LLMDecisionResponse, error) {
+			r := reply(req.LegalActions[1].Type, 0)
+			if len(req.Streets) == 4 {
+				r = reply(req.LegalActions[len(req.LegalActions)-1].Type, 0)
+			}
+			return &r, nil
+		}}
+		rows := watchRows(t, tbl.floor.hub)
+		if err := tbl.dealHand(); err != nil {
+			t.Fatal(err)
+		}
+		tbl.playStreets()
+		allIn := 0
+		for _, r := range rows(tbl) {
+			if r.State.RunOut {
+				t.Errorf("a pause on the %s with nobody left to act", r.State.Street)
+			}
+			allIn = 0
+			for _, p := range r.State.Players {
+				if p.Status == "all-in" {
+					allIn++
+				}
+			}
+		}
+		if board := len(tbl.gs.CommunityCards); board != 5 || allIn < 2 {
+			t.Errorf("%d cards on the board and %d players all-in, want 5 and at least 2", board, allIn)
+		}
+	})
+}
+
 func TestAFallbackMovePausesForTheShortestReadingTime(t *testing.T) {
 	unread, rejected := reply("FOLD", 0), reply("CHECK", 0)
 	unread.Status = history.StatusIllegal
@@ -127,7 +121,7 @@ func TestAFallbackMovePausesForTheShortestReadingTime(t *testing.T) {
 			tbl := testTable(t)
 			tbl.floor.models = fakeModels{decide: decide}
 			tbl.floor.pace = 1e-3
-			if _, err := tbl.dealHand(); err != nil {
+			if err := tbl.dealHand(); err != nil {
 				t.Fatal(err)
 			}
 			rows := watchRows(t, tbl.floor.hub)

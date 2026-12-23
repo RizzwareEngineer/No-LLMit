@@ -13,7 +13,7 @@ import export
 import folder
 import hh
 from conftest import all_sources, jsonl, mock, read, run_export, saved_record, scripted, systems
-from replay import kind, replay
+from replay import replay
 from rows import hand_day, when, word
 from schema import DAY_TABLES
 from upload import PULLED
@@ -77,7 +77,7 @@ def test_decisions_round_trip(exported):
                 assert r["raw_reply"] is None and r["model_latency_ms"] is None and r["finish_reason"] is None
                 continue
             final = atts[-1]
-            want = word(a["parsed"]["action"], {kind(x["type"]) for x in a["legal_actions"]}) if a["parsed"] else None
+            want = word(a["parsed"]["action"], {x["type"] for x in a["legal_actions"]}) if a["parsed"] else None
             assert r["parsed_action"] == want, a["prompt_id"]
             seen["sized"] += want in ("bet", "raise")
             if want != "all_in":
@@ -117,7 +117,7 @@ def test_attempt_rows_round_trip(exported):
                           "reasoning_tokens", "cached_tokens", "cost_usd", "latency_ms", "provider_retries", "timed_out", "error"):
                     assert r[k] == at[k], k
                 assert r["model_served"] == at["model"] and r["upstream_provider"] == at["upstream_provider"]
-                assert r["stated_action"] == word(at["stated_action"], {kind(x["type"]) for x in a["legal_actions"]})
+                assert r["stated_action"] == word(at["stated_action"], {x["type"] for x in a["legal_actions"]})
     assert checked > 0
 
 
@@ -584,55 +584,55 @@ HEADS_UP = {
     'board': ['Td', 'As', 'Ac', '7c', '4c'],
     'actions': [
         {'n': 1, 'street': 'preflop', 'seat': 1, 'player': 'Bo', 'pot_before': 15, 'to_call': 5, 'stack_before': 1995,
-         'legal_actions': [{'type': 'FOLD'}, {'type': 'CALL', 'amount': 5}, {'type': 'RAISE', 'min': 20, 'max': 2000}, {'type': 'ALL-IN', 'amount': 2000}],
+         'legal_actions': [{'type': 'FOLD'}, {'type': 'CALL', 'amount': 5}, {'type': 'RAISE', 'min': 20, 'max': 2000}, {'type': 'ALL_IN', 'amount': 2000}],
          'prompt_id': 'tbl_b00000-000002-01', 'parsed': {'action': 'RAISE', 'amount': 30, 'reason': 'because'}, 'status': 'ok', 'retried': False,
          'applied': {'type': 'RAISE', 'amount': 30}, 'latency_ms': 0, 'prompt_version': 'v1',
          'model': 'model-Bo', 'decided_at': '2026-12-04T17:48:57.850335211Z', 'model_requested': None, 'error': None, 'fallback_reason': None,
          'attempts': []},
         {'n': 2, 'street': 'preflop', 'seat': 0, 'player': 'Ada', 'pot_before': 40, 'to_call': 20, 'stack_before': 1990,
-         'legal_actions': [{'type': 'FOLD'}, {'type': 'CALL', 'amount': 20}, {'type': 'RAISE', 'min': 50, 'max': 2000}, {'type': 'ALL-IN', 'amount': 2000}],
+         'legal_actions': [{'type': 'FOLD'}, {'type': 'CALL', 'amount': 20}, {'type': 'RAISE', 'min': 50, 'max': 2000}, {'type': 'ALL_IN', 'amount': 2000}],
          'prompt_id': 'tbl_b00000-000002-02', 'parsed': {'action': 'CALL', 'amount': 0, 'reason': 'because'}, 'status': 'ok', 'retried': False,
          'applied': {'type': 'CALL', 'amount': 20}, 'latency_ms': 0, 'prompt_version': 'v1',
          'model': 'model-Ada', 'decided_at': '2026-12-04T17:48:57.850339802Z', 'model_requested': None, 'error': None, 'fallback_reason': None,
          'attempts': []},
         {'n': 3, 'street': 'flop', 'seat': 0, 'player': 'Ada', 'pot_before': 60, 'to_call': 0, 'stack_before': 1970,
-         'legal_actions': [{'type': 'FOLD'}, {'type': 'CHECK'}, {'type': 'BET', 'min': 10, 'max': 1970}, {'type': 'ALL-IN', 'amount': 1970}],
+         'legal_actions': [{'type': 'FOLD'}, {'type': 'CHECK'}, {'type': 'BET', 'min': 10, 'max': 1970}, {'type': 'ALL_IN', 'amount': 1970}],
          'prompt_id': 'tbl_b00000-000002-03', 'parsed': {'action': 'CHECK', 'amount': 0, 'reason': 'because'}, 'status': 'ok', 'retried': False,
          'applied': {'type': 'CHECK'}, 'latency_ms': 0, 'prompt_version': 'v1',
          'model': 'model-Ada', 'decided_at': '2026-12-04T17:48:57.850346111Z', 'model_requested': None, 'error': None, 'fallback_reason': None,
          'attempts': []},
         {'n': 4, 'street': 'flop', 'seat': 1, 'player': 'Bo', 'pot_before': 60, 'to_call': 0, 'stack_before': 1970,
-         'legal_actions': [{'type': 'FOLD'}, {'type': 'CHECK'}, {'type': 'BET', 'min': 10, 'max': 1970}, {'type': 'ALL-IN', 'amount': 1970}],
+         'legal_actions': [{'type': 'FOLD'}, {'type': 'CHECK'}, {'type': 'BET', 'min': 10, 'max': 1970}, {'type': 'ALL_IN', 'amount': 1970}],
          'prompt_id': 'tbl_b00000-000002-04', 'parsed': {'action': 'RAISE', 'amount': 40, 'reason': 'because'}, 'status': 'ok', 'retried': False,
          'applied': {'type': 'BET', 'amount': 40}, 'latency_ms': 0, 'prompt_version': 'v1',
          'model': 'model-Bo', 'decided_at': '2026-12-04T17:48:57.850375887Z', 'model_requested': None, 'error': None, 'fallback_reason': None,
          'attempts': []},
         {'n': 5, 'street': 'flop', 'seat': 0, 'player': 'Ada', 'pot_before': 100, 'to_call': 40, 'stack_before': 1970,
-         'legal_actions': [{'type': 'FOLD'}, {'type': 'CALL', 'amount': 40}, {'type': 'RAISE', 'min': 80, 'max': 1970}, {'type': 'ALL-IN', 'amount': 1970}],
+         'legal_actions': [{'type': 'FOLD'}, {'type': 'CALL', 'amount': 40}, {'type': 'RAISE', 'min': 80, 'max': 1970}, {'type': 'ALL_IN', 'amount': 1970}],
          'prompt_id': 'tbl_b00000-000002-05', 'parsed': {'action': 'CALL', 'amount': 0, 'reason': 'because'}, 'status': 'ok', 'retried': False,
          'applied': {'type': 'CALL', 'amount': 40}, 'latency_ms': 0, 'prompt_version': 'v1',
          'model': 'model-Ada', 'decided_at': '2026-12-04T17:48:57.850378222Z', 'model_requested': None, 'error': None, 'fallback_reason': None,
          'attempts': []},
         {'n': 6, 'street': 'turn', 'seat': 0, 'player': 'Ada', 'pot_before': 140, 'to_call': 0, 'stack_before': 1930,
-         'legal_actions': [{'type': 'FOLD'}, {'type': 'CHECK'}, {'type': 'BET', 'min': 10, 'max': 1930}, {'type': 'ALL-IN', 'amount': 1930}],
+         'legal_actions': [{'type': 'FOLD'}, {'type': 'CHECK'}, {'type': 'BET', 'min': 10, 'max': 1930}, {'type': 'ALL_IN', 'amount': 1930}],
          'prompt_id': 'tbl_b00000-000002-06', 'parsed': {'action': 'CHECK', 'amount': 0, 'reason': 'because'}, 'status': 'ok', 'retried': False,
          'applied': {'type': 'CHECK'}, 'latency_ms': 0, 'prompt_version': 'v1',
          'model': 'model-Ada', 'decided_at': '2026-12-04T17:48:57.850383896Z', 'model_requested': None, 'error': None, 'fallback_reason': None,
          'attempts': []},
         {'n': 7, 'street': 'turn', 'seat': 1, 'player': 'Bo', 'pot_before': 140, 'to_call': 0, 'stack_before': 1930,
-         'legal_actions': [{'type': 'FOLD'}, {'type': 'CHECK'}, {'type': 'BET', 'min': 10, 'max': 1930}, {'type': 'ALL-IN', 'amount': 1930}],
+         'legal_actions': [{'type': 'FOLD'}, {'type': 'CHECK'}, {'type': 'BET', 'min': 10, 'max': 1930}, {'type': 'ALL_IN', 'amount': 1930}],
          'prompt_id': 'tbl_b00000-000002-07', 'parsed': {'action': 'CHECK', 'amount': 0, 'reason': 'because'}, 'status': 'ok', 'retried': False,
          'applied': {'type': 'CHECK'}, 'latency_ms': 0, 'prompt_version': 'v1',
          'model': 'model-Bo', 'decided_at': '2026-12-04T17:48:57.850385484Z', 'model_requested': None, 'error': None, 'fallback_reason': None,
          'attempts': []},
         {'n': 8, 'street': 'river', 'seat': 0, 'player': 'Ada', 'pot_before': 140, 'to_call': 0, 'stack_before': 1930,
-         'legal_actions': [{'type': 'FOLD'}, {'type': 'CHECK'}, {'type': 'BET', 'min': 10, 'max': 1930}, {'type': 'ALL-IN', 'amount': 1930}],
+         'legal_actions': [{'type': 'FOLD'}, {'type': 'CHECK'}, {'type': 'BET', 'min': 10, 'max': 1930}, {'type': 'ALL_IN', 'amount': 1930}],
          'prompt_id': 'tbl_b00000-000002-08', 'parsed': {'action': 'CHECK', 'amount': 0, 'reason': 'because'}, 'status': 'ok', 'retried': False,
          'applied': {'type': 'CHECK'}, 'latency_ms': 0, 'prompt_version': 'v1',
          'model': 'model-Ada', 'decided_at': '2026-12-04T17:48:57.850386807Z', 'model_requested': None, 'error': None, 'fallback_reason': None,
          'attempts': []},
         {'n': 9, 'street': 'river', 'seat': 1, 'player': 'Bo', 'pot_before': 140, 'to_call': 0, 'stack_before': 1930,
-         'legal_actions': [{'type': 'FOLD'}, {'type': 'CHECK'}, {'type': 'BET', 'min': 10, 'max': 1930}, {'type': 'ALL-IN', 'amount': 1930}],
+         'legal_actions': [{'type': 'FOLD'}, {'type': 'CHECK'}, {'type': 'BET', 'min': 10, 'max': 1930}, {'type': 'ALL_IN', 'amount': 1930}],
          'prompt_id': 'tbl_b00000-000002-09', 'parsed': {'action': 'CHECK', 'amount': 0, 'reason': 'because'}, 'status': 'ok', 'retried': False,
          'applied': {'type': 'CHECK'}, 'latency_ms': 0, 'prompt_version': 'v1',
          'model': 'model-Bo', 'decided_at': '2026-12-04T17:48:57.850388051Z', 'model_requested': None, 'error': None, 'fallback_reason': None,

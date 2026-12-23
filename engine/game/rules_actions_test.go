@@ -6,126 +6,120 @@ import (
 	"testing"
 )
 
-func fold() ValidAction      { return ValidAction{Type: ActionFold} }
-func check() ValidAction     { return ValidAction{Type: ActionCheck} }
-func call(n int) ValidAction { return ValidAction{Type: ActionCall, MinAmount: n} }
-func raise(lo, hi int) ValidAction {
-	return ValidAction{Type: ActionRaise, MinAmount: lo, MaxAmount: hi}
-}
-func allIn(total int) ValidAction {
-	return ValidAction{Type: ActionAllIn, MinAmount: total, MaxAmount: total}
-}
+func fold() LegalAction            { return LegalAction{Type: "FOLD"} }
+func check() LegalAction           { return LegalAction{Type: "CHECK"} }
+func call(n int) LegalAction       { return LegalAction{Type: "CALL", Amount: n} }
+func bet(lo, hi int) LegalAction   { return LegalAction{Type: "BET", Min: lo, Max: hi} }
+func raise(lo, hi int) LegalAction { return LegalAction{Type: "RAISE", Min: lo, Max: hi} }
+func allIn(total int) LegalAction  { return LegalAction{Type: "ALL_IN", Amount: total} }
 
 func TestLegalActions(t *testing.T) {
 	cases := []struct {
 		name   string
 		stacks []int
 		moves  []move
-		want   []ValidAction
+		want   []LegalAction
 	}{
 		{"facing the blinds the first player may fold, call the big blind, raise to twice it or go all-in",
 			[]int{1000, 1000, 1000}, nil,
-			[]ValidAction{fold(), call(10), raise(20, 1000), allIn(1000)}},
+			[]LegalAction{fold(), call(10), raise(20, 1000), allIn(1000)}},
 		{"the small blind owes the rest of the big blind",
 			[]int{1000, 1000, 1000}, []move{callMove},
-			[]ValidAction{fold(), call(5), raise(20, 1000), allIn(1000)}},
+			[]LegalAction{fold(), call(5), raise(20, 1000), allIn(1000)}},
 		{"the big blind with nothing to call may check, raise or go all-in, and folding is still offered",
 			[]int{1000, 1000, 1000}, []move{callMove, callMove},
-			[]ValidAction{fold(), check(), raise(20, 1000), allIn(1000)}},
+			[]LegalAction{fold(), check(), raise(20, 1000), allIn(1000)}},
 		{"on a new street with no bet the first player may check, bet from one big blind or go all-in",
 			[]int{1000, 1000, 1000}, []move{callMove, callMove, checkMove, streetMove},
-			[]ValidAction{fold(), check(), raise(10, 990), allIn(990)}},
+			[]LegalAction{fold(), check(), bet(10, 990), allIn(990)}},
 		{"facing a bet a player may fold, call it, raise to twice it or go all-in",
 			[]int{1000, 1000, 1000}, []move{callMove, callMove, checkMove, streetMove, raiseTo(30)},
-			[]ValidAction{fold(), call(30), raise(60, 990), allIn(990)}},
+			[]LegalAction{fold(), call(30), raise(60, 990), allIn(990)}},
 		{"facing a raise the minimum re-raise adds the size of that raise",
 			[]int{1000, 1000, 1000}, []move{raiseTo(35)},
-			[]ValidAction{fold(), call(30), raise(60, 1000), allIn(1000)}},
-		{"a call that equals the stack is offered as all-in and not as a call",
+			[]LegalAction{fold(), call(30), raise(60, 1000), allIn(1000)}},
+		{"a call that equals the stack is offered as a call for the whole stack and as all-in",
 			[]int{1000, 200, 1000}, []move{raiseTo(200)},
-			[]ValidAction{fold(), allIn(200)}},
-		{"a call that exceeds the stack is offered as all-in and not as a call",
+			[]LegalAction{fold(), call(195), allIn(200)}},
+		{"a call that exceeds the stack is offered as a call for the whole stack and as all-in",
 			[]int{1000, 100, 1000}, []move{raiseTo(200)},
-			[]ValidAction{fold(), allIn(100)}},
+			[]LegalAction{fold(), call(95), allIn(100)}},
 		{"a stack one chip over the call may call or go all-in but not raise",
 			[]int{1000, 201, 1000}, []move{raiseTo(200)},
-			[]ValidAction{fold(), call(195), allIn(201)}},
+			[]LegalAction{fold(), call(195), allIn(201)}},
 		{"a stack that covers exactly the minimum raise is offered a raise whose only size is all-in",
 			[]int{20, 1000, 1000}, nil,
-			[]ValidAction{fold(), call(10), raise(20, 20), allIn(20)}},
+			[]LegalAction{fold(), call(10), raise(20, 20), allIn(20)}},
 		{"a player who already acted and faces a short all-in may only call or fold",
 			[]int{1000, 1000, 150}, []move{raiseTo(100), callMove, allInMove},
-			[]ValidAction{fold(), call(50)}},
+			[]LegalAction{fold(), call(50)}},
 		{"a player who has not acted may still raise after a short all-in, by a full raise over it",
 			[]int{140, 1000, 1000, 1000}, []move{raiseTo(100), allInMove},
-			[]ValidAction{fold(), call(135), raise(230, 1000), allIn(1000)}},
+			[]LegalAction{fold(), call(135), raise(230, 1000), allIn(1000)}},
 		{"short all-ins that add up to a full raise reopen raising for a player who already acted",
 			[]int{200, 1000, 1000, 1000, 150}, []move{raiseTo(100), allInMove, allInMove, foldMove, callMove},
-			[]ValidAction{fold(), call(100), raise(290, 1000), allIn(1000)}},
+			[]LegalAction{fold(), call(100), raise(290, 1000), allIn(1000)}},
 		{"short all-ins that add up to exactly a full raise reopen raising for a player who already acted",
 			[]int{190, 1000, 1000, 1000, 150}, []move{raiseTo(100), allInMove, allInMove, foldMove, callMove},
-			[]ValidAction{fold(), call(90), raise(280, 1000), allIn(1000)}},
+			[]LegalAction{fold(), call(90), raise(280, 1000), allIn(1000)}},
 		{"short all-ins that stay under a full raise keep raising closed for a player who already acted",
 			[]int{170, 1000, 1000, 1000, 150}, []move{raiseTo(100), allInMove, allInMove, foldMove, callMove},
-			[]ValidAction{fold(), call(70)}},
+			[]LegalAction{fold(), call(70)}},
 		{"a full all-in raise reopens raising for a player who already acted",
 			[]int{1000, 1000, 1000, 1000, 300}, []move{raiseTo(100), allInMove, foldMove, foldMove, callMove},
-			[]ValidAction{fold(), call(200), raise(500, 1000), allIn(1000)}},
+			[]LegalAction{fold(), call(200), raise(500, 1000), allIn(1000)}},
 		{"an all-in raise of exactly a full raise reopens raising for a player who already acted",
 			[]int{1000, 1000, 1000, 1000, 190}, []move{raiseTo(100), allInMove, foldMove, foldMove, callMove},
-			[]ValidAction{fold(), call(90), raise(280, 1000), allIn(1000)}},
+			[]LegalAction{fold(), call(90), raise(280, 1000), allIn(1000)}},
 		{"a player who already acted and faces a short all-in may call all-in for exactly its stack",
 			[]int{150, 1000, 150}, []move{raiseTo(100), callMove, allInMove},
-			[]ValidAction{fold(), allIn(150)}},
+			[]LegalAction{fold(), call(50), allIn(150)}},
 		{"a player whose stack exactly matches a lone all-in may call it all-in",
 			[]int{1000, 150, 150}, []move{foldMove, allInMove},
-			[]ValidAction{fold(), allIn(150)}},
+			[]LegalAction{fold(), call(140), allIn(150)}},
 		{"with every opponent all-in a player may call or fold but not raise",
 			[]int{1000, 1000, 300}, []move{raiseTo(100), foldMove, allInMove},
-			[]ValidAction{fold(), call(200)}},
+			[]LegalAction{fold(), call(200)}},
 		{"covered by a lone all-in a player may fold or call all-in",
 			[]int{1000, 1000, 150}, []move{allInMove, foldMove},
-			[]ValidAction{fold(), allIn(150)}},
+			[]LegalAction{fold(), call(140), allIn(150)}},
 		{"an all-in opening bet below the big blind leaves the minimum raise one big blind above it",
 			[]int{1000, 14, 1000}, []move{callMove, callMove, checkMove, streetMove, allInMove},
-			[]ValidAction{fold(), call(4), raise(14, 990), allIn(990)}},
+			[]LegalAction{fold(), call(4), raise(14, 990), allIn(990)}},
 		{"a short all-in on a later street does not change the size of a full raise",
 			[]int{1000, 1000, 50}, []move{callMove, callMove, checkMove, streetMove, raiseTo(30), allInMove},
-			[]ValidAction{fold(), call(40), raise(70, 990), allIn(990)}},
+			[]LegalAction{fold(), call(40), raise(70, 990), allIn(990)}},
 		{"a full all-in raise on a later street sets the new raise size",
 			[]int{1000, 1000, 110}, []move{callMove, callMove, checkMove, streetMove, raiseTo(30), allInMove},
-			[]ValidAction{fold(), call(100), raise(170, 990), allIn(990)}},
+			[]LegalAction{fold(), call(100), raise(170, 990), allIn(990)}},
 		{"a full raise after a short all-in reopens raising for a player the short all-in closed",
 			[]int{140, 1000, 1000, 1000}, []move{raiseTo(100), allInMove, raiseTo(400), foldMove},
-			[]ValidAction{fold(), call(300), raise(660, 1000), allIn(1000)}},
+			[]LegalAction{fold(), call(300), raise(660, 1000), allIn(1000)}},
 		{"an all-in call for less than the bet leaves the bet to call unchanged",
 			[]int{1000, 100, 1000}, []move{raiseTo(200), allInMove},
-			[]ValidAction{fold(), call(190), raise(390, 1000), allIn(1000)}},
+			[]LegalAction{fold(), call(190), raise(390, 1000), allIn(1000)}},
 		{"a big blind all-in for more than the small blind's post still leaves the small blind a call",
 			[]int{1000, 1000, 8, 1000}, []move{foldMove, foldMove},
-			[]ValidAction{fold(), call(5)}},
+			[]LegalAction{fold(), call(5)}},
 		{"heads-up the big blind facing the small blind's all-in may fold or call all-in",
 			[]int{1000, 1000}, []move{allInMove},
-			[]ValidAction{fold(), allIn(1000)}},
+			[]LegalAction{fold(), call(990), allIn(1000)}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			gs := dealtAndPlayed(t, c.stacks, c.moves...)
-			if got := gs.GetValidActions(); !reflect.DeepEqual(got, c.want) {
+			if got := gs.LegalActions(); !reflect.DeepEqual(got, c.want) {
 				t.Errorf("player %d is offered\n %+v\nwant\n %+v", gs.CurrentPlayerIdx, got, c.want)
 			}
-			for _, va := range c.want {
-				for _, amount := range []int{va.MinAmount, va.MaxAmount} {
-					if va.Type != ActionRaise && amount != va.MinAmount {
-						continue
-					}
-					if _, err := gs.TryAction(Action{Type: va.Type, Amount: amount, PlayerIdx: gs.CurrentPlayerIdx}); err != nil {
-						t.Errorf("offered %v %d was refused: %v", va.Type, amount, err)
+			for _, l := range c.want {
+				for _, amount := range []int{smallest(l), largest(l)} {
+					if _, err := gs.TryAction(Action{Type: typeOf(l), Amount: amount, PlayerIdx: gs.CurrentPlayerIdx}); err != nil {
+						t.Errorf("offered %s %d was refused: %v", l.Type, amount, err)
 					}
 				}
 			}
 			for _, typ := range []ActionType{ActionRaise, ActionAllIn} {
-				if slices.ContainsFunc(c.want, func(va ValidAction) bool { return va.Type == typ }) {
+				if slices.ContainsFunc(c.want, func(l LegalAction) bool { return typeOf(l) == typ }) {
 					continue
 				}
 				if _, err := gs.TryAction(Action{Type: typ, Amount: gs.CurrentBet + gs.MinRaise, PlayerIdx: gs.CurrentPlayerIdx}); err == nil {
@@ -136,12 +130,35 @@ func TestLegalActions(t *testing.T) {
 	}
 }
 
+func TestTwoMovesTriedFromOneHandDoNotOverwriteEachOther(t *testing.T) {
+	gs := dealtAndPlayed(t, []int{1000, 1000, 1000}, callMove)
+	raised, err := gs.TryAction(Action{Type: ActionRaise, Amount: 40, PlayerIdx: gs.CurrentPlayerIdx})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := gs.TryAction(Action{Type: ActionFold, PlayerIdx: gs.CurrentPlayerIdx}); err != nil {
+		t.Fatal(err)
+	}
+	if last := raised.Moves[len(raised.Moves)-1]; last.Name != "RAISE" || last.Amount != 40 {
+		t.Errorf("after a fold is tried, the hand with the raise ends in %s %d", last.Name, last.Amount)
+	}
+}
+
 func TestActionsPlayedAsAnotherMove(t *testing.T) {
 	t.Run("a call for the whole stack is played as an all-in", func(t *testing.T) {
 		gs := dealtAndPlayed(t, []int{1000, 200, 1000}, raiseTo(200), callMove)
 		sb := gs.Players[1]
-		if sb.Status != PlayerAllIn || sb.Stack != 0 || sb.CurrentBet != 200 || sb.LastAction.Type != ActionAllIn {
-			t.Errorf("small blind %s with %d behind, bet %d, last %v", sb.Status, sb.Stack, sb.CurrentBet, sb.LastAction.Type)
+		if sb.Status != PlayerAllIn || sb.Stack != 0 || sb.CurrentBet != 200 || sb.LastMove.Name != "ALL_IN" {
+			t.Errorf("small blind %s with %d behind, bet %d, last %v", sb.Status, sb.Stack, sb.CurrentBet, sb.LastMove.Name)
+		}
+	})
+	t.Run("the call and the all-in listed for a covered stack play the same move", func(t *testing.T) {
+		gs := dealtAndPlayed(t, []int{1000, 200, 1000}, raiseTo(200))
+		byCall, byAllIn := cloneGame(gs), cloneGame(gs)
+		play(t, byCall, callMove)
+		play(t, byAllIn, allInMove)
+		if !reflect.DeepEqual(byCall.Players, byAllIn.Players) || byCall.Players[1].Status != PlayerAllIn {
+			t.Errorf("the call left %+v, the all-in left %+v", byCall.Players[1], byAllIn.Players[1])
 		}
 	})
 	t.Run("a call for more than the stack puts in only the stack", func(t *testing.T) {
@@ -159,8 +176,8 @@ func TestActionsPlayedAsAnotherMove(t *testing.T) {
 	})
 	t.Run("a raise to the whole stack for less than a full raise is played as the all-in", func(t *testing.T) {
 		gs := dealtAndPlayed(t, []int{15, 1000, 1000}, raiseTo(15))
-		if b := gs.Players[0]; b.Status != PlayerAllIn || b.Stack != 0 || b.CurrentBet != 15 || b.LastAction.Type != ActionAllIn || gs.CurrentBet != 15 || gs.MinRaise != 10 {
-			t.Errorf("button %s with %d behind, bet %d, last %v; bet to call %d, minimum raise %d", b.Status, b.Stack, b.CurrentBet, b.LastAction.Type, gs.CurrentBet, gs.MinRaise)
+		if b := gs.Players[0]; b.Status != PlayerAllIn || b.Stack != 0 || b.CurrentBet != 15 || b.LastMove.Name != "ALL_IN" || gs.CurrentBet != 15 || gs.MinRaise != 10 {
+			t.Errorf("button %s with %d behind, bet %d, last %v; bet to call %d, minimum raise %d", b.Status, b.Stack, b.CurrentBet, b.LastMove.Name, gs.CurrentBet, gs.MinRaise)
 		}
 	})
 	t.Run("the amount sent with a call is ignored and the call is what is owed", func(t *testing.T) {
@@ -229,14 +246,14 @@ func TestRaiseName(t *testing.T) {
 	}
 	t.Run("a sized move that opens a street is recorded as a bet and the next one as a raise", func(t *testing.T) {
 		gs := dealtAndPlayed(t, []int{1000, 1000, 1000}, callMove, callMove, checkMove, streetMove, raiseTo(30), raiseTo(60))
-		if got := []string{gs.Players[1].LastAction.Name(), gs.Players[2].LastAction.Name()}; got[0] != "BET" || got[1] != "RAISE" {
+		if got := []string{gs.Players[1].LastMove.Name, gs.Players[2].LastMove.Name}; got[0] != "BET" || got[1] != "RAISE" {
 			t.Errorf("recorded %v, want [BET RAISE]", got)
 		}
 	})
 	t.Run("an all-in that opens the betting is recorded as all-in, not bet", func(t *testing.T) {
 		gs := dealtAndPlayed(t, []int{1000, 1000, 1000}, callMove, callMove, checkMove, streetMove, allInMove)
-		if got := gs.Players[1].LastAction.Name(); got != "ALL-IN" {
-			t.Errorf("recorded %s, want ALL-IN", got)
+		if got := gs.Players[1].LastMove.Name; got != "ALL_IN" {
+			t.Errorf("recorded %s, want ALL_IN", got)
 		}
 	})
 }

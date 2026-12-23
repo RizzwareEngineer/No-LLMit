@@ -107,21 +107,11 @@ func TestEveryWaitOfATableLastsAsLongAsItShould(t *testing.T) {
 	})
 }
 
-func TestAHandThatCannotBeDealtOrStallsHasItsOwnWait(t *testing.T) {
+func TestAHandThatCannotBeDealtHasItsOwnWait(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		tbl := testTable(t)
-		tbl.floor.pace = 0.6
-		start, err := tbl.dealHand()
-		if err != nil {
-			t.Fatal(err)
-		}
-		began := time.Now()
-		tbl.endHand(t.Context(), start)
-		if took := time.Since(began); took != 4200*time.Millisecond {
-			t.Errorf("after a stalled hand the table waited %v, want 4.2s", took)
-		}
 		tbl.gs = game.NewGame(game.GameConfig{PlayerNames: abc[:1], StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}})
-		began = time.Now()
+		began := time.Now()
 		tbl.playHand(t.Context())
 		if took := time.Since(began); took != 5*time.Second {
 			t.Errorf("after a hand that could not be dealt the table waited %v, want 5s", took)

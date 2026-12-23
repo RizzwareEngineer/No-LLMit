@@ -91,7 +91,7 @@ def load_supabase(base, key, day, back=0):
     for i in range(0, len(hands), IDS_PER_URL):
         ids = ",".join(f'"{h["hand_id"]}"' for h in hands[i:i + IDS_PER_URL])
         prompts += _paged(base, key, "decision_prompts",
-                          {"select": "prompt_id,n,prompt,raw_reply,retry_prompt,attempts", "hand_id": f"in.({ids})"},
+                          {"select": "prompt_id,n,prompt,retry_prompt,attempts", "hand_id": f"in.({ids})"},
                           "prompt_id")
     systems = _paged(base, key, "system_prompts", {"select": "prompt_version,system_prompt,settings"}, "prompt_version")
     try:

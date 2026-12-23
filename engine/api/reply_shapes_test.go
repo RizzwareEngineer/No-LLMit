@@ -28,7 +28,7 @@ func turnOnService(t *testing.T, status int, decision string) playedTurn {
 	tbl.floor.models = client.Client{URL: service.URL}
 	tbl.floor.pace = 1e-6
 	tbl.gs = threeHanded(t)
-	tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", nil)
+	tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", 0, "", nil)
 	seat := tbl.gs.CurrentPlayerIdx
 	tbl.playTurn(tbl.waitForBudget())
 

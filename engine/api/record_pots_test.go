@@ -159,15 +159,15 @@ func chipCheckStack(rng *rand.Rand) int {
 	}
 }
 
-func randomReply(rng *rand.Rand, legal []game.LLMValidAction) func() (*client.LLMDecisionResponse, error) {
+func randomReply(rng *rand.Rand, legal []game.LegalAction) func() (*client.LLMDecisionResponse, error) {
 	return func() (*client.LLMDecisionResponse, error) {
-		weights := map[string]int{"FOLD": 15, "CHECK": 30, "CALL": 35, "RAISE": 18, "BET": 18, "ALL-IN": 14}
+		weights := map[string]int{"FOLD": 15, "CHECK": 30, "CALL": 35, "RAISE": 18, "BET": 18, "ALL_IN": 14}
 		total := 0
 		for _, a := range legal {
 			total += weights[a.Type]
 		}
 		pick := rng.IntN(total)
-		var chosen game.LLMValidAction
+		var chosen game.LegalAction
 		for _, a := range legal {
 			if pick -= weights[a.Type]; pick < 0 {
 				chosen = a
@@ -182,7 +182,7 @@ func randomReply(rng *rand.Rand, legal []game.LLMValidAction) func() (*client.LL
 				hi = min(chosen.Max, chosen.Min*3)
 			}
 			r = reply("RAISE", chosen.Min+rng.IntN(hi-chosen.Min+1))
-		case "ALL-IN":
+		case "ALL_IN":
 			r = reply("ALL_IN", chosen.Amount)
 		default:
 			r = reply(chosen.Type, 0)
@@ -194,15 +194,12 @@ func randomReply(rng *rand.Rand, legal []game.LLMValidAction) func() (*client.LL
 func playRandomHand(t *testing.T, rng *rand.Rand, gs *game.GameState, rec *handRecorder) {
 	t.Helper()
 	for !gs.IsHandComplete() {
-		if gs.NeedToAdvanceStreet() {
+		if gs.IsStreetDue() {
 			gs.AdvanceStreet()
 			continue
 		}
-		if !gs.IsWaitingForAction() {
-			t.Fatalf("hand %d stalls on the %s", gs.HandNumber, gs.Street)
-		}
-		legal := buildLLMValidActions(gs)
-		rec.beginDecision(gs, legal)
+		legal := gs.LegalActions()
+		rec.beginDecision(gs)
 		turn := decideLLMTurn(gs, randomReply(rng, legal))
 		*gs = *turn.next
 		rec.endDecision(turn)
@@ -467,7 +464,7 @@ func TestEverySavedHandPaysOutExactlyTheChipsPutIn(t *testing.T) {
 			if err := gs.StartHand(); err != nil {
 				t.Fatal(err)
 			}
-			rec := newHandRecorder(gs, fmt.Sprintf("tbl_chips%03d", table), "", nil)
+			rec := newHandRecorder(gs, fmt.Sprintf("tbl_chips%03d", table), "", 0, "", nil)
 			playRandomHand(t, rng, gs, rec)
 			record, _ := rec.finish(gs)
 			checkPaidChips(t, record, seen)

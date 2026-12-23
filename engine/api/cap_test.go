@@ -119,7 +119,7 @@ func TestATurnWhoseCallToTheModelServiceFailedCountsAsTwoCalls(t *testing.T) {
 	tbl := testTable(t)
 	tbl.floor.models = fakeModels{decide: decide}
 	tbl.floor.pace, tbl.floor.dailyCallCap = 1e-6, 100
-	if _, err := tbl.dealHand(); err != nil {
+	if err := tbl.dealHand(); err != nil {
 		t.Fatal(err)
 	}
 	day := tbl.waitForBudget()
@@ -137,7 +137,7 @@ func TestAnAnswerWithoutAttemptsCountsAsOneCallAndTheRestStaysSetAsideWhileTheTu
 			return &client.LLMDecisionResponse{}, nil
 		}}
 		tbl.floor.pace, tbl.floor.lineup.CallsPerTurn, tbl.floor.dailyCallCap = 1, 5, 100
-		if _, err := tbl.dealHand(); err != nil {
+		if err := tbl.dealHand(); err != nil {
 			t.Fatal(err)
 		}
 		day := tbl.waitForBudget()
@@ -186,7 +186,7 @@ func TestNoTurnStartsThatCouldGoOverTheDailyLimitHoweverManyCallsATurnTakes(t *t
 					if shown := tbl.Calls().CallsToday; shown != spent+1 {
 						t.Errorf("%d calls a turn: during a turn after %d calls the count says %d", most, spent, shown)
 					}
-					if _, err := tbl.dealHand(); err != nil {
+					if err := tbl.dealHand(); err != nil {
 						t.Fatal(err)
 					}
 					tbl.playTurn(day)
