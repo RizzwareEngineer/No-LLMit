@@ -179,15 +179,8 @@ func (t *Table) Calls() TableCalls {
 func (f *floor) paced(d time.Duration) time.Duration { return time.Duration(float64(d) * f.pace) }
 
 func (t *Table) waitForBudget() string {
-	for {
-		day, ok := t.floor.reserve(t.cfg.key())
-		if ok {
-			if t.notice.Kind == NoticeCap {
-				t.setNotice(TableNoticePayload{})
-				log.Printf("Daily call cap reset, table %s resumed", t.cfg.key())
-			}
-			return day
-		}
+	day, ok := t.floor.reserve(t.cfg.key())
+	for ; !ok; day, ok = t.floor.reserve(t.cfg.key()) {
 		if t.notice.Kind != NoticeCap {
 			log.Printf("Daily call cap reached (%d), table %s stopped", t.floor.dailyCallCap, t.cfg.key())
 			t.setNotice(TableNoticePayload{
@@ -198,4 +191,9 @@ func (t *Table) waitForBudget() string {
 		}
 		time.Sleep(10 * time.Second)
 	}
+	if t.notice.Kind == NoticeCap {
+		t.setNotice(TableNoticePayload{})
+		log.Printf("Daily call cap reset, table %s resumed", t.cfg.key())
+	}
+	return day
 }

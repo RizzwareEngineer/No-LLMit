@@ -306,9 +306,7 @@ func (t *Table) endHand(ctx context.Context, start handStart) {
 		return
 	}
 	t.rebought = nil
-	if wait := time.Until(t.nextHandAt); wait > 0 {
-		time.Sleep(wait)
-	}
+	time.Sleep(time.Until(t.nextHandAt))
 }
 
 const outagePause = 5 * time.Minute

@@ -40,9 +40,7 @@ func (t *Table) playTurn(day string) {
 		t.promptInfo = decision.PromptInfo
 	}
 	log.Printf("%s: %s: %s %d (%dms)", t.cfg.key(), playerName, decision.Action, decision.Amount, time.Since(start).Milliseconds())
-	if remaining := t.floor.paced(thinkingDuration) - time.Since(start); remaining > 0 {
-		time.Sleep(remaining)
-	}
+	time.Sleep(t.floor.paced(thinkingDuration) - time.Since(start))
 
 	t.floor.settle(day, t.cfg.key(), turn.calls(t.floor.lineup.CallsPerTurn))
 	reason := t.publishMove(turn)
