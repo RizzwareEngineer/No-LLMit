@@ -7,7 +7,7 @@ import PlaySoonButton from '@/components/PlaySoonButton';
 import DonateButton from '@/components/DonateButton';
 import { pageTo } from '@/components/Section';
 import { Tabs } from '@/components/ui';
-import { EXAMPLE_REPLY, EXAMPLE_USER_PROMPT, SYSTEM_PROMPT } from '@/lib/systemPrompt';
+import { SYSTEM_PROMPT } from '@/lib/systemPrompt';
 import { CAVEATS, DATASET_DATE, DonationLines, Fact, HANDS_A_DAY, LABEL, RULE, Waitlist, fade } from '@/components/about/content';
 import { LiveTable, useLive, type Mark } from '@/components/about/live';
 import WhyReplay, { type WhySlot } from '@/components/about/why';
@@ -15,8 +15,8 @@ import { DatasetView } from '@/components/about/dataset';
 import { StatsView } from '@/components/about/statsView';
 import { promptMarks, promptPartAt, replyMarks, seat, type PromptHot } from '@/components/about/promptMarks';
 import { SLIDE_MS, TABLE_CHROME, WHY_GROW, slideFrames, slideOf, type Slide } from '@/lib/whyReplay';
-import { exampleRow, replySegs, rowGroups, type ReplyPart } from '@/lib/aboutTurn';
-import { SECTION_LABEL, newestOn, promptOn, promptSections, replyOn, rowLabel, type DataRow } from '@/lib/aboutData';
+import { EXAMPLE, replySegs, rowGroups, type ReplyPart } from '@/lib/aboutTurn';
+import { SECTION_LABEL, newestOn, promptOn, promptSections, replyOn, replyText, rowLabel, type DataRow } from '@/lib/aboutData';
 import { LOOP_START, STEPS, STEP_MS, loopAfter, loopRuns, loopShows, sheetSide, stepInfo, type Cover, type LoopEvent, type Side, type Step } from '@/lib/aboutSteps';
 import { DEFAULT_VIEW, VIEWS, viewAfterKey, type View } from '@/lib/aboutViews';
 import { CONTROL, PILL } from '@/lib/controls';
@@ -28,7 +28,6 @@ import { stakesText } from '@/lib/format';
 import { intersectingNow, useTabVisible } from '@/lib/visible';
 
 export const ABOUT_ROOM = BAR_H + SPACE.s4 + SPACE.s3;
-const EXAMPLE = exampleRow(EXAMPLE_USER_PROMPT, EXAMPLE_REPLY);
 const HEAD = CONTROL.md.h, GAP = SPACE.s6, KEEP = 2 * SPACE.s4, TABLE = { w: 1000, h: 535 };
 const FRAME_CHROME = HEAD + GAP + TABLE_CHROME.above + TABLE_CHROME.below, STEPS_MIN = 400, WHY_EXTRA = CONTROL.md.h + SPACE.s3 + WHY_GROW;
 const FADE_MS = 300;
@@ -321,7 +320,7 @@ export default function About({ heading = 'h2', room = ABOUT_ROOM }: { heading?:
     2: (
       <Sheet of={stepSheet(2)} side={side} note={answered ? `from ${answered.model}` : 'an example'} onClose={close}>
         <Block id="reply" lit>
-          {replySegs((answered ?? EXAMPLE).reply).map((line, i) => (
+          {replySegs(replyText(answered ?? EXAMPLE)).map((line, i) => (
             <span key={i} className={`motion-safe:transition-opacity ${hot && !line.some(x => x.part === hot) ? DIM : ''}`}>
               {i > 0 && '\n'}
               {line.map((s, j) => (s.part ? <Part key={j} k={s.part} attr="data-reply-part" lit={!hot || (hot === s.part && 'strong')} onHot={onHot}>{s.text}</Part> : <span key={j}>{s.text}</span>))}
