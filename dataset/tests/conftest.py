@@ -1,5 +1,7 @@
 import json
 import os
+import re
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -33,6 +35,29 @@ def handev(tmp_path_factory):
     os.environ["HANDEV"] = str(binary)
     yield str(binary)
     os.environ.pop("HANDEV", None)
+
+
+def is_local(url):
+    return re.fullmatch(r"postgres(ql)?://([^@/?#]*@)?(localhost|127\.0\.0\.1|\[::1\])(:\d+)?/\w+", url)
+
+
+@pytest.fixture
+def database(request):
+    url = os.environ.get("PG_TEST_URL")
+    if url and not is_local(url):
+        pytest.fail("PG_TEST_URL must be postgresql://[user@]host[:port]/name with host localhost, 127.0.0.1 or [::1], "
+                    "only letters, digits and _ in the name and nothing after it: "
+                    "the database tests drop the public schema of that database", pytrace=False)
+    missing = []
+    if not url:
+        missing.append("PG_TEST_URL is not set")
+    if not shutil.which("psql"):
+        missing.append("psql is not on the PATH")
+    if missing:
+        reason = f"{request.node.name} needs a database: {' and '.join(missing)}"
+        if os.environ.get("CI"):
+            pytest.fail(f"{reason}. CI is set, so this is a failure, not a skip", pytrace=False)
+        pytest.skip(reason)
 
 
 def saved_record(name):

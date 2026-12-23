@@ -20,5 +20,5 @@ export default defineConfig({
     timezoneId: 'UTC',
     launchOptions: { args: ['--disable-partial-raster', '--disable-skia-runtime-opts', '--force-color-profile=srgb'] },
   },
-  webServer: webServers.map(({ name, ...server }) => ({ ...server, name, reuseExistingServer: false, timeout: 120_000, stdout: 'ignore' as const, stderr: 'ignore' as const })),
+  webServer: webServers,
 });

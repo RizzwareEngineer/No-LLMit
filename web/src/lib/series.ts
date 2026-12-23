@@ -7,7 +7,7 @@ export const W = 1220, H = 470;
 export type Metric = 'bb100' | 'chips' | 'bb';
 
 export function series(m: ModelStats, metric: Metric, bigBlind = 1, ev = false): [number, number][] {
-  const curve = ev ? m.cumulative_aiev_bb ?? [] : m.cumulative_bb;
+  const curve = ev ? m.cumulative_aiev_bb : m.cumulative_bb;
   if (metric === 'bb100') return curve.map(([n, v]) => [n, n ? (v / n) * 100 : 0]);
   const k = metric === 'chips' ? bigBlind : 1;
   return curve.map(([n, v]) => [n, v * k]);

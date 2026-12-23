@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"encoding/json"
+	"math"
 	"math/rand"
 	"slices"
 	"testing"
@@ -28,15 +29,10 @@ func mixedHands(t *testing.T, n int) []history.HandRecord {
 	return hands
 }
 
-func sameStats(c *statsCache) ([]byte, []byte) {
-	c.mu.Lock()
-	all := c.all.json
-	c.mu.Unlock()
-	tl := c.timelineNow().json
-	var s stats.Stats
-	var l stats.Timeline
-	json.Unmarshal(all, &s)
-	json.Unmarshal(tl, &l)
+func sameStats(t *testing.T, c *statsCache) ([]byte, []byte) {
+	t.Helper()
+	_, s := fullStats(t, c)
+	_, l := c.getTimeline()
 	s.GeneratedAt, l.GeneratedAt = time.Time{}, time.Time{}
 	a, _ := json.Marshal(s)
 	b, _ := json.Marshal(l)
@@ -89,16 +85,10 @@ func TestIncrementalStatsEqualAFullRebuildForShuffledArrival(t *testing.T) {
 		c.add(h)
 		if rng.Intn(5) == 0 || k == len(arrival)-1 {
 			c.recompute()
-			gotS, gotT := sameStats(c)
-			f := rebuilt(c)
-			wantS, wantT := sameStats(f)
+			gotS, gotT := sameStats(t, c)
+			wantS, wantT := sameStats(t, rebuilt(c))
 			if !bytes.Equal(gotS, wantS) || !bytes.Equal(gotT, wantT) {
 				t.Fatalf("after %d hands the incremental stats differ from a full rebuild", k+1)
-			}
-			for key, p := range f.pnl {
-				if !bytes.Equal(c.pnl[key], p) {
-					t.Fatalf("after %d hands table %s profit and loss %s, rebuilt %s", k+1, key, c.pnl[key], p)
-				}
 			}
 			checked++
 		}
@@ -112,8 +102,8 @@ func TestIncrementalStatsEqualAFullRebuildForShuffledArrival(t *testing.T) {
 		h.StartedAt = h.StartedAt.Add(time.Hour)
 		c.add(h)
 		c.recompute()
-		gotS, gotT := sameStats(c)
-		wantS, wantT := sameStats(rebuilt(c))
+		gotS, gotT := sameStats(t, c)
+		wantS, wantT := sameStats(t, rebuilt(c))
 		if !bytes.Equal(gotS, wantS) || !bytes.Equal(gotT, wantT) {
 			t.Fatalf("after %d hands in order the incremental stats differ from a full rebuild", k+1)
 		}
@@ -122,7 +112,7 @@ func TestIncrementalStatsEqualAFullRebuildForShuffledArrival(t *testing.T) {
 		t.Error("hands arriving in order rebuilt the stats from scratch")
 	}
 	hands = append(hands, later...)
-	gotS, _ := sameStats(c)
+	gotS, _ := sameStats(t, c)
 	var s stats.Stats
 	json.Unmarshal(gotS, &s)
 	if s.Scope.Hands != len(hands) {
@@ -130,23 +120,32 @@ func TestIncrementalStatsEqualAFullRebuildForShuffledArrival(t *testing.T) {
 	}
 }
 
-func TestEachTablesProfitAndLossMatchesItsOwnStats(t *testing.T) {
+func TestEachTablesRowsMatchTheStatsOfItsOwnHands(t *testing.T) {
 	c := scaleCache(mixedHands(t, 300))
-	for _, tb := range c.tables {
-		key := tb.cfg.key()
+	_, all := fullStats(t, c)
+	if len(all.Tables) != len(c.tables) {
+		t.Fatalf("%d tables in the stats, want %d", len(all.Tables), len(c.tables))
+	}
+	for _, tb := range all.Tables {
 		var hands []stats.Hand
 		for _, h := range c.hands {
-			if h := c.tag(h); h.TableKey == key {
+			if h := c.tag(h); h.TableKey == tb.Key {
 				hands = append(hands, h)
 			}
 		}
-		s, _ := stats.ComputeHands(hands)
-		rows := make([]stats.TableModel, len(s.Models))
-		for i, m := range s.Models {
-			rows[i] = stats.TableModel{Name: m.Name, Hands: m.Hands, NetChips: m.NetChips, BB100: m.BB100}
+		own, _ := stats.ComputeHands(hands)
+		if tb.Hands != own.Scope.Hands || len(tb.Models) != len(own.Models) {
+			t.Fatalf("%s: %d rows over %d hands, want %d over %d", tb.Key, len(tb.Models), tb.Hands, len(own.Models), own.Scope.Hands)
 		}
-		if want := tablePnL(s.Scope.Hands, rows); !bytes.Equal(c.pnl[key], want) {
-			t.Errorf("%s: %s, want %s", key, c.pnl[key], want)
+		rows := map[string]stats.TableModel{}
+		for _, m := range tb.Models {
+			rows[m.Name] = m
+		}
+		for _, m := range own.Models {
+			got, chips := rows[m.Name], float64(m.NetChips*all.Scope.BigBlind)/float64(own.Scope.BigBlind)
+			if got.Hands != m.Hands || got.NetChips != int(math.Round(chips)) || got.BB100 != roundTo(m.BB100, 2) {
+				t.Errorf("%s %s: %d hands, %d chips, %v bb/100; want %d, %v, %v", tb.Key, m.Name, got.Hands, got.NetChips, got.BB100, m.Hands, chips, m.BB100)
+			}
 		}
 	}
 }

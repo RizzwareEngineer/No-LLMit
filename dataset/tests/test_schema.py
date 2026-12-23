@@ -1,6 +1,5 @@
 import json
 import os
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -9,7 +8,7 @@ import pytest
 MIGRATIONS = sorted((Path(__file__).parents[2] / "supabase" / "migrations").glob("*.sql"))
 URL = os.environ.get("PG_TEST_URL")
 
-pytestmark = pytest.mark.skipif(not URL or not shutil.which("psql"), reason="needs PG_TEST_URL and psql")
+pytestmark = pytest.mark.usefixtures("database")
 
 BOOTSTRAP = """
 drop schema if exists public cascade;
@@ -26,7 +25,7 @@ do $$ begin
 def psql(sql=None, file=None):
     args = ["psql", URL, "-X", "-q", "-At", "-v", "ON_ERROR_STOP=1"]
     args += ["-f", str(file)] if file else ["-c", sql]
-    return subprocess.run(args, check=True, capture_output=True, text=True).stdout.strip()
+    return subprocess.run(args, check=True, stdout=subprocess.PIPE, text=True).stdout.strip()
 
 
 def hand(table_id, key, n=1):
