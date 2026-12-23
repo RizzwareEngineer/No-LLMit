@@ -6,7 +6,7 @@ import DonateButton from '@/components/DonateButton';
 import LiveDot from '@/components/live/LiveDot';
 import { type Status, watchingText } from '@/components/live/status';
 import SoundToggle, { SoundButton, UnitToggle } from '@/components/SoundToggle';
-import { BAR_ITEMS, barPlace, barStatus, type BarPlace } from '@/lib/aboutData';
+import { BAR_ITEMS, barPlace, barStatus, type BarPlace } from '@/components/about/barStatus';
 import { useFillIn } from '@/lib/boxes';
 import { PILL } from '@/lib/controls';
 import { grouped } from '@/lib/format';
