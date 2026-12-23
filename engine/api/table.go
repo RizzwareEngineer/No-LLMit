@@ -209,17 +209,24 @@ func (t *Table) startGame() {
 	t.sleep(buttonWinnerDelay)
 }
 
-func lineup(models modelService) ([]string, time.Duration) {
-	budget := client.DefaultTurnBudget
-	seated := seatedPlayers(func() ([]string, error) {
-		names, b, err := models.Seated()
-		budget = b
-		return names, err
-	}, lineupWait)
-	return seated, budget
-}
-
 const lineupWait = 5 * time.Second
+
+func lineup(models modelService, wait time.Duration) ([]string, time.Duration) {
+	for i := 1; ; i++ {
+		names, turnBudget, err := models.Seated()
+		if err == nil && len(names) < 2 {
+			err = fmt.Errorf("only %d seated", len(names))
+		}
+		if err == nil {
+			log.Printf("Lineup: %v", names)
+			return names, turnBudget
+		}
+		if i%12 == 0 {
+			log.Printf("!!! Lineup unavailable after %d tries (%v); waiting for the LLM service", i, err)
+		}
+		time.Sleep(wait)
+	}
+}
 
 func (t *Table) seatLineup(lineup []string) {
 	if !t.cfg.Off {
@@ -230,23 +237,6 @@ func (t *Table) seatLineup(lineup []string) {
 func rotated(seated []string, n int) []string {
 	n %= len(seated)
 	return append(append([]string{}, seated[n:]...), seated[:n]...)
-}
-
-func seatedPlayers(fetch func() ([]string, error), wait time.Duration) []string {
-	for i := 1; ; i++ {
-		names, err := fetch()
-		if err == nil && len(names) < 2 {
-			err = fmt.Errorf("only %d seated", len(names))
-		}
-		if err == nil {
-			log.Printf("Lineup: %v", names)
-			return names
-		}
-		if i%12 == 0 {
-			log.Printf("!!! Lineup unavailable after %d tries (%v); waiting for the LLM service", i, err)
-		}
-		time.Sleep(wait)
-	}
 }
 
 func (t *Table) dealHand() (handStart, error) {

@@ -111,19 +111,19 @@ func TestUsageSendsTheMomentsTheTableOpensAndClosesToday(t *testing.T) {
 	}
 }
 
-func TestSeatedPlayersWaitsForAStartingService(t *testing.T) {
+func TestTheLineupWaitsForAStartingService(t *testing.T) {
 	want, calls := []string{"A", "B", "C"}, 0
-	late := func() ([]string, error) {
+	late := func() ([]string, time.Duration, error) {
 		switch calls++; {
 		case calls <= 10:
-			return nil, errors.New("LLM service not reachable")
+			return nil, 0, errors.New("LLM service not reachable")
 		case calls <= 20:
-			return nil, nil
+			return nil, 0, nil
 		}
-		return want, nil
+		return want, 7 * time.Second, nil
 	}
-	if got := seatedPlayers(late, 0); !reflect.DeepEqual(got, want) || calls != 21 {
-		t.Errorf("got %v after %d calls", got, calls)
+	if got, turnBudget := lineup(fakeModels{seated: late}, 0); !reflect.DeepEqual(got, want) || turnBudget != 7*time.Second || calls != 21 {
+		t.Errorf("got %v and a turn budget of %v after %d calls", got, turnBudget, calls)
 	}
 }
 

@@ -14,6 +14,7 @@ type fakeModels struct {
 	decide decideFunc
 	render func(client.DecisionRequest) (string, error)
 	usage  func() (json.RawMessage, error)
+	seated func() ([]string, time.Duration, error)
 }
 
 func (f fakeModels) Decide(req client.DecisionRequest, budget time.Duration) (*client.LLMDecisionResponse, error) {
@@ -30,7 +31,10 @@ func (f fakeModels) RenderPrompt(req client.DecisionRequest) (string, error) {
 func (f fakeModels) Usage() (json.RawMessage, error) { return f.usage() }
 
 func (f fakeModels) Seated() ([]string, time.Duration, error) {
-	return nil, 0, errors.New("no LLM service in tests")
+	if f.seated == nil {
+		return nil, 0, errors.New("no LLM service in tests")
+	}
+	return f.seated()
 }
 
 func served(tables []*Table, decide decideFunc) {

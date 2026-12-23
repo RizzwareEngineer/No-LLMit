@@ -41,7 +41,7 @@ func (s *Server) Start(ctx context.Context, c Config) error {
 		log.Printf("Table %s: blinds %d/%d, starting stack %d, off %t", cfg.key(), cfg.SmallBlind, cfg.BigBlind, cfg.startingStack(), cfg.Off)
 	}
 	go func() {
-		seated, budget := lineup(s.models)
+		seated, budget := lineup(s.models, lineupWait)
 		s.floor.turnBudget = budget
 		for _, t := range s.tables {
 			t.seatLineup(seated)
