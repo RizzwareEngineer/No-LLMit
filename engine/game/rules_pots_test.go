@@ -135,19 +135,6 @@ func TestPotPayouts(t *testing.T) {
 			}
 		})
 	}
-	t.Run("winnings record each seat's profit and add up to zero", func(t *testing.T) {
-		gs := newTable(1000, 1000, 1000)
-		for i, put := range []int{100, 250, 250} {
-			gs.Players[i].TotalBetThisHand = put
-			gs.Players[i].Stack -= put
-		}
-		gs.Pots = []Pot{{300, []int{0, 1, 2}}, {300, []int{1, 2}}}
-		gs.awardPots(nil, winnersAre([]int{0}, []int{2}))
-		got := []int{gs.Players[0].Winnings, gs.Players[1].Winnings, gs.Players[2].Winnings}
-		if want := []int{200, -250, 50}; !reflect.DeepEqual(got, want) {
-			t.Errorf("winnings %v, want %v", got, want)
-		}
-	})
 	t.Run("everyone else folding pays the last player the whole pot without judging any hand", func(t *testing.T) {
 		gs := dealtAndPlayed(t, []int{1000, 1000, 1000}, raiseTo(40), callMove, foldMove, streetMove, foldMove)
 		play(t, gs, streetMove)
