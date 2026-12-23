@@ -5,21 +5,20 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { TYPE } from '@/lib/type';
 import { animate, motion, useReducedMotion } from 'motion/react';
 import { GLIDE_MS, Segmented } from '@/components/Section';
+import BandTable from '@/components/BandTable';
 import LLMLogo from '@/components/LLMLogo';
 import { family, modelColor, openWeights } from '@/lib/families';
 import { ModelStats, chips, ciHalf, netColor, signed } from '@/lib/stats';
-import { PLAY_MS, Timeline, playedAt, replaySpeed, sampleAt, replayStep, skipReplay, syncAttrs, useReplay } from '@/lib/timeline';
+import { PLAY_MS, Timeline, crossing, onTable, playedAt, replaySpeed, sampleAt, replayStep, skipReplay, syncAttrs, useReplay } from '@/lib/timeline';
 import { playSound } from '@/lib/sound';
-import { H, RATE_FROM, W, fitFrom, robustRange, series, type Metric } from '@/lib/series';
-import { SCALE_FROM, settledValues } from '@/lib/chartScale';
+import { H, RATE_FROM, SCALE_FROM, W, band, fitFrom, robustRange, series, type Metric } from '@/lib/series';
+import { gridTicks, niceTicks, tickText } from '@/lib/ticks';
 import { isPhone } from '@/lib/layout';
 import { intersectingNow } from '@/lib/visible';
-import { digitsAs, labelRoom, labelWidth, widestValue } from '@/lib/endLabels';
-import { EASE, EASE_CURVE, MUTED, MUTED_RGBA, SHADOW, TEXT, TIP_SHADOW } from '@/lib/tokens';
+import { digitsAs, labelRoom, labelWidth, stack, widestValue } from '@/lib/endLabels';
+import { AXIS, EASE, EASE_CURVE, GRID, MUTED, MUTED_RGBA, SHADOW, TEXT, TIP_SHADOW, ZERO_LINE } from '@/lib/tokens';
 
 
-const GRID = 'rgba(55, 53, 47, 0.12)';
-const AXIS = 'rgba(55, 53, 47, 0.75)';
 const SAMPLES = 160;
 const GLIDE = { duration: GLIDE_MS / 1000, ease: EASE_CURVE } as const;
 const TWEEN_S = 1;
@@ -29,23 +28,6 @@ export const LEGEND_H = 68;
 
 type Pts = [number, number][];
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
-
-function band(m: ModelStats, n: number) {
-  return ((ciHalf(m) ?? 0) * Math.sqrt(m.hands * n)) / 100;
-}
-
-function niceTicks(min: number, max: number, count: number, integer = false) {
-  const step0 = (max - min) / count || 1;
-  const mag = 10 ** Math.floor(Math.log10(step0));
-  let step = [1, 2, 2.5, 5, 10].map(f => f * mag).find(s => s >= step0) ?? step0;
-  if (integer) step = Math.max(1, Math.ceil(step));
-  const ticks = [];
-  for (let t = Math.floor(min / step) * step; t < max + step; t += step) {
-    ticks.push(+t.toFixed(6));
-    if (t >= max) break;
-  }
-  return ticks;
-}
 
 function trace(pts: Pts, x0: number, x1: number, end = Infinity, to?: Pts, k = 1): Pts {
   if (!pts.length) return [];
@@ -66,50 +48,6 @@ const RANGES = [{ label: 'Last 100', n: 100 }, { label: 'Last 1,000', n: 1000 },
 
 type License = 'all' | 'open' | 'closed';
 
-
-function onTable(tl: Timeline, name: string, curve: Pts, hands: number): Pts {
-  const marks: [number, number][] = tl.snaps.map((sn, i) => [sn, tl.profiles[i].get(name)?.hands ?? 0]);
-  marks.push([tl.hands, Math.max(hands, marks.at(-1)?.[1] ?? 0)]);
-  const out: Pts = [];
-  let [s0, h0, j] = [0, 0, 0];
-  for (const [s1, h1] of marks) {
-    if (h1 > h0) {
-      for (; j < curve.length && curve[j][0] <= h1; j++) {
-        const [n, v] = curve[j];
-        if (n >= h0) out.push([s0 + ((n - h0) / (h1 - h0)) * (s1 - s0), v]);
-      }
-    } else if (out.length && s1 > out.at(-1)![0]) out.push([s1, out.at(-1)![1]]);
-    [s0, h0] = [s1, h1];
-  }
-  return out;
-}
-
-const ROUND = [1, 2, 2.5, 5], LADDER = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8];
-function gridTicks(a: number, b: number) {
-  const mag = 10 ** Math.floor(Math.log10((b - a) / 7 || 1));
-  let best: number[] = [], score = Infinity;
-  for (const m of [mag / 10, mag, mag * 10]) {
-    for (const f of LADDER) {
-      const s = f * m, ts: number[] = [];
-      for (let i = Math.ceil(a / s - 1e-9); i * s <= b + 1e-9 && ts.length < 40; i++) ts.push(+(i * s).toPrecision(12));
-      const sc = (ts.length >= 6 && ts.length <= 8 ? 0 : 10) + Math.abs(ts.length - 7) * 0.1 + (ROUND.includes(f) ? 0 : 1);
-      if (sc < score) [best, score] = [ts, sc];
-    }
-  }
-  return best;
-}
-
-function crossing(a: Pts, b: Pts, ns: number[]): [number, number] | null {
-  const [va, vb] = [sampleAt(a, ns), sampleAt(b, ns)];
-  for (let i = ns.length - 1; i > 0; i--) {
-    const [d0, d1] = [va[i - 1] - vb[i - 1], va[i] - vb[i]];
-    if (d0 <= 0 && d1 > 0) {
-      const f = d0 === d1 ? 1 : -d0 / (d1 - d0);
-      return [lerp(ns[i - 1], ns[i], f), lerp(va[i - 1], va[i], f)];
-    }
-  }
-  return null;
-}
 
 const TIMELINE_SNAP_MS = 600;
 const CAM_W = 3.5;
@@ -193,44 +131,6 @@ const PILL_SLACK = 6;
 const HALO = '0 0 1px white, 0 0 2px white, 0 0 2px white, 0 0 3px white, 0 0 4px white';
 const ZOOM_MIN = 20;
 
-function stack(ps: { x: number; w: number; y: number }[], gap: number, lo: number, hi: number) {
-  const out = ps.map(p => Math.min(Math.max(p.y, lo), hi));
-  gap = Math.min(gap, (hi - lo) / Math.max(1, ps.length - 1));
-  const near = (a: (typeof ps)[number], b: (typeof ps)[number]) => Math.min(1, Math.max(0, (Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) + 4) / 16));
-  for (let it = 0, moved = true; moved && it < 40; it++) {
-    moved = false;
-    for (let i = 0; i < ps.length; i++) {
-      for (let j = i + 1; j < ps.length; j++) {
-        const d = (gap - (out[j] - out[i])) * near(ps[i], ps[j]);
-        if (d < 0.05) continue;
-        const up = Math.min(d / 2 + Math.max(0, out[j] + d / 2 - hi), out[i] - lo);
-        out[i] -= up;
-        out[j] = Math.min(hi, out[j] + d - up);
-        moved = true;
-      }
-    }
-  }
-  return out;
-}
-
-if (process.env.NODE_ENV === 'development') {
-  const [a, b] = stack([{ x: 0, w: 50, y: 50 }, { x: 10, w: 50, y: 50 }], 20, 0, 100);
-  const [c, d] = stack([{ x: 0, w: 50, y: 50 }, { x: 80, w: 50, y: 50 }], 20, 0, 100);
-  console.assert(b - a >= 20 && c === 50 && d === 50, 'stack: overlapping pills spread, apart ones stay');
-  const tl = { hands: 50, snaps: [25, 50], profiles: [new Map([['A', { hands: 10 }]]), new Map([['A', { hands: 10 }], ['B', { hands: 20 }]])] } as unknown as Timeline;
-  console.assert(JSON.stringify(onTable(tl, 'A', [[0, 0], [5, 1], [10, 2]], 10)) === '[[0,0],[12.5,1],[25,2],[50,2]]', 'onTable: spread over a snapshot, flat while sitting out');
-  console.assert(JSON.stringify(onTable(tl, 'B', [[0, 0], [20, 4]], 20)) === '[[25,0],[50,4]]', 'onTable: starts at the snapshot before its first');
-  for (const [a, b] of [[-446, 557], [0, 37], [-12_000, 9_000], [3, 4]]) {
-    const n = gridTicks(a, b).length;
-    console.assert(n >= 6 && n <= 8, `gridTicks: 6–8 labels over [${a}, ${b}], got ${n}`);
-  }
-  const [rl, rh] = robustRange([...Array.from({ length: 98 }, (_, i) => i - 49), 5000, -5000]);
-  console.assert(rl > -60 && rh < 60, 'robustRange: one spike each way does not stretch the axis');
-  console.assert(robustRange([0, 1, 2], [], [50])[1] > 50, 'robustRange: a must value is always inside');
-  const cr = crossing([[0, 0], [10, 10]], [[0, 5], [10, 5]], [0, 10]);
-  console.assert(cr !== null && Math.abs(cr[0] - 5) < 1e-9 && Math.abs(cr[1] - 5) < 1e-9, 'crossing: where a rises through b');
-}
-
 type Overtake = { a: string; b: string; n: number; v: number; t: number };
 const EMPH_S = 1.2, EMPH_IN_S = 0.2, EMPH_OUT_S = 0.4, MARK_S = 4, NEXT_S = 3;
 const PAIR_S = 12;
@@ -291,20 +191,16 @@ function pump(f: Fx, layer: HTMLElement | null) {
 export default function CumulativeChart({
   models,
   everyone,
-  selected: fixed,
-  race = false,
   mini = false,
   bigBlind,
   timeline,
   compact = false,
 }: {
   models: ModelStats[];
-  everyone?: ModelStats[];
-  selected?: string;
-  race?: boolean;
+  everyone: ModelStats[];
   mini?: boolean;
-  bigBlind?: number;
-  timeline?: Timeline | null;
+  bigBlind: number;
+  timeline: Timeline | null;
   compact?: boolean;
 }) {
   const area = useRef<HTMLDivElement>(null);
@@ -346,13 +242,12 @@ export default function CumulativeChart({
     return () => ro.disconnect();
   }, [measure]);
 
-  const clock = useReplay(p => p);
-  const progress = race ? clock : 1;
+  const progress = useReplay(p => p);
   const playing = progress < 1;
 
   useEffect(() => {
     const el = plot.current;
-    if (!el || !race || mini) return;
+    if (!el || mini) return;
     let tail: ZoomTail = { last: -Infinity, abs: 0 }, safari = false, scale = 1;
     const wheel = (e: WheelEvent) => {
       if (!e.ctrlKey && !e.metaKey) {
@@ -378,16 +273,16 @@ export default function CumulativeChart({
     el.addEventListener('wheel', wheel, { passive: false });
     types.forEach(t => el.addEventListener(t, gesture));
     return () => { el.removeEventListener('wheel', wheel); types.forEach(t => el.removeEventListener(t, gesture)); };
-  }, [race, mini]);
+  }, [mini]);
 
   const [hover, setHover] = useState<{ n: number; name: string } | null>(null);
   const [range, setRange] = useState(0);
-  const [metricPick, setMetric] = useState<'bb100' | 'chips'>('bb100');
+  const [metric, setMetric] = useState<Exclude<Metric, 'bb'>>('bb100');
   const [lineup, setLineup] = useState<'seated' | 'all'>('seated');
   const [license, setLicense] = useState<License>('all');
   const [fams, setFams] = useState<string[]>([]);
   const [top, setTop] = useState(0);
-  const [picked, setPicked] = useState('');
+  const [selected, setSelected] = useState('');
   const [highlight, setHighlight] = useState<string | undefined>();
   const [luck, setLuck] = useState(false);
   const [hidden, setHidden] = useState<string[]>([]);
@@ -396,31 +291,26 @@ export default function CumulativeChart({
   const [legendH, setLegendH] = useState(LEGEND_H);
   const legendRef = useRef<HTMLDivElement>(null);
 
-  const metric: Metric = race ? metricPick : 'bb';
   const rate = metric === 'bb100';
   const unit = rate ? 'bb/100' : metric;
   const fmt = (v: number) => (metric === 'chips' ? chips(Math.round(v)) : signed(v));
-  const interactive = race && !mini;
-  const selected = race ? picked : fixed;
-  const onSelect = interactive ? setPicked : undefined;
-  const onHighlight = race ? setHighlight : undefined;
-  const byName = new Map([...(everyone ?? []), ...models].map(m => [m.name, m]));
-  const table = race && timeline ? timeline : null;
-  const curveOf = (m: ModelStats, ev = false) => { const p = series(m, metric, bigBlind, ev); return table ? onTable(table, m.name, p, m.hands) : p; };
-  const line$ = useMemo(() => new Map([...(everyone ?? []), ...models].map(m => {
+  const interactive = !mini;
+  const byName = new Map([...everyone, ...models].map(m => [m.name, m]));
+  const curveOf = (m: ModelStats, ev = false) => { const p = series(m, metric, bigBlind, ev); return timeline ? onTable(timeline, m.name, p, m.hands) : p; };
+  const line$ = useMemo(() => new Map([...everyone, ...models].map(m => {
     const p = series(m, metric, bigBlind, false);
-    return [m.name, table ? onTable(table, m.name, p, m.hands) : p] as const;
-  })), [everyone, models, metric, bigBlind, table]);
+    return [m.name, timeline ? onTable(timeline, m.name, p, m.hands) : p] as const;
+  })), [everyone, models, metric, bigBlind, timeline]);
   const pts = (m: ModelStats) => line$.get(m.name)!;
   const finalOf = (m: ModelStats) => pts(m).at(-1)?.[1] ?? 0;
-  const pool = race && lineup === 'all' && everyone?.length ? everyone : models;
-  const families = [...new Set([...(everyone ?? []), ...models].map(m => family(m.name)))].sort();
+  const pool = lineup === 'all' && everyone.length ? everyone : models;
+  const families = [...new Set([...everyone, ...models].map(m => family(m.name)))].sort();
   const inPool = new Set(pool.map(m => family(m.name)));
   const listed = pool
-    .filter(m => !race || ((license === 'all' || openWeights(m.name) === (license === 'open')) && (!fams.length || fams.includes(family(m.name)))))
+    .filter(m => (license === 'all' || openWeights(m.name) === (license === 'open')) && (!fams.length || fams.includes(family(m.name))))
     .filter(m => pts(m).length)
     .sort((a, b) => finalOf(b) - finalOf(a))
-    .slice(0, race && top ? top : undefined);
+    .slice(0, top || undefined);
   const hasLegend = interactive && listed.length > 0;
   useLayoutEffect(() => {
     const el = legendRef.current;
@@ -430,9 +320,8 @@ export default function CumulativeChart({
     return () => ro.disconnect();
   }, [compact, hasLegend]);
   const lastHand = Math.max(1, ...listed.flatMap(m => pts(m).map(p => p[0])));
-  const win = race ? range : 0;
-  const whole = !(win && win < lastHand);
-  const from = Math.max(whole ? 0 : lastHand - win, Math.min(lastHand - 1, ...listed.map(m => pts(m)[0][0])));
+  const whole = !(range && range < lastHand);
+  const from = Math.max(whole ? 0 : lastHand - range, Math.min(lastHand - 1, ...listed.map(m => pts(m)[0][0])));
   const fit = (n: number, at: number, w: number): [number, number] | null => {
     const all = lastHand - from, ww = Math.min(Math.max(w, Math.min(ZOOM_MIN, all)), all);
     if (ww >= all - 1e-9) return null;
@@ -446,15 +335,15 @@ export default function CumulativeChart({
   const evs = new Map(luck ? on.flatMap(m => { const p = curveOf(m, true); return p.length ? [[m.name, p] as const] : []; }) : []);
   const at = (m: ModelStats, n: number) => (n < pts(m)[0][0] ? null : sampleAt(pts(m), [n])[0]);
   const bandAt = (m: ModelStats, x: number) => {
-    const n = table ? playedAt(table, m.name, x) : x;
-    return rate ? (ciHalf(m) ?? 0) * Math.sqrt(m.hands / Math.max(n, 1)) : band(m, n) * (metric === 'chips' ? bigBlind ?? 1 : 1);
+    const n = timeline ? playedAt(timeline, m.name, x) : x;
+    return rate ? (ciHalf(m) ?? 0) * Math.sqrt(m.hands / Math.max(n, 1)) : band(m, n) * bigBlind;
   };
   const sel = on.find(m => m.name === selected);
 
-  const handNow = race && timeline && playing ? progress * timeline.hands : null;
+  const handNow = timeline && playing ? progress * timeline.hands : null;
   const head = from + progress * (lastHand - from);
   const nowX = handNow ?? head;
-  const span = whole ? Math.max(100, Math.round((lastHand - from) * 0.4)) : win;
+  const span = whole ? Math.max(100, Math.round((lastHand - from) * 0.4)) : range;
   const fill = Math.min(span, Math.max(10, Math.round((lastHand - from) / 15)));
   const scene: Scene = {
     key: [metric, playing ? 'camera' : from, lastHand, span, zoom ? 'zoom' : '', ...lines.keys(), '|', ...evs.keys()].join(),
@@ -494,52 +383,42 @@ export default function CumulativeChart({
   const evDrawn = fading(old.evs, evs).map(n => ({ n, p: drawnOf(nowX, old.evs.get(n), evs.get(n)), o: fade(old.evs, evs, n) }));
 
   const settle = compact ? RATE_FROM : SCALE_FROM;
-  const fitAt = new Map(race && rate ? [...byName.keys()].map(n => [n, table ? onTable(table, n, [[settle, 0]], byName.get(n)!.hands)[0]?.[0] ?? Infinity : settle]) : []);
+  const fitAt = new Map(rate ? [...byName.keys()].map(n => [n, timeline ? onTable(timeline, n, [[settle, 0]], byName.get(n)!.hands)[0]?.[0] ?? Infinity : settle]) : []);
   const fitted = (n: string, p: Pts) => (fitAt.size ? p.filter(q => q[0] >= (fitAt.get(n) ?? Infinity)) : p);
-  let want: [number, number];
-  if (race) {
-    const from0 = fitFrom(zoom ? (X1 - X0) / Math.max(lastHand - from, 1e-9) : 1);
-    const evCut = lerp(X0, Math.min(X1, nowX), from0.evs);
-    const zoomEvs = zoom ? [...lines.keys()].filter(n => !evs.has(n) && byName.has(n)).map(n => fitted(n, trace(curveOf(byName.get(n)!, true), evCut, X1, nowX))) : [];
-    const inView = [...[...lines.keys()].map(n => fitted(n, drawn.get(n) ?? [])), ...evDrawn.filter(e => evs.has(e.n)).map(e => fitted(e.n, e.p)), ...zoomEvs].filter(p => p.length);
-    const cut = lerp(X0, Math.min(X1, nowX), from0.lines);
-    const recent = inView.flatMap(p => p.filter(q => q[0] >= cut).map(q => q[1]));
-    const all = recent;
-    const tips = [...lines.keys()].flatMap(n => fitted(n, drawn.get(n)?.slice(-1) ?? []).map(q => q[1]));
-    const perS = handNow === null ? 0 : (1000 / PLAY_MS) * timeline!.hands;
-    const look = LOOK_S + LOOK_LAG_S * Math.min(1, (replayStep() * PLAY_MS) / 1000);
-    const ahead = handNow === null ? [] : [...lines].flatMap(([n, p]) => fitted(n, trace(p, nowX, nowX + look * perS, Infinity)).map(q => q[1]));
-    const [d0, d1] = [wb[0], Math.min(wb[1], nowX)];
-    const dest = k < 1 ? [...lines].flatMap(([n, p]) => fitted(n, trace(p, lerp(d0, d1, 0.75), d1)).map(q => q[1])) : [];
-    const must = [...recent, ...tips, ...ahead, ...dest, ...(compact ? [] : settledValues(inView))];
-    want = inView.length
-      ? robustRange(all, tips, must)
-      : robustRange([...lines].flatMap(([n, p]) => fitted(n, trace(p, from, lastHand)).map(q => q[1])));
-    if (perS && inView.length) {
-      const [lo, hi] = want, far: number[] = [], end = timeline!.hands, rest = lerp(from, lastHand, 0.75);
-      const take = (h: number, v: number) => {
-        if (v >= lo && v <= hi) return;
-        const f = (Math.max(hi, v) - Math.min(lo, v)) / (hi - lo || 1);
-        if ((h - nowX) / perS <= Math.log(f) / CAM_MAX + look) far.push(v);
-      };
-      for (const [n, p] of lines) {
-        for (const [h, v] of fitted(n, trace(p, nowX + look * perS, nowX + LOOK_MAX_S * perS, Infinity))) take(h, v);
-        if ((end - nowX) / perS <= LOOK_MAX_S) for (const [, v] of fitted(n, trace(p, rest, lastHand))) take(end, v);
-      }
-      if (far.length) want = robustRange(all, tips, [...must, ...far]);
+  const from0 = fitFrom(zoom ? (X1 - X0) / Math.max(lastHand - from, 1e-9) : 1);
+  const evCut = lerp(X0, Math.min(X1, nowX), from0.evs);
+  const zoomEvs = zoom ? [...lines.keys()].filter(n => !evs.has(n) && byName.has(n)).map(n => fitted(n, trace(curveOf(byName.get(n)!, true), evCut, X1, nowX))) : [];
+  const inView = [...[...lines.keys()].map(n => fitted(n, drawn.get(n) ?? [])), ...evDrawn.filter(e => evs.has(e.n)).map(e => fitted(e.n, e.p)), ...zoomEvs].filter(p => p.length);
+  const cut = lerp(X0, Math.min(X1, nowX), from0.lines);
+  const recent = inView.flatMap(p => p.filter(q => q[0] >= cut).map(q => q[1]));
+  const tips = [...lines.keys()].flatMap(n => fitted(n, drawn.get(n)?.slice(-1) ?? []).map(q => q[1]));
+  const perS = handNow === null ? 0 : (1000 / PLAY_MS) * timeline!.hands;
+  const look = LOOK_S + LOOK_LAG_S * Math.min(1, (replayStep() * PLAY_MS) / 1000);
+  const ahead = handNow === null ? [] : [...lines].flatMap(([n, p]) => fitted(n, trace(p, nowX, nowX + look * perS, Infinity)).map(q => q[1]));
+  const [d0, d1] = [wb[0], Math.min(wb[1], nowX)];
+  const dest = k < 1 ? [...lines].flatMap(([n, p]) => fitted(n, trace(p, lerp(d0, d1, 0.75), d1)).map(q => q[1])) : [];
+  const must = [...recent, ...tips, ...ahead, ...dest, ...(compact ? [] : inView.flatMap(p => p.map(q => q[1])))];
+  let want = inView.length
+    ? robustRange(recent, tips, must)
+    : robustRange([...lines].flatMap(([n, p]) => fitted(n, trace(p, from, lastHand)).map(q => q[1])));
+  if (perS && inView.length) {
+    const [lo, hi] = want, far: number[] = [], end = timeline!.hands, rest = lerp(from, lastHand, 0.75);
+    const take = (h: number, v: number) => {
+      if (v >= lo && v <= hi) return;
+      const f = (Math.max(hi, v) - Math.min(lo, v)) / (hi - lo || 1);
+      if ((h - nowX) / perS <= Math.log(f) / CAM_MAX + look) far.push(v);
+    };
+    for (const [n, p] of lines) {
+      for (const [h, v] of fitted(n, trace(p, nowX + look * perS, nowX + LOOK_MAX_S * perS, Infinity))) take(h, v);
+      if ((end - nowX) / perS <= LOOK_MAX_S) for (const [, v] of fitted(n, trace(p, rest, lastHand))) take(end, v);
     }
-  } else {
-    const ys = [...drawn.values()].flatMap(p => p.map(q => q[1]));
-    if (sel) trace(pts(sel), X0, X1, nowX).forEach(([n, v]) => ys.push(v + bandAt(sel, n), v - bandAt(sel, n)));
-    let [lo, hi] = [Math.min(0, ...ys), Math.max(0, ...ys)];
-    if (hi - lo < 1e-9) [lo, hi] = [lo - 1, hi + 1];
-    want = [lo - (hi - lo) * 0.06, hi + (hi - lo) * 0.06];
+    if (far.length) want = robustRange(recent, tips, [...must, ...far]);
   }
   const [Y0, Y1] = useCamera(want[0], want[1], !!reduce, seen, fresh);
 
-  const s = compact ? 1 : race ? Math.min(box.w / W, (box.h - (interactive ? LEGEND_H : 0)) / H) : 1;
-  const [lw, lh] = compact ? [Math.max(box.w, 200), Math.max(Math.min(200, (box.w * H) / W), box.h - (interactive ? legendH : 0))] : race ? [s > 0 ? Math.max(W, box.w / s) : W, H] : [Math.max(box.w, 200), box.h];
-  const u = race && !compact && s > 0 ? Math.max(Math.min(1.5, 1 / s), TYPE.small / (TYPE.body * s)) : 1;
+  const s = compact ? 1 : Math.min(box.w / W, (box.h - (interactive ? LEGEND_H : 0)) / H);
+  const [lw, lh] = compact ? [Math.max(box.w, 200), Math.max(Math.min(200, (box.w * H) / W), box.h - (interactive ? legendH : 0))] : [s > 0 ? Math.max(W, box.w / s) : W, H];
+  const u = !compact && s > 0 ? Math.max(Math.min(1.5, 1 / s), TYPE.small / (TYPE.body * s)) : 1;
   const fs = TYPE.body * u;
   const ts = TYPE.body * u;
   const pillFont = `500 ${ts}px ${face.split('|')[0]}`;
@@ -548,13 +427,13 @@ export default function CumulativeChart({
   const rankW = textW(digitsAs(String(ended.length)), pillFont);
   const labelW = Math.max(0, ...ended.map(([n, p]) => labelWidth({ rank: rankW, logo: Math.round(15 * u), name: textW(n, pillFont), value: textW(widestValue([valueOf(p.at(-1)![1])]), pillFont), gaps: PILL_GAPS })));
   const [pillH, pillRoom] = [PILL_H * u, compact ? Math.min(PILL_ROOM, Math.round(lw * 0.3)) : labelRoom([labelW], PILL_GAP + PILL_SLACK, PILL_ROOM * u)];
-  const right = race && !compact ? 0 : 12;
+  const right = compact ? 12 : 0;
   const left = 10 + ts * 0.62 * (compact ? 7 : 8);
   const padTop = ts + 14;
   const padBottom = ts + 10 + ts + 8;
   const plotW = lw - left - right;
   const plotH = lh - padTop - padBottom;
-  const leadW = plotW - (race ? pillRoom : 0);
+  const leadW = plotW - pillRoom;
   const plotR = left + leadW;
   const x = (n: number) => left + ((n - X0) / (X1 - X0 || 1)) * leadW;
   const y = (v: number) => padTop + ((Y1 - v) / (Y1 - Y0 || 1)) * plotH;
@@ -564,7 +443,7 @@ export default function CumulativeChart({
   const shown = [...drawn.keys()].flatMap(n => (drawn.get(n)!.length && byName.has(n) ? [byName.get(n)!] : []));
   const hot = shown.find(m => m.name === (hover?.name ?? highlight));
   const ordered = [...shown.filter(m => m !== sel && m !== hot), ...(sel && sel !== hot && shown.includes(sel) ? [sel] : []), ...(hot ? [hot] : [])];
-  if (race && hot && !evDrawn.some(e => e.n === hot.name)) {
+  if (hot && !evDrawn.some(e => e.n === hot.name)) {
     const p = curveOf(hot, true);
     if (p.length) evDrawn.push({ n: hot.name, p: trace(p, X0, X1, nowX), o: 1 });
   }
@@ -592,12 +471,11 @@ export default function CumulativeChart({
   const edge = (t: number) => Math.max(0, Math.min(1, (t - Y0) / ((Y1 - Y0) * 0.02 || 1), (Y1 - t) / ((Y1 - Y0) * 0.02 || 1)));
   const st = steps(X1 - X0, tickCount);
   const fadeW = st.step * 0.35;
-  const xTicks = race && (playing || zoom)
+  const xTicks = playing || zoom
     ? Array.from({ length: Math.floor(X1 / st.finer) - Math.ceil(Math.max(X0, from) / st.finer) + 1 }, (_, i) => (Math.ceil(Math.max(X0, from) / st.finer) + i) * st.finer)
         .map(t => ({ t, o: Math.min(t % st.step ? (playing ? (st.step - st.s0) / (st.step - st.finer) : 0) : 1, (X1 - t) / fadeW, X0 > from ? (t - X0) / fadeW : 1) }))
         .filter(d => d.o > 0.01)
     : blend(xTicksOf(wa[0], wa[1]), xTicksOf(wb[0], wb[1]), X0, X1, k);
-  const tick = (t: number) => t.toLocaleString('en-US').replace('-', '−');
   const ends0 = shown.map(m => {
     const p = drawn.get(m.name)!;
     const [n, v] = p.at(-1)!;
@@ -619,7 +497,7 @@ export default function CumulativeChart({
       [order[j - 1], order[j]] = [order[j], order[j - 1]];
     }
   }
-  const live = race && playing && !reduce && k === 1;
+  const live = playing && !reduce && k === 1;
   let ev = rk.ev && live && tNow >= rk.ev.t && tNow - rk.ev.t < MARK_S ? rk.ev : null;
   const pairs = { ...rk.pairs };
   for (const [a, b] of live ? passes : []) {
@@ -665,7 +543,7 @@ export default function CumulativeChart({
     pump(f, fxLayer.current);
     if (splash.size && sp === 1) playSound([...splash.values()].some(Boolean) ? 'lead' : 'overtake');
   }, [rk.swaps]);
-  const racing = race && playing && !reduce, names = [...lines.keys()].join();
+  const racing = playing && !reduce, names = [...lines.keys()].join();
   useEffect(() => {
     const f = fx.current;
     f.queue = []; clearTimeout(f.timer); fxLayer.current?.replaceChildren();
@@ -707,7 +585,7 @@ export default function CumulativeChart({
     }, { name: '', d: Infinity });
     setHover({ n, name: near.name });
   };
-  const yTitle = rate ? 'bb/100' : metric === 'chips' ? 'Chips won' : 'Big blinds won';
+  const yTitle = rate ? 'bb/100' : 'Chips won';
   const summary = shown.map(m => `${m.name} ${fmt(finalOf(m))} ${unit} after ${m.hands} hands`).join('; ');
   const label = `${yTitle} over hands played. ${summary}.${sel ? ` Shaded: 95% band for ${sel.name}.` : ''}`;
   const lead = readout[0];
@@ -789,13 +667,54 @@ export default function CumulativeChart({
     license !== 'all' && (license === 'open' ? 'Open weights' : 'Proprietary'),
     fams.length && fams.join(', '),
     top && `Top ${top}`,
-    !whole && RANGES.find(r => r.n === win)?.label,
+    !whole && RANGES.find(r => r.n === range)?.label,
   ].filter(Boolean).join(' · ');
-  const filterCount = [metricPick !== 'bb100', lineup === 'all', license !== 'all', fams.length > 0, top > 0, !whole, luck].filter(Boolean).length;
+  const filterCount = [!rate, lineup === 'all', license !== 'all', fams.length > 0, top > 0, !whole, luck].filter(Boolean).length;
+  const Row: (row: { label: string; children: React.ReactNode; full?: boolean }) => React.ReactNode = compact ? SheetRow : Field;
+  const controls = (
+    <>
+      <Row label="Metric">
+        <Segmented label="Metric" options={[{ label: 'bb/100', value: 'bb100' as const }, { label: 'Chips', value: 'chips' as const }]} value={metric} onChange={setMetric} />
+      </Row>
+      <Row label="Hands">
+        <Segmented
+          label="Hands shown"
+          options={RANGES.map(r => ({ label: r.label, value: r.n, disabled: r.n > 0 && r.n >= lastHand }))}
+          value={whole ? 0 : range}
+          onChange={n => { setRange(n); setZoom(null); }}
+        />
+      </Row>
+      {compact ? (
+        <Row label="All-in EV">
+          <Segmented label="All-in EV" options={[{ label: 'Off', value: 0 }, { label: 'On', value: 1 }]} value={luck ? 1 : 0} onChange={v => setLuck(v === 1)} />
+        </Row>
+      ) : (
+        <Toggles
+          label="All-in EV"
+          title="Dashed lines: what each model would have won if every all-in were paid out by its odds at that moment. Solid above dashed means it ran lucky."
+          items={[{ label: 'All-in EV', on: luck, toggle: () => setLuck(l => !l) }]}
+        />
+      )}
+      <Row label="Lineup">
+        <Segmented label="Lineup" options={[{ label: 'Seated now', value: 'seated' as const }, { label: 'All models', value: 'all' as const, disabled: !everyone.length }]} value={lineup} onChange={setLineup} />
+      </Row>
+      <Row label="License">
+        <Segmented label="License" options={[{ label: 'All', value: 'all' as const }, { label: 'Open weights', value: 'open' as const }, { label: 'Proprietary', value: 'closed' as const }]} value={license} onChange={setLicense} />
+      </Row>
+      <Row label="Show">
+        <Segmented label="Top models" options={[{ label: 'All', value: 0 }, { label: 'Top 5', value: 5 }]} value={top} onChange={setTop} />
+      </Row>
+      <Row label="Family" full>
+        <Toggles label="Family" items={families.map(f => ({ label: f, on: fams.includes(f), disabled: !inPool.has(f) && !fams.includes(f), toggle: () => setFams(toggle(fams, f)) }))}>
+          {fams.length > 0 && <button onClick={() => setFams([])} className="py-s1 text-body underline">Clear</button>}
+        </Toggles>
+      </Row>
+    </>
+  );
   const appear = { layout: 'position', transition: GLIDE } as const;
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col" {...syncAttrs(race ? timeline ?? null : null, handNow === null ? null : Math.floor(handNow))}>
+    <div className="flex-1 min-h-0 flex flex-col" {...syncAttrs(timeline, handNow === null ? null : Math.floor(handNow))}>
       {interactive && compact && (
         <div className="mb-s2 flex items-center gap-s3 text-body" style={{ color: MUTED }}>
           <span className="min-w-0 flex-1 truncate">{[rate ? 'bb/100' : 'Chips', filters || 'Seated now, every hand', luck && 'All-in EV'].filter(Boolean).join(' · ')}</span>
@@ -828,65 +747,22 @@ export default function CumulativeChart({
               </div>
             </div>
             <div className="flex flex-col gap-s3 [&_[role=group]_button]:min-h-10 [&_[role=group]_button]:px-s3 [&_[role=group]]:flex-wrap">
-              <SheetRow label="Metric"><Segmented label="Metric" options={[{ label: 'bb/100', value: 'bb100' as const }, { label: 'Chips', value: 'chips' as const }]} value={metricPick} onChange={setMetric} /></SheetRow>
-              <SheetRow label="Hands">
-                <Segmented label="Hands shown" options={RANGES.map(r => ({ label: r.label, value: r.n, disabled: r.n > 0 && r.n >= lastHand }))} value={range && range < lastHand ? range : 0} onChange={n => { setRange(n); setZoom(null); }} />
-              </SheetRow>
-              <SheetRow label="Lineup"><Segmented label="Lineup" options={[{ label: 'Seated now', value: 'seated' as const }, { label: 'All models', value: 'all' as const, disabled: !everyone?.length }]} value={lineup} onChange={setLineup} /></SheetRow>
-              <SheetRow label="License"><Segmented label="License" options={[{ label: 'All', value: 'all' as const }, { label: 'Open weights', value: 'open' as const }, { label: 'Proprietary', value: 'closed' as const }]} value={license} onChange={setLicense} /></SheetRow>
-              <SheetRow label="Show"><Segmented label="Top models" options={[{ label: 'All', value: 0 }, { label: 'Top 5', value: 5 }]} value={top} onChange={setTop} /></SheetRow>
-              <SheetRow label="All-in EV">
-                <Segmented label="All-in EV" options={[{ label: 'Off', value: 0 }, { label: 'On', value: 1 }]} value={luck ? 1 : 0} onChange={v => setLuck(v === 1)} />
-              </SheetRow>
-              <SheetRow label="Family">
-                <Toggles label="Family" items={families.map(f => ({ label: f, on: fams.includes(f), disabled: !inPool.has(f) && !fams.includes(f), toggle: () => setFams(toggle(fams, f)) }))}>
-                  {fams.length > 0 && <button onClick={() => setFams([])} className="min-h-10 px-s2 text-body underline">Clear</button>}
-                </Toggles>
-              </SheetRow>
+              {controls}
             </div>
           </dialog>
         </div>
       )}
       {interactive && !compact && (
         <motion.div {...appear} className="added mb-s2 flex flex-wrap items-start gap-x-s4 gap-y-s2 md:gap-x-s6 md:gap-y-s3 text-body" style={{ color: MUTED }}>
-          <Field label="Metric">
-            <Segmented label="Metric" options={[{ label: 'bb/100', value: 'bb100' as const }, { label: 'Chips', value: 'chips' as const }]} value={metricPick} onChange={setMetric} />
-          </Field>
-          <Field label="Hands">
-            <Segmented
-              label="Hands shown"
-              options={RANGES.map(r => ({ label: r.label, value: r.n, disabled: r.n > 0 && r.n >= lastHand }))}
-              value={range && range < lastHand ? range : 0}
-              onChange={n => { setRange(n); setZoom(null); }}
-            />
-          </Field>
-          <Toggles
-            label="All-in EV"
-            title="Dashed lines: what each model would have won if every all-in were paid out by its odds at that moment. Solid above dashed means it ran lucky."
-            items={[{ label: 'All-in EV', on: luck, toggle: () => setLuck(l => !l) }]}
-          />
-          <Field label="Lineup">
-            <Segmented label="Lineup" options={[{ label: 'Seated now', value: 'seated' as const }, { label: 'All models', value: 'all' as const, disabled: !everyone?.length }]} value={lineup} onChange={setLineup} />
-          </Field>
-          <Field label="License">
-            <Segmented label="License" options={[{ label: 'All', value: 'all' as const }, { label: 'Open weights', value: 'open' as const }, { label: 'Proprietary', value: 'closed' as const }]} value={license} onChange={setLicense} />
-          </Field>
-          <Field label="Show">
-            <Segmented label="Top models" options={[{ label: 'All', value: 0 }, { label: 'Top 5', value: 5 }]} value={top} onChange={setTop} />
-          </Field>
-          <Field label="Family" full>
-            <Toggles label="Family" items={families.map(f => ({ label: f, on: fams.includes(f), disabled: !inPool.has(f) && !fams.includes(f), toggle: () => setFams(toggle(fams, f)) }))}>
-              {fams.length > 0 && <button onClick={() => setFams([])} className="py-s1 text-body underline">Clear</button>}
-            </Toggles>
-          </Field>
+          {controls}
         </motion.div>
       )}
-      {race && mini && filters && <div className="-mt-s1 mb-s1 text-small truncate" style={{ color: MUTED }}>{filters}</div>}
+      {mini && filters && <div className="-mt-s1 mb-s1 text-small truncate" style={{ color: MUTED }}>{filters}</div>}
       <div ref={area} className={`relative w-full flex-1 flex flex-col ${mini ? 'min-h-[100px]' : 'min-h-[160px]'}`}>
         <div className="relative shrink-0" style={{ height: lh * s }}>
         <motion.div
           ref={plot}
-          layout={race}
+          layout
           layoutDependency={`${mini}:${s}:${box.w}:${box.h}`}
           transition={GLIDE}
           className={`absolute outline-offset-2 ${zoom ? 'cursor-grab active:cursor-grabbing select-none' : ''}`}
@@ -897,11 +773,11 @@ export default function CumulativeChart({
           onPointerCancel={interactive ? onUp : undefined}
           onPointerLeave={interactive ? e => e.pointerType !== 'touch' && setHover(null) : undefined}
           onDoubleClick={interactive ? e => { if (!(e.target as Element).closest('button')) setZoom(null); } : undefined}
-          tabIndex={interactive && onSelect ? 0 : undefined}
-          onKeyDown={interactive && onSelect ? onKey : undefined}
+          tabIndex={interactive ? 0 : undefined}
+          onKeyDown={interactive ? onKey : undefined}
           onBlur={interactive ? () => setHover(null) : undefined}
           role="group"
-          aria-label={interactive && onSelect ? `${label} Left and right arrows step through the hands.` : label}
+          aria-label={interactive ? `${label} Left and right arrows step through the hands.` : label}
         >
           <div className="absolute left-0 top-0 origin-top-left" style={{ width: lw, height: lh, transform: s === 1 ? undefined : `scale(${s})` }}>
             <svg className="absolute inset-0" width={lw} height={lh} viewBox={`0 0 ${lw} ${lh}`} aria-hidden>
@@ -911,8 +787,8 @@ export default function CumulativeChart({
               {[...yTicks, ...yGone].map(t => (
                 <g key={t} opacity={edge(t)}>
                   <g className={`transition-opacity starting:opacity-0 ${yTicks.includes(t) ? '' : 'opacity-0'}`} style={{ transitionDuration: `${TICK_FADE_MS}ms` }}>
-                    <line x1={left} x2={plotR} y1={y(t)} y2={y(t)} stroke={t === 0 ? 'rgba(55, 53, 47, 0.5)' : GRID} />
-                    <text x={left - 6} y={y(t)} dy="0.32em" textAnchor="end" fontSize={ts} fontWeight={400} fill={MUTED_RGBA} className="tabular-nums">{tick(t)}</text>
+                    <line x1={left} x2={plotR} y1={y(t)} y2={y(t)} stroke={t === 0 ? ZERO_LINE : GRID} />
+                    <text x={left - 6} y={y(t)} dy="0.32em" textAnchor="end" fontSize={ts} fontWeight={400} fill={MUTED_RGBA} className="tabular-nums">{tickText(t)}</text>
                   </g>
                 </g>
               ))}
@@ -943,7 +819,7 @@ export default function CumulativeChart({
                   <circle cx={x(ev.n)} cy={y(ev.v)} r={6} fill="white" stroke={modelColor(ev.a)} strokeWidth={2.5} opacity={Math.max(0, 1 - age / MARK_S)} />
                 )}
               </g>
-              {race && ends.map((e, i) => (
+              {ends.map((e, i) => (
                 <g key={e.m.name} opacity={(hot && hot !== e.m ? 0.3 : 1) * e.o}>
                   {Math.abs(pillYs[i] - e.ty) > pillH / 2 && <path d={`M${e.tx},${e.ty}L${e.tx + PILL_GAP},${pillYs[i]}`} stroke={modelColor(e.m.name)} strokeWidth={1} strokeDasharray="2 2" fill="none" opacity={0.7} />}
                   {e.off
@@ -960,21 +836,21 @@ export default function CumulativeChart({
                 </g>
               )}
             </svg>
-            {race && !shown.length && (
+            {!shown.length && (
               <p className="absolute inset-0 flex items-center justify-center text-body" style={{ color: MUTED }}>
                 {listed.length ? 'Every line is switched off in the legend.' : 'No model matches these filters.'}
               </p>
             )}
-            {race && ends.map((e, i) => (
+            {ends.map((e, i) => (
               <button
                 key={e.m.name}
                 data-pill
-                onClick={() => onSelect?.(selected === e.m.name ? '' : e.m.name)}
+                onClick={() => setSelected(selected === e.m.name ? '' : e.m.name)}
                 onPointerMove={ev => ev.stopPropagation()}
-                onPointerEnter={() => { setHover(null); onHighlight?.(e.m.name); }}
-                onPointerLeave={() => onHighlight?.(undefined)}
-                onFocus={() => onHighlight?.(e.m.name)}
-                onBlur={() => onHighlight?.(undefined)}
+                onPointerEnter={() => { setHover(null); setHighlight(e.m.name); }}
+                onPointerLeave={() => setHighlight(undefined)}
+                onFocus={() => setHighlight(e.m.name)}
+                onBlur={() => setHighlight(undefined)}
                 aria-pressed={selected === e.m.name}
                 tabIndex={interactive ? undefined : -1}
                 aria-hidden={interactive ? undefined : true}
@@ -994,17 +870,15 @@ export default function CumulativeChart({
                 </span>
               </button>
             ))}
-            {race && zoom && (
+            {zoom && (
               <div className="absolute flex items-center gap-s2 tabular-nums" style={{ right, top: 0, height: padTop - 4, fontSize: ts, color: MUTED }}>
-                {zoom && (
-                  <button onPointerMove={ev => ev.stopPropagation()} onPointerDown={ev => ev.stopPropagation()} onDoubleClick={ev => ev.stopPropagation()} onClick={() => setZoom(null)} className={CLOCK_BTN} style={CLOCK_BTN_STYLE}>
-                    Reset zoom
-                  </button>
-                )}
+                <button onPointerMove={ev => ev.stopPropagation()} onPointerDown={ev => ev.stopPropagation()} onDoubleClick={ev => ev.stopPropagation()} onClick={() => setZoom(null)} className={CLOCK_BTN} style={CLOCK_BTN_STYLE}>
+                  Reset zoom
+                </button>
               </div>
             )}
             <div ref={fxLayer} aria-hidden className="absolute inset-0 pointer-events-none" />
-            {race && <div role="status" className="sr-only">{said}</div>}
+            <div role="status" className="sr-only">{said}</div>
             {hover && readout.length > 0 && (
               <div
                 ref={tipRef}
@@ -1039,8 +913,8 @@ export default function CumulativeChart({
                 <button
                   key={m.name}
                   onClick={() => setHidden(toggle(hidden, m.name))}
-                  onPointerEnter={() => shownNow && onHighlight?.(m.name)}
-                  onPointerLeave={() => onHighlight?.(undefined)}
+                  onPointerEnter={() => shownNow && setHighlight(m.name)}
+                  onPointerLeave={() => setHighlight(undefined)}
                   aria-pressed={shownNow}
                   className="flex items-center gap-s2 rounded px-s1 max-md:min-h-6 transition-opacity duration-300 hover:bg-[rgba(55,53,47,0.06)]"
                   style={{ color: shownNow ? TEXT : MUTED, textDecoration: shownNow ? undefined : 'line-through', opacity: shownNow && !inView ? 0.4 : 1 }}
@@ -1053,31 +927,7 @@ export default function CumulativeChart({
           </motion.div>
         )}
       </div>
-      {!race && <p className="mt-s2 text-body" style={{ color: MUTED }}>Shaded: 95% band</p>}
-
-      {sel && (
-        <div className="sr-only"><table>
-          <caption>{sel.name}: {yTitle} with 95% band</caption>
-          <thead>
-            <tr style={{ color: MUTED }}>
-              <th scope="col" className="text-right font-semibold px-s2">Hand</th>
-              <th scope="col" className="text-right font-semibold px-s2">{unit}</th>
-              <th scope="col" className="text-right font-semibold px-s2">Low</th>
-              <th scope="col" className="text-right font-semibold px-s2">High</th>
-            </tr>
-          </thead>
-          <tbody>
-            {pts(sel).map(([n, v]) => (
-              <tr key={n} className="border-t border-notion">
-                <th scope="row" className="text-right font-normal px-s2">{n}</th>
-                <td className="text-right px-s2">{fmt(v)}</td>
-                <td className="text-right px-s2">{fmt(v - bandAt(sel, n))}</td>
-                <td className="text-right px-s2">{fmt(v + bandAt(sel, n))}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table></div>
-      )}
+      {sel && <BandTable caption={`${sel.name}: ${yTitle} with 95% band`} unit={unit} rows={pts(sel).map(([n, v]) => [n, v, bandAt(sel, n)])} text={fmt} />}
     </div>
   );
 }
