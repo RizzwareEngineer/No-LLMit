@@ -31,9 +31,10 @@ def test_every_roster_slug_is_on_openrouter():
 
 
 def test_web_roster_matches():
-    ts = (Path(__file__).parents[2] / "web/src/lib/constants.ts").read_text()
-    block = ts.split("ALL_LLMS = [", 1)[1].split("]", 1)[0]
-    assert re.findall(r'"([^"]+)"', block) == list(registry.MODELS)
+    ts = (Path(__file__).parents[2] / "web/src/lib/families.ts").read_text()
+    block = ts.split("MODELS: Record<string, ModelFacts> = {", 1)[1].split("\n};", 1)[0]
+    rows = re.findall(r"^  '([^']+)': \{(.*)\},$", block, re.M)
+    assert [name for name, facts in rows if "retired: true" not in facts] == list(registry.MODELS)
 
 
 @pytest.mark.parametrize("value, want", [

@@ -5,13 +5,13 @@ import LLMLogo from '@/components/LLMLogo';
 import StatsButton from '@/components/StatsButton';
 import { Caps } from '@/components/ui';
 import { ciTitle, netColor, signed, type ModelStats } from '@/lib/stats';
-import { familyColor } from '@/lib/families';
+import { modelColor } from '@/lib/families';
 import { RULE } from '@/components/about/content';
 import { useLive } from '@/components/about/live';
 import { FrameHead } from '@/components/about/dataset';
 import { DASH, rankScale } from '@/lib/aboutData';
 import { runningTables } from '@/lib/stream';
-import { BLUE, MUTED } from '@/lib/tokens';
+import { MUTED } from '@/lib/tokens';
 
 const ZERO = 'rgba(55, 53, 47, 0.4)';
 const EDGE_FADE = 24;
@@ -21,7 +21,7 @@ const at = ([lo, hi]: [number, number], v: number) => Math.min(100, Math.max(0, 
 const edgeMask = (l: boolean, r: boolean) => (l || r ? `linear-gradient(to right, ${l ? `transparent, black ${EDGE_FADE}px` : 'black'}, ${r ? `black calc(100% - ${EDGE_FADE}px), transparent` : 'black'})` : undefined);
 
 function RankRow({ name, m, acting, scale, index }: { name: string; m: ModelStats | undefined; acting: boolean; scale: [number, number]; index: number }) {
-  const color = familyColor(name) ?? BLUE;
+  const color = modelColor(name);
   const ci = m?.bb100_ci;
   const [l, r] = ci ? [at(scale, ci[0]), at(scale, ci[1])] : [0, 0];
   return (
