@@ -6,7 +6,7 @@ import { signed } from '../src/lib/format';
 import type { ModelStats } from '../src/lib/stats';
 import { onTable, parse, sampleAt } from '../src/lib/timeline';
 import { CROWD_ENGINE_URL, STATS_ENGINE_URL } from './fixture/ports';
-import { engineStats, routeToCrowdEngine, routeToStatsEngine } from './fixture/table';
+import { engineStats, expectAtRest, routeToCrowdEngine, routeToStatsEngine } from './fixture/table';
 
 const chart = (page: Page) => page.getByRole('group', { name: /^bb\/100 over hands played/ });
 const lines = (page: Page) => chart(page).locator('path[fill="none"]:not([stroke-dasharray])');
@@ -244,6 +244,9 @@ test.describe('on a phone', () => {
   test('two fingers twice as far apart show half of the hands of the Trends chart', async ({ page }) => {
     await openTrends(page);
     await chart(page).scrollIntoViewIfNeeded();
+    await expectAtRest(page, 'stats');
+    const legendBelowCard = () => legend(page).evaluate(e => Math.round(e.getBoundingClientRect().bottom - e.parentElement!.getBoundingClientRect().bottom));
+    await expect.poll(legendBelowCard, 'the chart leaves room for its whole legend').toBeLessThanOrEqual(0);
     const across = () => handsAcross(page, (x, y) => page.touchscreen.tap(x, y));
     await expect.poll(across).toEqual(await across());
     const [from, , to] = await across();
