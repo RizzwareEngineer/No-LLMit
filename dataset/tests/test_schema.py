@@ -100,7 +100,7 @@ def test_a_hand_and_its_decision_prompts_move_to_the_voided_tables_column_for_co
     assert any(r["retry_prompt"] for r in moved) and all(r["attempts"] for r in moved)
 
 
-def test_rows_saved_by_save_hand_export_like_the_engine_files(tmp_path):
+def test_hands_and_prompts_saved_by_save_hand_come_back_whole_and_export_like_the_engine_files(tmp_path):
     import export
     from conftest import read, scripted as fixtures
     from schema import DAY_TABLES
@@ -114,6 +114,9 @@ def test_rows_saved_by_save_hand_export_like_the_engine_files(tmp_path):
                            "from public.decision_prompts"))
     saved = json.loads(psql("select json_agg(json_build_object('prompt_version', prompt_version, "
                             "'system_prompt', system_prompt, 'settings', settings)) from public.system_prompts"))
+    assert docs == hands
+    assert rows == [{"retry_prompt": None, **p} for p in prompts]
+    assert saved == systems
     from_db, from_files = tmp_path / "db", tmp_path / "files"
     export.export(docs, rows, export.known_systems(str(from_db), saved), str(from_db))
     export.export(hands, prompts, export.known_systems(str(from_files), systems), str(from_files))
