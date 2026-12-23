@@ -7,7 +7,6 @@ import { pauseReplay, playReplay, resumeReplay, seekReplay, skipReplay, useRepla
 import { Timeline, replayable } from '@/lib/timeline';
 import { BLUE, MUTED, TEXT } from '@/lib/tokens';
 
-
 const ROW = 'flex items-center justify-between gap-s3 h-ctl-sm min-w-0 text-body whitespace-nowrap tabular-nums';
 const PILL = 'flex shrink-0 items-center gap-s2 h-ctl-sm rounded-full px-s3 font-semibold bg-white hover:bg-[rgba(55,53,47,0.04)] disabled:opacity-40';
 const PILL_STYLE = { color: TEXT, boxShadow: 'rgba(15, 15, 15, 0.12) 0px 0px 0px 1px, rgba(15, 15, 15, 0.06) 0px 1px 2px' };
