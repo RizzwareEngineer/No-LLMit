@@ -429,3 +429,26 @@ test('somebody who joins just after a hand has ended sees its last decision on A
   await toStep(page, 3);
   await expect(frame(page).locator('[data-lit-label]')).toHaveText(new RegExp(`decision ${turn.turn}$`));
 });
+
+const nextPanel = (page: Page) => about(page).locator('[data-view-panel="next"]');
+
+test('at 1440 by 900 the three columns of Next stand side by side', async ({ page }) => {
+  await routeToStatsEngine(page);
+  await openAboutTab(page, 'Next');
+  const boxes = await nextPanel(page).locator('section').evaluateAll(all => all.map(s => { const r = s.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top }; }));
+  expect(boxes).toHaveLength(3);
+  expect(new Set(boxes.map(b => b.top)).size).toBe(1);
+  expect(boxes[1].left).toBeGreaterThanOrEqual(boxes[0].right);
+  expect(boxes[2].left).toBeGreaterThanOrEqual(boxes[1].right);
+});
+
+test.describe('on a touch screen 1194 by 834', () => {
+  test.use({ viewport: { width: 1194, height: 834 }, hasTouch: true, isMobile: true });
+
+  test('the rightmost control of Next ends inside the page', async ({ page }) => {
+    await routeToStatsEngine(page);
+    await openAboutTab(page, 'Next');
+    const rightmost = () => nextPanel(page).locator('a, button, input:not([aria-hidden])').evaluateAll(all => Math.max(...all.map(e => e.getBoundingClientRect().right)) - document.documentElement.clientWidth);
+    await expect.poll(rightmost).toBeLessThanOrEqual(0);
+  });
+});
