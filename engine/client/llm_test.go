@@ -14,7 +14,7 @@ import (
 func TestGetSeated(t *testing.T) {
 	budget := ``
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/models" || r.URL.Query().Get("session") != "3" {
+		if r.URL.Path != "/models" || r.URL.RawQuery != "" {
 			t.Errorf("unexpected request %s", r.URL)
 		}
 		w.Write([]byte(`{"provider":"mock","seated":["A","B"],"models":[]` + budget + `}`))
@@ -24,7 +24,7 @@ func TestGetSeated(t *testing.T) {
 	defer func() { llmServiceURL = old }()
 
 	llmServiceURL = srv.URL
-	got, b, err := GetSeated(3)
+	got, b, err := GetSeated()
 	if err != nil || len(got) != 2 || got[0] != "A" {
 		t.Fatalf("GetSeated = %v, %v", got, err)
 	}
@@ -32,7 +32,7 @@ func TestGetSeated(t *testing.T) {
 		t.Errorf("no turn_budget_s: budget %v, want the default %v", b, DefaultTurnBudget)
 	}
 	budget = `,"turn_budget_s":60.0`
-	if _, b, err := GetSeated(3); err != nil || b != 60*time.Second || decideTimeout(b) != 65*time.Second {
+	if _, b, err := GetSeated(); err != nil || b != 60*time.Second || decideTimeout(b) != 65*time.Second {
 		t.Errorf("turn_budget_s 60: budget %v, decide timeout %v, %v; want 60s and 65s", b, decideTimeout(b), err)
 	}
 	if d := decideTimeout(10 * time.Minute); d != 120*time.Second {
@@ -40,7 +40,7 @@ func TestGetSeated(t *testing.T) {
 	}
 
 	srv.Close()
-	if _, _, err := GetSeated(0); err == nil {
+	if _, _, err := GetSeated(); err == nil {
 		t.Fatal("expected an error when the service is down")
 	}
 }
@@ -109,7 +109,7 @@ func TestLLMServiceTokenIsSentOnEveryCall(t *testing.T) {
 	if _, err := GetPromptInfo(); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := GetSeated(0); err != nil {
+	if _, _, err := GetSeated(); err != nil {
 		t.Fatal(err)
 	}
 	llmServiceToken = ""

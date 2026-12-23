@@ -7,6 +7,7 @@ import urllib3
 from fastapi.testclient import TestClient
 
 import app
+import registry
 from conftest import preflop_request
 from fakes import ScriptedProvider
 from prompts import prompt_version
@@ -169,6 +170,14 @@ def test_the_provider_chosen_at_start_follows_the_environment(monkeypatch, env, 
     assert loaded.PROVIDER == provider
     assert loaded.complete is {"mock": mock.complete, "openrouter": openrouter.complete}[provider]
     assert TestClient(loaded.app).get("/health").json() == {"status": "ok", "provider": provider}
+
+
+@pytest.mark.parametrize("provider", ["mock", "openrouter"])
+def test_models_seats_the_lineup_under_every_provider(monkeypatch, provider):
+    lineup = list(registry.MODELS)[-registry.SEATS:]
+    monkeypatch.setattr(registry, "LINEUP", lineup)
+    loaded = app_loaded_under(monkeypatch, {"LLM_PROVIDER": provider})
+    assert TestClient(loaded.app).get("/models").json()["seated"] == lineup
 
 
 def test_an_unknown_provider_stops_the_start(monkeypatch):

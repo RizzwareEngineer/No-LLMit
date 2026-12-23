@@ -7,12 +7,14 @@ import { brotliCompressSync } from 'node:zlib';
 const SEED = 7;
 const SESSION_SIZES = [150, 150, 300, 325, 325];
 const DATASET_HANDS = 20;
+const SEATS = 9;
 const repo = path.resolve(import.meta.dirname, '../../..');
 const out = path.resolve(process.argv[2] ?? repo);
 const snapshotFile = path.join(out, 'web/tests/fixture/snapshot.jsonl.br');
 const datasetDir = path.join(out, 'dataset/tests/fixtures/mock');
 const work = mkdtempSync(path.join(tmpdir(), 'nollmit-snapshot-'));
 const engineBin = path.join(work, 'engine-bin');
+const { ALL_LLMS }: typeof import('../../src/lib/families') = await import(path.join(repo, 'web/src/lib/families.ts'));
 const modelPort = Number(process.env.LLM_PORT ?? 5102), enginePort = Number(process.env.ENGINE_PORT ?? 8102);
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -42,8 +44,9 @@ const jsonl = (rows: string[]) => rows.join('\n') + '\n';
 for (const [i, size] of SESSION_SIZES.entries()) {
   const sessionSeed = String(SEED * 100 + i + 1);
   const goal = lines().length + size;
+  const lineup = Array.from({ length: SEATS }, (_, k) => ALL_LLMS[(i * SEATS + k) % ALL_LLMS.length]).join(',');
   const model = spawn('uv', ['run', '--quiet', '--python', '3.11', '--no-project', '--with-requirements', 'requirements.txt', 'python', '-m', 'uvicorn', 'app:app', '--host', '127.0.0.1', '--port', String(modelPort), '--log-level', 'warning'],
-    { cwd: path.join(repo, 'llm'), env: { ...process.env, LLM_PROVIDER: 'mock', MOCK_SEED: sessionSeed }, stdio: 'ignore' });
+    { cwd: path.join(repo, 'llm'), env: { ...process.env, LLM_PROVIDER: 'mock', MOCK_SEED: sessionSeed, LINEUP: lineup }, stdio: 'ignore' });
   await until(() => healthy(`http://127.0.0.1:${modelPort}/health`), 'mock model', model);
   const env = { ...process.env, PORT: String(enginePort), HAND_LOG_DIR: hands, LLM_SERVICE_URL: `http://127.0.0.1:${modelPort}`, TABLE_PACE: '0.001',
     DAILY_CALL_CAP: '1000000000', ENGINE_COMMIT: 'fixture', FIXTURE_SEED: sessionSeed, TABLES: '5/10:200', SUPABASE_URL: '', SUPABASE_SERVICE_KEY: '', TABLE_TIMEZONE: '' };

@@ -53,23 +53,8 @@ def test_parse_lineup_reads_a_full_lineup_and_rejects_naming_the_entry(value, wa
         assert registry.parse_lineup(value) == want
 
 
-def test_rotation_seats_nine_distinct_and_covers_roster():
-    roster = list(registry.MODELS)
-    sessions = -(-len(roster) // registry.SEATS)
-    seen = set()
-    for s in range(sessions):
-        lineup = registry.rotated_lineup(s)
-        assert len(lineup) == len(set(lineup)) == registry.SEATS
-        assert set(lineup) <= set(roster)
-        seen |= set(lineup)
-    assert seen == set(roster)
-    assert registry.rotated_lineup(0) == registry.DEFAULT_LINEUP
-    assert registry.rotated_lineup(5) == registry.rotated_lineup(5)
-    assert registry.rotated_lineup(0) != registry.rotated_lineup(1)
-
-
 def test_the_engines_usage_and_models_routes_in_mock():
     client = TestClient(app.app)
     assert client.get("/usage").json() == {"provider": "mock", "spend": None}
-    body = client.get("/models?session=1").json()
-    assert body == {"provider": "mock", "seated": registry.rotated_lineup(1), "turn_budget_s": decide.TURN_BUDGET}
+    body = client.get("/models").json()
+    assert body == {"provider": "mock", "seated": registry.LINEUP, "turn_budget_s": decide.TURN_BUDGET}

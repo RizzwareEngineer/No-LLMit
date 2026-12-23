@@ -16,7 +16,7 @@ A FastAPI service. The engine calls it for every move. It builds the prompt, ask
 
 - `POST /decide`: one move.
 - `POST /prompt`: the user prompt for one game state, and its version.
-- `GET /models?session=N`: the seated names and the turn budget. The engine reads it at boot. The mock provider rotates the lineup by session.
+- `GET /models`: the seated names and the turn budget. The engine reads it at boot.
 - `GET /prompt`: the system prompt, its version, the provider and the decision settings.
 - `GET /usage`: the provider and what it has spent.
 - `GET /health`: liveness; 503 when the provider is `openrouter` and no key is set.
@@ -30,7 +30,7 @@ See `.env.example`. The service reads the process environment, not that file.
 - `LLM_PROVIDER`: `mock` or `openrouter`. Unset picks `openrouter` when a key is set, else `mock`.
 - `OPENROUTER_API_KEY`: needed for `openrouter`.
 - `LLM_SERVICE_TOKEN`: shared secret; the engine sends the same value.
-- `LINEUP`: nine display names from `registry.py`, comma-separated. Unset means the default nine. The mock provider ignores it.
+- `LINEUP`: nine display names from `registry.py`, comma-separated. Unset means the default nine.
 - `PORT`: read by the Dockerfile only. Locally, pass `--port` to uvicorn.
 
 ## Run and test

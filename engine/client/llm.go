@@ -206,12 +206,12 @@ func RenderPrompt(req DecisionRequest) (string, error) {
 	return body.Prompt, nil
 }
 
-func GetSeated(session int) ([]string, time.Duration, error) {
+func GetSeated() ([]string, time.Duration, error) {
 	var body struct {
 		Seated      []string `json:"seated"`
 		TurnBudgetS float64  `json:"turn_budget_s"`
 	}
-	err := getJSON(fmt.Sprintf("/models?session=%d", session), &body)
+	err := getJSON("/models", &body)
 	budget := DefaultTurnBudget
 	if err == nil && body.TurnBudgetS > 0 {
 		budget = time.Duration(body.TurnBudgetS * float64(time.Second))
