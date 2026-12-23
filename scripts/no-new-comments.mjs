@@ -23,7 +23,7 @@ const LANGUAGES = [
   [/(^|\/)go\.mod$/, 'gomod'],
   [/(^|\/)(\.gitignore|\.dockerignore|requirements[^/]*\.txt)$/, 'lines'],
   [/\.ya?ml$|(^|\/)(Makefile|\.env\.example|([^/]+\.)?Dockerfile([.-][^/]*)?)$/, 'hash'],
-  [/\.(md|png|svg|ico|jsonl|jsonl\.gz|excalidraw)$|(^|\/)(go\.sum|LICENSE(-\w+\.txt)?|saved_prompts\/[^/]+\.txt)$/i, null],
+  [/\.(md|png|svg|ico|jsonl|jsonl\.br|excalidraw)$|(^|\/)(go\.sum|LICENSE(-\w+\.txt)?|saved_prompts\/[^/]+\.txt)$/i, null],
 ];
 
 export const ALLOWED = {
