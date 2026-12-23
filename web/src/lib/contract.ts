@@ -234,9 +234,8 @@ export interface TableUsage {
   callsToday: number;
   dailyCallCap: number;
   open: boolean;
-  openHour: number;
-  closeHour: number;
-  timezone?: string;
+  opensAt?: number;
+  closesAt?: number;
   spectators: number;
 }
 

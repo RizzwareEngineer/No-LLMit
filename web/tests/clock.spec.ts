@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
-import type { StreamFrame } from '../src/lib/contract';
+import type { StreamFrame, TableUsage, UsagePayload } from '../src/lib/contract';
+import { ENGINE_URL } from './fixture/ports';
 import { DEFAULT_TABLE, frozenAction, routeToFrozenEngine, statusRow } from './fixture/table';
 
 const seconds = (page: Page) => page.locator('.stage-zoom [data-reasoning]').getByText(/^\d+s$/);
@@ -58,4 +59,41 @@ test('a stopped shot clock keeps its number, and a new turn starts a new one', a
   await client.push(thinking(action, 100002, 900_000));
   await expect(seconds(page)).toHaveText(/^8\d\ds$/);
   expect(errors).toEqual([]);
+});
+
+test("the session bar is the share of today's opening hours that has passed, and is hidden before opening, after closing, on a closed table and without the two moments", async ({ page }) => {
+  const now = Date.parse('2026-11-13T12:00:00Z');
+  const hour = 3_600_000;
+  const half: Partial<TableUsage> = { open: true, opensAt: now - 3 * hour, closesAt: now + 3 * hour };
+  let table: object = half;
+  await page.route(`${ENGINE_URL}/api/usage`, async route => {
+    const response = await route.fetch();
+    const usage = (await response.json()) as UsagePayload;
+    const { callsToday, dailyCallCap, spectators } = usage.table;
+    await route.fulfill({ response, json: { ...usage, table: { callsToday, dailyCallCap, spectators, ...table } } });
+  });
+  const answer = async (next: object) => {
+    table = next;
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  };
+  await page.clock.setFixedTime(now);
+  await page.goto('/');
+  const bar = page.locator('[role="progressbar"][aria-label="Today\'s session"]');
+  await expect(bar).toBeVisible();
+  await expect(bar).toHaveAttribute('aria-valuenow', '50');
+  await expect(bar.locator('div')).toHaveAttribute('style', /scaleX\(0\.5\)/);
+  const closes = await page.evaluate(at => new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(at), now + 3 * hour);
+  await expect(page.getByText(`Today's session · closes ${closes}`)).toBeVisible();
+  for (const [name, hidden] of [
+    ['before opening', { ...half, opensAt: now + 1, closesAt: now + hour }],
+    ['at closing', { ...half, opensAt: now - hour, closesAt: now }],
+    ['a closed table', { ...half, open: false }],
+    ['no moments', { open: true }],
+    ['the hours an older engine sends', { open: true, openHour: 0, closeHour: 24, timezone: 'UTC' }],
+  ] as const) {
+    await answer(hidden);
+    await expect(bar, name).toBeHidden();
+    await answer(half);
+    await expect(bar, name).toBeVisible();
+  }
 });

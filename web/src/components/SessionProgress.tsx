@@ -2,11 +2,9 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { TableUsage } from '@/lib/contract';
-import { formatLocalTime, zonedHourToday } from '@/lib/time';
+import { formatLocalTime } from '@/lib/time';
 import { useFillIn } from '@/lib/boxes';
 import { MUTED } from '@/lib/tokens';
-
-const DAY = 86_400_000;
 
 export default function SessionProgress({ table }: { table?: TableUsage }) {
   const [now, setNow] = useState<number | null>(null);
@@ -19,15 +17,9 @@ export default function SessionProgress({ table }: { table?: TableUsage }) {
 
   let fill: number | null = null;
   let closes = '';
-  if (now && table?.open && table.timezone) {
-    let open = zonedHourToday(table.openHour, table.timezone, new Date(now)).getTime();
-    let close = zonedHourToday(table.closeHour, table.timezone, new Date(now)).getTime();
-    if (close <= open) {
-      if (now < close) open -= DAY;
-      else close += DAY;
-    }
-    fill = Math.min(1, Math.max(0, (now - open) / (close - open)));
-    closes = formatLocalTime(new Date(close));
+  if (now && table?.open && table.opensAt && table.closesAt && now >= table.opensAt && now < table.closesAt) {
+    fill = (now - table.opensAt) / (table.closesAt - table.opensAt);
+    closes = formatLocalTime(new Date(table.closesAt));
   }
 
   const ref = useRef<HTMLDivElement>(null);
