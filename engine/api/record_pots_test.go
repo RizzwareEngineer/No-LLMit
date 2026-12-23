@@ -436,6 +436,7 @@ func checkPaidChips(t *testing.T, h history.HandRecord, seen map[string]int) {
 }
 
 func TestEverySavedHandPaysOutExactlyTheChipsPutIn(t *testing.T) {
+	t.Parallel()
 	rng := rand.New(rand.NewPCG(chipCheckSeed, 1))
 	seen := map[string]int{}
 	for table := 0; seen["hands"] < chipCheckHands; table++ {

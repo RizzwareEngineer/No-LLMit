@@ -1,7 +1,7 @@
 .PHONY: verify mutation mutation-game mutation-stats proof proof-compare
 
 OUT ?= web/proof-out
-DIFF ?= web/proof-out/proof-diff.json
+DIFF ?= $(HEAD)/proof-diff.json
 
 verify:
 	bash scripts/gate.sh

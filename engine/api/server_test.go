@@ -13,10 +13,12 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/rizzwareengineer/no-LLMit/engine/client"
+	"github.com/rizzwareengineer/no-LLMit/engine/history"
 )
 
 func TestUsageRequestsDoNotQueueBehindAFetch(t *testing.T) {
@@ -201,5 +203,88 @@ func TestTheTurnBudgetTheModelServiceNamesReachesEveryDecideCall(t *testing.T) {
 	cancel()
 	if err := <-stopped; err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestPagesAreReadWhileATablePlays(t *testing.T) {
+	defer func(ask func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error), usage func() (json.RawMessage, error)) {
+		askLLM, getLLMUsage = ask, usage
+	}(askLLM, getLLMUsage)
+	getLLMUsage = func() (json.RawMessage, error) { return json.RawMessage(`{}`), nil }
+	const allInHand, outageHand, hands = 1, 2, 12
+
+	tables, h := testTables(tableConfig{5, 10, 200, false})
+	tbl := tables[0]
+	tbl.now, tbl.pause = time.Now, func(time.Duration) {}
+	tbl.saver = &fakeSaver{fails: 1}
+	tbl.waitToRetry = func(context.Context, time.Duration) bool { return true }
+	askLLM = func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
+		r := reply("FOLD", 0)
+		switch tbl.gs.HandNumber {
+		case allInHand:
+			r = reply("ALL_IN", 0)
+		case outageHand:
+			r.Status = history.StatusAPIError
+		}
+		r.PromptVersion, r.Provider = "v1", "test"
+		return &r, nil
+	}
+	c := newTestCache(func() ([]history.HandRecord, error) { return nil, nil })
+	c.hub, c.tables = h, tables
+	c.recompute()
+	go c.run()
+	saved, runOuts := 0, 0
+	tbl.onSaved = func(r history.HandRecord) {
+		saved++
+		if len(r.Board) == 5 {
+			runOuts++
+		}
+		c.Add(r)
+	}
+
+	get := func(handle http.HandlerFunc, url string) func() error {
+		return func() error {
+			w := httptest.NewRecorder()
+			handle(w, httptest.NewRequest("GET", url, nil))
+			if w.Code != http.StatusOK {
+				return fmt.Errorf("%s: %d %s", url, w.Code, w.Body)
+			}
+			return nil
+		}
+	}
+	reads := []func() error{
+		get((&Server{tables: tables}).handleUsage, "/api/usage"),
+		get(c.handleTimeline, "/api/stats/timeline"),
+		func() error { _, err := h.since(0, true).snapshotFrame(); return err },
+	}
+	tbl.startGame()
+	played := make(chan struct{})
+	var started, readers sync.WaitGroup
+	for _, read := range reads {
+		started.Add(1)
+		readers.Go(func() {
+			err := read()
+			started.Done()
+			for err == nil {
+				select {
+				case <-played:
+					return
+				default:
+					err = read()
+				}
+			}
+			t.Error(err)
+		})
+	}
+	started.Wait()
+	go func() {
+		defer close(played)
+		for range hands {
+			tbl.playHand(context.Background())
+		}
+	}()
+	readers.Wait()
+	if saved != hands-1 || runOuts != 1 {
+		t.Errorf("%d hands saved, %d with a full board; want %d and the one all-in run-out", saved, runOuts, hands-1)
 	}
 }

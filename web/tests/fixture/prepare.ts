@@ -8,12 +8,8 @@ const CROWD_SEATS = 9;
 const CROWD_SESSIONS = 10;
 const CROWD_TABLES = ['5-10-200bb', '10-20-200bb'];
 const ROSTER_NAME = '"Kimi K2.5"', RETIRED_NAME = '"Kimi K2"';
-const webDir = path.resolve(process.argv[2]);
+const [webDir, engineBin, liveHands, statsHands, crowdHands] = process.argv.slice(2).map(p => path.resolve(p));
 const repoDir = path.resolve(webDir, '..');
-const workDir = path.join(webDir, '.e2e-fixture');
-const liveHands = path.join(workDir, 'live-hands');
-const statsHands = path.join(workDir, 'stats-hands');
-const crowdHands = path.join(workDir, 'crowd-hands');
 
 mkdirSync(liveHands, { recursive: true });
 mkdirSync(statsHands, { recursive: true });
@@ -30,4 +26,4 @@ writeFileSync(path.join(crowdHands, 'hands.jsonl'), dealt.map((hand, i) => {
   return hand.replace(/"table_key":"[^"]*"/, `"table_key":${JSON.stringify(CROWD_TABLES[session % CROWD_TABLES.length])}`).replaceAll(ROSTER_NAME, RETIRED_NAME).replace(named, (_, n: string) => JSON.stringify(roster[(start + seated.indexOf(n)) % roster.length]));
 }).join('\n') + '\n');
 copyFileSync(path.join(repoDir, 'engine', 'stats', 'testdata', 'fixture_hands.jsonl'), path.join(statsHands, 'hands.jsonl'));
-execFileSync('go', ['build', '-o', path.join(workDir, 'engine-bin'), '.'], { cwd: path.join(repoDir, 'engine'), stdio: 'inherit' });
+execFileSync('go', ['build', '-o', engineBin, '.'], { cwd: path.join(repoDir, 'engine'), stdio: 'inherit' });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ModelStats } from './stats';
-import { handsAtTable, handsTogetherAt, lastAtOrBefore, matchupsAt, parse, playedAt, profilesAt, replayable } from './timeline';
+import { handsAt, lastAtOrBefore, matchupsAt, parse, playedAt, profilesAt, replayable } from './timeline';
 
 const model = (m: Partial<ModelStats>) => m as ModelStats;
 
@@ -32,13 +32,13 @@ describe('lineups kept per table', () => {
   });
 
   it("counts only the hands dealt at the row's table", () => {
-    expect([3, 6, 12].map(h => handsAtTable(tl, 'A', h, 0))).toEqual([2, 3, 6]);
-    expect([3, 6, 12].map(h => handsAtTable(tl, 'A', h, 1))).toEqual([1, 3, 5]);
-    expect(handsAtTable(tl, 'B', 12, -1)).toBe(1);
-    expect([6, 12].map(h => handsTogetherAt(tl, 'A', 'B', h))).toEqual([3, 6]);
-    expect([6, 12].map(h => handsTogetherAt(tl, 'A', 'C', h))).toEqual([3, 8]);
-    expect(handsTogetherAt(tl, 'B', 'C', 12, 0)).toBe(3);
-    expect(handsTogetherAt(tl, 'B', 'C', 12)).toBe(4);
+    expect([3, 6, 12].map(h => handsAt(tl, ['A'], h, 0))).toEqual([2, 3, 6]);
+    expect([3, 6, 12].map(h => handsAt(tl, ['A'], h, 1))).toEqual([1, 3, 5]);
+    expect(handsAt(tl, ['B'], 12, -1)).toBe(1);
+    expect([6, 12].map(h => handsAt(tl, ['A', 'B'], h))).toEqual([3, 6]);
+    expect([6, 12].map(h => handsAt(tl, ['A', 'C'], h))).toEqual([3, 8]);
+    expect(handsAt(tl, ['B', 'C'], 12, 0)).toBe(3);
+    expect(handsAt(tl, ['B', 'C'], 12)).toBe(4);
   });
 
   it('reads a table code wider than one character', () => {
@@ -77,7 +77,7 @@ describe('the timeline shape check', () => {
 });
 
 describe('the replay timeline', () => {
-  it('answers lastAtOrBefore, playedAt, handsTogetherAt, matchupsAt and profilesAt', () => {
+  it('answers lastAtOrBefore, playedAt, handsAt, matchupsAt and profilesAt', () => {
     expect([24, 50, 99].map(h => lastAtOrBefore([25, 50, 75], h))).toEqual([-1, 1, 2]);
     const tl = parse({
       ...defaults,
@@ -88,7 +88,7 @@ describe('the replay timeline', () => {
       hand_tables: '-'.repeat(50), hand_table_width: 1,
     });
     expect([playedAt(tl, 'A', 25), playedAt(tl, 'B', 25), playedAt(tl, 'B', 45)], 'exact on snapshots, linear between').toEqual([25, 0, 8]);
-    expect([2, 5, 20, 50].map(h => handsTogetherAt(tl, 'A', 'B', h)), 'the runs both were dealt in, cut at the hand').toEqual([0, 3, 7, 17]);
+    expect([2, 5, 20, 50].map(h => handsAt(tl, ['A', 'B'], h)), 'the runs both were dealt in, cut at the hand').toEqual([0, 3, 7, 17]);
     const at = (h: number) => matchupsAt(tl, [model({ name: 'A' }), model({ name: 'B' })], h);
     expect('B' in at(2)[0].vs).toBe(false);
     expect(at(39)[0].vs.B.net_chips).toBe(40);
@@ -129,6 +129,6 @@ describe('the replay timeline of one table', () => {
   it('gives All tables the bb/100 as of the hand, so the ranking and Total follow the replay', () => {
     const [a] = matchupsAt(tl, rows, 20);
     expect([a.hands, a.bb100]).toEqual([20, 50]);
-    expect(handsTogetherAt(tl, 'A', 'B', 40, 0)).toBe(20);
+    expect(handsAt(tl, ['A', 'B'], 40, 0)).toBe(20);
   });
 });

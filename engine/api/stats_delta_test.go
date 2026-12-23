@@ -55,17 +55,23 @@ func lastStatsPayload(t *testing.T, c *statsCache, since uint64) json.RawMessage
 	return last
 }
 
-func TestTheHandEndStatsMessageCarriesRoundedChangesThatRebuildTheRows(t *testing.T) {
+func TestTheHandEndStatsMessageCarriesChangesThatRebuildTheRoundedFullStats(t *testing.T) {
+	t.Parallel()
 	hands := mixedHands(t, 320)
 	c := scaleCache(hands[:150])
 	held := &heldStats{models: map[string]stats.Model{}, tables: map[string]stats.Table{}}
-	var s stats.Stats
-	json.Unmarshal(c.all.json, &s)
+	_, s := fullStats(t, c)
 	for _, m := range s.Models {
-		held.models[m.Name] = roundModel(m)
+		if !reflect.DeepEqual(m, roundModel(m)) {
+			t.Fatalf("the first message holds %s with more digits than a change carries", m.Name)
+		}
+		held.models[m.Name] = m
 	}
 	for _, tb := range s.Tables {
-		held.tables[tb.Key] = roundTable(tb)
+		if !reflect.DeepEqual(tb, roundTable(tb)) {
+			t.Fatalf("the first message holds table %s with more digits than a change carries", tb.Key)
+		}
+		held.tables[tb.Key] = tb
 	}
 	tails, wholes, ref := 0, 0, s.Scope.BigBlind
 	for k, h := range hands[150:] {
@@ -75,16 +81,15 @@ func TestTheHandEndStatsMessageCarriesRoundedChangesThatRebuildTheRows(t *testin
 		c.recompute()
 		raw := lastStatsPayload(t, c, seq)
 		ev, rows := held.apply(t, raw)
-		var now stats.Stats
-		json.Unmarshal(c.all.json, &now)
+		_, now := fullStats(t, c)
 		for _, m := range now.Models {
-			if want := roundModel(m); !reflect.DeepEqual(held.models[m.Name], want) {
-				t.Fatalf("hand %d: %s rebuilt from the changes differs from the rounded row", k, m.Name)
+			if !reflect.DeepEqual(held.models[m.Name], m) {
+				t.Fatalf("hand %d: %s rebuilt from the changes differs from the full stats", k, m.Name)
 			}
 		}
 		for _, tb := range now.Tables {
-			if want := roundTable(tb); !reflect.DeepEqual(held.tables[tb.Key], want) {
-				t.Fatalf("hand %d: table %s rebuilt from the changes differs", k, tb.Key)
+			if !reflect.DeepEqual(held.tables[tb.Key], tb) {
+				t.Fatalf("hand %d: table %s rebuilt from the changes differs from the full stats", k, tb.Key)
 			}
 		}
 		sameBlind := now.Scope.BigBlind == ref
@@ -119,11 +124,5 @@ func TestTheHandEndStatsMessageCarriesRoundedChangesThatRebuildTheRows(t *testin
 	}
 	if tails == 0 || wholes == 0 {
 		t.Errorf("%d curve tails and %d whole curves; want both, the stride changes at 200 hands", tails, wholes)
-	}
-	c.hub.mu.RLock()
-	full := parseFrames(t, c.hub.stats)[0]
-	c.hub.mu.RUnlock()
-	if full.Type != MsgStats || string(full.Payload) != string(c.all.json) {
-		t.Error("the stream's full stats differ from GET /api/stats")
 	}
 }

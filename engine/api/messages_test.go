@@ -37,7 +37,6 @@ func TestWinChanceShowsEachSeatItsOwnChanceAndNoneToAFoldedSeat(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	WarmWinChances(gs)
 	got := ConvertGameState(gs).Players
 	if gs.Street != game.StreetPreflop || got[3-aces-kings].WinChance != nil || got[aces].WinChance == nil || got[kings].WinChance == nil {
 		t.Fatalf("on the %v: chances %v, %v and %v for the aces, the kings and the folded seat", gs.Street, got[aces].WinChance, got[kings].WinChance, got[3-aces-kings].WinChance)

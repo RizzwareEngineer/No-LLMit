@@ -17,6 +17,18 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -34,6 +46,8 @@ jobs:
         working-directory: web
         run: npm ci && npx playwright install --with-deps chromium
       - name: make verify
+        env:
+          PG_TEST_URL: postgresql://postgres@127.0.0.1:5432/postgres
         run: make verify
 
   scope:
@@ -54,7 +68,7 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
-          if git diff --name-only "$BASE_SHA"...HEAD > "$RUNNER_TEMP/changed.txt"; then
+          if git -c core.quotePath=false diff --no-renames --name-only "$BASE_SHA"...HEAD > "$RUNNER_TEMP/changed.txt"; then
             node --experimental-strip-types --no-warnings --input-type=module -e 'import { readFileSync } from "node:fs"; import { canChangeScreen } from "./web/src/lib/tier.ts"; console.log(`needed=${canChangeScreen(readFileSync(process.argv[1], "utf8").split("\n").filter(Boolean))}`)' "$RUNNER_TEMP/changed.txt" >> "$GITHUB_OUTPUT"
           else
             echo "needed=true" >> "$GITHUB_OUTPUT"
@@ -112,7 +126,6 @@ jobs:
         continue-on-error: true
         run: |
           git worktree add "$PROOF/base-tree" "$BASE_SHA"
-          [ -d "$PROOF/base-tree/web/tests/proof" ] || cp -r web/tests/proof "$PROOF/base-tree/web/tests/"
           (cd "$PROOF/base-tree/web" && npm ci)
           make -f "$GITHUB_WORKSPACE/Makefile" -C "$PROOF/base-tree" proof OUT="$GITHUB_WORKSPACE/web/proof-out"
       - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
@@ -158,5 +171,5 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          git diff --name-only "$BASE_SHA"...HEAD > "$RUNNER_TEMP/changed.txt"
+          git -c core.quotePath=false diff --no-renames --name-only "$BASE_SHA"...HEAD > "$RUNNER_TEMP/changed.txt"
           node --experimental-strip-types --no-warnings web/tests/proof/tier-check.ts "$RUNNER_TEMP/changed.txt" "$RUNNER_TEMP/proof/proof-diff.json"

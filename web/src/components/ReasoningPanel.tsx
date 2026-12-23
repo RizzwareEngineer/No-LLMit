@@ -54,7 +54,7 @@ export default function ReasoningPanel({
     if (!e || s === null) return;
     e.textContent = `${s}s`;
     e.style.color = s <= 5 ? 'rgb(235, 87, 87)' : BLUE;
-  }, () => !!clock && arrivedClock(clock).running, clockRef, clock && clockKey(arrivedClock(clock)));
+  }, () => !!clock && arrivedClock(clock).running, clock && clockKey(arrivedClock(clock)));
 
   const getReasonFontSize = (text: string | null | undefined) => {
     if (!text) return 'text-body leading-5';
