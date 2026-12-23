@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/rizzwareengineer/no-LLMit/engine/client"
@@ -17,6 +18,12 @@ import (
 	_ "time/tzdata"
 )
 
+func TestThePaceSetAtStartStretchesEveryPause(t *testing.T) {
+	if got := newFloor(Config{Pace: 0.2}).paced(time.Second); got != 200*time.Millisecond {
+		t.Errorf("a second at pace 0.2 takes %s", got)
+	}
+}
+
 func TestNextOpen(t *testing.T) {
 	ny, err := time.LoadLocation("America/New_York")
 	if err != nil {
@@ -27,10 +34,79 @@ func TestNextOpen(t *testing.T) {
 		{time.Date(2026, 11, 3, 22, 0, 0, 0, ny), time.Date(2026, 11, 4, 9, 0, 0, 0, ny)},
 		{time.Date(2026, 11, 3, 6, 30, 0, 0, ny), time.Date(2026, 11, 3, 9, 0, 0, 0, ny)},
 		{time.Date(2026, 11, 3, 9, 0, 0, 0, ny), time.Date(2026, 11, 4, 9, 0, 0, 0, ny)},
+		{time.Date(2027, 3, 13, 22, 0, 0, 0, ny), time.Date(2027, 3, 14, 9, 0, 0, 0, ny)},
+		{time.Date(2027, 11, 6, 22, 0, 0, 0, ny), time.Date(2027, 11, 7, 9, 0, 0, 0, ny)},
 	}
 	for _, c := range cases {
 		if got := tbl.nextOpen(c.now); !got.Equal(c.want) {
 			t.Errorf("nextOpen(%v) = %v, want %v", c.now, got, c.want)
+		}
+	}
+}
+
+func TestUsageSendsTheMomentsTheTableOpensAndClosesToday(t *testing.T) {
+	load := func(name string) *time.Location {
+		zone, err := time.LoadLocation(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return zone
+	}
+	ny, kolkata := load("America/New_York"), load("Asia/Kolkata")
+	for _, c := range []struct {
+		name                string
+		zone                *time.Location
+		openHour, closeHour int
+		now, opens, closes  string
+	}{
+		{"New York in winter", ny, 9, 21, "2026-11-13T15:00:00Z", "2026-11-13T14:00:00Z", "2026-11-14T02:00:00Z"},
+		{"New York in summer", ny, 9, 21, "2027-07-01T12:00:00Z", "2027-07-01T13:00:00Z", "2027-07-02T01:00:00Z"},
+		{"clocks go forward, asked before", ny, 1, 21, "2027-03-14T05:30:00Z", "2027-03-14T06:00:00Z", "2027-03-15T01:00:00Z"},
+		{"clocks go forward, asked after", ny, 1, 21, "2027-03-14T08:00:00Z", "2027-03-14T06:00:00Z", "2027-03-15T01:00:00Z"},
+		{"clocks go back, asked before", ny, 1, 21, "2027-11-07T04:30:00Z", "2027-11-07T05:00:00Z", "2027-11-08T02:00:00Z"},
+		{"clocks go back, asked after", ny, 1, 21, "2027-11-07T12:00:00Z", "2027-11-07T05:00:00Z", "2027-11-08T02:00:00Z"},
+		{"closing at 24", ny, 9, 24, "2026-11-13T15:00:00Z", "2026-11-13T14:00:00Z", "2026-11-14T05:00:00Z"},
+		{"closing at 24, clocks go forward, asked before", ny, 0, 24, "2027-03-14T05:30:00Z", "2027-03-14T05:00:00Z", "2027-03-15T04:00:00Z"},
+		{"closing at 24, clocks go forward, asked after", ny, 0, 24, "2027-03-14T08:00:00Z", "2027-03-14T05:00:00Z", "2027-03-15T04:00:00Z"},
+		{"closing at 24, clocks go back, asked before", ny, 0, 24, "2027-11-07T04:30:00Z", "2027-11-07T04:00:00Z", "2027-11-08T05:00:00Z"},
+		{"closing at 24, clocks go back, asked after", ny, 0, 24, "2027-11-07T12:00:00Z", "2027-11-07T04:00:00Z", "2027-11-08T05:00:00Z"},
+		{"Kolkata, the day after the UTC date", kolkata, 9, 21, "2026-11-13T20:00:00Z", "2026-11-14T03:30:00Z", "2026-11-14T15:30:00Z"},
+		{"just before midnight", ny, 9, 21, "2026-11-14T04:59:59Z", "2026-11-13T14:00:00Z", "2026-11-14T02:00:00Z"},
+		{"just after midnight", ny, 9, 21, "2026-11-14T05:00:00Z", "2026-11-14T14:00:00Z", "2026-11-15T02:00:00Z"},
+		{"the moment it opens", ny, 9, 21, "2026-11-13T14:00:00Z", "2026-11-13T14:00:00Z", "2026-11-14T02:00:00Z"},
+		{"the moment it closes", ny, 9, 21, "2026-11-14T02:00:00Z", "2026-11-13T14:00:00Z", "2026-11-14T02:00:00Z"},
+		{"no zone", nil, 9, 21, "2026-11-13T15:00:00Z", "", ""},
+	} {
+		at := func(s string) time.Time {
+			moment, err := time.Parse(time.RFC3339, s)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return moment
+		}
+		tbl := testTable(t)
+		tbl.openHour, tbl.closeHour, tbl.hoursZone = c.openHour, c.closeHour, c.zone
+		fakeClock(tbl, at(c.now))
+		body, err := json.Marshal(tbl.Usage())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got map[string]any
+		if err := json.Unmarshal(body, &got); err != nil {
+			t.Fatal(err)
+		}
+		want, open := map[string]any{"opensAt": nil, "closesAt": nil}, true
+		if c.opens != "" {
+			open = !at(c.now).Before(at(c.opens)) && at(c.now).Before(at(c.closes))
+			want["opensAt"], want["closesAt"] = float64(at(c.opens).UnixMilli()), float64(at(c.closes).UnixMilli())
+		}
+		for field, moment := range want {
+			if value, sent := got[field]; value != moment || sent != (moment != nil) {
+				t.Errorf("%s: %s is %.0f, want %.0f", c.name, field, value, moment)
+			}
+		}
+		if got["open"] != open {
+			t.Errorf("%s: open is %v, want %v", c.name, got["open"], open)
 		}
 	}
 }
@@ -139,7 +215,7 @@ func TestRebuyInAVoidedHandIsFlaggedOnTheNextHand(t *testing.T) {
 	}
 	tbl := testTable(t)
 	tbl.saver, tbl.dailyCallCap = &fakeSaver{}, 100
-	tbl.setPace(1e-6)
+	tbl.pace = 1e-6
 	var saved []history.HandRecord
 	tbl.onSaved = func(h history.HandRecord) { saved = append(saved, h) }
 	tbl.gs.Players[1].Stack = 0
@@ -206,7 +282,7 @@ func TestAllInRunOutDealsAStreetPerPauseAndEndsWithoutAnother(t *testing.T) {
 	}
 	tbl := testTable(t)
 	tbl.saver, tbl.dailyCallCap = &fakeSaver{}, 100
-	tbl.setPace(1e-6)
+	tbl.pace = 1e-6
 
 	rows := watchRows(t, tbl)
 	tbl.playHand(context.Background())
@@ -275,7 +351,7 @@ func allRunning(cfgs []tableConfig) []tableConfig {
 
 func testTables(cfgs ...tableConfig) ([]*Table, *hub) {
 	h, f := newHub(), &floor{dailyCallCap: 1000}
-	f.setPace(1e-6)
+	f.pace = 1e-6
 	var out []*Table
 	for i, cfg := range cfgs {
 		tbl := NewTable(h, f, cfg, i, &fakeSaver{}, nil)
@@ -621,7 +697,7 @@ func TestAFinishedHandSaysWhenTheNextOneIsDealt(t *testing.T) {
 	}
 	tbl := testTable(t)
 	tbl.pause = func(time.Duration) {}
-	tbl.setPace(0.1)
+	tbl.pace = 0.1
 	tbl.gs = game.NewGame(game.GameConfig{PlayerNames: []string{"A", "B", "C"}, StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}})
 	if _, err := tbl.dealHand(); err != nil {
 		t.Fatal(err)

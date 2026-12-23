@@ -57,40 +57,6 @@ func TestUsageRequestsDoNotQueueBehindAFetch(t *testing.T) {
 	}
 }
 
-func TestDevPace(t *testing.T) {
-	s := &Server{tables: []*Table{{floor: &floor{}}}}
-	s.tables[0].setPace(1)
-	do := func(mux *http.ServeMux, method, target string) *httptest.ResponseRecorder {
-		w := httptest.NewRecorder()
-		mux.ServeHTTP(w, httptest.NewRequest(method, target, nil))
-		return w
-	}
-
-	off := http.NewServeMux()
-	s.devRoutes(off, false)
-	if w := do(off, "POST", "/dev/pace?pace=0.5"); w.Code != http.StatusNotFound {
-		t.Fatalf("without DEV_CONTROLS: %d", w.Code)
-	}
-	if s.tables[0].Pace() != 1 {
-		t.Fatalf("without DEV_CONTROLS the pace changed to %g", s.tables[0].Pace())
-	}
-
-	on := http.NewServeMux()
-	s.devRoutes(on, true)
-	post := func(origin string) int {
-		w, r := httptest.NewRecorder(), httptest.NewRequest("POST", "/dev/pace?pace=0.7", nil)
-		r.Header.Set("Origin", origin)
-		on.ServeHTTP(w, r)
-		return w.Code
-	}
-	if c := post("https://evil.example"); c != http.StatusForbidden || s.tables[0].Pace() != 1 {
-		t.Errorf("POST from another site: %d, pace %g", c, s.tables[0].Pace())
-	}
-	if c := post("http://localhost:3000"); c != http.StatusOK || s.tables[0].Pace() != 0.7 {
-		t.Errorf("POST from the local site: %d, pace %g", c, s.tables[0].Pace())
-	}
-}
-
 func TestUsageReportsEveryTableBesideTheSharedCount(t *testing.T) {
 	defer func(old func() (json.RawMessage, error)) { getLLMUsage = old }(getLLMUsage)
 	getLLMUsage = func() (json.RawMessage, error) { return nil, nil }

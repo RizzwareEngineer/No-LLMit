@@ -49,7 +49,7 @@ for (const [i, size] of SESSION_SIZES.entries()) {
     { cwd: path.join(repo, 'llm'), env: { ...process.env, LLM_PROVIDER: 'mock', MOCK_SEED: sessionSeed, LINEUP: lineup }, stdio: 'ignore' });
   await until(() => healthy(`http://127.0.0.1:${modelPort}/health`), 'mock model', model);
   const env = { ...process.env, PORT: String(enginePort), HAND_LOG_DIR: hands, LLM_SERVICE_URL: `http://127.0.0.1:${modelPort}`, TABLE_PACE: '0.001',
-    DAILY_CALL_CAP: '1000000000', ENGINE_COMMIT: 'fixture', FIXTURE_SEED: sessionSeed, TABLES: '5/10:200', SUPABASE_URL: '', SUPABASE_SERVICE_KEY: '', TABLE_TIMEZONE: '' };
+    DAILY_CALL_CAP: '1000000000', ENGINE_COMMIT: 'fixture', FIXTURE_SEED: sessionSeed, TABLES: '5/10:200', SUPABASE_URL: '', SUPABASE_SERVICE_KEY: '', TABLE_OPEN_HOUR: '', TABLE_CLOSE_HOUR: '', TABLE_TIMEZONE: '' };
   const engine = spawn(engineBin, [], { env, stdio: 'ignore' });
   await until(() => lines().length >= goal, `session ${i + 1}`, engine);
   await Promise.all([stop(engine), stop(model)]);

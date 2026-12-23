@@ -51,7 +51,6 @@ type GameStatePayload struct {
 	Pot              int                  `json:"pot"`
 	CommunityCards   []string             `json:"communityCards"`
 	CurrentPlayerIdx int                  `json:"currentPlayerIdx"`
-	ButtonIdx        int                  `json:"buttonIdx"`
 	Players          []PlayerStatePayload `json:"players"`
 	Winners          []WinnerPayload      `json:"winners,omitempty"`
 	Stakes           StakesPayload        `json:"stakes"`
@@ -79,12 +78,10 @@ type PlayerStatePayload struct {
 }
 
 type WinnerPayload struct {
-	PlayerIdx       int    `json:"playerIdx"`
-	Amount          int    `json:"amount"`
-	HandType        string `json:"handType"`
-	HandDesc        string `json:"handDesc"`
-	EligiblePlayers []int  `json:"eligiblePlayers"`
-	PotNumber       int    `json:"potNumber"`
+	PlayerIdx int    `json:"playerIdx"`
+	Amount    int    `json:"amount"`
+	HandType  string `json:"handType"`
+	HandDesc  string `json:"handDesc"`
 }
 
 type StakesPayload struct {
@@ -155,7 +152,6 @@ func ConvertGameState(gs *game.GameState) GameStatePayload {
 		Pot:              gs.SimplifiedPotCalculation(),
 		CommunityCards:   game.CardStrings(gs.CommunityCards),
 		CurrentPlayerIdx: gs.CurrentPlayerIdx,
-		ButtonIdx:        gs.ButtonIdx,
 		Players:          players,
 		Winners:          convertWinners(gs.Winners),
 		Stakes: StakesPayload{
@@ -207,12 +203,10 @@ func convertWinners(winners []game.Winner) []WinnerPayload {
 	var result []WinnerPayload
 	for _, w := range winners {
 		result = append(result, WinnerPayload{
-			PlayerIdx:       w.PlayerIdx,
-			Amount:          w.Amount,
-			HandType:        w.HandType.String(),
-			HandDesc:        w.HandDesc,
-			EligiblePlayers: w.EligiblePlayers,
-			PotNumber:       w.PotNumber,
+			PlayerIdx: w.PlayerIdx,
+			Amount:    w.Amount,
+			HandType:  w.HandType.String(),
+			HandDesc:  w.HandDesc,
 		})
 	}
 	return result
