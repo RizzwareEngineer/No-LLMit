@@ -7,8 +7,7 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"path/filepath"
-	"slices"
+	"strconv"
 
 	"github.com/rizzwareengineer/no-LLMit/engine/api"
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
@@ -29,33 +28,20 @@ var picks = []pick{
 	{"tbl_048a61-000031", 31},
 }
 
-type indexEntry struct {
-	File   string `json:"file,omitempty"`
-	Hand   int    `json:"hand,omitempty"`
-	N      int    `json:"n,omitempty"`
+type example struct {
 	Player string `json:"player"`
+	Hand   string `json:"hand,omitempty"`
+	N      int    `json:"n,omitempty"`
 }
 
-func rebuyStack(records []history.HandRecord, table string) int {
-	stack := 0
-	for _, r := range records {
-		if r.TableID != table {
-			continue
-		}
-		if r.Config.StartingStack > 0 {
-			return r.Config.StartingStack
-		}
-		for _, s := range r.Seats {
-			if !s.Rebought {
-				continue
-			}
-			if stack != 0 && stack != s.StackStart {
-				return 0
-			}
-			stack = s.StackStart
-		}
-	}
-	return stack
+type hand struct {
+	StartingStack int               `json:"startingStack"`
+	Frames        []json.RawMessage `json:"frames"`
+}
+
+type examples struct {
+	Picks []example       `json:"picks"`
+	Hands map[string]hand `json:"hands"`
 }
 
 func seated(records []history.HandRecord) []string {
@@ -73,73 +59,51 @@ func seated(records []history.HandRecord) []string {
 	return names
 }
 
-func generate(records []history.HandRecord, list []pick) (map[string][]byte, error) {
+func generate(records []history.HandRecord, list []pick) ([]byte, error) {
 	byID := map[string]history.HandRecord{}
 	for _, r := range records {
 		byID[r.HandID] = r
 	}
-	files := map[string][]byte{}
-	picked := map[string]indexEntry{}
+	out := examples{Hands: map[string]hand{}}
+	picked := map[string]example{}
 	for _, p := range list {
 		r, ok := byID[p.HandID]
 		if !ok {
 			return nil, fmt.Errorf("no record for hand %s", p.HandID)
 		}
-		h, err := api.ReplayHand(r, p.N)
-		if err != nil {
-			return nil, err
+		if p.N < 1 || p.N > len(r.Actions) {
+			return nil, fmt.Errorf("hand %s has no decision %d", p.HandID, p.N)
 		}
-		if h.Starting == 0 {
-			h.Starting = rebuyStack(records, r.TableID)
-		}
-		player := ""
-		for _, d := range h.Decisions {
-			if d.Featured {
-				player = d.Player
-			}
-		}
-		name := fmt.Sprintf("hand-%d.json", r.HandNumber)
-		if slices.ContainsFunc(list, func(o pick) bool { return o.HandID == p.HandID && o.N != p.N }) {
-			name = fmt.Sprintf("hand-%d-%d.json", r.HandNumber, p.N)
-		}
-		if _, dup := files[name]; dup {
-			return nil, fmt.Errorf("hand %d decision %d is listed twice", r.HandNumber, p.N)
-		}
+		player := r.Actions[p.N-1].Player
 		if _, dup := picked[player]; dup {
-			return nil, fmt.Errorf("hand %d: %s already has a hand", r.HandNumber, player)
+			return nil, fmt.Errorf("hand %s: %s already has a hand", p.HandID, player)
 		}
-		b, err := encode(h)
+		if r.Config.StartingStack == 0 {
+			return nil, fmt.Errorf("hand %s has no starting stack", p.HandID)
+		}
+		frames, err := api.ReplayHand(r)
 		if err != nil {
 			return nil, err
 		}
-		files[name] = b
-		picked[player] = indexEntry{File: name, Hand: r.HandNumber, N: p.N, Player: player}
+		number := strconv.Itoa(r.HandNumber)
+		out.Hands[number] = hand{StartingStack: r.Config.StartingStack, Frames: frames}
+		picked[player] = example{Player: player, Hand: number, N: p.N}
 	}
-	var index []indexEntry
 	for _, name := range seated(records) {
 		e, ok := picked[name]
 		if !ok {
-			e = indexEntry{Player: name}
+			e = example{Player: name}
 		}
 		delete(picked, name)
-		index = append(index, e)
+		out.Picks = append(out.Picks, e)
 	}
 	for _, e := range picked {
-		return nil, fmt.Errorf("hand %d: %s has no seat", e.Hand, e.Player)
+		return nil, fmt.Errorf("hand %s: %s has no seat", e.Hand, e.Player)
 	}
-	b, err := encode(index)
-	if err != nil {
-		return nil, err
-	}
-	files["index.json"] = b
-	return files, nil
-}
-
-func encode(v any) ([]byte, error) {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
-	if err := enc.Encode(v); err != nil {
+	if err := enc.Encode(out); err != nil {
 		return nil, err
 	}
 	return buf.Bytes(), nil
@@ -156,23 +120,18 @@ func readRecords(path string) ([]history.HandRecord, error) {
 
 func main() {
 	in := flag.String("in", "history/testdata/why_hands.jsonl", "the hand records")
-	out := flag.String("out", "../web/public/why", "the folder to write")
+	out := flag.String("out", "../web/public/example-hands.json", "the file to write")
 	flag.Parse()
 	records, err := readRecords(*in)
 	if err != nil {
 		log.Fatal(err)
 	}
-	files, err := generate(records, picks)
+	b, err := generate(records, picks)
 	if err != nil {
 		log.Fatal(err)
 	}
-	if err := os.MkdirAll(*out, 0o755); err != nil {
+	if err := os.WriteFile(*out, b, 0o644); err != nil {
 		log.Fatal(err)
 	}
-	for name, b := range files {
-		if err := os.WriteFile(filepath.Join(*out, name), b, 0o644); err != nil {
-			log.Fatal(err)
-		}
-	}
-	log.Printf("Wrote %d files to %s", len(files), *out)
+	log.Printf("Wrote %s", *out)
 }

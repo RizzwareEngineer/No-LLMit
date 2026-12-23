@@ -2,15 +2,14 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import path from 'node:path';
 import { devices, expect, test, type BrowserContextOptions, type Page } from '@playwright/test';
 import type { SnapshotPayload } from '../../src/lib/contract';
-import { stopOf, whyBeats, type WhyHand, type WhyIndexEntry } from '../../src/lib/whyReplay';
+import { stopOf, whyBeats, whyHands } from '../../src/lib/whyReplay';
 import { ENGINE_URL, STATS_ENGINE_URL } from '../fixture/ports';
 import { DEFAULT_TABLE, cardName, expectedTable, finishedHand, frozenAction, frozenSnapshot, openAbout, openAboutTab, readPnl, readTable, routeToFrozenEngine, routeToStatsEngine, tableName } from '../fixture/table';
 
 const OUT = path.resolve(process.env.PROOF_OUT ?? path.join(__dirname, '..', '..', 'proof-out'));
 const FIXED_TIME = '2026-01-01T12:00:00.000Z';
 const STEADY = { gameStartTime: '2026-01-01T11:56:00Z', generated_at: FIXED_TIME, reopensAt: '2026-01-02T00:00:00Z', elapsedMs: 0 };
-const WHY = path.join(__dirname, '..', '..', 'public', 'why');
-const FIRST_WHY = JSON.parse(readFileSync(path.join(WHY, (JSON.parse(readFileSync(path.join(WHY, 'index.json'), 'utf8')) as WhyIndexEntry[]).find(e => e.file)!.file!), 'utf8')) as WhyHand;
+const [FIRST_WHY] = whyHands(JSON.parse(readFileSync(path.join(__dirname, '..', '..', 'public', 'example-hands.json'), 'utf8')));
 
 const LIVE = 'section[aria-label="Live table"]';
 const ABOUT = 'article[data-about]';
