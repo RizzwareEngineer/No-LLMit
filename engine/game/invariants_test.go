@@ -163,10 +163,7 @@ func playCheckedHand(rng *rand.Rand, gs *GameState, chips int, before []int, run
 					run.seen["side pots"]++
 				}
 			}
-			if err := gs.AdvanceStreet(); err != nil {
-				run.fail(ruleHandEnds, "advance: %v", err)
-				return
-			}
+			gs.AdvanceStreet()
 			checkTable(gs, chips, run)
 			continue
 		}

@@ -75,9 +75,7 @@ func TestStreamedStateIsTheEngineAfterEveryAction(t *testing.T) {
 					t.Fatalf("%s never ended", check.where)
 				}
 				if !gs.IsWaitingForAction() {
-					if err := gs.AdvanceStreet(); err != nil {
-						t.Fatal(err)
-					}
+					gs.AdvanceStreet()
 				} else {
 					valid := gs.GetValidActions()
 					va := valid[rng.IntN(len(valid))]

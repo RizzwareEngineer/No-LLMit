@@ -154,9 +154,7 @@ func playRandomHand(t *testing.T, rng *rand.Rand, gs *game.GameState, rec *handR
 	t.Helper()
 	for !gs.IsHandComplete() {
 		if gs.NeedToAdvanceStreet() {
-			if err := gs.AdvanceStreet(); err != nil {
-				t.Fatal(err)
-			}
+			gs.AdvanceStreet()
 			continue
 		}
 		if !gs.IsWaitingForAction() {

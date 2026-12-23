@@ -41,9 +41,7 @@ func TestStartHandWithDeckDealsTheGivenOrder(t *testing.T) {
 		}
 		*gs = *next
 		for !gs.IsHandComplete() && gs.NeedToAdvanceStreet() {
-			if err := gs.AdvanceStreet(); err != nil {
-				t.Fatal(err)
-			}
+			gs.AdvanceStreet()
 		}
 	}
 	wantBoard := []string{order[7], order[8], order[9], order[11], order[13]}

@@ -32,7 +32,6 @@ type GameConfig struct {
 }
 
 type GameState struct {
-	ID                 string
 	Players            []Player
 	CommunityCards     []Card
 	Pots               []Pot
@@ -63,7 +62,6 @@ func NewGame(config GameConfig) *GameState {
 	}
 
 	gs := &GameState{
-		ID:                 generateGameID(),
 		Players:            players,
 		CommunityCards:     []Card{},
 		Pots:               []Pot{},
@@ -233,12 +231,12 @@ func (gs *GameState) dealHoleCards() {
 	}
 }
 
-func (gs *GameState) AdvanceStreet() error {
+func (gs *GameState) AdvanceStreet() {
 	gs.collectBetsIntoPot()
 
 	if gs.CountActivePlayers() == 1 {
 		gs.finishHand()
-		return nil
+		return
 	}
 	runOut := gs.CountActiveNonAllInPlayers() <= 1
 
@@ -254,7 +252,7 @@ func (gs *GameState) AdvanceStreet() error {
 		gs.dealOne()
 	case StreetRiver:
 		gs.finishHand()
-		return nil
+		return
 	}
 
 	gs.resetBettingRound()
@@ -262,8 +260,6 @@ func (gs *GameState) AdvanceStreet() error {
 	if runOut {
 		gs.CurrentPlayerIdx = -1
 	}
-
-	return nil
 }
 
 func (gs *GameState) dealFlop() {
@@ -369,8 +365,4 @@ func (gs *GameState) PositionName(playerIdx int) string {
 		return "MP"
 	}
 	return middlePositions[numPlayers-3][distFromButton-3]
-}
-
-func generateGameID() string {
-	return fmt.Sprintf("game_%d", time.Now().UnixNano())
 }

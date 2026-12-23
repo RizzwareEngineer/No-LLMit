@@ -217,9 +217,7 @@ func ReplayHand(rec history.HandRecord, featured int) (WhyHand, error) {
 	turns := 0
 	for settled := 0; ; {
 		if settled < 5 && streetDue(gs) {
-			if err := gs.AdvanceStreet(); err != nil {
-				return fail("advancing the street: %v", err)
-			}
+			gs.AdvanceStreet()
 			c.publish(whyState(gs, shown))
 			settled++
 			continue
@@ -271,9 +269,7 @@ func ReplayHand(rec history.HandRecord, featured int) (WhyHand, error) {
 		acted := c.publish(ServerMessage{Type: MsgLLMAction, Payload: said})
 		*gs = *next
 		if streetDueAfterAction(gs) {
-			if err := gs.AdvanceStreet(); err != nil {
-				return fail("advancing the street: %v", err)
-			}
+			gs.AdvanceStreet()
 		}
 		state := c.publish(whyState(gs, shown))
 		out.Decisions = append(out.Decisions, WhyDecision{
