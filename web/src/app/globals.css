@@ -240,22 +240,6 @@ html:has([data-screen]) {
   .panel-scroll { scrollbar-width: thin; }
 }
 
-@property --dim {
-  syntax: '<number>';
-  inherits: true;
-  initial-value: 0;
-}
-.card-chrome::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  background: rgb(15, 15, 15);
-  opacity: var(--dim, 0);
-}
-@keyframes recede { to { transform: scale(0.94); --dim: 0.14; opacity: 0; } }
-@keyframes recede-hide { to { opacity: 0; } }
 @property --add {
   syntax: '<number>';
   inherits: true;
@@ -277,25 +261,6 @@ html:has([data-screen]) {
 .stats-room[data-bare] :is(.add-in, .added) { opacity: 0 !important; }
 .stats-room[data-still] [role=tooltip] { display: none !important; }
 .stats-room[data-still] .hover\:underline { text-decoration-line: none; }
-@media (prefers-reduced-motion: no-preference) {
-  @supports (animation-timeline: view()) and (timeline-scope: --a) {
-  .recede {
-    animation: recede linear both;
-    animation-timeline: var(--recede-by);
-    animation-range: entry 0% entry 100%;
-  }
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  @supports (animation-timeline: view()) and (timeline-scope: --a) {
-  .recede {
-    animation: recede-hide linear both;
-    animation-timeline: var(--recede-by);
-    animation-range: entry 0% entry 100%;
-  }
-  }
-}
-
 @variant max-md {
   .stats-room { --card-m-phone: 420px; }
 }

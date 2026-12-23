@@ -138,7 +138,6 @@ export default function Home() {
     gameState,
     dealAt,
     connection,
-    gaveUp,
     tableNotice,
     displayState,
     clock,
@@ -161,8 +160,9 @@ export default function Home() {
   const { usage, error: usageError } = useUsage(connection !== 'connecting');
   const watching = usageError ? undefined : usage?.table?.spectators;
   const isLive = connection === 'open' && !tableNotice;
-  const bar = connection === 'down';
-  const statusKnown = connection === 'down' || (!!gameState && (!!usage || usageError));
+  const gaveUp = connection === 'gave_up';
+  const bar = connection === 'down' || gaveUp;
+  const statusKnown = bar || (!!gameState && (!!usage || usageError));
   const handKnown = statusKnown && (gameState?.handNumber ?? 0) > 0;
   const noHand = statusKnown && !!tableNotice && !handKnown;
 
@@ -480,7 +480,7 @@ export default function Home() {
     else if (!isPhone() || tab !== 'stats') pageTo('phone-stats', true);
   };
 
-  const statusLabel = connection === 'down' ? 'Offline' : tableNotice ? (tableNotice.kind === 'closed' ? 'Closed' : 'Paused') : 'Live';
+  const statusLabel = bar ? 'Offline' : tableNotice ? (tableNotice.kind === 'closed' ? 'Closed' : 'Paused') : 'Live';
   const barGo = {
     table: () => { approach(0); window.scrollTo({ top: 0 }); },
     stats: () => (screen === 'stats' ? undefined : screen === 'race' || screen === 'stats-table' || screen === 'pairwise' ? backToOverview() : pageTo('stats')),
