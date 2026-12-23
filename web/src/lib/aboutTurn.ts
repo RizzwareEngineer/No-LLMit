@@ -20,13 +20,13 @@ export const shortPrompt = (p: string) => {
   return flat.length > PROMPT_SHOWN ? `${flat.slice(0, PROMPT_SHOWN).trimEnd()}…` : flat;
 };
 
-const EXAMPLE_REASON = 'Top pair top kicker is well ahead of a turn probe from the small blind; raising folds out worse and only gets action from better.';
+const EXAMPLE_REASON = 'Top pair top kicker is well ahead of a turn lead from the small blind; raising folds out worse and only gets action from better.';
 export const EXAMPLE: DataRow = {
   key: 'example', table: '', session: '', hand: 0, turn: 4, seat: 3, street: 'turn', model: 'Player 4', position: 'UTG+1', input: EXAMPLE_USER_PROMPT,
   action: 'CALL', amount: 100, sb: 5, bb: 10, depth: 200,
   legalActions: [{ type: 'FOLD' }, { type: 'CALL', amount: 100 }, { type: 'RAISE', min: 200, max: 1130 }, { type: 'ALL-IN', amount: 1130 }],
   replies: [EXAMPLE_REPLY], parsed: { action: 'CALL', amount: 0, reason: EXAMPLE_REASON }, status: 'ok', retried: false,
-  saw: { hole: ['As', 'Kd'], position: 'UTG+1', street: 'turn', board: ['Qh', '7s', '2c', '9d'], pot: 250, toCall: 100, stack: 1130, sized: 'raise' }, net: null,
+  saw: { hole: ['As', 'Qd'], position: 'UTG+1', street: 'turn', board: ['Qh', '7s', '2c', '9d'], pot: 250, toCall: 100, stack: 1130, sized: 'raise' }, net: null,
 };
 
 const TITLE = Object.fromEntries(DATA_COLS.map(c => [c.k, c.label])) as Record<ColKey, string>;

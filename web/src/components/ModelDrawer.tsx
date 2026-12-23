@@ -8,7 +8,7 @@ import { missPct } from '@/components/StatsTable';
 import { SmallSampleNote, StatsMessage } from '@/components/StatsPanel';
 import { modelButton } from '@/lib/modelView';
 import { Caps } from '@/components/ui';
-import { DASH, MIN_HANDS, ModelStats, ciHalf, modelSlug, netColor, pct, signed, chips, grouped } from '@/lib/stats';
+import { DASH, MIN_HANDS, ModelStats, ciHalf, NO_HANDS, netColor, pct, signed, chips, grouped } from '@/lib/stats';
 import { MUTED, TEXT } from '@/lib/tokens';
 import { POSITIONS } from '@/lib/positions';
 
@@ -64,17 +64,17 @@ function Opponents({ m }: { m: ModelStats }) {
 export default function ModelDrawer({
   models,
   error,
-  slug,
+  name,
   onClose,
 }: {
-  models: ModelStats[];
+  models: ModelStats[] | null;
   error: string | null;
-  slug: string | null;
+  name: string | null;
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const m = models.find(x => modelSlug(x.name) === slug);
-  const open = !!slug;
+  const m = models?.find(x => x.name === name);
+  const open = !!name;
 
   useEffect(() => {
     const d = ref.current;
@@ -83,7 +83,7 @@ export default function ModelDrawer({
     if (!open && d.open) d.close();
   }, [open]);
 
-  useEffect(() => { ref.current?.querySelector('[data-scroll]')?.scrollTo({ top: 0 }); }, [slug]);
+  useEffect(() => { ref.current?.querySelector('[data-scroll]')?.scrollTo({ top: 0 }); }, [name]);
 
   const rank = (p: string) => (POSITIONS.findIndex(x => x.id === p) + 1 || 99);
   const positions = m ? Object.entries(m.by_position).sort((a, b) => rank(a[0]) - rank(b[0])) : [];
@@ -102,10 +102,10 @@ export default function ModelDrawer({
       >
         <div className="-mt-s2"><div aria-hidden data-grab className="md:hidden mx-auto mb-s2 h-1 w-10 rounded-full" style={{ background: 'rgba(55, 53, 47, 0.2)' }} /></div>
         <div className="flex items-start gap-s3">
-          {m && <LLMLogo model={m.name} size={36} />}
+          {name && <LLMLogo model={name} size={36} />}
           <div className="flex-1 min-w-0">
             <h2 id="drawer-title" className="text-title font-bold leading-tight" style={{ color: TEXT }}>
-              {m?.name ?? 'Model'}
+              {name}
             </h2>
             {m && <p className="text-body truncate" style={{ color: MUTED }}>{m.model}</p>}
           </div>
@@ -116,7 +116,7 @@ export default function ModelDrawer({
 
         {!m ? (
           <div className="mt-s6">
-            {models.length ? <p className="text-body" style={{ color: MUTED }}>No stats for this model yet.</p> : <StatsMessage error={error} />}
+            {models ? <p className="text-body" style={{ color: MUTED }}>{NO_HANDS}</p> : <StatsMessage error={error} />}
           </div>
         ) : (
           <>

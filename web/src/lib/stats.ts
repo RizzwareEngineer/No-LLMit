@@ -102,10 +102,9 @@ export function bb100Among(m: ModelStats, names: Set<string>, bigBlind: number) 
   return { bb100: bb100Of(net, bigBlind, hands) ?? 0, hands, net };
 }
 
+export const NO_HANDS = 'No hands played yet.';
 export const NOT_SEATED = 'Not seated yet';
 export const NOT_SEATED_HINT = 'Listed for future sessions; no hands played.';
-
-export const modelSlug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 export const ciHalf = (m: ModelStats) => (m.bb100_ci ? (m.bb100_ci[1] - m.bb100_ci[0]) / 2 : null);
 
