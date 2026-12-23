@@ -1,6 +1,7 @@
 package game
 
 import (
+	"cmp"
 	"math/rand/v2"
 	"slices"
 	"testing"
@@ -114,3 +115,5 @@ func randomLegalAction(rng *rand.Rand, gs *GameState) Action {
 	}
 	return Action{Type: va.Type, Amount: amount, PlayerIdx: gs.CurrentPlayerIdx}
 }
+
+func CompareHands(a, b HandResult) int { return cmp.Compare(a.HandRank, b.HandRank) }

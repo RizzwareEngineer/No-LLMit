@@ -171,6 +171,42 @@ func TestActionsPlayedAsAnotherMove(t *testing.T) {
 	})
 }
 
+func TestRefusedMovesSayWhy(t *testing.T) {
+	cases := []struct {
+		name   string
+		stacks []int
+		moves  []move
+		next   move
+		want   string
+	}{
+		{"a check that owes chips", []int{1000, 1000, 1000}, nil, checkMove,
+			"cannot check, must call 10"},
+		{"a call with nothing owed", []int{1000, 1000, 1000}, []move{callMove, callMove}, callMove,
+			"nothing to call, use check"},
+		{"a raise under the smallest raise", []int{1000, 1000, 1000}, nil, raiseTo(19),
+			"raise must be at least 10 (minimum raise), you raised 9"},
+		{"a raise for more than the stack", []int{1000, 1000, 1000}, nil, raiseTo(1001),
+			"not enough chips: need 1001, have 1000"},
+		{"a raise both too small and for more than the stack", []int{15, 1000, 1000}, nil, raiseTo(16),
+			"not enough chips: need 16, have 15"},
+		{"a raise closed by a short all-in", []int{1000, 30, 1000}, []move{raiseTo(25), allInMove, callMove}, raiseTo(100),
+			"an all-in for less than a full raise does not reopen raising; call or fold"},
+		{"a raise closed by a short all-in that nobody could answer either", []int{1000, 30, 1000}, []move{raiseTo(25), allInMove, foldMove}, raiseTo(100),
+			"an all-in for less than a full raise does not reopen raising; call or fold"},
+		{"a raise that nobody can answer", []int{1000, 1000, 1000}, []move{foldMove, allInMove}, raiseTo(1000),
+			"no opponent can answer a raise; call or fold"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			gs := dealtAndPlayed(t, c.stacks, c.moves...)
+			err := gs.ProcessAction(Action{Type: c.next.typ, Amount: c.next.amount, PlayerIdx: gs.CurrentPlayerIdx})
+			if err == nil || err.Error() != c.want {
+				t.Errorf("refused with %v, want %q", err, c.want)
+			}
+		})
+	}
+}
+
 func TestRaiseName(t *testing.T) {
 	cases := []struct {
 		name   string

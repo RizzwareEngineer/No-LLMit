@@ -154,10 +154,10 @@ func playCheckedHand(rng *rand.Rand, gs *GameState, chips int, before []int, run
 	shortAllIn, runOut := false, false
 	for actions := 0; !gs.IsHandComplete(); {
 		if !gs.IsWaitingForAction() {
-			if gs.CountActivePlayers() > 1 && gs.Street < StreetRiver {
-				runOut = runOut || gs.CountActiveNonAllInPlayers() <= 1
+			if gs.CountInHand() > 1 && gs.Street < StreetRiver {
+				runOut = runOut || gs.CountAbleToAct() <= 1
 			}
-			if gs.Street == StreetRiver && gs.CountActivePlayers() > 1 {
+			if gs.Street == StreetRiver && gs.CountInHand() > 1 {
 				gs.calculatePots()
 				if len(gs.Pots) > 1 {
 					run.seen["side pots"]++
@@ -243,8 +243,8 @@ func checkTable(gs *GameState, chips int, run *invariantRun) {
 			live = append(live, i)
 		}
 	}
-	if gs.SimplifiedPotCalculation() != sum {
-		run.fail(rulePotIsContributions, "pot %d, contributions %d", gs.SimplifiedPotCalculation(), sum)
+	if gs.PotTotal() != sum {
+		run.fail(rulePotIsContributions, "pot %d, contributions %d", gs.PotTotal(), sum)
 	}
 	if !gs.IsHandComplete() && len(live) > 0 {
 		inPots := 0

@@ -103,12 +103,12 @@ func TestEveryWinByFoldsAtSmallTablesPaysTheWinnerAllButItsUncalledChips(t *test
 
 func walkToFoldWins(t *testing.T, gs *GameState, start []int) int {
 	t.Helper()
-	if gs.CountActivePlayers() == 1 {
+	if gs.CountInHand() == 1 {
 		checkFoldWin(t, gs, start)
 		return 1
 	}
 	if !gs.IsWaitingForAction() {
-		if gs.CountActiveNonAllInPlayers() <= 1 || gs.Street == StreetRiver {
+		if gs.CountAbleToAct() <= 1 || gs.Street == StreetRiver {
 			return 0
 		}
 		next := cloneGame(gs)
@@ -139,7 +139,7 @@ func checkFoldWin(t *testing.T, gs *GameState, start []int) {
 			t.Fatalf("stacks %v: seat %d folded after putting in %d, more than the %d of the winner, seat %d", start, i, p.TotalBetThisHand, put, won)
 		}
 	}
-	total := gs.SimplifiedPotCalculation()
+	total := gs.PotTotal()
 	gs.AdvanceStreet()
 	returned := 0
 	for _, u := range gs.Uncalled {
