@@ -185,6 +185,35 @@ export function sampleAt(pts: [number, number][], ns: number[]) {
   });
 }
 
+export function onTable(tl: Timeline, name: string, curve: [number, number][], hands: number): [number, number][] {
+  const marks: [number, number][] = tl.snaps.map((sn, i) => [sn, tl.profiles[i].get(name)?.hands ?? 0]);
+  marks.push([tl.hands, Math.max(hands, marks.at(-1)?.[1] ?? 0)]);
+  const out: [number, number][] = [];
+  let [s0, h0, j] = [0, 0, 0];
+  for (const [s1, h1] of marks) {
+    if (h1 > h0) {
+      for (; j < curve.length && curve[j][0] <= h1; j++) {
+        const [n, v] = curve[j];
+        if (n >= h0) out.push([s0 + ((n - h0) / (h1 - h0)) * (s1 - s0), v]);
+      }
+    } else if (out.length && s1 > out.at(-1)![0]) out.push([s1, out.at(-1)![1]]);
+    [s0, h0] = [s1, h1];
+  }
+  return out;
+}
+
+export function crossing(a: [number, number][], b: [number, number][], ns: number[]): [number, number] | null {
+  const [va, vb] = [sampleAt(a, ns), sampleAt(b, ns)];
+  for (let i = ns.length - 1; i > 0; i--) {
+    const [d0, d1] = [va[i - 1] - vb[i - 1], va[i] - vb[i]];
+    if (d0 <= 0 && d1 > 0) {
+      const f = d0 === d1 ? 1 : -d0 / (d1 - d0);
+      return [ns[i - 1] + (ns[i] - ns[i - 1]) * f, va[i - 1] + (va[i] - va[i - 1]) * f];
+    }
+  }
+  return null;
+}
+
 const sumAt = (p: Running | undefined, hand: number) => { const i = p ? lastAtOrBefore(p.at, hand) : -1; return i < 0 ? 0 : p!.sum[i]; };
 
 export type AtTable = { key: string; bigBlind: number };

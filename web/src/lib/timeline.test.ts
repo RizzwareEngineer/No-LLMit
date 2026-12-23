@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ModelStats } from './stats';
-import { handsAt, lastAtOrBefore, matchupsAt, parse, playedAt, profilesAt, replayable } from './timeline';
+import { type Timeline, crossing, handsAt, lastAtOrBefore, matchupsAt, onTable, parse, playedAt, profilesAt, replayable } from './timeline';
 
 const model = (m: Partial<ModelStats>) => m as ModelStats;
 
@@ -130,5 +130,27 @@ describe('the replay timeline of one table', () => {
     const [a] = matchupsAt(tl, rows, 20);
     expect([a.hands, a.bb100]).toEqual([20, 50]);
     expect(handsAt(tl, ['A', 'B'], 40, 0)).toBe(20);
+  });
+});
+
+describe('onTable', () => {
+  const tl = { hands: 50, snaps: [25, 50], profiles: [new Map([['A', { hands: 10 }]]), new Map([['A', { hands: 10 }], ['B', { hands: 20 }]])] } as unknown as Timeline;
+
+  it("spreads a model's hands over a snapshot and stays flat while it sits out", () => {
+    expect(onTable(tl, 'A', [[0, 0], [5, 1], [10, 2]], 10)).toEqual([[0, 0], [12.5, 1], [25, 2], [50, 2]]);
+  });
+
+  it('starts at the snapshot before the first hand', () => {
+    expect(onTable(tl, 'B', [[0, 0], [20, 4]], 20)).toEqual([[25, 0], [50, 4]]);
+  });
+});
+
+describe('crossing', () => {
+  it('is where one line rises through another', () => {
+    expect(crossing([[0, 0], [10, 10]], [[0, 5], [10, 5]], [0, 10])).toEqual([5, 5]);
+  });
+
+  it('is nothing when the lines never cross', () => {
+    expect(crossing([[0, 0], [10, 1]], [[0, 5], [10, 5]], [0, 10])).toBeNull();
   });
 });
