@@ -55,6 +55,7 @@ func rebuilt(c *statsCache) *statsCache {
 }
 
 func TestIncrementalStatsEqualAFullRebuildForShuffledArrival(t *testing.T) {
+	t.Parallel()
 	hands := mixedHands(t, 500)
 	later := hands[400:]
 	hands = hands[:400]
