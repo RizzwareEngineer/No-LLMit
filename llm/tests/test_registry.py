@@ -13,14 +13,19 @@ import decide
 import registry
 
 
+def openrouter_models():
+    resp = requests.get("https://openrouter.ai/api/v1/models", timeout=15)
+    resp.raise_for_status()
+    return resp.json()["data"]
+
+
 @pytest.mark.network
 def test_every_roster_slug_is_on_openrouter():
     try:
-        resp = requests.get("https://openrouter.ai/api/v1/models", timeout=15)
-        resp.raise_for_status()
-    except requests.RequestException as e:
-        pytest.skip(f"OpenRouter unreachable: {e}")
-    live = {m["id"] for m in resp.json()["data"]}
+        models = openrouter_models()
+    except requests.RequestException:
+        models = openrouter_models()
+    live = {m["id"] for m in models}
     missing = {name: slug for name, slug in registry.MODELS.items() if slug not in live}
     assert not missing
 
