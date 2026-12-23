@@ -60,18 +60,12 @@ export function lastAtOrBefore(xs: number[], x: number) {
 
 type Rows = ProfileRows | FourColumnRows | FiveColumnRows;
 
-const TABLE_DIGITS = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
-function handsByTable(code: string, width: number) {
+function handsByTable(handTables: number[]) {
   const out = new Map<number, number[]>();
-  for (let h = 1, i = 0; i + width <= code.length; h++, i += width) {
-    let t = -1;
-    if (code[i] !== '-') {
-      t = 0;
-      for (let k = i; k < i + width; k++) t = t * TABLE_DIGITS.length + TABLE_DIGITS.indexOf(code[k]);
-    }
+  for (const [i, t] of handTables.entries()) {
     let hands = out.get(t);
     if (!hands) out.set(t, (hands = []));
-    hands.push(h);
+    hands.push(i + 1);
   }
   return out;
 }
@@ -95,7 +89,7 @@ export function parse(j: TimelinePayload): Timeline {
     typeof j?.hands !== 'number' || typeof j.profile_step !== 'number' || !Array.isArray(j.models) || !Array.isArray(j.tables)
     || !Array.isArray(j.lineups) || !Array.isArray(j.lineup_tables) || j.lineup_tables.length !== j.lineups.length
     || ![j.profiles, j.matchups, j.table_matchups, j.table_nets].every(isRows)
-    || typeof j.hand_tables !== 'string' || !(j.hand_table_width >= 1)
+    || !Array.isArray(j.hand_tables) || j.hand_tables.length !== j.hands
   ) {
     throw new Error('timeline: unexpected shape');
   }
@@ -107,7 +101,7 @@ export function parse(j: TimelinePayload): Timeline {
     profiles.at(-1)!.set(names[r[p.model]!], { hands: r[p.hands]!, bb100: r[p.bb100]!, vpip: r[p.vpip]!, pfr: r[p.pfr]!, af: r[p.af] });
   }
   const runs = j.lineups.map((r, i) => ({ r, table: j.lineup_tables[i] })).sort((x, y) => x.r[0] - y.r[0]);
-  const byTable = handsByTable(j.hand_tables, j.hand_table_width);
+  const byTable = handsByTable(j.hand_tables);
   const nextAt = (i: number) => {
     for (let k = i + 1; k < runs.length; k++) if (runs[k].table === runs[i].table) return runs[k].r[0] - 1;
     return Infinity;

@@ -23,8 +23,7 @@ describe('lineups kept per table', () => {
     hands: 12,
     lineups: [[1, 0, 1], [2, 0, 2], [7, 0, 1, 2], [10, 1, 2]],
     lineup_tables: [0, 1, 0, -1],
-    hand_tables: '010101001-01',
-    hand_table_width: 1,
+    hand_tables: [0, 1, 0, 1, 0, 1, 0, 0, 1, -1, 0, 1],
   });
 
   it('runs each row until the next row of its own table', () => {
@@ -41,15 +40,19 @@ describe('lineups kept per table', () => {
     expect(handsAt(tl, ['B', 'C'], 12)).toBe(4);
   });
 
-  it('reads a table code wider than one character', () => {
-    const wide = parse({ ...base, hands: 4, lineups: [[1, 0], [3, 1]], lineup_tables: [1, 63], hand_tables: '01--1101', hand_table_width: 2 });
-    expect(wide.lineups.map(r => r.hands)).toEqual([[1, 4], [3]]);
+  it('counts a hand at no table in all tables and in no single one', () => {
+    const some = parse({ ...base, hands: 6, lineups: [[1, 0, 1], [2, 0, 1], [3, 0, 1]], lineup_tables: [1, -1, 0], hand_tables: [1, -1, 0, 1, -1, -1] });
+    expect(handsAt(some, ['A', 'B'], 6)).toBe(6);
+    expect([0, 1].map(table => handsAt(some, ['A', 'B'], 6, table))).toEqual([1, 2]);
+    const rows = [model({ name: 'A' }), model({ name: 'B' })];
+    expect(matchupsAt(some, rows, 6)[0].vs.B.hands).toBe(6);
+    expect(some.tables.map(key => matchupsAt(some, rows, 6, { key, bigBlind: 10 })[0].hands)).toEqual([1, 2]);
   });
 });
 
 describe('the timeline shape check', () => {
-  const whole = { ...base, hands: 2, lineups: [[1, 0, 1]], lineup_tables: [0], hand_tables: '00', hand_table_width: 1 };
-  const read = ['hands', 'models', 'profile_step', 'profiles', 'matchups', 'lineups', 'tables', 'lineup_tables', 'hand_tables', 'hand_table_width', 'table_matchups', 'table_nets'] as const;
+  const whole = { ...base, hands: 2, lineups: [[1, 0, 1]], lineup_tables: [0], hand_tables: [0, 0] };
+  const read = ['hands', 'models', 'profile_step', 'profiles', 'matchups', 'lineups', 'tables', 'lineup_tables', 'hand_tables', 'table_matchups', 'table_nets'] as const;
   const shape = 'timeline: unexpected shape';
 
   it('parses a whole payload', () => {
@@ -70,8 +73,12 @@ describe('the timeline shape check', () => {
     expect(() => parse({ ...whole, lineup_tables: [] })).toThrow(shape);
   });
 
+  it.each([['a string', '00'], ['shorter than hands', [0]], ['longer than hands', [0, 0, 0]]])('throws when hand_tables is %s', (_, hand_tables) => {
+    expect(() => parse({ ...whole, hand_tables } as never)).toThrow(shape);
+  });
+
   it('parses a timeline with no hands yet, which cannot be replayed', () => {
-    const empty = parse({ ...whole, hands: 0, models: [], lineups: [], lineup_tables: [], hand_tables: '' });
+    const empty = parse({ ...whole, hands: 0, models: [], lineups: [], lineup_tables: [], hand_tables: [] });
     expect([replayable(null), replayable(empty), replayable(parse(whole))]).toEqual([false, false, true]);
   });
 });
@@ -85,7 +92,7 @@ describe('the replay timeline', () => {
       profiles: { fields: ['hand', 'model', 'hands', 'bb100', 'vpip', 'pfr', 'af'], rows: [[25, 0, 25, 10, 0.5, 0.2, 1], [50, 0, 50, 20, 0.5, 0.2, 1], [50, 1, 10, -5, 0.3, 0.1, null]] },
       matchups: { fields: ['hand', 'a', 'b', 'chips'], rows: [[3, 0, 1, 40], [40, 0, 1, -15]] },
       lineups: [[1, 0], [3, 0, 1], [10, 0], [41, 0, 1]], lineup_tables: [-1, -1, -1, -1],
-      hand_tables: '-'.repeat(50), hand_table_width: 1,
+      hand_tables: Array<number>(50).fill(-1),
     });
     expect([playedAt(tl, 'A', 25), playedAt(tl, 'B', 25), playedAt(tl, 'B', 45)], 'exact on snapshots, linear between').toEqual([25, 0, 8]);
     expect([2, 5, 20, 50].map(h => handsAt(tl, ['A', 'B'], h)), 'the runs both were dealt in, cut at the hand').toEqual([0, 3, 7, 17]);
@@ -109,7 +116,7 @@ describe('the replay timeline of one table', () => {
     matchups: { fields: ['hand', 'a', 'b', 'chips'], rows: [[10, 0, 1, 100], [30, 0, 2, 60]] },
     lineups: [[1, 0, 1], [11, 0, 2], [21, 0, 1, 2], [31, 0, 1]],
     tables: ['1-2-200bb', '5-10-200bb'], lineup_tables: [0, 1, 0, 1],
-    hand_tables: '0'.repeat(10) + '1'.repeat(10) + '0'.repeat(10) + '1'.repeat(10), hand_table_width: 1,
+    hand_tables: [0, 1, 0, 1].flatMap(t => Array<number>(10).fill(t)),
     table_matchups: { fields: ['hand', 'table', 'a', 'b', 'chips'], rows: [[10, 0, 0, 1, 100], [30, 1, 0, 2, 60]] },
     table_nets: { fields: ['hand', 'table', 'model', 'chips'], rows: [[10, 0, 0, 100], [10, 0, 1, -100], [30, 1, 0, 60], [30, 1, 2, -60]] },
   });
