@@ -6,10 +6,10 @@ import app
 import decide
 from conftest import preflop_request, short_raise_request, turn_check_request
 from fakes import FakeClock, ScriptedProvider
-from prompts import prompt_version
+from prompts import prompt_version, system_prompt
 from providers import openrouter
 from providers.openrouter import ProviderError
-from schemas import ParsedMove
+from schemas import Attempt, ParsedMove
 
 GOOD = "ACTION: call\nAMOUNT: 0\nREASON: Price is right."
 ILLEGAL = "ACTION: check\nAMOUNT: 0\nREASON: Free card."
@@ -21,7 +21,7 @@ ATTEMPT_KEYS = {
 
 RESPONSE_KEYS = {
     "action", "amount", "reason", "status", "error", "latency_ms", "prompt", "prompt_version", "provider",
-    "model_requested", "attempts",
+    "model_requested", "system_prompt", "settings", "attempts",
 }
 
 
@@ -55,6 +55,11 @@ def test_an_accepted_reply_is_one_attempt_with_its_metadata(monkeypatch):
         "provider_retries": 0, "timed_out": False, "error": None,
     }
     assert (out.action, out.amount, out.status) == ("CALL", 0, "ok")
+
+
+@pytest.mark.parametrize("field,odd", [("model", 5), ("cost_usd", float("inf")), ("cost_usd", float("nan")), ("cost_usd", "1e999")])
+def test_an_attempt_itself_holds_no_odd_model_and_no_cost_that_is_not_finite(field, odd):
+    assert getattr(Attempt.model_validate({"attempt": 1, field: odd}), field) is None
 
 
 def test_a_retried_turn_has_two_attempts_and_the_first_says_why(monkeypatch):
@@ -159,10 +164,10 @@ def test_an_unfinished_answer_is_never_played_and_its_usage_is_kept(monkeypatch,
     assert (first.tokens_in, first.cost_usd, len(out.attempts)) == (100, 0.002, calls)
 
 
-def test_the_prompt_endpoint_returns_the_settings():
-    body = TestClient(app.app).get("/prompt").json()
+def test_decide_returns_the_system_prompt_and_the_settings_it_was_made_with():
+    body = TestClient(app.app).post("/decide", json=preflop_request().model_dump()).json()
     assert body["provider"] == "mock" and body["prompt_version"] == prompt_version
-    assert body["system_prompt"].startswith("You are an expert No-Limit Texas Hold'em player")
+    assert body["system_prompt"] == system_prompt
     assert body["settings"] == {
         "temperature": openrouter.TEMPERATURE, "max_tokens": openrouter.MAX_TOKENS,
         "reasoning_max_tokens": openrouter.REASONING_TOKENS, "turn_budget_s": decide.TURN_BUDGET,

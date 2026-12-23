@@ -134,7 +134,7 @@ function StatusLine() {
 
 function Column({ id, title, action, children }: { id: string; title: React.ReactNode; action: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section aria-labelledby={`next-${id}`} className="flex flex-col items-start gap-s3 min-w-0 py-s6 text-body leading-normal md:grid md:grid-rows-subgrid md:row-span-3 md:text-small md:py-0 md:px-s8 md:first:pl-0 md:last:pr-0">
+    <section aria-labelledby={`next-${id}`} className="flex flex-col items-start gap-s3 py-s6 text-body leading-normal md:grid md:grid-rows-subgrid md:row-span-3 md:text-small md:py-0 md:px-s8 md:first:pl-0 md:last:pr-0">
       <h3 id={`next-${id}`} className={LABEL} style={{ color: MUTED }}>{title}</h3>
       <div className="flex flex-col min-w-0">{children}</div>
       <div className="flex items-center">{action}</div>
@@ -437,16 +437,16 @@ export default function About({ heading = 'h2', room = ABOUT_ROOM }: { heading?:
           <WhyReplay shown={tab === 'why'} on={tab === 'why' && slide === null} instant={slide !== null} late={slide?.to === 'why'} slot={slot} warm={whyWarm || onScreen} />
         </section>
         <section {...panel('next')} className={`[grid-area:1/1] flex flex-col md:justify-center md:items-center min-h-0 min-w-0 ${fade(tab === 'next')}`}>
-          <div className={`w-full flex flex-col divide-y divide-[rgba(55,53,47,0.16)] md:w-fit md:max-w-full md:grid md:grid-cols-[repeat(3,max-content)] md:divide-y-0 md:divide-x ${tab === 'next' ? 'motion-safe:animate-[fade-in_var(--fade-ms)_ease-out]' : ''}`}>
+          <div className={`w-full flex flex-col divide-y divide-[rgba(55,53,47,0.16)] md:w-fit md:max-w-full md:grid md:grid-cols-[repeat(3,auto)] md:divide-y-0 md:divide-x ${tab === 'next' ? 'motion-safe:animate-[fade-in_var(--fade-ms)_ease-out]' : ''}`}>
             <Column id="donations" title="Donations" action={<DonateButton />}>
-              <DonationLines lastAsWide />
+              <DonationLines inColumn />
             </Column>
             <Column id="dataset" title="Open-source dataset" action={<Waitlist />}>
-              <p className="font-bold md:whitespace-nowrap">Every hand history joins a free, open-source dataset {DATASET_DATE}.</p>
-              <p className="md:whitespace-nowrap" style={{ color: MUTED }}>Parquet on Hugging Face, CC BY 4.0, updated every night.</p>
+              <p className="font-bold">Every hand history joins a free, open-source dataset {DATASET_DATE}.</p>
+              <p style={{ color: MUTED }}>Parquet on Hugging Face, CC BY 4.0, updated every night.</p>
             </Column>
             <Column id="play" title={<>Play vs. <span className="normal-case">LLMs</span></>} action={<PlaySoonButton />}>
-              <p className="md:whitespace-nowrap">Take on the models yourself.</p>
+              <p>Take on the models yourself.</p>
             </Column>
           </div>
         </section>

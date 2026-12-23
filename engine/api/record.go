@@ -8,6 +8,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/rizzwareengineer/no-LLMit/engine/client"
 	"github.com/rizzwareengineer/no-LLMit/engine/game"
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
 	"github.com/rizzwareengineer/no-LLMit/engine/stats"
@@ -30,9 +31,10 @@ type PromptAttempt struct {
 }
 
 type handRecorder struct {
-	record  history.HandRecord
-	prompts []HandPrompt
-	pending *history.ActionRecord
+	record     history.HandRecord
+	prompts    []HandPrompt
+	pending    *history.ActionRecord
+	promptInfo client.PromptInfo
 }
 
 func newHandRecorder(gs *game.GameState, tableID, tableKey string, rebought []int) *handRecorder {
@@ -144,9 +146,8 @@ func (r *handRecorder) endDecision(turn llmTurn) {
 	}
 	r.record.Actions = append(r.record.Actions, *a)
 
-	if r.record.Config.Provider == "" {
-		r.record.Config.Provider = d.Provider
-		r.record.Config.PromptVersion = d.PromptVersion
+	if r.promptInfo.PromptVersion == "" {
+		r.promptInfo = d.PromptInfo
 	}
 	for i := range r.record.Seats {
 		if r.record.Seats[i].Seat != a.Seat {
@@ -199,6 +200,7 @@ func agrees(parsed *history.ParsedAction, applied history.AppliedAction) bool {
 
 func (r *handRecorder) finish(gs *game.GameState) (history.HandRecord, []HandPrompt) {
 	r.record.EndedAt = time.Now().UTC()
+	r.record.Config.Provider, r.record.Config.PromptVersion = r.promptInfo.Provider, r.promptInfo.PromptVersion
 	r.record.Board = game.CardStrings(gs.CommunityCards)
 
 	wentToShowdown := gs.CountActivePlayers() > 1

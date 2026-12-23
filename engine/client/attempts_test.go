@@ -39,10 +39,10 @@ func TestADecisionWithNoParsedMoveAndItsAttemptsDecode(t *testing.T) {
 	}
 }
 
-func TestGetPromptInfoReadsTheSettings(t *testing.T) {
-	serve(t, "/prompt", `{"prompt_version":"abc1234","system_prompt":"You are","provider":"openrouter","settings":{"temperature":0.7,"max_tokens":1536}}`)
-	info, err := GetPromptInfo()
-	if err != nil || info.PromptVersion != "abc1234" || info.SystemPrompt != "You are" || info.Provider != "openrouter" || string(info.Settings) != `{"temperature":0.7,"max_tokens":1536}` {
-		t.Errorf("%+v %v", info, err)
+func TestADecisionBringsTheSystemPromptAndTheSettingsAsTheyCame(t *testing.T) {
+	serve(t, "/decide", `{"action":"FOLD","status":"ok","prompt_version":"abc1234","system_prompt":"You are","provider":"openrouter","settings":{"temperature":0.7,"max_tokens":1536}}`)
+	d, err := GetLLMDecision(DecisionRequest{}, DefaultTurnBudget)
+	if err != nil || d.PromptVersion != "abc1234" || d.SystemPrompt != "You are" || d.Provider != "openrouter" || string(d.Settings) != `{"temperature":0.7,"max_tokens":1536}` {
+		t.Errorf("%+v %v", d, err)
 	}
 }

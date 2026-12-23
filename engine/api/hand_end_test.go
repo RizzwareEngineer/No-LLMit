@@ -58,7 +58,7 @@ func TestACompletedHandWithNoDecisionIsSaved(t *testing.T) {
 	saver := &fakeSaver{}
 	var saved []history.HandRecord
 	tbl.saver, tbl.onSaved = saver, func(h history.HandRecord) { saved = append(saved, h) }
-	tbl.promptVer, tbl.provider = "v1", "openrouter"
+	tbl.promptInfo = promptA
 	tbl.gs = game.NewGame(game.GameConfig{PlayerNames: []string{"A", "B"}, StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}})
 	tbl.gs.Players[0].Stack, tbl.gs.Players[1].Stack = 3, 7
 	asked := 0
@@ -76,7 +76,7 @@ func TestACompletedHandWithNoDecisionIsSaved(t *testing.T) {
 		t.Fatalf("%d decisions asked, %d hands saved", asked, len(saved))
 	}
 	h := saved[0]
-	if len(h.Actions) != 0 || h.Config.PromptVersion != "v1" || h.Config.Provider != "openrouter" || h.Config.StartingStack != 1000 || h.Schema != history.Schema {
+	if len(h.Actions) != 0 || h.Config.PromptVersion != "vA" || h.Config.Provider != "openrouter" || h.Config.StartingStack != 1000 || h.Schema != history.Schema {
 		t.Errorf("record %+v", h)
 	}
 	net := 0

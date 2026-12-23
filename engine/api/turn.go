@@ -38,14 +38,14 @@ func (t *Table) playTurn(day string) {
 	turn.prompt = prompt
 	decision := turn.decision
 	if decision.PromptVersion != "" {
-		t.promptVer, t.provider = decision.PromptVersion, decision.Provider
+		t.promptInfo = decision.PromptInfo
 	}
 	log.Printf("%s: %s: %s %d (%dms)", t.cfg.key(), playerName, decision.Action, decision.Amount, time.Since(start).Milliseconds())
 	if remaining := t.paced(thinkingDuration) - time.Since(start); remaining > 0 {
 		time.Sleep(remaining)
 	}
 
-	t.settle(day, turn.retried())
+	t.settle(day, turn.retried() || turn.serviceErr)
 	reason := t.publishMove(turn)
 
 	reasoning := time.Duration(len(reason))*25*time.Millisecond + 200*time.Millisecond

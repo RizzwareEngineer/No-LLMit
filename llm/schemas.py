@@ -1,16 +1,19 @@
-from typing import Annotated
+from typing import Annotated, TypeVar
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, ValidationError, ValidatorFunctionWrapHandler, WrapValidator
 
-
-def refuse_text(value: object) -> object:
-    if isinstance(value, str):
-        raise ValueError("a count or a cost is a number, not text")
-    return value
+T = TypeVar("T")
 
 
-Count = Annotated[int, BeforeValidator(refuse_text)]
-Cost = Annotated[float, BeforeValidator(refuse_text)]
+def none_when_odd(value: object, read: ValidatorFunctionWrapHandler) -> object:
+    try:
+        return read(value)
+    except ValidationError:
+        return None
+
+
+Reported = Annotated[T | None, WrapValidator(none_when_odd)]
+Tokens = Annotated[int, Field(ge=0, lt=2**63)]
 
 
 class Seat(BaseModel):
@@ -70,15 +73,15 @@ class Attempt(BaseModel):
     stated_action: str | None = None
     problem_code: str | None = None
     problem: str | None = None
-    finish_reason: str | None = None
-    model: str | None = None
-    upstream_provider: str | None = None
-    generation_id: str | None = None
-    tokens_in: Count | None = None
-    tokens_out: Count | None = None
-    reasoning_tokens: Count | None = None
-    cached_tokens: int | None = None
-    cost_usd: Cost | None = None
+    finish_reason: Reported[str] = None
+    model: Reported[str] = None
+    upstream_provider: Reported[str] = None
+    generation_id: Reported[str] = None
+    tokens_in: Reported[Tokens] = None
+    tokens_out: Reported[Tokens] = None
+    reasoning_tokens: Reported[Tokens] = None
+    cached_tokens: Reported[Tokens] = None
+    cost_usd: Reported[FiniteFloat] = None
     latency_ms: int | None = None
     provider_retries: int = 0
     timed_out: bool = False
@@ -98,4 +101,6 @@ class DecisionResponse(BaseModel):
     prompt_version: str
     provider: str = ""
     model_requested: str | None = None
+    system_prompt: str = ""
+    settings: dict = {}
     attempts: list[Attempt]

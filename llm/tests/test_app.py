@@ -103,7 +103,7 @@ def test_openrouter_spend_is_asked_each_time_and_is_none_when_it_fails(monkeypat
     assert {(r.method, str(r.url), r.headers["Authorization"]) for r in transport.requests} == {("GET", openrouter.KEY_URL, "Bearer test")}
 
 
-GUARDED_ROUTES = [("GET", "/usage"), ("GET", "/prompt"), ("POST", "/prompt"), ("GET", "/models"), ("POST", "/decide")]
+GUARDED_ROUTES = [("GET", "/usage"), ("POST", "/prompt"), ("GET", "/models"), ("POST", "/decide")]
 
 
 def test_token_guards_every_route_but_health(monkeypatch, client):
@@ -142,14 +142,25 @@ def test_a_token_count_of_5_point_0_leaves_as_5_because_the_engine_cannot_read_a
     assert (response.status_code, repr(counts)) == (200, "[5, 6, 7, 8]")
 
 
-@pytest.mark.parametrize("usage", [
-    pytest.param({"cost": "0.002"}, id="cost"),
-    pytest.param({"prompt_tokens": "100"}, id="tokens in"),
-    pytest.param({"completion_tokens": "20"}, id="tokens out"),
-    pytest.param({"completion_tokens_details": {"reasoning_tokens": "12"}}, id="reasoning tokens"),
+@pytest.mark.parametrize("count", [0, 2**63 - 1])
+def test_the_smallest_and_the_largest_token_count_are_kept(monkeypatch, count):
+    usage = {"prompt_tokens": count, "completion_tokens": count, "completion_tokens_details": {"reasoning_tokens": count},
+             "prompt_tokens_details": {"cached_tokens": count}}
+    [attempt] = decide_with_usage(monkeypatch, (CALL, usage)).json()["attempts"]
+    assert [attempt[k] for k in ("tokens_in", "tokens_out", "reasoning_tokens", "cached_tokens")] == [count] * 4
+
+
+@pytest.mark.parametrize("usage,field,number", [
+    pytest.param({"cost": "0.002"}, "cost_usd", 0.002, id="cost"),
+    pytest.param({"prompt_tokens": "100"}, "tokens_in", 100, id="tokens in"),
+    pytest.param({"completion_tokens": "20"}, "tokens_out", 20, id="tokens out"),
+    pytest.param({"completion_tokens_details": {"reasoning_tokens": "12"}}, "reasoning_tokens", 12, id="reasoning tokens"),
+    pytest.param({"prompt_tokens_details": {"cached_tokens": "8"}}, "cached_tokens", 8, id="cached tokens"),
 ])
-def test_a_cost_or_a_token_count_that_arrives_as_text_is_refused(monkeypatch, usage):
-    assert decide_with_usage(monkeypatch, (CALL, usage)).status_code == 500
+def test_a_cost_or_a_token_count_that_arrives_as_text_is_read_as_that_number(monkeypatch, usage, field, number):
+    response = decide_with_usage(monkeypatch, (CALL, usage))
+    [attempt] = response.json()["attempts"]
+    assert (response.status_code, repr(attempt[field])) == (200, repr(number))
 
 
 def test_the_second_attempt_holds_the_retry_question_and_the_first_holds_none(monkeypatch):
