@@ -51,6 +51,7 @@ test('a filter of the opened Trends chart changes which lines are drawn, the too
   expect(Math.min(open.length, closed.length)).toBeGreaterThan(0);
   await openTrends(page);
   await page.getByRole('heading', { name: 'Trends' }).click();
+  await expect(page.locator('.stats-room[data-glide]')).toHaveCount(0);
   await expect(legend(page).getByRole('button')).toHaveCount(seated.length);
   await expectLines(page, seated.length);
 
