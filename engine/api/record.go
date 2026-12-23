@@ -83,7 +83,7 @@ func (r *handRecorder) beginDecision(gs *game.GameState, legal []game.LLMValidAc
 		Seat:         idx,
 		Player:       p.Name,
 		PotBefore:    gs.SimplifiedPotCalculation(),
-		ToCall:       max(gs.CurrentBet-p.CurrentBet, 0),
+		ToCall:       amountToCall(gs, p),
 		StackBefore:  p.Stack,
 		LegalActions: legal,
 		PromptID:     fmt.Sprintf("%s-%02d", r.record.HandID, n),

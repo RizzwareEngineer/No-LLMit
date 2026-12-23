@@ -26,6 +26,7 @@ export interface TurnPayload {
   budgetMs: number;
   startedAt: number;
   legalActions?: LegalAction[];
+  toCall?: number | null;
   prompt?: string;
   move?: MovePayload | null;
   applied?: boolean;

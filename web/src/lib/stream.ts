@@ -13,6 +13,7 @@ export interface DisplayState {
   action: string | null;
   amount: number;
   legalActions?: LegalAction[];
+  toCall?: number | null;
   prompt?: string;
   replies?: string[];
   parsed?: ParsedAction;
@@ -69,7 +70,7 @@ let clockIds = 0;
 
 const same = <T>(held: T | undefined, next: T): T => (held !== undefined && JSON.stringify(held) === JSON.stringify(next) ? held : next);
 
-const displayOf = ({ move, applied, turn, playerIdx, playerName, legalActions, prompt }: TurnPayload): DisplayState => ({
+const displayOf = ({ move, applied, turn, playerIdx, playerName, legalActions, toCall, prompt }: TurnPayload): DisplayState => ({
   phase: !move ? 'thinking' : applied ? 'revealed' : 'reasoning',
   turn,
   playerIdx,
@@ -78,6 +79,7 @@ const displayOf = ({ move, applied, turn, playerIdx, playerName, legalActions, p
   action: move?.action ?? null,
   amount: move?.amount ?? 0,
   ...(legalActions ? { legalActions } : {}),
+  ...(toCall === undefined ? {} : { toCall }),
   ...(prompt ? { prompt } : {}),
   ...(move?.replies ? { replies: move.replies } : {}),
   ...(move?.parsed ? { parsed: move.parsed } : {}),
