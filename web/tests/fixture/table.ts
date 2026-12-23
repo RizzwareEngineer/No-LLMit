@@ -138,7 +138,7 @@ export function finishedHand(st: TablePayload['state'], now: number): TablePaylo
     currentPlayerIdx: -1,
     nextHandAt: now + 30_000,
     communityCards: [...st.communityCards, ...DECK.filter(c => !used.has(c))].slice(0, 5),
-    winners: [{ playerIdx: 0, amount: st.pot || 30, handDesc: 'High card', handType: 'High card', eligiblePlayers: st.players.map((_, i) => i), potNumber: 0 }],
+    winners: [{ playerIdx: 0, amount: st.pot || 30, handDesc: 'High card', handType: 'High card' }],
     players: st.players.map(p => ({ ...p, currentBet: 0 })),
   };
 }

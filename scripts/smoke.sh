@@ -28,9 +28,6 @@ elif grep -q '"all":true,"tables":{"' "$TMP/live"; then pass "engine /live" "$ct
 else fail "engine /live" "$ct but no tables within 5 s: $(head -c 200 "$TMP/live")"
 fi
 
-c=$(code "$ENGINE/dev/pace")
-[ "$c" = 404 ] && pass "engine /dev/pace" "404, dev controls off" || fail "engine /dev/pace" "status $c (DEV_CONTROLS is set)"
-
 c=$(code "$ENGINE/api/waitlist" -X POST -H 'Origin: https://smoke-test.invalid' -H 'Content-Type: application/json' --data '{}')
 [ "$c" = 403 ] && pass "waitlist foreign Origin" "403" || fail "waitlist foreign Origin" "status $c, want 403"
 

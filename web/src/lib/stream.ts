@@ -20,7 +20,6 @@ export interface DisplayState {
 
 export interface ButtonDetermination {
   cards: ButtonCardPayload[];
-  winnerIdx: number | null;
   winnerName: string | null;
   isComplete: boolean;
 }
@@ -83,7 +82,7 @@ const displayOf = ({ move, applied, turn, playerIdx, playerName, prompt }: TurnP
 });
 
 const buttonOf = ({ buttonCards, buttonWinner }: TablePayload): ButtonDetermination | null => (buttonCards.length || buttonWinner
-  ? { cards: buttonCards, winnerIdx: buttonWinner?.playerIdx ?? null, winnerName: buttonWinner?.playerName ?? null, isComplete: !!buttonWinner }
+  ? { cards: buttonCards, winnerName: buttonWinner?.playerName ?? null, isComplete: !!buttonWinner }
   : null);
 
 function viewOf(held: TableView | undefined, row: TablePayload, ahead: number): TableView {

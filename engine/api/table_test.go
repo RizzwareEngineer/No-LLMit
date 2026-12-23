@@ -18,6 +18,12 @@ import (
 	_ "time/tzdata"
 )
 
+func TestThePaceSetAtStartStretchesEveryPause(t *testing.T) {
+	if got := newFloor(Config{Pace: 0.2}).paced(time.Second); got != 200*time.Millisecond {
+		t.Errorf("a second at pace 0.2 takes %s", got)
+	}
+}
+
 func TestNextOpen(t *testing.T) {
 	ny, err := time.LoadLocation("America/New_York")
 	if err != nil {
@@ -209,7 +215,7 @@ func TestRebuyInAVoidedHandIsFlaggedOnTheNextHand(t *testing.T) {
 	}
 	tbl := testTable(t)
 	tbl.saver, tbl.dailyCallCap = &fakeSaver{}, 100
-	tbl.setPace(1e-6)
+	tbl.pace = 1e-6
 	var saved []history.HandRecord
 	tbl.onSaved = func(h history.HandRecord) { saved = append(saved, h) }
 	tbl.gs.Players[1].Stack = 0
@@ -276,7 +282,7 @@ func TestAllInRunOutDealsAStreetPerPauseAndEndsWithoutAnother(t *testing.T) {
 	}
 	tbl := testTable(t)
 	tbl.saver, tbl.dailyCallCap = &fakeSaver{}, 100
-	tbl.setPace(1e-6)
+	tbl.pace = 1e-6
 
 	rows := watchRows(t, tbl)
 	tbl.playHand(context.Background())
@@ -345,7 +351,7 @@ func allRunning(cfgs []tableConfig) []tableConfig {
 
 func testTables(cfgs ...tableConfig) ([]*Table, *hub) {
 	h, f := newHub(), &floor{dailyCallCap: 1000}
-	f.setPace(1e-6)
+	f.pace = 1e-6
 	var out []*Table
 	for i, cfg := range cfgs {
 		tbl := NewTable(h, f, cfg, i, &fakeSaver{}, nil)
@@ -691,7 +697,7 @@ func TestAFinishedHandSaysWhenTheNextOneIsDealt(t *testing.T) {
 	}
 	tbl := testTable(t)
 	tbl.pause = func(time.Duration) {}
-	tbl.setPace(0.1)
+	tbl.pace = 0.1
 	tbl.gs = game.NewGame(game.GameConfig{PlayerNames: []string{"A", "B", "C"}, StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}})
 	if _, err := tbl.dealHand(); err != nil {
 		t.Fatal(err)

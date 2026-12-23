@@ -16,7 +16,7 @@ const PROMPT = 'Blinds 5/10.\n\nYou are Player 3 (UTG), 2,000 (200 BB), holding 
 const REPLY = 'ACTION: raise\nAMOUNT: 30\nREASON: Ace-king opens from early position.';
 const player = (i: number, o: Partial<PlayerState> = {}): PlayerState => ({ id: `p${i}`, name: `M${i}`, stack: 2000, status: 'active', currentBet: 0, isButton: false, position: '', winnings: 0, ...o });
 const state = (hand = 7): GameState => ({
-  handNumber: hand, street: 'preflop', pot: 15, communityCards: [], currentPlayerIdx: 2, buttonIdx: 9 - 1,
+  handNumber: hand, street: 'preflop', pot: 15, communityCards: [], currentPlayerIdx: 2,
   players: [player(0, { currentBet: 5 }), player(1, { currentBet: 10 }), player(2), player(3), player(4), player(5), player(6), player(7), player(8)],
   stakes: { smallBlind: 5, bigBlind: 10 }, gameStartTime: '',
 });

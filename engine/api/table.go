@@ -154,7 +154,7 @@ func (t *Table) publish() {
 		ButtonCards:   append([]ButtonCardPayload{}, t.buttonCards...),
 		ButtonWinner:  t.buttonWinner,
 	}
-	row.State.Pace = t.Pace()
+	row.State.Pace = t.pace
 	if t.notice.Kind != "" {
 		row.Notice = &t.notice
 	}
