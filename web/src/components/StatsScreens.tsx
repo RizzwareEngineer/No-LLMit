@@ -4,7 +4,7 @@ import { memo, startTransition, useEffect, useRef, useState, useSyncExternalStor
 import { flushSync } from 'react-dom';
 import type { LiveTable, StatsResponse } from '@/lib/stats';
 import { isPhone, onLayoutChange } from '@/lib/layout';
-import { ABOUT_WINDOW, END_SCREEN, SCREENS, WINDOW, backOf } from '@/lib/statsScreens';
+import { ABOUT_WINDOW, END_SCREEN, SCREENS, WINDOW } from '@/lib/statsScreens';
 import { TEXT } from '@/lib/tokens';
 
 let StatsSections: typeof import('@/components/StatsSections').default | null = null;
@@ -67,7 +67,7 @@ function StatsHold({ phone, failed, ref }: { phone: boolean; failed: boolean; re
   return (
     <div ref={ref} className="stats-room relative isolate w-full">
       {SCREENS.map(id => (
-        <div key={id} id={id} data-screen data-end={id === END_SCREEN || undefined} data-back={backOf(id)} aria-hidden={!failed || undefined} className="relative h-svh snap-start snap-always">{note}</div>
+        <div key={id} id={id} data-screen data-end={id === END_SCREEN || undefined} aria-hidden={!failed || undefined} className="relative h-svh snap-start snap-always">{note}</div>
       ))}
     </div>
   );

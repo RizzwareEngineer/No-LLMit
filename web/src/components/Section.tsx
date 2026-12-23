@@ -131,7 +131,6 @@ export function StatsZoom({ children }: { children: React.ReactNode }) {
 export const GLIDE_MS = 500;
 const glideEase = cubicBezier(...EASE_CURVE);
 export const GLIDE = { duration: GLIDE_MS / 1000, ease: (t: number) => { const v = glideEase(t); return v > 1 - 3e-4 ? 1 : v; } } as const;
-export const NONE = { duration: 0 } as const;
 export const OUT = { duration: 0.12, ease: 'easeOut' } as const;
 
 export default function Panel({
@@ -143,8 +142,7 @@ export default function Panel({
   covered = false,
   away = {},
   lifted = false,
-  snap = false,
-  fit,
+  landed = false,
   blank = false,
   onOpen,
   className = '',
@@ -158,8 +156,7 @@ export default function Panel({
   covered?: boolean;
   away?: { x?: number; y?: number };
   lifted?: boolean;
-  snap?: boolean;
-  fit?: number | 'content';
+  landed?: boolean;
   blank?: boolean;
   onOpen: () => void;
   className?: string;
@@ -170,11 +167,10 @@ export default function Panel({
     e.preventDefault();
     onOpen();
   };
-  const move = snap ? NONE : GLIDE;
-  const place = `${focused}|${covered}|${fit}`;
+  const place = `${focused}|${covered}`;
   const [cell, size, attrs] = useRememberedBox<HTMLDivElement>(id, !blank);
   const hands = extra !== undefined;
-  const [landed, setLanded] = useState(place);
+  const opened = focused && hands;
   const scroller = useRef<HTMLDivElement>(null);
   const [held, setHeld] = useState<number>();
   useLayoutEffect(() => {
@@ -194,15 +190,15 @@ export default function Panel({
       layoutDependency={place}
       initial={false}
       animate={covered ? { x: (away.x ?? 0) * innerWidth / statsZoom(), y: (away.y ?? 0) * innerHeight / statsZoom() } : { x: 0, y: 0 }}
-      transition={move}
+      transition={GLIDE}
       className={`flex flex-col min-h-0 min-w-0 ${className}`}
     >
     <motion.section
       layout
       layoutDependency={place}
       initial={false}
-      transition={move}
-      onLayoutAnimationComplete={focused ? () => { setLanded(place); window.dispatchEvent(new CustomEvent('glideend', { detail: id })); } : undefined}
+      transition={GLIDE}
+      onLayoutAnimationComplete={focused ? () => window.dispatchEvent(new CustomEvent('glideend', { detail: id })) : undefined}
       id={id}
       aria-labelledby={`${id}-title`}
       inert={covered}
@@ -211,23 +207,23 @@ export default function Panel({
         if (!(e.target as Element).closest('a, button, select, input, label')) open(e);
       } : undefined}
       onKeyDown={overview ? e => (e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget && open(e) : undefined}
-      className={`${CARD} overflow-hidden ${!focused ? 'relative flex-1' : fit === undefined ? 'absolute inset-0' : `absolute inset-x-0 inset-y-0 mb-auto max-h-full ${fit === 'content' ? 'h-fit' : ''}`} ${lifted ? 'z-20' : 'z-0'} ${overview ? 'cursor-pointer' : ''} ${blank ? '[&>*]:invisible' : ''}`}
-      style={{ boxShadow: CARD_SHADOW, height: focused && typeof fit === 'number' ? fit : undefined }}
+      className={`${CARD} overflow-hidden ${focused ? 'absolute inset-0' : 'relative flex-1'} ${opened ? 'outline-none' : ''} ${lifted ? 'z-20' : 'z-0'} ${overview ? 'cursor-pointer' : ''} ${blank ? '[&>*]:invisible' : ''}`}
+      style={{ boxShadow: CARD_SHADOW }}
     >
-      <motion.div layout="position" layoutDependency={place} transition={move} className={HEADER}>
+      <motion.div layout="position" layoutDependency={place} transition={GLIDE} className={HEADER}>
         <h2 id={`${id}-title`} className={TITLE} style={{ color: TEXT }}>
-          <span className="hover:underline">{title}</span>
+          <span className={opened ? '' : 'hover:underline'}>{title}</span>
         </h2>
         <div className="relative flex items-center gap-s4 min-w-0">
           {aside}
           <AnimatePresence initial={false}>
-            {extra && <Swap key="extra" snap={snap}>{extra}</Swap>}
-            {hands && overview && <Swap key="open" snap={snap} stay>{OPEN}</Swap>}
+            {extra && <Swap key="extra">{extra}</Swap>}
+            {hands && overview && <Swap key="open" stay>{OPEN}</Swap>}
           </AnimatePresence>
           {!hands && overview && OPEN}
         </div>
       </motion.div>
-      <motion.div ref={scroller} layout layoutDependency={place} layoutScroll transition={move} className={`panel-scroll flex-1 min-h-0 min-w-0 flex flex-col [&>*]:shrink-0 ${focused && (!hands || snap || landed === place) ? `overflow-auto ${hands ? '' : 'md:overflow-clip'}` : 'overflow-hidden'}`}>
+      <motion.div ref={scroller} layout layoutDependency={place} layoutScroll transition={GLIDE} className={`panel-scroll flex-1 min-h-0 min-w-0 flex flex-col [&>*]:shrink-0 ${focused && (!hands || landed) ? `overflow-auto ${hands ? '' : 'md:overflow-clip'}` : 'overflow-hidden'}`}>
         {children}
       </motion.div>
     </motion.section>
@@ -255,10 +251,10 @@ function stepFade(el: HTMLElement, to: number, [ms, delay]: readonly [number, nu
   return () => cancelAnimationFrame(id);
 }
 
-function Swap({ snap, stay = false, children }: { snap: boolean; stay?: boolean; children: React.ReactNode }) {
+function Swap({ stay = false, children }: { stay?: boolean; children: React.ReactNode }) {
   const [present, safeToRemove] = usePresence();
   const first = useContext(PresenceContext)?.initial === false;
-  const [shown, setShown] = useState<boolean | null>(snap || first || null);
+  const [shown, setShown] = useState<boolean | null>(first || null);
   const [start] = useState(shown ? 1 : 0);
   const live = useRef(present);
   useLayoutEffect(() => { live.current = present; });
@@ -277,7 +273,6 @@ function Swap({ snap, stay = false, children }: { snap: boolean; stay?: boolean;
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el || shown === null) return;
-    if (shown && snap) { el.style.setProperty('--fade', '1'); return; }
     return stepFade(el, shown ? 1 : 0, shown ? IN_FADE : OUT_FADE, () => { if (!live.current) safeToRemove?.(); });
   }, [shown]); // eslint-disable-line react-hooks/exhaustive-deps
   return (

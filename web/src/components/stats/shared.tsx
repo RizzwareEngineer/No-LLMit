@@ -89,9 +89,9 @@ function useProfilesAt(tl: Timeline | null, models: ModelStats[]) {
   );
 }
 
-export function SyncedProfiles({ tl, models, seated, mini = false, snap = false, view }: { tl: Timeline | null; models: ModelStats[]; seated?: string[]; mini?: boolean; snap?: boolean; view: [TableView, React.Dispatch<React.SetStateAction<TableView>>] }) {
+export function SyncedProfiles({ tl, models, seated, mini = false, view }: { tl: Timeline | null; models: ModelStats[]; seated?: string[]; mini?: boolean; view: [TableView, React.Dispatch<React.SetStateAction<TableView>>] }) {
   const { shown, pending, hand } = useProfilesAt(tl, models);
-  return <div {...syncAttrs(tl, hand)} className="contents"><StatsTable models={shown} seated={seated} pending={pending} mini={mini} snap={snap} view={view} /></div>;
+  return <div {...syncAttrs(tl, hand)} className="contents"><StatsTable models={shown} seated={seated} pending={pending} mini={mini} view={view} /></div>;
 }
 
 const SLIDE_MS = SLIDE.duration * 1000 + 20;
