@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { PlayerState } from '@/lib/api';
+import type { PlayerStatePayload } from '@/lib/contract';
 import type { DisplayState } from '@/lib/stream';
 import { type Said, NOTHING_SAID, chanceText, saidAfter, seatsOf, statusWord } from './seats';
 
-const player = (more: Partial<PlayerState> = {}): PlayerState => ({ id: 'p', name: 'Kimi', stack: 100, status: 'active', currentBet: 0, isButton: false, position: 'BTN', winnings: 0, ...more });
+const player = (more: Partial<PlayerStatePayload> = {}): PlayerStatePayload => ({ id: 'p', name: 'Kimi', stack: 100, status: 'active', currentBet: 0, isButton: false, position: 'BTN', winnings: 0, ...more });
 const hand = { number: 7, fillIn: true, cardsLandAt: undefined };
-const table = (players: PlayerState[], more: Partial<Parameters<typeof seatsOf>[0]> = {}) =>
+const table = (players: PlayerStatePayload[], more: Partial<Parameters<typeof seatsOf>[0]> = {}) =>
   seatsOf({ players, currentPlayerIdx: 0, winnersByIdx: {}, buttonDetermination: null, ended: false, runOut: false, dealing: false, ...more }, hand);
 
 describe('the seats', () => {

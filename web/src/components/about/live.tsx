@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, useContext, useMemo, useRef, useState } from 'react';
+import { heldAfter } from './hold';
 import { EMPTY_LOG, logDecisions, type DataLog } from './log';
 import PokerTable, { type PokerTableProps } from '@/components/table/PokerTable';
 import { Caption } from '@/components/table/ReasoningPanel';
@@ -27,10 +28,9 @@ export function useLiveValue(g: Game, tableKey: string | null): LiveValue {
 
 export function LiveHold({ on, children }: { on: boolean; children: React.ReactNode }) {
   const live = useContext(LiveCtx);
-  const [held, setHeld] = useState({ live, on, wake: 0 });
-  if (on && (held.live !== live || !held.on)) setHeld({ live, on, wake: held.on || held.live === live ? held.wake : held.wake + 1 });
-  if (!on && held.on) setHeld({ ...held, on });
-  const shown = on ? live : held.live, wake = on && !held.on && held.live !== live ? held.wake + 1 : held.wake;
+  const [was, setHeld] = useState({ shown: live, on, wake: 0 });
+  const held = heldAfter(was, live, on), { shown, wake } = held;
+  if (held !== was) setHeld(held);
   const value = useMemo(() => (shown ? { ...shown, wake } : null), [shown, wake]);
   return <LiveCtx.Provider value={value}>{children}</LiveCtx.Provider>;
 }

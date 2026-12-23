@@ -103,7 +103,7 @@ const engine = (base = BASE) => new FakeEngine(base, CHANGES);
 
 const firstVisit = (e: FakeEngine, k: number) => {
   const c = client();
-  c.s.connect().catch(() => {});
+  c.s.connect();
   const es = opened.at(-1)!;
   es.open();
   es.deliver(e.serve(es.url));
@@ -166,7 +166,7 @@ describe('a dropped stream resumes where it left off and ends in the same state 
 
   it('asks for everything when it dropped before the first update was complete, and again from its old place when a resumed one was cut between the tables and the statistics', () => {
     const e = engine(), b = client();
-    b.s.connect().catch(() => {});
+    b.s.connect();
     const cut = opened.at(-1)!;
     cut.open();
     cut.deliver(e.serve(cut.url).slice(0, 1));
@@ -220,7 +220,7 @@ describe('a dropped stream resumes where it left off and ends in the same state 
     early.deliver(e.serve(early.url));
     early.deliver(e.live(15));
     const b = client();
-    b.s.connect().catch(() => {});
+    b.s.connect();
     expect(opened.length, 'the early stream is adopted, not reopened').toBe(1);
     early.deliver(e.live(17));
     early.drop();

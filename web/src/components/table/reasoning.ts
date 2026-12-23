@@ -1,5 +1,5 @@
 import { actionLabel, actionWord, carriesAmount } from "@/lib/actions";
-import { formatAmount } from "@/lib/amounts";
+import { formatAmount } from "@/lib/format";
 import type { DisplayState } from "@/lib/stream";
 
 export type SpokenMove = { label: string; amount: number | null; reason: string; sentence: string };

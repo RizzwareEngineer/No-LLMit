@@ -1,7 +1,8 @@
 "use client";
 
 import NumberFlow from "@number-flow/react";
-import { amountParts, formatAmount, useAmountTexts, useBigBlind } from "@/lib/amounts";
+import { amountParts, useAmountTexts, useBigBlind } from "@/lib/amounts";
+import { formatAmount } from "@/lib/format";
 
 const LOOK = {
   phone: { box: 'h-[30px] px-s3', label: '', amount: 'text-body leading-5' },

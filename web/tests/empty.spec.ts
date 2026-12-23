@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { EMPTY_ENGINE_URL, STATS_ENGINE_URL } from './fixture/ports';
-import { engineSnapshot, engineStats, DEFAULT_TABLE, routeToEmptyEngine, routeToStatsEngine } from './fixture/table';
+import { engineSnapshot, engineStats, DEFAULT_TABLE, routeToEmptyEngine, routeToStatsEngine, settled } from './fixture/table';
 
 const NO_HANDS = 'No hands played yet.';
 const dialog = (page: Page) => page.locator('dialog[open]');
@@ -8,7 +8,7 @@ const trends = (page: Page) => page.locator('#race-panel');
 const seatedAt = async (engine: string) => (await engineSnapshot(engine)).tables[DEFAULT_TABLE].state.players.map(p => p.name);
 const openTrends = async (page: Page) => {
   await trends(page).click({ position: { x: 30, y: 20 } });
-  await expect(page.locator('.stats-room[data-glide]')).toHaveCount(0);
+  await settled(page);
   await expect(trends(page)).toBeFocused();
 };
 const showStats = async (page: Page) => {
@@ -17,7 +17,7 @@ const showStats = async (page: Page) => {
 };
 const openFromMatchups = async (page: Page, name: string) => {
   await page.locator('#pairwise-panel').click({ position: { x: 30, y: 20 } });
-  await expect(page.locator('.stats-room[data-glide]')).toHaveCount(0);
+  await settled(page);
   await page.locator(`#pairwise-panel [data-row-name][data-model="${name}"]`).click();
 };
 const names = async (page: Page, name: string) => {
@@ -35,7 +35,7 @@ test('before the first hand, Trends says that no hand has been played, small and
   await openTrends(page);
   await expect(trends(page).getByText(NO_HANDS)).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(page.locator('.stats-room[data-glide]')).toHaveCount(0);
+  await settled(page);
   await openFromMatchups(page, name);
   await names(page, name);
   await expect(dialog(page)).toContainText(NO_HANDS);

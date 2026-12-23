@@ -6,7 +6,7 @@ import { signed } from '../src/lib/format';
 import type { ModelStats } from '../src/lib/stats';
 import { onTable, parse, sampleAt } from '../src/components/replay/timeline';
 import { CROWD_ENGINE_URL, STATS_ENGINE_URL } from './fixture/ports';
-import { engineStats, expectAtRest, routeToCrowdEngine, routeToStatsEngine } from './fixture/table';
+import { engineStats, expectAtRest, routeToCrowdEngine, routeToStatsEngine, settled } from './fixture/table';
 
 const chart = (page: Page) => page.getByRole('group', { name: /^bb\/100 over hands played/ });
 const lines = (page: Page) => chart(page).locator('path[fill="none"]:not([stroke-dasharray])');
@@ -52,7 +52,7 @@ test('a filter of the opened Trends chart changes which lines are drawn, the too
   expect(Math.min(open.length, closed.length)).toBeGreaterThan(0);
   await openTrends(page);
   await page.getByRole('heading', { name: 'Trends' }).click();
-  await expect(page.locator('.stats-room[data-glide]')).toHaveCount(0);
+  await settled(page);
   await expect(legend(page).getByRole('button')).toHaveCount(seated.length);
   await expectLines(page, seated.length);
 
@@ -107,7 +107,7 @@ for (const { range, hands } of [{ range: 'Last 100', hands: [40, 700] }, { range
   test(`a replay with "${range}" draws the lines`, async ({ page }) => {
     await openTrends(page);
     await page.getByRole('heading', { name: 'Trends' }).click();
-    await expect(page.locator('.stats-room[data-glide]')).toHaveCount(0);
+    await settled(page);
     await page.getByRole('group', { name: 'Hands shown' }).getByRole('button', { name: range, exact: true }).click();
     await page.getByRole('button', { name: 'Replay', exact: true }).first().click();
     await page.getByRole('button', { name: 'Pause', exact: true }).first().click();
@@ -124,7 +124,7 @@ test('with fewer than 100 hands, each line ends at the height of its value', asy
   const best = [...models as ModelStats[]].sort((a, b) => b.bb100 - a.bb100).map(m => m.bb100);
   await openTrends(page, routeToStatsEngine);
   await page.getByRole('heading', { name: 'Trends' }).click();
-  await expect(page.locator('.stats-room[data-glide]')).toHaveCount(0);
+  await settled(page);
   await expectLines(page, best.length);
   await expect.poll(async () => {
     const ends = await lines(page).evaluateAll(paths => paths.map(p => Number(p.getAttribute('d')!.split(',').at(-1))));
@@ -149,7 +149,7 @@ async function handsAcross(page: Page, point: (x: number, y: number) => Promise<
 async function openedTrends(page: Page) {
   await openTrends(page);
   await page.getByRole('heading', { name: 'Trends' }).click();
-  await expect(page.locator('.stats-room[data-glide]')).toHaveCount(0);
+  await settled(page);
   const { x, y, width, height } = (await chart(page).boundingBox())!;
   return { at: (share: number) => [x + width * share, y + height - 4] as const, width };
 }

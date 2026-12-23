@@ -40,7 +40,7 @@ describe("the stream client's reconnect loop", () => {
   const start = () => {
     const s = new GameStream(), statuses: string[] = [];
     s.onStatus = st => statuses.push(st);
-    s.connect().catch(() => {});
+    s.connect();
     return { s, statuses };
   };
 
@@ -172,7 +172,7 @@ describe('the rows of the stream as the tables on screen', () => {
   it('builds one table from a sequence of rows', () => {
     const cards = [{ playerName: 'A', card: 'Ah' }, { playerName: 'B', card: 'Kd' }];
     let t = go({}, rowOf(state(1), { notice: { kind: 'outage', message: 'down' } }), 100);
-    expect(t[T]).toEqual({ ...EMPTY_TABLE, gameState: state(1), notice: { kind: 'outage', message: 'down' } });
+    expect(t[T]).toEqual({ ...EMPTY_TABLE, key: T, gameState: state(1), notice: { kind: 'outage', message: 'down' } });
     t = go(t, rowOf(state(1), { buttonCards: cards }), 500);
     expect(t[T].buttonDetermination).toEqual({ cards, winnerName: null, isComplete: false });
     t = go(t, rowOf(state(1), { buttonCards: cards, buttonWinner: { playerName: 'A' } }), 600);

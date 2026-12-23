@@ -1,6 +1,7 @@
 import { type Page, expect, test } from '@playwright/test';
 import type { StatsPayload, StreamFrame, TablePayload } from '../../src/lib/contract';
 import { CROWD_ENGINE_URL, ENGINE_URL, FROZEN_URL, EMPTY_ENGINE_URL, STATS_ENGINE_URL } from './ports';
+import { blockReader, frameIn } from './stream';
 
 const RANKS: Record<string, string> = { A: 'Ace', K: 'King', Q: 'Queen', J: 'Jack', T: '10' };
 const SUITS: Record<string, string> = { h: 'hearts', d: 'diamonds', c: 'clubs', s: 'spades' };
@@ -39,8 +40,6 @@ export async function routeToFrozenEngine(page: Page): Promise<FrozenClient> {
 
 export type Snapshot = { now: number; tables: Record<string, TablePayload> };
 
-const frameIn = (block: string) => JSON.parse(block.slice('data: '.length).split('\n')[0]) as StreamFrame;
-
 export const frozenAction = async () => frameIn(await (await fetch(`${FROZEN_URL}/__frozen/action`)).text()) as Snapshot;
 export const routeToStatsEngine = (page: Page) => routeEngineTo(page, STATS_ENGINE_URL);
 export const routeToEmptyEngine = (page: Page) => routeEngineTo(page, EMPTY_ENGINE_URL);
@@ -53,17 +52,11 @@ export async function* liveFrames(engine: string): AsyncGenerator<StreamFrame, v
   try {
     const response = await fetch(`${engine}/live`, { signal: controller.signal });
     const reader = response.body!.getReader();
-    const decoder = new TextDecoder();
-    let text = '';
+    const decoder = new TextDecoder(), read = blockReader();
     for (;;) {
       const { value, done } = await reader.read();
       if (done) return;
-      text += decoder.decode(value, { stream: true });
-      for (let end = text.indexOf('\n\n'); end >= 0; end = text.indexOf('\n\n')) {
-        const block = text.slice(0, end);
-        text = text.slice(end + 2);
-        if (block.startsWith('data: ')) yield frameIn(block);
-      }
+      for (const block of read(decoder.decode(value, { stream: true }))) yield frameIn(block);
     }
   } finally {
     controller.abort();
@@ -120,6 +113,11 @@ export function readPnl(page: Page): Promise<{ names: string[]; amounts: string[
     };
   });
 }
+
+export const settled = (page: Page) => expect(page.locator('.stats-room[data-glide]')).toHaveCount(0);
+export const overview = (page: Page) => page.getByRole('link', { name: /^Table / });
+export const dpad = (page: Page) => page.getByRole('group', { name: 'Neighbour tables' });
+export const allTables = (page: Page) => dpad(page).getByRole('button', { name: 'All tables' });
 
 export const statusRow = (page: Page) => page.locator('section[data-screen] [data-status-row]').first();
 

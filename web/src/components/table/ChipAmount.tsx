@@ -2,7 +2,8 @@
 
 import { ChipColumns, useFar } from "./StackGlyph";
 import { Held } from "@/components/ui";
-import { formatAmount, useAmountTexts, useBigBlind } from "@/lib/amounts";
+import { useAmountTexts, useBigBlind } from "@/lib/amounts";
+import { formatAmount } from "@/lib/format";
 import { FELT_ROOM } from "./chips";
 import { SPACE } from "@/lib/spacing";
 import { TEXT } from "@/lib/tokens";
