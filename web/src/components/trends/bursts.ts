@@ -1,5 +1,5 @@
 import { modelColor } from '@/lib/families';
-import { replaySpeed } from '@/lib/replayPlayer';
+import { replaySpeed } from '@/components/replay/replayPlayer';
 import { EASE } from '@/lib/tokens';
 
 const BURST = { dots: 8, size: 5, reach: 12, ms: 900 }, LEAD_BURST = { dots: 14, size: 7, reach: 20, ms: 1600 };

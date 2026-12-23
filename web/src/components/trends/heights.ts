@@ -1,4 +1,4 @@
-import { robustRange } from '@/lib/series';
+import { robustRange } from './series';
 import type { Line, Span } from './lines';
 
 const STIFFNESS = 3.5;

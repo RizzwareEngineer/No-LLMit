@@ -4,8 +4,8 @@ import { useMemo, useState } from "react";
 import { useReducedMotion } from "motion/react";
 import type { PlayerState } from "@/lib/api";
 import { useLayout } from "@/lib/layout";
-import { broughtIn, cardsLandAt, isDealt, shownAfter } from "@/lib/tableMotion";
-import type { Hand } from "@/components/table/seats";
+import { broughtIn, cardsLandAt, isDealt, shownAfter } from "./flights";
+import type { Hand } from "./seats";
 
 export function useHand({ view, epoch, number, players, still }: { view: string | null | undefined; epoch: number; number: number; players: PlayerState[]; still: boolean }): Hand {
   const reduce = useReducedMotion(), layout = useLayout();

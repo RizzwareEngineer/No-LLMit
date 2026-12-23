@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { animate } from 'motion/react';
-import { replaySpeed } from '@/lib/replayPlayer';
+import { replaySpeed } from '@/components/replay/replayPlayer';
 import { EASE_CURVE } from '@/lib/tokens';
 import { intersectingNow } from '@/lib/visible';
 import { type Glide, type Scene, between, nextGlide } from './glide';

@@ -2,9 +2,9 @@
 
 import { useEffect, useEffectEvent, useRef } from "react";
 import { RIFFLE, playSound } from "@/lib/sound";
-import { type DeckChange, type Moment, type Pause, type WatchedFrom, shuffleOf, shuffleWait } from "@/lib/tableMotion";
-import { onScreen, rootOf } from "@/components/table/onScreen";
-import { useOnScreenChange } from "@/components/table/useOnScreenChange";
+import { type DeckChange, type Moment, type Pause, type WatchedFrom, shuffleOf, shuffleWait } from "./flights";
+import { onScreen, rootOf } from "./onScreen";
+import { useOnScreenChange } from "./useOnScreenChange";
 
 type Due = { at: string; timer: ReturnType<typeof setTimeout> } | null;
 const cancel = (due: { current: Due }) => {

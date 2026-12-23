@@ -1,6 +1,6 @@
-import { type Metric, band, series } from '@/lib/series';
+import { type Metric, band, series } from './series';
 import { type ModelStats, ciHalf } from '@/lib/stats';
-import { type Timeline, onTable, playedAt, sampleAt } from '@/lib/timeline';
+import { type Timeline, onTable, playedAt, sampleAt } from '@/components/replay/timeline';
 
 export type Line = [hand: number, value: number][];
 export type Span = [from: number, to: number];

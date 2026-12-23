@@ -1,6 +1,6 @@
 import { useLayoutEffect } from 'react';
-import { MINI_CHROME } from '@/components/StatsTable';
-import { useTiles } from '@/components/stats/tileMoves';
+import { MINI_CHROME } from '@/components/profiles/Profiles';
+import { useTiles } from '@/components/paging/tileMoves';
 import { remember, remembered } from '@/lib/boxes';
 
 const NAMES = [

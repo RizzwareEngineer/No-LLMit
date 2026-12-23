@@ -1,4 +1,4 @@
-import { crossing } from '@/lib/timeline';
+import { crossing } from '@/components/replay/timeline';
 import type { Line } from './lines';
 
 const MARK_SECONDS = 4, NEXT_MARK_SECONDS = 3, SAME_PAIR_SECONDS = 12;

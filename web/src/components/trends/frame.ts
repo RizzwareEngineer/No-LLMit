@@ -1,5 +1,5 @@
-import { stack } from '@/lib/endLabels';
-import { H, W } from '@/lib/series';
+import { stack } from './labelStack';
+import { H, W } from './series';
 import { TYPE } from '@/lib/type';
 import type { Drawn } from './glide';
 import type { Line, Span } from './lines';

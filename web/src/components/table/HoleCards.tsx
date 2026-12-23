@@ -1,8 +1,8 @@
 "use client";
 
 import { motion } from "motion/react";
-import Card from "@/components/Card";
-import { CARD_CLASS } from "@/lib/sizes";
+import Card from "./Card";
+import { CARD_CLASS } from "@/lib/tableSizes";
 
 const FACE_DOWN = ['', ''];
 

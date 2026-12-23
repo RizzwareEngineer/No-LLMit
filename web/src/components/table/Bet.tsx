@@ -1,9 +1,9 @@
 "use client";
 
 import type { CSSProperties } from "react";
-import ChipAmount from "@/components/table/ChipAmount";
+import ChipAmount from "./ChipAmount";
 import { formatAmount, useBigBlind } from "@/lib/amounts";
-import { topChip } from "@/lib/chips";
+import { topChip } from "./chips";
 import { SPACE } from "@/lib/spacing";
 
 type BetProps = { seat: number; amount: number; style: CSSProperties };

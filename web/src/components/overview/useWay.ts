@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useReducer, useState } from 'react';
-import { NO_OVERVIEW, hasOverview, tableOnStage, targetOf, wayAfter } from '@/lib/overviewMachine';
+import { NO_OVERVIEW, hasOverview, tableOnStage, targetOf, wayAfter } from './overviewMachine';
 import { runningTables } from '@/lib/stream';
 import { clearFocus, defaultTableOf, useFocusParam, useTablesOverview } from '@/lib/tableSwitches';
 import type { KeyedTable } from '@/lib/tables';

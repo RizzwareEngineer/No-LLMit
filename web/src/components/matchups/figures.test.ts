@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { noHandsRow } from '@/lib/stats';
 import { changedFigures, figuresOf } from './figures';
-import { matchupsOf } from './matchups';
+import { matchupsOf } from './rows';
 
 const rows = matchupsOf([
   { ...noHandsRow('A'), hands: 500, bb100: 1234.5, vs: { B: { hands: 500, net_chips: 61725, pots: 9 } } },

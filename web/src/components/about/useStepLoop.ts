@@ -1,5 +1,5 @@
 import { useEffect, useReducer, useState } from 'react';
-import { LOOP_START, STEP_MS, loopAfter, loopRuns, loopShows } from '@/lib/aboutSteps';
+import { LOOP_START, STEP_MS, loopAfter, loopRuns, loopShows } from './steps';
 import { intersectingNow, useTabVisible } from '@/lib/visible';
 
 export function useOnScreen(ref: React.RefObject<Element | null>) {

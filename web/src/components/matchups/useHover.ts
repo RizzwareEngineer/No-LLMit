@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { type MatchupRow, isStep, nextPlace } from '@/components/matchups/matchups';
+import { type MatchupRow, isStep, nextPlace } from './rows';
 
 export type Spot = { row: string | null; col: string; at: DOMRect; host: HTMLElement };
 

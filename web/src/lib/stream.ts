@@ -147,13 +147,6 @@ export function applyStats(held: StatsResponse | null, payload: StatsResponse | 
   return { ...envelope, ...(merged.length ? { tables: merged } : {}), models: model_names.flatMap(name => byName.get(name) ?? []) };
 }
 
-export const typingMs = (chars: number, pace?: number) => (pace && pace > 0 ? pace : 1) * Math.min(25, 15000 / Math.max(chars, 1));
-
-export const typedSoFar = (text: string, key: string, began: { key: string; at: number } | null, now: number, pace?: number) => {
-  if (!key || !began || began.key !== key) return 0;
-  return Math.min(text.length + 1, Math.floor((now - began.at) / typingMs(text.length, pace)));
-};
-
 const arrivedClocks: Clock[] = [];
 const dealChains = new Map<string, number[]>();
 const recent = <T>(xs: T[], x: T, n: number) => { if (xs.at(-1) !== x) { xs.push(x); if (xs.length > n) xs.shift(); } };

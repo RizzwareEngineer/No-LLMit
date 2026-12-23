@@ -1,5 +1,5 @@
 import { figureEms } from '@/lib/format';
-import { SAMPLE, cardMatrix, figureStep, gaps, matrixWidth, scaled, tileHeight } from '@/lib/matrixFit';
+import { SAMPLE, cardMatrix, figureStep, gaps, matrixWidth, scaled, tileHeight } from './matrixFit';
 import { SPACE } from '@/lib/spacing';
 import { TYPE, stepAtMost } from '@/lib/type';
 

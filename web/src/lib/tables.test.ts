@@ -4,8 +4,7 @@ import type { GameState } from './api';
 import type { StreamFrame } from './contract';
 import { applyTables, tableFor } from './stream';
 import { DEFAULT_TABLE, defaultTableOf } from './tableSwitches';
-import { byStakesThenDepth, neighbourKey, placeOf, sortKeys, specOfKey } from './tableGrid';
-import { keyedTables } from './tables';
+import { byStakesThenDepth, keyedTables, sortKeys, specOfKey } from './tables';
 
 const stateOf = (smallBlind: number, bigBlind: number, more: Partial<GameState> = {}) => ({ handNumber: 1, players: [], stakes: { smallBlind, bigBlind }, ...more }) as unknown as GameState;
 const LINEUP: [string, number, number, number][] = [['1-2-200bb', 1, 2, 400], ['5-10-200bb', 5, 10, 2000], ['25-50-200bb', 25, 50, 10000], ['50-100-100bb', 50, 100, 10000]];
@@ -73,28 +72,5 @@ describe("the overview's order", () => {
     expect(sortKeys(['2-10-100bb', '5-10-100bb', '1-10-500bb'])).toEqual(['1-10-500bb', '2-10-100bb', '5-10-100bb']);
     expect(sortKeys(['odd', '5-10-200bb', 'other'])).toEqual(['5-10-200bb', 'odd', 'other']);
     expect(byStakesThenDepth('odd', 'other')).toBe(0);
-  });
-});
-
-describe("a table's neighbours", () => {
-  const rows = [['a', 'b', 'c'], ['d', 'e']];
-
-  it('are left and right in its own row, and the nearest table across in the row above or below, a short row centred, the left one of two as near', () => {
-    expect([neighbourKey(rows, 'b', 'left'), neighbourKey(rows, 'b', 'right')]).toEqual(['a', 'c']);
-    expect(neighbourKey(rows, 'd', 'right')).toBe('e');
-    expect(placeOf(rows, 'd')).toEqual([0.5, 1]);
-    expect(neighbourKey(rows, 'b', 'down')).toBe('d');
-    expect(neighbourKey(rows, 'c', 'down')).toBe('e');
-    expect(neighbourKey(rows, 'd', 'up')).toBe('a');
-    expect(neighbourKey(rows, 'e', 'up')).toBe('b');
-  });
-
-  it('are none past the ends of a row, past the top or the bottom row, and for a table not on the grid', () => {
-    expect(neighbourKey(rows, 'a', 'left')).toBeNull();
-    expect(neighbourKey(rows, 'c', 'right')).toBeNull();
-    expect(neighbourKey(rows, 'a', 'up')).toBeNull();
-    expect(neighbourKey(rows, 'e', 'down')).toBeNull();
-    expect(neighbourKey(rows, 'zz', 'left')).toBeNull();
-    expect(placeOf(rows, 'zz')).toBeNull();
   });
 });

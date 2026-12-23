@@ -1,14 +1,14 @@
 "use client";
 
-import PhoneFelt from "@/components/table/PhoneFelt";
-import PhoneSeat, { LOGO_RIM } from "@/components/table/PhoneSeat";
-import SeatStats from "@/components/SeatStats";
-import { GRID } from "@/components/TableFelt";
-import { PhoneBet } from "@/components/table/Bet";
-import type { Felt } from "@/components/table/felt";
-import type { Said, Seat } from "@/components/table/seats";
-import { useSeatCard } from "@/components/table/useSeatCard";
-import { FELT, LOGO, MIDDLE, POT_TOP, SEAT_SPOTS, type Spot, css, seatPlace } from "@/lib/phoneTable";
+import PhoneFelt from "./PhoneFelt";
+import PhoneSeat, { LOGO_RIM } from "./PhoneSeat";
+import SeatStats from "./SeatStats";
+import { GRID } from "./DeskFelt";
+import { PhoneBet } from "./Bet";
+import type { Felt } from "./felt";
+import type { Said, Seat } from "./seats";
+import { useSeatCard } from "./useSeatCard";
+import { FELT, LOGO, MIDDLE, POT_TOP, SEAT_SPOTS, type Spot, css, seatPlace } from "./phonePlaces";
 import type { ModelStats } from "@/lib/stats";
 import type { Clock } from "@/lib/stream";
 

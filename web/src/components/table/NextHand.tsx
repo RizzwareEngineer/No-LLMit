@@ -2,7 +2,7 @@
 
 import { useRef } from "react";
 import { CircleNotch } from "@phosphor-icons/react";
-import { useSecondsDraw } from "@/hooks/useSecondsDraw";
+import { useSecondsDraw } from "./useSecondsDraw";
 import { arrivedDealAt } from "@/lib/stream";
 import { BLUE, SHADOW, TEXT } from "@/lib/tokens";
 

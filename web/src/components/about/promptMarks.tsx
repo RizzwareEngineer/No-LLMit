@@ -1,5 +1,5 @@
-import type { ReplyPart } from '@/lib/aboutTurn';
-import type { PromptSection } from '@/components/about/promptSections';
+import type { ReplyPart } from './rowGroups';
+import type { PromptSection } from './promptSections';
 
 export type Mark = { sel: string; part: string; look: 'part' | 'spot' };
 

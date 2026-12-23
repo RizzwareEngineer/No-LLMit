@@ -1,8 +1,8 @@
 import { NAMES, STRIP, TOTALS } from '@/components/matchups/size';
-import { MINI_CHROME } from '@/components/StatsTable';
-import { SEATS } from '@/lib/constants';
-import { gaps, muColumn, muRow } from '@/lib/matrixFit';
-import { H, W } from '@/lib/series';
+import { MINI_CHROME } from '@/components/profiles/Profiles';
+import { SEATS } from '@/lib/tables';
+import { gaps, muColumn, muRow } from '@/components/matchups/matrixFit';
+import { H, W } from '@/components/trends/series';
 
 export const ASIDE = 'flex flex-wrap items-center gap-x-s4 gap-y-s1 min-w-0';
 

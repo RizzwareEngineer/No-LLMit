@@ -1,13 +1,13 @@
 "use client";
 
 import type { CSSProperties } from "react";
-import DeskSeat from "@/components/Player";
-import DeskFelt from "@/components/TableFelt";
-import { FarContext } from "@/components/StackGlyph";
-import { SEATS_AT } from "@/components/table/deskPlaces";
-import type { Felt } from "@/components/table/felt";
-import type { Seat } from "@/components/table/seats";
-import { FAR_LOGO, SEAT_CELL_CLASS, SEAT_LOGO, SEAT_ROW_CLASS, TABLE_W } from "@/lib/sizes";
+import DeskSeat from "./DeskSeat";
+import DeskFelt from "./DeskFelt";
+import { FarContext } from "./StackGlyph";
+import { SEATS_AT } from "./deskPlaces";
+import type { Felt } from "./felt";
+import type { Seat } from "./seats";
+import { FAR_LOGO, SEAT_CELL_CLASS, SEAT_LOGO, SEAT_ROW_CLASS, TABLE_W } from "@/lib/tableSizes";
 import { SHADOW } from "@/lib/tokens";
 
 const LINE = '1px solid rgba(55, 53, 47, 0.09)';

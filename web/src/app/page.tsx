@@ -5,22 +5,22 @@ import { MotionConfig } from "motion/react";
 import { LiveCtx, useLiveValue } from "@/components/about/live";
 import Bars from "@/components/live/Bars";
 import ConnectionNotice from "@/components/live/ConnectionNotice";
-import { sameList, useKept } from "@/components/live/kept";
+import { sameList, useKept } from "@/lib/kept";
 import LiveScreen from "@/components/live/LiveScreen";
-import ModelSheet from "@/components/live/ModelSheet";
+import LateModelSheet from "@/components/model/LateModelSheet";
 import { stakesOf, statsTablesOf, statusOf } from "@/components/live/status";
 import { BEFORE_PAINT } from "@/components/live/windowFit";
 import { useWay } from "@/components/overview/useWay";
-import { useSoundUnlock } from "@/components/SoundToggle";
-import StatsSections from "@/components/StatsScreens";
-import { useUsage } from "@/components/UsageIndicator";
-import { useGameState } from "@/hooks/useGameState";
+import { useSoundUnlock } from "@/components/live/SoundToggle";
+import LateStats from "@/components/stats/LateStats";
+import { useUsage } from "@/components/live/UsageIndicator";
+import { useGameState } from "@/lib/useGameState";
 import { TableBigBlind } from "@/lib/amounts";
 import { EARLY_STREAM } from "@/lib/api";
 import { useLayout } from "@/lib/layout";
 import { EMPTY_TABLE, tableFor } from "@/lib/stream";
 import { DEFAULT_TABLE, OVERVIEW_FIRST } from "@/lib/tableSwitches";
-import { usePagedInput } from "@/lib/usePagedInput";
+import { usePagedInput } from "@/components/paging/usePagedInput";
 
 function useShownFromFirstTable(known: boolean) {
   useLayoutEffect(() => { if (known) document.documentElement.removeAttribute('data-overview'); }, [known]);
@@ -49,13 +49,13 @@ export default function Home() {
             <LiveScreen layout={layout} game={game} overview={overview} status={status} usage={usage} />
             <script dangerouslySetInnerHTML={{ __html: BEFORE_PAINT }} />
             <LiveCtx.Provider value={live}>
-              <StatsSections stats={stats} error={error} tables={statsTables} />
+              <LateStats stats={stats} error={error} tables={statsTables} />
             </LiveCtx.Provider>
             <script dangerouslySetInnerHTML={{ __html: BEFORE_PAINT }} />
           </main>
         </TableBigBlind.Provider>
         <Bars layout={layout} status={status} table={table} tables={tables} sliding={overview.way.move?.phase === 'push'} />
-        <ModelSheet stats={stats} error={error} />
+        <LateModelSheet stats={stats} error={error} />
         {status.lost && <ConnectionNotice gaveUp={gaveUp} retry={retry} />}
       </div>
     </MotionConfig>

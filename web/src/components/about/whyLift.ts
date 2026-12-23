@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
-import type { WhyChange } from '@/components/about/whyPlay';
-import type { Box } from '@/lib/settle';
-import { WHY_MS, WHY_SWITCH_MS } from '@/lib/whyReplay';
+import type { WhyChange } from './whyPlay';
+import type { Box } from './useMeasured';
+import { WHY_MS, WHY_SWITCH_MS } from './whyReplay';
 
 export const LIFT_MS = WHY_MS.out + WHY_MS.big + WHY_MS.back;
 

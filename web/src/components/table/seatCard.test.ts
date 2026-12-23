@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { cornerInView } from '@/components/SeatStats';
+import { cornerInView } from './SeatStats';
 import { middleOf } from './useSeatCard';
 
 it('the card of a seat stands in the middle of the table, and stays whole on the screen', () => {

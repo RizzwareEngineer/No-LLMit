@@ -1,8 +1,8 @@
 import { motion } from 'motion/react';
 import LLMLogo from '@/components/LLMLogo';
-import { LEADS, type Look, PIN, joining } from '@/components/matchups/look';
-import type { MatchupRow } from '@/components/matchups/matchups';
-import { RANK_W, type Size } from '@/components/matchups/size';
+import { LEADS, type Look, PIN, joining } from './look';
+import type { MatchupRow } from './rows';
+import { RANK_W, type Size } from './size';
 import { GLIDE } from '@/lib/glide';
 import { modelButton } from '@/lib/modelView';
 import { MUTED, TEXT } from '@/lib/tokens';

@@ -1,10 +1,10 @@
 import { devices, expect, test, type Page } from '@playwright/test';
 import type { StatsPayload, TimelinePayload } from '../src/lib/contract';
 import { openWeights } from '../src/lib/families';
-import { series } from '../src/lib/series';
+import { series } from '../src/components/trends/series';
 import { signed } from '../src/lib/format';
 import type { ModelStats } from '../src/lib/stats';
-import { onTable, parse, sampleAt } from '../src/lib/timeline';
+import { onTable, parse, sampleAt } from '../src/components/replay/timeline';
 import { CROWD_ENGINE_URL, STATS_ENGINE_URL } from './fixture/ports';
 import { engineStats, expectAtRest, routeToCrowdEngine, routeToStatsEngine } from './fixture/table';
 

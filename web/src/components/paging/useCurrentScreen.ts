@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
-import { tileState } from '@/components/stats/tileMoves';
-import { setScreen, setTargetScreen, targetScreen } from '@/lib/paging';
-import { END_SCREEN } from '@/lib/statsScreens';
+import { tileState } from './tileMoves';
+import { setScreen, setTargetScreen, targetScreen } from './paging';
+import { END_SCREEN } from './screenOrder';
 
 export function useCurrentScreen(stats: React.RefObject<HTMLElement | null>) {
   useEffect(() => {

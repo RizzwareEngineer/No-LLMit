@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import type { TimelinePayload } from '../src/lib/contract';
 import { engineSnapshot, engineStats, routeToFrozenEngine, routeToStatsEngine } from './fixture/table';
 import { FROZEN_URL, STATS_ENGINE_URL } from './fixture/ports';
-import { PLAY_MS } from '../src/lib/replay';
+import { PLAY_MS } from '../src/components/replay/replay';
 
 const bar = (page: Page) => page.locator('[data-stats-replay-bar]').first();
 const count = (page: Page) => bar(page).locator('[data-replay-count] > :not([aria-hidden]) b').textContent().then(t => Number((t ?? '').replace(/,/g, '')));

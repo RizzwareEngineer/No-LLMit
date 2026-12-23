@@ -1,4 +1,4 @@
-import type { MatchupRow } from '@/components/matchups/matchups';
+import type { MatchupRow } from './rows';
 import { fitFigure } from '@/lib/format';
 
 export type Figures = Record<string, string>;

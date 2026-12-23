@@ -1,14 +1,14 @@
 "use client";
 
 import { memo } from "react";
-import AllInPlate from "@/components/table/AllInPlate";
-import ClockRing from "@/components/table/ClockRing";
-import HoleCards from "@/components/table/HoleCards";
-import { type Seat, chanceText } from "@/components/table/seats";
-import { useFirstFillIn } from "@/components/table/useFirstFillIn";
+import AllInPlate from "./AllInPlate";
+import ClockRing from "./ClockRing";
+import HoleCards from "./HoleCards";
+import { type Seat, chanceText } from "./seats";
+import { useFirstFillIn } from "./useFirstFillIn";
 import { formatAmount, useBigBlind } from "@/lib/amounts";
 import { logoFile } from "@/lib/families";
-import { CHIP, CHIP_TOP, LOGO, SEAT_SPOTS, TEXT_BOX, bubbleAt, seatLabel, seatPlace } from "@/lib/phoneTable";
+import { CHIP, CHIP_TOP, LOGO, SEAT_SPOTS, TEXT_BOX, bubbleAt, seatLabel, seatPlace } from "./phonePlaces";
 import { positionOf } from "@/lib/positions";
 import type { Clock } from "@/lib/stream";
 import { MUTED, TEXT, WIN } from "@/lib/tokens";

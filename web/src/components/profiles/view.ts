@@ -1,12 +1,12 @@
 import { DEFAULT_PROFILE_SORT, type ProfileSort, nextProfileSort } from '@/lib/sorting';
 import type { ProfileKey } from '@/lib/stats';
 
-export type TableView = { sort: ProfileSort; everyone: boolean; picked: ReadonlySet<string> };
+export type ProfilesView = { sort: ProfileSort; everyone: boolean; picked: ReadonlySet<string> };
 export type ViewChange = { type: 'sort'; key: ProfileKey } | { type: 'everyone' } | { type: 'pick'; name: string } | { type: 'unpick' };
 
-export const TABLE_VIEW: TableView = { sort: DEFAULT_PROFILE_SORT, everyone: false, picked: new Set() };
+export const FIRST_VIEW: ProfilesView = { sort: DEFAULT_PROFILE_SORT, everyone: false, picked: new Set() };
 
-export function viewAfter(view: TableView, change: ViewChange): TableView {
+export function viewAfter(view: ProfilesView, change: ViewChange): ProfilesView {
   switch (change.type) {
     case 'sort': return { ...view, sort: nextProfileSort(view.sort, change.key) };
     case 'everyone': return { ...view, everyone: !view.everyone };

@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { assert, test } from 'vitest';
-import { sawOf, type DataRow, type Saw } from '@/lib/aboutData';
+import { sawOf, type DataRow, type Saw } from './log';
 import { actionWord } from '@/lib/actions';
 import { DASH } from '@/lib/stats';
-import { EXAMPLE_USER_PROMPT } from '@/lib/systemPrompt';
+import { EXAMPLE_USER_PROMPT } from './systemPrompt';
 import { MISSED, NO_REASON, bbText, cardText, cardsText, cellText, didOf, moveText, netText, sawText } from './rowWords';
 
 const NO_SAW: Saw = { hole: [], position: '', street: '', board: [], pot: 0, toCall: 0, stack: 0, sized: 'raise' };

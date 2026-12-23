@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Transition } from 'motion/react';
 import LLMLogo from '@/components/LLMLogo';
-import { CARD_GROUPS } from '@/components/profiles/columns';
-import HeaderCell from '@/components/profiles/HeaderCell';
-import { CARD, Glides, type Look, SLIDE, fadesIn } from '@/components/profiles/look';
-import ModelRow, { DashRow } from '@/components/profiles/ModelRow';
-import { type Figure, type ProfileRows, plainFigures, rankedFigures } from '@/components/profiles/rows';
-import { useRowFit } from '@/components/profiles/useRowFit';
-import type { TableView, ViewChange } from '@/components/profiles/view';
+import { CARD_GROUPS } from './columns';
+import HeaderCell from './HeaderCell';
+import { CARD, Glides, type Look, SLIDE, fadesIn } from './look';
+import ModelRow, { DashRow } from './ModelRow';
+import { type Figure, type ProfileRows, plainFigures, rankedFigures } from './rows';
+import { useRowFit } from './useRowFit';
+import type { ProfilesView, ViewChange } from './view';
 import { GLIDE, GLIDE_MS } from '@/lib/glide';
 import { type ModelStats, NOT_SEATED, NOT_SEATED_HINT } from '@/lib/stats';
 import { MUTED, TEXT } from '@/lib/tokens';
@@ -51,7 +51,7 @@ function NotSeated({ names }: { names: string[] }) {
   );
 }
 
-export default function ProfilesTable({ look, rows, view, change }: { look: Look; rows: ProfileRows; view: TableView; change: (c: ViewChange) => void }) {
+export default function ProfilesTable({ look, rows, view, change }: { look: Look; rows: ProfileRows; view: ProfilesView; change: (c: ViewChange) => void }) {
   const table = useRef<HTMLTableElement>(null), opened = look === CARD, { sort, picked } = view;
   const move = useMove(look);
   useRowFit(table, opened);

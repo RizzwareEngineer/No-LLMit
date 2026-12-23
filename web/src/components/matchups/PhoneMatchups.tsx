@@ -1,22 +1,22 @@
 import { useRef } from 'react';
-import { figuresOf } from '@/components/matchups/figures';
-import HoverCard from '@/components/matchups/HoverCard';
-import type { Look } from '@/components/matchups/look';
-import { bestOpponent, matchupsOf } from '@/components/matchups/matchups';
-import MatchupsTable from '@/components/matchups/MatchupsTable';
-import { PhoneNames } from '@/components/matchups/Names';
-import { phoneSize } from '@/components/matchups/size';
-import { NO_MATCHUPS, PhoneRanking } from '@/components/matchups/Totals';
-import { useFlashes } from '@/components/matchups/useFlashes';
-import { useHover } from '@/components/matchups/useHover';
-import { useCellWidth } from '@/components/matchups/useRooms';
+import { figuresOf } from './figures';
+import HoverCard from './HoverCard';
+import type { Look } from './look';
+import { bestOpponent, matchupsOf } from './rows';
+import MatchupsTable from './MatchupsTable';
+import { PhoneNames } from './Names';
+import { phoneSize } from './size';
+import { NO_MATCHUPS, PhoneRanking } from './Totals';
+import { useFlashes } from './useFlashes';
+import { useHover } from './useHover';
+import { useCellWidth } from './useRooms';
 import type { ModelStats } from '@/lib/stats';
 
 const LOOK: Look = { opened: true, oneTable: false, figures: 'fading in' };
 const TOTAL = { room: 34, text: 12 };
 type Props = { models: ModelStats[]; bigBlind: number; seats: string[]; leader?: string | null };
 
-function Matchups({ models, bigBlind, seats, leader }: Props) {
+function FilledMatchups({ models, bigBlind, seats, leader }: Props) {
   const frame = useRef<HTMLDivElement>(null), matrix = useRef<HTMLDivElement>(null);
   const rows = matchupsOf(models, bigBlind, seats), { spot, hide, pointer } = useHover(rows);
   const cellWidth = useCellWidth(matrix, rows.length, true), size = phoneSize(rows.length, seats.length, cellWidth);
@@ -37,5 +37,5 @@ function Matchups({ models, bigBlind, seats, leader }: Props) {
 }
 
 export default function PhoneMatchups(props: Props) {
-  return props.models.length ? <Matchups {...props} /> : NO_MATCHUPS;
+  return props.models.length ? <FilledMatchups {...props} /> : NO_MATCHUPS;
 }

@@ -1,9 +1,9 @@
 import { useEffect, useEffectEvent, useRef } from 'react';
-import { skipReplay, useReplay } from '@/lib/replayPlayer';
-import { type ZoomTail, zoomTail, zoomed } from '@/lib/wheel';
+import { skipReplay, useReplay } from '@/components/replay/replayPlayer';
 import { type Span, lerp } from './lines';
 import { useSinceLast } from './useSinceLast';
 import { moveWindow, zoomAround } from './window';
+import { type ZoomTail, zoomTail, zoomed } from './zoomTail';
 
 export type Zoom = { hands: Span; window: Span | null; set: React.Dispatch<React.SetStateAction<Span | null>> };
 

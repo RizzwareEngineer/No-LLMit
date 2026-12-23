@@ -1,6 +1,6 @@
 import { CaretDown, CaretUp, CaretUpDown } from '@phosphor-icons/react';
-import type { Column } from '@/components/profiles/columns';
-import { Glides } from '@/components/profiles/look';
+import type { Column } from './columns';
+import { Glides } from './look';
 import { InfoButton, Tip, useTip } from '@/components/ui';
 import { GLIDE } from '@/lib/glide';
 import { type ProfileSort, ariaSortOf } from '@/lib/sorting';

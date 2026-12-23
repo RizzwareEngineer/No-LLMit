@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ModelStats } from '@/lib/stats';
-import type { Timeline } from '@/lib/timeline';
+import type { Timeline } from '@/components/replay/timeline';
 import { type Line, linesOf, reaches, settledHands, trace, valueAt, withBand } from './lines';
 
 const model = { name: 'A', hands: 100, cumulative_bb: [[0, 0], [50, 10], [100, 30]], cumulative_aiev_bb: [[0, 0], [100, 20]], bb100_ci: [10, 50] } as unknown as ModelStats;

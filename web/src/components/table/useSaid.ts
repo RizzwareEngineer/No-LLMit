@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useBigBlind } from "@/lib/amounts";
 import type { DisplayState } from "@/lib/stream";
-import { NOTHING_SAID, saidAfter } from "@/components/table/seats";
+import { NOTHING_SAID, saidAfter } from "./seats";
 
 const BUBBLE_MS = 2000;
 

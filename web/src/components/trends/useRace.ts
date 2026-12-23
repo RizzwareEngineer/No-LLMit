@@ -1,6 +1,6 @@
 import { useReducedMotion } from 'motion/react';
-import { PLAY_MS } from '@/lib/replay';
-import { useReplay } from '@/lib/replayPlayer';
+import { PLAY_MS } from '@/components/replay/replay';
+import { useReplay } from '@/components/replay/replayPlayer';
 import type { End } from './frame';
 import { type Drawn, drawLines } from './glide';
 import type { Span } from './lines';

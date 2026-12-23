@@ -1,7 +1,7 @@
 import { useEffectEvent, useLayoutEffect, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import { prefersReducedMotion } from '@/lib/layout';
-import { type Move, directionOf } from '@/lib/overviewMachine';
+import { type Move, directionOf } from './overviewMachine';
 import { type Copy, dropCopies, pushOut, takeCopies } from './copies';
 import type { Overview } from './useWay';
 import { playZoom } from './zoom';

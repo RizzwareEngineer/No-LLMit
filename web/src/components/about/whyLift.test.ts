@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { WHY_MS } from '@/lib/whyReplay';
+import { WHY_MS } from './whyReplay';
 import { LIFT_MS, holdFrames, zoomAt, zoomFrames, zoomOf } from './whyLift';
 
 describe('the lift of the seat', () => {

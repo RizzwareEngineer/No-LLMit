@@ -2,12 +2,12 @@
 
 import LLMLogo from '@/components/LLMLogo';
 import { Segmented } from '@/components/ui';
-import { leaderAt } from '@/components/stats/leaderAt';
-import type { MatchupsTable } from '@/components/stats/useMatchupsTable';
+import { leaderAt } from './leaderAt';
+import type { MatchupsTable } from './useMatchupsTable';
 import { signedBrief } from '@/lib/format';
-import { useReplayHand } from '@/lib/replayPlayer';
+import { useReplayHand } from '@/components/replay/replayPlayer';
 import { type ModelStats, netColor } from '@/lib/stats';
-import type { AtTable, Timeline } from '@/lib/timeline';
+import type { AtTable, Timeline } from '@/components/replay/timeline';
 import { MUTED, TEXT } from '@/lib/tokens';
 
 export function Leader({ tl, models, at }: { tl: Timeline | null; models: ModelStats[]; at?: AtTable }) {

@@ -3,27 +3,27 @@
 import { Activity, useMemo, useRef } from 'react';
 import { ArrowDown } from '@phosphor-icons/react';
 import { AboutWideScreen } from '@/components/about/screens';
-import CumulativeChart from '@/components/CumulativeChart';
-import HeadToHead from '@/components/HeadToHead';
+import Trends from '@/components/trends/Trends';
+import Matchups from '@/components/matchups/Matchups';
 import MatrixFade from '@/components/matchups/MatrixFade';
-import Panel, { StatsZoom } from '@/components/Panel';
-import { StatsReplayBar } from '@/components/ReplayBar';
+import TileFrame, { StatsZoom } from './TileFrame';
+import { StatsReplayBar } from '@/components/replay/ReplayBar';
 import { pageBy } from '@/components/paging/pageBy';
 import { useCurrentScreen } from '@/components/paging/useCurrentScreen';
-import { Leader, TableAndLeader } from '@/components/stats/Leader';
-import { BLOCK, WIDE, WIDE_VARS } from '@/components/stats/sizes';
-import { SyncedMatchups } from '@/components/stats/SyncedMatchups';
-import { SyncedProfiles } from '@/components/stats/SyncedProfiles';
-import { closeTile, useTiles } from '@/components/stats/tileMoves';
-import { scrollsIn } from '@/components/stats/tiles';
-import { useMatchupsTable } from '@/components/stats/useMatchupsTable';
-import { useNameWidths } from '@/components/stats/useNameWidths';
-import { type StatsProps, type StatsView, useStatsView } from '@/components/stats/useStatsView';
-import { dropEarlyClick, useEscapeCloses, useSmallOutOfSight, useTileMarks, useTilePointer } from '@/components/stats/useTileRoom';
+import { Leader, TableAndLeader } from './Leader';
+import { BLOCK, WIDE, WIDE_VARS } from './sizes';
+import { SyncedMatchups } from './SyncedMatchups';
+import { SyncedProfiles } from './SyncedProfiles';
+import { closeTile, useTiles } from '@/components/paging/tileMoves';
+import { scrollsIn } from '@/components/paging/tiles';
+import { useMatchupsTable } from './useMatchupsTable';
+import { useNameWidths } from './useNameWidths';
+import { type StatsProps, type StatsView, useStatsView } from './useStatsView';
+import { dropEarlyClick, useEscapeCloses, useSmallOutOfSight, useTileMarks, useTilePointer } from './useTileRoom';
 import { CONTROL, NEXT_BUTTON, NEXT_STYLE, PILL_MIN } from '@/lib/controls';
-import { useGate } from '@/lib/screenGate';
+import { useGate } from '@/components/paging/screenGate';
 import { ALL_TABLES, type LiveTable, matchupField } from '@/lib/stats';
-import { END_SCREEN, type Tile } from '@/lib/statsScreens';
+import { END_SCREEN, type Tile } from '@/components/paging/screenOrder';
 
 const ROOM_STYLE = { '--rb': '28px' } as React.CSSProperties;
 
@@ -75,9 +75,9 @@ export function WideStats(props: StatsProps) {
 function TrendsTile({ view }: { view: StatsView }) {
   const open = useTiles(s => s.tile === 'race');
   return (
-    <Panel tile="race" view={view} aside={<Leader tl={view.timeline} models={view.field} />}>
-      <CumulativeChart mini={!open} bigBlind={view.bigBlind} models={view.field} everyone={view.models} timeline={view.timeline} />
-    </Panel>
+    <TileFrame tile="race" view={view} aside={<Leader tl={view.timeline} models={view.field} />}>
+      <Trends mini={!open} bigBlind={view.bigBlind} models={view.field} everyone={view.models} timeline={view.timeline} />
+    </TileFrame>
   );
 }
 
@@ -89,9 +89,9 @@ function ProfilesTile({ view }: { view: StatsView }) {
   const open = useTiles(s => s.tile === 'stats-table');
   useRedrawOnceGrown('stats-table');
   return (
-    <Panel tile="stats-table" view={view} aside={<Leader tl={view.timeline} models={view.field} />}>
+    <TileFrame tile="stats-table" view={view} aside={<Leader tl={view.timeline} models={view.field} />}>
       <SyncedProfiles view={view} mini={!open} />
-    </Panel>
+    </TileFrame>
   );
 }
 
@@ -104,16 +104,16 @@ function MatchupsTile({ view, tables }: { view: StatsView; tables?: LiveTable[] 
   const { models: atMain } = table.lineupOf(table.main);
   const small = useMemo(() => matchupField(atMain, seated), [atMain, seated]);
   return (
-    <Panel tile="pairwise" view={view} aside={<TableAndLeader tl={timeline} table={table} className="gap-s2 whitespace-nowrap" />}>
+    <TileFrame tile="pairwise" view={view} aside={<TableAndLeader tl={timeline} table={table} className="gap-s2 whitespace-nowrap" />}>
       <MatrixFade value={open ? table.picked : table.main} glides={glidesBetween} tile={!open} render={(key, tileFigures) => {
         const { models, at } = table.lineupOf(key);
         return (
           <SyncedMatchups tl={timeline} models={open ? models : small} at={at} table={key}>
-            {(shown, leader) => <HeadToHead models={shown} bigBlind={bigBlind} seats={seatedNames} mini={!open} table={key} leader={leader} tileFigures={tileFigures} />}
+            {(shown, leader) => <Matchups models={shown} bigBlind={bigBlind} seats={seatedNames} mini={!open} table={key} leader={leader} tileFigures={tileFigures} />}
           </SyncedMatchups>
         );
       }} />
-    </Panel>
+    </TileFrame>
   );
 }
 

@@ -1,4 +1,4 @@
-import { stepTo, stopOf, type Beat, type WhyHand } from '@/lib/whyReplay';
+import { stepTo, stopOf, type Beat, type WhyHand } from './whyReplay';
 
 export type WhyBeats = readonly (readonly Beat[])[];
 export type WhyPlay = { hand: number; beat: number; playing: boolean; auto: boolean };

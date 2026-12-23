@@ -2,21 +2,21 @@
 
 import { useRef } from 'react';
 import { AboutPhoneScreen } from '@/components/about/screens';
-import CumulativeChart from '@/components/CumulativeChart';
+import Trends from '@/components/trends/Trends';
 import PhoneMatchups from '@/components/matchups/PhoneMatchups';
-import { StatsReplayBar } from '@/components/ReplayBar';
-import { StatsMessage } from '@/components/StatsPanel';
+import { StatsReplayBar } from '@/components/replay/ReplayBar';
+import { StatsMessage } from './messages';
 import { usePhoneScreen } from '@/components/paging/usePhoneScreen';
-import { Leader, TableAndLeader } from '@/components/stats/Leader';
-import { ASIDE, BLOCK_VARS } from '@/components/stats/sizes';
-import { SyncedMatchups } from '@/components/stats/SyncedMatchups';
-import { SyncedProfiles } from '@/components/stats/SyncedProfiles';
-import { type MatchupsTable, useMatchupsTable } from '@/components/stats/useMatchupsTable';
-import { useRightFade } from '@/components/stats/useRightFade';
-import { type StatsProps, type StatsView, useStatsView } from '@/components/stats/useStatsView';
+import { Leader, TableAndLeader } from './Leader';
+import { ASIDE, BLOCK_VARS } from './sizes';
+import { SyncedMatchups } from './SyncedMatchups';
+import { SyncedProfiles } from './SyncedProfiles';
+import { type MatchupsTable, useMatchupsTable } from './useMatchupsTable';
+import { useRightFade } from './useRightFade';
+import { type StatsProps, type StatsView, useStatsView } from './useStatsView';
 import { CARD, CARD_SHADOW, HEADER, TITLE } from '@/components/ui';
-import { useGate } from '@/lib/screenGate';
-import { WINDOW } from '@/lib/statsScreens';
+import { useGate } from '@/components/paging/screenGate';
+import { WINDOW } from '@/components/paging/screenOrder';
 import { TEXT } from '@/lib/tokens';
 
 const LAZY = '[content-visibility:auto] [contain-intrinsic-size:auto_100svh]';
@@ -49,7 +49,7 @@ export function PhoneStats(props: StatsProps) {
 function TrendsCard({ view }: { view: StatsView }) {
   return (
     <PhoneCard id="race-panel" title="Trends" view={view} aside={<Leader tl={view.timeline} models={view.field} />}>
-      <CumulativeChart compact bigBlind={view.bigBlind} models={view.field} everyone={view.models} timeline={view.timeline} />
+      <Trends compact bigBlind={view.bigBlind} models={view.field} everyone={view.models} timeline={view.timeline} />
     </PhoneCard>
   );
 }

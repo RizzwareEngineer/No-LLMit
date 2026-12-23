@@ -1,11 +1,11 @@
 import { motion } from 'motion/react';
 import LLMLogo from '@/components/LLMLogo';
 import NameForm from '@/components/NameForm';
-import { LEADS, type Look, PIN, joining } from '@/components/matchups/look';
-import { FAINT, type MatchupRow, type Total } from '@/components/matchups/matchups';
-import { RankNumber } from '@/components/matchups/Names';
-import type { Size } from '@/components/matchups/size';
-import type { Figures } from '@/components/matchups/figures';
+import { LEADS, type Look, PIN, joining } from './look';
+import { FAINT, type MatchupRow, type Total } from './rows';
+import { RankNumber } from './Names';
+import type { Size } from './size';
+import type { Figures } from './figures';
 import { GLIDE } from '@/lib/glide';
 import { modelButton } from '@/lib/modelView';
 import { DASH } from '@/lib/stats';

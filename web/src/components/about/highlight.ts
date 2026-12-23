@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { promptMarks, promptPartAt, replyMarks, type Mark, type PromptHot } from '@/components/about/promptMarks';
-import type { Step } from '@/lib/aboutSteps';
-import type { ReplyPart } from '@/lib/aboutTurn';
+import { promptMarks, promptPartAt, replyMarks, type Mark, type PromptHot } from './promptMarks';
+import type { Step } from './steps';
+import type { ReplyPart } from './rowGroups';
 
 export type Part = PromptHot | ReplyPart;
 export type TableMarks = { step: Step; marks: Mark[]; dim: boolean; seats: number[] };

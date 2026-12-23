@@ -1,8 +1,8 @@
 import { Warning } from '@phosphor-icons/react';
 import LLMLogo from '@/components/LLMLogo';
 import NameForm from '@/components/NameForm';
-import { CARD, type Glide, Glides, type Look, fadesIn } from '@/components/profiles/look';
-import type { Figure } from '@/components/profiles/rows';
+import { CARD, type Glide, Glides, type Look, fadesIn } from './look';
+import type { Figure } from './rows';
 import { modelButton } from '@/lib/modelView';
 import { DASH, MIN_HANDS, type ModelStats, ciTitle, netColor } from '@/lib/stats';
 import { MUTED, TEXT, TIP_SHADOW } from '@/lib/tokens';

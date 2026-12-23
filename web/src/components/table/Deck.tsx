@@ -3,8 +3,8 @@
 import { memo } from "react";
 import { motion } from "motion/react";
 import { RIFFLE } from "@/lib/sound";
-import { HOLE_CARD, PHONE_CARD } from "@/lib/sizes";
-import type { DeckPhase } from "@/lib/tableMotion";
+import { HOLE_CARD, PHONE_CARD } from "@/lib/tableSizes";
+import type { DeckPhase } from "./flights";
 import { CARD_BACK } from "@/lib/tokens";
 
 const SIZE = { phone: PHONE_CARD, desk: HOLE_CARD } as const;

@@ -1,5 +1,5 @@
 import { APPLIED, SAY, actionWord } from '@/lib/actions';
-import type { ColKey, DataRow, Saw } from '@/lib/aboutData';
+import type { ColKey, DataRow, Saw } from './log';
 import { positionOf } from '@/lib/positions';
 import { DASH } from '@/lib/stats';
 

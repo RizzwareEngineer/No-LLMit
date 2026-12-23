@@ -1,6 +1,6 @@
 import { useLayoutEffect, useState } from 'react';
-import type { CardRoom } from '@/components/matchups/size';
-import { tileFigures } from '@/lib/matrixFit';
+import type { CardRoom } from './size';
+import { tileFigures } from './matrixFit';
 import { TYPE } from '@/lib/type';
 
 type Ref = React.RefObject<HTMLElement | null>;

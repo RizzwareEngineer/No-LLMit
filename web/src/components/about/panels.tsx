@@ -3,13 +3,13 @@
 import { X } from '@phosphor-icons/react';
 import { motion, useReducedMotion } from 'motion/react';
 import { useEffect, useRef } from 'react';
-import type { Highlight, Part } from '@/components/about/highlight';
-import type { PanelName, Side } from '@/components/about/panelState';
-import { SECTION_LABEL, promptSections } from '@/components/about/promptSections';
-import { rowLabel } from '@/components/about/rowWords';
-import { replyText, type DataRow } from '@/lib/aboutData';
-import { EXAMPLE, replySegs, rowGroups } from '@/lib/aboutTurn';
-import { SYSTEM_PROMPT } from '@/lib/systemPrompt';
+import type { Highlight, Part } from './highlight';
+import type { PanelName, Side } from './panelState';
+import { SECTION_LABEL, promptSections } from './promptSections';
+import { rowLabel } from './rowWords';
+import { replyText, type DataRow } from './log';
+import { EXAMPLE, replySegs, rowGroups } from './rowGroups';
+import { SYSTEM_PROMPT } from './systemPrompt';
 import { BLUE, EASE_CURVE, MUTED, TEXT } from '@/lib/tokens';
 
 const LIT_TEXT = { background: 'rgba(35, 131, 226, 0.18)', color: TEXT } as const;

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Moon } from "@phosphor-icons/react";
 import type { TableNoticePayload } from "@/lib/api";
 import { SHADOW, TEXT } from "@/lib/tokens";
-import { noticeWords } from "@/components/table/felt";
+import { noticeWords } from "./felt";
 
 const LOOK = { boxShadow: SHADOW, color: TEXT } as const;
 

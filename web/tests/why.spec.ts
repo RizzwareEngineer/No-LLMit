@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { openAboutTab, routeToStatsEngine } from './fixture/table';
-import { WHY_SWITCH_MS, resultLine, sourceLine, stopOf, whyBeats, whyHands, type WhyDecision, type WhyExamples, type WhyHand } from '../src/lib/whyReplay';
+import { WHY_SWITCH_MS, resultLine, sourceLine, stopOf, whyBeats, whyHands, type WhyDecision, type WhyExamples, type WhyHand } from '../src/components/about/whyReplay';
 
 const EXAMPLES = JSON.parse(readFileSync(path.join(__dirname, '..', 'public', 'why-hands.json'), 'utf8')) as WhyExamples;
 const PICKED = EXAMPLES.picks.filter(e => e.hand);
