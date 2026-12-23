@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
-import { canChangeScreen, GROUNDBREAKING, tier } from './tier';
+import { canChangeScreen, GROUNDBREAKING, pathsIn, tier } from './tier';
 
 describe('the tier of a pull request', () => {
   it('is routine when the proof is identical and nothing deep changed, visible when the proof differs, and groundbreaking for a migration or a locked path whatever the proof says', () => {
@@ -30,6 +30,23 @@ describe('whether changed paths can change a screen', () => {
     expect(canChangeScreen(['dataset/export.py', '.github/assets/table.png', 'design/system-design.excalidraw'])).toBe(false);
     expect(canChangeScreen(['README.md', 'web/src/lib/time.ts'])).toBe(true);
     expect(canChangeScreen([])).toBe(false);
+  });
+});
+
+describe('the list of changed files as git diff -z writes it', () => {
+  const names = ['web/src/end space ', 'web/src/a\ttab', 'web/src/a\nbreak', 'web/src/a"quote', 'web/src/a\\backslash', 'web/src/ümlaut', 'last'];
+  const listOf = (paths: string[]) => paths.map(p => `${p}\0`).join('');
+
+  it('gives back every name unchanged, the last one too, and no name for an empty text', () => {
+    expect(pathsIn(listOf(names))).toEqual(names);
+    expect(pathsIn('')).toEqual([]);
+  });
+
+  it('gives such a name the tier of its folder, and lets one in web/src change a screen', () => {
+    for (const name of names.map(n => n.replace('web/src/', 'engine/game/')).slice(0, -1)) {
+      expect(tier(pathsIn(listOf(['README.md', name])), true)).toEqual({ name: 'groundbreaking', paths: [name] });
+    }
+    for (const name of names.slice(0, -1)) expect(canChangeScreen(pathsIn(listOf(['README.md', name])))).toBe(true);
   });
 });
 

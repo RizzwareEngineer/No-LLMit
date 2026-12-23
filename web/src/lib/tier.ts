@@ -17,6 +17,8 @@ const SCREEN_FOLDERS = ['web/', 'engine/', 'llm/'];
 
 const groundbreaking = (p: string) => GROUNDBREAKING.folders.some(f => p.startsWith(f)) || GROUNDBREAKING.files.includes(p) || GROUNDBREAKING.patterns.some(r => r.test(p));
 
+export const pathsIn = (gitList: string) => gitList.split('\0').filter(Boolean);
+
 export const canChangeScreen = (changedPaths: readonly string[]) => changedPaths.some(p => SCREEN_FOLDERS.some(f => p.startsWith(f)) && !p.endsWith('.md'));
 
 export function tier(changedPaths: readonly string[], proofIdentical: boolean): { name: Tier; paths: string[] } {
