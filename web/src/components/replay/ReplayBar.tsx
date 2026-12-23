@@ -2,13 +2,13 @@
 
 import { useEffect, useRef } from 'react';
 import { Pause, Play } from '@phosphor-icons/react';
+import { grouped } from '@/lib/format';
 import { checkVisible } from '@/lib/visible';
 import { pauseReplay, playReplay, resumeReplay, seekReplay, skipReplay, useReplayHand, useReplayHeld } from './replayPlayer';
 import { Timeline, replayable } from './timeline';
 
 const ROW = 'flex items-center justify-between gap-s3 h-ctl-sm min-w-0 text-body whitespace-nowrap tabular-nums';
 const PILL = 'flex shrink-0 items-center gap-s2 h-ctl-sm rounded-full px-s3 font-semibold bg-white text-ink shadow-pill! hover:bg-wash disabled:opacity-40';
-const fmt = (n: number) => n.toLocaleString('en-US');
 
 function useKeys(replaying: boolean, held: boolean) {
   return (e: React.KeyboardEvent) => {
@@ -51,7 +51,7 @@ function Scrubber({ hand, total }: { hand: number; total: number }) {
     <input
       type="range"
       aria-label="Replay hand"
-      aria-valuetext={`Hand ${fmt(hand)} of ${fmt(total)}`}
+      aria-valuetext={`Hand ${grouped(hand)} of ${grouped(total)}`}
       min={0}
       max={total}
       step={1}
@@ -64,7 +64,7 @@ function Scrubber({ hand, total }: { hand: number; total: number }) {
 }
 
 function Count({ hand, total, short = false }: { hand: number; total: number; short?: boolean }) {
-  const text = (n: number) => <>{!short && 'Hand '}<b className="text-ink">{fmt(n)}</b>{short ? '/' : ' of '}{fmt(total)}</>;
+  const text = (n: number) => <>{!short && 'Hand '}<b className="text-ink">{grouped(n)}</b>{short ? '/' : ' of '}{grouped(total)}</>;
   return (
     <span data-replay-count className="grid shrink-0 text-right text-muted">
       <span aria-hidden className="invisible col-start-1 row-start-1">{text(total)}</span>
@@ -83,11 +83,11 @@ export function StatsReplayBar({ tl, phone = false }: { tl: Timeline | null; pho
   return (
     <div className={`shrink-0 ${phone ? 'mb-s2 px-s1' : '-mt-s1 mb-s2'}`}>
       <div ref={bar} data-stats-replay-bar role="group" aria-label="Stats replay" onKeyDown={keys} className={`${ROW} ${replaying ? '' : 'justify-end'}`}>
-        {!replaying ? <>
+        {!replaying ? (
           <button type="button" data-stats-replay disabled={!replayable(tl)} onClick={playReplay} className={PILL}>
             <Play size={14} weight="fill" aria-hidden className="text-link" /> Replay
           </button>
-        </> : <>
+        ) : <>
           <PlayButton held={held} />
           {!phone && <span className="shrink-0 font-semibold text-link">Replay</span>}
           <Scrubber hand={hand} total={total} />

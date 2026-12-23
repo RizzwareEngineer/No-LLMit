@@ -1,6 +1,6 @@
 import { ALL_LLMS } from './families';
 import type { ModelStatsPayload, StatsPayload, VsStatsPayload } from './contract';
-import { signed } from './format';
+import { grouped, signed } from './format';
 import { LOSS, MUTED, WIN } from './tokens';
 
 export type ModelStats = Omit<ModelStatsPayload, 'aiev_bb100' | 'vs'> & {
@@ -79,7 +79,7 @@ export const DASH = '—';
 
 export const chips = (n: number) => signed(n, 0);
 
-export const plural = (n: number, word: string) => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`;
+export const plural = (n: number, word: string) => `${grouped(n)} ${word}${n === 1 ? '' : 's'}`;
 
 export const pct = (n: number | null) => (n === null ? DASH : `${Math.round(n * 100)}%`);
 

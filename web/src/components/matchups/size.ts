@@ -1,5 +1,5 @@
 import { figureEms } from '@/lib/format';
-import { SAMPLE, cardMatrix, figureStep, gaps, matrixWidth, scaled, tileHeight } from './matrixFit';
+import { SAMPLE, cardMatrix, figureStep, gaps, matrixWidth, scaled } from './matrixFit';
 import { SPACE } from '@/lib/spacing';
 import { TYPE, stepAtMost } from '@/lib/type';
 
@@ -17,7 +17,7 @@ const withRows = (models: number, size: Omit<Size, 'line' | 'row'>): Size =>
 
 export function tileSize(models: number): Size {
   const names = `clamp(0px, var(--mu-w) - (var(--mu-h) - ${STRIP}px), var(--names))`, room = `var(--mu-w) - ${names}`;
-  const height = tileHeight(room, `var(--mu-h) - ${STRIP}px`, gaps(models));
+  const height = `min(var(--mu-h) - ${STRIP}px, ${room})`;
   return withRows(models, { text: TYPE.body, strip: STRIP, names, width: matrixWidth(room, height, gaps(models)), height, totals: 0 });
 }
 
