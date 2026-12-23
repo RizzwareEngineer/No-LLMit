@@ -129,7 +129,7 @@ func TestEachTablesRowsMatchTheStatsOfItsOwnHands(t *testing.T) {
 	for _, tb := range all.Tables {
 		var hands []stats.Hand
 		for _, h := range c.hands {
-			if h := c.tag(h); h.TableKey == tb.Key {
+			if h := c.tag(h); h.TableKey.Value() == tb.Key {
 				hands = append(hands, h)
 			}
 		}

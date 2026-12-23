@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unique"
 
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
 	"github.com/rizzwareengineer/no-LLMit/engine/stats"
@@ -59,8 +60,8 @@ func (c *statsCache) take() batch {
 }
 
 func (c *statsCache) tag(h stats.Hand) stats.Hand {
-	if !slices.ContainsFunc(c.tables, func(t *Table) bool { return t.cfg.key() == h.TableKey }) {
-		h.TableKey = ""
+	if !slices.ContainsFunc(c.tables, func(t *Table) bool { return t.cfg.key() == h.TableKey.Value() }) {
+		h.TableKey = unique.Make("")
 	}
 	return h
 }

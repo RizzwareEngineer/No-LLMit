@@ -239,24 +239,24 @@ func (b *Builder) Add(h Hand) {
 
 	var at *tableAccs
 	tid := -1
-	if h.TableKey != "" {
-		if b.tables[h.TableKey] == nil {
-			b.tables[h.TableKey] = &tableAccs{models: map[string]*tableAcc{}}
-			b.tids[h.TableKey] = len(b.tkeys)
-			b.tkeys = append(b.tkeys, h.TableKey)
+	if key := h.TableKey.Value(); key != "" {
+		if b.tables[key] == nil {
+			b.tables[key] = &tableAccs{models: map[string]*tableAcc{}}
+			b.tids[key] = len(b.tkeys)
+			b.tkeys = append(b.tkeys, key)
 		}
-		at = b.tables[h.TableKey]
+		at = b.tables[key]
 		at.hands++
-		tid = b.tids[h.TableKey]
+		tid = b.tids[key]
 	}
 
 	accs := make([]*acc, len(h.seats))
 	names := make([]string, len(h.seats))
 	for j, s := range h.seats {
-		names[j] = s.name.String()
+		names[j] = s.name.Value()
 		accs[j] = b.get(names[j])
-		if s.model != 0 {
-			accs[j].model = s.model.String()
+		if model := s.model.Value(); model != "" {
+			accs[j].model = model
 		}
 	}
 	for j, s := range h.seats {
@@ -286,7 +286,7 @@ func (b *Builder) Add(h Hand) {
 			}
 		}
 
-		position := s.position.String()
+		position := s.position.Value()
 		p := a.pos[position]
 		if p == nil {
 			p = &posAcc{}
