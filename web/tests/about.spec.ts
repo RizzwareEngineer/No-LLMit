@@ -1,7 +1,8 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DEFAULT_TABLE, frozenAction, frozenSnapshot, openAbout, openAboutTab, routeToFrozenEngine, routeToStatsEngine } from './fixture/table';
 import { ENGINE_URL, FIXTURE_PORTS } from './fixture/ports';
-import { moreLabel } from '../src/lib/aboutData';
+import { LOG_MAX, moreLabel } from '../src/lib/aboutData';
+import { STEP_MS, nextStep, type Step } from '../src/lib/aboutSteps';
 import { FULL_ROW_COLUMNS } from '../src/lib/aboutTurn';
 
 const words = (s: string) => s.replace(/\s+/g, ' ').trim();
@@ -14,6 +15,10 @@ const cue = (page: Page) => frame(page).getByRole('table', { name: 'The dataset'
 const IN_VIEW = { scroll: 'none' } as const;
 const hoverInSheet = async (part: Locator) => { await part.scrollIntoViewIfNeeded(); await part.hover(IN_VIEW); };
 const toStep = (page: Page, n: number) => about(page).locator(`[data-step="${n}"]`).click(IN_VIEW);
+const caveatsButton = (page: Page) => about(page).locator('[data-caveats]');
+const caveatsSheet = (page: Page) => frame(page).locator('[data-detail="caveats"]');
+const anySheet = (page: Page) => frame(page).locator('[data-detail]');
+const rowMore = (page: Page, n: number) => frame(page).locator('tbody tr').nth(n).locator('[data-cell="more"]');
 
 test('the About marks measure the table only while About is on screen, and the detail panels show the system prompt the model service sends, and the user prompt, the reply and the row of the decision on the table as the stream sent them', async ({ page, request }) => {
   const served = await (await request.get(`http://127.0.0.1:${FIXTURE_PORTS.model}/prompt`)).json() as { system_prompt: string };
@@ -190,4 +195,133 @@ test('the waitlist shows the failure on a server error and marks the address inv
   await join.click(IN_VIEW);
   await expect(said).toHaveText('You’re on the list.');
   expect(posts, 'a filled honeypot sends nothing').toHaveLength(3);
+});
+
+test('closing the row panel, opened from its button or from a row, gives the focus back to the button that opens it, and a newer decision never changes or closes the row it shows', async ({ page }) => {
+  const client = await routeToFrozenEngine(page);
+  const act = await frozenAction();
+  const { prompt } = (await frozenSnapshot()).tables[DEFAULT_TABLE].turn!.payload as { prompt: string };
+  const payload = { ...(act.payload as { turn: number }), prompt };
+  const decide = async (turn: number) => {
+    await client.push({ ...act, payload: { ...payload, turn } });
+    await expect(frame(page).locator('[data-lit-label]')).toHaveText(new RegExp(`decision ${turn}$`));
+  };
+  await openAbout(page);
+  await toStep(page, 3);
+  await decide(payload.turn);
+  await cue(page).click(IN_VIEW);
+  await sheet(page, 3).getByRole('button', { name: 'Close one row of the dataset' }).click(IN_VIEW);
+  await expect(anySheet(page)).toHaveCount(0);
+  await expect(cue(page)).toBeFocused();
+
+  await decide(payload.turn + 1);
+  const note = sheet(page, 3).locator('[data-detail-note]');
+  await rowMore(page, 1).dispatchEvent('click');
+  await expect(note).toHaveText(new RegExp(`decision ${payload.turn}$`));
+  await rowMore(page, 0).dispatchEvent('click');
+  await expect(note).toHaveText(new RegExp(`decision ${payload.turn + 1}$`));
+  await rowMore(page, 1).dispatchEvent('click');
+  await expect(note).toHaveText(new RegExp(`decision ${payload.turn}$`));
+  for (let i = 2; i <= LOG_MAX + 1; i++) await decide(payload.turn + i);
+  await expect(note).toHaveText(new RegExp(`decision ${payload.turn}$`));
+  await page.keyboard.press('Escape');
+  await expect(anySheet(page)).toHaveCount(0);
+  await expect(cue(page)).toBeFocused();
+});
+
+test('one panel is open at a time: another step, the caveats, a prompt panel or another tab closes or replaces the open one, and Escape twice leaves the focus on its button', async ({ page }) => {
+  await routeToFrozenEngine(page);
+  await openAbout(page);
+  await toStep(page, 1);
+  await action(page, 1).click(IN_VIEW);
+  await expect(sheet(page, 1)).toBeVisible();
+  await toStep(page, 2);
+  await expect(anySheet(page)).toHaveCount(0);
+  await caveatsButton(page).click(IN_VIEW);
+  await expect(caveatsSheet(page)).toBeVisible();
+  await toStep(page, 1);
+  await expect(anySheet(page)).toHaveCount(0);
+
+  await action(page, 1).click(IN_VIEW);
+  await expect(sheet(page, 1)).toBeVisible();
+  await caveatsButton(page).click(IN_VIEW);
+  await expect(caveatsSheet(page)).toBeVisible();
+  await expect(anySheet(page)).toHaveCount(1);
+  await expect(caveatsButton(page)).toHaveAttribute('aria-expanded', 'true');
+  await expect(action(page, 1)).toHaveAttribute('aria-expanded', 'false');
+  await action(page, 1).dispatchEvent('click');
+  await expect(sheet(page, 1)).toBeVisible();
+  await expect(anySheet(page)).toHaveCount(1);
+  await expect(caveatsButton(page)).toHaveAttribute('aria-expanded', 'false');
+
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(anySheet(page)).toHaveCount(0);
+  await expect(action(page, 1)).toBeFocused();
+  await action(page, 1).click(IN_VIEW);
+  await expect(sheet(page, 1)).toBeVisible();
+  await action(page, 1).click(IN_VIEW);
+  await expect(anySheet(page)).toHaveCount(0);
+
+  for (const opener of [action(page, 1), caveatsButton(page)]) {
+    await opener.click(IN_VIEW);
+    await expect(anySheet(page)).toHaveCount(1);
+    await about(page).getByRole('tab', { name: 'Next', exact: true }).click(IN_VIEW);
+    await expect(anySheet(page)).toHaveCount(0);
+    await about(page).getByRole('tab', { name: 'How', exact: true }).click(IN_VIEW);
+    await expect(opener).toBeVisible();
+    await expect(anySheet(page)).toHaveCount(0);
+  }
+});
+
+test('a click on the close button of a panel that is fading out leaves the panel that replaced it open', async ({ page }) => {
+  await routeToFrozenEngine(page);
+  await openAbout(page);
+  await toStep(page, 1);
+  await caveatsButton(page).click(IN_VIEW);
+  const closeCaveats = await caveatsSheet(page).getByRole('button', { name: 'Close caveats' }).elementHandle();
+  await action(page, 1).evaluate(async (open, fading) => {
+    (open as HTMLElement).click();
+    await new Promise(requestAnimationFrame);
+    (fading as HTMLElement).click();
+  }, closeCaveats);
+  await expect(caveatsSheet(page)).toHaveCount(0);
+  await expect(sheet(page, 1)).toBeVisible();
+});
+
+test('a click on the held step closes its open panel at once', async ({ page }) => {
+  await routeToFrozenEngine(page);
+  await openAbout(page);
+  await toStep(page, 2);
+  await action(page, 2).click(IN_VIEW);
+  await expect(sheet(page, 2)).toBeVisible();
+  await toStep(page, 2);
+  await expect(anySheet(page)).toHaveCount(0, { timeout: 2000 });
+  await expect(about(page)).toHaveAttribute('data-step-focus', '2');
+});
+
+test('the steps go on by themselves while About is on the screen, and not after a jump away and back to the screen before it', async ({ page }) => {
+  await page.clock.install();
+  await routeToFrozenEngine(page);
+  await openAbout(page);
+  const step = () => about(page).getAttribute('data-step-focus');
+  const first = Number(await step());
+  await page.clock.runFor(STEP_MS);
+  expect(Number(await step())).toBe(nextStep(first as Step));
+
+  const jump = (screensBefore: number) => page.evaluate(async n => {
+    const top = document.getElementById('about')!.getBoundingClientRect().top + scrollY;
+    document.documentElement.style.scrollSnapType = 'none';
+    window.scrollTo({ top: Math.max(0, top - n * innerHeight), behavior: 'instant' });
+  }, screensBefore);
+  await jump(100);
+  await expect(about(page)).toBeHidden();
+  await page.clock.runFor(2000);
+  await jump(1.5);
+  await expect(about(page)).toBeVisible();
+  await expect(about(page)).not.toBeInViewport();
+  await page.clock.runFor(2000);
+  const away = await step();
+  await page.clock.runFor(2 * STEP_MS);
+  expect(await step(), 'off the screen the steps stand still').toBe(away);
 });

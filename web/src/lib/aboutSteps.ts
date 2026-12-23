@@ -13,16 +13,6 @@ export const STEPS: readonly StepInfo[] = [
 
 export const stepInfo = (n: Step): StepInfo => STEPS[n - 1];
 
-export type DetailEvent = { kind: 'toggle' | 'close' | 'escape' | 'step'; step: Step };
-
-export function detailAfter(open: Step | null, e: DetailEvent): Step | null {
-  switch (e.kind) {
-    case 'toggle': return open === e.step ? null : e.step;
-    case 'close': case 'escape': return open === e.step ? null : open;
-    case 'step': return open === e.step ? open : null;
-  }
-}
-
 export type Side = 'left' | 'right';
 export const sheetSide = (seatX: number | null, frameW: number): Side => (seatX !== null && frameW > 0 && seatX < frameW / 2 ? 'right' : 'left');
 

@@ -11,6 +11,7 @@ export const RULE = 'rgba(55, 53, 47, 0.16)';
 export const LABEL = 'text-body leading-snug font-semibold uppercase tracking-wider';
 export const DATASET_DATE = 'soon';
 export const HANDS_A_DAY = 250;
+export const fade = (on: boolean, instant = false) => `${instant ? '' : `motion-safe:duration-(--fade-ms) ${on ? 'motion-safe:transition-opacity' : 'motion-safe:transition-[opacity,visibility]'}`} ${on ? '' : 'opacity-0 invisible'}`;
 
 export function OwnerLine({ line }: { line: string }) {
   return <><a href={OWNER} target="_blank" rel="noopener noreferrer" className="font-semibold rounded-sm hover:underline outline-none focus-visible:[outline:2px_solid_rgb(35,131,226)]" style={{ color: BLUE }}>{OWNER_HANDLE}</a>{line.slice(OWNER_HANDLE.length)}</>;
@@ -24,10 +25,6 @@ export function DonationLines({ lastAsWide = false }: { lastAsWide?: boolean }) 
       <p className={lastAsWide ? 'w-0 min-w-full' : undefined} style={{ color: MUTED }}>{DONATION[2]}</p>
     </>
   );
-}
-
-export function Label({ as: Tag = 'p', className = '', children, ...rest }: { as?: 'p' | 'li' | 'span'; className?: string; children: React.ReactNode } & React.HTMLAttributes<HTMLElement>) {
-  return <Tag {...rest} className={`text-body leading-normal ${className}`} style={{ color: MUTED }}>{children}</Tag>;
 }
 
 export function Fact({ head, line }: { head: string; line: string }) {
@@ -96,7 +93,7 @@ export function Waitlist({ label = 'Join the dataset waitlist' }: { label?: stri
       </div>
       <div className="flex items-center justify-between gap-s2 h-5 text-body whitespace-nowrap">
         <span aria-live="polite" data-waitlist-said className="truncate" style={{ color: status === 'joined' ? TEXT : MUTED }}>{said || ''}</span>
-        <Label as="span" data-waitlist-count className={`shrink-0 tabular-nums ${count === null ? 'invisible' : ''}`}>{count ? `${count.toLocaleString('en-US')} on the waitlist` : 'Be the first on the waitlist.'}</Label>
+        <span data-waitlist-count className={`text-body leading-normal shrink-0 tabular-nums ${count === null ? 'invisible' : ''}`} style={{ color: MUTED }}>{count ? `${count.toLocaleString('en-US')} on the waitlist` : 'Be the first on the waitlist.'}</span>
       </div>
     </form>
   );
