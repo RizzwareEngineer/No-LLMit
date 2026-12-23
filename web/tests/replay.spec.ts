@@ -6,7 +6,7 @@ import { PLAY_MS } from '../src/lib/replay';
 const bar = (page: Page) => page.locator('[data-stats-replay-bar]').first();
 const count = (page: Page) => bar(page).locator('[data-replay-count] > :not([aria-hidden]) b').textContent().then(t => Number((t ?? '').replace(/,/g, '')));
 const TODAY_ONLY = [3, 6, 8, 9, 10, 11, 12, 13];
-const todayFigures = (page: Page) => page.locator('#stats-card table tbody tr').evaluateAll((rows, cols) => rows.map(r => [...r.children].map(c => (c.textContent ?? '').trim())).filter(r => r[1] && r[1] !== '—').flatMap(r => cols.map(i => r[i])), TODAY_ONLY);
+const todayFigures = (page: Page) => page.locator('#stats-panel table tbody tr').evaluateAll((rows, cols) => rows.map(r => [...r.children].map(c => (c.textContent ?? '').trim())).filter(r => r[1] && r[1] !== '—').flatMap(r => cols.map(i => r[i])), TODAY_ONLY);
 const syncedAt = (page: Page) => page.evaluate(() => ['#race-panel', '#stats-panel', '#pairwise-panel'].map(id => Number(document.querySelector(`${id} [data-sync-hand]`)?.getAttribute('data-sync-hand'))));
 
 test('Replay plays Trends, Profiles and Matchups together over PLAY_MS, pauses, Exit replay returns all three to all time, and a replay left to run goes back to live by itself', async ({ page }) => {
@@ -19,6 +19,9 @@ test('Replay plays Trends, Profiles and Matchups together over PLAY_MS, pauses, 
   await page.goto('/');
   await page.getByRole('button', { name: 'Stats', exact: true }).click();
   await expect(bar(page).getByRole('button', { name: 'Replay', exact: true })).toBeEnabled({ timeout: 20_000 });
+  await page.locator('#stats-panel').click({ position: { x: 30, y: 20 }, scroll: 'none' });
+  await expect.poll(async () => { await page.clock.runFor(100); return page.locator('.stats-room[data-glide]').count(); }).toBe(0);
+  await expect(page.locator('#stats-panel')).toBeFocused();
   await bar(page).getByRole('button', { name: 'Replay', exact: true }).click();
   await expect(bar(page)).toContainText(`of ${hands.toLocaleString('en-US')}`);
   await expect(bar(page).locator('[data-stats-live]')).toHaveText('Exit replay');

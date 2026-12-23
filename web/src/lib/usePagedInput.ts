@@ -57,8 +57,7 @@ export function usePagedInput() {
       const t = e.target instanceof Element ? e.target : null;
       if (!t?.matches(':focus-visible') || t.closest('dialog')) return;
       const stats = document.getElementById('stats');
-      const min = stats && t.closest('[data-stage]') ? stats.getBoundingClientRect().top + window.scrollY : 0;
-      requestAnimationFrame(() => !isPaging() && resnap(min));
+      requestAnimationFrame(() => !isPaging() && resnap(stats && t.closest('.stats-room') ? stats.getBoundingClientRect().top + window.scrollY : 0));
     };
     const onResize = () => !isPhone() && resnap();
     const onScrollEnd = () => !isPhone() && !isPaging() && resnap(0, true);

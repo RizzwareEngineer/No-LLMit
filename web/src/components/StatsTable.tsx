@@ -8,7 +8,7 @@ import LLMLogo from '@/components/LLMLogo';
 import NameForm from '@/components/NameForm';
 import { isPhone } from '@/lib/layout';
 import { TYPE } from '@/lib/type';
-import { GLIDE, GLIDE_MS, NONE } from '@/components/Section';
+import { GLIDE, GLIDE_MS } from '@/components/Section';
 import { dashRows } from '@/lib/profileRows';
 import { tileColumns } from '@/lib/tileColumns';
 import { modelButton } from '@/lib/modelView';
@@ -115,7 +115,7 @@ function HeaderCell({ col, sort, onSort, className, mini, move }: { col: Column;
 
 export type TableView = { sort: ProfileSort; everyone: boolean; picked: Set<string> };
 export const TABLE_VIEW: TableView = { sort: DEFAULT_PROFILE_SORT, everyone: false, picked: new Set() };
-export default memo(function StatsTable({ models, seated, pending = [], mini = false, snap = false, view }: { models: ModelStats[]; seated?: string[]; pending?: string[]; mini?: boolean; snap?: boolean; view: [TableView, React.Dispatch<React.SetStateAction<TableView>>] }) {
+export default memo(function StatsTable({ models, seated, pending = [], mini = false, view }: { models: ModelStats[]; seated?: string[]; pending?: string[]; mini?: boolean; view: [TableView, React.Dispatch<React.SetStateAction<TableView>>] }) {
   const [shared, setView] = view;
   const { sort, everyone, picked } = mini ? TABLE_VIEW : shared;
   const setSort = (f: (s: ProfileSort) => ProfileSort) => setView(v => ({ ...v, sort: f(v.sort) }));
@@ -135,7 +135,7 @@ export default memo(function StatsTable({ models, seated, pending = [], mini = f
   return (
     <div data-prof-body={mini ? undefined : ''} className={`flex-1 min-h-0 flex flex-col ${mini ? '' : 'adds md:justify-center-safe'}`}>
       <div className={`@container relative min-w-0 ${mini ? '' : 'max-md:overflow-x-auto max-md:flex-1'}`}>
-        <Grid groups={mini ? MINI : GROUPS} rows={atTable} noHands={noHands} rest={everyone && !mini ? rest : []} waiting={!mini && (everyone || !seated) ? unseated : []} sort={sort} onSort={toggleSort} picked={picked} onPick={isolate} mini={mini} snap={snap} />
+        <Grid groups={mini ? MINI : GROUPS} rows={atTable} noHands={noHands} rest={everyone && !mini ? rest : []} waiting={!mini && (everyone || !seated) ? unseated : []} sort={sort} onSort={toggleSort} picked={picked} onPick={isolate} mini={mini} />
       </div>
       {!mini && <div className="add-in mt-s2 flex flex-wrap gap-x-s4 gap-y-s1">
         {seated && more > 0 && (
@@ -168,9 +168,10 @@ function Name({ open = false, name, mini = false, children }: { open?: boolean; 
 }
 
 const CARD_ROW = 40, CARD_ROW_MIN = 26, CARD_ROW_MAX = 48, CARD_ROW_TOP = 52, LEAD_UP = 50, LEAD_DOWN = 46;
+const heightOf = (el: Element) => parseFloat(getComputedStyle(el).height);
 type CardFit = { box: Element | null; ro: ResizeObserver | null; run: () => void; again: number };
 function fitCardRows(t: HTMLTableElement | null, mini: boolean, at: CardFit) {
-  const sc = t?.closest<HTMLElement>(isPhone() ? '#stats-panel .panel-scroll' : '#stats-card .panel-scroll'), card = sc?.parentElement, box = card?.parentElement;
+  const sc = t?.closest<HTMLElement>('.panel-scroll'), card = sc?.parentElement, box = isPhone() ? card?.parentElement : card?.offsetParent;
   if (mini || !t || !sc || !card || !box) return;
   const fit = () => {
     const root = card.style;
@@ -194,12 +195,12 @@ function fitCardRows(t: HTMLTableElement | null, mini: boolean, at: CardFit) {
       return;
     }
     root.removeProperty('--phone-row');
-    const rows = [...t.querySelectorAll<HTMLElement>('tr.card-row')], z = t.currentCSSZoom ?? 1;
+    const rows = [...t.querySelectorAll<HTMLElement>('tr.card-row')];
     const body = t.closest<HTMLElement>('[data-prof-body]');
     if (!rows.length || !body) return;
     const kids = [...body.children] as HTMLElement[];
-    const free = (body.getBoundingClientRect().height - (kids.at(-1)!.getBoundingClientRect().bottom - kids[0].getBoundingClientRect().top)) / z;
-    const now = rows.reduce((a, r) => a + r.getBoundingClientRect().height / z, 0);
+    const free = heightOf(body) - (kids.at(-1)!.offsetTop + heightOf(kids.at(-1)!) - kids[0].offsetTop);
+    const now = rows.reduce((a, r) => a + heightOf(r), 0);
     const other = Math.max(sc.scrollHeight, sc.clientHeight) - free - now, room = box.clientHeight - (card.offsetHeight - sc.clientHeight);
     const per = Math.floor(((room - other) / rows.length) * 10) / 10;
     const want = Math.max(CARD_ROW_MIN, Math.min(per, CARD_ROW_TOP));
@@ -208,7 +209,7 @@ function fitCardRows(t: HTMLTableElement | null, mini: boolean, at: CardFit) {
     const cells = [...(t.tHead?.rows[t.tHead.rows.length - 1]?.cells ?? [])].slice(1);
     const pad = parseFloat(root.getPropertyValue('--col-pad')) || 0;
     t.style.width = 'max-content';
-    const natural = t.getBoundingClientRect().width / z - pad * cells.length;
+    const natural = parseFloat(getComputedStyle(t).width) - pad * cells.length;
     t.style.removeProperty('width');
     const lead = root.getPropertyValue('--card-fs') === `${TYPE.lead}px`;
     const wide = (lead ? natural : (natural * TYPE.lead) / TYPE.body) < sc.clientWidth - 2;
@@ -251,7 +252,6 @@ function Grid({
   picked,
   onPick,
   mini,
-  snap,
 }: {
   groups: typeof GROUPS;
   rows: ModelStats[];
@@ -263,13 +263,11 @@ function Grid({
   picked: Set<string>;
   onPick: (name: string) => void;
   mini: boolean;
-  snap: boolean;
 }) {
   const columns = groups.flatMap(g => g.columns);
   const [was, setWas] = useState(mini);
   const [gliding, setGliding] = useState(false);
-  if (was !== mini) { setWas(mini); setGliding(!snap); }
-  const glide = snap ? NONE : GLIDE;
+  if (was !== mini) { setWas(mini); setGliding(true); }
   useEffect(() => {
     if (!gliding) return;
     const t = setTimeout(() => setGliding(false), GLIDE_MS + 50);
@@ -302,7 +300,7 @@ function Grid({
   const nameCell = `${cell} ${pin} ${pin && 'max-md:z-[1]'} w-px whitespace-nowrap text-left ${mini ? 'font-semibold' : 'font-bold md:font-semibold'}`;
   const row = (m: ModelStats, i: number | null) => {
     const at = `${mini}|${sort.key}|${sort.desc}|${i}`;
-    const move = snap ? NONE : gliding ? GLIDE : SLIDE;
+    const move = gliding ? GLIDE : SLIDE;
     return (
     <tr
       key={m.name}
@@ -332,7 +330,7 @@ function Grid({
   };
   const table = useRef<HTMLTableElement>(null);
   const fit = useCardRowFit(table, mini);
-  useLayoutEffect(() => fitCardRows(table.current, mini, fit.current), [groups, rows, noHands, rest, waiting, sort, picked, mini, snap, gliding, fit]);
+  useLayoutEffect(() => fitCardRows(table.current, mini, fit.current), [groups, rows, noHands, rest, waiting, sort, picked, mini, gliding, fit]);
   return (
     <table ref={table} className={`w-full table-auto tabular-nums ${mini ? 'text-body' : 'text-body md:text-body'}`}>
       <caption className="sr-only">Profiles per model. Column headers sort the table; the info buttons explain each stat.</caption>
@@ -348,8 +346,8 @@ function Grid({
           </tr>
         )}
         <tr className={`border-b border-notion ${mini ? rowH : ''}`}>
-          <th scope="col" className={`${head} ${pin} text-left font-semibold align-bottom`} style={{ color: MUTED }}><Glides at={mini} move={glide}><span className={mini ? '@max-2xs:sr-only' : ''}>Model</span></Glides></th>
-          {columns.map(c => <HeaderCell key={c.key} col={c} sort={sort} onSort={mini ? undefined : () => onSort(c)} className={`${head} ${spread} ${added(c)}`} mini={mini} move={glide} />)}
+          <th scope="col" className={`${head} ${pin} text-left font-semibold align-bottom`} style={{ color: MUTED }}><Glides at={mini} move={GLIDE}><span className={mini ? '@max-2xs:sr-only' : ''}>Model</span></Glides></th>
+          {columns.map(c => <HeaderCell key={c.key} col={c} sort={sort} onSort={mini ? undefined : () => onSort(c)} className={`${head} ${spread} ${added(c)}`} mini={mini} move={GLIDE} />)}
         </tr>
       </thead>
       <tbody className="divide-y divide-black/10" style={mini ? undefined : { fontSize: 'var(--card-fs)' }}>
