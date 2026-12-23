@@ -1,4 +1,4 @@
-import type { PlayerState, TableNoticePayload } from "@/lib/api";
+import type { PlayerStatePayload, TableNoticePayload } from "@/lib/contract";
 import type { BoardFrame } from "./boardDeal";
 import type { ButtonDetermination } from "@/lib/stream";
 import type { DeckPhase } from "./flights";
@@ -24,7 +24,7 @@ export type Felt = {
   runOut: boolean;
 };
 
-export const winnersOf = (players: readonly Pick<PlayerState, 'name'>[], wins: Record<number, Win>): Winner[] => Object.entries(wins)
+export const winnersOf = (players: readonly Pick<PlayerStatePayload, 'name'>[], wins: Record<number, Win>): Winner[] => Object.entries(wins)
   .map(([seat, win]) => ({ ...win, name: players[Number(seat)]?.name || `Player ${seat}` }))
   .sort((a, b) => b.amount - a.amount);
 

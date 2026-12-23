@@ -1,34 +1,28 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { assert, test } from 'vitest';
-import { frameOf, moveOf, rowOf, turnOf } from '../../../tests/fixture/rows';
-import type { GameState, PlayerState } from '@/lib/api';
-import type { StreamFrame } from '@/lib/contract';
+import { NO_SAW, SAW, frameOf, moveOf, rowOf, stateOf, turnOf } from '../../../tests/fixture/rows';
+import type { GameStatePayload, StreamFrame } from '@/lib/contract';
 import { type Tables, applyTables } from '@/lib/stream';
 import { cellText, reasonOf } from './rowWords';
-import { type DataLog, type Saw, EMPTY_LOG, LOG_MAX, logDecisions, newestOn, promptOn, replyOn, replyText, sawOf, tableShape } from './log';
+import { type DataLog, EMPTY_LOG, LOG_MAX, logDecisions, newestOn, promptOn, replyOn, replyText, sawOf, tableShape } from './log';
 import { EXAMPLE_USER_PROMPT } from './systemPrompt';
 
-const player = (i: number, o: Partial<PlayerState> = {}): PlayerState => ({ id: `p${i}`, name: `M${i}`, stack: 2000, status: 'active', currentBet: 0, isButton: false, position: '', winnings: 0, ...o });
-const state = (hand = 7, street = 'preflop'): GameState => ({
-  handNumber: hand, street, pot: 15, communityCards: [], currentPlayerIdx: 2,
-  players: Array.from({ length: 9 }, (_, i) => player(i)), stakes: { smallBlind: 5, bigBlind: 10 }, gameStartTime: '',
-});
-const asList = (tables: Tables) => Object.entries(tables).map(([key, v]) => ({ key, gameState: v.gameState, display: v.display }));
+const state = (handNumber: number, street = 'preflop') => stateOf({ handNumber, street });
 
 function play(frames: StreamFrame[]) {
   let tables: Tables = {}, log = EMPTY_LOG;
   const logs = [];
   for (const f of frames) {
     tables = applyTables(tables, f, 1000);
-    log = logDecisions(log, asList(tables));
+    log = logDecisions(log, Object.values(tables));
     logs.push(log);
   }
   return { log, logs };
 }
 
-const dealt = (t: string, gs: GameState) => frameOf({ [t]: rowOf(gs) });
-const think = (t: string, gs: GameState, turn: number, idx: number) => frameOf({ [t]: rowOf(gs, { turn: turnOf(turn, idx, `M${idx}`) }) });
-const act = (t: string, gs: GameState, turn: number, idx: number, action: string, amount: number, reason = 'why', applied = false) =>
+const dealt = (t: string, gs: GameStatePayload) => frameOf({ [t]: rowOf(gs) });
+const think = (t: string, gs: GameStatePayload, turn: number, idx: number) => frameOf({ [t]: rowOf(gs, { turn: turnOf(turn, idx, `M${idx}`) }) });
+const act = (t: string, gs: GameStatePayload, turn: number, idx: number, action: string, amount: number, reason = 'why', applied = false) =>
   frameOf({ [t]: rowOf(gs, { turn: turnOf(turn, idx, `M${idx}`, { move: moveOf(action, amount, reason, { replies: [`REASON: ${reason}`], parsed: { action, amount, reason } }), applied }) }) });
 
 test('a decision becomes a row when its reply arrives, newest first, with the fields the engine records', () => {
@@ -59,12 +53,12 @@ test('a decision already revealed when a table is first seen (the first update) 
   const T = 'b';
   let tables = applyTables({}, act(T, state(4), 3, 1, 'CHECK', 0, 'why', true), 0);
   assert.strictEqual(tables[T].display?.phase, 'revealed');
-  const first = logDecisions(EMPTY_LOG, asList(tables));
+  const first = logDecisions(EMPTY_LOG, Object.values(tables));
   assert.strictEqual(first.rows.length, 1);
   tables = applyTables(tables, dealt(T, state(5)), 0);
-  assert.strictEqual(logDecisions(first, asList(tables)).rows.length, 1);
+  assert.strictEqual(logDecisions(first, Object.values(tables)).rows.length, 1);
   const ended = applyTables({}, act(T, state(4, 'complete'), 3, 1, 'CALL', 10, 'why', true), 0);
-  assert.strictEqual(logDecisions(EMPTY_LOG, asList(ended)).rows.length, 0, 'its street is no longer known once the hand is over');
+  assert.strictEqual(logDecisions(EMPTY_LOG, Object.values(ended)).rows.length, 0, 'its street is no longer known once the hand is over');
 });
 
 test('rows from every table, at most LOG_MAX kept, enough to fill the tallest frame', () => {
@@ -80,7 +74,7 @@ test('rows from every table, at most LOG_MAX kept, enough to fill the tallest fr
 });
 
 const T1 = '5-10-200bb', T2 = '25-50-200bb';
-const answered = (t: string, gs: GameState, turn: number, idx: number, applied = false) => frameOf({ [t]: rowOf(gs, { turn: turnOf(turn, idx, `M${idx}`, {
+const answered = (t: string, gs: GameStatePayload, turn: number, idx: number, applied = false) => frameOf({ [t]: rowOf(gs, { turn: turnOf(turn, idx, `M${idx}`, {
   prompt: EXAMPLE_USER_PROMPT, applied, move: moveOf('CALL', 100, 'Ahead.', { replies: [`ACTION: call\nAMOUNT: 0\nREASON: Ahead ${turn}.`], parsed: { action: 'CALL', amount: 0, reason: `Ahead ${turn}.` } }),
 }) }) });
 const lastReply = (log: DataLog, table: string) => replyOn(log, table)?.replies.at(-1)?.split('\n').at(-1);
@@ -89,11 +83,11 @@ function shownAt(frames: StreamFrame[], table = T1) {
   let tables: Tables = {}, log = EMPTY_LOG;
   return frames.map(f => {
     tables = applyTables(tables, f, 1000);
-    log = logDecisions(log, asList(tables));
+    log = logDecisions(log, Object.values(tables));
     return { asked: promptOn(log, table, tables[table]?.display ?? null), answered: replyOn(log, table) };
   });
 }
-const asks = (t: string, gs: GameState, turn: number, idx: number, prompt?: string) => frameOf({ [t]: rowOf(gs, { turn: turnOf(turn, idx, `M${idx}`, { prompt }) }) });
+const asks = (t: string, gs: GameStatePayload, turn: number, idx: number, prompt?: string) => frameOf({ [t]: rowOf(gs, { turn: turnOf(turn, idx, `M${idx}`, { prompt }) }) });
 
 test('before any decision there is no prompt and no reply; a turn gives its prompt at once, its move gives the reply, and the result keeps the same row', () => {
   const seen = shownAt([dealt(T1, state(7)), asks(T1, state(7), 1, 2, EXAMPLE_USER_PROMPT), answered(T1, state(7), 1, 2), answered(T1, state(7), 1, 2, true)]);
@@ -179,9 +173,6 @@ test('after the engine starts again at hand 1, its decisions are new rows, and i
   assert.deepEqual(log.rows.map(r => [r.session, r.turn, r.net]), [['after', 1, 50], ['before', 2, null], ['before', 1, null]]);
   assert.strictEqual(replyOn(log, T1), log.rows[0]);
 });
-
-const NO_SAW: Saw = { hole: [], position: '', street: '', board: [], pot: 0, toCall: 0, stack: 0, sized: 'raise' };
-const SAW = sawOf(EXAMPLE_USER_PROMPT, NO_SAW);
 
 test('a row reads its blinds and starting stack from the table key', () => {
   assert.deepEqual(tableShape('5-10-200bb'), { sb: 5, bb: 10, depth: 200 });

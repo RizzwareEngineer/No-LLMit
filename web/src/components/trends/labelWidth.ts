@@ -1,6 +1,5 @@
 import { useLayoutEffect, useState } from 'react';
-import { logoSize } from './EndLabels';
-import type { Size } from './frame';
+import { type Size, logoSize } from './frame';
 import type { Drawn } from './glide';
 import { wholeNumber } from './units';
 

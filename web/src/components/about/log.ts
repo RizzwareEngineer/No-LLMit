@@ -1,5 +1,4 @@
-import type { GameState } from '@/lib/api';
-import type { LegalAction, ParsedAction } from '@/lib/contract';
+import type { GameStatePayload, LegalAction, ParsedAction } from '@/lib/contract';
 import type { DisplayState } from '@/lib/stream';
 import { specOfKey } from '@/lib/tables';
 
@@ -10,20 +9,20 @@ export type DataRow = {
   legalActions: LegalAction[]; replies: string[]; parsed: ParsedAction | null; status: string; retried: boolean;
   saw: Saw; net: number | null;
 };
-export type LogTable = { key: string; gameState: GameState | null; display: DisplayState | null; startingStack?: number };
+export type LogTable = { key: string; gameState: GameStatePayload | null; display: DisplayState | null; startingStack?: number };
 export type DataLog = { rows: DataRow[]; seen: string[] };
 export const EMPTY_LOG: DataLog = { rows: [], seen: [] };
 export const LOG_MAX = 16;
 
 export type TableShape = { sb: number; bb: number; depth: number | null };
-export function tableShape(key: string | null, gs?: Pick<GameState, 'stakes'> | null, startingStack?: number): TableShape {
+export function tableShape(key: string | null, gs?: Pick<GameStatePayload, 'stakes'> | null, startingStack?: number): TableShape {
   const spec = key && specOfKey(key);
   if (spec) return { sb: spec.smallBlind, bb: spec.bigBlind, depth: spec.depth };
   const sb = gs?.stakes.smallBlind ?? 0, bb = gs?.stakes.bigBlind ?? 0;
   return { sb, bb, depth: startingStack && bb ? Math.round(startingStack / bb) : null };
 }
 
-function tableSaw(gs: GameState, seat: number): Saw {
+function tableSaw(gs: GameStatePayload, seat: number): Saw {
   const me = gs.players[seat], stack = me?.stack ?? 0, top = Math.max(0, ...gs.players.map(p => p.currentBet));
   return {
     hole: me?.holeCards ?? [], position: me?.position ?? '', street: gs.street, board: gs.communityCards, pot: gs.pot,

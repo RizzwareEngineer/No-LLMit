@@ -5,7 +5,6 @@ import TabBar from './TabBar';
 import { pictureK, type useLayout } from '@/lib/layout';
 import { BAR_H } from '@/lib/stageFit';
 import type { TableView } from '@/lib/stream';
-import type { KeyedTable } from '@/lib/tables';
 
 type Layout = ReturnType<typeof useLayout>;
 
@@ -28,7 +27,7 @@ function useTableInView(layout: Layout, sliding: boolean) {
   return { inView, scrolled };
 }
 
-export default function Bars({ layout, status, table, tables, sliding }: { layout: Layout; status: Status; table: TableView; tables: KeyedTable[]; sliding: boolean }) {
+export default function Bars({ layout, status, table, tables, sliding }: { layout: Layout; status: Status; table: TableView; tables: TableView[]; sliding: boolean }) {
   const { inView, scrolled } = useTableInView(layout, sliding), blank = !table.gameState?.players.length;
   return (
     <>

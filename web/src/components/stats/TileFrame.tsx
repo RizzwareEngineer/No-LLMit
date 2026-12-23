@@ -76,11 +76,6 @@ function opensOn(tile: Tile) {
   };
 }
 
-function tileHasGrown() {
-  window.dispatchEvent(new Event('glideend'));
-  tileGrown();
-}
-
 function Card({ tile, blank, children }: { tile: Tile; blank: boolean; children: React.ReactNode }) {
   const place = useTiles(s => placeOf(s, tile)), front = useTiles(s => s.front === tile);
   const open = place === 'open', id = TILE_ID[tile];
@@ -90,7 +85,7 @@ function Card({ tile, blank, children }: { tile: Tile; blank: boolean; children:
       layoutDependency={place}
       initial={false}
       transition={GLIDE}
-      onLayoutAnimationComplete={open ? tileHasGrown : undefined}
+      onLayoutAnimationComplete={open ? tileGrown : undefined}
       id={id}
       aria-labelledby={`${id}-title`}
       inert={place === 'covered'}

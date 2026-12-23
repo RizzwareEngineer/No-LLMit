@@ -8,8 +8,9 @@ import AllInPlate from "./AllInPlate";
 import HoleCards from "./HoleCards";
 import { type Seat, chanceText, statusWord } from "./seats";
 import { useFirstFillIn } from "./useFirstFillIn";
-import type { PlayerState } from "@/lib/api";
-import { formatAmount, useBigBlind } from "@/lib/amounts";
+import type { PlayerStatePayload } from "@/lib/contract";
+import { useBigBlind } from "@/lib/amounts";
+import { formatAmount } from "@/lib/format";
 import { positionOf } from "@/lib/positions";
 import { SEAT_GAP, SEAT_LOGO } from "@/lib/tableSizes";
 import { BLUE, MUTED, SHADOW, TEXT, WIN } from "@/lib/tokens";
@@ -26,7 +27,7 @@ function PositionBadge({ position }: { position: string }) {
   );
 }
 
-function LastMove({ player: { status, currentBet, lastAction, lastAmount = 0, acted }, position, thinking }: { player: PlayerState; position: string; thinking: boolean }) {
+function LastMove({ player: { status, currentBet, lastAction, lastAmount = 0, acted }, position, thinking }: { player: PlayerStatePayload; position: string; thinking: boolean }) {
   const bb = useBigBlind();
   if (lastAction && acted) return (
     <div className="flex flex-row items-center gap-s1 min-w-0 overflow-hidden">
@@ -65,13 +66,15 @@ function DeskSeat({ seat, player, position, active, allIn, chance, win, hand, th
       <div className="relative flex-1 flex flex-col overflow-hidden transition-colors bg-inherit hover:bg-[rgba(55,53,47,0.03)]">
         <SeatStack stack={stack} name={name} />
         <div data-seat-top className="flex items-start justify-between min-w-0 p-s3 pb-0" style={{ columnGap: SEAT_GAP.badge }}>
-          <div className="flex items-center min-w-0" style={{ columnGap: SEAT_GAP.logo }}>
+          <div className="flex flex-1 items-center min-w-0" style={{ columnGap: SEAT_GAP.logo }}>
             <LLMLogo model={name} size={SEAT_LOGO} lodGrow />
-            <div data-lod-text className="flex flex-col min-w-0 leading-[16.5px]">
-              <FitName name={name} linked className="text-small font-bold" style={{ color: TEXT }} />
-              <div className="relative">
-                <div data-chips={stack} className="w-fit text-small tabular-nums whitespace-nowrap" style={{ color: MUTED }}>{stackText}</div>
-                <SeatChips stack={stack} name={name} text={stackText} />
+            <div className="relative flex flex-1 min-w-0">
+              <div data-lod-text className="flex flex-col min-w-0 leading-[16.5px]">
+                <div className="truncate max-w-full text-small font-bold" style={{ color: TEXT }} title={name}><FitName name={name} /></div>
+                <div className="relative">
+                  <div data-chips={stack} className="w-fit text-small tabular-nums whitespace-nowrap" style={{ color: MUTED }}>{stackText}</div>
+                  <SeatChips stack={stack} name={name} text={stackText} />
+                </div>
               </div>
             </div>
           </div>

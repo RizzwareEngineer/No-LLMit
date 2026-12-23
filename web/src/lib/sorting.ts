@@ -1,4 +1,4 @@
-import type { PlayerState } from './api';
+import type { PlayerStatePayload } from './contract';
 import type { ModelStats, ProfileKey } from './stats';
 
 export type ProfileSort = { key: ProfileKey; desc: boolean };
@@ -25,4 +25,4 @@ export function matchupOrder(models: readonly ModelStats[], seats: readonly stri
   return [...played, ...models.filter(m => !(m.hands > 0)).sort((a, b) => seat(a) - seat(b))];
 }
 
-export const rankByWinnings = <P extends Pick<PlayerState, 'winnings'>>(players: readonly P[]) => [...players].sort((a, b) => (b.winnings || 0) - (a.winnings || 0));
+export const rankByWinnings = <P extends Pick<PlayerStatePayload, 'winnings'>>(players: readonly P[]) => [...players].sort((a, b) => (b.winnings || 0) - (a.winnings || 0));

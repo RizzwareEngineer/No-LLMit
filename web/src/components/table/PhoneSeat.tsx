@@ -6,9 +6,10 @@ import ClockRing from "./ClockRing";
 import HoleCards from "./HoleCards";
 import { type Seat, chanceText } from "./seats";
 import { useFirstFillIn } from "./useFirstFillIn";
-import { formatAmount, useBigBlind } from "@/lib/amounts";
-import { logoFile } from "@/lib/families";
-import { CHIP, CHIP_TOP, LOGO, SEAT_SPOTS, TEXT_BOX, bubbleAt, seatLabel, seatPlace } from "./phonePlaces";
+import { useBigBlind } from "@/lib/amounts";
+import { formatAmount } from "@/lib/format";
+import { logoFile, seatTag } from "@/lib/families";
+import { CHIP, CHIP_TOP, LOGO, SEAT_SPOTS, TEXT_BOX, bubbleAt, seatPlace } from "./phonePlaces";
 import { positionOf } from "@/lib/positions";
 import type { Clock } from "@/lib/stream";
 import { MUTED, TEXT, WIN } from "@/lib/tokens";
@@ -28,7 +29,7 @@ function Standing({ name, win, allIn, chance }: { name: string } & Pick<Seat, 'w
     const amount = formatAmount(win.amount, bb);
     return <div data-label data-lcp="seat-label" data-chips={win.amount} className="text-small leading-[14px] font-bold" style={{ color: WIN }} aria-label={`won ${amount}, ${win.handDesc}`}>+{amount}</div>;
   }
-  if (!allIn && chance === undefined) return <div data-label data-lcp="seat-label" className="text-small leading-[14px]" style={{ color: MUTED }}>{seatLabel(name)}</div>;
+  if (!allIn && chance === undefined) return <div data-label data-lcp="seat-label" className="text-small leading-[14px]" style={{ color: MUTED }}>{seatTag(name)}</div>;
   return (
     <div data-label data-lcp="seat-label" className="flex items-center gap-s1 text-small leading-[14px] font-bold" style={{ color: TEXT }}>
       {allIn && <AllInPlate narrow />}
