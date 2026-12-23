@@ -17,7 +17,7 @@ describe('ModelChart', () => {
     ['one hand', [[0, 0], [1, -1]], '−1.0', ['0', '1']],
     ['a flat line', [[0, 0], [1, 0], [2, 0]], '0.0', ['0', '1', '2']],
     ['only losses', [[0, 0], [10, -5], [19, -40]], '−40.0', ['0', '5', '10', '15']],
-  ])('draws %s without a band when there is no 95%% range', (_, curve, last, hands) => {
+  ])('draws %s without a band when there is no 95% range', (_, curve, last, hands) => {
     const html = draw(curve);
     expect(texts(html, 'data-last-value')).toEqual([last]);
     expect(texts(html, 'data-hand-mark')).toEqual(hands);
