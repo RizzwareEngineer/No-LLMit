@@ -199,7 +199,7 @@ function fitCardRows(t: HTMLTableElement | null, mini: boolean, at: CardFit) {
     const body = t.closest<HTMLElement>('[data-prof-body]');
     if (!rows.length || !body) return;
     const kids = [...body.children] as HTMLElement[];
-    const free = heightOf(body) - (kids.at(-1)!.offsetTop + heightOf(kids.at(-1)!) - kids[0].offsetTop);
+    const free = heightOf(body) - kids.reduce((a, k) => a + heightOf(k) + parseFloat(getComputedStyle(k).marginTop), 0);
     const now = rows.reduce((a, r) => a + heightOf(r), 0);
     const other = Math.max(sc.scrollHeight, sc.clientHeight) - free - now, room = box.clientHeight - (card.offsetHeight - sc.clientHeight);
     const per = Math.floor(((room - other) / rows.length) * 10) / 10;
