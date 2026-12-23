@@ -2,7 +2,6 @@ import random
 import time
 
 import pytest
-import requests
 from fastapi.testclient import TestClient
 
 import app
@@ -11,7 +10,7 @@ import parsing
 from conftest import short_raise_request, short_stack_request, turn_check_request, turn_request, with_
 from fakes import FakeClock, ScriptedProvider
 from providers import mock
-from providers.openrouter import ProviderError
+from providers.openrouter import ProviderConnectTimeout, ProviderError
 
 CALL = "ACTION: call\nAMOUNT: 0\nREASON: Odds."
 CHECK = "ACTION: check\nAMOUNT: 0\nREASON: Free card."
@@ -225,7 +224,7 @@ def test_the_service_never_answers_500_for_a_reply(monkeypatch):
     monkeypatch.setattr(app, "complete", said("Call, the price is right.", CALL))
     res = client.post("/decide", json=FACING.model_dump())
     assert (res.status_code, res.json()["status"], res.json()["retried"]) == (200, "ok", True)
-    for failure, status in ((ProviderError("429 Too Many Requests"), "api_error"), (requests.ConnectTimeout("connect"), "timeout")):
+    for failure, status in ((ProviderError("429 Too Many Requests"), "api_error"), (ProviderConnectTimeout("connect"), "timeout")):
         monkeypatch.setattr(app, "complete", ScriptedProvider(failure, failure, failure))
         res = client.post("/decide", json=FACING.model_dump())
         assert (res.status_code, res.json()["status"], res.json()["error"]) == (200, status, str(failure))

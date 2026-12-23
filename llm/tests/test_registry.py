@@ -4,8 +4,8 @@ from pathlib import Path
 
 os.environ["LLM_PROVIDER"] = "mock"
 
+import httpx
 import pytest
-import requests
 from fastapi.testclient import TestClient
 
 import app
@@ -14,7 +14,7 @@ import registry
 
 
 def openrouter_models():
-    resp = requests.get("https://openrouter.ai/api/v1/models", timeout=15)
+    resp = httpx.get("https://openrouter.ai/api/v1/models", timeout=15)
     resp.raise_for_status()
     return resp.json()["data"]
 
@@ -23,7 +23,7 @@ def openrouter_models():
 def test_every_roster_slug_is_on_openrouter():
     try:
         models = openrouter_models()
-    except requests.RequestException:
+    except httpx.HTTPError:
         models = openrouter_models()
     live = {m["id"] for m in models}
     missing = {name: slug for name, slug in registry.MODELS.items() if slug not in live}

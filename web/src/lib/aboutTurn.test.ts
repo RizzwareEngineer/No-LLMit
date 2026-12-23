@@ -5,11 +5,9 @@ import { frameOf, moveOf, rowOf, turnOf } from '../../tests/fixture/rows';
 import type { GameState, PlayerState } from './api';
 import type { TablePayload } from './contract';
 import { type Tables, applyTables } from './stream';
-import { NO_TURNS, datasetWord, exampleDecision, exampleRow, aboutTurns, legalFromPrompt, promptShown, rowGroups, shortPrompt, PROMPT_SHOWN, replyShown } from './aboutTurn';
+import { datasetWord, exampleRow, legalFromPrompt, rowGroups, shortPrompt, PROMPT_SHOWN } from './aboutTurn';
 import { EMPTY_LOG, logDecisions, type DataRow } from './aboutData';
 import { EXAMPLE_REPLY, EXAMPLE_USER_PROMPT } from './systemPrompt';
-
-const EXAMPLE_DECISION = exampleDecision(EXAMPLE_USER_PROMPT, EXAMPLE_REPLY);
 
 const T = '5-10-200bb';
 const PROMPT = 'Blinds 5/10.\n\nYou are Player 3 (UTG), 2,000 (200 BB), holding Ah Kd.\n\nLegal actions: fold, call 10, raise to 20–2,000, raise all-in 2,000.';
@@ -21,74 +19,6 @@ const state = (hand = 7): GameState => ({
   stakes: { smallBlind: 5, bigBlind: 10 }, gameStartTime: '',
 });
 const raised = moveOf('RAISE', 30, 'Ace-king opens from early position.', { reply: REPLY });
-
-function run(rows: TablePayload[]) {
-  let tables: Tables = {}, turns = NO_TURNS;
-  const seen = [];
-  for (const row of rows) {
-    tables = applyTables(tables, frameOf({ [T]: row }), 1000);
-    const v = tables[T];
-    turns = aboutTurns(turns, T, v.gameState, v.display);
-    seen.push({ prompt: promptShown(turns, EXAMPLE_DECISION), reply: replyShown(turns, EXAMPLE_DECISION) });
-  }
-  return { turns, seen };
-}
-
-test('before any decision steps 2 and 3 show the example; a turn with its prompt: step 2 shows that real prompt; its move: step 3 shows its real reply, same action and reason as the caption', () => {
-  const { seen } = run([
-    rowOf(state()),
-    rowOf(state(), { turn: turnOf(4, 2, 'M2', { prompt: PROMPT }) }),
-    rowOf(state(), { turn: turnOf(4, 2, 'M2', { prompt: PROMPT, move: raised }) }),
-    rowOf(state(), { turn: turnOf(4, 2, 'M2', { prompt: PROMPT, move: raised, applied: true }) }),
-  ]);
-  assert.strictEqual(seen[0].prompt, EXAMPLE_DECISION, 'before any decision: the example prompt and reply');
-  assert.strictEqual(seen[0].prompt.prompt, EXAMPLE_USER_PROMPT);
-  assert.strictEqual(seen[0].reply.reply, EXAMPLE_REPLY);
-  assert.strictEqual(seen[0].prompt.real, false);
-  assert.strictEqual(seen[1].prompt.prompt, PROMPT);
-  assert.strictEqual(seen[1].prompt.real, true);
-  assert.strictEqual(seen[1].prompt.player, 'M2');
-  assert.strictEqual(seen[1].reply, EXAMPLE_DECISION, 'no reply yet: the example');
-  assert.strictEqual(seen[2].reply.reply, REPLY);
-  assert.strictEqual(seen[2].reply.action, 'RAISE');
-  assert.strictEqual(seen[2].reply.reason, 'Ace-king opens from early position.');
-  assert.strictEqual(seen[2].prompt.prompt, PROMPT, 'the prompt the reply answers');
-  assert.strictEqual(seen[3].reply, seen[2].reply, 'the revealed turn keeps the same decision object');
-});
-
-test('a prompt that comes only with the move (no prompt before the reply) still fills step 2', () => {
-  const { seen } = run([
-    rowOf(state()),
-    rowOf(state(), { turn: turnOf(1, 2, 'M2') }),
-    rowOf(state(), { turn: turnOf(1, 2, 'M2', { prompt: PROMPT, move: moveOf('FOLD', 0, 'x', { reply: 'ACTION: fold\nAMOUNT: 0\nREASON: x' }) }) }),
-  ]);
-  assert.strictEqual(seen[1].prompt, EXAMPLE_DECISION);
-  assert.strictEqual(seen[2].prompt.prompt, PROMPT);
-  assert.strictEqual(seen[2].reply.action, 'FOLD');
-});
-
-test('the next turn: step 2 moves to the new prompt, step 3 keeps the last reply until the new one comes', () => {
-  const next = PROMPT.replace('Player 3 (UTG)', 'Player 4 (UTG+1)');
-  const { seen } = run([
-    rowOf(state()),
-    rowOf(state(), { turn: turnOf(4, 2, 'M2', { prompt: PROMPT }) }),
-    rowOf(state(), { turn: turnOf(4, 2, 'M2', { prompt: PROMPT, move: raised }) }),
-    rowOf(state(), { turn: turnOf(5, 3, 'M3', { prompt: next }) }),
-  ]);
-  assert.strictEqual(seen[3].prompt.prompt, next);
-  assert.strictEqual(seen[3].prompt.player, 'M3');
-  assert.strictEqual(seen[3].reply.reply, REPLY);
-  assert.strictEqual(seen[3].reply.player, 'M2');
-});
-
-test('another table shown: nothing of the last table is kept', () => {
-  let turns = NO_TURNS;
-  const gs = state();
-  turns = aboutTurns(turns, T, gs, { phase: 'reasoning', turn: 1, playerIdx: 2, playerName: 'M2', reason: 'r', action: 'FOLD', amount: 0, prompt: PROMPT, reply: REPLY });
-  assert.strictEqual(turns.answered!.table, T);
-  turns = aboutTurns(turns, '1-2-200bb', gs, null);
-  assert.strictEqual(replyShown(turns, EXAMPLE_DECISION), EXAMPLE_DECISION);
-});
 
 function logged(rows: TablePayload[]): DataRow {
   let tables: Tables = {}, log = EMPTY_LOG;

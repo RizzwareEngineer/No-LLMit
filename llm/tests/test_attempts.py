@@ -1,6 +1,5 @@
 import parsing
 import pytest
-import requests
 from fastapi.testclient import TestClient
 
 import app
@@ -109,7 +108,7 @@ def test_provider_retries_are_counted_and_latency_is_the_last_call_without_backo
 
 
 @pytest.mark.parametrize("outcomes,seconds_per_call,failed", [
-    pytest.param([requests.ReadTimeout("slow")], 25.0, (True, "slow", decide.PROBLEM_TIMEOUT, 0, 25000), id="timed out"),
+    pytest.param([TimeoutError("slow")], 25.0, (True, "slow", decide.PROBLEM_TIMEOUT, 0, 25000), id="timed out"),
     pytest.param([ProviderError("502")] * 3, 0.0, (False, "502", decide.PROBLEM_API_ERROR, 2, 0), id="provider failure"),
 ])
 def test_a_failed_attempt_has_no_reply_and_says_why(monkeypatch, outcomes, seconds_per_call, failed):
@@ -131,7 +130,7 @@ ERRORED_CALL = full_reply("ACTION: call\nAMOUNT: 0", "error")
 
 
 @pytest.mark.parametrize("first,retry,status,second", [
-    pytest.param(ILLEGAL, [requests.ReadTimeout("slow")], "illegal", (True, decide.PROBLEM_TIMEOUT, None), id="illegal, the retry times out"),
+    pytest.param(ILLEGAL, [TimeoutError("slow")], "illegal", (True, decide.PROBLEM_TIMEOUT, None), id="illegal, the retry times out"),
     pytest.param(ILLEGAL, [ProviderError("x")] * 3, "illegal", (False, decide.PROBLEM_API_ERROR, None), id="illegal, the provider fails"),
     pytest.param("hmm", [ProviderError("x")] * 3, "unparseable", (False, decide.PROBLEM_API_ERROR, None), id="unreadable, the provider fails"),
     pytest.param(ILLEGAL, [ERRORED_CALL], "illegal", (False, decide.PROBLEM_API_ERROR, ERRORED_CALL["raw"]), id="illegal, the retry errors"),

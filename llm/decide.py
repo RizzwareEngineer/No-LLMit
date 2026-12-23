@@ -4,8 +4,6 @@ the model's own miss, retry provider failures while time remains, then fall back
 import logging
 import time
 
-import requests
-
 from parsing import NO_ACTION, NO_SIZE, NOT_CHIPS, ONE_ACTION, ONE_NUMBER, ONLY_THE_MOVE, TOO_LONG, TWO_SIZES, parse_response
 from prompts import render_retry_prompt, render_user_prompt, system_prompt
 from providers.openrouter import MAX_TOKENS, REASONING_TOKENS, TEMPERATURE, ProviderError
@@ -125,20 +123,17 @@ def settings() -> dict:
 
 def ask(complete, request: DecisionRequest, messages: list[dict], deadline: float, trace: dict | None = None) -> dict:
     """complete() with provider failures retried while the budget allows. Raises the last
-    failure (requests.Timeout or ProviderError) when it gives up."""
+    failure when it gives up."""
     trace = {} if trace is None else trace
     tries = 0
     while True:
         remaining = deadline - time.monotonic()
         if _too_late(deadline):
-            raise requests.Timeout("turn budget used up")
+            raise TimeoutError("turn budget used up")
         sent = time.monotonic()
         try:
             reply = complete(request, messages, min(REQUEST_TIMEOUT, remaining))
-        except requests.ReadTimeout:
-            trace["latency_ms"] = _ms_since(sent)
-            raise  # the model got the request and is billed for it in full; a retry would get less time
-        except (requests.Timeout, ProviderError):
+        except ProviderError:
             trace["latency_ms"] = _ms_since(sent)
             if tries >= len(BACKOFF) or deadline - time.monotonic() < BACKOFF[tries] + MIN_REQUEST:
                 raise
@@ -146,6 +141,9 @@ def ask(complete, request: DecisionRequest, messages: list[dict], deadline: floa
             tries += 1
             trace["provider_retries"] = tries
             continue
+        except TimeoutError:
+            trace["latency_ms"] = _ms_since(sent)
+            raise  # the model got the request and is billed for it in full; a retry would get less time
         trace["latency_ms"] = _ms_since(sent)
         return reply
 
@@ -201,8 +199,8 @@ def decide(request: DecisionRequest, complete) -> dict:
         out["attempts"].append(attempt)
         try:
             reply = ask(complete, request, messages, deadline, attempt)
-        except (requests.Timeout, ProviderError) as e:
-            timed_out = isinstance(e, requests.Timeout)
+        except (TimeoutError, ProviderError) as e:
+            timed_out = isinstance(e, TimeoutError)
             attempt["timed_out"] = timed_out
             _no_answer(out, attempt, PROBLEM_TIMEOUT if timed_out else PROBLEM_API_ERROR, str(e))
             break
