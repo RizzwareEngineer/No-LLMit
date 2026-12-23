@@ -19,7 +19,6 @@ type Stats struct {
 
 type Table struct {
 	Key    string       `json:"key"`
-	Off    bool         `json:"off,omitempty"`
 	Hands  int          `json:"hands"`
 	Models []TableModel `json:"models"`
 }
@@ -90,7 +89,7 @@ func ComputeWithTimeline(hands []history.HandRecord) (Stats, Timeline) {
 }
 
 func ComputeHands(hands []Hand) (Stats, Timeline) {
-	b := NewBuilder(Blinds(hands)...)
+	b := NewBuilder()
 	for _, h := range hands {
 		b.Add(h)
 	}
@@ -119,30 +118,9 @@ func (c count) rate() *float64 {
 	return &r
 }
 
-type chipSum []float64
-
-func (c *chipSum) add(chips []float64, v float64) {
-	for len(*c) < len(chips) {
-		*c = append(*c, 0)
-	}
-	for r, x := range chips {
-		(*c)[r] += v * x
-	}
-}
-
-type potMax []int
-
-func (p *potMax) add(bb, v int) {
-	for len(*p) <= bb {
-		*p = append(*p, 0)
-	}
-	(*p)[bb] = max((*p)[bb], v)
-}
-
 type event struct {
 	hand int32
-	bb   int32
-	raw  float64
+	bbs  float64
 }
 
 type profStep struct {
@@ -162,11 +140,10 @@ type acc struct {
 	at                             []int32
 	prof                           []profStep
 	spread                         running
-	net                            chipSum
 	vpip, pfr, threeBet, cbet, ftc count
 	wtsd, wsd, checkFree, miss     count
 	aggr, calls                    float64
-	potWon, potLost                potMax
+	potWon, potLost                float64
 	pos                            map[string]*posAcc
 	vs                             map[string]*vsAcc
 }
@@ -179,23 +156,20 @@ type posAcc struct {
 
 type vsAcc struct {
 	pots   int
-	net    chipSum
+	bbs    float64
 	hands  int
 	events []event
 }
 
 type tableAcc struct {
 	hands  int
-	net    chipSum
-	bbSum  float64
+	bbs    float64
 	events []event
 	vs     map[string]*vsAcc
 }
 
 type tableAccs struct {
 	hands  int
-	blinds map[int]int
-	ref    int
 	models map[string]*tableAcc
 }
 
@@ -227,8 +201,6 @@ type Builder struct {
 	tables  map[string]*tableAccs
 	tids    map[string]int
 	tkeys   []string
-	bbs     []int
-	bbIDs   map[int]int
 	blinds  map[int]int
 	ref     int
 	lineups []lineupRow
@@ -236,24 +208,8 @@ type Builder struct {
 	byHand  []int32
 }
 
-func NewBuilder(blinds ...int) *Builder {
-	b := &Builder{accs: map[string]*acc{}, ids: map[string]int{}, tables: map[string]*tableAccs{}, tids: map[string]int{}, bbIDs: map[int]int{}, blinds: map[int]int{}, lineup: map[int][]int{}}
-	for _, bb := range blinds {
-		b.bbID(max(bb, 1))
-	}
-	return b
-}
-
-func Blinds(hands []Hand) []int {
-	seen := map[int]bool{}
-	var out []int
-	for _, h := range hands {
-		if bb := max(h.BigBlind, 1); !seen[bb] {
-			seen[bb] = true
-			out = append(out, bb)
-		}
-	}
-	return out
+func NewBuilder() *Builder {
+	return &Builder{accs: map[string]*acc{}, ids: map[string]int{}, tables: map[string]*tableAccs{}, tids: map[string]int{}, blinds: map[int]int{}, lineup: map[int][]int{}}
 }
 
 func (b *Builder) get(name string) *acc {
@@ -265,32 +221,6 @@ func (b *Builder) get(name string) *acc {
 	return b.accs[name]
 }
 
-func (b *Builder) bbID(bb int) int {
-	id, ok := b.bbIDs[bb]
-	if !ok {
-		id = len(b.bbs)
-		b.bbIDs[bb] = id
-		b.bbs = append(b.bbs, bb)
-	}
-	return id
-}
-
-func (b *Builder) chipsFromBlind(bb int) []float64 {
-	out := make([]float64, len(b.bbs))
-	for r, ref := range b.bbs {
-		out[r] = float64(ref) / float64(bb)
-	}
-	return out
-}
-
-func (b *Builder) chipsToBlind(ref int) []float64 {
-	out := make([]float64, len(b.bbs))
-	for id, bb := range b.bbs {
-		out[id] = float64(ref) / float64(bb)
-	}
-	return out
-}
-
 func countBlind(blinds map[int]int, ref, bb int) int {
 	blinds[bb]++
 	if blinds[bb] > blinds[ref] || blinds[bb] == blinds[ref] && bb > ref {
@@ -299,41 +229,34 @@ func countBlind(blinds map[int]int, ref, bb int) int {
 	return ref
 }
 
-func (b *Builder) HasBlind(bb int) bool {
-	_, ok := b.bbIDs[max(bb, 1)]
-	return ok
-}
-
 func (b *Builder) Add(h Hand) {
 	b.n++
 	hand := b.n
 	bb := max(h.BigBlind, 1)
-	bid := b.bbID(bb)
 	b.ref = countBlind(b.blinds, b.ref, bb)
 	fbb := float64(bb)
-	chips := b.chipsFromBlind(bb)
+	pot := float64(h.totalPot) / fbb
 
 	var at *tableAccs
 	tid := -1
-	if h.TableKey != "" {
-		if b.tables[h.TableKey] == nil {
-			b.tables[h.TableKey] = &tableAccs{models: map[string]*tableAcc{}, blinds: map[int]int{}}
-			b.tids[h.TableKey] = len(b.tkeys)
-			b.tkeys = append(b.tkeys, h.TableKey)
+	if key := h.TableKey.Value(); key != "" {
+		if b.tables[key] == nil {
+			b.tables[key] = &tableAccs{models: map[string]*tableAcc{}}
+			b.tids[key] = len(b.tkeys)
+			b.tkeys = append(b.tkeys, key)
 		}
-		at = b.tables[h.TableKey]
+		at = b.tables[key]
 		at.hands++
-		at.ref = countBlind(at.blinds, at.ref, bb)
-		tid = b.tids[h.TableKey]
+		tid = b.tids[key]
 	}
 
 	accs := make([]*acc, len(h.seats))
 	names := make([]string, len(h.seats))
 	for j, s := range h.seats {
-		names[j] = s.name.String()
+		names[j] = s.name.Value()
 		accs[j] = b.get(names[j])
-		if s.model != 0 {
-			accs[j].model = s.model.String()
+		if model := s.model.Value(); model != "" {
+			accs[j].model = model
 		}
 	}
 	for j, s := range h.seats {
@@ -348,7 +271,6 @@ func (b *Builder) Add(h Hand) {
 		a := accs[j]
 		net := s.net
 		x := float64(net) / fbb
-		a.net.add(chips, float64(net))
 		a.bbs = append(a.bbs, x)
 		a.spread.add(x)
 		a.bbCum = append(a.bbCum, last(a.bbCum)+x)
@@ -358,14 +280,13 @@ func (b *Builder) Add(h Hand) {
 		if at != nil {
 			ta = at.get(names[j])
 			ta.hands++
-			ta.net.add(chips, float64(net))
-			ta.bbSum += x
+			ta.bbs += x
 			if net != 0 {
-				ta.events = append(ta.events, event{int32(hand), int32(bid), float64(net)})
+				ta.events = append(ta.events, event{int32(hand), x})
 			}
 		}
 
-		position := s.position.String()
+		position := s.position.Value()
 		p := a.pos[position]
 		if p == nil {
 			p = &posAcc{}
@@ -404,9 +325,9 @@ func (b *Builder) Add(h Hand) {
 			a.wsd.add(s.has(factWonPot))
 		}
 		if net > 0 {
-			a.potWon.add(bid, h.totalPot)
+			a.potWon = max(a.potWon, pot)
 		} else if net < 0 && s.has(factInPot) {
-			a.potLost.add(bid, h.totalPot)
+			a.potLost = max(a.potLost, pot)
 		}
 
 		for k, other := range h.seats {
@@ -431,15 +352,16 @@ func (b *Builder) Add(h Hand) {
 			} else if net < 0 && on > 0 {
 				d = -float64(-net) * float64(on) / h.totalWon
 			}
-			v.net.add(chips, d)
+			d /= fbb
+			v.bbs += d
 			if d != 0 && keep {
-				v.events = append(v.events, event{int32(hand), int32(bid), d})
+				v.events = append(v.events, event{int32(hand), d})
 			}
 			if tv != nil {
 				tv.pots++
-				tv.net.add(chips, d)
+				tv.bbs += d
 				if d != 0 && keep {
-					tv.events = append(tv.events, event{int32(hand), int32(bid), d})
+					tv.events = append(tv.events, event{int32(hand), d})
 				}
 			}
 		}
@@ -485,23 +407,7 @@ func (r running) ci95(m float64) *[2]float64 {
 
 const maxCurvePoints = 200
 
-func (b *Builder) chips(c chipSum, ref int) float64 {
-	if r, ok := b.bbIDs[ref]; ok && r < len(c) {
-		return c[r]
-	}
-	return 0
-}
-
-func (b *Builder) chipsInt(c chipSum, ref int) int { return int(math.Round(b.chips(c, ref))) }
-
-func (b *Builder) biggest(p potMax, ref int) int {
-	scale := b.chipsToBlind(ref)
-	out := 0
-	for id, v := range p {
-		out = max(out, int(math.Round(float64(v)*scale[id])))
-	}
-	return out
-}
+func (b *Builder) chips(bbs float64) int { return int(math.Round(bbs * float64(b.ref))) }
 
 func (b *Builder) Stats() Stats {
 	out := Stats{Models: []Model{}}
@@ -522,30 +428,12 @@ func (b *Builder) Stats() Stats {
 	return out
 }
 
-func (b *Builder) TablePnL(key string) (hands int, models []TableModel) {
-	t := b.tables[key]
-	if t == nil {
-		return 0, []TableModel{}
-	}
-	return t.hands, b.tableModels(t, t.ref, false)
-}
-
-func (b *Builder) tableModels(t *tableAccs, ref int, withVs bool) []TableModel {
+func (b *Builder) tableModels(t *tableAccs) []TableModel {
 	out := make([]TableModel, 0, len(t.models))
 	for name, a := range t.models {
-		m := TableModel{Name: name, Hands: a.hands, NetChips: b.chipsInt(a.net, ref)}
-		switch {
-		case a.hands == 0:
-		case withVs:
-			m.BB100 = 100 * a.bbSum / float64(a.hands)
-		default:
-			m.BB100 = 100 * (a.bbSum / float64(a.hands))
-		}
-		if withVs {
-			m.Vs = map[string]Vs{}
-			for o, v := range a.vs {
-				m.Vs[o] = Vs{Pots: v.pots, NetChips: b.chipsInt(v.net, ref), Hands: v.hands}
-			}
+		m := TableModel{Name: name, Hands: a.hands, NetChips: b.chips(a.bbs), BB100: 100 * a.bbs / float64(a.hands), Vs: map[string]Vs{}}
+		for o, v := range a.vs {
+			m.Vs[o] = Vs{Pots: v.pots, NetChips: b.chips(v.bbs), Hands: v.hands}
 		}
 		out = append(out, m)
 	}
@@ -561,7 +449,7 @@ func (b *Builder) tableModels(t *tableAccs, ref int, withVs bool) []TableModel {
 func (b *Builder) tableResults() []Table {
 	var out []Table
 	for key, t := range b.tables {
-		out = append(out, Table{Key: key, Hands: t.hands, Models: b.tableModels(t, b.ref, true)})
+		out = append(out, Table{Key: key, Hands: t.hands, Models: b.tableModels(t)})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Key < out[j].Key })
 	return out
@@ -571,18 +459,18 @@ func (b *Builder) result(a *acc) Model {
 	n := len(a.bbs)
 	m := Model{
 		Name: a.name, Model: a.model, Hands: n,
-		NetChips: b.chipsInt(a.net, b.ref), BB100: a.bb100(), BB100CI: a.spread.ci95(cumMean(a.bbCum)), AIEVBB100: 100 * cumMean(a.aievCum),
+		NetChips: b.chips(last(a.bbCum)), BB100: a.bb100(), BB100CI: a.spread.ci95(cumMean(a.bbCum)), AIEVBB100: 100 * cumMean(a.aievCum),
 		VPIP: a.vpip.rate(), PFR: a.pfr.rate(), AF: a.af(), ThreeBet: a.threeBet.rate(),
 		CBet: a.cbet.rate(), FoldToCBet: a.ftc.rate(), WTSD: a.wtsd.rate(), WSD: a.wsd.rate(),
 		FoldCheckFree: a.checkFree.rate(), MissRate: a.miss.rate(),
-		BiggestPotWon: b.biggest(a.potWon, b.ref), BiggestPotLost: b.biggest(a.potLost, b.ref),
+		BiggestPotWon: b.chips(a.potWon), BiggestPotLost: b.chips(a.potLost),
 		ByPosition: map[string]Position{}, CumulativeBB: curveOf(a.bbCum), CumulativeAIEVBB: curveOf(a.aievCum), Vs: map[string]Vs{},
 	}
 	for name, p := range a.pos {
 		m.ByPosition[name] = Position{Hands: p.hands, VPIP: p.vpip.rate(), PFR: p.pfr.rate(), BB100: 100 * p.bb / float64(p.hands)}
 	}
 	for name, v := range a.vs {
-		m.Vs[name] = Vs{Pots: v.pots, NetChips: b.chipsInt(v.net, b.ref), Hands: v.hands}
+		m.Vs[name] = Vs{Pots: v.pots, NetChips: b.chips(v.bbs), Hands: v.hands}
 	}
 	return m
 }

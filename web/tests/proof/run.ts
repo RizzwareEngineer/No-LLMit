@@ -28,7 +28,7 @@ const cardParts = (card: string, row: string) => ({ card, 'first row': `first:${
 
 type Box = { x: number; y: number; width: number; height: number };
 type Measured = Record<string, { box: Box | null; visible: boolean }>;
-const screens: { name: string; picture: string; viewport: ReturnType<Page['viewportSize']>; parts: Measured }[] = [];
+const screens: { name: string; picture: string; parts: Measured }[] = [];
 
 function steadyFrames({ fixed, keep }: { fixed: Record<string, unknown>; keep: string }) {
   const own = Object.getOwnPropertyDescriptor(MessageEvent.prototype, 'data')!;
@@ -94,7 +94,7 @@ async function capture(page: Page, name: string, parts: Record<string, string>) 
     if (shot.equals(next) && measured === JSON.stringify(now)) {
       const picture = `${String(screens.length + 1).padStart(2, '0')}-${name}.png`;
       writeFileSync(path.join(OUT, picture), next);
-      screens.push({ name, picture, viewport: page.viewportSize(), parts: now });
+      screens.push({ name, picture, parts: now });
       return;
     }
     shot = next;

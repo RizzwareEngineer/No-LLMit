@@ -1,5 +1,5 @@
 import type { ButtonCardPayload, GameState, ServerMessage, TableNoticePayload } from './api';
-import type { SnapshotTable, StatsChangePayload, TablePnLPayload, TurnMessage } from './contract';
+import type { SnapshotTable, StatsChangePayload, TurnMessage } from './contract';
 import type { StatsResponse } from './stats';
 
 type DisplayPhase = 'thinking' | 'reasoning' | 'revealed';
@@ -33,11 +33,8 @@ export interface TableView {
   buttonDetermination: ButtonDetermination | null;
   dealAt: number | null;
   startingStack?: number;
-  pnl?: TablePnL;
   off?: boolean;
 }
-
-type TablePnL = TablePnLPayload;
 
 export interface Clock {
   id: number;
@@ -116,8 +113,6 @@ function applyTableMessage(v: TableView, m: ServerMessage, now: number): TableVi
   switch (m.type) {
     case 'game_state':
       return reveal({ ...v, gameState: m.payload, dealAt: dealAt(m.payload, now) }, now);
-    case 'table_stats':
-      return { ...v, pnl: m.payload };
     case 'table_notice': {
       const notice = m.payload;
       return { ...v, notice: notice.kind ? notice : null };
@@ -152,7 +147,6 @@ function fromSnapshot(prev: TableView | undefined, s: SnapshotTable, now: number
     gameState: s.state,
     dealAt: dealAt(s.state, now),
     ...(s.startingStack ? { startingStack: s.startingStack } : {}),
-    ...(s.stats ? { pnl: s.stats } : {}),
     ...(s.off ? { off: true } : {}),
     notice: s.notice,
     display: null,
@@ -180,7 +174,9 @@ export function applyMessage(tables: Tables, m: ServerMessage, now: number): Tab
     return Object.fromEntries(Object.entries(snap).map(([id, s]) => [id, fromSnapshot(tables[id], s, now)]));
   }
   if (!m.table) return tables;
-  return { ...tables, [m.table]: applyTableMessage(tables[m.table] ?? EMPTY_TABLE, m, now) };
+  const held = tables[m.table] ?? EMPTY_TABLE;
+  const next = applyTableMessage(held, m, now);
+  return next === held ? tables : { ...tables, [m.table]: next };
 }
 
 type Curve = [number, number][];

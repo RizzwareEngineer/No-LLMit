@@ -11,7 +11,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/rizzwareengineer/no-LLMit/engine/client"
@@ -89,7 +88,6 @@ func parseTables(v string) ([]tableConfig, error) {
 const defaultDailyCallCap = 5000
 
 type Table struct {
-	mu           sync.Mutex
 	gs           *game.GameState
 	hub          *hub
 	buttonCards  []ButtonCardPayload
@@ -194,7 +192,6 @@ func (t *Table) Run(ctx context.Context) {
 }
 
 func (t *Table) startGame() {
-	t.mu.Lock()
 	t.gs = game.NewGame(game.GameConfig{
 		PlayerNames:   t.seated,
 		StartingStack: t.cfg.startingStack(),
@@ -204,22 +201,17 @@ func (t *Table) startGame() {
 	cards := t.gs.DetermineButton()
 	log.Printf("Shared table %s created: %s", t.cfg.key(), t.id)
 	t.publish(ServerMessage{Type: MsgGameState})
-	t.mu.Unlock()
 
 	for _, bc := range cards {
-		t.mu.Lock()
 		payload := ButtonCardPayload{PlayerIdx: bc.PlayerIdx, PlayerName: bc.PlayerName, Card: bc.Card}
 		t.buttonCards = append(t.buttonCards, payload)
 		t.publish(ServerMessage{Type: MsgButtonCard, Payload: payload})
-		t.mu.Unlock()
 		t.sleep(buttonCardDelay)
 	}
 
-	t.mu.Lock()
 	t.buttonWinner = &ButtonWinnerPayload{PlayerIdx: t.gs.ButtonIdx, PlayerName: t.gs.Players[t.gs.ButtonIdx].Name}
 	log.Printf("%s: button goes to %s", t.cfg.key(), t.buttonWinner.PlayerName)
 	t.publish(ServerMessage{Type: MsgButtonWinner, Payload: *t.buttonWinner})
-	t.mu.Unlock()
 	t.sleep(buttonWinnerDelay)
 }
 
@@ -281,8 +273,6 @@ func seatedPlayers(fetch func() ([]string, error), wait time.Duration) []string 
 }
 
 func (t *Table) dealHand() (handStart, error) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
 	t.rebought = append(t.rebought, t.gs.RebuyBrokePlayers(t.cfg.startingStack())...)
 	start := startOf(t.gs)
 	if err := t.gs.StartHand(); err != nil {
@@ -317,17 +307,12 @@ func (t *Table) playHand(ctx context.Context) {
 
 func (t *Table) playStreets() {
 	for settled := 0; ; {
-		t.mu.Lock()
-		dealt := settled < 5 && t.settleStreet()
-		complete := t.gs.IsHandComplete()
-		done := complete || !t.gs.IsWaitingForAction()
-		t.mu.Unlock()
-		if dealt && !complete {
+		if settled < 5 && t.settleStreet() && !t.gs.IsHandComplete() {
 			settled++
 			t.sleep(postActionDelay)
 			continue
 		}
-		if done {
+		if t.gs.IsHandComplete() || !t.gs.IsWaitingForAction() {
 			return
 		}
 		t.playTurn(t.waitForBudget())
@@ -337,17 +322,14 @@ func (t *Table) playStreets() {
 func (t *Table) endHand(ctx context.Context, start handStart) {
 	if !t.gs.IsHandComplete() {
 		log.Printf("Hand #%d stalled on %s with nobody to act; its chips go back and a new hand is dealt", t.gs.HandNumber, t.gs.Street)
-		t.mu.Lock()
 		t.recorder = nil
 		start.restore(t.gs)
 		t.publish(ServerMessage{Type: MsgGameState})
-		t.mu.Unlock()
 		t.sleep(nextHandDelay)
 		return
 	}
 	if t.saveHand(ctx) {
 		wait := t.paced(outagePause)
-		t.mu.Lock()
 		start.restore(t.gs)
 		t.nextHandAt = time.Now().Add(wait)
 		t.notice = TableNoticePayload{
@@ -356,7 +338,6 @@ func (t *Table) endHand(ctx context.Context, start handStart) {
 			ReopensAt: t.nextHandAt.UTC().Format(time.RFC3339),
 		}
 		t.publish(ServerMessage{Type: MsgTableNotice, Payload: t.notice}, ServerMessage{Type: MsgGameState})
-		t.mu.Unlock()
 		time.Sleep(wait)
 		return
 	}

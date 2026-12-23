@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
-	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -53,7 +52,7 @@ func TestAHandWithoutAStoredAllInEVCountsAtItsAllInEVInTheNextStats(t *testing.T
 	stored := statsHands(t)
 	want := map[string]stats.Model{}
 	for _, m := range stats.Compute(stored).Models {
-		want[m.Name] = m
+		want[m.Name] = roundModel(m)
 	}
 	bare := slices.Clone(stored)
 	for i := range bare {
@@ -61,13 +60,13 @@ func TestAHandWithoutAStoredAllInEVCountsAtItsAllInEVInTheNextStats(t *testing.T
 	}
 	check := func(t *testing.T, c *statsCache) {
 		t.Helper()
-		_, s := c.get("/api/stats")
+		_, s := fullStats(t, c)
 		if s.Scope.Hands != len(bare) {
 			t.Fatalf("%d hands, want %d", s.Scope.Hands, len(bare))
 		}
 		adjusted := 0
 		for _, m := range s.Models {
-			if math.Abs(m.AIEVBB100-want[m.Name].AIEVBB100) > 1e-9 {
+			if m.AIEVBB100 != want[m.Name].AIEVBB100 {
 				t.Errorf("%s: all-in EV %v bb/100, want %v; its net result is %v", m.Name, m.AIEVBB100, want[m.Name].AIEVBB100, m.BB100)
 			}
 			if math.Abs(m.AIEVBB100-m.BB100) > 1 {
@@ -84,8 +83,9 @@ func TestAHandWithoutAStoredAllInEVCountsAtItsAllInEVInTheNextStats(t *testing.T
 		t.Setenv("SUPABASE_URL", "")
 		writeHands(t, dir, bare)
 		c := newStatsCache()
+		c.hub = newHub()
 		go c.run()
-		waitFor(t, "the load", func() bool { code, _ := c.get("/api/stats"); return code == http.StatusOK })
+		waitFor(t, "the load", func() bool { raw, _ := fullStats(t, c); return raw != nil })
 		check(t, c)
 	})
 	t.Run("added", func(t *testing.T) {

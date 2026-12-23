@@ -5,14 +5,15 @@ import (
 	"compress/gzip"
 	"encoding/json"
 	"log"
-	"math"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+	"unique"
 
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
 	"github.com/rizzwareengineer/no-LLMit/engine/stats"
@@ -43,10 +44,10 @@ type batch struct {
 	rebuild bool
 }
 
-func (c *statsCache) take(all bool) batch {
+func (c *statsCache) take() batch {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	b := batch{start: c.applied, rebuild: all || c.rebuild}
+	b := batch{start: c.applied, rebuild: c.rebuild}
 	if b.rebuild {
 		b.start = 0
 	}
@@ -59,175 +60,63 @@ func (c *statsCache) take(all bool) batch {
 }
 
 func (c *statsCache) tag(h stats.Hand) stats.Hand {
-	h.TableKey = c.tableKey(h)
+	if !slices.ContainsFunc(c.tables, func(t *Table) bool { return t.cfg.key() == h.TableKey.Value() }) {
+		h.TableKey = unique.Make("")
+	}
 	return h
 }
 
-func (c *statsCache) tableKey(h stats.Hand) string {
-	if h.TableKey != "" {
-		for _, t := range c.tables {
-			if t.cfg.key() == h.TableKey {
-				return h.TableKey
-			}
-		}
-		return ""
-	}
-	for _, t := range c.tables {
-		if t.cfg.SmallBlind == h.SmallBlind && t.cfg.BigBlind == h.BigBlind {
-			return t.cfg.key()
-		}
-	}
-	return ""
-}
-
-func (c *statsCache) off(key string) bool {
-	for _, t := range c.tables {
-		if t.cfg.key() == key {
-			return t.cfg.Off
-		}
-	}
-	return false
-}
-
-func (c *statsCache) blinds(hands []stats.Hand) []int {
-	out := stats.Blinds(hands)
-	for _, t := range c.tables {
-		out = append(out, t.cfg.BigBlind)
-	}
-	return out
-}
-
 func (c *statsCache) recompute() {
-	work := c.take(false)
+	work := c.take()
 	c.bmu.Lock()
 	b := c.builder
-	if !work.rebuild && b != nil {
-		for _, h := range work.hands {
-			work.rebuild = work.rebuild || !b.HasBlind(h.BigBlind)
-		}
-		if work.rebuild && work.start > 0 {
-			work = c.take(true)
-		}
-	}
 	if !work.rebuild && b != nil && len(work.hands) == 0 {
 		c.bmu.Unlock()
 		return
 	}
-	hands := work.hands
 	if work.rebuild || b == nil {
-		b = stats.NewBuilder(c.blinds(hands)...)
+		b = stats.NewBuilder()
 		c.builder = b
 	}
-	for _, h := range hands {
+	for _, h := range work.hands {
 		b.Add(h)
 	}
-	allStats := b.Stats()
-	for i, tb := range allStats.Tables {
-		allStats.Tables[i].Off = c.off(tb.Key)
-	}
-	pnl := make(map[string][]byte, len(c.tables))
-	for _, t := range c.tables {
-		pnl[t.cfg.key()] = tablePnL(b.TablePnL(t.cfg.key()))
-	}
+	allStats := roundStats(b.Stats())
 	now := time.Now().UTC()
 	allStats.GeneratedAt = now
 	allStats.Seated = c.seated
-	all := [2]payload{newPayload(allStats)}
 
 	c.mu.Lock()
-	c.all, c.timeline = all[0], &lazyPayload{}
 	c.gen++
-	c.genAt, c.byTable = now, map[string]*lazyPayload{}
+	c.genAt, c.timeline = now, &timelineBody{}
 	c.mu.Unlock()
 	c.bmu.Unlock()
 
-	if c.hub != nil && all[0].json != nil {
-		first := c.rows == nil
-		var ev any = c.changedRows(allStats)
-		if first {
-			ev = json.RawMessage(all[0].json)
-		}
-		c.hub.publish("", nil, all[0].json, ServerMessage{Type: MsgStats, Payload: ev})
+	full, err := json.Marshal(allStats)
+	if err != nil {
+		log.Printf("!!! Stats: %v", err)
+		return
 	}
-	if c.hub != nil {
-		for _, t := range c.tables {
-			if key := t.cfg.key(); pnl[key] != nil && !bytes.Equal(pnl[key], c.pnl[key]) {
-				c.hub.publish(key, nil, pnl[key], ServerMessage{Type: MsgTableStats, Payload: json.RawMessage(pnl[key])})
-			}
-		}
-		c.pnl = pnl
+	first := c.rows == nil
+	var ev any = c.changedRows(allStats)
+	if first {
+		ev = json.RawMessage(full)
 	}
+	c.hub.publish("", nil, full, ServerMessage{Type: MsgStats, Payload: ev})
 }
 
-type lazyPayload struct {
+type timelineBody struct {
 	once sync.Once
-	p    [2]payload
+	tag  string
+	payload
 }
 
-func (c *statsCache) timelinePayload(lp *lazyPayload, at time.Time) payload {
-	if lp == nil {
-		return payload{}
-	}
-	lp.once.Do(func() {
-		c.bmu.Lock()
-		tl := c.builder.Timeline()
-		c.bmu.Unlock()
-		tl.GeneratedAt = at
-		lp.p[1] = newPayload(tl)
-	})
-	return lp.p[1]
-}
-
-func (c *statsCache) tableLazy(key string) *lazyPayload {
-	if c.byTable == nil {
-		c.byTable = map[string]*lazyPayload{}
-	}
-	lp := c.byTable[key]
-	if lp == nil {
-		lp = &lazyPayload{}
-		c.byTable[key] = lp
-	}
-	return lp
-}
-
-func (c *statsCache) tablePayloads(t *Table, lp *lazyPayload, at time.Time) [2]payload {
-	key := t.cfg.key()
-	lp.once.Do(func() {
-		c.mu.Lock()
-		var hands []stats.Hand
-		for _, h := range c.hands[:c.applied] {
-			if h := c.tag(h); h.TableKey == key {
-				hands = append(hands, h)
-			}
-		}
-		c.mu.Unlock()
-		s, tl := stats.ComputeHands(hands)
-		s.GeneratedAt, tl.GeneratedAt = at, at
-		s.Seated, s.Tables = t.seated, nil
-		lp.p = [2]payload{newPayload(s), newPayload(tl)}
-	})
-	return lp.p
-}
-
-type pnlRow struct {
-	Name     string  `json:"name"`
-	Hands    int     `json:"hands"`
-	NetChips int     `json:"net_chips"`
-	BB100    float64 `json:"bb100"`
-}
-
-func tablePnL(hands int, models []stats.TableModel) []byte {
-	rows := make([]pnlRow, len(models))
-	for i, m := range models {
-		rows[i] = pnlRow{m.Name, m.Hands, m.NetChips, math.Round(m.BB100*100) / 100}
-	}
-	b, _ := json.Marshal(tablePnLPayload{hands, rows})
-	return b
-}
-
-type tablePnLPayload struct {
-	Hands  int      `json:"hands"`
-	Models []pnlRow `json:"models"`
+func (c *statsCache) build(body *timelineBody) {
+	c.bmu.Lock()
+	tl := c.builder.Timeline()
+	tl.GeneratedAt, body.tag = c.genAt, statsTag(c.gen)
+	c.bmu.Unlock()
+	body.payload = newPayload(tl)
 }
 
 const (
@@ -250,18 +139,15 @@ type statsCache struct {
 	seen     map[string]bool
 	rebuild  bool
 	applied  int
-	all      payload
-	timeline *lazyPayload
+	timeline *timelineBody
 	gen      uint64
 	genAt    time.Time
-	byTable  map[string]*lazyPayload
 
 	bmu     sync.Mutex
 	builder *stats.Builder
 
 	rows     map[string]sentRow
 	sentTabs map[string][]byte
-	pnl      map[string][]byte
 	hub      *hub
 
 	seated []string
@@ -368,56 +254,28 @@ func (c *statsCache) replace(loaded []stats.Hand) {
 	sort.SliceStable(c.hands, func(i, j int) bool { return c.hands[i].StartedAt.Before(c.hands[j].StartedAt) })
 }
 
-func (c *statsCache) handle(w http.ResponseWriter, r *http.Request) { c.serve(w, r, false) }
-
-func (c *statsCache) handleTimeline(w http.ResponseWriter, r *http.Request) { c.serve(w, r, true) }
-
 var bootTag = strconv.FormatInt(time.Now().UnixNano(), 36)
 
-func (c *statsCache) serve(w http.ResponseWriter, r *http.Request, timeline bool) {
-	var table *Table
-	key := r.URL.Query().Get("table")
-	if key != "" {
-		for _, t := range c.tables {
-			if t.cfg.key() == key {
-				table = t
-			}
-		}
-		if table == nil {
-			http.Error(w, "no such table", http.StatusNotFound)
-			return
-		}
-	}
+func statsTag(gen uint64) string { return `W/"` + bootTag + "-" + strconv.FormatUint(gen, 36) + `"` }
+
+func (c *statsCache) handleTimeline(w http.ResponseWriter, r *http.Request) {
 	c.mu.Lock()
-	body, gen, at, tl := c.all, c.gen, c.genAt, c.timeline
-	var lp *lazyPayload
-	if table != nil && body.json != nil {
-		lp = c.tableLazy(key)
-	}
+	body, tag := c.timeline, statsTag(c.gen)
 	c.mu.Unlock()
-	if body.json == nil {
+	if body == nil {
 		http.Error(w, "stats are still loading", http.StatusServiceUnavailable)
 		return
 	}
 	h := w.Header()
 	h.Set("Cache-Control", "public, max-age=5, stale-while-revalidate=30")
 	h.Set("Vary", "Accept-Encoding")
-	tag := `W/"` + bootTag + "-" + strconv.FormatUint(gen, 36) + `"`
-	h.Set("ETag", tag)
 	if etagMatches(r.Header.Get("If-None-Match"), tag) {
+		h.Set("ETag", tag)
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
-	switch {
-	case table != nil:
-		pair := c.tablePayloads(table, lp, at)
-		body = pair[0]
-		if timeline {
-			body = pair[1]
-		}
-	case timeline:
-		body = c.timelinePayload(tl, at)
-	}
+	body.once.Do(func() { c.build(body) })
+	h.Set("ETag", body.tag)
 	h.Set("Content-Type", "application/json")
 	if acceptsGzip(r) {
 		h.Set("Content-Encoding", "gzip")

@@ -32,22 +32,21 @@ func (c *statsCache) changedRows(s stats.Stats) statsChange {
 	ev := statsChange{Stats: s, ModelNames: []string{}, Changed: []json.RawMessage{}}
 	rows := make(map[string]sentRow, len(s.Models))
 	for _, m := range s.Models {
-		r := roundModel(m)
-		b, err := json.Marshal(r)
+		b, err := json.Marshal(m)
 		if err != nil {
 			log.Printf("!!! Stats: %v", err)
 			continue
 		}
-		rows[m.Name] = sentRow{b, r.CumulativeBB, r.CumulativeAIEVBB}
+		rows[m.Name] = sentRow{b, m.CumulativeBB, m.CumulativeAIEVBB}
 		ev.ModelNames = append(ev.ModelNames, m.Name)
 		prev, had := c.rows[m.Name]
 		if had && bytes.Equal(prev.json, b) {
 			continue
 		}
-		change := rowChange{Model: r}
+		change := rowChange{Model: m}
 		if had {
-			change.CumulativeBB, change.BBFrom = curveTail(prev.bb, r.CumulativeBB)
-			change.CumulativeAIEVBB, change.AIEVFrom = curveTail(prev.aiev, r.CumulativeAIEVBB)
+			change.CumulativeBB, change.BBFrom = curveTail(prev.bb, m.CumulativeBB)
+			change.CumulativeAIEVBB, change.AIEVFrom = curveTail(prev.aiev, m.CumulativeAIEVBB)
 		}
 		if b, err = json.Marshal(change); err == nil {
 			ev.Changed = append(ev.Changed, b)
@@ -56,14 +55,13 @@ func (c *statsCache) changedRows(s stats.Stats) statsChange {
 	c.rows = rows
 	tables := make(map[string][]byte, len(s.Tables))
 	for _, t := range s.Tables {
-		r := roundTable(t)
-		b, err := json.Marshal(r)
+		b, err := json.Marshal(t)
 		if err != nil {
 			continue
 		}
 		tables[t.Key] = b
 		if !bytes.Equal(c.sentTabs[t.Key], b) {
-			ev.Tables = append(ev.Tables, r)
+			ev.Tables = append(ev.Tables, t)
 		}
 	}
 	c.sentTabs = tables
@@ -100,6 +98,16 @@ func roundCurve(pts [][2]float64) [][2]float64 {
 		out[i] = [2]float64{p[0], roundTo(p[1], 2)}
 	}
 	return out
+}
+
+func roundStats(s stats.Stats) stats.Stats {
+	for i, m := range s.Models {
+		s.Models[i] = roundModel(m)
+	}
+	for i, t := range s.Tables {
+		s.Tables[i] = roundTable(t)
+	}
+	return s
 }
 
 func roundModel(m stats.Model) stats.Model {

@@ -19,7 +19,6 @@ const (
 	MsgTableNotice  MessageType = "table_notice"
 	MsgSnapshot     MessageType = "snapshot"
 	MsgStats        MessageType = "stats"
-	MsgTableStats   MessageType = "table_stats"
 )
 
 type ServerMessage struct {

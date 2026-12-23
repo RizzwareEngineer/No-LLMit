@@ -47,20 +47,11 @@ func (s *Server) Start(ctx context.Context, c Config) error {
 		}
 	}()
 
-	mux := http.NewServeMux()
-	mux.HandleFunc("/stream", handleCORS(h.handleStream))
-	mux.HandleFunc("/health", handleHealth)
-	mux.HandleFunc("/api/usage", handleCORS(s.handleUsage))
-	mux.HandleFunc("/api/stats", handleCORS(stats.handle))
-	mux.HandleFunc("/api/stats/timeline", handleCORS(stats.handleTimeline))
-	mux.HandleFunc("/api/waitlist", handleCORS(waitlistHandler(newWaitlist(), c.WaitlistDailyMax)))
-	s.devRoutes(mux, c.DevControls)
-
 	addr := fmt.Sprintf(":%d", c.Port)
 	log.Printf("Starting server on %s", addr)
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           mux,
+		Handler:           s.routes(h, stats, c),
 		BaseContext:       func(net.Listener) context.Context { return ctx },
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
@@ -107,6 +98,17 @@ type usagePayload struct {
 	LLM    json.RawMessage       `json:"llm,omitempty"`
 	Table  TableUsage            `json:"table"`
 	Tables map[string]TableCalls `json:"tables"`
+}
+
+func (s *Server) routes(h *hub, stats *statsCache, c Config) *http.ServeMux {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/stream", handleCORS(h.handleStream))
+	mux.HandleFunc("/health", handleHealth)
+	mux.HandleFunc("/api/usage", handleCORS(s.handleUsage))
+	mux.HandleFunc("/api/stats/timeline", handleCORS(stats.handleTimeline))
+	mux.HandleFunc("/api/waitlist", handleCORS(waitlistHandler(newWaitlist(), c.WaitlistDailyMax)))
+	s.devRoutes(mux, c.DevControls)
+	return mux
 }
 
 func (s *Server) handleUsage(w http.ResponseWriter, r *http.Request) {
