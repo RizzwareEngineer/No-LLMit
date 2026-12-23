@@ -112,11 +112,11 @@ def export(hands, prompts, systems, out, seen=None, allow_empty_system_prompt=Fa
     day_of = {h["hand_id"]: hand_day(h) for h in hands}
     for p in prompts:
         prompts_by_day[day_of.get(p["prompt_id"].rsplit("-", 1)[0])].append(p)
-    tables = {}
+    tables, histories = {}, {}
     for day, day_hands in sorted(days.items()):
         day_hands.sort(key=hh.start_order)
         try:
-            tables[day] = flatten(day_hands, prompts_by_day[day])
+            tables[day], histories[day] = flatten(day_hands, prompts_by_day[day])
         except Refused as e:
             problems += [f"day {day}: {p}" for p in e.problems]
     if problems:
@@ -135,7 +135,7 @@ def export(hands, prompts, systems, out, seen=None, allow_empty_system_prompt=Fa
             pq.write_table(pa.Table.from_pylist(tables[day][name], schema=schema), os.path.join(d, folder.table_file(name)),
                            compression="zstd")
         with open(os.path.join(d, folder.HISTORIES), "w") as f:
-            f.write(hh.hands_to_text(day_hands))
+            f.writelines(text + "\n\n\n" for text in histories[day])
     return sorted(days)
 
 

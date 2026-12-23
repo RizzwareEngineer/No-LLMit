@@ -86,7 +86,7 @@ def _seat_rows(seats, aiev, r, common, net, shown, bb):
 def flatten(hands, prompts):
     by_id = {p["prompt_id"]: p for p in prompts}
     out = {name: [] for name in DAY_TABLES}
-    problems = []
+    histories, problems = [], []
     for h in hands:
         cfg, res, day, hid = h["config"], h["result"], hand_day(h), h["hand_id"]
         bb = cfg["big_blind"]
@@ -98,7 +98,7 @@ def flatten(hands, prompts):
         common = {"hand_id": hid, "session_id": h["table_id"], "table_key": h["table_key"], "day": day}
         buy_in = cfg["starting_stack"]
         try:
-            hh.render(h, r)
+            histories.append(hh.render(h, r))
         except (KeyError, TypeError, ValueError) as e:
             problems.append(f"{hid}: the PokerStars rendering failed: {e!r}")
         pot = sum(r.contributed.values())
@@ -193,4 +193,4 @@ def flatten(hands, prompts):
         })
     if problems:
         raise Refused(list(dict.fromkeys(problems)))
-    return out
+    return out, histories

@@ -2,7 +2,7 @@ import zlib
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from replay import Replay, replay
+from replay import Replay
 
 ET = ZoneInfo("America/New_York")
 STREETS = ["preflop", "flop", "turn", "river"]
@@ -125,11 +125,6 @@ def _action_words(a: dict, row: dict) -> str:
     if action == "raise":
         return f"raises {total - (a['to_call'] + row['street_in_before'])} to {total}{allin}"
     return {"fold": "folds", "check": "checks"}[action]
-
-
-def hands_to_text(hands: list) -> str:
-    texts = [render(h, replay(h)) for h in sorted(hands, key=start_order)]
-    return "\n\n\n".join(texts) + "\n\n\n" if texts else ""
 
 
 def start_order(hand: dict):

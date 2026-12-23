@@ -2,6 +2,7 @@ import io
 import json
 import re
 import shutil
+import sys
 from collections import Counter, defaultdict
 from datetime import date
 
@@ -12,7 +13,7 @@ import export
 import folder
 import hh
 from conftest import all_sources, jsonl, mock, read, run_export, saved_record, scripted, systems
-from replay import kind
+from replay import kind, replay
 from rows import hand_day, when, word
 from schema import DAY_TABLES
 from upload import PULLED
@@ -36,6 +37,23 @@ def test_every_file_of_every_day_and_the_row_counts(exported):
     assert len(read(out, "attempts")) == sum(len(a["attempts"]) for h in hands for a in h["actions"])
     raw = [json.loads(line) for f in out.glob("day=*/hands.jsonl") for line in f.read_text().splitlines()]
     assert sorted(raw, key=lambda h: h["hand_id"]) == sorted(hands, key=lambda h: h["hand_id"])
+
+
+def test_every_hand_is_replayed_once_and_rendered_once(tmp_path):
+    hands, prompts, system_rows = all_sources()
+    watched, calls = {replay.__code__: "replay", hh.render.__code__: "render"}, Counter()
+
+    def count(frame, event, _):
+        if event == "call" and frame.f_code in watched:
+            hand = frame.f_locals[frame.f_code.co_varnames[0]]
+            calls[watched[frame.f_code], hand["hand_id"]] += 1
+
+    sys.setprofile(count)
+    try:
+        run_export(tmp_path, hands, prompts, system_rows)
+    finally:
+        sys.setprofile(None)
+    assert calls == {(step, h["hand_id"]): 1 for step in ("replay", "render") for h in hands}
 
 
 def test_decisions_round_trip(exported):
