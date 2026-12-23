@@ -80,7 +80,7 @@ func watchRows(t *testing.T, tbl *Table) func() []TablePayload {
 	look := func() { rows = append(rows, shownRow(t, tbl.hub, tbl.cfg.key())) }
 	pause, waitToRetry := tbl.pause, tbl.waitToRetry
 	tbl.pause = func(d time.Duration) { look(); pause(d) }
-	tbl.waitToRetry = func(ctx context.Context, d time.Duration) bool { look(); return waitToRetry(ctx, d) }
+	tbl.waitToRetry = func(ctx context.Context, d time.Duration) { look(); waitToRetry(ctx, d) }
 	return func() []TablePayload { look(); return rows }
 }
 
