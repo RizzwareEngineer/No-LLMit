@@ -55,7 +55,7 @@ for (const width of [320, 393]) {
       const edge = { left: Math.max(panel.left, 12), right: Math.min(panel.right, document.documentElement.clientWidth - 12) };
       for (const el of root.querySelectorAll('h3, p, span, label, a, button, input:not([aria-hidden])')) {
         const r = el.getBoundingClientRect();
-        if (r.width > 0 && (r.left < edge.left - 0.5 || r.right > edge.right + 0.5 || (el.matches('span') && el.scrollWidth > el.clientWidth))) out.push(el.textContent || el.tagName);
+        if (r.width > 0 && (r.left < edge.left - 0.5 || r.right > edge.right + 0.5 || (el.matches('span') && (el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight)))) out.push(el.textContent || el.tagName);
       }
       return out;
     });
