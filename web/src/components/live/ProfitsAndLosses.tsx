@@ -14,13 +14,9 @@ import FitName from "@/components/FitName";
 import { rankByWinnings } from '@/lib/sorting';
 import { MUTED, SHADOW, TEXT } from '@/lib/tokens';
 
-interface WinningsPanelProps {
-  players: PlayerStatePayload[];
-}
-
 export default memo(ProfitsAndLosses);
 
-function ProfitsAndLosses({ players }: WinningsPanelProps) {
+function ProfitsAndLosses({ players }: { players: PlayerStatePayload[] }) {
   const bb = useBigBlind();
   const [box, size, attrs] = useRememberedBox<HTMLDivElement>('pnl', players.length > 0);
   return (

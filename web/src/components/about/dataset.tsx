@@ -2,9 +2,10 @@
 
 import { ArrowRight } from '@phosphor-icons/react';
 import { motion, useReducedMotion } from 'motion/react';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import LLMLogo from '@/components/LLMLogo';
 import { netColor } from '@/lib/stats';
+import { useSize } from '@/lib/useSize';
 import { FrameHead, RULE } from './look';
 import { rowsThatFit } from './rowFit';
 import { CARD_RE, RED_SUITS, cellText, didOf, netText, reasonOf, rowLabel } from './rowWords';
@@ -91,9 +92,9 @@ function MoreLink({ onOpen, phone = false }: { onOpen: () => void; phone?: boole
 
 export function DatasetView({ log, lit, hands, names, onRow }: { log: DataLog; lit: string | null; hands: number | null; names: string[]; onRow: (r: DataRow | null) => void }) {
   const litRow = log.rows.find(r => r.key === lit);
-  const [room, roomSize] = useSize<HTMLDivElement>();
-  const [foot, footSize] = useSize<HTMLDivElement>();
-  const { count, rowH } = rowsThatFit(roomSize.h, footSize.h, log.rows.length), rows = log.rows.slice(0, count);
+  const room = useRef<HTMLDivElement>(null), roomSize = useSize(room);
+  const foot = useRef<HTMLDivElement>(null), footSize = useSize(foot);
+  const { count, rowH } = rowsThatFit(roomSize.height, footSize.height, log.rows.length), rows = log.rows.slice(0, count);
   return (
     <div className="relative h-full flex flex-col min-h-0">
       <FrameHead clear={false}>
@@ -156,19 +157,4 @@ export function DatasetView({ log, lit, hands, names, onRow }: { log: DataLog; l
       </div>
     </div>
   );
-}
-
-function useSize<T extends HTMLElement>() {
-  const ref = useRef<T>(null);
-  const [size, setSize] = useState({ w: 0, h: 0 });
-  useLayoutEffect(() => {
-    const e = ref.current;
-    if (!e) return;
-    const read = () => setSize(s => (s.w === e.clientWidth && s.h === e.clientHeight ? s : { w: e.clientWidth, h: e.clientHeight }));
-    const ro = new ResizeObserver(read);
-    ro.observe(e);
-    read();
-    return () => ro.disconnect();
-  }, []);
-  return [ref, size] as const;
 }

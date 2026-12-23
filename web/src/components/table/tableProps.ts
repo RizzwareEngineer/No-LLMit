@@ -1,17 +1,18 @@
+import type { Win } from './felt';
 import type { PokerTableProps } from './PokerTable';
 import type { GameStatePayload } from '@/lib/contract';
 import type { TableView } from '@/lib/stream';
 
-type Winners = Record<number, { amount: number; handDesc: string }>;
-const NO_PLAYERS: GameStatePayload['players'] = [], NO_CARDS: string[] = [], NO_WINNERS: Winners = {};
+type Wins = Record<number, Win>;
+const NO_PLAYERS: GameStatePayload['players'] = [], NO_CARDS: string[] = [], NO_WINS: Wins = {};
 
-const known = new WeakMap<GameStatePayload, Winners>();
+const known = new WeakMap<GameStatePayload, Wins>();
 
-function winnersOf(game: GameStatePayload): Winners {
-  if (!game.winners?.length) return NO_WINNERS;
+function winsBySeat(game: GameStatePayload): Wins {
+  if (!game.winners?.length) return NO_WINS;
   const held = known.get(game);
   if (held) return held;
-  const byIdx: Winners = {};
+  const byIdx: Wins = {};
   for (const w of game.winners) (byIdx[w.playerIdx] ??= { amount: 0, handDesc: w.handDesc }).amount += w.amount;
   known.set(game, byIdx);
   return byIdx;
@@ -27,7 +28,7 @@ export function tableProps(t: TableView) {
     currentPlayerIdx: actorOf(t),
     communityCards: g?.communityCards ?? NO_CARDS,
     pot: g?.pot ?? 0,
-    winnersByIdx: complete ? winnersOf(g) : NO_WINNERS,
+    winnersByIdx: complete ? winsBySeat(g) : NO_WINS,
     nextDealAt: complete ? t.dealAt : null,
     thinkingPlayerIdx: onClock ? d.playerIdx : undefined,
     buttonDetermination: t.buttonDetermination,

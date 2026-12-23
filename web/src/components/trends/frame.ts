@@ -18,6 +18,7 @@ export type Size = Box & {
 };
 
 export const LEGEND_HEIGHT = 68;
+export const logoSize = (unit: number) => Math.round(15 * unit);
 const LABEL = { room: 250, height: 22, gap: 10, slack: 6, apart: 3 };
 const FIGURE = 0.62;
 
