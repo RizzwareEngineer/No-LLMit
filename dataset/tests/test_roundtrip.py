@@ -321,21 +321,25 @@ def test_prompt_versions(exported):
     assert version["temperature"] is None and version["hands"] == len(mocked)
 
 
-def test_an_older_prompt_version_survives_a_pull_and_the_next_export(tmp_path, exported):
+def test_older_prompt_versions_and_voided_counts_survive_a_pull_and_the_next_export(tmp_path, exported):
     published, _, _ = exported
     out = tmp_path / "out"
     for f in {f for pattern in PULLED for f in published.glob(pattern)}:
         (out / f.relative_to(published)).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(f, out / f.relative_to(published))
+    voided = '{"day": "2026-11-02", "voided_hands": 3}\n'
+    assert (out / "voided_per_day.jsonl").exists()
+    (out / "voided_per_day.jsonl").write_text(voided)
     before = by(folder.read_prompt_versions(published), "prompt_version")
     new = {"prompt_version": "new", "system_prompt": "S", "settings": {"temperature": 0.3}}
     hand = {**HEADS_UP, "config": {**HEADS_UP["config"], "prompt_version": "new"}}
     hand["actions"] = [{**a, "prompt_version": "new"} for a in hand["actions"]]
-    run_export(tmp_path, [hand], HEADS_UP_PROMPTS, [new], out=out)
+    run_export(tmp_path, [hand], HEADS_UP_PROMPTS, [new, {"prompt_version": "c8afdf7", "system_prompt": None, "settings": None}], out=out)
     after = by(folder.read_prompt_versions(out), "prompt_version")
     assert (after["new"]["system_prompt"], after["new"]["temperature"], after["new"]["hands"]) == ("S", 0.3, 1)
     assert before["c8afdf7"]["max_tokens"] == 1536
     assert {v: after[v] for v in before} == before
+    assert (out / "voided_per_day.jsonl").read_text() == voided
     assert all(v in (out / "README.md").read_text() for v in after)
 
 
@@ -552,11 +556,12 @@ def test_tables_dealing_at_once_stay_apart(tmp_path):
     assert len(numbers) == len(set(numbers)) == 3
 
 
-def test_the_export_runs_twice_into_one_folder_and_gives_the_same_tables(tmp_path):
+def test_the_export_runs_twice_into_one_folder_and_gives_the_same_tables_in_the_order_the_hands_started(tmp_path):
     hs, ps, sy = all_sources()
     out = run_export(tmp_path, hs, ps, sy)
     first = {n: read(out, n) for n in DAY_TABLES}
-    run_export(tmp_path, hs, ps, sy, out=out)
+    assert [h["hand_id"] for h in first["hands"]] == [h["hand_id"] for h in sorted(hs, key=hh.start_order)]
+    run_export(tmp_path, hs[::-1], ps, sy, out=out)
     assert {n: read(out, n) for n in DAY_TABLES} == first
     assert len(folder.read_prompt_versions(out)) == 3
 

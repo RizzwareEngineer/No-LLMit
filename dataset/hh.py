@@ -80,7 +80,8 @@ def _summary(hand: dict, r: Replay, seats: dict, collected: dict):
     yield f"Total pot {r.pot} | Rake 0"
     if hand["board"]:
         yield f"Board {_cards(hand['board'])}"
-    for s, seat in seats.items():
+    for s in r.seats:
+        seat = seats[s]
         tag = " (button)" if s == hand["button_seat"] else ""
         tag += " (small blind)" if s == r.small else " (big blind)" if seat["position"] == "BB" else ""
         if s in folded_on:
@@ -98,7 +99,7 @@ def render(hand: dict, r: Replay) -> str:
     lines = [*_opening(hand, r, seats), *_streets(hand, r, seats)]
     won = {s: hand["result"]["net"][str(s)] + r.seats[s].put_in for s in seats}
     collected = {s: chips for s, chips in won.items() if chips > 0}
-    return "\n".join([*lines, *_showdown(hand, seats, collected), *_summary(hand, r, {s: seats[s] for s in r.seats}, collected)])
+    return "\n".join([*lines, *_showdown(hand, seats, collected), *_summary(hand, r, seats, collected)])
 
 
 def _action_words(a: dict, row: dict) -> str:

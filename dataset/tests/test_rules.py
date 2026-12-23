@@ -10,6 +10,7 @@ from rows import Refused
 H1 = "tbl_5c4e2a7f91d03b68-000001"
 H2 = "tbl_5c4e2a7f91d03b68-000002"
 ALLIN = "tbl_5c4e2a7f91d03b68-000003"
+SPLIT = "tbl_5c4e2a7f91d03b68-000004"
 LAST_DAY = "tbl_5c4e2a7f91d03b68-000005"
 
 
@@ -32,10 +33,73 @@ def hand(hands, hid):
     return next(h for h in hands if h["hand_id"] == hid)
 
 
-def test_a_decision_with_no_prompt_row_is_refused(tmp_path, capsys):
+REFUSALS = {
+    "a decision without its prompt": (
+        lambda h, p: p.pop(f"{H1}-04"),
+        [f"{H1}: no prompt row for decision {H1}-04"]),
+    "a decision with the prompt of another day": (
+        lambda h, p: h[H2]["actions"][2].update(prompt_id=f"{LAST_DAY}-01"),
+        [f"day 2026-12-02: {H2}: no prompt row for decision {LAST_DAY}-01"]),
+    "a record of another schema before a bad one": (
+        lambda h, p: (h[H2].update(schema=3), h[ALLIN]["aiev"].pop("1")),
+        [f"{H2}: record schema 3, only 4 is read", f"{ALLIN}: no all-in EV for seat 1"]),
+    "a blind from an empty seat": (
+        lambda h, p: h[H1]["blinds"].append({"seat": 9, "amount": 10}),
+        [f"day 2026-12-02: {H1}: blind of 10 from seat 9 does not fit the seat",
+         f"day 2026-12-02: {H1}: the PokerStars rendering failed: KeyError(9)"]),
+    "a blind below zero": (
+        lambda h, p: h[H1]["blinds"].append({"seat": 0, "amount": -1}),
+        [f"day 2026-12-02: {H1}: blind of -1 from seat 0 does not fit the seat"]),
+    "a blind above the stack": (
+        lambda h, p: h[H1]["blinds"].append({"seat": 0, "amount": 1001}),
+        [f"day 2026-12-02: {H1}: blind of 1001 from seat 0 does not fit the seat"]),
+    "a move from an empty seat": (
+        lambda h, p: h[H1]["actions"][9].update(seat=9),
+        [f"day 2026-12-02: {H1}-10: seat 9 was not dealt in",
+         f"day 2026-12-02: {H1}: the PokerStars rendering failed: ValueError('zip() argument 2 is shorter than argument 1')",
+         f"day 2026-12-02: {H1}: the replay covers 9 of 10 decisions"]),
+    "a street after a later one": (
+        lambda h, p: h[H1]["actions"][9].update(street="turn"),
+        [f"day 2026-12-02: {H1}-10: street turn after river"]),
+    "a move after a fold": (
+        lambda h, p: h[H1]["actions"][9].update(seat=2, stack_before=990),
+        [f"day 2026-12-02: {H1}-10: seat 2 acts after folding or going all-in"]),
+    "a move after an all-in": (
+        lambda h, p: h[SPLIT]["actions"][8].update(seat=2, stack_before=0),
+        [f"day 2026-12-01: {SPLIT}-09: seat 2 acts after folding or going all-in"]),
+    "another stack": (
+        lambda h, p: h[H1]["actions"][3].update(stack_before=971),
+        [f"day 2026-12-02: {H1}-04: the replay has stack 970, the record stack_before 971"]),
+    "another pot": (
+        lambda h, p: h[H1]["actions"][3].update(pot_before=71),
+        [f"day 2026-12-02: {H1}-04: the replay has pot 70, the record pot_before 71"]),
+    "an unknown move": (
+        lambda h, p: h[H1]["actions"][9].update(status="timeout", applied={"type": "SHOW"}),
+        [f"day 2026-12-02: {H1}-10: unknown applied action 'SHOW'",
+         f"day 2026-12-02: {H1}: the PokerStars rendering failed: KeyError(None)"]),
+    "a move that takes chips back": (
+        lambda h, p: h[H1]["actions"][9].update(status="timeout", applied={"type": "CALL", "amount": -1}),
+        [f"day 2026-12-02: {H1}-10: CALL -1 adds -1 chips to a stack of 930"]),
+    "a move above the stack": (
+        lambda h, p: h[H1]["actions"][9].update(status="timeout", applied={"type": "CALL", "amount": 931}),
+        [f"day 2026-12-02: {H1}-10: CALL 931 adds 931 chips to a stack of 930"]),
+    "an all-in that keeps chips": (
+        lambda h, p: h[H1]["actions"][9].update(status="timeout", applied={"type": "ALL_IN", "amount": 10}),
+        [f"day 2026-12-02: {H1}-10: ALL_IN leaves 920 chips behind"]),
+    "a net for an empty seat": (
+        lambda h, p: h[H1]["result"]["net"].update({"9": 0}),
+        [f"day 2026-12-02: {H1}: result.net names seat 9, which was not dealt in"]),
+}
+
+
+@pytest.mark.parametrize("name", REFUSALS)
+def test_a_changed_record_is_refused_with_exactly_these_lines(tmp_path, capsys, name):
     hands, prompts, systems = source()
-    prompts = [p for p in prompts if p["prompt_id"] != f"{H1}-04"]
-    assert f"{H1}: no prompt row for decision {H1}-04" in refused(tmp_path, capsys, hands, prompts, systems)
+    by_id = {p["prompt_id"]: p for p in prompts}
+    change, lines = REFUSALS[name]
+    change({h["hand_id"]: h for h in hands}, by_id)
+    err = refused(tmp_path, capsys, hands, list(by_id.values()), systems)
+    assert err.splitlines()[1:] == [f"  {line}" for line in lines]
 
 
 @pytest.mark.parametrize("nets, error", [
@@ -118,12 +182,11 @@ def test_a_decision_whose_parsed_is_not_its_last_answers_is_refused(tmp_path, ca
     assert f"{H2}-03: parsed" in err and "is not the last answer's parsed" in err
 
 
-def test_a_hand_id_seen_again_in_a_later_load_is_refused(tmp_path):
+def test_a_hand_id_that_comes_again_in_a_later_batch_is_refused(tmp_path):
     hands, prompts, systems = source()
-    seen = set()
-    export.export(hands[:1], prompts, export.known_systems(str(tmp_path / "a"), systems), str(tmp_path / "a"), seen)
-    with pytest.raises(Refused, match="hand id appears twice"):
-        export.export(hands[:1], prompts, export.known_systems(str(tmp_path / "b"), systems), str(tmp_path / "b"), seen)
+    batch = export.Batch(hands[:1], prompts, systems)
+    with pytest.raises(Refused, match=f"^{H1}: hand id appears twice$"):
+        export.export_all([batch, batch], str(tmp_path / "out"), False)
 
 
 @pytest.mark.parametrize("missing", [False, True])
@@ -136,13 +199,6 @@ def test_an_empty_or_missing_system_prompt_is_refused_unless_allowed(tmp_path, c
     out = run_export(tmp_path, hands, prompts, systems, "--allow-empty-system-prompt")
     row = pq.read_table(out / "prompt_versions.parquet").to_pylist()[0]
     assert row["prompt_version"] == "c8afdf7" and row["system_prompt"] is None and row["temperature"] == 0.7
-
-
-def test_a_record_the_replay_cannot_follow_is_refused(tmp_path, capsys):
-    hands, prompts, systems = source()
-    hand(hands, H1)["actions"][3]["stack_before"] = 971
-    err = refused(tmp_path, capsys, hands, prompts, systems)
-    assert f"{H1}-04: the replay has stack 970, the record stack_before 971" in err
 
 
 def test_a_bad_day_stops_the_whole_export_and_names_the_day(tmp_path, capsys):
