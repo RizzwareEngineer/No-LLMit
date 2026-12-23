@@ -19,6 +19,7 @@ const (
 	ruleOnlyTheSeatToAct    = "no seat but the one whose turn it is may act"
 	ruleAskedSeatCanAct     = "the seat asked to act is active, holds chips and may fold"
 	ruleRefusalLeavesTable  = "trying an action never changes the table"
+	ruleStreetDue           = "a street is due only when nobody has to act, and it moves the hand on"
 	ruleHandEnds            = "every hand ends within a bounded number of actions"
 	ruleWinningsZeroSum     = "the winnings of all seats add up to zero after every hand"
 	ruleWinningsFollowStack = "each seat's winnings change by exactly the change of its stack in the hand"
@@ -153,7 +154,7 @@ func playCheckedHand(rng *rand.Rand, gs *GameState, chips int, before []int, run
 	}
 	shortAllIn, runOut := false, false
 	for actions := 0; !gs.IsHandComplete(); {
-		if !gs.IsWaitingForAction() {
+		if gs.IsStreetDue() {
 			if gs.CountInHand() > 1 && gs.Street < StreetRiver {
 				runOut = runOut || gs.CountAbleToAct() <= 1
 			}
@@ -163,7 +164,13 @@ func playCheckedHand(rng *rand.Rand, gs *GameState, chips int, before []int, run
 					run.seen["side pots"]++
 				}
 			}
+			from := gs.Street
+			roundOver := gs.isBettingRoundComplete()
 			gs.AdvanceStreet()
+			if !roundOver || gs.Street <= from {
+				run.fail(ruleStreetDue, "the betting on the %s was over: %v; the hand went on to the %s", from, roundOver, gs.Street)
+				return
+			}
 			checkTable(gs, chips, run)
 			continue
 		}

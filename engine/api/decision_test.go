@@ -47,7 +47,7 @@ func act(t *testing.T, at game.ActionType, amount int) func(*game.GameState) {
 		if err := gs.ProcessAction(game.Action{Type: at, Amount: amount, PlayerIdx: gs.CurrentPlayerIdx}); err != nil {
 			t.Fatal(err)
 		}
-		if gs.NeedToAdvanceStreet() {
+		if gs.IsStreetDue() {
 			gs.AdvanceStreet()
 		}
 	}
@@ -195,7 +195,7 @@ func playRandomHands(t *testing.T, seed uint64, games int) []history.HandRecord 
 				if turn.applied.Type != done.Name() || turn.applied.Amount != done.Amount {
 					t.Fatalf("shown %+v, but the engine applied %s %d", turn.applied, done.Name(), done.Amount)
 				}
-				if gs.NeedToAdvanceStreet() {
+				if gs.IsStreetDue() {
 					gs.AdvanceStreet()
 				}
 			}

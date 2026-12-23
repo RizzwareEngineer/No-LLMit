@@ -57,7 +57,7 @@ func TestLoneStackWithNothingToCallIsNotAsked(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			gs := dealtAndPlayed(t, c.stacks, c.moves...)
-			if gs.IsWaitingForAction() || !gs.NeedToAdvanceStreet() {
+			if !gs.IsStreetDue() {
 				t.Fatalf("nothing can be decided, yet player %d is offered %+v", gs.CurrentPlayerIdx, gs.LegalActions())
 			}
 			playOut(t, gs)

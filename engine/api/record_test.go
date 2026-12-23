@@ -59,7 +59,7 @@ func playTable(t *testing.T, names []string, stacks []int, holes [][]string, boa
 		*gs = *turn.next
 		rec.endDecision(turn)
 
-		for gs.NeedToAdvanceStreet() {
+		for gs.IsStreetDue() {
 			gs.AdvanceStreet()
 			setBoard(len(gs.CommunityCards))
 		}

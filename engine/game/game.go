@@ -222,8 +222,8 @@ func (gs *GameState) IsWaitingForAction() bool {
 	return gs.CurrentPlayerIdx >= 0
 }
 
-func (gs *GameState) NeedToAdvanceStreet() bool {
-	return !gs.IsHandComplete() && gs.isBettingRoundComplete()
+func (gs *GameState) IsStreetDue() bool {
+	return !gs.IsHandComplete() && !gs.IsWaitingForAction()
 }
 
 func (gs *GameState) RebuyBrokePlayers(stack int) []int {

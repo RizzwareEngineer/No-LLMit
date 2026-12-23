@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -12,45 +11,6 @@ import (
 	"github.com/rizzwareengineer/no-LLMit/engine/game"
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
 )
-
-func TestAStalledHandGivesBackItsChipsAndTheButton(t *testing.T) {
-	tbl := testTable(t)
-	saver := &fakeSaver{}
-	tbl.floor.saver = saver
-	tbl.gs = game.NewGame(game.GameConfig{PlayerNames: []string{"A", "B", "C", "D"}, StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}})
-	tbl.gs.HandNumber, tbl.gs.ButtonIdx = 4, 2
-	start, err := tbl.dealHand()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := tbl.gs.ProcessAction(game.Action{Type: game.ActionRaise, Amount: 40, PlayerIdx: tbl.gs.CurrentPlayerIdx}); err != nil {
-		t.Fatal(err)
-	}
-	tbl.gs.CurrentPlayerIdx = -1
-	if tbl.gs.IsHandComplete() || tbl.gs.NeedToAdvanceStreet() {
-		t.Fatal("the hand is not stalled")
-	}
-
-	decide := func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
-		t.Error("a model was asked in a hand with nobody to act")
-		return nil, errors.New("nobody to act")
-	}
-	tbl.floor.models = fakeModels{decide: decide}
-
-	tbl.playStreets()
-	tbl.endHand(context.Background(), start)
-	for i, p := range tbl.gs.Players {
-		if p.Stack != start.stacks[i] || p.Winnings != 0 || p.TotalBetThisHand != 0 {
-			t.Errorf("%s has %d (winnings %d, in pot %d), want %d back", p.Name, p.Stack, p.Winnings, p.TotalBetThisHand, start.stacks[i])
-		}
-	}
-	if tbl.gs.ButtonIdx != 2 || tbl.recorder != nil || len(saver.saved) != 0 {
-		t.Errorf("button %d, recorder %v, saved %v", tbl.gs.ButtonIdx, tbl.recorder, saver.saved)
-	}
-	if row := shownRow(t, tbl.floor.hub, tbl.cfg.key()); row.State.Players[0].Stack != start.stacks[0] || row.State.Pot != 0 {
-		t.Errorf("the table still shows %+v", row.State)
-	}
-}
 
 func TestACompletedHandWithNoDecisionIsSaved(t *testing.T) {
 	tbl := testTable(t)

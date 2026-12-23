@@ -195,12 +195,9 @@ func randomReply(rng *rand.Rand, legal []game.LegalAction) func() (*client.LLMDe
 func playRandomHand(t *testing.T, rng *rand.Rand, gs *game.GameState, rec *handRecorder) {
 	t.Helper()
 	for !gs.IsHandComplete() {
-		if gs.NeedToAdvanceStreet() {
+		if gs.IsStreetDue() {
 			gs.AdvanceStreet()
 			continue
-		}
-		if !gs.IsWaitingForAction() {
-			t.Fatalf("hand %d stalls on the %s", gs.HandNumber, gs.Street)
 		}
 		legal := gs.LegalActions()
 		rec.beginDecision(gs)

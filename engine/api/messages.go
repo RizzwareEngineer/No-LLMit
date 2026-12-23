@@ -165,8 +165,7 @@ func ConvertGameState(gs *game.GameState) GameStatePayload {
 }
 
 func RunningOut(gs *game.GameState) bool {
-	return !gs.IsHandComplete() && !gs.IsWaitingForAction() &&
-		gs.CountInHand() >= 2 && gs.CountAbleToAct() <= 1
+	return gs.IsStreetDue() && gs.CountInHand() >= 2 && gs.CountAbleToAct() <= 1
 }
 
 func winChances(gs *game.GameState) []*int {

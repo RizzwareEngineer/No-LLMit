@@ -39,19 +39,19 @@ func TestStreets(t *testing.T) {
 	})
 	t.Run("an all-in call for exactly the bet ends the round when everyone else has acted", func(t *testing.T) {
 		gs := dealtAndPlayed(t, []int{1000, 1000, 100}, raiseTo(100), callMove, allInMove)
-		if gs.IsWaitingForAction() || !gs.NeedToAdvanceStreet() || gs.CurrentBet != 100 || gs.MinRaise != 90 {
+		if !gs.IsStreetDue() || gs.CurrentBet != 100 || gs.MinRaise != 90 {
 			t.Errorf("player %d asked again; bet %d, raise size %d", gs.CurrentPlayerIdx, gs.CurrentBet, gs.MinRaise)
 		}
 	})
 	t.Run("a bet gives every player who already acted another turn", func(t *testing.T) {
 		gs := dealtAndPlayed(t, []int{1000, 1000, 1000}, callMove, callMove, checkMove, streetMove, checkMove, raiseTo(30), callMove)
-		if gs.CurrentPlayerIdx != 1 || gs.NeedToAdvanceStreet() {
+		if gs.CurrentPlayerIdx != 1 || gs.IsStreetDue() {
 			t.Errorf("player %d to act, want the small blind who checked before the bet", gs.CurrentPlayerIdx)
 		}
 	})
 	t.Run("a hand folded to one player ends at the next advance without dealing the rest of the board", func(t *testing.T) {
 		gs := dealtAndPlayed(t, []int{1000, 1000, 1000}, foldMove, foldMove)
-		if gs.IsWaitingForAction() || !gs.NeedToAdvanceStreet() {
+		if !gs.IsStreetDue() {
 			t.Fatalf("player %d asked to act alone in the hand", gs.CurrentPlayerIdx)
 		}
 		play(t, gs, streetMove)

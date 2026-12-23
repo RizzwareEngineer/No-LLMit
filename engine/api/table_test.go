@@ -174,11 +174,11 @@ func TestVoidedHandRestoresStacksAndButton(t *testing.T) {
 		if err := gs.ProcessAction(game.Action{Type: typ, PlayerIdx: gs.CurrentPlayerIdx}); err != nil {
 			t.Fatal(err)
 		}
-		if gs.NeedToAdvanceStreet() {
+		if gs.IsStreetDue() {
 			gs.AdvanceStreet()
 		}
 	}
-	for gs.NeedToAdvanceStreet() {
+	for gs.IsStreetDue() {
 		gs.AdvanceStreet()
 	}
 	start.restore(gs)

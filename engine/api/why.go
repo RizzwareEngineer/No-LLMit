@@ -154,7 +154,7 @@ func (r *replay) takeTurn() error {
 
 	r.shown[idx] = calledAllIn(a)
 	*r.gs = *next
-	if streetDueAfterAction(r.gs) {
+	if streetFollowsAtOnce(r.gs) {
 		r.gs.AdvanceStreet()
 	}
 	played := moved
@@ -191,9 +191,6 @@ func saidMove(a history.ActionRecord) *MovePayload {
 }
 
 func (r *replay) checkEnd() error {
-	if !r.gs.IsHandComplete() {
-		return fmt.Errorf("the hand stalls on the %s", r.gs.Street)
-	}
 	if r.turns != len(r.rec.Actions) {
 		return fmt.Errorf("the hand ends after %d decisions, the record has %d", r.turns, len(r.rec.Actions))
 	}

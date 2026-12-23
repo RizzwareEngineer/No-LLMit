@@ -49,7 +49,7 @@ func (t *Table) playTurn(day string) {
 
 	*t.gs = *turn.next
 	t.recorder.endDecision(turn)
-	if streetDueAfterAction(t.gs) {
+	if streetFollowsAtOnce(t.gs) {
 		t.advanceStreet()
 	}
 	t.turn.Applied = true
