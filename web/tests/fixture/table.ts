@@ -142,13 +142,17 @@ export function finishedHand(st: TablePayload['state'], now: number): TablePaylo
   };
 }
 
+export async function expectAtRest(page: Page, id: 'stats' | 'about') {
+  await expect.poll(() => page.evaluate(id => new Promise<boolean>(done => { const y = scrollY; setTimeout(() => done(scrollY === y && Math.abs(document.getElementById(id)!.getBoundingClientRect().top) < 2), 300); }), id)).toBe(true);
+}
+
 export async function openAbout(page: Page) {
   await page.goto('/');
   await expect(async () => {
     await page.locator('[data-about-pill]').or(page.locator('[data-tab-bar]').getByRole('button', { name: 'About' })).filter({ visible: true }).first().click({ timeout: 2000 });
     await expect(page.locator('article[data-about]').filter({ visible: true }).first()).toBeInViewport({ timeout: 3000 });
   }).toPass({ timeout: 30_000 });
-  await expect.poll(() => page.evaluate(() => new Promise<boolean>(done => { const y = scrollY; setTimeout(() => done(scrollY === y && Math.abs(document.getElementById('about')!.getBoundingClientRect().top) < 2), 300); }))).toBe(true);
+  await expectAtRest(page, 'about');
 }
 
 export async function openAboutTab(page: Page, name: 'How' | 'Why' | 'Next') {

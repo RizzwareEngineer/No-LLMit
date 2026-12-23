@@ -77,7 +77,7 @@ func shownRow(t *testing.T, h *hub, key string) TablePayload {
 
 func watchRows(t *testing.T, tbl *Table) func() []TablePayload {
 	var rows []TablePayload
-	look := func() { rows = append(rows, shownRow(t, tbl.hub, tbl.cfg.key())) }
+	look := func() { rows = append(rows, shownRow(t, tbl.floor.hub, tbl.cfg.key())) }
 	pause, waitToRetry := tbl.pause, tbl.waitToRetry
 	tbl.pause = func(d time.Duration) { look(); pause(d) }
 	tbl.waitToRetry = func(ctx context.Context, d time.Duration) { look(); waitToRetry(ctx, d) }
@@ -137,16 +137,14 @@ func TestStreamIsAnUncachedEventStreamRefusedPast6000Streams(t *testing.T) {
 }
 
 func TestTheRowKeepsTheAppliedMoveUntilTheNextHand(t *testing.T) {
-	defer func(old func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error)) {
-		askLLM = old
-	}(askLLM)
-	askLLM = func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
+	decide := func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
 		r := missed("ok", "FOLD", 0)
 		return &r, nil
 	}
 	tbl := testTable(t)
+	tbl.floor.models = fakeModels{decide: decide}
 	tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", nil)
-	row := func() TablePayload { return shownRow(t, tbl.hub, tbl.cfg.key()) }
+	row := func() TablePayload { return shownRow(t, tbl.floor.hub, tbl.cfg.key()) }
 
 	seat := tbl.gs.CurrentPlayerIdx
 	tbl.playTurn(tbl.waitForBudget())
@@ -157,8 +155,8 @@ func TestTheRowKeepsTheAppliedMoveUntilTheNextHand(t *testing.T) {
 	if p := s.Turn; p.Turn != 1 || p.PlayerIdx != seat || p.Move.Action != "FOLD" || p.Move.Reason != "because" || p.Move.At < p.StartedAt {
 		t.Errorf("turn %+v, move %+v", p, p.Move)
 	}
-	if tbl.calls != 2 {
-		t.Errorf("a retried turn counted %d calls, want 2", tbl.calls)
+	if tbl.floor.calls != 2 {
+		t.Errorf("a retried turn counted %d calls, want 2", tbl.floor.calls)
 	}
 	tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", nil)
 	tbl.playTurn("")
@@ -178,9 +176,6 @@ func TestTheRowKeepsTheAppliedMoveUntilTheNextHand(t *testing.T) {
 }
 
 func TestShownMoveIsTheAppliedMove(t *testing.T) {
-	defer func(old func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error)) {
-		askLLM = old
-	}(askLLM)
 	call := reply("CALL", 999)
 	allIn := reply("ALL_IN", 0)
 	illegal := missed("illegal", "RAISE", 5)
@@ -198,7 +193,7 @@ func TestShownMoveIsTheAppliedMove(t *testing.T) {
 		{&client.LLMDecisionResponse{Action: "CALL"}, nil, "FOLD", "FOLD", "", "service_error", 0},
 		{nil, errors.New("connection refused"), "FOLD", "FOLD", "", "service_error", 0},
 	} {
-		askLLM = func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
+		decide := func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
 			if c.err != nil {
 				return nil, c.err
 			}
@@ -206,14 +201,15 @@ func TestShownMoveIsTheAppliedMove(t *testing.T) {
 			return &r, nil
 		}
 		tbl := testTable(t)
-		tbl.pace = 1e-6
+		tbl.floor.models = fakeModels{decide: decide}
+		tbl.floor.pace = 1e-6
 		if err := tbl.gs.ProcessAction(game.Action{Type: game.ActionRaise, Amount: 35, PlayerIdx: tbl.gs.CurrentPlayerIdx}); err != nil {
 			t.Fatal(err)
 		}
 		tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", nil)
 		seat := tbl.gs.CurrentPlayerIdx
 		tbl.playTurn("")
-		row := shownRow(t, tbl.hub, tbl.cfg.key())
+		row := shownRow(t, tbl.floor.hub, tbl.cfg.key())
 		p := row.Turn.Move
 		if p.Action != c.action || p.Amount != c.amount || p.Reason != c.reason {
 			t.Errorf("%s: shown %s %d %q, want %s %d %q", c.status, p.Action, p.Amount, p.Reason, c.action, c.amount, c.reason)
@@ -232,23 +228,21 @@ func TestShownMoveIsTheAppliedMove(t *testing.T) {
 }
 
 func TestTheRowSaysWhenTheTurnBeganAndWhenTheMoveCame(t *testing.T) {
-	defer func(old func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error)) {
-		askLLM = old
-	}(askLLM)
 	tbl := testTable(t)
-	tbl.pace = 1e-6
+	tbl.floor.pace = 1e-6
 	tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", nil)
 	var asked, answered int64
-	askLLM = func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
+	decide := func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
 		asked = time.Now().UnixMilli()
 		time.Sleep(20 * time.Millisecond)
 		answered = time.Now().UnixMilli()
 		r := reply("CALL", 0)
 		return &r, nil
 	}
+	tbl.floor.models = fakeModels{decide: decide}
 	before := time.Now().UnixMilli()
 	tbl.playTurn("")
-	row := shownRow(t, tbl.hub, tbl.cfg.key())
+	row := shownRow(t, tbl.floor.hub, tbl.cfg.key())
 	if began := row.Turn.StartedAt; began < before || began > asked {
 		t.Errorf("the turn began at %d, want %d to %d", began, before, asked)
 	}
@@ -266,8 +260,8 @@ func TestDealingTheProbeHandClearsTheOutageNotice(t *testing.T) {
 	if _, err := tbl.dealHand(); err != nil {
 		t.Fatal(err)
 	}
-	if row := shownRow(t, tbl.hub, tbl.cfg.key()); row.Notice != nil || row.State.HandNumber != tbl.gs.HandNumber || tbl.hub.seq != 1 {
-		t.Errorf("after %d changes hand %d shows the notice %+v, want the new hand in one change with no notice", tbl.hub.seq, row.State.HandNumber, row.Notice)
+	if row := shownRow(t, tbl.floor.hub, tbl.cfg.key()); row.Notice != nil || row.State.HandNumber != tbl.gs.HandNumber || tbl.floor.hub.seq != 1 {
+		t.Errorf("after %d changes hand %d shows the notice %+v, want the new hand in one change with no notice", tbl.floor.hub.seq, row.State.HandNumber, row.Notice)
 	}
 }
 
@@ -300,15 +294,7 @@ func TestStreamCapIs50PerAddress(t *testing.T) {
 	})
 }
 
-func init() {
-	renderPrompt = func(client.DecisionRequest) (string, error) { return "", errors.New("no LLM service in tests") }
-}
-
 func TestTheRowShowsThePromptAsSoonAsItIsKnownAndAfterTheMoveWhatWasSaved(t *testing.T) {
-	defer func(old func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error)) {
-		askLLM = old
-	}(askLLM)
-	defer func(old func(client.DecisionRequest) (string, error)) { renderPrompt = old }(renderPrompt)
 	const prompt = "Blinds 5/10.\n\nYou are Player 1 (BTN), 1,000 (100 BB), holding Ah Kd."
 	const raw = "ACTION: call\nAMOUNT: 0\nREASON: Ace-king is too strong to fold."
 	for _, c := range []struct{ name, preview string }{
@@ -318,7 +304,7 @@ func TestTheRowShowsThePromptAsSoonAsItIsKnownAndAfterTheMoveWhatWasSaved(t *tes
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			var rendered client.DecisionRequest
-			renderPrompt = func(req client.DecisionRequest) (string, error) {
+			render := func(req client.DecisionRequest) (string, error) {
 				rendered = req
 				if c.preview == "" {
 					return "", errors.New("no LLM service in tests")
@@ -326,21 +312,22 @@ func TestTheRowShowsThePromptAsSoonAsItIsKnownAndAfterTheMoveWhatWasSaved(t *tes
 				return c.preview, nil
 			}
 			tbl := testTable(t)
-			askLLM = func(req client.DecisionRequest, _ time.Duration) (*client.LLMDecisionResponse, error) {
+			decide := func(req client.DecisionRequest, _ time.Duration) (*client.LLMDecisionResponse, error) {
 				if req.Seat != rendered.Seat || req.Pot != rendered.Pot {
 					t.Errorf("the prompt was rendered for %+v, the decision asked for %+v", rendered, req)
 				}
-				if turn := shownRow(t, tbl.hub, tbl.cfg.key()).Turn; turn.Prompt != c.preview || turn.Move != nil || turn.Applied {
+				if turn := shownRow(t, tbl.floor.hub, tbl.cfg.key()).Turn; turn.Prompt != c.preview || turn.Move != nil || turn.Applied {
 					t.Errorf("while the model thinks the row shows %+v, want the prompt %q and no move", turn, c.preview)
 				}
 				r := reply("CALL", 0)
 				r.Reason, r.Prompt, r.Attempts = "Ace-king is too strong to fold.", prompt, []client.Attempt{{Raw: ptr(raw)}}
 				return &r, nil
 			}
+			tbl.floor.models = fakeModels{decide: decide, render: render}
 			tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", nil)
 			tbl.playTurn(tbl.waitForBudget())
 
-			turn := shownRow(t, tbl.hub, tbl.cfg.key()).Turn
+			turn := shownRow(t, tbl.floor.hub, tbl.cfg.key()).Turn
 			saved := tbl.recorder.prompts[len(tbl.recorder.prompts)-1]
 			if turn.Prompt != prompt || !slices.Equal(turn.Move.Replies, []string{raw}) || saved.Prompt != prompt || saved.RawReply != raw {
 				t.Errorf("stream %q / %q, saved %q / %q, want the prompt and the reply whole in both", turn.Prompt, turn.Move.Replies, saved.Prompt, saved.RawReply)

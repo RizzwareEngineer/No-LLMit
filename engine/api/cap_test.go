@@ -65,8 +65,8 @@ func TestTheDailyCallCap(t *testing.T) {
 	t.Run("the cap's day is the UTC day, not the server's local day", func(t *testing.T) {
 		tbl := testTable(t)
 		fakeClock(tbl, time.Date(2026, 11, 13, 23, 30, 0, 0, time.FixedZone("UTC-5", -5*3600)))
-		if got := tbl.waitForBudget(); got != nextDay || tbl.callsDay != nextDay {
-			t.Errorf("reserved on %q, counting %q; want the UTC day %s", got, tbl.callsDay, nextDay)
+		if got := tbl.waitForBudget(); got != nextDay || tbl.floor.callsDay != nextDay {
+			t.Errorf("reserved on %q, counting %q; want the UTC day %s", got, tbl.floor.callsDay, nextDay)
 		}
 	})
 	t.Run("a cap of zero starts no turn", func(t *testing.T) {
@@ -83,7 +83,7 @@ func TestTheDailyCallCap(t *testing.T) {
 			t.Fatalf("before midnight: %d calls, want 1", c)
 		}
 		*now = now.Add(2 * time.Minute)
-		if c, shared := tbl.Calls().CallsToday, tbl.Usage().CallsToday; c != 0 || shared != 0 {
+		if c, shared := tbl.Calls().CallsToday, tbl.floor.usage(tbl.now()).CallsToday; c != 0 || shared != 0 {
 			t.Errorf("after midnight UTC before any turn: %d calls at the table and %d shared, want 0 and 0", c, shared)
 		}
 		tbl.reserve(nextDay)
@@ -94,22 +94,19 @@ func TestTheDailyCallCap(t *testing.T) {
 }
 
 func TestATurnWhoseCallToTheModelServiceFailedCountsAsTwoCalls(t *testing.T) {
-	defer func(ask func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error), render func(client.DecisionRequest) (string, error)) {
-		askLLM, renderPrompt = ask, render
-	}(askLLM, renderPrompt)
-	renderPrompt = func(client.DecisionRequest) (string, error) { return "", nil }
-	askLLM = func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
+	decide := func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
 		return nil, errors.New("LLM service returned status 500")
 	}
 	tbl := testTable(t)
-	tbl.floor.pace, tbl.dailyCallCap = 1e-6, 100
+	tbl.floor.models = fakeModels{decide: decide}
+	tbl.floor.pace, tbl.floor.dailyCallCap = 1e-6, 100
 	if _, err := tbl.dealHand(); err != nil {
 		t.Fatal(err)
 	}
 	day := tbl.waitForBudget()
-	before := tbl.calls - 1
+	before := tbl.floor.calls - 1
 	tbl.playTurn(day)
-	if got, atTable := tbl.calls-before, tbl.Calls().CallsToday; got != 2 || atTable != 2 || tbl.held != 0 {
-		t.Errorf("the day's count is %d higher, %d at the table, %d held; want 2, 2 and 0", got, atTable, tbl.held)
+	if got, atTable := tbl.floor.calls-before, tbl.Calls().CallsToday; got != 2 || atTable != 2 || tbl.floor.held != 0 {
+		t.Errorf("the day's count is %d higher, %d at the table, %d held; want 2, 2 and 0", got, atTable, tbl.floor.held)
 	}
 }

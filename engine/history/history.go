@@ -155,6 +155,22 @@ type ShowdownRecord struct {
 	Hand      string   `json:"hand"`
 }
 
+type HandPrompt struct {
+	PromptID    string          `json:"prompt_id"`
+	N           int             `json:"n"`
+	Prompt      string          `json:"prompt"`
+	RawReply    string          `json:"raw_reply"`
+	RetryPrompt string          `json:"retry_prompt,omitempty"`
+	Attempts    []PromptAttempt `json:"attempts"`
+}
+
+type PromptAttempt struct {
+	Attempt     int     `json:"attempt"`
+	Raw         *string `json:"raw"`
+	Reasoning   *string `json:"reasoning"`
+	RetryPrompt *string `json:"retry_prompt"`
+}
+
 func EachHand(r io.Reader, each func(HandRecord)) error {
 	scanner := bufio.NewScanner(r)
 	scanner.Buffer(nil, 64<<20)

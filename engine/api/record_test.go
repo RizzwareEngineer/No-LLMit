@@ -14,7 +14,7 @@ import (
 
 var abc = []string{"A", "B", "C"}
 
-func playTable(t *testing.T, names []string, stacks []int, holes [][]string, board []string, script []client.LLMDecisionResponse) (history.HandRecord, []HandPrompt) {
+func playTable(t *testing.T, names []string, stacks []int, holes [][]string, board []string, script []client.LLMDecisionResponse) (history.HandRecord, []history.HandPrompt) {
 	t.Helper()
 	gs := game.NewGame(game.GameConfig{
 		PlayerNames:   names,

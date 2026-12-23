@@ -10,47 +10,59 @@ import (
 	"sync"
 	"time"
 
-	"github.com/rizzwareengineer/no-LLMit/engine/client"
+	"github.com/rizzwareengineer/no-LLMit/engine/store"
 )
 
 type Server struct {
-	tables []*Table
+	port     int
+	floor    *floor
+	stats    *statsCache
+	tables   []*Table
+	waitlist *waitlist
+	now      func() time.Time
 
 	usageMu  sync.Mutex
 	usageAt  time.Time
 	usageLLM json.RawMessage
 }
 
-const httpShutdownTimeout = 5 * time.Second
-
-func (s *Server) Start(ctx context.Context, c Config) error {
-	h := newHub()
-	stats := newStatsCache()
-	stats.hub = h
-	f, saver := newFloor(c), newSaver()
+func NewServer(c Config, models modelService, saved store.Store) *Server {
+	f := newFloor(c, models, saved.Saver)
+	s := &Server{
+		port:     c.Port,
+		floor:    f,
+		stats:    newStatsCache(f.hub, saved.Loader, c.Tables),
+		waitlist: newWaitlist(saved.Waitlist, c.WaitlistDailyMax, c.SiteURL),
+		now:      time.Now,
+	}
+	f.onSaved = s.stats.Add
 	for i, cfg := range c.Tables {
-		s.tables = append(s.tables, NewTable(h, f, cfg, i, saver, stats.Add))
+		s.tables = append(s.tables, NewTable(f, cfg, i))
 		log.Printf("Table %s: blinds %d/%d, starting stack %d, off %t", cfg.key(), cfg.SmallBlind, cfg.BigBlind, cfg.startingStack(), cfg.Off)
 	}
-	stats.tables = s.tables
+	return s
+}
+
+const httpShutdownTimeout = 5 * time.Second
+
+func (s *Server) Start(ctx context.Context) error {
 	go func() {
-		seated, budget := lineup()
-		f.turnBudget = budget
+		seated, budget := lineup(s.floor.models, lineupWait)
+		s.floor.turnBudget = budget
 		for _, t := range s.tables {
 			t.seatLineup(seated)
 		}
-		stats.seated = seated
-		go stats.run()
+		go s.stats.run(seated)
 		for _, t := range s.tables {
 			go t.Run(ctx)
 		}
 	}()
 
-	addr := fmt.Sprintf(":%d", c.Port)
+	addr := fmt.Sprintf(":%d", s.port)
 	log.Printf("Starting server on %s", addr)
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           s.routes(h, stats, c),
+		Handler:           s.routes(),
 		BaseContext:       func(net.Listener) context.Context { return ctx },
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
@@ -69,7 +81,7 @@ func (s *Server) Start(ctx context.Context, c Config) error {
 	if err := srv.Shutdown(stopCtx); err != nil {
 		log.Printf("HTTP shutdown: %v", err)
 	}
-	f.waitForSaves()
+	s.floor.stopSaves()
 	log.Printf("Stopped")
 	return nil
 }
@@ -99,13 +111,13 @@ type usagePayload struct {
 	Tables map[string]TableCalls `json:"tables"`
 }
 
-func (s *Server) routes(h *hub, stats *statsCache, c Config) *http.ServeMux {
+func (s *Server) routes() *http.ServeMux {
 	mux := http.NewServeMux()
-	mux.HandleFunc("/live", handleCORS(h.handleStream))
+	mux.HandleFunc("/live", handleCORS(s.floor.hub.handleStream))
 	mux.HandleFunc("/health", handleHealth)
 	mux.HandleFunc("/api/usage", handleCORS(s.handleUsage))
-	mux.HandleFunc("/api/stats/timeline", handleCORS(stats.handleTimeline))
-	mux.HandleFunc("/api/waitlist", handleCORS(waitlistHandler(newWaitlist(), c.WaitlistDailyMax)))
+	mux.HandleFunc("/api/stats/timeline", handleCORS(s.stats.handleTimeline))
+	mux.HandleFunc("/api/waitlist", handleCORS(s.waitlist.ServeHTTP))
 	return mux
 }
 
@@ -114,10 +126,8 @@ func (s *Server) handleUsage(w http.ResponseWriter, r *http.Request) {
 	for _, t := range s.tables {
 		calls[t.cfg.key()] = t.Calls()
 	}
-	writeJSON(w, http.StatusOK, usagePayload{Table: s.tables[0].Usage(), Tables: calls, LLM: s.llmUsage()})
+	writeJSON(w, http.StatusOK, usagePayload{Table: s.floor.usage(s.now()), Tables: calls, LLM: s.llmUsage()})
 }
-
-var getLLMUsage = client.GetLLMUsage
 
 func (s *Server) llmUsage() json.RawMessage {
 	s.usageMu.Lock()
@@ -129,7 +139,7 @@ func (s *Server) llmUsage() json.RawMessage {
 	if !stale {
 		return last
 	}
-	llm, err := getLLMUsage()
+	llm, err := s.floor.models.Usage()
 	if err != nil {
 		log.Printf("Usage: %v", err)
 	}
