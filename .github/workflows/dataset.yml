@@ -59,16 +59,7 @@ jobs:
           python-version: "3.11"
           cache: pip
           cache-dependency-path: dataset/requirements.txt
-      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
-        with:
-          go-version-file: engine/go.mod
-          cache-dependency-path: engine/go.sum
       - run: pip install -r requirements.txt
-      - name: Build the all-in EV and showdown hand step
-        working-directory: engine
-        run: |
-          go build -o "$RUNNER_TEMP/handev" ./cmd/handev
-          echo "HANDEV=$RUNNER_TEMP/handev" >> "$GITHUB_ENV"
       - id: shape
         name: Compare the schema fingerprint with the published card
         env:

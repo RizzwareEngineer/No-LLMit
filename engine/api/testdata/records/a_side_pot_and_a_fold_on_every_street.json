@@ -1813,21 +1813,24 @@
           "hole_cards": [
             "Qs",
             "9d"
-          ]
+          ],
+          "hand": "Two Pair, Jacks and 9s"
         },
         {
           "seat": 4,
           "hole_cards": [
             "Td",
             "4c"
-          ]
+          ],
+          "hand": "Pair of Jacks"
         },
         {
           "seat": 5,
           "hole_cards": [
             "Ts",
             "Kh"
-          ]
+          ],
+          "hand": "Pair of Jacks"
         }
       ],
       "net": {
@@ -1839,6 +1842,15 @@
         "5": 260,
         "6": -220
       }
+    },
+    "aiev": {
+      "0": -120,
+      "1": -30,
+      "2": -10,
+      "3": 520,
+      "4": -400,
+      "5": 260,
+      "6": -220
     }
   },
   "p_prompts": [

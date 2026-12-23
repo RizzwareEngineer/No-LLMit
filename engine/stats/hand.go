@@ -65,8 +65,7 @@ func Project(h history.HandRecord) Hand {
 	type counts struct{ decisions, missed, freeChecks, freeFolds, aggr, calls int }
 	cn := make([]counts, len(h.Seats))
 	for i, s := range h.Seats {
-		net := netOf(&h, s.Seat)
-		out.seats[i] = seatFacts{name: unique.Make(s.Name), model: unique.Make(s.Model), position: unique.Make(s.Position), net: net, ev: float64(net)}
+		out.seats[i] = seatFacts{name: unique.Make(s.Name), model: unique.Make(s.Model), position: unique.Make(s.Position), net: netOf(&h, s.Seat), ev: h.AIEV[s.Seat]}
 		sh[s.Seat] = i
 	}
 
@@ -179,15 +178,6 @@ func Project(h history.HandRecord) Hand {
 	for _, n := range h.Result.Net {
 		if n > 0 {
 			out.totalWon += float64(n)
-		}
-	}
-	if needsEV(h) {
-		evs := seatNets(h.AIEV)
-		if h.AIEV == nil {
-			evs = workAIEV(h)
-		}
-		for i, s := range h.Seats {
-			out.seats[i].ev = evs[s.Seat]
 		}
 	}
 	return out

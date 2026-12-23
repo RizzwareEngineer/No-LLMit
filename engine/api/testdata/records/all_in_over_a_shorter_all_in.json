@@ -465,21 +465,24 @@
           "hole_cards": [
             "Td",
             "Qc"
-          ]
+          ],
+          "hand": "Q high"
         },
         {
           "seat": 1,
           "hole_cards": [
             "3d",
             "6c"
-          ]
+          ],
+          "hand": "Straight, 9 high"
         },
         {
           "seat": 2,
           "hole_cards": [
             "As",
             "Ah"
-          ]
+          ],
+          "hand": "Pair of Aces"
         }
       ],
       "net": {
