@@ -219,44 +219,30 @@ func TestAllInRunOutDealsAStreetPerPause(t *testing.T) {
 
 	tbl.playHand(context.Background())
 	var streets []string
-	chances := map[string][]int{}
 	for _, f := range tbl.hub.since(0, false).frames {
 		for _, m := range parseFrames(t, f) {
-			var s struct {
-				Street         string
-				CommunityCards []string
-				Players        []struct{ WinChance *int }
-			}
-			if m.Type != MsgGameState || json.Unmarshal(m.Payload, &s) != nil {
+			var s GameStatePayload
+			if m.Type != MsgGameState || json.Unmarshal(m.Payload, &s) != nil || !s.RunOut && s.Street != "complete" {
 				continue
 			}
 			street := fmt.Sprintf("%s %d", s.Street, len(s.CommunityCards))
-			var shown []int
-			for _, p := range s.Players {
+			streets = append(streets, street)
+			total := 0
+			for i, p := range s.Players {
+				if stillIn := s.RunOut && p.Status != "folded"; stillIn != (p.WinChance != nil) {
+					t.Errorf("%s: seat %d is %s and shows a chance: %t, want %t", street, i, p.Status, p.WinChance != nil, stillIn)
+				}
 				if p.WinChance != nil {
-					shown = append(shown, *p.WinChance)
+					total += *p.WinChance
 				}
 			}
-			if shown != nil {
-				street += " chances"
-				chances[street] = shown
-			}
-			if len(streets) == 0 || streets[len(streets)-1] != street {
-				streets = append(streets, street)
+			if s.RunOut && total != 100 {
+				t.Errorf("%s: the chances sum to %d, want 100", street, total)
 			}
 		}
 	}
-	if want := []string{"preflop 0", "preflop 0 chances", "flop 3", "flop 3 chances", "turn 4", "turn 4 chances", "river 5", "river 5 chances", "complete 5"}; !reflect.DeepEqual(streets, want) {
-		t.Errorf("game_states went %q, want %q", streets, want)
-	}
-	for street, c := range chances {
-		total := 0
-		for _, n := range c {
-			total += n
-		}
-		if len(c) < 2 || total != 100 {
-			t.Errorf("%s: chances %v, want the seats still in summing to 100", street, c)
-		}
+	if want := []string{"preflop 0", "flop 3", "turn 4", "river 5", "complete 5"}; !reflect.DeepEqual(streets, want) {
+		t.Errorf("run-out game_states went %q, want %q", streets, want)
 	}
 }
 
