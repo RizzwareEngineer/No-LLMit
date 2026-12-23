@@ -452,6 +452,18 @@ test('the rows of the opened Profiles table share out the height of the card at 
   await expect.poll(heights).toEqual(Array(9).fill(47));
 });
 
+test('the opened Profiles card does not scroll sideways, with the seated models and with all models', async ({ page }) => {
+  await routeToCrowdEngine(page);
+  await page.goto('/');
+  await showStats(page);
+  await openTile(page, '#stats-panel');
+  const sideways = () => page.locator('#stats-panel .panel-scroll').evaluate(e => e.scrollWidth - e.clientWidth);
+  await expect.poll(sideways).toBe(0);
+  await page.locator('#stats-panel').getByRole('button', { name: /^All models/ }).click();
+  await expect(page.locator('#stats-panel').getByRole('button', { name: 'Seated models only' })).toBeVisible();
+  await expect.poll(sideways).toBe(0);
+});
+
 test('a size change while a tile is open, then Escape, stays on the statistics', async ({ page }) => {
   await routeToCrowdEngine(page);
   await page.goto('/');
