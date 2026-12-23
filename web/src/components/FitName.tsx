@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { createContext, useContext, useLayoutEffect, useRef, useState } from "react";
 import { nameForms } from "@/lib/names";
 import { createStore, usePick } from "@/lib/store";
 
@@ -32,7 +32,7 @@ const sharePick = (key: string, who: object, pick: number | null) => {
 };
 const linkedPickOf = (all: Picks, key: string) => Math.max(-1, ...(all.get(key)?.values() ?? []));
 
-export default function FitName({ name, className = '', style, linked = false }: { name: string; className?: string; style?: CSSProperties; linked?: boolean }) {
+export default function FitName({ name, className = '', linked = false }: { name: string; className?: string; linked?: boolean }) {
   const box = useRef<HTMLDivElement>(null), forms = useRef<HTMLSpanElement>(null), [who] = useState(() => ({}));
   const all = nameForms(name);
   const [pick, setPick] = useState(0);
@@ -65,7 +65,7 @@ export default function FitName({ name, className = '', style, linked = false }:
     }
   });
   return (
-    <div ref={box} className={`relative truncate ${className}`} style={style} title={name}>
+    <div ref={box} className={`relative truncate ${className}`} title={name}>
       {all[Math.min(Math.max(pick, shared), all.length - 1)]}
       <span ref={forms} aria-hidden className="invisible absolute left-0 top-0 w-0 overflow-hidden whitespace-nowrap">
         {all.map(f => <span key={f} className="absolute left-0 top-0">{f}</span>)}

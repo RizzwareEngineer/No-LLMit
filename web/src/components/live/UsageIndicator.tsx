@@ -7,7 +7,7 @@ import type { UsagePayload } from "@/lib/contract";
 import { useFillIn, useRememberedBox } from "@/lib/boxes";
 import { USAGE_HINT } from "@/lib/copy";
 import { grouped } from "@/lib/format";
-import { MUTED, SHADOW, TEXT, TIP_SHADOW, WIN } from "@/lib/tokens";
+import { ERROR, MUTED, WARNING, WARNING_TEXT, WIN } from "@/lib/tokens";
 import { DonateButton, OwnerLine } from "@/components/Donation";
 
 const USAGE_POLL_MS = 30_000;
@@ -44,7 +44,7 @@ function UsageHint() {
       </button>
       {open && (
         <div ref={box} id={id} role="dialog" aria-label="Who pays for API usage"
-          className="absolute z-50 right-0 bottom-full mb-s1 flex flex-col items-start gap-s2 rounded bg-white p-s2 text-left text-small leading-4 font-normal normal-case tracking-normal whitespace-nowrap" style={{ color: TEXT, boxShadow: TIP_SHADOW }}>
+          className="absolute z-50 right-0 bottom-full mb-s1 flex flex-col items-start gap-s2 rounded bg-white p-s2 text-left text-small leading-4 font-normal normal-case tracking-normal whitespace-nowrap text-ink shadow-tip">
           <span className="block"><OwnerLine line={USAGE_HINT[0]} /></span>
           <span className="block w-0 min-w-full whitespace-normal">{USAGE_HINT[1]}</span>
           <DonateButton />
@@ -86,8 +86,6 @@ export function useUsage(ready: boolean) {
   return { usage, error };
 }
 
-const WARN_TEXT = 'rgb(140, 95, 20)', CRITICAL = 'rgb(235, 87, 87)', HALF = 'rgb(203, 145, 47)';
-
 export type UsageBar = { key: 'table' | 'all'; label: string; calls: number | null; share: number; text: string };
 export function usageBars(usage: UsagePayload | null, tableKey: string | null, error = false): UsageBar[] {
   const t = error ? undefined : usage?.table;
@@ -109,20 +107,20 @@ function spendOf(usage: UsagePayload | null) {
 }
 
 function warningOf(share: number, error: boolean) {
-  if (error) return { bar: MUTED, sign: WARN_TEXT };
-  if (share > 0.8) return { bar: CRITICAL, sign: CRITICAL };
-  return { bar: share > 0.5 ? HALF : WIN, sign: null };
+  if (error) return { bar: MUTED, sign: WARNING_TEXT };
+  if (share > 0.8) return { bar: ERROR, sign: ERROR };
+  return { bar: share > 0.5 ? WARNING : WIN, sign: null };
 }
 
 function Meter({ bar, cap, color }: { bar: UsageBar; cap: number; color: string }) {
   return (
     <div className="contents">
-      <span className="whitespace-nowrap" style={{ color: MUTED }}>{bar.label}</span>
+      <span className="whitespace-nowrap text-muted">{bar.label}</span>
       <div role="meter" aria-label={`${bar.label} calls today`} aria-valuemin={0} aria-valuemax={cap} aria-valuenow={bar.calls ?? 0}
         className="h-2 bg-gray-200 rounded-full overflow-hidden">
         <div className="h-full rounded-full transition-all" style={{ width: `${bar.share * 100}%`, background: color }} />
       </div>
-      <span className="font-bold tabular-nums whitespace-nowrap text-right" style={{ color: TEXT }}>{bar.text}</span>
+      <span className="font-bold tabular-nums whitespace-nowrap text-right text-ink">{bar.text}</span>
     </div>
   );
 }
@@ -138,11 +136,11 @@ export default function UsageIndicator({ usage, error, tableKey }: { usage: Usag
       ref={box}
       {...attrs}
       data-usage
-      className={`relative bg-white rounded ${known ? '' : '[&>*]:invisible'}`}
-      style={{ boxShadow: SHADOW, ...size }}
+      className={`relative bg-white rounded ${known ? '' : '[&>*]:invisible'} shadow-panel`}
+      style={size}
     >
       <div className="px-s4 py-s2 flex flex-col gap-s1 leading-[16.5px]">
-        <div className="flex items-center gap-s2 text-small" style={{ color: MUTED }}>
+        <div className="flex items-center gap-s2 text-small text-muted">
           <Lightning size={11} weight="bold" style={{ color: warning.bar }} aria-hidden />
           <span className="caps">API Usage</span>
           <UsageHint />
@@ -155,13 +153,13 @@ export default function UsageIndicator({ usage, error, tableKey }: { usage: Usag
 
         {spend && (
           <div className="flex items-center gap-s2 text-small">
-            <span style={{ color: MUTED }}>Spend today</span>
-            <span className="tabular-nums" style={{ color: TEXT }}>{spend.text}</span>
+            <span className="text-muted">Spend today</span>
+            <span className="tabular-nums text-ink">{spend.text}</span>
           </div>
         )}
 
         {usage?.llm?.provider === 'mock' && (
-          <div data-usage-mock className="whitespace-nowrap" style={{ color: WARN_TEXT }}>
+          <div data-usage-mock className="whitespace-nowrap text-warning-text">
             Mock data: no model credits yet
           </div>
         )}

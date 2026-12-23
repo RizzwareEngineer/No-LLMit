@@ -10,9 +10,8 @@ import type { StatsView } from './useStatsView';
 import { useRememberedBox } from '@/lib/boxes';
 import { GLIDE } from '@/lib/glide';
 import { isPhone, prefersReducedMotion } from '@/lib/layout';
-import { CARD, CARD_SHADOW, HEADER, TITLE } from '@/components/ui';
+import { CARD, HEADER, TITLE } from '@/components/ui';
 import type { Tile } from '@/components/paging/screenOrder';
-import { BLUE, TEXT } from '@/lib/tokens';
 
 const statsZoom = () => (typeof window === 'undefined' || isPhone() ? 1 : parseFloat(document.documentElement.style.getPropertyValue('--sz')) || 1);
 const toLayout = (p: { x: number; y: number }) => { const z = statsZoom(); return z === 1 ? p : { x: p.x / z, y: p.y / z }; };
@@ -96,7 +95,6 @@ function Card({ tile, blank, children }: { tile: Tile; blank: boolean; children:
       inert={place === 'covered'}
       {...(place === 'small' ? opensOn(tile) : { tabIndex: -1 })}
       className={`${CARD} overflow-hidden ${open ? 'absolute inset-0' : 'relative flex-1'} ${open && TILES[tile].asideWhenOpen ? 'outline-none' : ''} ${front ? 'z-20' : 'z-0'} ${place === 'small' ? 'cursor-pointer' : ''} ${blank ? '[&>*]:invisible' : ''}`}
-      style={{ boxShadow: CARD_SHADOW }}
     >
       {children}
     </motion.section>
@@ -108,7 +106,7 @@ function Header({ tile, aside }: { tile: Tile; aside: React.ReactNode }) {
   const { title, asideWhenOpen } = TILES[tile];
   return (
     <motion.div layout="position" layoutDependency={place} transition={GLIDE} className={HEADER}>
-      <h2 id={`${TILE_ID[tile]}-title`} className={TITLE} style={{ color: TEXT }}>
+      <h2 id={`${TILE_ID[tile]}-title`} className={`${TITLE} text-ink`}>
         <span className={place === 'open' && asideWhenOpen ? '' : 'hover:underline'}>{title}</span>
       </h2>
       <div className="relative flex items-center gap-s4 min-w-0">
@@ -136,7 +134,7 @@ function Body({ tile, children }: { tile: Tile; children: React.ReactNode }) {
   );
 }
 
-const OPEN = <span aria-hidden className="text-body font-semibold whitespace-nowrap" style={{ color: BLUE }}>Open ↓</span>;
+const OPEN = <span aria-hidden className="text-body font-semibold whitespace-nowrap text-link">Open ↓</span>;
 const IN_FADE = [300, 80] as const, OUT_FADE = [120, 0] as const, MAX_STEP = 0.34;
 function stepFade(el: HTMLElement, to: number, [ms, delay]: readonly [number, number], done?: () => void) {
   const was = parseFloat(el.style.getPropertyValue('--fade'));

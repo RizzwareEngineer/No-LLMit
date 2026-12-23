@@ -13,9 +13,9 @@ import { type Way, hasOverview, textSeen, zoomOf } from "@/components/overview/o
 import { TEXT_IN_MS, TEXT_OUT_MS, unitBoxAttr } from "@/components/overview/stageUnit";
 import type { TableView } from "@/lib/stream";
 import { elapsedClock } from "@/lib/time";
-import { EASE, MUTED, TEXT } from "@/lib/tokens";
+import { EASE } from "@/lib/tokens";
 
-const RULE = { className: 'h-4 w-px', style: { background: 'rgba(55, 53, 47, 0.09)' } };
+const RULE = 'h-4 w-px bg-line';
 const handText = ({ gameState }: TableView) => `Hand ${gameState?.handNumber || '0'}`;
 const stakesTextOf = (t: TableView) => { const { smallBlind, bigBlind } = stakesOf(t); return stakesText(smallBlind, bigBlind); };
 
@@ -29,7 +29,7 @@ function ElapsedClock({ startedAt }: { startedAt?: string }) {
     const interval = setInterval(update, 1000);
     return () => clearInterval(interval);
   }, [startedAt]);
-  return <span className="text-body tabular-nums" style={{ color: MUTED }}>{elapsedTime}</span>;
+  return <span className="text-body tabular-nums text-muted">{elapsedTime}</span>;
 }
 
 function LiveLabel({ status: { known, live, label, watching } }: { status: Status }) {
@@ -39,7 +39,7 @@ function LiveLabel({ status: { known, live, label, watching } }: { status: Statu
   return (
     <div ref={ref} className={`flex items-center gap-s2 ${known ? '' : '[&>*]:invisible'}`}>
       <LiveDot live={live} className="w-2.5 h-2.5" />
-      <span ref={box} {...attrs} className="text-body font-semibold tabular-nums" style={{ color: TEXT, ...size }}>
+      <span ref={box} {...attrs} className="text-body font-semibold tabular-nums text-ink" style={size}>
         {label}
         {known && watching !== undefined && ` · ${watchingText(watching)}`}
       </span>
@@ -51,14 +51,14 @@ function LiveLabel({ status: { known, live, label, watching } }: { status: Statu
 function Hand({ status: { handKnown, noHand }, table, reserved }: { status: Status; table: TableView; reserved: readonly TableView[] | null }) {
   const [box, size, attrs] = useRememberedBox<HTMLSpanElement>(reserved ? 'hand-no-tables' : 'hand-no', handKnown, 'wh');
   const text = (of: (t: TableView) => string) => (reserved ? <Held now={of(table)} all={reserved.map(of)} align="center" /> : of(table));
-  const stakes = <span className="text-body" style={{ color: MUTED }}>{text(stakesTextOf)}</span>;
+  const stakes = <span className="text-body text-muted">{text(stakesTextOf)}</span>;
   if (noHand) return stakes;
   return (
     <>
-      <span ref={box} {...attrs} className="text-body tabular-nums" style={{ color: MUTED, ...size }}>{text(handText)}</span>
-      <div {...RULE} />
+      <span ref={box} {...attrs} className="text-body tabular-nums text-muted" style={size}>{text(handText)}</span>
+      <div className={RULE} />
       {stakes}
-      <div {...RULE} />
+      <div className={RULE} />
       <ElapsedClock startedAt={table.gameState?.gameStartTime} />
     </>
   );
@@ -90,10 +90,10 @@ export default function StatusRow({ status, table, tables, way }: { status: Stat
   const hand = <Hand status={status} table={table} reserved={folds && !way.landing ? tables : null} />;
   const handItems = (
     <div ref={ref} data-status-hand className={`${folds ? 'flex items-center gap-x-s4 shrink-0' : 'contents'} ${seen ? '' : '[&>*]:invisible'}`}>
-      <div {...RULE} />
+      <div className={RULE} />
       {folds ? <span {...{ [unitBoxAttr('status')]: '' }} className="inline-grid [&>*]:[grid-area:1/1]"><span className="flex items-center gap-x-s4">{hand}</span></span> : hand}
       <span className="flex items-center gap-x-s4 !visible">
-        <span {...RULE} />
+        <span className={RULE} />
         <UnitToggle />
       </span>
     </div>

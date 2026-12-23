@@ -4,22 +4,20 @@ import type { Steps } from '@/components/overview/useSteps';
 import SessionProgress from './SessionProgress';
 import StatusRow from './StatusRow';
 import { DPad } from '@/components/overview/TableNav';
-import { NEXT_BUTTON, NEXT_STYLE, PILL_MIN } from '@/lib/controls';
+import { NEXT_BUTTON, PILL_MIN } from '@/lib/controls';
 import { TAGLINE } from '@/lib/copy';
 import type { Way } from '@/components/overview/overviewMachine';
 import { pageTo } from '@/components/paging/paging';
 import { HEAD, SUBTITLE_LINE } from '@/lib/stageFit';
 import type { TableView } from '@/lib/stream';
 import type { KeyedTable } from '@/lib/tables';
-import { BLUE, MUTED, TEXT } from '@/lib/tokens';
 
 function AboutPill() {
   return (
     <button type="button" data-about-pill data-pill
       onClick={() => pageTo('about', false)}
-      className={`relative z-20 cursor-pointer max-md:hidden outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[rgb(31,111,196)] ${NEXT_BUTTON} ${PILL_MIN}`}
-      style={NEXT_STYLE}>
-      <Info size={16} weight="bold" aria-hidden style={{ color: BLUE }} /> About
+      className={`relative z-20 cursor-pointer max-md:hidden outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-link ${NEXT_BUTTON} ${PILL_MIN}`}>
+      <Info size={16} weight="bold" aria-hidden className="text-link" /> About
     </button>
   );
 }
@@ -29,8 +27,8 @@ export function TitleRow({ steps }: { steps: Steps | null }) {
     <div data-head-title className="w-full max-w-(--col-in) shrink-0 grid grid-cols-[1fr_auto_1fr] items-center gap-x-s4 max-md:hidden" style={{ height: HEAD.title }}>
       <div className="relative self-stretch">{steps && <DPad {...steps} />}</div>
       <div className="flex flex-col items-center text-center whitespace-nowrap">
-        <h1 data-wordmark className="text-display leading-none font-bold" style={{ color: TEXT }}>No-LLMit</h1>
-        <p className="text-body" style={{ color: MUTED, lineHeight: `${SUBTITLE_LINE}px` }}>{TAGLINE}</p>
+        <h1 data-wordmark className="text-display leading-none font-bold text-ink">No-LLMit</h1>
+        <p className="text-body text-muted" style={{ lineHeight: `${SUBTITLE_LINE}px` }}>{TAGLINE}</p>
       </div>
       <div className="flex justify-end items-center gap-s2"><AboutPill /></div>
     </div>
