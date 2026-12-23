@@ -1,6 +1,7 @@
 package game
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 )
@@ -35,24 +36,14 @@ func (gs *GameState) GetValidActions() []ValidAction {
 	} else if amountToCall > 0 && amountToCall < player.Stack {
 		actions = append(actions, ValidAction{Type: ActionCall, MinAmount: amountToCall})
 	}
-	canRespond := gs.raiseCanBeAnswered()
+	mayRaise := gs.raiseRefusal(player) == nil
+	allIn := player.Stack + player.CurrentBet
 	minRaiseTotal := gs.CurrentBet + gs.MinRaise
-	if canRespond && player.Stack > amountToCall && !player.RaiseClosed {
-		if player.Stack >= minRaiseTotal-player.CurrentBet {
-			actions = append(actions, ValidAction{
-				Type:      ActionRaise,
-				MinAmount: minRaiseTotal,
-				MaxAmount: player.Stack + player.CurrentBet,
-			})
-		}
+	if mayRaise && allIn >= minRaiseTotal {
+		actions = append(actions, ValidAction{Type: ActionRaise, MinAmount: minRaiseTotal, MaxAmount: allIn})
 	}
-
-	if player.Stack > 0 && ((canRespond && !player.RaiseClosed) || player.Stack <= amountToCall) {
-		actions = append(actions, ValidAction{
-			Type:      ActionAllIn,
-			MinAmount: player.Stack + player.CurrentBet,
-			MaxAmount: player.Stack + player.CurrentBet,
-		})
+	if mayRaise || player.Stack <= amountToCall {
+		actions = append(actions, ValidAction{Type: ActionAllIn, MinAmount: allIn, MaxAmount: allIn})
 	}
 
 	return actions
@@ -95,16 +86,20 @@ func (gs *GameState) ProcessAction(action Action) error {
 	return nil
 }
 
-func (gs *GameState) raiseCanBeAnswered() bool {
-	for i := range gs.Players {
-		if p := &gs.Players[i]; i != gs.CurrentPlayerIdx && p.Status == PlayerActive && p.Stack > 0 {
-			return true
-		}
-	}
-	return false
-}
+var (
+	errRaiseClosed   = errors.New("an all-in for less than a full raise does not reopen raising; call or fold")
+	errNobodyAnswers = errors.New("no opponent can answer a raise; call or fold")
+)
 
-var errNoRaise = fmt.Errorf("no opponent can answer a raise; call or fold")
+func (gs *GameState) raiseRefusal(player *Player) error {
+	if player.RaiseClosed {
+		return errRaiseClosed
+	}
+	if gs.CountActiveNonAllInPlayers() < 2 {
+		return errNobodyAnswers
+	}
+	return nil
+}
 
 func (gs *GameState) TryAction(action Action) (*GameState, error) {
 	next := *gs
@@ -157,11 +152,8 @@ func (gs *GameState) processRaise(player *Player, action Action) error {
 	raiseAmount := raiseToAmount - gs.CurrentBet
 	totalNeeded := raiseToAmount - player.CurrentBet
 
-	if player.RaiseClosed {
-		return fmt.Errorf("an all-in for less than a full raise does not reopen raising; call or fold")
-	}
-	if !gs.raiseCanBeAnswered() {
-		return errNoRaise
+	if err := gs.raiseRefusal(player); err != nil {
+		return err
 	}
 
 	if raiseAmount < gs.MinRaise && totalNeeded < player.Stack {
@@ -197,11 +189,10 @@ func (gs *GameState) RaiseName() string {
 
 func (gs *GameState) processAllIn(player *Player, action Action) error {
 	totalBet := player.CurrentBet + player.Stack
-	if player.RaiseClosed && totalBet > gs.CurrentBet {
-		return fmt.Errorf("an all-in for less than a full raise does not reopen raising; call or fold")
-	}
-	if totalBet > gs.CurrentBet && !gs.raiseCanBeAnswered() {
-		return errNoRaise
+	if totalBet > gs.CurrentBet {
+		if err := gs.raiseRefusal(player); err != nil {
+			return err
+		}
 	}
 
 	player.putIn(player.Stack)
