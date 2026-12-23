@@ -3,6 +3,7 @@ import { matchupOrder } from '@/lib/sorting';
 import { MIN_HANDS, MIN_PAIR_HANDS, type ModelStats, bb100Among, bb100Of, netColor, plural } from '@/lib/stats';
 import { LOSS, MUTED_RGBA, TEXT_RGB, WIN } from '@/lib/tokens';
 
+export const NEVER_MET = 'never sat together';
 export const FAINT = 0.4;
 
 type Meeting = { bb: number; hands: number; chips: number; pots: number | null; few: boolean };
@@ -37,7 +38,7 @@ function tintOf(met: Meeting[]) {
 function cellOf(row: string, col: string, met: Meeting | null, tint: (m: Meeting) => string): Cell {
   const cell = { key: `${row}|${col}`, row, col, itself: false, met, color: MUTED_RGBA };
   if (row === col) return { ...cell, itself: true, spoken: null, background: 'rgba(55, 53, 47, 0.16)' };
-  if (!met) return { ...cell, spoken: `${row} and ${col} never sat together`, background: 'rgba(55, 53, 47, 0.04)' };
+  if (!met) return { ...cell, spoken: `${row} and ${col} ${NEVER_MET}`, background: 'rgba(55, 53, 47, 0.04)' };
   const rate = `${signed(met.bb)} bb/100 vs ${col}`, hands = `${plural(met.hands, 'hand')} together`, pots = met.pots ? `, ${plural(met.pots, 'pot')}` : '';
   return { ...cell, spoken: `${rate} over ${hands}${pots}`, title: `${row} ${rate}, ${hands}`, color: met.few ? MUTED_RGBA : TEXT_RGB, background: tint(met) };
 }

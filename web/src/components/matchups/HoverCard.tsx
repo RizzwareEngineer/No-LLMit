@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import type { Cell, MatchupRow } from '@/components/matchups/matchups';
+import { type Cell, type MatchupRow, NEVER_MET } from '@/components/matchups/matchups';
 import { placeBeside } from '@/components/matchups/place';
 import type { Spot } from '@/components/matchups/useHover';
 import { signed } from '@/lib/format';
@@ -12,7 +12,7 @@ const Bold = ({ children }: { children: React.ReactNode }) => <span className="f
 const Line = ({ children }: { children: React.ReactNode }) => <div style={{ color: MUTED }}>{children}</div>;
 
 function Pair({ cell: { row, col, met } }: { cell: Cell }) {
-  if (!met) return <div><Bold>{row}</Bold> and <Bold>{col}</Bold> never sat together.</div>;
+  if (!met) return <div><Bold>{row}</Bold> and <Bold>{col}</Bold> {NEVER_MET}.</div>;
   return (
     <>
       <div><Bold>{row}</Bold> <span className="font-bold" style={{ color: netColor(met.bb) }}>{signed(met.bb)} bb/100</span> against <Bold>{col}</Bold></div>

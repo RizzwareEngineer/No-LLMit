@@ -20,15 +20,15 @@ import { ALL_TABLES, type ModelStats } from '@/lib/stats';
 
 type Props = { models: ModelStats[]; bigBlind: number; seats: string[]; mini: boolean; table: string; leader?: string | null; tileFigures: TileFigures };
 
-function Matchups({ models, bigBlind, seats, mini, table, leader, tileFigures: [tileFits, setTileFits] }: Props) {
+function Matchups({ models, bigBlind, seats, mini, table, leader, tileFigures: [tileShows, setTileShows] }: Props) {
   const frame = useRef<HTMLDivElement>(null), matrix = useRef<HTMLDivElement>(null);
-  const opened = !mini, look: Look = { opened, oneTable: opened && table !== ALL_TABLES, figures: tileFits ? 'shown' : opened ? 'fading in' : 'none' };
+  const opened = !mini, fits = useTileFigures(matrix, models.length, mini, setTileShows);
+  const look: Look = { opened, oneTable: opened && table !== ALL_TABLES, figures: (opened ? tileShows : fits) ? 'shown' : opened ? 'fading in' : 'none' };
   const rows = useMemo(() => matchupsOf(models, bigBlind, seats), [models, bigBlind, seats]);
   const { spot, hide, pointer, keys } = useHover(rows);
   const room = useCardRoom(frame, opened, rows.map(r => r.name).sort().join('|'));
   const size = opened ? cardSize(rows.length, seats.length, room) : tileSize(rows.length);
   const cellWidth = useCellWidth(matrix, rows.length, opened);
-  useTileFigures(matrix, rows.length, mini, setTileFits);
   const figures = figuresOf(rows, cellWidth, size.text, opened ? { room: size.totals - 8, text: size.text } : undefined);
   useFlashes(frame, figures, `${cellWidth}|${size.text}|${table}`);
   const place = mini ? 'flex-1 min-h-0' : size.card ? 'mx-auto my-auto' : 'w-max mx-auto my-auto';
