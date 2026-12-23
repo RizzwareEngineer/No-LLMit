@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 
 	"github.com/rizzwareengineer/no-LLMit/engine/game"
+	"github.com/rizzwareengineer/no-LLMit/engine/history"
 	"github.com/rizzwareengineer/no-LLMit/engine/stats"
 )
 
@@ -25,24 +26,26 @@ type TablePayload struct {
 }
 
 type TurnPayload struct {
-	Turn       int          `json:"turn"`
-	PlayerIdx  int          `json:"playerIdx"`
-	PlayerName string       `json:"playerName"`
-	BudgetMs   int          `json:"budgetMs"`
-	StartedAt  int64        `json:"startedAt"`
-	Prompt     string       `json:"prompt,omitempty"`
-	Move       *MovePayload `json:"move,omitempty"`
-	Applied    bool         `json:"applied,omitempty"`
+	Turn         int                   `json:"turn"`
+	PlayerIdx    int                   `json:"playerIdx"`
+	PlayerName   string                `json:"playerName"`
+	BudgetMs     int                   `json:"budgetMs"`
+	StartedAt    int64                 `json:"startedAt"`
+	LegalActions []game.LLMValidAction `json:"legalActions,omitempty"`
+	Prompt       string                `json:"prompt,omitempty"`
+	Move         *MovePayload          `json:"move,omitempty"`
+	Applied      bool                  `json:"applied,omitempty"`
 }
 
 type MovePayload struct {
-	At      int64  `json:"at"`
-	Action  string `json:"action"`
-	Amount  int    `json:"amount"`
-	Reason  string `json:"reason"`
-	Reply   string `json:"reply,omitempty"`
-	Status  string `json:"status,omitempty"`
-	Retried bool   `json:"retried,omitempty"`
+	At      int64                 `json:"at"`
+	Action  string                `json:"action"`
+	Amount  int                   `json:"amount"`
+	Reason  string                `json:"reason"`
+	Replies []string              `json:"replies,omitempty"`
+	Parsed  *history.ParsedAction `json:"parsed,omitempty"`
+	Status  string                `json:"status,omitempty"`
+	Retried bool                  `json:"retried,omitempty"`
 }
 
 type GameStatePayload struct {

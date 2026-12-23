@@ -29,7 +29,8 @@ func (t *Table) playTurn(day string) {
 	start := time.Now()
 	t.turn = &TurnPayload{
 		Turn: t.turns, PlayerIdx: playerIdx, PlayerName: playerName,
-		BudgetMs: int(t.turnBudget.Milliseconds()), StartedAt: start.UnixMilli(), Prompt: prompt,
+		BudgetMs: int(t.turnBudget.Milliseconds()), StartedAt: start.UnixMilli(),
+		LegalActions: validActions, Prompt: prompt,
 	}
 	t.publish()
 
@@ -73,7 +74,8 @@ func (t *Table) publishMove(turn llmTurn) string {
 		Action:  turn.applied.Type,
 		Amount:  turn.applied.Amount,
 		Reason:  reason,
-		Reply:   decision.Raw,
+		Replies: turn.replies(),
+		Parsed:  turn.parsed(),
 		Status:  turn.status(),
 		Retried: decision.Retried,
 	}
@@ -102,6 +104,24 @@ func (t llmTurn) status() string {
 		return history.StatusEngineRejected
 	}
 	return t.decision.Status
+}
+
+func (t llmTurn) parsed() *history.ParsedAction {
+	d := t.decision
+	if d.Action == "" {
+		return nil
+	}
+	return &history.ParsedAction{Action: d.Action, Amount: d.Amount, Reason: d.Reason}
+}
+
+func (t llmTurn) replies() []string {
+	var texts []string
+	for _, attempt := range t.decision.Attempts {
+		if attempt.Raw != nil {
+			texts = append(texts, *attempt.Raw)
+		}
+	}
+	return texts
 }
 
 func decideLLMTurn(gs *game.GameState, ask func() (*client.LLMDecisionResponse, error)) llmTurn {
