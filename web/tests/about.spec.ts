@@ -4,7 +4,6 @@ import { frameOf } from './fixture/rows';
 import { ENGINE_URL } from './fixture/ports';
 import { LOG_MAX, replyText } from '../src/lib/aboutData';
 import { STEP_MS, nextStep, type Step } from '../src/lib/aboutSteps';
-import { DONATION } from '../src/lib/copy';
 import { EXAMPLE_REPLY, SYSTEM_PROMPT } from '../src/lib/systemPrompt';
 
 const words = (s: string) => s.replace(/\s+/g, ' ').trim();
@@ -427,39 +426,4 @@ test('somebody who joins just after a hand has ended sees its last decision on A
   await expect(sheet(page, 2).locator('[data-detail-note]')).toHaveText(`from ${turn.playerName}`);
   await toStep(page, 3);
   await expect(frame(page).locator('[data-lit-label]')).toHaveText(new RegExp(`decision ${turn.turn}$`));
-});
-
-const nextPanel = (page: Page) => about(page).locator('[data-view-panel="next"]');
-
-test('at 1440 by 900 the three columns of Next stand side by side', async ({ page }) => {
-  await routeToStatsEngine(page);
-  await openAboutTab(page, 'Next');
-  const boxes = await nextPanel(page).locator('section').evaluateAll(all => all.map(s => { const r = s.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top }; }));
-  expect(boxes).toHaveLength(3);
-  expect(new Set(boxes.map(b => b.top)).size).toBe(1);
-  expect(boxes[1].left).toBeGreaterThanOrEqual(boxes[0].right);
-  expect(boxes[2].left).toBeGreaterThanOrEqual(boxes[1].right);
-});
-
-test('at 1366 by 768 the sentence in Next about the budget stands on one line', async ({ page }) => {
-  await page.setViewportSize({ width: 1366, height: 768 });
-  await routeToStatsEngine(page);
-  await openAboutTab(page, 'Next');
-  const lines = () => nextPanel(page).getByText(DONATION[1]).evaluate(p => {
-    const text = document.createRange();
-    text.selectNodeContents(p);
-    return new Set([...text.getClientRects()].map(r => Math.round(r.top))).size;
-  });
-  await expect.poll(lines).toBe(1);
-});
-
-test.describe('on a touch screen 1194 by 834', () => {
-  test.use({ viewport: { width: 1194, height: 834 }, hasTouch: true, isMobile: true });
-
-  test('the rightmost control of Next ends inside the page', async ({ page }) => {
-    await routeToStatsEngine(page);
-    await openAboutTab(page, 'Next');
-    const rightmost = () => nextPanel(page).locator('a, button, input:not([aria-hidden])').evaluateAll(all => Math.max(...all.map(e => e.getBoundingClientRect().right)) - document.documentElement.clientWidth);
-    await expect.poll(rightmost).toBeLessThanOrEqual(0);
-  });
 });

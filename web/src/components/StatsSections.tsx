@@ -47,7 +47,7 @@ function PhoneStats({ stats: data, error, tables }: StatsProps) {
     return () => { io.disconnect(); setScreen(''); };
   }, []);
   useEffect(() => {
-    const els = room.current ? [...room.current.querySelectorAll<HTMLElement>('section:not(#race) .panel-scroll, .panel-scroll [class*="overflow-x-auto"]')] : [];
+    const els = room.current ? [...room.current.querySelectorAll<HTMLElement>('.panel-scroll, .panel-scroll [class*="overflow-x-auto"]')] : [];
     const fade = (el: HTMLElement) => {
       const more = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
       el.toggleAttribute('data-more-right', more);
@@ -97,7 +97,7 @@ function PhoneStats({ stats: data, error, tables }: StatsProps) {
         {phoneBar}
         {card('pairwise-card', 'Matchups', ready && (
           <>
-            <div className="flex flex-wrap min-w-0 items-center gap-x-s2 gap-y-s1 text-body [&>[data-seg]]:flex-wrap [&>[data-seg]]:h-auto [&>[data-seg]]:gap-y-s1" style={{ color: MUTED }}>
+            <div className="flex flex-wrap min-w-0 items-center gap-x-s2 gap-y-s1 text-body" style={{ color: MUTED }}>
               <span className="shrink-0">Table</span>
               {choice}
             </div>
