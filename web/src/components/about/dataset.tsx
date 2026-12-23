@@ -6,9 +6,8 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import LLMLogo from '@/components/LLMLogo';
 import { netColor } from '@/lib/stats';
 import { RULE } from '@/components/about/content';
-import { FULL_ROW_COLUMNS } from '@/lib/aboutTurn';
 import {
-  CARD_RE, DATA_COLS, MORE_HINT, RED_SUITS, cellText, didOf, moreLabel, netText, reasonOf, rowLabel,
+  CARD_RE, DATA_COLS, MORE_HINT, RED_SUITS, cellText, didOf, netText, reasonOf, rowLabel,
   type ColKey, type DataLog, type DataRow,
 } from '@/lib/aboutData';
 import { CONTROL } from '@/lib/controls';
@@ -24,8 +23,6 @@ const PHONE_ROWS = 9;
 const MORE_FADE = 'linear-gradient(to right, black, transparent 92%)';
 const FLASH = 'rgba(35, 131, 226, 0.22)';
 const LINK = 'inline-flex items-center gap-s1 font-semibold whitespace-nowrap rounded-sm hover:underline outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[rgb(31,111,196)]';
-const MORE_TEXT = moreLabel(FULL_ROW_COLUMNS);
-const MORE_TITLE = `See all ${FULL_ROW_COLUMNS} columns of one row`;
 
 function Cards({ text }: { text: string }) {
   const parts: React.ReactNode[] = [];
@@ -92,9 +89,9 @@ export function FrameHead({ children, clear = true }: { children: React.ReactNod
 
 function MoreLink({ onOpen, phone = false }: { onOpen: () => void; phone?: boolean }) {
   return (
-    <button type="button" {...{ [phone ? 'data-more-link' : 'data-more']: '' }} title={MORE_TITLE} onClick={onOpen}
+    <button type="button" {...{ [phone ? 'data-more-link' : 'data-more']: '' }} title="See more columns of one row" onClick={onOpen}
       className={`${LINK} ${phone ? 'md:hidden self-start text-body' : 'h-8 w-full px-s2'}`} style={{ color: BLUE }}>
-      {MORE_TEXT}
+      More columns
       <ArrowRight size={13} weight="bold" aria-hidden />
     </button>
   );

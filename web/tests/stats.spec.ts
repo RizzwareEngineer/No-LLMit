@@ -418,6 +418,31 @@ test('Escape closes an opened tile and puts the focus on it, a second Escape cha
   }
 });
 
+test('at 1280 by 720, 1440 by 900 and 1920 by 1080 the Matchups tile of six models fills the room of its card with its names and its table, ends its last row inside it, and prints a number in every cell where two models met', async ({ page }) => {
+  const stats = await engineStats(CROWD_ENGINE_URL);
+  const seated = stats.seated!.slice(0, 6);
+  const engine = await routeToFrozenEngine(page);
+  await page.goto('/');
+  await showStats(page);
+  await engine.push({ now: Date.now(), stats: { ...stats, seated } });
+  const tile = page.locator('#pairwise-panel');
+  await expect(tile.locator('[data-row-name]')).toHaveCount(seated.length);
+  const met = tile.locator('td[data-cell]').filter({ hasText: ' together' }).filter({ hasNotText: NEVER });
+  expect(await met.count()).toBeGreaterThan(0);
+  const spare = () => tile.evaluate(card => {
+    const box = (selector: string) => card.querySelector(selector)!.getBoundingClientRect();
+    const room = box('.panel-scroll'), table = box('table'), names = box('[data-row-name]'), lastRow = box('tbody tr:last-child');
+    return { left: names.left - room.left, right: room.right - table.right, bottom: room.bottom - table.bottom, belowLastRow: room.bottom - lastRow.bottom };
+  });
+  for (const [width, height] of [[1280, 720], [1440, 900], [1920, 1080]]) {
+    const size = `${width} by ${height}`;
+    await page.setViewportSize({ width, height });
+    await expect.poll(async () => Math.max(...Object.values(await spare()).slice(0, 3).map(Math.abs)), { message: `spare room at ${size}` }).toBeLessThan(1);
+    expect((await spare()).belowLastRow, `last row at ${size}`).toBeGreaterThan(0);
+    await expect(met.locator('span[aria-hidden]'), `numbers at ${size}`).toHaveText(Array(await met.count()).fill(/^[+−]?[\d,.]+k?$/));
+  }
+});
+
 test('the rows of the opened Profiles table share out the height of the card at 1440 by 900', async ({ page }) => {
   await routeToCrowdEngine(page);
   await page.goto('/');
@@ -425,6 +450,18 @@ test('the rows of the opened Profiles table share out the height of the card at 
   await openTile(page, '#stats-panel');
   const heights = () => page.locator('#stats-panel tr.card-row').evaluateAll(rows => rows.map(r => Math.round(r.getBoundingClientRect().height)));
   await expect.poll(heights).toEqual(Array(9).fill(47));
+});
+
+test('the opened Profiles card does not scroll sideways, with the seated models and with all models', async ({ page }) => {
+  await routeToCrowdEngine(page);
+  await page.goto('/');
+  await showStats(page);
+  await openTile(page, '#stats-panel');
+  const sideways = () => page.locator('#stats-panel .panel-scroll').evaluate(e => e.scrollWidth - e.clientWidth);
+  await expect.poll(sideways).toBe(0);
+  await page.locator('#stats-panel').getByRole('button', { name: /^All models/ }).click();
+  await expect(page.locator('#stats-panel').getByRole('button', { name: 'Seated models only' })).toBeVisible();
+  await expect.poll(sideways).toBe(0);
 });
 
 test('a size change while a tile is open, then Escape, stays on the statistics', async ({ page }) => {

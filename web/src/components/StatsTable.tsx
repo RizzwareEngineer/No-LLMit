@@ -159,7 +159,7 @@ function Bb100({ m }: { m: ModelStats }) {
   );
 }
 
-const nameFit = (mini: boolean) => (mini ? '@max-2xs:sr-only max-w-[calc(100cqw-14rem)]' : '@max-md:max-w-[6.5rem]');
+const nameFit = (mini: boolean) => (mini ? '@max-2xs:sr-only max-w-[calc(var(--block-w)-var(--spacing-s3)-var(--mu-col)-16rem)]' : '@max-md:max-w-[6.5rem]');
 function Name({ open = false, name, mini = false, children }: { open?: boolean; name: string; mini?: boolean; children?: React.ReactNode }) {
   const inner = <><LLMLogo model={name} size={16} /><span translate="no" className={`truncate ${nameFit(mini)}`}>{mini ? name : <NameForm name={name} />}</span>{children}</>;
   return open
@@ -291,7 +291,7 @@ function Grid({
     const hi = v === e.hi;
     return <span className="mr-s1 text-body @max-md:hidden" style={{ color: MUTED }} title={hi ? 'Highest' : 'Lowest'} aria-label={hi ? 'highest' : 'lowest'}>{hi ? '▲' : '▼'}</span>;
   };
-  const head = `sticky top-0 z-10 bg-white text-body ${mini ? 'px-s1 @sm:px-s2 py-0' : 'px-s2 md:px-s1 py-s2'}`;
+  const head = `sticky top-0 z-10 bg-white text-body ${mini ? 'px-s1 @sm:px-s2 py-0' : 'px-s2 md:px-s1 py-s2 md:last:[&_[aria-expanded]]:-mr-s1 md:last:[&_[aria-expanded]]:pr-s1'}`;
   const rowH = mini ? 'h-(--mini-row) text-body' : 'card-row h-[var(--phone-row,40px)] md:h-[var(--card-row,40px)]';
   const added = (c: Column) => (!mini && !MINI[0].columns.includes(c) ? 'add-in' : '');
   const cell = mini ? 'px-s1 @sm:px-s2' : 'px-s2 md:px-s1';
