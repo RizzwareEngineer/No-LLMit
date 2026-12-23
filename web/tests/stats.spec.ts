@@ -452,6 +452,26 @@ test('the rows of the opened Profiles table share out the height of the card at 
   await expect.poll(heights).toEqual(Array(9).fill(47));
 });
 
+test('the opened Profiles card stops changing its style with every model, sorted by Misses, at 2560 by 1440', async ({ page }) => {
+  await page.setViewportSize({ width: 2560, height: 1440 });
+  await routeToCrowdEngine(page);
+  await page.goto('/');
+  await showStats(page);
+  await openTile(page, '#stats-panel');
+  const card = page.locator('#stats-panel');
+  await card.getByRole('button', { name: /^All models/ }).click();
+  await card.getByRole('button', { name: 'Misses', exact: true }).click();
+  await expect(card.locator('th[aria-sort="ascending"]')).toContainText('Misses');
+  await page.waitForTimeout(1000);
+  const changes = await card.evaluate(el => new Promise<number>(done => {
+    let n = 0;
+    const watch = new MutationObserver(records => { n += records.length; });
+    watch.observe(el, { attributes: true, attributeFilter: ['style'] });
+    setTimeout(() => { watch.disconnect(); done(n); }, 2000);
+  }));
+  expect(changes).toBe(0);
+});
+
 test('the opened Profiles card does not scroll sideways, with the seated models and with all models', async ({ page }) => {
   await routeToCrowdEngine(page);
   await page.goto('/');
