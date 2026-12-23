@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -375,5 +376,81 @@ func TestFileSaverKeepsEachTablesHandsWhole(t *testing.T) {
 		if want := fmt.Sprintf("%s-%02d", hand, i%3+1); p.PromptID != want {
 			t.Fatalf("prompt line %d is %s, want %s: one hand's prompts were split by another's", i, p.PromptID, want)
 		}
+	}
+}
+
+func TestFileSaverRetryKeepsTheHandOnceWithAllItsPrompts(t *testing.T) {
+	h := savedHand{Record: history.HandRecord{HandID: "h1"}, Prompts: []HandPrompt{{PromptID: "h1-01", Prompt: "one"}, {PromptID: "h1-02", Prompt: "two"}}}
+	for name, breakWrite := range map[string]func(t *testing.T, path string) (mend func()){
+		"the prompt file cannot be opened": func(t *testing.T, path string) func() {
+			if err := os.Mkdir(path, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			return func() {
+				if err := os.Remove(path); err != nil {
+					t.Fatal(err)
+				}
+			}
+		},
+		"the prompt write stops halfway": func(t *testing.T, _ string) func() {
+			var old syscall.Rlimit
+			if err := syscall.Getrlimit(syscall.RLIMIT_FSIZE, &old); err != nil {
+				t.Fatal(err)
+			}
+			small := old
+			small.Cur = 20
+			if err := syscall.Setrlimit(syscall.RLIMIT_FSIZE, &small); err != nil {
+				t.Fatal(err)
+			}
+			return func() {
+				if err := syscall.Setrlimit(syscall.RLIMIT_FSIZE, &old); err != nil {
+					t.Fatal(err)
+				}
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := &fileSaver{dir: t.TempDir()}
+			mend := breakWrite(t, filepath.Join(s.dir, "prompts.jsonl"))
+			err := s.save(&h)
+			mend()
+			if err == nil {
+				t.Fatal("the save did not fail")
+			}
+			if hands, err := loadHandFile(filepath.Join(s.dir, "hands.jsonl")); err != nil || len(hands) != 0 {
+				t.Errorf("after the failed save: %d hands, %v; want none without their prompts", len(hands), err)
+			}
+			if err := s.save(&h); err != nil {
+				t.Fatal(err)
+			}
+			if hands, err := loadHandFile(filepath.Join(s.dir, "hands.jsonl")); err != nil || len(hands) != 1 {
+				t.Errorf("after the retry: %d hands, %v; want 1", len(hands), err)
+			}
+			raw, err := os.ReadFile(filepath.Join(s.dir, "prompts.jsonl"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var ids []string
+			for _, line := range strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n") {
+				var p HandPrompt
+				if err := json.Unmarshal([]byte(line), &p); err != nil {
+					t.Errorf("prompt line %q: %v", line, err)
+				}
+				ids = append(ids, p.PromptID)
+			}
+			if got := strings.Join(ids, ","); got != "h1-01,h1-02" {
+				t.Errorf("prompts %s, want h1-01,h1-02", got)
+			}
+		})
+	}
+
+	s := &fileSaver{dir: t.TempDir()}
+	if err := s.save(&savedHand{Record: history.HandRecord{HandID: "h2"}}); err != nil {
+		t.Fatal(err)
+	}
+	hands, err := loadHandFile(filepath.Join(s.dir, "hands.jsonl"))
+	raw, readErr := os.ReadFile(filepath.Join(s.dir, "prompts.jsonl"))
+	if err != nil || readErr != nil || len(hands) != 1 || len(raw) != 0 {
+		t.Errorf("a hand without prompts: %d hands, prompts %q, %v, %v", len(hands), raw, err, readErr)
 	}
 }
