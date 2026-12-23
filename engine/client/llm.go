@@ -17,11 +17,11 @@ var llmServiceURL = getEnv("LLM_SERVICE_URL", "http://localhost:5001")
 
 const (
 	DefaultTurnBudget = 50 * time.Second
-	maxDecideTimeout  = 120 * time.Second
+	infoTimeout       = 5 * time.Second
 )
 
 func decideTimeout(budget time.Duration) time.Duration {
-	return min(budget+5*time.Second, maxDecideTimeout)
+	return budget + 5*time.Second
 }
 
 func getEnv(key, fallback string) string {
@@ -90,78 +90,51 @@ type Attempt struct {
 	Reasoning   *string `json:"reasoning"`
 }
 
-func GetLLMDecision(req DecisionRequest, budget time.Duration) (*LLMDecisionResponse, error) {
-	jsonBody, err := json.Marshal(req)
-	if err != nil {
-		return nil, fmt.Errorf("failed to marshal request: %w", err)
-	}
-
-	httpClient := &http.Client{Timeout: decideTimeout(budget)}
-	url := fmt.Sprintf("%s/decide", llmServiceURL)
-
-	httpReq, err := newLLMRequest("POST", url, bytes.NewReader(jsonBody))
-	if err != nil {
-		return nil, err
-	}
-	httpReq.Header.Set("Content-Type", "application/json")
-	resp, err := httpClient.Do(httpReq)
-	if err != nil {
-		return nil, fmt.Errorf("failed to call LLM service: %w", err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("LLM service returned status %d", resp.StatusCode)
-	}
-
-	var result LLMDecisionResponse
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		return nil, fmt.Errorf("failed to decode response: %w", err)
-	}
-
-	return &result, nil
-}
-
-func getJSON(path string, out any) error {
-	req, err := newLLMRequest("GET", llmServiceURL+path, nil)
-	if err != nil {
-		return err
-	}
-	resp, err := infoClient.Do(req)
-	if err != nil {
-		return fmt.Errorf("LLM service not reachable: %w", err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("LLM service returned status %d", resp.StatusCode)
-	}
-	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
-		return fmt.Errorf("failed to decode response: %w", err)
-	}
-	return nil
-}
-
 var llmServiceToken = os.Getenv("LLM_SERVICE_TOKEN")
 
-func newLLMRequest(method, url string, body io.Reader) (*http.Request, error) {
-	req, err := http.NewRequest(method, url, body)
+func call[T any](timeout time.Duration, method, path string, in any) (out T, err error) {
+	var body io.Reader
+	if in != nil {
+		sent, err := json.Marshal(in)
+		if err != nil {
+			return out, fmt.Errorf("failed to marshal request: %w", err)
+		}
+		body = bytes.NewReader(sent)
+	}
+	req, err := http.NewRequest(method, llmServiceURL+path, body)
 	if err != nil {
-		return nil, err
+		return out, err
+	}
+	if in != nil {
+		req.Header.Set("Content-Type", "application/json")
 	}
 	if llmServiceToken != "" {
 		req.Header.Set("Authorization", "Bearer "+llmServiceToken)
 	}
-	return req, nil
+	resp, err := (&http.Client{Timeout: timeout}).Do(req)
+	if err != nil {
+		return out, fmt.Errorf("failed to call LLM service: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return out, fmt.Errorf("LLM service returned status %d", resp.StatusCode)
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return out, fmt.Errorf("failed to decode response: %w", err)
+	}
+	return out, nil
 }
 
-var infoClient = &http.Client{Timeout: 5 * time.Second}
-
-func GetLLMUsage() (json.RawMessage, error) {
-	var raw json.RawMessage
-	if err := getJSON("/usage", &raw); err != nil {
+func GetLLMDecision(req DecisionRequest, budget time.Duration) (*LLMDecisionResponse, error) {
+	decision, err := call[LLMDecisionResponse](decideTimeout(budget), http.MethodPost, "/decide", req)
+	if err != nil {
 		return nil, err
 	}
-	return raw, nil
+	return &decision, nil
+}
+
+func GetLLMUsage() (json.RawMessage, error) {
+	return call[json.RawMessage](infoTimeout, http.MethodGet, "/usage", nil)
 }
 
 type PromptInfo struct {
@@ -172,44 +145,19 @@ type PromptInfo struct {
 }
 
 func GetPromptInfo() (PromptInfo, error) {
-	var body PromptInfo
-	err := getJSON("/prompt", &body)
-	return body, err
+	return call[PromptInfo](infoTimeout, http.MethodGet, "/prompt", nil)
 }
 
 func RenderPrompt(req DecisionRequest) (string, error) {
-	jsonBody, err := json.Marshal(req)
-	if err != nil {
-		return "", err
-	}
-	httpReq, err := newLLMRequest("POST", llmServiceURL+"/prompt", bytes.NewReader(jsonBody))
-	if err != nil {
-		return "", err
-	}
-	httpReq.Header.Set("Content-Type", "application/json")
-	resp, err := infoClient.Do(httpReq)
-	if err != nil {
-		return "", fmt.Errorf("LLM service not reachable: %w", err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("LLM service returned status %d", resp.StatusCode)
-	}
-	var body struct {
-		Prompt string `json:"prompt"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
-		return "", fmt.Errorf("failed to decode response: %w", err)
-	}
-	return body.Prompt, nil
+	body, err := call[struct{ Prompt string }](infoTimeout, http.MethodPost, "/prompt", req)
+	return body.Prompt, err
 }
 
-func GetSeated(session int) ([]string, time.Duration, error) {
-	var body struct {
+func GetSeated() ([]string, time.Duration, error) {
+	body, err := call[struct {
 		Seated      []string `json:"seated"`
 		TurnBudgetS float64  `json:"turn_budget_s"`
-	}
-	err := getJSON(fmt.Sprintf("/models?session=%d", session), &body)
+	}](infoTimeout, http.MethodGet, "/models", nil)
 	budget := DefaultTurnBudget
 	if err == nil && body.TurnBudgetS > 0 {
 		budget = time.Duration(body.TurnBudgetS * float64(time.Second))

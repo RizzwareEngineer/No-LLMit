@@ -65,9 +65,8 @@ def render_prompt(request: DecisionRequest):
 
 
 @app.get("/models")
-def get_models(session: int = 0):
-    seated = registry.rotated_lineup(session) if PROVIDER == "mock" else registry.LINEUP
-    return {"provider": PROVIDER, "seated": seated, "turn_budget_s": decide.TURN_BUDGET}
+def get_models():
+    return {"provider": PROVIDER, "seated": registry.LINEUP, "turn_budget_s": decide.TURN_BUDGET}
 
 
 def requested_model(player_name: str) -> str | None:

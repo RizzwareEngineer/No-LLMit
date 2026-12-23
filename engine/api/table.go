@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -206,22 +205,10 @@ func fixtureSeed() int64 {
 	return seed
 }
 
-func lineup(saver handSaver) ([]string, time.Duration) {
-	session := 0
-	if fs, ok := saver.(*fileSaver); ok {
-		hands, err := loadHandFile(filepath.Join(fs.dir, "hands.jsonl"))
-		if err != nil {
-			log.Printf("Lineup: reading local hands: %v", err)
-		}
-		ids := map[string]bool{}
-		for _, h := range hands {
-			ids[h.TableID] = true
-		}
-		session = len(ids)
-	}
+func lineup() ([]string, time.Duration) {
 	budget := client.DefaultTurnBudget
 	seated := seatedPlayers(func() ([]string, error) {
-		names, b, err := client.GetSeated(session)
+		names, b, err := client.GetSeated()
 		budget = b
 		return names, err
 	}, lineupWait)
