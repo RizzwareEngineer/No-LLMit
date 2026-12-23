@@ -7,8 +7,10 @@ import Panel, { StatsZoom } from '@/components/Panel';
 import { GLIDE_MS, OUT } from '@/lib/glide';
 import { backToOverview, currentScreen, hold, pageBy, pageTo, setScreen, stopPaging } from '@/lib/paging';
 import CumulativeChart from '@/components/CumulativeChart';
-import { MINI_CHROME, TABLE_VIEW, type TableView } from '@/components/StatsTable';
-import HeadToHead, { MatrixFade } from '@/components/HeadToHead';
+import { MINI_CHROME } from '@/components/StatsTable';
+import { TABLE_VIEW, type TableView } from '@/components/profiles/view';
+import HeadToHead from '@/components/HeadToHead';
+import MatrixFade from '@/components/matchups/MatrixFade';
 import { StatsMessage } from '@/components/StatsPanel';
 import { ALL_TABLES, matchupField } from '@/lib/stats';
 import { remember, remembered } from '@/lib/boxes';
@@ -174,13 +176,13 @@ export function WideStats({ stats: data, error, tables }: StatsProps) {
   );
   const seatedNames = useMemo(() => muField.map(m => m.name), [muField]);
   const pairwiseBody = (card: boolean, key: string) => !ready ? message : (
-    <MatrixFade value={key} glides={muGlides} snap={!card} render={k => {
+    <MatrixFade value={key} glides={muGlides} tile={!card} render={(k, tileFigures) => {
       const at = muAts.get(k);
       return (
         <AtHand tl={tl} models={card ? muLineups.get(k) ?? [] : muTile} at={at}>
           {(ms, hand) => (
             <div {...syncAttrs(tl, hand)} data-mu-table={k} className="contents">
-              <HeadToHead models={ms} bigBlind={bigBlind} mini={!card} fitTo={seatedNames} leader={leaderAt(tl, ms, hand, at)?.m.name} square={card && !!at} table={k} />
+              <HeadToHead models={ms} bigBlind={bigBlind} seats={seatedNames} mini={!card} table={k} leader={leaderAt(tl, ms, hand, at)?.m.name} tileFigures={tileFigures} />
             </div>
           )}
         </AtHand>
