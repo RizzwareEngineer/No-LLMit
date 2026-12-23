@@ -1,4 +1,5 @@
 import importlib.util
+import time
 from pathlib import Path
 
 import httpx
@@ -36,6 +37,15 @@ def test_decide_log_line_carries_the_request_seat(client, caplog):
         client.post("/decide", json=request.model_dump())
     [line] = [r.getMessage() for r in caplog.records if r.getMessage().startswith("decide ")]
     assert f" seat={request.seat} " in line
+
+
+def test_the_response_says_how_long_the_turn_took(monkeypatch, client):
+    def slow(request, messages, timeout):
+        time.sleep(0.03)
+        return {"raw": CALL}
+
+    monkeypatch.setattr(app, "complete", slow)
+    assert client.post("/decide", json=preflop_request().model_dump()).json()["latency_ms"] >= 20
 
 
 def openrouter_reply(monkeypatch, content, finish_reason):

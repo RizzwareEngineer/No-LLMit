@@ -204,7 +204,12 @@ def test_a_move_without_a_size_carries_no_amount():
 
 
 def test_an_absurd_number_fits_the_engine():
-    missed(FACING, "ACTION: raise\nAMOUNT: 99999999999999999999999", "above the maximum")
+    for amount in ("9999999999", "999999999999999", "99999999999999999999999"):
+        missed(FACING, f"ACTION: raise\nAMOUNT: {amount}", "raise to 2,000,000,000 is above the maximum 1,130")
+
+
+def test_of_two_unusable_sizes_the_amount_line_is_the_one_the_model_is_told_about():
+    missed(FACING, "ACTION: raise 3x\nAMOUNT: about 4\nREASON: Value.", "AMOUNT must be one whole number of chips")
 
 
 def test_a_bare_move_is_an_answer_only_alone():
@@ -228,6 +233,7 @@ def test_a_cut_off_reply_must_end_with_its_reason():
         missed(OPEN, reply, "the reply was cut off before it finished", finish_reason="length")
     whole = "ACTION: bet\nAMOUNT: 120\nREASON: Value, and the rest of this sentence was cu"
     assert play(OPEN, whole, finish_reason="length") == ("RAISE", 120)
+    assert play(OPEN, "ACTION: bet | AMOUNT: 120 | REASON: Value, and the rest was cu", finish_reason="length") == ("RAISE", 120)
     assert play(OPEN, "REASON: Value bet.\nACTION: bet\nAMOUNT: 12") == ("RAISE", 12)
 
 
@@ -251,7 +257,7 @@ def test_the_service_never_answers_500_for_a_reply_and_a_parser_failure_is_never
     res = client.post("/decide", json=FACING.model_dump())
     assert (res.status_code, res.json()["status"], len(res.json()["attempts"])) == (200, "service_error", 1)
     attempt = res.json()["attempts"][0]
-    assert (attempt["problem_code"], attempt["raw"]) == ("parser_error", CALL)
+    assert (attempt["problem_code"], attempt["problem"], attempt["raw"]) == ("parser_error", "parser: division by zero", CALL)
     parses = []
     monkeypatch.setattr(app, "complete", said(CHECK, CALL))
     monkeypatch.setattr(decide, "parse_response", lambda text: parsing.parse_response(text) if not parses.append(text) and len(parses) == 1 else 1 / 0)

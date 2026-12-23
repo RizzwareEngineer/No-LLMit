@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DEFAULT_TABLE, finishedHand, frozenAction, frozenSnapshot, openAbout, openAboutTab, routeToFrozenEngine, routeToStatsEngine, tableName } from './fixture/table';
 import { frameOf } from './fixture/rows';
 import { ENGINE_URL, FIXTURE_PORTS } from './fixture/ports';
-import { LOG_MAX, moreLabel } from '../src/lib/aboutData';
+import { LOG_MAX, moreLabel, replyText } from '../src/lib/aboutData';
 import { STEP_MS, nextStep, type Step } from '../src/lib/aboutSteps';
 import { FULL_ROW_COLUMNS } from '../src/lib/aboutTurn';
 import { EXAMPLE_REPLY } from '../src/lib/systemPrompt';
@@ -29,7 +29,7 @@ test('the About marks measure the table only while About is on screen, and the d
   const seated = snapshot.tables[DEFAULT_TABLE].state.players.filter(p => p.name).length;
   const act = await frozenAction();
   const { turn: decision, playerName, move } = act.tables[DEFAULT_TABLE].turn!;
-  const answer = { reply: move!.reply!, playerName, turn: decision };
+  const answer = { reply: replyText({ replies: move!.replies! }), reason: move!.parsed?.reason, playerName, turn: decision };
   const statsFetches: string[] = [];
   page.on('request', r => { if (/\/api\/stats(\?|$)/.test(r.url())) statsFetches.push(r.url()); });
   const client = await routeToFrozenEngine(page);
@@ -104,9 +104,7 @@ test('the About marks measure the table only while About is on screen, and the d
   const lit = dataset.locator('tr[data-lit]');
   await expect(lit).toHaveCount(1);
   await expect(lit.locator('td').nth(0)).toHaveText(answer.playerName);
-  const said = answer.reply.split('\n\n--- retry ---\n').at(-1)!;
-  const reason = said.match(/^REASON:\s*(.*)$/mi)?.[1].trim() ?? '';
-  await expect(lit.locator('[data-cell="why"]')).toHaveText(reason ? `“${reason}”` : 'no readable reason');
+  await expect(lit.locator('[data-cell="why"]')).toHaveText(answer.reason ? `“${answer.reason}”` : 'no readable reason');
   await expect(lit.locator('[data-cell="result"]')).toHaveText('—');
   await expect(frame(page).locator('[data-lit-label]')).toContainText(`decision ${answer.turn}`);
   await cue(page).click(IN_VIEW);
@@ -371,13 +369,33 @@ test('About shows an example until a reply arrives, and after a hidden tab misse
     document.dispatchEvent(new Event('visibilitychange'));
   }, hidden);
   await setHidden(true);
-  const missed = [1, 2, 3].flatMap(n => [false, true].map(applied => frameOf({ [DEFAULT_TABLE]: { ...row, turn: { ...turn, turn: turn.turn + n, applied, move: { ...turn.move!, reply: `ACTION: fold\nREASON: Missed ${n}.` } } } })));
+  const missed = [1, 2, 3].flatMap(n => [false, true].map(applied => frameOf({ [DEFAULT_TABLE]: { ...row, turn: { ...turn, turn: turn.turn + n, applied, move: { ...turn.move!, replies: [`ACTION: fold\nREASON: Missed ${n}.`] } } } })));
   await client.push(...missed);
   await page.waitForTimeout(300);
   await setHidden(false);
   await expect(sheet(page, 2).locator('[data-prompt="reply"] [data-prompt-text]')).toHaveText(/Missed 3\.$/);
   await toStep(page, 3);
   await expect(frame(page).locator('[data-lit-label]')).toHaveText(new RegExp(`decision ${turn.turn + 3}$`));
+});
+
+test('an accepted reply in odd dress has no note on About, and its full row holds the move that was read', async ({ page }) => {
+  const client = await routeToFrozenEngine(page);
+  const row = (await frozenAction()).tables[DEFAULT_TABLE], turn = row.turn!;
+  await openAbout(page);
+  await toStep(page, 3);
+  const dressed = [
+    { reply: 'ACTION: raise all-in\nREASON: Jam.', action: 'ALL_IN', amount: 1990, parsed: 0, shown: 'All-in' },
+    { reply: '**ACTION:** raise to 300\n**REASON:** Jam.', action: 'RAISE', amount: 300, parsed: 300, shown: 'Raise to 30 BB' },
+  ];
+  for (const [i, d] of dressed.entries()) {
+    const move = { ...turn.move!, action: d.action, amount: d.amount, reason: 'Jam.', replies: [d.reply], parsed: { action: d.action, amount: d.parsed, reason: 'Jam.' }, status: 'ok', retried: false };
+    await client.push(frameOf({ [DEFAULT_TABLE]: { ...row, turn: { ...turn, turn: turn.turn + 1 + i, move } } }));
+    await expect(frame(page).locator('[data-lit-label]')).toHaveText(new RegExp(`decision ${turn.turn + 1 + i}$`));
+    await expect(frame(page).locator('tr[data-lit] [data-cell="did"]')).toHaveText(d.shown);
+  }
+  await cue(page).click(IN_VIEW);
+  await expect(sheet(page, 3).locator('[data-row-field="parsed_action"]')).toHaveText('"raise"');
+  await expect(sheet(page, 3).locator('[data-row-field="parsed_raise_to"]')).toHaveText('300');
 });
 
 test('somebody who joins just after a hand has ended sees its last decision on About: the prompt, the reply and the row', async ({ page }) => {

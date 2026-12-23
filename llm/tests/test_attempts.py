@@ -64,7 +64,7 @@ def test_a_retried_turn_has_two_attempts_and_the_first_says_why(monkeypatch):
     assert first.problem == "there is 10 to call, so check is not legal"
     assert first.parsed == ParsedMove(action="CHECK", amount=0, reason="Free card.")
     assert (second.attempt, second.problem_code, second.raw) == (2, None, GOOD)
-    assert (first.raw, out.status, out.action) == (ILLEGAL, "ok", "CALL")
+    assert (first.raw, out.status, out.action, out.reason) == (ILLEGAL, "ok", "CALL", "Price is right.")
     retry = provider.calls[1]["messages"]
     assert retry[2] == {"role": "assistant", "content": ILLEGAL}
     assert retry[3]["content"] == second.retry_prompt == (
