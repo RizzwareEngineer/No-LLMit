@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useReducer } from 'react';
-import type { DataRow } from '@/lib/aboutData';
-import { openerOf, panelAfter, panelSide, type PanelName } from '@/components/about/panelState';
+import type { DataRow } from './log';
+import { openerOf, panelAfter, panelSide, type PanelName } from './panelState';
 
 function useEscape(on: boolean, escape: () => void) {
   const escaped = useEffectEvent(escape);

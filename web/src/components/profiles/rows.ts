@@ -1,5 +1,5 @@
-import type { Column } from '@/components/profiles/columns';
-import type { TableView } from '@/components/profiles/view';
+import type { Column } from './columns';
+import type { ProfilesView } from './view';
 import { type ProfileSort, sortProfiles } from '@/lib/sorting';
 import { type ModelStats, rosterGroups } from '@/lib/stats';
 
@@ -8,7 +8,7 @@ export function dashRows(noHands: string[], pending: string[], seated: string[] 
 }
 
 export type ProfileRows = { atTable: ModelStats[]; noHands: string[]; elsewhere: ModelStats[]; notSeated: string[]; more: number };
-export function profileRows(models: ModelStats[], seated: string[] | undefined, pending: string[], { sort, everyone }: Pick<TableView, 'sort' | 'everyone'>): ProfileRows {
+export function profileRows(models: ModelStats[], seated: string[] | undefined, pending: string[], { sort, everyone }: Pick<ProfilesView, 'sort' | 'everyone'>): ProfileRows {
   const sorted = sortProfiles(models, sort), groups = rosterGroups(models, seated);
   const elsewhere = seated ? sorted.filter(m => !seated.includes(m.name)) : [];
   const notSeated = groups.unseated.filter(name => !pending.includes(name));

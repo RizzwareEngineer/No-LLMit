@@ -1,25 +1,25 @@
 import { useMemo, useRef } from 'react';
-import { StatusLine, TitleRow } from '@/components/live/DeskHead';
-import { DeskReasoning, PhoneReasoning } from '@/components/live/Reasoning';
-import type { Status, Usage } from '@/components/live/status';
-import { useWindowFit } from '@/components/live/windowFit';
+import { StatusLine, TitleRow } from './DeskHead';
+import { DeskReasoning, PhoneReasoning } from './Reasoning';
+import type { Status, Usage } from './status';
+import { useWindowFit } from './windowFit';
 import { useMoves } from '@/components/overview/useMoves';
 import { type Place, useRoom } from '@/components/overview/useRoom';
 import { useSteps } from '@/components/overview/useSteps';
 import type { Overview } from '@/components/overview/useWay';
 import { SeatNameScope } from '@/components/FitName';
-import PokerTable from '@/components/PokerTable';
-import StatsButton from '@/components/StatsButton';
-import TablesOverview from '@/components/TablesOverview';
-import UsageIndicator from '@/components/UsageIndicator';
-import WinningsPanel from '@/components/WinningsPanel';
-import type { useGameState } from '@/hooks/useGameState';
+import PokerTable from '@/components/table/PokerTable';
+import StatsButton from '@/components/paging/StatsButton';
+import TablesOverview from '@/components/overview/TablesOverview';
+import UsageIndicator from './UsageIndicator';
+import ProfitsAndLosses from './ProfitsAndLosses';
+import type { useGameState } from '@/lib/useGameState';
 import type { useLayout } from '@/lib/layout';
-import { type Way, hasOverview, onlyOverview, overviewSeen, reopens, zoomOf } from '@/lib/overviewMachine';
+import { type Way, hasOverview, onlyOverview, overviewSeen, reopens, zoomOf } from '@/components/overview/overviewMachine';
 import { pageBy } from '@/components/paging/pageBy';
-import { unitBoxAttr } from '@/lib/stageUnit';
+import { unitBoxAttr } from '@/components/overview/stageUnit';
 import type { TableView } from '@/lib/stream';
-import { tableProps } from '@/lib/tableProps';
+import { tableProps } from '@/components/table/tableProps';
 import { pushFocus } from '@/lib/tableSwitches';
 
 type Game = ReturnType<typeof useGameState> & { table: TableView };
@@ -37,7 +37,7 @@ function TableAndPanels({ layout, game: { table, stats, epoch }, overview, usage
       <SeatNameScope.Provider value="live">
         <PokerTable {...drawn} stats={seatStats} still={onlyOverview(way)} lod={morph ? 'morph' : undefined} view={hasOverview(way) ? stageKey : undefined} epoch={epoch} />
         <div id="phone-stats" className="flex flex-col w-full md:w-[240px] md:[contain:size] shrink-0 max-md:order-1 max-md:snap-start max-md:snap-always max-md:pt-[calc(var(--top-h)+var(--spacing-s3))]">
-          <div className="flex-1 flex flex-col min-h-0"><WinningsPanel players={drawn.players} /></div>
+          <div className="flex-1 flex flex-col min-h-0"><ProfitsAndLosses players={drawn.players} /></div>
           {layout !== 'phone' && <div className="mt-s3 shrink-0 max-md:hidden"><UsageIndicator {...usage} tableKey={tableKey} /></div>}
         </div>
       </SeatNameScope.Provider>

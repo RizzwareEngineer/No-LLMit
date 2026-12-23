@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { type Scrolled, fadeWidth } from '@/components/stats/rightFade';
+import { type Scrolled, fadeWidth } from './rightFade';
 
 const SCROLLERS = '.panel-scroll, .panel-scroll [class*="overflow-x-auto"]';
 const drawnChildren = (el: Element): Element[] => [...el.children].flatMap(k => (getComputedStyle(k).display === 'contents' ? drawnChildren(k) : [k]));

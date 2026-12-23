@@ -4,7 +4,7 @@ import type { GameState } from './api';
 import type { StreamFrame } from './contract';
 import { applyTables, tableFor } from './stream';
 import { DEFAULT_TABLE, defaultTableOf } from './tableSwitches';
-import { byStakesThenDepth, neighbourKey, placeOf, sortKeys, specOfKey } from './tableGrid';
+import { byStakesThenDepth, neighbourKey, placeOf, sortKeys, specOfKey } from '@/components/overview/tableGrid';
 import { keyedTables } from './tables';
 
 const stateOf = (smallBlind: number, bigBlind: number, more: Partial<GameState> = {}) => ({ handNumber: 1, players: [], stakes: { smallBlind, bigBlind }, ...more }) as unknown as GameState;

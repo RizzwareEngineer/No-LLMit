@@ -1,5 +1,5 @@
-import type { DataRow } from '@/lib/aboutData';
-import type { Step } from '@/lib/aboutSteps';
+import type { DataRow } from './log';
+import type { Step } from './steps';
 
 export type PanelName = Step | 'caveats';
 export type Side = 'left' | 'right';

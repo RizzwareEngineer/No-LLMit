@@ -3,13 +3,13 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowCounterClockwise, CaretLeft, CaretRight, Pause, Play } from '@phosphor-icons/react';
 import LLMLogo from '@/components/LLMLogo';
-import { beatAt, scrubKey, tickAt, whyTicks, type WhyEvent } from '@/components/about/whyPlay';
-import type { WhyReplay } from '@/components/about/useWhyReplay';
-import { BLUNDER_RED } from '@/components/about/whyBadge';
+import { beatAt, scrubKey, tickAt, whyTicks, type WhyEvent } from './whyPlay';
+import type { WhyReplay } from './useWhyReplay';
+import { BLUNDER_RED } from './whyBadge';
 import { CONTROL } from '@/lib/controls';
 import { NO_HAND } from '@/lib/copy';
-import type { Box } from '@/lib/settle';
-import { WHY_SWITCH_MS, stepTo, type Beat, type WhyHand, type WhyPick } from '@/lib/whyReplay';
+import type { Box } from './useMeasured';
+import { WHY_SWITCH_MS, stepTo, type Beat, type WhyHand, type WhyPick } from './whyReplay';
 import { BLUE, MUTED, TEXT } from '@/lib/tokens';
 
 const CHIP = 'flex items-center justify-center gap-s1 rounded-full border h-ctl-sm px-s2 text-body leading-5 font-semibold whitespace-nowrap bg-white';

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { Overview } from '@/components/overview/useWay';
-import ReasoningPanel, { Caption } from '@/components/ReasoningPanel';
-import { hasOverview } from '@/lib/overviewMachine';
+import ReasoningPanel, { Caption } from '@/components/table/ReasoningPanel';
+import { hasOverview } from '@/components/overview/overviewMachine';
 import type { TableView } from '@/lib/stream';
 import { type ViewReason, reasonWholeOf, viewReasonOf } from '@/components/table/reasoning';
 

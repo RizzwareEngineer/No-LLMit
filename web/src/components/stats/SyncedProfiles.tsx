@@ -2,12 +2,12 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { SLIDE } from '@/components/profiles/look';
-import { TABLE_VIEW } from '@/components/profiles/view';
-import StatsTable from '@/components/StatsTable';
-import type { StatsView } from '@/components/stats/useStatsView';
-import { useReplaySnap } from '@/lib/replayPlayer';
+import { FIRST_VIEW } from '@/components/profiles/view';
+import Profiles from '@/components/profiles/Profiles';
+import type { StatsView } from './useStatsView';
+import { useReplaySnap } from '@/components/replay/replayPlayer';
 import type { ModelStats } from '@/lib/stats';
-import { type Timeline, lastAtOrBefore, profilesAt, syncAttrs } from '@/lib/timeline';
+import { type Timeline, lastAtOrBefore, profilesAt, syncAttrs } from '@/components/replay/timeline';
 
 const SLIDE_MS = SLIDE.duration * 1000 + 20;
 
@@ -28,7 +28,7 @@ function useProfilesAt(tl: Timeline | null, models: ModelStats[]) {
 }
 
 export function SyncedProfiles({ view: { timeline, models, seated }, mini = false }: { view: StatsView; mini?: boolean }) {
-  const table = useState(TABLE_VIEW);
+  const table = useState(FIRST_VIEW);
   const { shown, pending, hand } = useProfilesAt(timeline, models);
-  return <div {...syncAttrs(timeline, hand)} className="contents"><StatsTable models={shown} seated={seated} pending={pending} mini={mini} view={table} /></div>;
+  return <div {...syncAttrs(timeline, hand)} className="contents"><Profiles models={shown} seated={seated} pending={pending} mini={mini} view={table} /></div>;
 }

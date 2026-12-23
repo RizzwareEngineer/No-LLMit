@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from 'react';
-import { type CardWidths, cardRowHeight, cardTextSize, columnAir, phoneRowHeight } from '@/components/profiles/rowFit';
+import { type CardWidths, cardRowHeight, cardTextSize, columnAir, phoneRowHeight } from './rowFit';
 import { isPhone } from '@/lib/layout';
 import { TYPE } from '@/lib/type';
 

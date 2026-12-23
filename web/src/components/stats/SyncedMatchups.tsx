@@ -1,10 +1,10 @@
 'use client';
 
 import { useMemo } from 'react';
-import { leaderAt } from '@/components/stats/leaderAt';
-import { useReplayHand } from '@/lib/replayPlayer';
+import { leaderAt } from './leaderAt';
+import { useReplayHand } from '@/components/replay/replayPlayer';
 import type { ModelStats } from '@/lib/stats';
-import { type AtTable, type Timeline, matchupsAt, syncAttrs } from '@/lib/timeline';
+import { type AtTable, type Timeline, matchupsAt, syncAttrs } from '@/components/replay/timeline';
 
 type Props = { tl: Timeline | null; models: ModelStats[]; at?: AtTable; table: string; children: (models: ModelStats[], leader: string | undefined) => React.ReactNode };
 

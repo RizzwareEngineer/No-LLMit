@@ -1,16 +1,16 @@
 "use client";
 
-import Board from "@/components/table/Board";
-import ButtonDraw from "@/components/table/ButtonDraw";
-import Deck from "@/components/table/Deck";
-import NextHand from "@/components/table/NextHand";
-import Pot from "@/components/table/Pot";
-import { PhoneNotice } from "@/components/table/TableNotice";
-import { PhoneWinnerBox } from "@/components/table/WinnerBox";
-import type { Felt } from "@/components/table/felt";
-import { useFirstFillIn } from "@/components/table/useFirstFillIn";
-import { useNewCards } from "@/components/table/useNewCards";
-import { DECK } from "@/lib/phoneTable";
+import Board from "./Board";
+import ButtonDraw from "./ButtonDraw";
+import Deck from "./Deck";
+import NextHand from "./NextHand";
+import Pot from "./Pot";
+import { PhoneNotice } from "./TableNotice";
+import { PhoneWinnerBox } from "./WinnerBox";
+import type { Felt } from "./felt";
+import { useFirstFillIn } from "./useFirstFillIn";
+import { useNewCards } from "./useNewCards";
+import { DECK } from "./phonePlaces";
 import { TEXT } from "@/lib/tokens";
 
 export default function PhoneFelt({ felt }: { felt: Felt }) {

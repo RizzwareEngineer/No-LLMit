@@ -1,5 +1,5 @@
 import { assert, test } from 'vitest';
-import { EXAMPLE_USER_PROMPT } from '@/lib/systemPrompt';
+import { EXAMPLE_USER_PROMPT } from './systemPrompt';
 import { promptSections, sectionOf } from './promptSections';
 
 test('the user prompt splits into the real prompt\'s sections, in order, text unchanged', () => {

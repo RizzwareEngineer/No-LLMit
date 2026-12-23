@@ -1,20 +1,20 @@
 'use client';
 
 import { useRef } from 'react';
-import ReasoningPanel, { Caption } from '@/components/ReasoningPanel';
-import { fade } from '@/components/about/content';
-import { useNewHandFadesIn, useOldHandFadesOut, useTableShownAtOnce } from '@/components/about/handChange';
-import { LiveTable } from '@/components/about/live';
-import type { WhyReplay } from '@/components/about/useWhyReplay';
-import { BlunderBadge, SeatMove } from '@/components/about/whyBadge';
-import { seatCard, useLift } from '@/components/about/whyLift';
+import ReasoningPanel, { Caption } from '@/components/table/ReasoningPanel';
+import { fade } from './look';
+import { useNewHandFadesIn, useOldHandFadesOut, useTableShownAtOnce } from './handChange';
+import { LiveTable } from './live';
+import type { WhyReplay } from './useWhyReplay';
+import { BlunderBadge, SeatMove } from './whyBadge';
+import { seatCard, useLift } from './whyLift';
 import { TableBigBlind, inBB } from '@/lib/amounts';
 import { useLayout } from '@/lib/layout';
-import { useMeasured } from '@/lib/settle';
+import { useMeasured } from './useMeasured';
 import { useStore } from '@/lib/store';
-import { actorOf } from '@/lib/tableProps';
+import { actorOf } from '@/components/table/tableProps';
 import { BLUE, MUTED, TEXT } from '@/lib/tokens';
-import { panelState, pillLabel, sourceLine, type WhyHand } from '@/lib/whyReplay';
+import { panelState, pillLabel, sourceLine, type WhyHand } from './whyReplay';
 
 const RAISED = `0 0 0 1px ${TEXT}, rgba(15, 15, 15, 0.12) 0px 0px 0px 1px, rgba(15, 15, 15, 0.12) 0px 6px 20px`;
 const REPLY_BADGE = 32;

@@ -1,7 +1,7 @@
 import type { PlayerState, TableNoticePayload } from "@/lib/api";
-import type { BoardFrame } from "@/lib/boardDeal";
+import type { BoardFrame } from "./boardDeal";
 import type { ButtonDetermination } from "@/lib/stream";
-import type { DeckPhase } from "@/lib/tableMotion";
+import type { DeckPhase } from "./flights";
 import { formatDuration, formatLocalTime } from "@/lib/time";
 
 export type Win = { amount: number; handDesc: string };

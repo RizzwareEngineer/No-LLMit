@@ -1,4 +1,4 @@
-import { TABLE_FRAME, TABLE_H, TABLE_W } from './sizes';
+import { TABLE_FRAME, TABLE_H, TABLE_W } from './tableSizes';
 import { SPACE } from './spacing';
 import { TYPE } from './type';
 import { controlHeight } from './controls';

@@ -1,5 +1,5 @@
 import { type Transition, motion } from 'motion/react';
-import { CARD_COLUMNS, type Column, TILE_COLUMNS } from '@/components/profiles/columns';
+import { CARD_COLUMNS, type Column, TILE_COLUMNS } from './columns';
 
 export type Look = { columns: Column[]; head: string; headRow: string; row: string; cell: string; figure: string; pin: string; name: string; nameFit: string; shortens: boolean };
 

@@ -2,8 +2,8 @@ import { useMemo, useState } from 'react';
 import { ALL_TABLES, type LiveTable, type ModelStats, tableMatchups } from '@/lib/stats';
 import { runningTables } from '@/lib/stream';
 import { defaultTableOf } from '@/lib/tableSwitches';
-import type { AtTable } from '@/lib/timeline';
-import type { StatsView } from '@/components/stats/useStatsView';
+import type { AtTable } from '@/components/replay/timeline';
+import type { StatsView } from './useStatsView';
 
 type Lineup = { models: ModelStats[]; at?: AtTable };
 export type MatchupsTable = ReturnType<typeof useMatchupsTable>;

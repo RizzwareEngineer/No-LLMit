@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useReducer, useState } from 'react';
 import { useReducedMotion } from 'motion/react';
-import { whyFirst, whyShownAfter, type WhyChange, type WhyPlay, type WhyShown } from '@/components/about/whyPlay';
+import { whyFirst, whyShownAfter, type WhyChange, type WhyPlay, type WhyShown } from './whyPlay';
 import { applyTables, arrive, type TableView, type Tables } from '@/lib/stream';
 import { useTabVisible } from '@/lib/visible';
-import { whyBeats, whyFrames, whyHands, whyPicks, type Beat, type WhyExamples, type WhyHand, type WhyPick } from '@/lib/whyReplay';
+import { whyBeats, whyFrames, whyHands, whyPicks, type Beat, type WhyExamples, type WhyHand, type WhyPick } from './whyReplay';
 
 type Hands = { picks: WhyPick[]; hands: WhyHand[]; beats: Beat[][] };
 

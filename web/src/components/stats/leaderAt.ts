@@ -1,5 +1,5 @@
 import { type ModelStats, leaderBy } from '@/lib/stats';
-import { type AtTable, type Timeline, matchupsAt, playedAt, sampleAt } from '@/lib/timeline';
+import { type AtTable, type Timeline, matchupsAt, playedAt, sampleAt } from '@/components/replay/timeline';
 
 export function leaderAt(tl: Timeline | null, models: ModelStats[], hand: number | null, at?: AtTable) {
   if (hand !== null && !tl) return null;

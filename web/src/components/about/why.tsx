@@ -1,16 +1,16 @@
 'use client';
 
 import { useLayoutEffect, useRef, useState } from 'react';
-import { afterSlide, fade, hold, tabPanel } from '@/components/about/content';
-import { TABLE_CHROME } from '@/components/about/sizes';
-import type { Slide, TableRoom } from '@/components/about/slide';
-import { useWhyReplay, type WhyReplay } from '@/components/about/useWhyReplay';
-import { BLUNDER_RED } from '@/components/about/whyBadge';
-import { HandPicks, ReplayControls } from '@/components/about/whyControls';
-import { WhyTable } from '@/components/about/whyTable';
+import { afterSlide, fade, hold, tabPanel } from './look';
+import { TABLE_CHROME } from './sizes';
+import type { Slide, TableRoom } from './slide';
+import { useWhyReplay, type WhyReplay } from './useWhyReplay';
+import { BLUNDER_RED } from './whyBadge';
+import { HandPicks, ReplayControls } from './whyControls';
+import { WhyTable } from './whyTable';
 import { WHY } from '@/lib/copy';
 import { MUTED } from '@/lib/tokens';
-import { resultLine } from '@/lib/whyReplay';
+import { resultLine } from './whyReplay';
 
 const SIDE = { paddingTop: TABLE_CHROME.above, paddingBottom: TABLE_CHROME.below } as const;
 

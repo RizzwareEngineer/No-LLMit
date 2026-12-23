@@ -1,17 +1,17 @@
 'use client';
 
 import { createContext, useContext, useMemo, useRef, useState } from 'react';
-import { EMPTY_LOG, logDecisions, type DataLog } from '@/lib/aboutData';
-import PokerTable, { type PokerTableProps } from '@/components/PokerTable';
-import { Caption } from '@/components/ReasoningPanel';
-import Fit from '@/components/Fit';
-import { Marks } from '@/components/about/marks';
-import type { TableMarks } from '@/components/about/highlight';
-import { useGameState } from '@/hooks/useGameState';
+import { EMPTY_LOG, logDecisions, type DataLog } from './log';
+import PokerTable, { type PokerTableProps } from '@/components/table/PokerTable';
+import { Caption } from '@/components/table/ReasoningPanel';
+import Fit from './Fit';
+import { Marks } from './marks';
+import type { TableMarks } from './highlight';
+import { useGameState } from '@/lib/useGameState';
 import { useLayout } from '@/lib/layout';
-import { TABLE_W } from '@/lib/sizes';
+import { TABLE_W } from '@/lib/tableSizes';
 import type { TableView } from '@/lib/stream';
-import { tableProps } from '@/lib/tableProps';
+import { tableProps } from '@/components/table/tableProps';
 
 type Game = ReturnType<typeof useGameState> & { table: TableView };
 export type LiveValue = Game & { tableKey: string | null; log: DataLog; wake?: number };

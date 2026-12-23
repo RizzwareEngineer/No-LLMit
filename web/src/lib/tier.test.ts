@@ -9,8 +9,8 @@ import { canChangeScreen, GROUNDBREAKING, pathsIn, tier } from './tier';
 describe('the tier of a pull request', () => {
   it('is routine when the proof is identical and nothing deep changed, visible when the proof differs, and groundbreaking for a migration or a locked path whatever the proof says', () => {
     expect(tier(['web/src/lib/format.test.ts'], true)).toEqual({ name: 'routine', paths: [] });
-    expect(tier(['web/src/components/StatsTable.tsx'], true)).toEqual({ name: 'routine', paths: [] });
-    expect(tier(['web/src/components/StatsTable.tsx'], false)).toEqual({ name: 'visible', paths: [] });
+    expect(tier(['web/src/components/profiles/Profiles.tsx'], true)).toEqual({ name: 'routine', paths: [] });
+    expect(tier(['web/src/components/profiles/Profiles.tsx'], false)).toEqual({ name: 'visible', paths: [] });
     expect(tier(['web/src/app/page.tsx', 'supabase/migrations/20260101000000_hands.sql'], true)).toEqual({ name: 'groundbreaking', paths: ['supabase/migrations/20260101000000_hands.sql'] });
     expect(tier(['llm/registry.py'], true)).toEqual({ name: 'groundbreaking', paths: ['llm/registry.py'] });
   });
@@ -84,7 +84,7 @@ describe('the groundbreaking lists', () => {
 
   it('leave ordinary files alone', () => {
     const paths = [
-      'web/src/components/StatsTable.tsx', 'web/src/lib/tier.test.ts', 'engine/api/record_test.go', 'llm/tests/test_parsing.py', 'web/tests/stats.spec.ts', 'web/tests/fixture/servers.ts',
+      'web/src/components/profiles/Profiles.tsx', 'web/src/lib/tier.test.ts', 'engine/api/record_test.go', 'llm/tests/test_parsing.py', 'web/tests/stats.spec.ts', 'web/tests/fixture/servers.ts',
       'dataset/export.py', 'dataset/hh.py', '.github/assets/table.png', 'web/README.md', 'web/next.config.ts', 'web/postcss.config.mjs',
     ];
     expect(tiersOf(paths)).toEqual(all(paths, 'routine'));

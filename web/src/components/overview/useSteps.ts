@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useRef } from 'react';
-import { dpadOf } from '@/lib/dpad';
-import { type Way, hasOverview, onlyOverview, tableOfArrows } from '@/lib/overviewMachine';
-import type { Dir } from '@/lib/tableGrid';
+import { dpadOf } from './dpad';
+import { type Way, hasOverview, onlyOverview, tableOfArrows } from './overviewMachine';
+import type { Dir } from './tableGrid';
 import { backToTables, openAllTables, stepTo } from '@/lib/tableSwitches';
 import type { KeyedTable } from '@/lib/tables';
 import type { Overview } from './useWay';

@@ -1,9 +1,9 @@
 'use client';
 
 import { useReducedMotion } from 'motion/react';
-import type { TableMarks } from '@/components/about/highlight';
-import type { Mark } from '@/components/about/promptMarks';
-import { useMeasured, type Box } from '@/lib/settle';
+import type { TableMarks } from './highlight';
+import type { Mark } from './promptMarks';
+import { useMeasured, type Box } from './useMeasured';
 import { BLUE, EASE } from '@/lib/tokens';
 
 const VEIL = 0.6;

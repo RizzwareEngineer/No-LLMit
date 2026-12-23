@@ -1,7 +1,7 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { devices, expect, test, type BrowserContextOptions, type Page } from '@playwright/test';
-import { stopOf, whyBeats, whyHands } from '../../src/lib/whyReplay';
+import { stopOf, whyBeats, whyHands } from '../../src/components/about/whyReplay';
 import { ENGINE_URL, STATS_ENGINE_URL } from '../fixture/ports';
 import { frameOf } from '../fixture/rows';
 import { DEFAULT_TABLE, type Snapshot, cardName, expectedTable, finishedHand, frozenAction, frozenSnapshot, openAbout, openAboutTab, readPnl, readTable, routeToFrozenEngine, routeToStatsEngine, tableName } from '../fixture/table';

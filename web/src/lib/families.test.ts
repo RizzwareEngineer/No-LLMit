@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { brotliDecompressSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { MODELS, family, logoFile, modelColor, openWeights } from './families';
-import type { WhyExamples } from './whyReplay';
+import type { WhyExamples } from '@/components/about/whyReplay';
 
 const fromWeb = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url));
 

@@ -1,5 +1,5 @@
 import { family, openWeights } from '@/lib/families';
-import type { Metric } from '@/lib/series';
+import type { Metric } from './series';
 import type { ModelStats } from '@/lib/stats';
 import type { Line } from './lines';
 

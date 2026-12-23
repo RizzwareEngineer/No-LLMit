@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { type Cell, type MatchupRow, NEVER_MET } from '@/components/matchups/matchups';
-import { placeBeside } from '@/components/matchups/place';
-import type { Spot } from '@/components/matchups/useHover';
+import { type Cell, type MatchupRow, NEVER_MET } from './rows';
+import { placeBeside } from './place';
+import type { Spot } from './useHover';
 import { signed } from '@/lib/format';
 import { MIN_PAIR_HANDS, chips, netColor, plural } from '@/lib/stats';
 import { MUTED, TEXT, TIP_SHADOW } from '@/lib/tokens';

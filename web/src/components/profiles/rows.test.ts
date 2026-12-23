@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { type ModelStats, noHandsRow } from '@/lib/stats';
 import { CARD_COLUMNS } from './columns';
 import { dashRows, profileRows, rankedFigures } from './rows';
-import { TABLE_VIEW } from './view';
+import { FIRST_VIEW } from './view';
 
 const SEATED = ['a', 'b', 'c'];
 
@@ -34,15 +34,15 @@ describe("Profiles' groups of rows", () => {
   const MODELS = [model('a', { bb100: 1 }), model('x', { bb100: 9 }), model('b', { bb100: 5 })];
 
   it('hold the seated models, count the others, and list those only with All models', () => {
-    const seated = profileRows(MODELS, SEATED, [], TABLE_VIEW);
+    const seated = profileRows(MODELS, SEATED, [], FIRST_VIEW);
     expect([names(seated.atTable), seated.noHands, seated.elsewhere, seated.notSeated]).toEqual([['b', 'a'], ['c'], [], []]);
-    const all = profileRows(MODELS, SEATED, [], { ...TABLE_VIEW, everyone: true });
+    const all = profileRows(MODELS, SEATED, [], { ...FIRST_VIEW, everyone: true });
     expect([names(all.atTable), names(all.elsewhere)]).toEqual([['b', 'a'], ['x']]);
     expect(all.notSeated.length + all.elsewhere.length).toBe(seated.more);
   });
 
   it('are one table with nothing more to show when no lineup is known', () => {
-    const rows = profileRows(MODELS, undefined, [], TABLE_VIEW);
+    const rows = profileRows(MODELS, undefined, [], FIRST_VIEW);
     expect([names(rows.atTable), rows.elsewhere, rows.more]).toEqual([['x', 'b', 'a'], [], 0]);
     expect(rows.notSeated.length).toBeGreaterThan(0);
   });

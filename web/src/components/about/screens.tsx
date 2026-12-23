@@ -1,11 +1,11 @@
 'use client';
 
 import { Activity, useRef } from 'react';
-import About from '@/components/About';
-import { useGate } from '@/lib/screenGate';
-import { LiveHold } from '@/components/about/live';
-import { ABOUT_ROOM } from '@/components/about/sizes';
-import { ABOUT_WINDOW, END_SCREEN } from '@/lib/statsScreens';
+import About from './About';
+import { useGate } from '@/components/paging/screenGate';
+import { LiveHold } from './live';
+import { ABOUT_ROOM } from './sizes';
+import { ABOUT_WINDOW, END_SCREEN } from '@/components/paging/screenOrder';
 
 export function AboutWideScreen() {
   const screen = useRef<HTMLElement>(null);

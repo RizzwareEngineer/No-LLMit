@@ -1,9 +1,9 @@
 "use client";
 
-import { ChipColumns, useFar } from "@/components/StackGlyph";
+import { ChipColumns, useFar } from "./StackGlyph";
 import { Held } from "@/components/ui";
 import { formatAmount, useAmountTexts, useBigBlind } from "@/lib/amounts";
-import { FELT_ROOM } from "@/lib/chips";
+import { FELT_ROOM } from "./chips";
 import { SPACE } from "@/lib/spacing";
 import { TEXT } from "@/lib/tokens";
 

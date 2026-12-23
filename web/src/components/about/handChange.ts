@@ -1,6 +1,6 @@
 import { useLayoutEffect } from 'react';
-import type { WhyChange } from '@/components/about/whyPlay';
-import { WHY_SWITCH_MS } from '@/lib/whyReplay';
+import type { WhyChange } from './whyPlay';
+import { WHY_SWITCH_MS } from './whyReplay';
 
 const FADED = ':scope > :not([data-why-table]), [data-why-table] :is([data-seat], [data-felt] > *, [data-bet], [data-reasoning-panel] > *, [data-caption] > *, [data-why-source])';
 const FADE_OUT: Keyframe[] = [{ filter: 'opacity(0)' }];

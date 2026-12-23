@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
-import { replaySpeed } from '@/lib/replayPlayer';
+import { replaySpeed } from '@/components/replay/replayPlayer';
 import { playSound } from '@/lib/sound';
 import { EASE } from '@/lib/tokens';
 import { createBursts } from './bursts';

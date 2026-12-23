@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect } from 'react';
-import { clickCounts, roomMarks } from '@/components/stats/tiles';
-import { closeTile, forgetTiles, movePointer, onTileState, tileOutOfSight, tileState } from '@/components/stats/tileMoves';
+import { clickCounts, roomMarks } from '@/components/paging/tiles';
+import { closeTile, forgetTiles, movePointer, onTileState, tileOutOfSight, tileState } from '@/components/paging/tileMoves';
 
 type Room = React.RefObject<HTMLElement | null>;
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { noHandsRow } from '@/lib/stats';
-import type { Timeline } from '@/lib/timeline';
+import type { Timeline } from '@/components/replay/timeline';
 import { leaderAt } from './leaderAt';
 
 const row = (name: string, hands: number, bb100: number, curve: [number, number][] = []) => ({ ...noHandsRow(name), hands, bb100, cumulative_bb: curve });

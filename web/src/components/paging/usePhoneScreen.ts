@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
-import { currentScreen, setScreen } from '@/lib/paging';
-import { END_SCREEN } from '@/lib/statsScreens';
+import { currentScreen, setScreen } from './paging';
+import { END_SCREEN } from './screenOrder';
 
 const screenOf = (section: Element) => (section.id === END_SCREEN ? END_SCREEN : `phone-${section.id}`);
 

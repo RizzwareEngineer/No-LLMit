@@ -1,5 +1,5 @@
-import type { Phase } from '@/lib/overviewMachine';
-import { PAUSE_MS, TEXT_IN_MS, TEXT_OUT_MS, ZOOM_MS } from '@/lib/stageUnit';
+import type { Phase } from './overviewMachine';
+import { PAUSE_MS, TEXT_IN_MS, TEXT_OUT_MS, ZOOM_MS } from './stageUnit';
 import { EASE } from '@/lib/tokens';
 
 type FromTo = readonly [number, number];

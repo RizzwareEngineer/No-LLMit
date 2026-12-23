@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef } from "react";
-import { clockColor, useClockDraw } from "@/hooks/useSecondsDraw";
+import { clockColor, useClockDraw } from "./useSecondsDraw";
 import { clockShare, type Clock } from "@/lib/stream";
 
 const R = 27, AROUND = 2 * Math.PI * R, SIZE = 2 * R + 4, MIDDLE = R + 2;

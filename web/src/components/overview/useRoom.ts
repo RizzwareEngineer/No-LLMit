@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useState } from 'react';
-import { sameFields } from '@/components/live/kept';
-import { type Way, hasOverview } from '@/lib/overviewMachine';
-import { gridOf } from '@/lib/tableGrid';
+import { sameFields } from '@/lib/kept';
+import { type Way, hasOverview } from './overviewMachine';
+import { gridOf } from './tableGrid';
 import type { KeyedTable } from '@/lib/tables';
 
 type Room = { left: number; top: number; width: number; height: number; tableWidth: number };

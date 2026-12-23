@@ -5,10 +5,10 @@ import { motion, useReducedMotion } from 'motion/react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import LLMLogo from '@/components/LLMLogo';
 import { netColor } from '@/lib/stats';
-import { FrameHead, RULE } from '@/components/about/content';
-import { rowsThatFit } from '@/components/about/rowFit';
-import { CARD_RE, RED_SUITS, cellText, didOf, netText, reasonOf, rowLabel } from '@/components/about/rowWords';
-import { DATA_COLS, type ColKey, type DataLog, type DataRow } from '@/lib/aboutData';
+import { FrameHead, RULE } from './look';
+import { rowsThatFit } from './rowFit';
+import { CARD_RE, RED_SUITS, cellText, didOf, netText, reasonOf, rowLabel } from './rowWords';
+import { DATA_COLS, type ColKey, type DataLog, type DataRow } from './log';
 import { BLUE, EASE_CURVE, MUTED } from '@/lib/tokens';
 
 const COL_W: Record<ColKey | 'more', string> = {

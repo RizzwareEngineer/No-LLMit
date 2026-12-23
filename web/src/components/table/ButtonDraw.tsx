@@ -1,5 +1,5 @@
-import Card from "@/components/Card";
-import { CARD_CLASS } from "@/lib/sizes";
+import Card from "./Card";
+import { CARD_CLASS } from "@/lib/tableSizes";
 import type { ButtonDetermination } from "@/lib/stream";
 
 export default function ButtonDraw({ draw, rises, size }: { draw: ButtonDetermination; rises: (card: string) => boolean; size: 'phone' | 'desk' }) {

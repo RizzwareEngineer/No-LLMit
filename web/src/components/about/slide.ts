@@ -1,6 +1,6 @@
 import { useLayoutEffect, useState } from 'react';
 import { useReducedMotion } from 'motion/react';
-import { DEFAULT_VIEW, type View } from '@/lib/aboutViews';
+import { DEFAULT_VIEW, type View } from './views';
 
 const SLIDE_MS = 500;
 const SLIDE = 'about-slide';

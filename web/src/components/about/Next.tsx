@@ -3,11 +3,11 @@
 import { useInView } from 'motion/react';
 import { useEffect, useId, useRef, useState } from 'react';
 import DonateButton from '@/components/DonateButton';
-import PlaySoonButton from '@/components/PlaySoonButton';
-import { DonationLines, fade, tabPanel } from '@/components/about/content';
+import PlaySoonButton from './PlaySoonButton';
+import { DonationLines, fade, tabPanel } from './look';
 import { PILL } from '@/lib/controls';
 import { BLUE, LOSS, MUTED, TEXT } from '@/lib/tokens';
-import { joinWaitlist, waitlistCount } from '@/lib/waitlist';
+import { joinWaitlist, waitlistCount } from './waitlist';
 
 type Status = 'pending' | 'joined' | 'invalid' | 'failed';
 const SAID: Partial<Record<Status, string>> = {

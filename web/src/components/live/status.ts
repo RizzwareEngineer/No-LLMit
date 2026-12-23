@@ -1,9 +1,9 @@
-import type { Connection } from '@/hooks/useGameState';
+import type { Connection } from '@/lib/useGameState';
 import type { UsagePayload } from '@/lib/contract';
 import { grouped, stakesText } from '@/lib/format';
 import type { LiveTable } from '@/lib/stats';
 import type { TableView } from '@/lib/stream';
-import { byStakesThenDepth } from '@/lib/tableGrid';
+import { byStakesThenDepth } from '@/components/overview/tableGrid';
 import type { KeyedTable } from '@/lib/tables';
 
 export type Usage = { usage: UsagePayload | null; error: boolean };

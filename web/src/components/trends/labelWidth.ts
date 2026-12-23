@@ -1,5 +1,5 @@
 import { useLayoutEffect, useState } from 'react';
-import { digitsAs } from '@/lib/endLabels';
+import { digitsAs } from './labelStack';
 import { logoSize } from './EndLabels';
 import type { Size } from './frame';
 import type { Drawn } from './glide';

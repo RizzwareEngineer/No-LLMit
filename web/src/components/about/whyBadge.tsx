@@ -1,11 +1,11 @@
 'use client';
 
 import { useRef } from 'react';
-import { useMeasured, type Box } from '@/lib/settle';
+import { useMeasured, type Box } from './useMeasured';
 import { motion, useReducedMotion } from 'motion/react';
 import { CONTROL } from '@/lib/controls';
 import { stepAtMost } from '@/lib/type';
-import { PILL_H, SEAT_BADGE, deskMoveSpot, edgesOf, phoneMoveSpot, type MoveSpot } from '@/components/about/seatMove';
+import { PILL_H, SEAT_BADGE, deskMoveSpot, edgesOf, phoneMoveSpot, type MoveSpot } from './seatMove';
 import { LOSS, TEXT } from '@/lib/tokens';
 
 export const BLUNDER_RED = LOSS;

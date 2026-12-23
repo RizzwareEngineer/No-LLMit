@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
-import { useTimeline } from '@/hooks/useTimeline';
-import { atHands, timelineDue } from '@/lib/replay';
-import { useReplay } from '@/lib/replayPlayer';
+import { useTimeline } from '@/components/replay/useTimeline';
+import { atHands, timelineDue } from '@/components/replay/replay';
+import { useReplay } from '@/components/replay/replayPlayer';
 import { type LiveTable, type StatsResponse, statsFields } from '@/lib/stats';
 import { useTabVisible } from '@/lib/visible';
 

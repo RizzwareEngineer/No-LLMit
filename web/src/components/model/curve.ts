@@ -1,7 +1,7 @@
 import { figureEms, signed } from '@/lib/format';
-import { band, series } from '@/lib/series';
+import { band, series } from '@/components/trends/series';
 import { type ModelStats, ciHalf } from '@/lib/stats';
-import { niceTicks, tickText } from '@/lib/ticks';
+import { niceTicks, tickText } from '@/components/trends/ticks';
 import { TYPE } from '@/lib/type';
 
 export type Point = [hand: number, value: number, half: number];

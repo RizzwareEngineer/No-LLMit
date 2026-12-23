@@ -1,4 +1,4 @@
-import { type HandTick, type ValueTicks, glidingHandTicks, movingHandTicks, nextValueTicks, tickText } from '@/lib/ticks';
+import { type HandTick, type ValueTicks, glidingHandTicks, movingHandTicks, nextValueTicks, tickText } from './ticks';
 import { AXIS, GRID, MUTED_RGBA, ZERO_LINE } from '@/lib/tokens';
 import type { Frame } from './frame';
 import type { Picture } from './picture';

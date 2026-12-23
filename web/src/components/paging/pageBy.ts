@@ -1,6 +1,6 @@
-import { afterTileMove, closeTile, tileState } from '@/components/stats/tileMoves';
-import { pagingFrom, screens, scrollToScreen } from '@/lib/paging';
-import { pageStep } from '@/lib/snap';
+import { afterTileMove, closeTile, tileState } from './tileMoves';
+import { pagingFrom, screens, scrollToScreen } from './paging';
+import { pageStep } from './snap';
 
 export function pageBy(dir: 1 | -1): boolean {
   const again = () => { pageBy(dir); };

@@ -1,4 +1,4 @@
-import { SLIDE_EASE, SLIDE_MS, UNIT_BOXES, type UnitBox, clipOf, pushOf, unitBoxAttr } from '@/lib/stageUnit';
+import { SLIDE_EASE, SLIDE_MS, UNIT_BOXES, type UnitBox, clipOf, pushOf, unitBoxAttr } from './stageUnit';
 
 export type Copy = { box: UnitBox; clip: HTMLElement; real: HTMLElement; copy: HTMLElement };
 

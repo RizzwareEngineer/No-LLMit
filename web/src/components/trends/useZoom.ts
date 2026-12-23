@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useRef } from 'react';
-import { skipReplay, useReplay } from '@/lib/replayPlayer';
-import { type ZoomTail, zoomTail, zoomed } from '@/lib/wheel';
+import { skipReplay, useReplay } from '@/components/replay/replayPlayer';
+import { type ZoomTail, zoomTail, zoomed } from '@/components/paging/wheel';
 import { type Span, lerp } from './lines';
 import { useSinceLast } from './useSinceLast';
 import { moveWindow, zoomAround } from './window';

@@ -1,4 +1,4 @@
-import { type TableView, type Tables, runningTables } from '@/lib/stream';
+import { type TableView, type Tables, runningTables } from './stream';
 
 export type KeyedTable = TableView & { key: string };
 

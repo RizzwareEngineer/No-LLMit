@@ -1,5 +1,5 @@
 import { roundAway, signed } from '@/lib/format';
-import type { Metric } from '@/lib/series';
+import type { Metric } from './series';
 import { chips } from '@/lib/stats';
 
 export const wholeNumber = (value: number) => chips(roundAway(value));

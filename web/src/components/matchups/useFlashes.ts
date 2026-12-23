@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from 'react';
-import { type Figures, changedFigures } from '@/components/matchups/figures';
+import { type Figures, changedFigures } from './figures';
 
 const FLASH_MS = 800;
 const playing = new WeakMap<Element, Animation>();

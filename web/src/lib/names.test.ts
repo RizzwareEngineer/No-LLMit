@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { logoFile } from './families';
 import { nameForms } from './names';
-import { seatLabel } from './phoneTable';
+import { seatLabel } from '@/components/table/phonePlaces';
 
 const findUp = (path: string, from = dirname(fileURLToPath(import.meta.url))): string => {
   const here = join(from, path);

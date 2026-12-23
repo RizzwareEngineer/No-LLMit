@@ -1,8 +1,8 @@
-import { PLAY_MS } from '@/lib/replay';
-import { replayStep } from '@/lib/replayPlayer';
-import { fitFrom, robustRange } from '@/lib/series';
+import { PLAY_MS } from '@/components/replay/replay';
+import { replayStep } from '@/components/replay/replayPlayer';
+import { fitFrom, robustRange } from './series';
 import type { ModelStats } from '@/lib/stats';
-import type { Timeline } from '@/lib/timeline';
+import type { Timeline } from '@/components/replay/timeline';
 import type { Drawn, Scene } from './glide';
 import { heightRange } from './heights';
 import { type Line, type Scale, type Span, type Whole, lerp, trace, withBand } from './lines';

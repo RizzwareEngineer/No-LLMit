@@ -1,7 +1,7 @@
 "use client";
 
 import { formatAmount, useBigBlind } from "@/lib/amounts";
-import type { Winner } from "@/components/table/felt";
+import type { Winner } from "./felt";
 
 export function PhoneWinnerBox({ winners: [first, ...others] }: { winners: Winner[] }) {
   const bb = useBigBlind();

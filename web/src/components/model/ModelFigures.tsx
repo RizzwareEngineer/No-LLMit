@@ -1,5 +1,5 @@
-import ModelChart from '@/components/ModelChart';
-import { SmallSampleNote } from '@/components/StatsPanel';
+import ModelChart from './ModelChart';
+import { SmallSampleNote } from '@/components/stats/messages';
 import { missPct } from '@/components/profiles/columns';
 import { Caps } from '@/components/ui';
 import { grouped, signed } from '@/lib/format';

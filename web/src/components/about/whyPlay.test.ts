@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { actionBeats, stepTo, stopOf, whyBeats, whyHands, type WhyExamples } from '@/lib/whyReplay';
+import { actionBeats, stepTo, stopOf, whyBeats, whyHands, type WhyExamples } from './whyReplay';
 import {
   scrubKey, tickAt, whyAfter, whyFirst, whyJump, whyLoads, whyShownAfter, whyStart, whyTicks,
   type WhyChange, type WhyEvent, type WhyPlay, type WhyShown,

@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useState } from 'react';
-import type { Status } from '@/components/live/status';
-import StickyBar, { PhoneBar } from '@/components/StickyBar';
-import TabBar from '@/components/TabBar';
+import type { Status } from './status';
+import StickyBar, { PhoneBar } from './StickyBar';
+import TabBar from './TabBar';
 import { pictureK, type useLayout } from '@/lib/layout';
 import { BAR_H } from '@/lib/stageFit';
 import type { TableView } from '@/lib/stream';

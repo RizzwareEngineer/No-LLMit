@@ -1,5 +1,5 @@
-import { rememberedSwitch } from '@/lib/rememberedSwitch';
-import { useStore } from '@/lib/store';
+import { rememberedSwitch } from './rememberedSwitch';
+import { useStore } from './store';
 
 export type SoundKind = 'deal' | 'flip' | 'chip' | 'push' | 'showdown' | 'shuffle' | 'overtake' | 'lead';
 

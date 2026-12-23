@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { DESK } from "@/lib/layout";
+import { DESK } from "./layout";
 
 export type View = { t: string | null; tables: boolean };
 export function resolveView(search: string, nav: string, state: unknown): { view: View; legacy: boolean } {
