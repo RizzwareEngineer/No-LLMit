@@ -44,11 +44,10 @@ class FakeNode {
   connect(to: FakeNode) { this.outputs.push(to); return to; }
 }
 class FakeGain extends FakeNode { gain = new FakeParam(1); }
-class FakeFilter extends FakeNode { type = ''; frequency = new FakeParam(); Q = new FakeParam(); }
+class FakeFilter extends FakeNode { frequency = new FakeParam(); Q = new FakeParam(); }
 class FakeSource extends FakeNode {
   started = false;
-  buffer: unknown = null;
-  type = '';
+  buffer?: { getChannelData(): Float32Array } | null;
   frequency = new FakeParam();
   playbackRate = new FakeParam(1);
   start() { this.started = true; }
@@ -63,15 +62,12 @@ function fakeAudio() {
     state = 'running';
     currentTime = 0;
     sampleRate = 8000;
-    outputLatency = 0;
     destination = destination;
     createOscillator = source;
-    createBufferSource = source;
+    createBufferSource = () => Object.assign(source(), { buffer: null });
     createGain = () => new FakeGain();
     createBiquadFilter = () => new FakeFilter();
     createBuffer(_channels: number, length: number) { const data = new Float32Array(length); return { getChannelData: () => data }; }
-    resume() { return Promise.resolve(); }
-    suspend() { return Promise.resolve(); }
   }
   return { Context, destination, sources };
 }
@@ -91,6 +87,7 @@ describe('every kind of sound', () => {
     playSound(kind);
     expect(sources.length).toBeGreaterThan(0);
     expect(sources.filter(s => !s.started), 'never started').toEqual([]);
+    expect(sources.filter(s => s.buffer !== undefined && !s.buffer?.getChannelData().some(Boolean)), 'nothing to play').toEqual([]);
     expect(sources.filter(s => !heardFrom(s, destination)), 'not heard').toEqual([]);
   });
 });
