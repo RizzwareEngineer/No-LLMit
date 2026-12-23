@@ -412,6 +412,9 @@ func TestWaitlistRefusesOtherSites(t *testing.T) {
 
 func TestWaitlistSlowBodyHoldsNoRow(t *testing.T) {
 	h := New(emptyWaitlist(), 1, "https://no-llmit.com").(*waitlist)
+	if h.bodyWait != 5*time.Second {
+		t.Errorf("a body has %v to arrive, want 5s", h.bodyWait)
+	}
 	h.bodyWait = 300 * time.Millisecond
 	srv := httptest.NewServer(h)
 	defer srv.Close()
