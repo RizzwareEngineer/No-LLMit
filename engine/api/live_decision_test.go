@@ -84,7 +84,7 @@ func TestTheRowHoldsWhatTheLastReplySaidAndTheSavedHandTheLastAnswer(t *testing.
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			tbl := testTable(t)
-			tbl.pace = 1e-6
+			tbl.floor.pace = 1e-6
 			tbl.gs = dealtWithStacks(t, 1000, 200, 1000)
 			if err := tbl.gs.ProcessAction(game.Action{Type: game.ActionRaise, Amount: 200, PlayerIdx: 0}); err != nil {
 				t.Fatal(err)
@@ -140,7 +140,7 @@ func TestTheLiveTurnCarriesTheAmountToCallOfTheRequest(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			tbl := testTable(t)
-			tbl.pace = 1e-6
+			tbl.floor.pace = 1e-6
 			tbl.gs = dealtWithStacks(t, c.stacks...)
 			for _, m := range c.moves {
 				if err := tbl.gs.ProcessAction(m); err != nil {

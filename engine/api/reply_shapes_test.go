@@ -27,7 +27,7 @@ func turnOnService(t *testing.T, status int, decision string) playedTurn {
 	defer service.Close()
 	tbl := testTable(t)
 	tbl.models = client.New(service.URL, "")
-	tbl.pace = 1e-6
+	tbl.floor.pace = 1e-6
 	tbl.gs = threeHanded(t)
 	tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", nil)
 	seat := tbl.gs.CurrentPlayerIdx
@@ -38,7 +38,7 @@ func turnOnService(t *testing.T, status int, decision string) playedTurn {
 		t.Errorf("saved retried %v, live %v", action.Retried, row.Move.Retried)
 	}
 	action.DecidedAt, row.StartedAt, row.Move.At = nil, 0, 0
-	played := playedTurn{saved: action, prompt: tbl.recorder.prompts[0], row: row, calls: tbl.calls}
+	played := playedTurn{saved: action, prompt: tbl.recorder.prompts[0], row: row, calls: tbl.floor.calls}
 	for _, s := range tbl.recorder.record.Seats {
 		if s.Seat == seat {
 			played.seat = s.Model

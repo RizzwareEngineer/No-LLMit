@@ -98,8 +98,8 @@ func TestAHandAllInFromTheBlindsPausesBeforeEveryStreet(t *testing.T) {
 	}
 	var paused []game.Street
 	tbl.pause = func(d time.Duration) {
-		if d != tbl.paced(postActionDelay) {
-			t.Errorf("a pause of %v on %s, want %v", d, tbl.gs.Street, tbl.paced(postActionDelay))
+		if d != tbl.floor.paced(postActionDelay) {
+			t.Errorf("a pause of %v on %s, want %v", d, tbl.gs.Street, tbl.floor.paced(postActionDelay))
 		}
 		paused = append(paused, tbl.gs.Street)
 	}
@@ -124,7 +124,7 @@ func TestAFallbackMovePausesForTheShortestReadingTime(t *testing.T) {
 		var paused []time.Duration
 		tbl.pause = func(d time.Duration) { paused = append(paused, d) }
 		tbl.playTurn("2026-11-13")
-		if want := []time.Duration{tbl.paced(minReasoning), tbl.paced(postActionDelay)}; !slices.Equal(paused, want) {
+		if want := []time.Duration{tbl.floor.paced(minReasoning), tbl.floor.paced(postActionDelay)}; !slices.Equal(paused, want) {
 			t.Errorf("%s: paused %v, want %v", name, paused, want)
 		}
 	}

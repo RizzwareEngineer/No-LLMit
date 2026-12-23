@@ -26,19 +26,19 @@ func (t *Table) playTurn(day string) {
 	start := time.Now()
 	t.turn = &TurnPayload{
 		Turn: t.turns, PlayerIdx: playerIdx, PlayerName: playerName,
-		BudgetMs: int(t.turnBudget.Milliseconds()), StartedAt: start.UnixMilli(),
+		BudgetMs: int(t.floor.turnBudget.Milliseconds()), StartedAt: start.UnixMilli(),
 		LegalActions: validActions, ToCall: &req.ToCall, Prompt: prompt,
 	}
 	t.publish()
 
-	turn := decideLLMTurn(t.gs, func() (*client.LLMDecisionResponse, error) { return t.models.Decide(req, t.turnBudget) })
+	turn := decideLLMTurn(t.gs, func() (*client.LLMDecisionResponse, error) { return t.models.Decide(req, t.floor.turnBudget) })
 	turn.prompt = prompt
 	decision := turn.decision
 	if decision.PromptVersion != "" {
 		t.promptInfo = decision.PromptInfo
 	}
 	log.Printf("%s: %s: %s %d (%dms)", t.cfg.key(), playerName, decision.Action, decision.Amount, time.Since(start).Milliseconds())
-	if remaining := t.paced(thinkingDuration) - time.Since(start); remaining > 0 {
+	if remaining := t.floor.paced(thinkingDuration) - time.Since(start); remaining > 0 {
 		time.Sleep(remaining)
 	}
 

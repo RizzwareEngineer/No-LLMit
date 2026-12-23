@@ -73,7 +73,7 @@ func TestReplayHandGivesTheStatesTheTablePublished(t *testing.T) {
 	tbl := testTable(t)
 	watch := &tableWatch{t: t, tbl: tbl}
 	kept := &keptSaver{}
-	tbl.saver, tbl.pace, tbl.turnBudget = kept, 1e-6, client.DefaultTurnBudget
+	tbl.saver, tbl.floor.pace, tbl.floor.turnBudget = kept, 1e-6, client.DefaultTurnBudget
 	tbl.gs = game.NewGame(game.GameConfig{PlayerNames: abc, StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}, Seed: 3})
 	tbl.pause = func(time.Duration) { watch.look() }
 	var script []client.LLMDecisionResponse

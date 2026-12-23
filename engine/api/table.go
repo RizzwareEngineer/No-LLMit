@@ -104,7 +104,7 @@ type Table struct {
 	nextHandAt   time.Time
 	notice       TableNoticePayload
 
-	*floor
+	floor *floor
 	cfg   tableConfig
 	index int
 
@@ -162,7 +162,7 @@ func (t *Table) publish() {
 		ButtonCards:   append([]ButtonCardPayload{}, t.buttonCards...),
 		ButtonWinner:  t.buttonWinner,
 	}
-	row.State.Pace = t.pace
+	row.State.Pace = t.floor.pace
 	if t.notice.Kind != "" {
 		row.Notice = &t.notice
 	}
@@ -173,7 +173,7 @@ func (t *Table) publish() {
 }
 
 func (t *Table) sleep(d time.Duration) {
-	t.pause(t.paced(d))
+	t.pause(t.floor.paced(d))
 }
 
 func (t *Table) Run(ctx context.Context) {
@@ -309,7 +309,7 @@ func (t *Table) endHand(ctx context.Context, start handStart) {
 		return
 	}
 	if t.saveHand(ctx) {
-		wait := t.paced(outagePause)
+		wait := t.floor.paced(outagePause)
 		start.restore(t.gs)
 		t.nextHandAt = time.Now().Add(wait)
 		t.notice = TableNoticePayload{
@@ -405,6 +405,6 @@ func streetDueAfterAction(gs *game.GameState) bool {
 func (t *Table) advanceStreet() {
 	t.gs.AdvanceStreet()
 	if t.gs.IsHandComplete() {
-		t.nextHandAt = time.Now().Add(t.paced(postActionDelay + nextHandDelay))
+		t.nextHandAt = time.Now().Add(t.floor.paced(postActionDelay + nextHandDelay))
 	}
 }

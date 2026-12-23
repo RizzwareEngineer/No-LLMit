@@ -155,8 +155,8 @@ func TestTheRowKeepsTheAppliedMoveUntilTheNextHand(t *testing.T) {
 	if p := s.Turn; p.Turn != 1 || p.PlayerIdx != seat || p.Move.Action != "FOLD" || p.Move.Reason != "because" || p.Move.At < p.StartedAt {
 		t.Errorf("turn %+v, move %+v", p, p.Move)
 	}
-	if tbl.calls != 2 {
-		t.Errorf("a retried turn counted %d calls, want 2", tbl.calls)
+	if tbl.floor.calls != 2 {
+		t.Errorf("a retried turn counted %d calls, want 2", tbl.floor.calls)
 	}
 	tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", nil)
 	tbl.playTurn("")
@@ -202,7 +202,7 @@ func TestShownMoveIsTheAppliedMove(t *testing.T) {
 		}
 		tbl := testTable(t)
 		tbl.models = fakeModels{decide: decide}
-		tbl.pace = 1e-6
+		tbl.floor.pace = 1e-6
 		if err := tbl.gs.ProcessAction(game.Action{Type: game.ActionRaise, Amount: 35, PlayerIdx: tbl.gs.CurrentPlayerIdx}); err != nil {
 			t.Fatal(err)
 		}
@@ -229,7 +229,7 @@ func TestShownMoveIsTheAppliedMove(t *testing.T) {
 
 func TestTheRowSaysWhenTheTurnBeganAndWhenTheMoveCame(t *testing.T) {
 	tbl := testTable(t)
-	tbl.pace = 1e-6
+	tbl.floor.pace = 1e-6
 	tbl.recorder = newHandRecorder(tbl.gs, tbl.id, "", nil)
 	var asked, answered int64
 	decide := func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {

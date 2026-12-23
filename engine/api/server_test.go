@@ -56,12 +56,12 @@ func TestUsageRequestsDoNotQueueBehindAFetch(t *testing.T) {
 
 func TestUsageReportsEveryTableBesideTheSharedCount(t *testing.T) {
 	usage := func() (json.RawMessage, error) { return nil, nil }
-	tables, _ := testTables(defaultTables[:3]...)
+	tables, h := testTables(defaultTables[:3]...)
 	today := tables[0].now().UTC().Format("2006-01-02")
 	tables[1].reserve(today)
 	tables[1].settle(today, true)
 	tables[2].reserve(today)
-	s := &Server{models: fakeModels{usage: usage}, tables: tables}
+	s := &Server{models: fakeModels{usage: usage}, hub: h, floor: tables[0].floor, tables: tables, now: tables[0].now}
 	rec := httptest.NewRecorder()
 	s.handleUsage(rec, httptest.NewRequest(http.MethodGet, "/api/usage", nil))
 	var got struct {
@@ -203,7 +203,7 @@ func TestPagesAreReadWhileATablePlays(t *testing.T) {
 		}
 	}
 	reads := []func() error{
-		get((&Server{models: tbl.models, tables: tables}).handleUsage, "/api/usage"),
+		get((&Server{models: tbl.models, hub: h, floor: tbl.floor, tables: tables, now: time.Now}).handleUsage, "/api/usage"),
 		get(c.handleTimeline, "/api/stats/timeline"),
 		func() error {
 			if len(received(t, h.since(0, true, false))) != 2 {

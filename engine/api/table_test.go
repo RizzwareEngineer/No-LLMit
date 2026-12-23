@@ -85,9 +85,9 @@ func TestUsageSendsTheMomentsTheTableOpensAndClosesToday(t *testing.T) {
 			return moment
 		}
 		tbl := testTable(t)
-		tbl.openHour, tbl.closeHour, tbl.hoursZone = c.openHour, c.closeHour, c.zone
+		tbl.floor.openHour, tbl.floor.closeHour, tbl.floor.hoursZone = c.openHour, c.closeHour, c.zone
 		fakeClock(tbl, at(c.now))
-		body, err := json.Marshal(tbl.Usage())
+		body, err := json.Marshal(tbl.floor.usage(tbl.now()))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -212,8 +212,8 @@ func TestRebuyInAVoidedHandIsFlaggedOnTheNextHand(t *testing.T) {
 	}
 	tbl := testTable(t)
 	tbl.models = fakeModels{decide: decide}
-	tbl.saver, tbl.dailyCallCap = &fakeSaver{}, 100
-	tbl.pace = 1e-6
+	tbl.saver, tbl.floor.dailyCallCap = &fakeSaver{}, 100
+	tbl.floor.pace = 1e-6
 	var saved []history.HandRecord
 	tbl.onSaved = func(h history.HandRecord) { saved = append(saved, h) }
 	tbl.gs.Players[1].Stack = 0
@@ -245,14 +245,14 @@ func TestClosedTableWaitsForOpenHours(t *testing.T) {
 		t.Fatal(err)
 	}
 	tbl := testTable(t)
-	tbl.openHour, tbl.closeHour, tbl.hoursZone = 9, 21, ny
+	tbl.floor.openHour, tbl.floor.closeHour, tbl.floor.hoursZone = 9, 21, ny
 	now := fakeClock(tbl, time.Date(2026, 11, 13, 22, 30, 0, 0, ny))
 	var seen TableNoticePayload
 	var open bool
 	pause := tbl.pause
 	tbl.pause = func(d time.Duration) {
 		if seen.Kind == "" {
-			seen, open = tbl.notice, tbl.Usage().Open
+			seen, open = tbl.notice, tbl.floor.usage(tbl.now()).Open
 		}
 		pause(d)
 	}
@@ -277,8 +277,8 @@ func TestAllInRunOutDealsAStreetPerPauseAndEndsWithoutAnother(t *testing.T) {
 	}
 	tbl := testTable(t)
 	tbl.models = fakeModels{decide: decide}
-	tbl.saver, tbl.dailyCallCap = &fakeSaver{}, 100
-	tbl.pace = 1e-6
+	tbl.saver, tbl.floor.dailyCallCap = &fakeSaver{}, 100
+	tbl.floor.pace = 1e-6
 
 	rows := watchRows(t, tbl)
 	tbl.playHand(context.Background())
@@ -549,7 +549,7 @@ func onClock(tables []*Table, at time.Time) *sharedClock {
 func TestTablesNeverGoPastTheSharedCap(t *testing.T) {
 	for _, retried := range []bool{true, false} {
 		tables, _ := testTables(defaultTables...)
-		tables[0].dailyCallCap = 9
+		tables[0].floor.dailyCallCap = 9
 		f := tables[0].floor
 		var wg sync.WaitGroup
 		var mu sync.Mutex
@@ -687,7 +687,7 @@ func TestAFinishedHandSaysWhenTheNextOneIsDealt(t *testing.T) {
 	tbl := testTable(t)
 	tbl.models = fakeModels{decide: decide}
 	tbl.pause = func(time.Duration) {}
-	tbl.pace = 0.1
+	tbl.floor.pace = 0.1
 	tbl.gs = game.NewGame(game.GameConfig{PlayerNames: []string{"A", "B", "C"}, StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}})
 	if _, err := tbl.dealHand(); err != nil {
 		t.Fatal(err)

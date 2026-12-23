@@ -91,12 +91,12 @@ func (t *Table) reserve(day string) bool { return t.floor.reserve(day, t.cfg.key
 
 func (t *Table) settle(day string, retried bool) { t.floor.settle(day, t.cfg.key(), retried) }
 
-func (t *Table) isOpen(now time.Time) bool {
-	if t.hoursZone == nil {
+func (f *floor) isOpen(now time.Time) bool {
+	if f.hoursZone == nil {
 		return true
 	}
-	h := now.In(t.hoursZone).Hour()
-	return h >= t.openHour && h < t.closeHour
+	h := now.In(f.hoursZone).Hour()
+	return h >= f.openHour && h < f.closeHour
 }
 
 func (f *floor) hourOfDay(moment time.Time, hour int) time.Time {
@@ -114,14 +114,14 @@ func (f *floor) nextOpen(now time.Time) time.Time {
 
 func (t *Table) waitForOpenHours() {
 	closed := false
-	for !t.isOpen(t.now()) {
+	for !t.floor.isOpen(t.now()) {
 		if !closed {
 			closed = true
-			log.Printf("Table %s closed for the day (open %d to %d %s)", t.cfg.key(), t.openHour, t.closeHour, t.hoursZone)
+			log.Printf("Table %s closed for the day (open %d to %d %s)", t.cfg.key(), t.floor.openHour, t.floor.closeHour, t.floor.hoursZone)
 			t.setNotice(TableNoticePayload{
 				Kind:      NoticeClosed,
 				Message:   "The table is closed.",
-				ReopensAt: t.nextOpen(t.now()).Format(time.RFC3339),
+				ReopensAt: t.floor.nextOpen(t.now()).Format(time.RFC3339),
 			})
 		}
 		t.pause(10 * time.Second)
@@ -148,42 +148,37 @@ type TableCalls struct {
 	Off        bool `json:"off,omitempty"`
 }
 
-func (t *Table) Calls() TableCalls {
-	c := TableCalls{Off: t.cfg.Off}
-	t.countsMu.Lock()
-	defer t.countsMu.Unlock()
-	if t.callsDay == t.now().UTC().Format("2006-01-02") {
-		c.CallsToday = t.tableCalls[t.cfg.key()]
+func (f *floor) callsOn(now time.Time, key string) (all, atTable int) {
+	f.countsMu.Lock()
+	defer f.countsMu.Unlock()
+	if f.callsDay != utcDay(now) {
+		return 0, 0
 	}
-	return c
+	return f.calls, f.tableCalls[key]
 }
 
-func (t *Table) Usage() TableUsage {
-	now := t.now()
-	t.countsMu.Lock()
-	calls := t.calls
-	if t.callsDay != now.UTC().Format("2006-01-02") {
-		calls = 0
-	}
-	t.countsMu.Unlock()
-	u := TableUsage{
-		CallsToday:   calls,
-		DailyCallCap: t.dailyCallCap,
-		Open:         t.isOpen(now),
-		Spectators:   int(t.hub.open.Load()),
-	}
-	if t.hoursZone != nil {
-		u.OpensAt = t.hourOfDay(now, t.openHour).UnixMilli()
-		u.ClosesAt = t.hourOfDay(now, t.closeHour).UnixMilli()
+func utcDay(now time.Time) string { return now.UTC().Format(time.DateOnly) }
+
+func (f *floor) usage(now time.Time) TableUsage {
+	calls, _ := f.callsOn(now, "")
+	u := TableUsage{CallsToday: calls, DailyCallCap: f.dailyCallCap, Open: f.isOpen(now)}
+	if f.hoursZone != nil {
+		u.OpensAt = f.hourOfDay(now, f.openHour).UnixMilli()
+		u.ClosesAt = f.hourOfDay(now, f.closeHour).UnixMilli()
 	}
 	return u
+}
+
+func (t *Table) Calls() TableCalls {
+	_, calls := t.floor.callsOn(t.now(), t.cfg.key())
+	return TableCalls{CallsToday: calls, Off: t.cfg.Off}
 }
 
 func (f *floor) paced(d time.Duration) time.Duration { return time.Duration(float64(d) * f.pace) }
 
 func (t *Table) waitForBudget() string {
 	for {
-		day := t.now().UTC().Format("2006-01-02")
+		day := utcDay(t.now())
 		spent := t.reserve(day)
 		if spent {
 			if t.notice.Kind == NoticeCap {
@@ -193,7 +188,7 @@ func (t *Table) waitForBudget() string {
 			return day
 		}
 		if t.notice.Kind != NoticeCap {
-			log.Printf("Daily call cap reached (%d), table %s stopped", t.dailyCallCap, t.cfg.key())
+			log.Printf("Daily call cap reached (%d), table %s stopped", t.floor.dailyCallCap, t.cfg.key())
 			t.setNotice(TableNoticePayload{
 				Kind:      NoticeCap,
 				Message:   "Daily LLM call limit reached.",
