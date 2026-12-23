@@ -112,3 +112,29 @@ test('on a phone 320 wide with four tables, no tab is wider than the window and 
     await expect.poll(fits).toEqual(whole);
   }
 });
+
+for (const width of [320, 393]) {
+  test(`on a phone ${width} wide, Trends at rest has nothing to scroll sideways and no fade at its right edge, and Matchups, whose table is wider than its card, has one`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 852 });
+    await routeToFrozenEngine(page);
+    await page.goto('/');
+    const plot = page.locator('#race-panel [role=group]').filter({ has: page.locator('[data-pill]') });
+    const trends = page.locator('#race-panel .panel-scroll'), matchups = page.locator('#pairwise-card .panel-scroll');
+    const past = (card: Locator) => card.evaluate(el => el.scrollWidth - el.clientWidth);
+    const atRest = () => plot.evaluate((el, ms) => new Promise<boolean>(done => {
+      const was = el.getBoundingClientRect().width;
+      setTimeout(() => done(el.getBoundingClientRect().width === was), ms);
+    }), 700);
+    await expect(async () => {
+      await page.locator('[data-tab-bar]').getByRole('button', { name: 'Stats' }).tap({ timeout: 2000 });
+      await expect(plot).toBeInViewport({ timeout: 3000 });
+    }).toPass();
+    await expect.poll(atRest).toBe(true);
+    expect(await past(trends)).toBe(0);
+    await expect(trends).toHaveCSS('mask-image', 'none', { timeout: 1000 });
+    await page.locator('#pairwise').evaluate(el => el.scrollIntoView({ behavior: 'instant' }));
+    await expect(matchups).toBeInViewport();
+    await expect.poll(() => past(matchups)).toBeGreaterThan(1);
+    await expect(matchups).toHaveCSS('mask-image', /linear-gradient/);
+  });
+}
