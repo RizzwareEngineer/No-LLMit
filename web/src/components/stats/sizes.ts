@@ -19,7 +19,7 @@ export const WIDE_VARS = {
   '--r1-max': `calc((var(--block-w) - 32px) * ${(H / W).toFixed(5)} + ${TILE_FRAME}px)`,
   '--row2': muRow('var(--rows)', 'var(--block-w)', 'var(--col2)', 'var(--block-w) - var(--spacing-s3)', 'var(--names)', MU_SIDES, MU_V, 'var(--r1-max)'),
   '--row1': 'min(var(--rows) - var(--row2), var(--r1-max))',
-  '--mini-row': `calc((var(--row2) - ${TILE_FRAME}px) / 10)`,
+  '--mini-row': `calc((var(--row2) - ${TILE_FRAME}px) / ${SEATS + 1})`,
   '--block-h': 'calc(var(--row1) + var(--spacing-s3) + var(--row2))',
   '--mu-col': muColumn('var(--block-w) - var(--spacing-s3)', 'var(--row2)', 'var(--names)', MU_SIDES, MU_V, gaps(SEATS)),
   '--mu-w': `calc(var(--mu-col) - ${MU_SIDES}px)`,
