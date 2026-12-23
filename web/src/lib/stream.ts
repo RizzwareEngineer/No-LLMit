@@ -88,7 +88,7 @@ const buttonOf = ({ buttonCards, buttonWinner }: TablePayload): ButtonDeterminat
 
 function viewOf(held: TableView | undefined, row: TablePayload, ahead: number): TableView {
   const { state, turn } = row, was = held?.gameState;
-  const heldTurn = turn && was?.handNumber === state.handNumber && held?.display?.turn === turn.turn && (held.clock?.startedAt ?? turn.startedAt) === turn.startedAt ? held : undefined;
+  const heldTurn = turn && held?.display?.turn === turn.turn && held.clock?.startedAt === turn.startedAt ? held : undefined;
   const clock = turn?.budgetMs
     ? { id: heldTurn?.clock?.id ?? ++clockIds, budgetMs: turn.budgetMs, startedAt: turn.startedAt, stoppedAt: turn.move?.at ?? null, ahead: heldTurn?.clock?.ahead ?? ahead }
     : null;

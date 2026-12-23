@@ -610,3 +610,39 @@ func seat(tbl *Table) {
 		Stakes:        game.Stakes{SmallBlind: tbl.cfg.SmallBlind, BigBlind: tbl.cfg.BigBlind},
 	})
 }
+
+func TestAFinishedHandSaysWhenTheNextOneIsDealt(t *testing.T) {
+	defer func(old func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error)) {
+		askLLM = old
+	}(askLLM)
+	askLLM = func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
+		r := reply("FOLD", 0)
+		return &r, nil
+	}
+	tbl := testTable(t)
+	tbl.pause = func(time.Duration) {}
+	tbl.setPace(0.1)
+	tbl.gs = game.NewGame(game.GameConfig{PlayerNames: []string{"A", "B", "C"}, StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}})
+	if _, err := tbl.dealHand(); err != nil {
+		t.Fatal(err)
+	}
+	rows := watchRows(t, tbl)
+	tbl.playStreets()
+	for _, r := range rows() {
+		want := int64(0)
+		if r.State.Street == "complete" {
+			want = tbl.nextHandAt.UnixMilli()
+		}
+		if r.State.NextHandAt != want {
+			t.Errorf("%s: the next hand is dealt at %d, want %d", r.State.Street, r.State.NextHandAt, want)
+		}
+	}
+	if left := time.Until(tbl.nextHandAt); left < nextHandDelay/10 || left > (postActionDelay+nextHandDelay)/10 {
+		t.Errorf("the next hand is %v away", left)
+	}
+	tbl.nextHandAt = time.Now()
+	tbl.publish()
+	if at := shownRow(t, tbl.hub, tbl.cfg.key()).State.NextHandAt; at != 0 {
+		t.Errorf("a moment that has passed is sent: %d", at)
+	}
+}
