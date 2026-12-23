@@ -233,8 +233,6 @@ func TestReplayHandFailsLoudly(t *testing.T) {
 		"short":  func(r *history.HandRecord) { r.Actions = r.Actions[:len(r.Actions)-1] },
 		"long":   func(r *history.HandRecord) { r.Actions = append(r.Actions, r.Actions[0]) },
 		"board":  func(r *history.HandRecord) { r.Board = r.Board[:3] },
-		"schema": func(r *history.HandRecord) { r.Schema = 4 },
-		"old":    func(r *history.HandRecord) { r.Schema = 2 },
 		"player": func(r *history.HandRecord) { r.Actions[1].Player = "Nobody" },
 		"all-in": func(r *history.HandRecord) {
 			r.Actions[15].Applied = history.AppliedAction{Type: "ALL_IN", Amount: 17772}

@@ -65,10 +65,10 @@ func TestAPotWonByFoldsHoldsOnlyTheCalledChipsAndTheRestIsUncalled(t *testing.T)
 	}
 }
 
-func TestAHandOfSchema3IsReadByEveryReader(t *testing.T) {
+func TestAHandTheEngineRecordsIsReadByEveryReader(t *testing.T) {
 	record, _ := playTable(t, abc, []int{2000, 100, 2000}, nil, nil, sidePotScript())
-	if record.Schema != history.SchemaV3 {
-		t.Fatalf("schema %d, want %d", record.Schema, history.SchemaV3)
+	if record.Schema != history.Schema {
+		t.Fatalf("schema %d, want %d", record.Schema, history.Schema)
 	}
 	line, err := json.Marshal(record)
 	if err != nil {

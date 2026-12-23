@@ -192,7 +192,7 @@ func TestLoadSupabaseHandsPagesByStartAndHandIDWithASmallRowCap(t *testing.T) {
 			if afterAt != "" && (at(i) < afterAt || at(i) == afterAt && id <= afterID) {
 				continue
 			}
-			rows = append(rows, fmt.Sprintf(`{"hand_id":%q,"started_at":%q,"doc":{"hand_id":%q}}`, id, at(i), id))
+			rows = append(rows, fmt.Sprintf(`{"hand_id":%q,"started_at":%q,"doc":{"schema":%d,"hand_id":%q}}`, id, at(i), history.Schema, id))
 		}
 		w.Write([]byte("[" + strings.Join(rows, ",") + "]"))
 	}))
