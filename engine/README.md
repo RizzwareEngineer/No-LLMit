@@ -20,7 +20,7 @@ The Go server that runs the poker tables, asks the LLM service for every move an
 - `/health`: `{"status":"ok"}`.
 - `/api/stats/timeline`: the timeline of the stats, all time.
 - `/api/usage`: calls today, cap, opening hours, open streams, and the LLM service's provider and spend.
-- `/api/waitlist`: `GET` returns the count, `POST {"email": ...}` adds an address to the dataset waitlist.
+- `/api/waitlist`: `GET` returns the count, `POST {"email": ...}` adds an address to the dataset waitlist (package `waitlist/`). It takes five tries an hour from one visitor. Here and on the stream a visitor is the `X-Real-IP` that the host sets; without that header nobody is limited.
 
 ## Environment
 

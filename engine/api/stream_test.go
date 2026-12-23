@@ -316,7 +316,7 @@ func TestStreamCapIs50PerAddress(t *testing.T) {
 	h := newHub()
 	h.addrs["1.2.3.4"] = 50
 	h.addrs["9.9.9.9"] = 49
-	srv := httptest.NewServer(http.HandlerFunc(h.handleStream))
+	srv := httptest.NewServer(fromVisitor(http.HandlerFunc(h.handleStream)))
 	defer srv.Close()
 	for _, c := range []struct {
 		addr string

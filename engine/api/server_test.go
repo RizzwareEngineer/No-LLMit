@@ -261,7 +261,7 @@ func foldingModels() fakeModels {
 func TestTheSettingsReachTheServer(t *testing.T) {
 	c, err := LoadConfig(from(map[string]string{
 		"DAILY_CALL_CAP": "7", "TABLE_OPEN_HOUR": "9", "TABLE_CLOSE_HOUR": "21", "TABLE_TIMEZONE": "America/New_York",
-		"FIXTURE_SEED": "11", "WAITLIST_DAILY_MAX": "1", "SITE_URL": "https://site.example",
+		"FIXTURE_SEED": "11", "WAITLIST_DAILY_MAX": "1", "SITE_URL": "https://site.example/",
 	}))
 	if err != nil {
 		t.Fatal(err)
@@ -307,6 +307,60 @@ func TestTheSettingsReachTheServer(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestAVisitorIsCountedByTheAddressTheHostNamesAndNotCountedWithoutOne(t *testing.T) {
+	s := NewServer(Config{WaitlistDailyMax: 1000}, foldingModels(), store.Open(store.Config{}))
+	site := s.routes()
+	visit := func(method, path, body string, header http.Header) int {
+		ctx, leave := context.WithCancel(context.Background())
+		leave()
+		r := httptest.NewRequest(method, path, strings.NewReader(body)).WithContext(ctx)
+		r.Header = header
+		r.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		site.ServeHTTP(deadlineWriter{w}, r)
+		return w.Code
+	}
+	people := 0
+	signUp := func(header http.Header) int {
+		people++
+		return visit("POST", "/api/waitlist", fmt.Sprintf(`{"email":"p%d@example.com"}`, people), header)
+	}
+	realIP := func(addr string) http.Header { return http.Header{"X-Real-Ip": {addr}} }
+	s.floor.hub.addrs = map[string]int{"203.0.113.7": maxStreamsPerAddr, "2001:db8:1:2::/64": maxStreamsPerAddr}
+	for _, c := range []struct {
+		name         string
+		from         func(i int) http.Header
+		sixth, watch int
+	}{
+		{"one address", func(int) http.Header { return realIP("203.0.113.7") }, 429, 429},
+		{"one address with spaces around it", func(int) http.Header { return realIP(" 203.0.113.8 ") }, 429, 200},
+		{"one /64", func(i int) http.Header { return realIP(fmt.Sprintf("2001:db8:1:2::%x", i+1)) }, 429, 429},
+		{"a new /64 each time", func(i int) http.Header { return realIP(fmt.Sprintf("2001:db8:1:%x::1", i+3)) }, 201, 200},
+		{"IPv4 written as IPv6", func(i int) http.Header { return realIP(fmt.Sprintf("::ffff:198.51.100.%d", i)) }, 201, 200},
+		{"no proxy in front", func(int) http.Header { return http.Header{} }, 201, 200},
+		{"headers a visitor can write", func(int) http.Header {
+			return http.Header{"X-Forwarded-For": {"203.0.113.7"}, "Forwarded": {"for=203.0.113.7"}, "True-Client-Ip": {"203.0.113.7"}}
+		}, 201, 200},
+		{"one address behind changing headers", func(i int) http.Header {
+			h := realIP("203.0.113.9")
+			h.Set("X-Forwarded-For", fmt.Sprintf("198.51.100.%d", i))
+			return h
+		}, 429, 200},
+	} {
+		for i := range 5 {
+			if code := signUp(c.from(i)); code != http.StatusCreated {
+				t.Errorf("%s: sign-up %d gives %d, want 201", c.name, i+1, code)
+			}
+		}
+		if code := signUp(c.from(5)); code != c.sixth {
+			t.Errorf("%s: the sixth sign-up gives %d, want %d", c.name, code, c.sixth)
+		}
+		if code := visit("GET", "/live", "", c.from(6)); code != c.watch {
+			t.Errorf("%s: the stream gives %d, want %d", c.name, code, c.watch)
+		}
+	}
 }
 
 type heldSaver struct {

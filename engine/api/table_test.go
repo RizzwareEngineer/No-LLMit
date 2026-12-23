@@ -11,6 +11,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"runtime"
 	"slices"
@@ -135,6 +136,14 @@ func TestTheLineupWaitsForAStartingService(t *testing.T) {
 			t.Errorf("21 calls took %v, want 5 s between two", took)
 		}
 	})
+}
+
+type answeredHere struct{ handler http.Handler }
+
+func (a answeredHere) RoundTrip(r *http.Request) (*http.Response, error) {
+	w := httptest.NewRecorder()
+	a.handler.ServeHTTP(w, r)
+	return w.Result(), nil
 }
 
 func TestAServiceThatDoesNotSayHowManyCallsATurnTakesSeatsNobodyAndIsAskedAgain(t *testing.T) {
