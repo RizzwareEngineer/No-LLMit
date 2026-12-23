@@ -360,21 +360,21 @@ for (const panel of ['#race-panel', '#stats-panel', '#pairwise-panel']) {
     await page.goto('/');
     await showStats(page);
     const at = await middleOf(page, panel);
+    let second: Promise<void> | undefined;
+    await page.route('**/opening-ends', async route => {
+      second = page.mouse.click(...at);
+      await route.fulfill();
+    });
     await page.evaluate(() => window.addEventListener('glideend', () => {
-      const { scheduling } = navigator as unknown as { scheduling: { isInputPending: () => boolean } };
-      const busyUntil = (done: () => boolean) => { while (!done()); };
-      console.log('busy');
-      const start = performance.now();
-      busyUntil(() => scheduling.isInputPending() || performance.now() > start + 5000);
-      document.documentElement.dataset.clickWaits = String(scheduling.isInputPending());
-      const clicked = performance.now();
-      busyUntil(() => performance.now() > clicked + 100);
+      const block = new XMLHttpRequest();
+      block.open('GET', '/opening-ends', false);
+      block.send();
+      const ended = performance.now();
+      window.addEventListener('click', e => { document.documentElement.dataset.clickWaited = String(e.timeStamp < ended); }, { capture: true, once: true });
     }, { once: true }));
-    const busy = page.waitForEvent('console', m => m.text() === 'busy');
     await page.mouse.click(...at);
-    await busy;
-    await page.mouse.click(...at);
-    await expect(page.locator('html')).toHaveAttribute('data-click-waits', 'true');
+    await expect(page.locator('html')).toHaveAttribute('data-click-waited', 'true');
+    await second;
     await settled(page);
     await onlyOpen(page, panel);
   });
