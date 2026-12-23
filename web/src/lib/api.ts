@@ -1,10 +1,4 @@
-import type {
-  ButtonCardPayload,
-  GameStatePayload,
-  PlayerStatePayload,
-  StreamFrame,
-  TableNoticePayload,
-} from './contract';
+import type { StreamFrame } from './contract';
 
 export const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080';
 export const SITE_URL = new URL(process.env.NEXT_PUBLIC_SITE_URL || 'https://no-llmit.com');
@@ -20,11 +14,6 @@ const adoptEarly = (): Early | null => {
   if (!s || s.es.readyState === EventSource.CLOSED) { s?.es.close(); return null; }
   return s;
 };
-
-
-export type { ButtonCardPayload, TableNoticePayload };
-export type PlayerState = PlayerStatePayload;
-export type GameState = GameStatePayload;
 
 type ConnectionStatus = 'open' | 'reconnecting' | 'gave_up';
 

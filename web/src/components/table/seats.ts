@@ -1,14 +1,14 @@
-import type { PlayerState } from "@/lib/api";
+import type { PlayerStatePayload } from "@/lib/contract";
 import type { ButtonDetermination, DisplayState } from "@/lib/stream";
 import { SAY, carriesAmount } from "@/lib/actions";
 import { formatAmount } from "@/lib/amounts";
 import type { Win } from "./felt";
 
 export type Hand = { number: number; fillIn: boolean; cardsLandAt: number[][] | undefined };
-export type Seat = { seat: number; player: PlayerState; position: string; active: boolean; allIn: boolean; chance: number | null | undefined; win: Win | undefined; hand: Hand };
+export type Seat = { seat: number; player: PlayerStatePayload; position: string; active: boolean; allIn: boolean; chance: number | null | undefined; win: Win | undefined; hand: Hand };
 
 type TableNow = {
-  players: readonly PlayerState[];
+  players: readonly PlayerStatePayload[];
   currentPlayerIdx: number;
   winnersByIdx: Record<number, Win>;
   buttonDetermination: ButtonDetermination | null;

@@ -8,7 +8,7 @@ import AllInPlate from "./AllInPlate";
 import HoleCards from "./HoleCards";
 import { type Seat, chanceText, statusWord } from "./seats";
 import { useFirstFillIn } from "./useFirstFillIn";
-import type { PlayerState } from "@/lib/api";
+import type { PlayerStatePayload } from "@/lib/contract";
 import { formatAmount, useBigBlind } from "@/lib/amounts";
 import { positionOf } from "@/lib/positions";
 import { SEAT_GAP, SEAT_LOGO } from "@/lib/tableSizes";
@@ -26,7 +26,7 @@ function PositionBadge({ position }: { position: string }) {
   );
 }
 
-function LastMove({ player: { status, currentBet, lastAction, lastAmount = 0, acted }, position, thinking }: { player: PlayerState; position: string; thinking: boolean }) {
+function LastMove({ player: { status, currentBet, lastAction, lastAmount = 0, acted }, position, thinking }: { player: PlayerStatePayload; position: string; thinking: boolean }) {
   const bb = useBigBlind();
   if (lastAction && acted) return (
     <div className="flex flex-row items-center gap-s1 min-w-0 overflow-hidden">

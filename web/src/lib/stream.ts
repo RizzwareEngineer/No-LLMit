@@ -1,5 +1,4 @@
-import type { ButtonCardPayload, GameState, TableNoticePayload } from './api';
-import type { LegalAction, ParsedAction, StatsChangePayload, StreamFrame, TablePayload, TurnPayload } from './contract';
+import type { ButtonCardPayload, GameStatePayload, LegalAction, ParsedAction, StatsChangePayload, StreamFrame, TableNoticePayload, TablePayload, TurnPayload } from './contract';
 import type { StatsResponse } from './stats';
 
 type DisplayPhase = 'thinking' | 'reasoning' | 'revealed';
@@ -29,7 +28,7 @@ export interface ButtonDetermination {
 
 export interface TableView {
   key: string;
-  gameState: GameState | null;
+  gameState: GameStatePayload | null;
   notice: TableNoticePayload | null;
   display: DisplayState | null;
   clock: Clock | null;
@@ -98,7 +97,7 @@ const clockOf = (held: Clock | null | undefined, { budgetMs, startedAt, move }: 
   ? { id: held?.id ?? ++clockIds, budgetMs, startedAt, stoppedAt: move?.at ?? null, ahead: held?.ahead ?? ahead }
   : null);
 
-function dealAtOf(held: TableView | undefined, { nextHandAt }: GameState, ahead: number) {
+function dealAtOf(held: TableView | undefined, { nextHandAt }: GameStatePayload, ahead: number) {
   if (!nextHandAt) return null;
   return held?.gameState?.nextHandAt === nextHandAt ? held.dealAt : nextHandAt + ahead;
 }

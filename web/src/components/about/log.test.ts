@@ -1,15 +1,14 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { assert, test } from 'vitest';
 import { frameOf, moveOf, rowOf, turnOf } from '../../../tests/fixture/rows';
-import type { GameState, PlayerState } from '@/lib/api';
-import type { StreamFrame } from '@/lib/contract';
+import type { GameStatePayload, PlayerStatePayload, StreamFrame } from '@/lib/contract';
 import { type Tables, applyTables } from '@/lib/stream';
 import { cellText, reasonOf } from './rowWords';
 import { type DataLog, type Saw, EMPTY_LOG, LOG_MAX, logDecisions, newestOn, promptOn, replyOn, replyText, sawOf, tableShape } from './log';
 import { EXAMPLE_USER_PROMPT } from './systemPrompt';
 
-const player = (i: number, o: Partial<PlayerState> = {}): PlayerState => ({ id: `p${i}`, name: `M${i}`, stack: 2000, status: 'active', currentBet: 0, isButton: false, position: '', winnings: 0, ...o });
-const state = (hand = 7, street = 'preflop'): GameState => ({
+const player = (i: number, o: Partial<PlayerStatePayload> = {}): PlayerStatePayload => ({ id: `p${i}`, name: `M${i}`, stack: 2000, status: 'active', currentBet: 0, isButton: false, position: '', winnings: 0, ...o });
+const state = (hand = 7, street = 'preflop'): GameStatePayload => ({
   handNumber: hand, street, pot: 15, communityCards: [], currentPlayerIdx: 2,
   players: Array.from({ length: 9 }, (_, i) => player(i)), stakes: { smallBlind: 5, bigBlind: 10 }, gameStartTime: '',
 });
@@ -25,9 +24,9 @@ function play(frames: StreamFrame[]) {
   return { log, logs };
 }
 
-const dealt = (t: string, gs: GameState) => frameOf({ [t]: rowOf(gs) });
-const think = (t: string, gs: GameState, turn: number, idx: number) => frameOf({ [t]: rowOf(gs, { turn: turnOf(turn, idx, `M${idx}`) }) });
-const act = (t: string, gs: GameState, turn: number, idx: number, action: string, amount: number, reason = 'why', applied = false) =>
+const dealt = (t: string, gs: GameStatePayload) => frameOf({ [t]: rowOf(gs) });
+const think = (t: string, gs: GameStatePayload, turn: number, idx: number) => frameOf({ [t]: rowOf(gs, { turn: turnOf(turn, idx, `M${idx}`) }) });
+const act = (t: string, gs: GameStatePayload, turn: number, idx: number, action: string, amount: number, reason = 'why', applied = false) =>
   frameOf({ [t]: rowOf(gs, { turn: turnOf(turn, idx, `M${idx}`, { move: moveOf(action, amount, reason, { replies: [`REASON: ${reason}`], parsed: { action, amount, reason } }), applied }) }) });
 
 test('a decision becomes a row when its reply arrives, newest first, with the fields the engine records', () => {
@@ -79,7 +78,7 @@ test('rows from every table, at most LOG_MAX kept, enough to fill the tallest fr
 });
 
 const T1 = '5-10-200bb', T2 = '25-50-200bb';
-const answered = (t: string, gs: GameState, turn: number, idx: number, applied = false) => frameOf({ [t]: rowOf(gs, { turn: turnOf(turn, idx, `M${idx}`, {
+const answered = (t: string, gs: GameStatePayload, turn: number, idx: number, applied = false) => frameOf({ [t]: rowOf(gs, { turn: turnOf(turn, idx, `M${idx}`, {
   prompt: EXAMPLE_USER_PROMPT, applied, move: moveOf('CALL', 100, 'Ahead.', { replies: [`ACTION: call\nAMOUNT: 0\nREASON: Ahead ${turn}.`], parsed: { action: 'CALL', amount: 0, reason: `Ahead ${turn}.` } }),
 }) }) });
 const lastReply = (log: DataLog, table: string) => replyOn(log, table)?.replies.at(-1)?.split('\n').at(-1);
@@ -92,7 +91,7 @@ function shownAt(frames: StreamFrame[], table = T1) {
     return { asked: promptOn(log, table, tables[table]?.display ?? null), answered: replyOn(log, table) };
   });
 }
-const asks = (t: string, gs: GameState, turn: number, idx: number, prompt?: string) => frameOf({ [t]: rowOf(gs, { turn: turnOf(turn, idx, `M${idx}`, { prompt }) }) });
+const asks = (t: string, gs: GameStatePayload, turn: number, idx: number, prompt?: string) => frameOf({ [t]: rowOf(gs, { turn: turnOf(turn, idx, `M${idx}`, { prompt }) }) });
 
 test('before any decision there is no prompt and no reply; a turn gives its prompt at once, its move gives the reply, and the result keeps the same row', () => {
   const seen = shownAt([dealt(T1, state(7)), asks(T1, state(7), 1, 2, EXAMPLE_USER_PROMPT), answered(T1, state(7), 1, 2), answered(T1, state(7), 1, 2, true)]);

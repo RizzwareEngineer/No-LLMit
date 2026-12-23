@@ -1,13 +1,13 @@
 import type { PokerTableProps } from './PokerTable';
-import type { GameState } from '@/lib/api';
+import type { GameStatePayload } from '@/lib/contract';
 import type { TableView } from '@/lib/stream';
 
 type Winners = Record<number, { amount: number; handDesc: string }>;
-const NO_PLAYERS: GameState['players'] = [], NO_CARDS: string[] = [], NO_WINNERS: Winners = {};
+const NO_PLAYERS: GameStatePayload['players'] = [], NO_CARDS: string[] = [], NO_WINNERS: Winners = {};
 
-const known = new WeakMap<GameState, Winners>();
+const known = new WeakMap<GameStatePayload, Winners>();
 
-function winnersOf(game: GameState): Winners {
+function winnersOf(game: GameStatePayload): Winners {
   if (!game.winners?.length) return NO_WINNERS;
   const held = known.get(game);
   if (held) return held;

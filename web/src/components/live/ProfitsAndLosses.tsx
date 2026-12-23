@@ -4,7 +4,7 @@ import { memo } from "react";
 import { motion } from "motion/react";
 import { CaretDown, CaretUp } from "@phosphor-icons/react";
 import LLMLogo from "@/components/LLMLogo";
-import { PlayerState } from "@/lib/api";
+import type { PlayerStatePayload } from "@/lib/contract";
 import { formatAmount, useAmountTexts, useBigBlind } from "@/lib/amounts";
 import { Held } from "@/components/ui";
 import { useRememberedBox } from "@/lib/boxes";
@@ -14,7 +14,7 @@ import { rankByWinnings } from '@/lib/sorting';
 import { MUTED, SHADOW, TEXT } from '@/lib/tokens';
 
 interface WinningsPanelProps {
-  players: PlayerState[];
+  players: PlayerStatePayload[];
 }
 
 export default memo(ProfitsAndLosses);
@@ -43,7 +43,7 @@ function ProfitsAndLosses({ players }: WinningsPanelProps) {
   );
 }
 
-function RankingItem({ player, rank }: { player: PlayerState; rank: number }) {
+function RankingItem({ player, rank }: { player: PlayerStatePayload; rank: number }) {
   const bb = useBigBlind();
   const winnings = player.winnings || 0;
   const color = netColor(winnings);
@@ -81,7 +81,7 @@ function Placeholder() {
   );
 }
 
-function Rankings({ players }: { players: PlayerState[] }) {
+function Rankings({ players }: { players: PlayerStatePayload[] }) {
   const ranked = rankByWinnings(players);
 
   return (

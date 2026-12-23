@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { frameOf, rowOf } from '../../tests/fixture/rows';
-import type { GameState } from './api';
-import type { StreamFrame } from './contract';
+import type { GameStatePayload, StreamFrame } from './contract';
 import { applyTables, listed, tableFor } from './stream';
 import { DEFAULT_TABLE, defaultTableOf } from './tableSwitches';
 import { byStakesThenDepth, sortKeys, specOfKey } from './tables';
 
-const stateOf = (smallBlind: number, bigBlind: number, more: Partial<GameState> = {}) => ({ handNumber: 1, players: [], stakes: { smallBlind, bigBlind }, ...more }) as unknown as GameState;
+const stateOf = (smallBlind: number, bigBlind: number, more: Partial<GameStatePayload> = {}) => ({ handNumber: 1, players: [], stakes: { smallBlind, bigBlind }, ...more }) as unknown as GameStatePayload;
 const LINEUP: [string, number, number, number][] = [['1-2-200bb', 1, 2, 400], ['5-10-200bb', 5, 10, 2000], ['25-50-200bb', 25, 50, 10000], ['50-100-100bb', 50, 100, 10000]];
 const everyTable = (lineup: typeof LINEUP, off: string[] = []): StreamFrame =>
   frameOf(Object.fromEntries(lineup.map(([key, sb, bb, startingStack]) => [key, rowOf(stateOf(sb, bb), { startingStack, ...(off.includes(key) ? { off: true } : {}) })])), 0, { all: true });

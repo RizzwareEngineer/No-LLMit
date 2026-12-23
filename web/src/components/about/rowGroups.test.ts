@@ -2,8 +2,7 @@ import { assert, test } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { frameOf, moveOf, rowOf, turnOf } from '../../../tests/fixture/rows';
-import type { GameState, PlayerState } from '@/lib/api';
-import type { MovePayload, TablePayload, TurnPayload } from '@/lib/contract';
+import type { GameStatePayload, MovePayload, PlayerStatePayload, TablePayload, TurnPayload } from '@/lib/contract';
 import { type Tables, applyTables } from '@/lib/stream';
 import { EXAMPLE, EXAMPLE_ROW, datasetWord, rowGroups, shortPrompt, PROMPT_SHOWN } from './rowGroups';
 import { cellText, didOf, reasonOf } from './rowWords';
@@ -13,8 +12,8 @@ import { EXAMPLE_REPLY, EXAMPLE_USER_PROMPT } from './systemPrompt';
 const T = '5-10-200bb';
 const PROMPT = 'Blinds 5/10.\n\nYou are Player 3 (UTG), 2,000 (200 BB), holding Ah Kd.\n\nLegal actions: fold, call 10, raise to 20–2,000, raise all-in 2,000.';
 const REPLY = 'ACTION: raise\nAMOUNT: 30\nREASON: Ace-king opens from early position.';
-const player = (i: number, o: Partial<PlayerState> = {}): PlayerState => ({ id: `p${i}`, name: `M${i}`, stack: 2000, status: 'active', currentBet: 0, isButton: false, position: '', winnings: 0, ...o });
-const state = (hand = 7): GameState => ({
+const player = (i: number, o: Partial<PlayerStatePayload> = {}): PlayerStatePayload => ({ id: `p${i}`, name: `M${i}`, stack: 2000, status: 'active', currentBet: 0, isButton: false, position: '', winnings: 0, ...o });
+const state = (hand = 7): GameStatePayload => ({
   handNumber: hand, street: 'preflop', pot: 15, communityCards: [], currentPlayerIdx: 2,
   players: [player(0, { currentBet: 5 }), player(1, { currentBet: 10 }), player(2), player(3), player(4), player(5), player(6), player(7), player(8)],
   stakes: { smallBlind: 5, bigBlind: 10 }, gameStartTime: '',

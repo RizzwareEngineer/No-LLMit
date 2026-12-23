@@ -1,12 +1,11 @@
 import { assert, test } from 'vitest';
 import { rowOf, turnOf, moveOf, frameOf } from '../../../tests/fixture/rows';
-import type { GameState, PlayerState } from '@/lib/api';
-import type { TablePayload, WinnerPayload } from '@/lib/contract';
+import type { GameStatePayload, PlayerStatePayload, TablePayload, WinnerPayload } from '@/lib/contract';
 import { EMPTY_TABLE, applyTables } from '@/lib/stream';
 import { tableProps } from './tableProps';
 
-const player = (i: number, o: Partial<PlayerState> = {}): PlayerState => ({ id: `p${i}`, name: `M${i}`, stack: 2000, status: 'active', currentBet: 0, isButton: false, position: '', winnings: 0, ...o });
-const state = (o: Partial<GameState> = {}): GameState => ({
+const player = (i: number, o: Partial<PlayerStatePayload> = {}): PlayerStatePayload => ({ id: `p${i}`, name: `M${i}`, stack: 2000, status: 'active', currentBet: 0, isButton: false, position: '', winnings: 0, ...o });
+const state = (o: Partial<GameStatePayload> = {}): GameStatePayload => ({
   handNumber: 7, street: 'flop', pot: 4000, communityCards: ['5d', 'Kh', 'Ts'], currentPlayerIdx: 2,
   players: [0, 1, 2].map(i => player(i)), stakes: { smallBlind: 5, bigBlind: 10 }, gameStartTime: '', ...o,
 });
