@@ -105,79 +105,81 @@ func contributions(h history.HandRecord) map[int]int {
 }
 
 func expectedWinnings(holes [][]game.Card, board []game.Card, pots []game.Pot) []float64 {
-	used := map[game.Card]bool{}
-	for _, c := range board {
-		used[c] = true
+	s := newShowdown(holes, board, pots)
+	boards := 0
+	forEachRunOut(unseenCards(holes, board), 5-len(board), func(runOut []game.Card) {
+		boards++
+		s.score(runOut)
+	})
+	for i := range s.won {
+		s.won[i] /= float64(boards)
 	}
-	for _, h := range holes {
-		for _, c := range h {
-			used[c] = true
-		}
-	}
-	var deck []game.Card
-	for s := game.Hearts; s <= game.Spades; s++ {
-		for r := game.Two; r <= game.Ace; r++ {
-			if c := (game.Card{Rank: r, Suit: s}); !used[c] {
-				deck = append(deck, c)
-			}
-		}
-	}
+	return s.won
+}
 
-	won := make([]float64, len(holes))
-	ranks := make([]int, len(holes))
-	best := make([]int, 0, len(holes))
-	cards := make([][7]game.Card, len(holes))
-	for i, h := range holes {
-		copy(cards[i][:], h)
-		copy(cards[i][2:], board)
-	}
-	known := 2 + len(board)
-	runs := 0
-	score := func(extra ...game.Card) {
-		runs++
-		for i := range holes {
-			copy(cards[i][known:], extra)
-			ranks[i] = game.HandRank(cards[i][:])
-		}
-		for _, p := range pots {
-			best = game.BestAmong(p.EligiblePlayers, ranks, best)
-			for _, i := range best {
-				won[i] += float64(p.Amount) / float64(len(best))
-			}
-		}
-	}
+func unseenCards(holes [][]game.Card, board []game.Card) []game.Card {
+	seen := slices.Concat(slices.Concat(holes...), board)
+	return slices.DeleteFunc(game.FullDeck(), func(c game.Card) bool { return slices.Contains(seen, c) })
+}
 
-	need := 5 - len(board)
-	var two [2]game.Card
-	switch need {
+func forEachRunOut(deck []game.Card, size int, visit func([]game.Card)) {
+	switch size {
 	case 0:
-		score()
+		visit(nil)
 	case 1:
-		for _, c := range deck {
-			two[0] = c
-			score(two[:1]...)
+		for i := range deck {
+			visit(deck[i : i+1])
 		}
 	case 2:
-		for i := range deck {
-			for j := i + 1; j < len(deck); j++ {
-				two[0], two[1] = deck[i], deck[j]
-				score(two[:]...)
+		pair := make([]game.Card, 2)
+		for i, first := range deck {
+			for _, second := range deck[i+1:] {
+				pair[0], pair[1] = first, second
+				visit(pair)
 			}
 		}
 	default:
 		rng := rand.New(rand.NewSource(1))
-		for n := 0; n < preflopSamples; n++ {
-			for k := 0; k < need; k++ {
+		for range preflopSamples {
+			for k := range size {
 				j := k + rng.Intn(len(deck)-k)
 				deck[k], deck[j] = deck[j], deck[k]
 			}
-			score(deck[:need]...)
+			visit(deck[:size])
 		}
 	}
-	for i := range won {
-		won[i] /= float64(runs)
+}
+
+type showdown struct {
+	pots  []game.Pot
+	hands [][7]game.Card
+	ranks []int
+	best  []int
+	won   []float64
+}
+
+func newShowdown(holes [][]game.Card, board []game.Card, pots []game.Pot) *showdown {
+	n := len(holes)
+	s := &showdown{pots: pots, hands: make([][7]game.Card, n), ranks: make([]int, n), best: make([]int, 0, n), won: make([]float64, n)}
+	for i, h := range holes {
+		copy(s.hands[i][:], h)
+		copy(s.hands[i][2:], board)
 	}
-	return won
+	return s
+}
+
+func (s *showdown) score(runOut []game.Card) {
+	for i := range s.hands {
+		hand := s.hands[i][:]
+		copy(hand[len(hand)-len(runOut):], runOut)
+		s.ranks[i] = game.HandRank(hand)
+	}
+	for _, p := range s.pots {
+		s.best = game.BestAmong(p.EligiblePlayers, s.ranks, s.best)
+		for _, i := range s.best {
+			s.won[i] += float64(p.Amount) / float64(len(s.best))
+		}
+	}
 }
 
 func parseCards(ss []string) ([]game.Card, error) {
