@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unique"
 
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
 	"github.com/rizzwareengineer/no-LLMit/engine/stats"
@@ -43,10 +44,10 @@ type batch struct {
 	rebuild bool
 }
 
-func (c *statsCache) take(all bool) batch {
+func (c *statsCache) take() batch {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	b := batch{start: c.applied, rebuild: all || c.rebuild}
+	b := batch{start: c.applied, rebuild: c.rebuild}
 	if b.rebuild {
 		b.start = 0
 	}
@@ -59,42 +60,25 @@ func (c *statsCache) take(all bool) batch {
 }
 
 func (c *statsCache) tag(h stats.Hand) stats.Hand {
-	if !slices.ContainsFunc(c.tables, func(t *Table) bool { return t.cfg.key() == h.TableKey }) {
-		h.TableKey = ""
+	if !slices.ContainsFunc(c.tables, func(t *Table) bool { return t.cfg.key() == h.TableKey.Value() }) {
+		h.TableKey = unique.Make("")
 	}
 	return h
 }
 
-func (c *statsCache) blinds(hands []stats.Hand) []int {
-	out := stats.Blinds(hands)
-	for _, t := range c.tables {
-		out = append(out, t.cfg.BigBlind)
-	}
-	return out
-}
-
 func (c *statsCache) recompute() {
-	work := c.take(false)
+	work := c.take()
 	c.bmu.Lock()
 	b := c.builder
-	if !work.rebuild && b != nil {
-		for _, h := range work.hands {
-			work.rebuild = work.rebuild || !b.HasBlind(h.BigBlind)
-		}
-		if work.rebuild && work.start > 0 {
-			work = c.take(true)
-		}
-	}
 	if !work.rebuild && b != nil && len(work.hands) == 0 {
 		c.bmu.Unlock()
 		return
 	}
-	hands := work.hands
 	if work.rebuild || b == nil {
-		b = stats.NewBuilder(c.blinds(hands)...)
+		b = stats.NewBuilder()
 		c.builder = b
 	}
-	for _, h := range hands {
+	for _, h := range work.hands {
 		b.Add(h)
 	}
 	allStats := roundStats(b.Stats())

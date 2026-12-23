@@ -239,8 +239,7 @@ export interface TimelinePayload {
   lineups: number[][];
   tables: string[];
   lineup_tables: number[];
-  hand_tables: string;
-  hand_table_width: number;
+  hand_tables: number[];
   table_matchups: FiveColumnRows;
   table_nets: FourColumnRows;
 }

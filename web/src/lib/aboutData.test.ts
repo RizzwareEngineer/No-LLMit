@@ -1,3 +1,4 @@
+import { readFileSync, readdirSync } from 'node:fs';
 import { assert, test } from 'vitest';
 import { frameOf, moveOf, rowOf, turnOf } from '../../tests/fixture/rows';
 import type { GameState, PlayerState } from './api';
@@ -264,6 +265,35 @@ test('without a prompt, what it saw comes from the table the stream drew', () =>
   st.players[3] = { ...st.players[3], currentBet: 40 };
   const { log } = play([think(T, st, 1, 2), act(T, st, 1, 2, 'FOLD', 0)]);
   assert.strictEqual(cellText(log.rows[0], 'saw'), '10♦ 7♣ · cutoff · flop 5♦ K♥ 10♠ · pot 12 BB · to call 4 BB · stack 150 BB');
+});
+
+test('without a prompt, a player facing a bet that covers the stack has the stack to call, not more', () => {
+  const T = '5-10-200bb';
+  const st = state(7, 'flop');
+  st.players[2] = { ...st.players[2], stack: 240, currentBet: 10 };
+  st.players[3] = { ...st.players[3], currentBet: 1000 };
+  const { log } = play([think(T, st, 1, 2), act(T, st, 1, 2, 'FOLD', 0)]);
+  assert.strictEqual(log.rows[0].saw.toCall, 240);
+  assert.strictEqual(log.rows[0].saw.stack, 240);
+});
+
+type EngineRequest = {
+  streets: { street: string; board: string[] }[]; position: string; hole_cards: string[]; pot: number; to_call: number; stack: number; legal_actions: { type: string }[];
+};
+const REQUESTS = new URL('../../../engine/api/testdata/requests/', import.meta.url);
+const PROMPTS = new URL('../../../llm/tests/saved_prompts/', import.meta.url);
+
+test('every prompt the model service rendered from a saved engine request reads back as the table state in that request', () => {
+  const names = readdirSync(PROMPTS).map(f => f.replace(/\.txt$/, ''));
+  assert.isAtLeast(names.length, 8);
+  for (const name of names) {
+    const asked = JSON.parse(readFileSync(new URL(`${name}.json`, REQUESTS), 'utf8')) as EngineRequest;
+    const { street, board } = asked.streets.at(-1)!;
+    assert.deepEqual(sawOf(readFileSync(new URL(`${name}.txt`, PROMPTS), 'utf8'), NO_SAW), {
+      hole: asked.hole_cards, position: asked.position, street, board, pot: asked.pot, toCall: Math.min(asked.to_call, asked.stack), stack: asked.stack,
+      sized: asked.legal_actions.some(a => a.type === 'BET') ? 'bet' : 'raise',
+    }, name);
+  }
 });
 
 test('the bar counts only the tables the engine runs, with one table in the singular', () => {

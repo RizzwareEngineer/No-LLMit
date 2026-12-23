@@ -8,19 +8,18 @@ import (
 )
 
 type Timeline struct {
-	GeneratedAt    time.Time    `json:"generated_at"`
-	Hands          int          `json:"hands"`
-	Models         []string     `json:"models"`
-	ProfileStep    int          `json:"profile_step"`
-	Profiles       Rows[[]any]  `json:"profiles"`
-	Matchups       Rows[[4]int] `json:"matchups"`
-	Lineups        [][]int      `json:"lineups"`
-	Tables         []string     `json:"tables"`
-	LineupTables   []int        `json:"lineup_tables"`
-	HandTables     string       `json:"hand_tables"`
-	HandTableWidth int          `json:"hand_table_width"`
-	TableMatchups  Rows[[5]int] `json:"table_matchups"`
-	TableNets      Rows[[4]int] `json:"table_nets"`
+	GeneratedAt   time.Time    `json:"generated_at"`
+	Hands         int          `json:"hands"`
+	Models        []string     `json:"models"`
+	ProfileStep   int          `json:"profile_step"`
+	Profiles      Rows[[]any]  `json:"profiles"`
+	Matchups      Rows[[4]int] `json:"matchups"`
+	Lineups       [][]int      `json:"lineups"`
+	Tables        []string     `json:"tables"`
+	LineupTables  []int        `json:"lineup_tables"`
+	HandTables    []int        `json:"hand_tables"`
+	TableMatchups Rows[[5]int] `json:"table_matchups"`
+	TableNets     Rows[[4]int] `json:"table_nets"`
 }
 
 type Rows[R any] struct {
@@ -78,7 +77,7 @@ func (b *Builder) Timeline() Timeline {
 		a := b.accs[name]
 		for mb := ma + 1; mb < len(tl.Models); mb++ {
 			if v := a.vs[tl.Models[mb]]; v != nil {
-				b.seriesRows(v.events, bucket, b.ref, func(e, d int) { tl.Matchups.Rows = append(tl.Matchups.Rows, [4]int{e, ma, mb, d}) })
+				b.seriesRows(v.events, bucket, func(e, d int) { tl.Matchups.Rows = append(tl.Matchups.Rows, [4]int{e, ma, mb, d}) })
 			}
 		}
 	}
@@ -90,17 +89,26 @@ func (b *Builder) Timeline() Timeline {
 			if a == nil {
 				continue
 			}
-			b.seriesRows(a.events, bucket, b.ref, func(e, d int) { tl.TableNets.Rows = append(tl.TableNets.Rows, [4]int{e, t, ma, d}) })
+			b.seriesRows(a.events, bucket, func(e, d int) { tl.TableNets.Rows = append(tl.TableNets.Rows, [4]int{e, t, ma, d}) })
 			for mb := ma + 1; mb < len(tl.Models); mb++ {
 				if v := a.vs[tl.Models[mb]]; v != nil {
-					b.seriesRows(v.events, bucket, b.ref, func(e, d int) { tl.TableMatchups.Rows = append(tl.TableMatchups.Rows, [5]int{e, t, ma, mb, d}) })
+					b.seriesRows(v.events, bucket, func(e, d int) { tl.TableMatchups.Rows = append(tl.TableMatchups.Rows, [5]int{e, t, ma, mb, d}) })
 				}
 			}
 		}
 	}
 	slices.SortStableFunc(tl.TableNets.Rows, func(x, y [4]int) int { return x[0] - y[0] })
 	slices.SortStableFunc(tl.TableMatchups.Rows, func(x, y [5]int) int { return x[0] - y[0] })
-	tl.HandTables, tl.HandTableWidth = b.handTables(tindex)
+	tableIndex := func(tid int) int {
+		if tid < 0 {
+			return -1
+		}
+		return tindex[b.tkeys[tid]]
+	}
+	tl.HandTables = make([]int, 0, len(b.byHand))
+	for _, tid := range b.byHand {
+		tl.HandTables = append(tl.HandTables, tableIndex(int(tid)))
+	}
 	tl.Lineups = make([][]int, 0, len(b.lineups))
 	tl.LineupTables = make([]int, 0, len(b.lineups))
 	for _, r := range b.lineups {
@@ -111,47 +119,18 @@ func (b *Builder) Timeline() Timeline {
 		}
 		slices.Sort(row[1:])
 		tl.Lineups = append(tl.Lineups, row)
-		table := -1
-		if r.table >= 0 {
-			table = tindex[b.tkeys[r.table]]
-		}
-		tl.LineupTables = append(tl.LineupTables, table)
+		tl.LineupTables = append(tl.LineupTables, tableIndex(r.table))
 	}
 	return tl
 }
 
-const tableDigits = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
-
-func (b *Builder) handTables(tindex map[string]int) (string, int) {
-	width := 1
-	for n := len(tableDigits); n < len(b.tkeys); n *= len(tableDigits) {
-		width++
-	}
-	out := make([]byte, 0, width*len(b.byHand))
-	for _, tid := range b.byHand {
-		if tid < 0 {
-			for range width {
-				out = append(out, '-')
-			}
-			continue
-		}
-		code := make([]byte, width)
-		for i, t := width-1, tindex[b.tkeys[tid]]; i >= 0; i, t = i-1, t/len(tableDigits) {
-			code[i] = tableDigits[t%len(tableDigits)]
-		}
-		out = append(out, code...)
-	}
-	return string(out), width
-}
-
-func (b *Builder) seriesRows(events []event, step, ref int, emit func(e, d int)) {
+func (b *Builder) seriesRows(events []event, step int, emit func(e, d int)) {
 	if len(events) == 0 {
 		return
 	}
-	chips := b.chipsToBlind(ref)
 	total, sent, cur := 0.0, 0, -1
 	flush := func() {
-		if d := int(math.Round(total)) - sent; d != 0 {
+		if d := b.chips(total) - sent; d != 0 {
 			sent += d
 			emit(cur, d)
 		}
@@ -162,7 +141,7 @@ func (b *Builder) seriesRows(events []event, step, ref int, emit func(e, d int))
 			flush()
 		}
 		cur = e
-		total += ev.raw * chips[ev.bb]
+		total += ev.bbs
 	}
 	flush()
 }

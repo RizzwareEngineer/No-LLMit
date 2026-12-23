@@ -8,7 +8,7 @@ import DonateButton from '@/components/DonateButton';
 import { pageTo } from '@/components/Section';
 import { Tabs } from '@/components/ui';
 import { EXAMPLE_REPLY, EXAMPLE_USER_PROMPT, SYSTEM_PROMPT } from '@/lib/systemPrompt';
-import { CAVEATS, DATASET_DATE, DonationLines, Fact, HANDS_A_DAY, LABEL, RULE, Waitlist } from '@/components/about/content';
+import { CAVEATS, DATASET_DATE, DonationLines, Fact, HANDS_A_DAY, LABEL, RULE, Waitlist, fade } from '@/components/about/content';
 import { LiveTable, useLive, type Mark } from '@/components/about/live';
 import WhyReplay, { type WhySlot } from '@/components/about/why';
 import { DatasetView, useDataLog } from '@/components/about/dataset';
@@ -18,13 +18,14 @@ import { SLIDE_MS, TABLE_CHROME, WHY_GROW, slideFrames, slideOf, type Slide } fr
 import { NO_TURNS, aboutTurns, exampleDecision, exampleRow, promptShown, replySegs, replyShown, rowGroups, type AboutDecision, type ReplyPart } from '@/lib/aboutTurn';
 import { SECTION_LABEL, newestOn, promptSections, rowLabel, type DataRow } from '@/lib/aboutData';
 import { NO_SPOT, everySeat } from '@/lib/aboutSpot';
-import { LOOP_START, STEPS, STEP_MS, detailAfter, loopAfter, loopRuns, loopShows, sheetSide, stepInfo, type Cover, type DetailEvent, type LoopEvent, type Side, type Step } from '@/lib/aboutSteps';
+import { LOOP_START, STEPS, STEP_MS, loopAfter, loopRuns, loopShows, sheetSide, stepInfo, type Cover, type LoopEvent, type Side, type Step } from '@/lib/aboutSteps';
 import { DEFAULT_VIEW, VIEWS, viewAfterKey, type View } from '@/lib/aboutViews';
 import { CONTROL, PILL } from '@/lib/controls';
 import { SPACE } from '@/lib/spacing';
 import { BAR_H } from '@/lib/stageFit';
 import { BLUE, EASE_CURVE, MUTED, TEXT } from '@/lib/tokens';
 import { stakesText } from '@/lib/format';
+import { intersectingNow, useTabVisible } from '@/lib/visible';
 
 export const ABOUT_ROOM = BAR_H + SPACE.s4 + SPACE.s3;
 const EXAMPLE = exampleDecision(EXAMPLE_USER_PROMPT, EXAMPLE_REPLY);
@@ -73,16 +74,19 @@ function Block({ id, title, note, lit = false, dim = false, onHot, pre = true, c
 
 const fieldText = (v: unknown) => (typeof v === 'string' ? JSON.stringify(v) : JSON.stringify(v)?.replace(/,"/g, ', "').replace(/},{/g, '}, {').replace(/":/g, '": ') ?? 'null');
 
-function DetailAction({ step, open, onToggle, ref }: { step: Step; open: boolean; onToggle: () => void; ref: React.Ref<HTMLButtonElement> }) {
+function DetailAction({ step, open, onToggle }: { step: Step; open: boolean; onToggle: () => void }) {
   const info = stepInfo(step);
   return (
-    <button ref={ref} type="button" data-detail-action={step} aria-expanded={open} aria-controls={`about-detail-${step}`} onClick={onToggle}
+    <button type="button" data-detail-action={step} aria-expanded={open} aria-controls={`about-detail-${step}`} onClick={onToggle}
       className={`${PILL.md} gap-s2 bg-white hover:bg-[rgba(35,131,226,0.08)]`} style={{ color: BLUE, borderColor: BLUE }}>
       <Eye size={15} weight="bold" aria-hidden />
       {info.detail}
     </button>
   );
 }
+
+type Opened = { k: Step | 'caveats'; side: Side; row: DataRow | null };
+const openerOf = (k: Opened['k']) => (k === 'caveats' ? '[data-caveats]' : k === 3 ? '[data-more], [data-more-link]' : `[data-detail-action="${k}"]`);
 
 type SheetOf = { k: string; title: string; cover: Cover };
 const stepSheet = (n: Step): SheetOf => ({ k: String(n), title: stepInfo(n).sheet ?? '', cover: stepInfo(n).cover });
@@ -136,21 +140,6 @@ function useTurns(): { asked: AboutDecision; answered: AboutDecision } {
   const next = kept ?? aboutTurns(turns, tableKey, gameState, displayState);
   if (!kept && next !== turns) setTurns(next);
   return { asked: promptShown(next, EXAMPLE), answered: replyShown(next, EXAMPLE) };
-}
-
-function useShown(el: React.RefObject<HTMLElement | null>) {
-  const [onScreen, setOnScreen] = useState(false);
-  const [visible, setVisible] = useState(true);
-  useEffect(() => {
-    const e = el.current;
-    const look = () => setVisible(document.visibilityState === 'visible');
-    look();
-    document.addEventListener('visibilitychange', look);
-    const io = e ? new IntersectionObserver(es => setOnScreen(es[es.length - 1].isIntersecting)) : null;
-    if (e) io?.observe(e);
-    return () => { document.removeEventListener('visibilitychange', look); io?.disconnect(); };
-  }, [el]);
-  return { onScreen, visible };
 }
 
 function Column({ id, title, action, children }: { id: string; title: React.ReactNode; action: React.ReactNode; children: React.ReactNode }) {
@@ -244,8 +233,14 @@ export default function About({ heading = 'h2', room = ABOUT_ROOM }: { heading?:
   const [whyWarm, setWhyWarm] = useState(false);
   const warmWhy = (e: React.SyntheticEvent) => { if (!whyWarm && (e.type === 'focus' || (e.target as Element).closest('#about-tab-why'))) setWhyWarm(true); };
   const article = useRef<HTMLElement>(null);
-  const shown = useShown(article);
-  const runs = loopRuns(loop, tab === 'how', shown.onScreen, shown.visible);
+  const visible = useTabVisible();
+  const [onScreen, setOnScreen] = useState(false);
+  useEffect(() => {
+    const io = new IntersectionObserver(es => setOnScreen(intersectingNow(es)));
+    io.observe(article.current!);
+    return () => io.disconnect();
+  }, []);
+  const runs = loopRuns(loop, tab === 'how', onScreen, visible);
   useEffect(() => {
     if (!runs) return;
     const t = setTimeout(() => setLoop(l => loopAfter(l, { kind: 'tick' })), STEP_MS);
@@ -256,47 +251,23 @@ export default function About({ heading = 'h2', room = ABOUT_ROOM }: { heading?:
   const views = useRef<HTMLDivElement>(null);
   const slot = useSlot(views);
   useSlide(views, slide, s => setSlide(now => (now === s ? null : now)));
-  const [caveats, setCaveats] = useState(false);
-  const caveatsButton = useRef<HTMLButtonElement>(null);
-  const [detail, setDetail] = useState<Step | null>(null);
-  const [picked, setPicked] = useState<DataRow | null>(null);
-  const [side, setSide] = useState<Side>('left');
   const frame = useRef<HTMLDivElement>(null);
-  const [shownView, setShownView] = useState(view);
-  if (shownView !== view) {
-    setShownView(view);
-    const next = detailAfter(detail, { kind: 'step', step: view });
-    if (next !== detail) setDetail(next);
-  }
-  const actions = useRef<Partial<Record<Step, HTMLButtonElement | null>>>({});
-  const send = (e: DetailEvent) => {
-    if (e.kind === 'toggle') {
-      steer({ kind: 'pin', step: e.step });
-      setCaveats(false);
-      const f = frame.current, who = e.step === 1 ? a : r;
-      const at = f && who >= 0 ? f.querySelector(`[data-picture="table"] ${seat(who)} [data-lod-logo]`)?.getBoundingClientRect() : null;
-      const box = f?.getBoundingClientRect();
-      setSide(sheetSide(at && box ? at.left + at.width / 2 - box.left : null, box?.width ?? 0));
-    }
-    const next = detailAfter(detail, e);
-    setDetail(next);
-    const back = e.step === 3 ? [...(frame.current?.querySelectorAll<HTMLElement>('[data-more], [data-more-link]') ?? [])].find(b => b.offsetParent) : actions.current[e.step];
-    if (next === null && e.kind !== 'step') back?.focus({ preventScroll: true });
+  const [sheet, setSheet] = useState<Opened | null>(null);
+  const open = (k: Opened['k'], row: DataRow | null = null) => {
+    if (k !== 'caveats') steer({ kind: 'pin', step: k });
+    const f = frame.current, who = k === 1 ? a : r;
+    const at = f && who >= 0 ? f.querySelector(`[data-picture="table"] ${seat(who)} [data-lod-logo]`)?.getBoundingClientRect() : null;
+    const box = f?.getBoundingClientRect();
+    setSheet({ k, side: sheetSide(at && box ? at.left + at.width / 2 - box.left : null, box?.width ?? 0), row });
   };
-  const closeCaveats = () => {
-    setCaveats(false);
-    caveatsButton.current?.focus({ preventScroll: true });
+  const close = () => {
+    if (!sheet) return;
+    setSheet(now => (now?.k === sheet.k ? null : now));
+    [...(article.current?.querySelectorAll<HTMLElement>(openerOf(sheet.k)) ?? [])].find(b => b.offsetParent)?.focus({ preventScroll: true });
   };
-  const toggleCaveats = () => {
-    if (caveats) return closeCaveats();
-    setDetail(null);
-    setCaveats(true);
-  };
-  const escape = useEffectEvent(() => {
-    if (detail === null) closeCaveats();
-    else send({ kind: 'escape', step: detail });
-  });
-  const covered = detail !== null || caveats;
+  const toggle = (k: Opened['k']) => (sheet?.k === k ? close() : open(k));
+  const escape = useEffectEvent(close);
+  const covered = sheet !== null;
   useEffect(() => {
     if (!covered) return;
     const onKey = (e: KeyboardEvent) => {
@@ -310,9 +281,7 @@ export default function About({ heading = 'h2', room = ABOUT_ROOM }: { heading?:
   const choose = (v: View) => {
     setSlide(s => slideOf(tab, v, onTable, reduceMotion, (s?.n ?? 0) + 1));
     setTab(v);
-    if (v === 'how') return;
-    setCaveats(false);
-    setDetail(null);
+    if (v !== 'how') setSheet(null);
   };
 
   const spot = view === 1 ? everySeat(gameState) : NO_SPOT;
@@ -329,21 +298,17 @@ export default function About({ heading = 'h2', room = ABOUT_ROOM }: { heading?:
   const toStats = () => pageTo('stats');
 
   const litKey = answered.real && log.rows.some(x => x.key === answered.key) ? answered.key : newestOn(log, tableKey);
-  const chosen = picked && (log.rows.find(x => x.key === picked.key) ?? picked);
-  const sheetRow = chosen ?? log.rows.find(x => x.key === litKey) ?? EXAMPLE_DATA_ROW;
+  const picked = sheet?.row;
+  const sheetRow = log.rows.find(x => x.key === (picked?.key ?? litKey)) ?? picked ?? EXAMPLE_DATA_ROW;
   const sheetReal = sheetRow !== EXAMPLE_DATA_ROW;
-  const openRow = (row: DataRow | null) => {
-    setPicked(row);
-    if (detail !== 3) send({ kind: 'toggle', step: 3 });
-  };
   const H = heading === 'h1' ? 'h1' : 'h2';
   const seated = [...new Set(g.tables.flatMap(t => t.gameState?.players.map(p => p.name).filter(Boolean) ?? []))];
   const sections = promptSections(asked.prompt);
-  const close = (step: Step) => () => send({ kind: 'close', step });
 
-  const sheets: Partial<Record<Step, React.ReactNode>> = {
+  const side = sheet?.side ?? 'left';
+  const sheets: Partial<Record<Opened['k'], React.ReactNode>> = {
     1: (
-      <Sheet of={stepSheet(1)} side={side} note={asked.real ? `sent to ${asked.player}` : 'an example'} onClose={close(1)}>
+      <Sheet of={stepSheet(1)} side={side} note={asked.real ? `sent to ${asked.player}` : 'an example'} onClose={close}>
         <div className="flex flex-col gap-s4">
           <Block id="system" title="System prompt" lit={hot === 'system'} dim={!!hot && hot !== 'system'} onHot={on => onHot('system', on)}>
             {SYSTEM_PROMPT}
@@ -364,7 +329,7 @@ export default function About({ heading = 'h2', room = ABOUT_ROOM }: { heading?:
       </Sheet>
     ),
     2: (
-      <Sheet of={stepSheet(2)} side={side} note={answered.real ? `from ${answered.player}` : 'an example'} onClose={close(2)}>
+      <Sheet of={stepSheet(2)} side={side} note={answered.real ? `from ${answered.player}` : 'an example'} onClose={close}>
         <Block id="reply" lit>
           {replySegs(answered.reply ?? '').map((line, i) => (
             <span key={i} className={`motion-safe:transition-opacity ${hot && !line.some(x => x.part === hot) ? DIM : ''}`}>
@@ -376,7 +341,7 @@ export default function About({ heading = 'h2', room = ABOUT_ROOM }: { heading?:
       </Sheet>
     ),
     3: (
-      <Sheet of={stepSheet(3)} side={side} note={sheetReal ? rowLabel(sheetRow.hand, sheetRow.turn) : 'an example'} onClose={close(3)}>
+      <Sheet of={stepSheet(3)} side={side} note={sheetReal ? rowLabel(sheetRow.hand, sheetRow.turn) : 'an example'} onClose={close}>
         <div className="flex flex-col gap-s4 text-body leading-normal">
           <p>The row above is a summary. This is the full row.</p>
           <div className="md:columns-2 md:gap-x-s6">
@@ -397,12 +362,17 @@ export default function About({ heading = 'h2', room = ABOUT_ROOM }: { heading?:
         </div>
       </Sheet>
     ),
+    caveats: (
+      <Sheet of={CAVEATS_SHEET} side={side} onClose={close}>
+        <div className="flex flex-col gap-s4 text-lead leading-normal">{CAVEATS.map(([h, l]) => <Fact key={h} head={h} line={l} />)}</div>
+      </Sheet>
+    ),
   };
 
   const stepButton = (st: typeof STEPS[number]) => {
     const on = view === st.n;
     return (
-      <button type="button" data-step={st.n} aria-pressed={pinned === st.n} aria-current={on ? 'step' : undefined} onClick={() => { setCaveats(false); steer({ kind: 'click', step: st.n }); }}
+      <button type="button" data-step={st.n} aria-pressed={pinned === st.n} aria-current={on ? 'step' : undefined} onClick={() => { setSheet(null); steer({ kind: 'click', step: st.n }); }}
         className={`relative flex items-center gap-s3 w-full h-full rounded-xl px-s3 text-left motion-safe:transition-colors ${on ? '' : 'hover:bg-[rgba(55,53,47,0.04)]'}`}
         style={on ? { background: 'rgba(35, 131, 226, 0.07)' } : undefined}>
         <span aria-hidden className="relative z-10 grid place-items-center size-8 shrink-0 rounded-full text-body font-bold tabular-nums motion-safe:transition-colors"
@@ -413,7 +383,6 @@ export default function About({ heading = 'h2', room = ABOUT_ROOM }: { heading?:
       </button>
     );
   };
-  const fade = (on: boolean, instant = false) => `${instant ? '' : `motion-safe:duration-(--fade-ms) ${on ? 'motion-safe:transition-opacity' : 'motion-safe:transition-[opacity,visibility]'}`} ${on ? '' : 'opacity-0 invisible'}`;
   const how = tab === 'how';
   const late = (to: View) => (slide?.to === to ? 'motion-safe:delay-(--fade-ms)' : '');
   const hold = (on: boolean) => (on ? '' : 'motion-safe:transition-[visibility] motion-safe:duration-(--fade-ms) invisible');
@@ -446,7 +415,7 @@ export default function About({ heading = 'h2', room = ABOUT_ROOM }: { heading?:
               <p id="about-loop" className="sr-only">The four steps repeat for every decision.</p>
               <p className="flex flex-wrap items-center gap-x-s2 mt-s3 min-h-8 shrink-0 px-s3 text-body md:flex-nowrap md:whitespace-nowrap" style={{ color: MUTED }}>
                 <span>Open 9am to 9pm ET, about {HANDS_A_DAY} hands a day.</span>
-                <button ref={caveatsButton} type="button" data-caveats aria-expanded={caveats} aria-controls="about-detail-caveats" onClick={toggleCaveats}
+                <button type="button" data-caveats aria-expanded={sheet?.k === 'caveats'} aria-controls="about-detail-caveats" onClick={() => toggle('caveats')}
                   className="font-semibold rounded-sm hover:underline outline-none focus-visible:[outline:2px_solid_rgb(35,131,226)]" style={{ color: BLUE }}>
                   Caveats
                 </button>
@@ -460,30 +429,23 @@ export default function About({ heading = 'h2', room = ABOUT_ROOM }: { heading?:
                 {tableKept && <LiveTable fill quiet layer={view} marks={onTable ? marks : []} dim={onTable && hot !== null} spot={onTable && hot === null ? spot : NO_SPOT} status={<StatusLine />} />}
               </div>
               <div data-picture="dataset" aria-hidden={view !== 3} inert={view !== 3 || undefined} className={`${view === 3 ? 'max-md:relative' : 'absolute'} md:absolute inset-0 overflow-hidden ${fade(how && view === 3)}`}>
-                <DatasetView log={log} lit={litKey} hands={stats?.scope.hands ?? null} names={seated} onRow={openRow} />
+                <DatasetView log={log} lit={litKey} hands={stats?.scope.hands ?? null} names={seated} onRow={row => open(3, row)} />
               </div>
               <div data-picture="stats" aria-hidden={view !== 4} inert={view !== 4 || undefined} className={`absolute inset-0 overflow-hidden ${fade(how && view === 4)}`}>
                 <StatsView acting={acting} seated={gameState?.players.map(p => p.name).filter(Boolean) ?? []} onStats={toStats} />
               </div>
               {stepInfo(view).detail && <div className={`${fade(how)} z-40 md:absolute md:top-0 md:right-0 max-md:relative max-md:order-first max-md:flex max-md:justify-end max-md:px-s4 max-md:pt-s4`}>
-                <DetailAction key={view} step={view} open={detail === view} onToggle={() => { setPicked(null); send({ kind: 'toggle', step: view }); }} ref={el => { actions.current[view] = el; }} />
+                <DetailAction key={view} step={view} open={sheet?.k === view} onToggle={() => toggle(view)} />
               </div>}
               <AnimatePresence>
-                {detail !== null && <div key={detail} className="contents">{sheets[detail]}</div>}
-                {caveats && (
-                  <div key="caveats" className="contents">
-                    <Sheet of={CAVEATS_SHEET} side="left" onClose={closeCaveats}>
-                      <div className="flex flex-col gap-s4 text-lead leading-normal">{CAVEATS.map(([h, l]) => <Fact key={h} head={h} line={l} />)}</div>
-                    </Sheet>
-                  </div>
-                )}
+                {sheet && <div key={sheet.k} className="contents">{sheets[sheet.k]}</div>}
               </AnimatePresence>
             </div>
           </div>
         </section>
         <section {...panel('why')} tabIndex={tab === 'why' ? 0 : -1}
           className={`[grid-area:1/1] flex flex-col items-start min-h-0 min-w-0 outline-none focus-visible:[outline:2px_solid_rgb(35,131,226)] ${hold(tab === 'why')}`}>
-          <WhyReplay shown={tab === 'why'} on={tab === 'why' && slide === null} instant={slide !== null} late={slide?.to === 'why'} slot={slot} warm={whyWarm || shown.onScreen} />
+          <WhyReplay shown={tab === 'why'} on={tab === 'why' && slide === null} instant={slide !== null} late={slide?.to === 'why'} slot={slot} warm={whyWarm || onScreen} />
         </section>
         <section {...panel('next')} className={`[grid-area:1/1] flex flex-col md:justify-center md:items-center min-h-0 min-w-0 ${fade(tab === 'next')}`}>
           <div className={`w-full flex flex-col divide-y divide-[rgba(55,53,47,0.16)] md:w-fit md:max-w-full md:grid md:grid-cols-[repeat(3,max-content)] md:divide-y-0 md:divide-x ${tab === 'next' ? 'motion-safe:animate-[fade-in_var(--fade-ms)_ease-out]' : ''}`}>

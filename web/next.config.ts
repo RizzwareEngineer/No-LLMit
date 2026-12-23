@@ -25,10 +25,7 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [
       { source: '/:path(.*)', has: [{ type: 'host', value: 'nollmit.vercel.app' }], destination: 'https://no-llmit.com/:path(.*)', permanent: true },
-      { source: '/about', destination: '/', permanent: false },
-      { source: '/about/:path*', destination: '/', permanent: false },
-      { source: '/stats', destination: '/', permanent: false },
-      { source: '/stats/:path*', destination: '/', permanent: false },
+      { source: '/:old(about|stats)/:path*', destination: '/', permanent: false },
     ];
   },
 };

@@ -3,7 +3,7 @@
 import { useEffect, useRef } from 'react';
 import { X } from '@phosphor-icons/react';
 import LLMLogo from '@/components/LLMLogo';
-import CumulativeChart from '@/components/CumulativeChart';
+import ModelChart from '@/components/ModelChart';
 import { missPct } from '@/components/StatsTable';
 import { SmallSampleNote, StatsMessage } from '@/components/StatsPanel';
 import { modelButton } from '@/lib/modelView';
@@ -138,7 +138,7 @@ export default function ModelDrawer({
             )}
 
             <Block title="Results">
-              <div className="flex flex-col min-h-[340px]"><CumulativeChart models={[m]} selected={m.name} /></div>
+              <ModelChart m={m} />
             </Block>
 
             <Block title="By position">

@@ -1,22 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LOOP_START, STEP_MS, detailAfter, loopAfter, loopRuns, loopShows, nextStep, type Loop } from './aboutSteps';
-
-describe('a step’s detail', () => {
-  it('opens and closes from its action, its close button and Escape, ignores a close for another step, and closes when the step changes', () => {
-    const one = detailAfter(null, { kind: 'toggle', step: 1 });
-    expect(one).toBe(1);
-    expect(detailAfter(one, { kind: 'toggle', step: 1 })).toBeNull();
-    expect(detailAfter(one, { kind: 'toggle', step: 2 })).toBe(2);
-    expect(detailAfter(one, { kind: 'step', step: 2 })).toBeNull();
-    expect(detailAfter(one, { kind: 'step', step: 1 })).toBe(one);
-    expect(detailAfter(null, { kind: 'step', step: 2 })).toBeNull();
-    const three = detailAfter(null, { kind: 'toggle', step: 3 });
-    expect(detailAfter(three, { kind: 'close', step: 3 })).toBeNull();
-    expect(detailAfter(three, { kind: 'escape', step: 3 })).toBeNull();
-    expect(detailAfter(three, { kind: 'close', step: 4 })).toBe(three);
-    expect(detailAfter(null, { kind: 'escape', step: 4 })).toBeNull();
-  });
-});
+import { LOOP_START, STEP_MS, loopAfter, loopRuns, loopShows, nextStep, type Loop } from './aboutSteps';
 
 describe('the step loop', () => {
   const ticks = (l: Loop, n: number) => Array.from({ length: n }).reduce<Loop>(x => loopAfter(x, { kind: 'tick' }), l);

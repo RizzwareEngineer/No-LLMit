@@ -60,18 +60,12 @@ export function lastAtOrBefore(xs: number[], x: number) {
 
 type Rows = ProfileRows | FourColumnRows | FiveColumnRows;
 
-const TABLE_DIGITS = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
-function handsByTable(code: string, width: number) {
+function handsByTable(handTables: number[]) {
   const out = new Map<number, number[]>();
-  for (let h = 1, i = 0; i + width <= code.length; h++, i += width) {
-    let t = -1;
-    if (code[i] !== '-') {
-      t = 0;
-      for (let k = i; k < i + width; k++) t = t * TABLE_DIGITS.length + TABLE_DIGITS.indexOf(code[k]);
-    }
+  for (const [i, t] of handTables.entries()) {
     let hands = out.get(t);
     if (!hands) out.set(t, (hands = []));
-    hands.push(h);
+    hands.push(i + 1);
   }
   return out;
 }
@@ -95,7 +89,7 @@ export function parse(j: TimelinePayload): Timeline {
     typeof j?.hands !== 'number' || typeof j.profile_step !== 'number' || !Array.isArray(j.models) || !Array.isArray(j.tables)
     || !Array.isArray(j.lineups) || !Array.isArray(j.lineup_tables) || j.lineup_tables.length !== j.lineups.length
     || ![j.profiles, j.matchups, j.table_matchups, j.table_nets].every(isRows)
-    || typeof j.hand_tables !== 'string' || !(j.hand_table_width >= 1)
+    || !Array.isArray(j.hand_tables) || j.hand_tables.length !== j.hands
   ) {
     throw new Error('timeline: unexpected shape');
   }
@@ -107,7 +101,7 @@ export function parse(j: TimelinePayload): Timeline {
     profiles.at(-1)!.set(names[r[p.model]!], { hands: r[p.hands]!, bb100: r[p.bb100]!, vpip: r[p.vpip]!, pfr: r[p.pfr]!, af: r[p.af] });
   }
   const runs = j.lineups.map((r, i) => ({ r, table: j.lineup_tables[i] })).sort((x, y) => x.r[0] - y.r[0]);
-  const byTable = handsByTable(j.hand_tables, j.hand_table_width);
+  const byTable = handsByTable(j.hand_tables);
   const nextAt = (i: number) => {
     for (let k = i + 1; k < runs.length; k++) if (runs[k].table === runs[i].table) return runs[k].r[0] - 1;
     return Infinity;
@@ -183,6 +177,35 @@ export function sampleAt(pts: [number, number][], ns: number[]) {
     const [n0, v0] = pts[j], [n1, v1] = pts[j + 1];
     return n1 === n0 ? v1 : v0 + Math.min(1, Math.max(0, (n - n0) / (n1 - n0))) * (v1 - v0);
   });
+}
+
+export function onTable(tl: Timeline, name: string, curve: [number, number][], hands: number): [number, number][] {
+  const marks: [number, number][] = tl.snaps.map((sn, i) => [sn, tl.profiles[i].get(name)?.hands ?? 0]);
+  marks.push([tl.hands, Math.max(hands, marks.at(-1)?.[1] ?? 0)]);
+  const out: [number, number][] = [];
+  let [s0, h0, j] = [0, 0, 0];
+  for (const [s1, h1] of marks) {
+    if (h1 > h0) {
+      for (; j < curve.length && curve[j][0] <= h1; j++) {
+        const [n, v] = curve[j];
+        if (n >= h0) out.push([s0 + ((n - h0) / (h1 - h0)) * (s1 - s0), v]);
+      }
+    } else if (out.length && s1 > out.at(-1)![0]) out.push([s1, out.at(-1)![1]]);
+    [s0, h0] = [s1, h1];
+  }
+  return out;
+}
+
+export function crossing(a: [number, number][], b: [number, number][], ns: number[]): [number, number] | null {
+  const [va, vb] = [sampleAt(a, ns), sampleAt(b, ns)];
+  for (let i = ns.length - 1; i > 0; i--) {
+    const [d0, d1] = [va[i - 1] - vb[i - 1], va[i] - vb[i]];
+    if (d0 <= 0 && d1 > 0) {
+      const f = d0 === d1 ? 1 : -d0 / (d1 - d0);
+      return [ns[i - 1] + (ns[i] - ns[i - 1]) * f, va[i - 1] + (va[i] - va[i - 1]) * f];
+    }
+  }
+  return null;
 }
 
 const sumAt = (p: Running | undefined, hand: number) => { const i = p ? lastAtOrBefore(p.at, hand) : -1; return i < 0 ? 0 : p!.sum[i]; };
