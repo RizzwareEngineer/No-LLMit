@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+GOTOOLCHAIN=$(awk '$1 == "toolchain" { print $2 }' "$ROOT/engine/go.mod")
+[ -n "$GOTOOLCHAIN" ] || { echo "GATE: FAIL: engine/go.mod has no toolchain line, which names the Go version the gate runs" >&2; exit 1; }
+export GOTOOLCHAIN
 LOGS="$(mktemp -d)"
 START=$(date +%s)
 NAMES=()
