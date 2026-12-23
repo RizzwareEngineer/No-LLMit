@@ -2,9 +2,10 @@ import asyncio
 import os
 
 import httpx
+from pydantic import TypeAdapter
 
 from registry import MODELS
-from schemas import DecisionRequest
+from schemas import DecisionRequest, Reported
 
 API_URL = "https://openrouter.ai/api/v1/chat/completions"
 TEMPERATURE = 0.7
@@ -12,6 +13,7 @@ MAX_TOKENS = 1536
 REASONING_TOKENS = 1024
 CONNECT_TIMEOUT = 10.0
 STORABLE = {0: None, **dict.fromkeys(range(0xD800, 0xE000), "\ufffd")}
+reported_text = TypeAdapter(Reported[str]).validate_python
 
 
 class ProviderError(Exception):
@@ -44,6 +46,17 @@ def _storable(fields: dict) -> dict:
     return {key: value.translate(STORABLE) if isinstance(value, str) else value for key, value in fields.items()}
 
 
+def _integer(digits: str) -> int | float:
+    try:
+        return int(digits)
+    except ValueError:
+        return float(digits)
+
+
+def _object(value: object) -> dict:
+    return value if isinstance(value, dict) else {}
+
+
 def complete(request: DecisionRequest, messages: list[dict], timeout: float) -> dict:
     model_id = MODELS[request.player_name]
     try:
@@ -67,7 +80,7 @@ def complete(request: DecisionRequest, messages: list[dict], timeout: float) -> 
         )
         if not response.is_success:
             raise ProviderError(f"{model_id}: HTTP {response.status_code} {response.reason_phrase}")
-        body = response.json(object_hook=_storable)
+        body = response.json(object_hook=_storable, parse_int=_integer)
         if "error" in body:
             raise ProviderError(f"{model_id}: {body['error'].get('message', body['error'])}")
 
@@ -78,19 +91,19 @@ def complete(request: DecisionRequest, messages: list[dict], timeout: float) -> 
         if not isinstance(raw, str):
             raise ProviderError(f"{model_id}: malformed reply: content is a {type(raw).__name__}")
 
-        usage = body.get("usage") or {}
+        usage = _object(body.get("usage"))
         reasoning = message.get("reasoning")
         return {
             "raw": raw,
             "reasoning": reasoning if isinstance(reasoning, str) and reasoning else None,
             "finish_reason": finish_reason,
-            "model": body.get("model") or model_id,
+            "model": reported_text(body.get("model")) or model_id,
             "upstream_provider": body.get("provider"),
             "generation_id": body.get("id"),
             "tokens_in": usage.get("prompt_tokens"),
             "tokens_out": usage.get("completion_tokens"),
-            "reasoning_tokens": (usage.get("completion_tokens_details") or {}).get("reasoning_tokens"),
-            "cached_tokens": (usage.get("prompt_tokens_details") or {}).get("cached_tokens"),
+            "reasoning_tokens": _object(usage.get("completion_tokens_details")).get("reasoning_tokens"),
+            "cached_tokens": _object(usage.get("prompt_tokens_details")).get("cached_tokens"),
             "cost_usd": usage.get("cost"),
         }
     except TimeoutError as e:

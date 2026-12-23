@@ -142,14 +142,17 @@ def test_a_token_count_of_5_point_0_leaves_as_5_because_the_engine_cannot_read_a
     assert (response.status_code, repr(counts)) == (200, "[5, 6, 7, 8]")
 
 
-@pytest.mark.parametrize("usage", [
-    pytest.param({"cost": "0.002"}, id="cost"),
-    pytest.param({"prompt_tokens": "100"}, id="tokens in"),
-    pytest.param({"completion_tokens": "20"}, id="tokens out"),
-    pytest.param({"completion_tokens_details": {"reasoning_tokens": "12"}}, id="reasoning tokens"),
+@pytest.mark.parametrize("usage,field,number", [
+    pytest.param({"cost": "0.002"}, "cost_usd", 0.002, id="cost"),
+    pytest.param({"prompt_tokens": "100"}, "tokens_in", 100, id="tokens in"),
+    pytest.param({"completion_tokens": "20"}, "tokens_out", 20, id="tokens out"),
+    pytest.param({"completion_tokens_details": {"reasoning_tokens": "12"}}, "reasoning_tokens", 12, id="reasoning tokens"),
+    pytest.param({"prompt_tokens_details": {"cached_tokens": "8"}}, "cached_tokens", 8, id="cached tokens"),
 ])
-def test_a_cost_or_a_token_count_that_arrives_as_text_is_refused(monkeypatch, usage):
-    assert decide_with_usage(monkeypatch, (CALL, usage)).status_code == 500
+def test_a_cost_or_a_token_count_that_arrives_as_text_is_read_as_that_number(monkeypatch, usage, field, number):
+    response = decide_with_usage(monkeypatch, (CALL, usage))
+    [attempt] = response.json()["attempts"]
+    assert (response.status_code, repr(attempt[field])) == (200, repr(number))
 
 
 def test_the_second_attempt_holds_the_retry_question_and_the_first_holds_none(monkeypatch):

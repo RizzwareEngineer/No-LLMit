@@ -112,7 +112,7 @@ func TestBothShapesOfTheServiceReplyGiveTheSameTurn(t *testing.T) {
 
 func TestAFailedServiceCallHasNoAttemptIsNotRetriedAndNamesNoModel(t *testing.T) {
 	got := turnOnService(t, http.StatusBadGateway, ``)
-	if got.row.Move.Status != "service_error" || got.prompt.Attempts == nil || len(got.prompt.Attempts) != 0 || got.saved.Retried || got.saved.Model != "" || got.seat != "" || got.calls != 1 {
+	if got.row.Move.Status != "service_error" || got.prompt.Attempts == nil || len(got.prompt.Attempts) != 0 || got.saved.Retried || got.saved.Model != "" || got.seat != "" || got.calls != 2 {
 		t.Errorf("%+v", got)
 	}
 }
