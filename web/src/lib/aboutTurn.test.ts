@@ -6,7 +6,7 @@ import type { GameState, PlayerState } from './api';
 import type { MovePayload, TablePayload, TurnPayload } from './contract';
 import { type Tables, applyTables } from './stream';
 import { EXAMPLE, EXAMPLE_ROW, datasetWord, rowGroups, shortPrompt, PROMPT_SHOWN } from './aboutTurn';
-import { EMPTY_LOG, didOf, logDecisions, reasonOf, replyText, sawOf, type DataRow } from './aboutData';
+import { EMPTY_LOG, cellText, didOf, logDecisions, reasonOf, replyText, sawOf, type DataRow } from './aboutData';
 import { EXAMPLE_REPLY, EXAMPLE_USER_PROMPT } from './systemPrompt';
 
 const T = '5-10-200bb';
@@ -64,6 +64,15 @@ test('the full row derives every field it can from the live decision, and greys 
 
 const decided = (move: MovePayload, more: Partial<TurnPayload> = {}) => logged([rowOf(state(3)), rowOf(state(3), { turn: turnOf(1, 2, 'M2', { prompt: PROMPT, legalActions: LEGAL, move, ...more }) })]);
 const values = (r: DataRow) => Object.fromEntries(rowGroups(r, true).flatMap(g => g.fields).map(([k, v]) => [k, v]));
+
+test('to_call is the full amount the engine sends, while the sentence names what the player can pay; an older engine leaves the old number', () => {
+  const covered = PROMPT.replace('fold, call 10, raise to 20–2,000, raise all-in 2,000', 'fold, call all-in 2,000');
+  const facing = (toCall?: number, prompt = covered) => decided(moveOf('ALL_IN', 2000, 'Call.', { replies: [REPLY], status: 'ok' }), { prompt, toCall });
+  assert.deepEqual([values(facing(3984)).to_call, values(facing(3984)).stack_before, values(facing(3984)).played_action], [3984, 2000, 'call']);
+  assert.match(cellText(facing(3984), 'saw'), / · to call 200 BB · stack 200 BB$/);
+  assert.strictEqual(values(facing()).to_call, 2000);
+  assert.strictEqual(values(facing(0, PROMPT)).to_call, 0, 'a sent 0 is not a missing number');
+});
 
 test('a reply the engine did not play shows its status, retry, the rejected try and the fallback it applied', () => {
   const r = decided(moveOf('FOLD', 0, '', { replies: ['ACTION: raise\nAMOUNT: 7', 'ACTION: call\nAMOUNT: 7'], parsed: { action: 'CALL', amount: 0, reason: '' }, status: 'illegal', retried: true }));
@@ -146,6 +155,7 @@ test('the example reads as its own prompt and reply', () => {
   assert.deepEqual(EXAMPLE.saw, sawOf(EXAMPLE_USER_PROMPT, { ...EXAMPLE.saw, hole: [], board: [] }));
   assert.strictEqual(EXAMPLE_REPLY, `ACTION: call\nAMOUNT: 0\nREASON: ${EXAMPLE.parsed!.reason}`);
   assert.deepEqual([EXAMPLE.parsed!.action, EXAMPLE.parsed!.amount, EXAMPLE.action, EXAMPLE.amount], ['CALL', 0, 'CALL', EXAMPLE.saw.toCall]);
+  assert.strictEqual(EXAMPLE.toCall, EXAMPLE.saw.toCall);
   assert.deepEqual(values(EXAMPLE).legal_actions, [
     { type: 'fold', amount: null, min: null, max: null }, { type: 'call', amount: 100, min: null, max: null },
     { type: 'raise', amount: null, min: 200, max: 1130 }, { type: 'all_in', amount: 1130, min: null, max: null },

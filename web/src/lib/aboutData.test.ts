@@ -208,7 +208,7 @@ const row = (o: Partial<DataRow> = {}): DataRow => ({
   key: 'k', table: '5-10-200bb', session: '', hand: 2, turn: 13, seat: 3, street: 'turn', model: 'M1', position: 'UTG+1', input: EXAMPLE_USER_PROMPT,
   action: 'CALL', amount: 100, sb: 5, bb: 10, depth: 200,
   legalActions: [], replies: ['ACTION: call\nAMOUNT: 0\nREASON: Ahead.'], parsed: said('CALL', 0, 'Ahead.'), status: 'ok', retried: false,
-  saw: SAW, net: null, ...o,
+  saw: SAW, toCall: SAW.toCall, net: null, ...o,
 });
 
 test('a row reads its blinds and starting stack from the table key', () => {

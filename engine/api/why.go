@@ -79,8 +79,8 @@ func checkDecision(gs *game.GameState, p game.Player, idx, turns int, a history.
 		return fmt.Errorf("decision %d: %s sits there, the record says %s", a.N, p.Name, a.Player)
 	case a.Street != gs.Street.String():
 		return fmt.Errorf("decision %d: the game is on the %s, the record on the %s", a.N, gs.Street, a.Street)
-	case a.ToCall != max(gs.CurrentBet-p.CurrentBet, 0):
-		return fmt.Errorf("decision %d: %d to call, the record says %d", a.N, max(gs.CurrentBet-p.CurrentBet, 0), a.ToCall)
+	case a.ToCall != amountToCall(gs, p):
+		return fmt.Errorf("decision %d: %d to call, the record says %d", a.N, amountToCall(gs, p), a.ToCall)
 	case a.StackBefore != p.Stack:
 		return fmt.Errorf("decision %d: stack %d, the record says %d", a.N, p.Stack, a.StackBefore)
 	case a.PotBefore != gs.SimplifiedPotCalculation():
