@@ -15,11 +15,13 @@ import { rankByWinnings } from '@/lib/sorting';
 
 export default memo(ProfitsAndLosses);
 
-function ProfitsAndLosses({ players }: { players: PlayerStatePayload[] }) {
+const NOBODY: PlayerStatePayload[] = [];
+
+function ProfitsAndLosses({ players = NOBODY }: { players?: PlayerStatePayload[] }) {
   const bb = useBigBlind();
   const [box, size, attrs] = useRememberedBox<HTMLDivElement>('pnl', players.length > 0);
   return (
-    <div 
+    <div
       ref={box}
       {...attrs}
       data-pnl={players.length ? 'table' : 'placeholder'}

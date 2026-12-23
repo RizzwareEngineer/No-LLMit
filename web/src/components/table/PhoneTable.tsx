@@ -8,7 +8,7 @@ import type { Felt } from "./felt";
 import type { Said, Seat } from "./seats";
 import { useSeatCard } from "./useSeatCard";
 import { FELT, LOGO, MIDDLE, POT_TOP, SEAT_SPOTS, type Spot, css, seatPlace } from "./phonePlaces";
-import type { ModelStats } from "@/lib/stats";
+import type { StatsResponse } from "@/lib/stats";
 import type { Clock } from "@/lib/stream";
 
 const OVAL = { left: FELT.side, right: FELT.side, top: FELT.top, bottom: FELT.bottom };
@@ -24,7 +24,7 @@ function BlankSeat({ seat }: { seat: number }) {
   );
 }
 
-export default function PhoneTable({ seats, felt, clock, bubble, stats }: { seats: Seat[]; felt: Felt; clock: Clock | null; bubble: Said['bubble']; stats: Record<string, ModelStats> | undefined }) {
+export default function PhoneTable({ seats, felt, clock, bubble, stats }: { seats: Seat[]; felt: Felt; clock: Clock | null; bubble: Said['bubble']; stats: StatsResponse | null | undefined }) {
   const { table, card, open, close } = useSeatCard();
   const asked = card && seats[card.seat]?.player.name;
   return (
@@ -41,7 +41,7 @@ export default function PhoneTable({ seats, felt, clock, bubble, stats }: { seat
           </span>
         );
       })}
-      {asked && <SeatStats name={asked} stats={stats?.[asked]} at={card.at} onClose={close} />}
+      {asked && <SeatStats name={asked} stats={stats?.models.find(m => m.name === asked)} at={card.at} onClose={close} />}
     </div>
   );
 }

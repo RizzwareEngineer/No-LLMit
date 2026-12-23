@@ -10,7 +10,6 @@ import type { Place } from './useRoom';
 import { TABLE_H, TABLE_W } from '@/lib/tableSizes';
 import type { TableView } from '@/lib/stream';
 import { GY, LABEL_H, tableLabel } from './tableGrid';
-import { tableProps } from '@/components/table/tableProps';
 import { pushFocus } from '@/lib/tableSwitches';
 
 const SmallTable = memo(function SmallTable({ t, width, far }: { t: TableView; width: number; far: boolean }) {
@@ -19,7 +18,7 @@ const SmallTable = memo(function SmallTable({ t, width, far }: { t: TableView; w
     <TableBigBlind.Provider value={t.gameState?.stakes.bigBlind || null}>
       <div data-small-table className="pointer-events-none" style={{ width, height: TABLE_H * scale }}>
         <div style={{ width: TABLE_W, transform: `scale(${scale})`, transformOrigin: '0 0', WebkitTextSizeAdjust: '100%', textSizeAdjust: '100%' }}>
-          <PokerTable {...tableProps(t)} still surface="small" lod={far ? 'far' : undefined} />
+          <PokerTable table={t} still surface="small" lod={far ? 'far' : undefined} />
         </div>
       </div>
     </TableBigBlind.Provider>

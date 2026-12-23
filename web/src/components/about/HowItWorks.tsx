@@ -20,7 +20,7 @@ import { PILL } from '@/lib/controls';
 import { stakesText } from '@/lib/format';
 import { pageTo } from '@/components/paging/paging';
 import type { TableView } from '@/lib/stream';
-import { actorOf } from '@/components/table/tableProps';
+import { actorOf } from '@/components/table/drawn';
 
 const HANDS_A_DAY = 250;
 function LoopRail() {

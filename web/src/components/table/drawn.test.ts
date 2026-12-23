@@ -2,9 +2,9 @@ import { assert, test } from 'vitest';
 import { frameOf, moveOf, playerOf, rowOf, stateOf, turnOf } from '../../../tests/fixture/rows';
 import type { TablePayload, WinnerPayload } from '@/lib/contract';
 import { EMPTY_TABLE, applyTables } from '@/lib/stream';
-import { tableProps } from './tableProps';
+import { drawnOf } from './drawn';
 
-const drawn = (row: TablePayload) => tableProps(applyTables({}, frameOf({ t: row }), 0).t);
+const drawn = (row: TablePayload) => drawnOf(applyTables({}, frameOf({ t: row }), 0).t);
 const won = (playerIdx: number, amount: number): WinnerPayload => ({ playerIdx, amount, handDesc: 'Straight to the king' });
 
 test('an all-in with no more betting is a run-out before any win chance is known', () => {
@@ -33,7 +33,7 @@ test('the clock and the thinking player are there only while a move is awaited o
 });
 
 test('a table without a state is blank, and its empty inputs are the same objects every time', () => {
-  const a = tableProps(EMPTY_TABLE), b = tableProps({ ...EMPTY_TABLE });
+  const a = drawnOf(EMPTY_TABLE), b = drawnOf({ ...EMPTY_TABLE });
   assert.deepEqual([a.players, a.communityCards, a.winnersByIdx, a.currentPlayerIdx, a.street, a.handNumber, a.pot], [[], [], {}, -1, 'preflop', 0, 0]);
   assert.strictEqual(a.players, b.players);
   assert.strictEqual(a.communityCards, b.communityCards);
@@ -43,7 +43,7 @@ test('a table without a state is blank, and its empty inputs are the same object
 test('the winners of a finished hand stay the same objects while a notice comes and goes, so no seat is drawn again', () => {
   const finished = rowOf(stateOf({ street: 'complete', winners: [won(1, 4000)] })), notice = { kind: 'closed' as const, message: 'The table is closed.' };
   const before = applyTables({}, frameOf({ t: finished }), 0), after = applyTables(before, frameOf({ t: { ...finished, notice } }), 0);
-  assert.strictEqual(tableProps(after.t).winnersByIdx, tableProps(before.t).winnersByIdx);
+  assert.strictEqual(drawnOf(after.t).winnersByIdx, drawnOf(before.t).winnersByIdx);
 });
 
 test('a notice and the draw for the button are passed on', () => {
