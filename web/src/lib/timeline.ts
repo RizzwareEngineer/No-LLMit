@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { API_URL } from '@/lib/api';
 import type { FiveColumnRows, FourColumnRows, ProfileRows, TimelinePayload } from '@/lib/contract';
 import type { ModelStats } from '@/lib/stats';
@@ -130,23 +130,30 @@ export function handsAt(tl: Timeline, names: string[], hand: number, table?: num
   return n;
 }
 
-export function useTimeline(refreshKey?: number): Timeline | null {
+export function useTimeline(times?: number): Timeline | null {
   const [tl, setTl] = useState<Timeline | null>(null);
+  const newest = useRef(0);
   useEffect(() => {
-    if (refreshKey === undefined) return;
-    let cancelled = false;
+    if (times === undefined) return;
     fetch(`${API_URL}/api/stats/timeline`)
       .then(res => { if (!res.ok) throw new Error(`timeline ${res.status}`); return res.json(); })
-      .then(j => { if (!cancelled) setTl(parse(j)); })
+      .then(j => {
+        const next = parse(j);
+        if (times < newest.current) return;
+        newest.current = times;
+        setTl(next);
+      })
       .catch(() => {});
-    return () => { cancelled = true; };
-  }, [refreshKey]);
+  }, [times]);
   return tl;
 }
 
 export const useReplayHand = (tl: Timeline | null) => useReplay(p => (tl ? replayHand(p, tl.hands) : null));
 
-export const useReplaySnap = (tl: Timeline | null) => useReplay(p => (tl && p < 1 ? lastAtOrBefore(tl.snaps, Math.floor(p * tl.hands)) : null));
+export const useReplaySnap = (tl: Timeline | null) => useReplay(p => {
+  const hand = tl && replayHand(p, tl.hands);
+  return hand === null ? null : tl!.snaps[lastAtOrBefore(tl!.snaps, hand)] ?? 0;
+});
 
 export const syncAttrs = (tl: Timeline | null, hand: number | null) => (tl ? { 'data-sync-hand': hand ?? tl.hands } : {});
 export const replayable = (tl: Timeline | null) => !!tl?.hands;

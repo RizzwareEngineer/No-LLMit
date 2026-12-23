@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PLAY_MS, REPLAY_IDLE, TIMELINE_EVERY, atHands, replayClock, replayFrame, replayHand, replayProgress, timelineRefresh } from './replay';
+import { PLAY_MS, REPLAY_IDLE, TIMELINE_EVERY, atHands, replayClock, replayFrame, replayHand, replayProgress, timelineAsk, timelineRefresh } from './replay';
 
 const M = PLAY_MS;
 
@@ -77,8 +77,27 @@ describe('the History replay', () => {
     const fromRest = replayClock(REPLAY_IDLE, { type: 'seek', to: 0.3, at: 7, progress: 1 });
     expect(fromRest).toEqual({ start: 7, speed: 1, held: 0.3 });
     const ended = replayClock(REPLAY_IDLE, { type: 'skip' });
-    expect(replayClock(ended, { type: 'seek', to: 2, at: 9, progress: 1 })).toEqual({ start: 9, speed: 1, held: 1 - 1e-6 });
+    expect(replayClock(ended, { type: 'seek', to: 2, at: 9, progress: 1 })).toEqual({ start: 9, speed: 1, held: 1 - Number.EPSILON / 2 });
     expect(replayClock(ended, { type: 'seek', to: -1, at: 9, progress: 1 }).held).toBe(0);
+  });
+
+  it('shows the hand it is sought to, for every hand of every total up to 3,000, the last one too', () => {
+    const wrong: string[] = [];
+    for (let total = 1; total <= 3000; total++) for (let hand = 0; hand <= total; hand++) {
+      const c = replayClock(REPLAY_IDLE, { type: 'seek', to: hand / total, at: 0, progress: 1 });
+      if (replayHand(replayProgress(c, 0), total) !== hand) wrong.push(`${hand} of ${total}`);
+    }
+    expect({ wrong: wrong.length, first: wrong.slice(0, 5) }).toEqual({ wrong: 0, first: [] });
+  });
+
+  it('names every hand of a long history, and none more than a thousandth of a hand early', () => {
+    for (const total of [100_000, 1_234_567, 10_000_000]) {
+      for (const hand of [1, 2, Math.floor(total / 3), total - 1, total]) {
+        const c = replayClock(REPLAY_IDLE, { type: 'seek', to: hand / total, at: 0, progress: 1 });
+        expect(replayHand(replayProgress(c, 0), total)).toBe(hand);
+        expect(replayHand((hand - 0.001) / total, total)).toBe(hand - 1);
+      }
+    }
   });
 
   it('asks for the timeline once the stats arrive and again every 25 hands, not after every hand', () => {
@@ -87,6 +106,18 @@ describe('the History replay', () => {
     const keys = new Set(Array.from({ length: 30 }, (_, i) => timelineRefresh(20 + i)));
     expect([...keys]).toEqual([0, 1]);
     expect([24, 25, 49, 50].map(timelineRefresh)).toEqual([0, 1, 1, 2]);
+  });
+
+  it('asks again in a replay that knows fewer hands than the stats, once per hand, and not for going back to live', () => {
+    const asks = (steps: [hands: number | undefined, known: number | undefined, replaying: boolean][]) => {
+      let ask: ReturnType<typeof timelineAsk>;
+      return steps.map(step => (ask = timelineAsk(ask, ...step))?.times);
+    };
+    expect(asks([[undefined, undefined, false], [30, undefined, false], [45, 30, false], [50, 30, false]]), 'at rest').toEqual([undefined, 1, 1, 2]);
+    expect(asks([[30, undefined, false], [30, 30, true], [30, 30, false]]), 'a timeline that knows every hand').toEqual([1, 1, 1]);
+    expect(asks([[30, undefined, false], [45, 30, true], [45, 30, true], [45, 45, true], [46, 45, true], [46, 46, false]])).toEqual([1, 2, 2, 2, 3, 3]);
+    expect(asks([[30, undefined, false], [49, 50, true], [50, 50, true], [50, 50, false]]), 'a timeline ahead of the stats').toEqual([1, 1, 1, 1]);
+    expect(asks([[30, undefined, false], [45, 30, true], [45, 30, false], [45, 30, true]]), 'a failed request waits for the next hand or the next replay').toEqual([1, 2, 2, 3]);
   });
 
   it('counts the hands of the stats on a timeline that is older than them, and keeps a timeline that is not', () => {
