@@ -1,10 +1,10 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { devices, expect, test, type BrowserContextOptions, type Page } from '@playwright/test';
-import { stopOf, whyBeats, whyHands } from '../../src/lib/whyReplay';
+import { stopOf, whyBeats, whyHands } from '../../src/components/about/whyReplay';
 import { ENGINE_URL, STATS_ENGINE_URL } from '../fixture/ports';
 import { frameOf } from '../fixture/rows';
-import { DEFAULT_TABLE, type Snapshot, cardName, expectedTable, finishedHand, frozenAction, frozenSnapshot, openAbout, openAboutTab, readPnl, readTable, routeToFrozenEngine, routeToStatsEngine, tableName } from '../fixture/table';
+import { DEFAULT_TABLE, type Snapshot, cardName, expectedTable, finishedHand, frozenAction, frozenSnapshot, openAbout, openAboutTab, readPnl, readTable, routeToFrozenEngine, routeToStatsEngine, tableName, allTables, overview, settled } from '../fixture/table';
 
 const OUT = path.resolve(process.env.PROOF_OUT ?? path.join(__dirname, '..', '..', 'proof-out'));
 const FIXED_TIME = '2026-01-01T12:00:00.000Z';
@@ -104,9 +104,6 @@ async function capture(page: Page, name: string, parts: Record<string, string>) 
   throw new Error(`${name} never held still`);
 }
 
-const allTables = (page: Page) => page.getByRole('group', { name: 'Neighbour tables' }).getByRole('button', { name: 'All tables' });
-const overview = (page: Page) => page.getByRole('link', { name: /^Table / });
-const settled = (page: Page) => expect(page.locator('.stats-room[data-glide]')).toHaveCount(0);
 const about = (page: Page) => page.locator(ABOUT);
 
 async function openStats(page: Page) {

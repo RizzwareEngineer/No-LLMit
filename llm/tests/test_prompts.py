@@ -12,7 +12,7 @@ from registry import MODELS
 LLM = Path(__file__).resolve().parents[1]
 VERSIONED_FILES = ("prompts.py", "parsing.py", "decide.py", "providers/openrouter.py")
 
-WEB_PROMPTS = Path(__file__).resolve().parents[2] / "web" / "src" / "lib" / "systemPrompt.ts"
+WEB_PROMPTS = Path(__file__).resolve().parents[2] / "web/src/components/about/systemPrompt.ts"
 
 
 def test_covered_call_is_one_move():

@@ -2,15 +2,14 @@
 
 import { motion } from 'motion/react';
 import LLMLogo from '@/components/LLMLogo';
-import StatsButton from '@/components/StatsButton';
+import StatsButton from '@/components/paging/StatsButton';
 import { Caps } from '@/components/ui';
-import { ciTitle, netColor, type ModelStats } from '@/lib/stats';
+import { DASH, ciTitle, netColor, type ModelStats } from '@/lib/stats';
 import { signed } from '@/lib/format';
 import { modelColor } from '@/lib/families';
-import { RULE } from '@/components/about/content';
-import { useLive } from '@/components/about/live';
-import { FrameHead } from '@/components/about/dataset';
-import { DASH, rankScale } from '@/lib/aboutData';
+import { FrameHead, RULE } from './look';
+import { useLive } from './live';
+import { rankScale } from './rankScale';
 import { runningTables } from '@/lib/stream';
 import { MUTED } from '@/lib/tokens';
 

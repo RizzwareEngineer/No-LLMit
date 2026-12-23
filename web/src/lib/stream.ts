@@ -1,5 +1,4 @@
-import type { ButtonCardPayload, GameState, TableNoticePayload } from './api';
-import type { LegalAction, ParsedAction, StatsChangePayload, StreamFrame, TablePayload, TurnPayload } from './contract';
+import type { ButtonCardPayload, GameStatePayload, LegalAction, ParsedAction, StatsChangePayload, StreamFrame, TableNoticePayload, TablePayload, TurnPayload } from './contract';
 import type { StatsResponse } from './stats';
 
 type DisplayPhase = 'thinking' | 'reasoning' | 'revealed';
@@ -28,7 +27,8 @@ export interface ButtonDetermination {
 }
 
 export interface TableView {
-  gameState: GameState | null;
+  key: string;
+  gameState: GameStatePayload | null;
   notice: TableNoticePayload | null;
   display: DisplayState | null;
   clock: Clock | null;
@@ -54,9 +54,9 @@ export const clockShare = (left: number, budgetMs: number) => Math.min(1, (left 
 
 export type Tables = Record<string, TableView>;
 
-export const EMPTY_TABLE: TableView = { gameState: null, notice: null, display: null, clock: null, buttonDetermination: null, dealAt: null };
+export const EMPTY_TABLE: TableView = { key: '', gameState: null, notice: null, display: null, clock: null, buttonDetermination: null, dealAt: null };
 
-export function tableFor<T extends TableView>(tables: readonly (T & { key: string })[], focus: string | null, fallback: string): (T & { key: string }) | null {
+export function tableFor(tables: readonly TableView[], focus: string | null, fallback: string): TableView | null {
   const focused = focus === null ? undefined : tables.find(t => t.key === focus);
   if (focused && !focused.off) return focused;
   if (focus !== null && !focused) return null;
@@ -65,6 +65,8 @@ export function tableFor<T extends TableView>(tables: readonly (T & { key: strin
 }
 
 export const runningTables = <T extends { off?: boolean }>(tables: readonly T[]) => tables.filter(t => !t.off);
+
+export const listed = (tables: Tables) => { const all = Object.values(tables); return runningTables(all).length ? all : []; };
 
 let clockIds = 0;
 
@@ -91,26 +93,36 @@ const buttonOf = ({ buttonCards, buttonWinner }: TablePayload): ButtonDeterminat
   ? { cards: buttonCards, winnerName: buttonWinner?.playerName ?? null, isComplete: !!buttonWinner }
   : null);
 
-function viewOf(held: TableView | undefined, row: TablePayload, ahead: number): TableView {
-  const { state, turn } = row, was = held?.gameState;
-  const heldTurn = turn && held?.display?.turn === turn.turn && held.clock?.startedAt === turn.startedAt ? held : undefined;
-  const clock = turn?.budgetMs
-    ? { id: heldTurn?.clock?.id ?? ++clockIds, budgetMs: turn.budgetMs, startedAt: turn.startedAt, stoppedAt: turn.move?.at ?? null, ahead: heldTurn?.clock?.ahead ?? ahead }
-    : null;
+const clockOf = (held: Clock | null | undefined, { budgetMs, startedAt, move }: TurnPayload, ahead: number): Clock | null => (budgetMs
+  ? { id: held?.id ?? ++clockIds, budgetMs, startedAt, stoppedAt: move?.at ?? null, ahead: held?.ahead ?? ahead }
+  : null);
+
+function dealAtOf(held: TableView | undefined, { nextHandAt }: GameStatePayload, ahead: number) {
+  if (!nextHandAt) return null;
+  return held?.gameState?.nextHandAt === nextHandAt ? held.dealAt : nextHandAt + ahead;
+}
+
+function turnOf(held: TableView | undefined, turn: TurnPayload | null, ahead: number): Pick<TableView, 'display' | 'clock'> {
+  if (!turn) return { display: null, clock: null };
+  const was = held?.display?.turn === turn.turn && held.clock?.startedAt === turn.startedAt ? held : undefined;
+  return { display: same(was?.display, displayOf(turn)), clock: same(was?.clock, clockOf(was?.clock, turn, ahead)) };
+}
+
+function viewOf(key: string, held: TableView | undefined, row: TablePayload, ahead: number): TableView {
   return {
-    gameState: same(was, state),
+    key,
+    gameState: same(held?.gameState, row.state),
     notice: same(held?.notice, row.notice),
-    display: turn && same(heldTurn?.display, displayOf(turn)),
-    clock: same(heldTurn?.clock, clock),
+    ...turnOf(held, row.turn, ahead),
     buttonDetermination: same(held?.buttonDetermination, buttonOf(row)),
-    dealAt: !state.nextHandAt ? null : was?.nextHandAt === state.nextHandAt ? held!.dealAt : state.nextHandAt + ahead,
+    dealAt: dealAtOf(held, row.state, ahead),
     ...(row.startingStack ? { startingStack: row.startingStack } : {}),
     ...(row.off ? { off: true } : {}),
   };
 }
 
 export function applyTables(tables: Tables, { all, now, tables: rows = {} }: StreamFrame, receivedAt: number): Tables {
-  const views = Object.fromEntries(Object.entries(rows).map(([key, row]) => [key, viewOf(tables[key], row, receivedAt - now)]));
+  const views = Object.fromEntries(Object.entries(rows).map(([key, row]) => [key, viewOf(key, tables[key], row, receivedAt - now)]));
   return all ? views : { ...tables, ...views };
 }
 
@@ -137,13 +149,6 @@ export function applyStats(held: StatsResponse | null, payload: StatsResponse | 
   const merged = [...byKey.values()].sort((x, y) => (x.key < y.key ? -1 : x.key > y.key ? 1 : 0));
   return { ...envelope, ...(merged.length ? { tables: merged } : {}), models: model_names.flatMap(name => byName.get(name) ?? []) };
 }
-
-export const typingMs = (chars: number, pace?: number) => (pace && pace > 0 ? pace : 1) * Math.min(25, 15000 / Math.max(chars, 1));
-
-export const typedSoFar = (text: string, key: string, began: { key: string; at: number } | null, now: number, pace?: number) => {
-  if (!key || !began || began.key !== key) return 0;
-  return Math.min(text.length + 1, Math.floor((now - began.at) / typingMs(text.length, pace)));
-};
 
 const arrivedClocks: Clock[] = [];
 const dealChains = new Map<string, number[]>();
