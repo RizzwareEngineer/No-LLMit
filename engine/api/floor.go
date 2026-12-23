@@ -92,26 +92,30 @@ func (t *Table) reserve(day string) bool { return t.floor.reserve(day, t.cfg.key
 
 func (t *Table) settle(day string, retried bool) { t.floor.settle(day, t.cfg.key(), retried) }
 
-func (t *Table) isOpen() bool {
+func (t *Table) isOpen(now time.Time) bool {
 	if t.hoursZone == nil {
 		return true
 	}
-	h := t.now().In(t.hoursZone).Hour()
+	h := now.In(t.hoursZone).Hour()
 	return h >= t.openHour && h < t.closeHour
 }
 
+func (f *floor) hourOfDay(moment time.Time, hour int) time.Time {
+	y, m, d := moment.In(f.hoursZone).Date()
+	return time.Date(y, m, d, hour, 0, 0, 0, f.hoursZone)
+}
+
 func (f *floor) nextOpen(now time.Time) time.Time {
-	now = now.In(f.hoursZone)
-	open := time.Date(now.Year(), now.Month(), now.Day(), f.openHour, 0, 0, 0, f.hoursZone)
+	open := f.hourOfDay(now, f.openHour)
 	if !open.After(now) {
-		open = open.AddDate(0, 0, 1)
+		open = f.hourOfDay(now, f.openHour+24)
 	}
 	return open
 }
 
 func (t *Table) waitForOpenHours() {
 	closed := false
-	for !t.isOpen() {
+	for !t.isOpen(t.now()) {
 		if !closed {
 			closed = true
 			log.Printf("Table %s closed for the day (open %d to %d %s)", t.cfg.key(), t.openHour, t.closeHour, t.hoursZone)
@@ -132,13 +136,12 @@ func (t *Table) waitForOpenHours() {
 }
 
 type TableUsage struct {
-	CallsToday   int    `json:"callsToday"`
-	DailyCallCap int    `json:"dailyCallCap"`
-	Open         bool   `json:"open"`
-	OpenHour     int    `json:"openHour"`
-	CloseHour    int    `json:"closeHour"`
-	Timezone     string `json:"timezone,omitempty"`
-	Spectators   int    `json:"spectators"`
+	CallsToday   int   `json:"callsToday"`
+	DailyCallCap int   `json:"dailyCallCap"`
+	Open         bool  `json:"open"`
+	OpensAt      int64 `json:"opensAt,omitempty"`
+	ClosesAt     int64 `json:"closesAt,omitempty"`
+	Spectators   int   `json:"spectators"`
 }
 
 type TableCalls struct {
@@ -157,22 +160,22 @@ func (t *Table) Calls() TableCalls {
 }
 
 func (t *Table) Usage() TableUsage {
+	now := t.now()
 	t.countsMu.Lock()
 	calls := t.calls
-	if t.callsDay != t.now().UTC().Format("2006-01-02") {
+	if t.callsDay != now.UTC().Format("2006-01-02") {
 		calls = 0
 	}
 	t.countsMu.Unlock()
 	u := TableUsage{
 		CallsToday:   calls,
 		DailyCallCap: t.dailyCallCap,
-		Open:         t.isOpen(),
-		OpenHour:     t.openHour,
-		CloseHour:    t.closeHour,
+		Open:         t.isOpen(now),
 		Spectators:   int(t.hub.open.Load()),
 	}
 	if t.hoursZone != nil {
-		u.Timezone = t.hoursZone.String()
+		u.OpensAt = t.hourOfDay(now, t.openHour).UnixMilli()
+		u.ClosesAt = t.hourOfDay(now, t.closeHour).UnixMilli()
 	}
 	return u
 }

@@ -23,10 +23,11 @@ const rowMore = (page: Page, n: number) => frame(page).locator('tbody tr').nth(n
 test('the About marks measure the table only while About is on screen, and the detail panels show the system prompt the model service sends, and the user prompt, the reply and the row of the decision on the table as the stream sent them', async ({ page, request }) => {
   const served = await (await request.get(`http://127.0.0.1:${FIXTURE_PORTS.model}/prompt`)).json() as { system_prompt: string };
   const snapshot = await frozenSnapshot();
-  const turn = snapshot.tables[DEFAULT_TABLE].turn!.payload as { prompt: string; playerName: string; playerIdx: number };
+  const turn = snapshot.tables[DEFAULT_TABLE].turn!;
   const seated = snapshot.tables[DEFAULT_TABLE].state.players.filter(p => p.name).length;
   const act = await frozenAction();
-  const answer = act.payload as { reply: string; playerName: string; turn: number };
+  const { turn: decision, playerName, move } = act.tables[DEFAULT_TABLE].turn!;
+  const answer = { reply: move!.reply!, playerName, turn: decision };
   const statsFetches: string[] = [];
   page.on('request', r => { if (/\/api\/stats(\?|$)/.test(r.url())) statsFetches.push(r.url()); });
   const client = await routeToFrozenEngine(page);
@@ -74,7 +75,7 @@ test('the About marks measure the table only while About is on screen, and the d
   const prompts = sheet(page, 1);
   await expect(prompts.locator('[data-detail-note]')).toHaveText(`sent to ${turn.playerName}`);
   await expect.poll(async () => words(await prompts.locator('[data-prompt="system"] [data-prompt-text]').innerText())).toBe(words(served.system_prompt));
-  await expect.poll(async () => words((await prompts.locator('[data-prompt="user"] [data-prompt-section] p').allInnerTexts()).join(' '))).toBe(words(turn.prompt));
+  await expect.poll(async () => words((await prompts.locator('[data-prompt="user"] [data-prompt-section] p').allInnerTexts()).join(' '))).toBe(words(turn.prompt!));
   await hoverInSheet(prompts.locator('[data-prompt-section="you"]'));
   await expect(prompts.locator('[data-prompt-section="you"]')).toHaveAttribute('data-lit', 'true');
   await expect(frame(page).locator('[data-mark-part="you"]').first()).toBeAttached();
@@ -200,30 +201,29 @@ test('the waitlist shows the failure on a server error and marks the address inv
 test('closing the row panel, opened from its button or from a row, gives the focus back to the button that opens it, and a newer decision never changes or closes the row it shows', async ({ page }) => {
   const client = await routeToFrozenEngine(page);
   const act = await frozenAction();
-  const { prompt } = (await frozenSnapshot()).tables[DEFAULT_TABLE].turn!.payload as { prompt: string };
-  const payload = { ...(act.payload as { turn: number }), prompt };
+  const row = act.tables[DEFAULT_TABLE], shown = row.turn!;
   const decide = async (turn: number) => {
-    await client.push({ ...act, payload: { ...payload, turn } });
+    await client.push({ ...act, tables: { [DEFAULT_TABLE]: { ...row, turn: { ...shown, turn } } } });
     await expect(frame(page).locator('[data-lit-label]')).toHaveText(new RegExp(`decision ${turn}$`));
   };
   await openAbout(page);
   await toStep(page, 3);
-  await decide(payload.turn);
+  await decide(shown.turn);
   await cue(page).click(IN_VIEW);
   await sheet(page, 3).getByRole('button', { name: 'Close one row of the dataset' }).click(IN_VIEW);
   await expect(anySheet(page)).toHaveCount(0);
   await expect(cue(page)).toBeFocused();
 
-  await decide(payload.turn + 1);
+  await decide(shown.turn + 1);
   const note = sheet(page, 3).locator('[data-detail-note]');
   await rowMore(page, 1).dispatchEvent('click');
-  await expect(note).toHaveText(new RegExp(`decision ${payload.turn}$`));
+  await expect(note).toHaveText(new RegExp(`decision ${shown.turn}$`));
   await rowMore(page, 0).dispatchEvent('click');
-  await expect(note).toHaveText(new RegExp(`decision ${payload.turn + 1}$`));
+  await expect(note).toHaveText(new RegExp(`decision ${shown.turn + 1}$`));
   await rowMore(page, 1).dispatchEvent('click');
-  await expect(note).toHaveText(new RegExp(`decision ${payload.turn}$`));
-  for (let i = 2; i <= LOG_MAX + 1; i++) await decide(payload.turn + i);
-  await expect(note).toHaveText(new RegExp(`decision ${payload.turn}$`));
+  await expect(note).toHaveText(new RegExp(`decision ${shown.turn}$`));
+  for (let i = 2; i <= LOG_MAX + 1; i++) await decide(shown.turn + i);
+  await expect(note).toHaveText(new RegExp(`decision ${shown.turn}$`));
   await page.keyboard.press('Escape');
   await expect(anySheet(page)).toHaveCount(0);
   await expect(cue(page)).toBeFocused();

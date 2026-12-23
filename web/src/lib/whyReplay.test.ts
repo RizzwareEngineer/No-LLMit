@@ -1,13 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { applyMessage, type Tables } from './stream';
-import type { GameStatePayload } from './contract';
+import { applyTables, type Tables } from './stream';
 import {
   WHY_MS, actionBeats, slideOf, panelState, pillLabel, resultLine, scrubKey, sourceLine, stepTo, stopOf, tickAt, whyAfter, whyBeats, whyFrames, whyHand, whyHands, whyJump, whyLoads, whyPicks, whyStart, whyTicks,
   type WhyEvent, type WhyExamples, type WhyPlay,
 } from './whyReplay';
 
-const EXAMPLES = JSON.parse(readFileSync(new URL('../../public/example-hands.json', import.meta.url), 'utf8')) as WhyExamples;
+const EXAMPLES = JSON.parse(readFileSync(new URL('../../public/why-hands.json', import.meta.url), 'utf8')) as WhyExamples;
 const PICKED = EXAMPLES.picks.flatMap(e => (e.hand ? [e] : []));
 const HANDS = whyHands(EXAMPLES);
 const BEATS = HANDS.map(whyBeats);
@@ -25,13 +24,14 @@ describe('the Why hands', () => {
     for (const p of picks) if (p.hand !== null) expect(HANDS[p.hand].featured.playerName, p.player).toBe(p.player);
   });
 
-  it('list every decision once, in order, with the messages it came from and the street it was made on', () => {
+  it('list every decision once, in order, with the rows it came from and the street it was made on', () => {
     for (const h of HANDS) {
-      expect(h.decisions.map(d => d.turn)).toEqual(h.frames.filter(f => f.type === 'llm_action').map((_, i) => i + 1));
+      expect(h.decisions.map(d => d.turn)).toEqual(h.rows.filter(r => r.turn?.move && !r.turn.applied).map((_, i) => i + 1));
       for (const d of h.decisions) {
-        expect([d.thinking, d.acted, d.applied].map(i => h.frames[i].type)).toEqual(['llm_thinking', 'llm_action', 'game_state']);
-        expect(h.frames[d.acted].payload).toMatchObject({ turn: d.turn, playerIdx: d.playerIdx, reason: d.reason });
-        const before = h.frames.slice(0, d.thinking).findLast(f => f.type === 'game_state')!.payload as GameStatePayload;
+        const [thinking, acted, applied] = [d.thinking, d.acted, d.applied].map(i => h.rows[i].turn!);
+        expect([thinking, acted, applied].map(t => [t.turn, t.playerIdx, !!t.move, !!t.applied])).toEqual([[d.turn, d.playerIdx, false, false], [d.turn, d.playerIdx, true, false], [d.turn, d.playerIdx, true, true]]);
+        expect(acted.move!.reason).toBe(d.reason);
+        const before = h.rows[d.thinking - 1].state;
         expect(d.street).toBe(before.street);
         expect(before.currentPlayerIdx).toBe(d.playerIdx);
       }
@@ -41,7 +41,7 @@ describe('the Why hands', () => {
   it('run hand 71 out street by street after its last decision, and end hand 112 on the flop', () => {
     const states = (n: number) => {
       const h = HANDS.find(x => x.handNumber === n)!;
-      return h.frames.slice(h.decisions.at(-1)!.applied).map(f => f.payload as GameStatePayload);
+      return h.rows.slice(h.decisions.at(-1)!.applied).map(r => r.state);
     };
     expect(states(71).map(g => g.communityCards.length)).toEqual([0, 3, 4, 5, 5]);
     expect(states(112).map(g => g.communityCards.length)).toEqual([3]);
@@ -50,8 +50,8 @@ describe('the Why hands', () => {
   it('fail loudly when a pick names a decision the hand does not have, or the hand does not end', () => {
     const file = EXAMPLES.hands['29'];
     for (const n of [0, 17, 99]) expect(() => whyHand(file, n), String(n)).toThrow(`hand 29 has no finished decision ${n}`);
-    expect(() => whyHand({ ...file, frames: [] }, 3)).toThrow('no finished decision 3');
-    expect(() => whyHand({ ...file, frames: file.frames.slice(0, -1) }, 16)).toThrow('hand 29 has no finished decision 16');
+    expect(() => whyHand([], 3)).toThrow('no finished decision 3');
+    expect(() => whyHand(file.slice(0, -1), 16)).toThrow('hand 29 has no finished decision 16');
   });
 });
 
@@ -65,25 +65,23 @@ describe('the replay timing', () => {
       expect(beats[stop - 1]).toEqual({ upto: d.thinking + 1, ms: WHY_MS.think, kind: 'think' });
       expect(beats[stop + 1]).toEqual({ upto: d.applied + 1, ms: WHY_MS.after, kind: 'act' });
       const shown = whyFrames(h, beats[stop]);
-      const acted = shown.at(-1)!;
-      expect(acted.type).toBe('llm_action');
-      expect(acted.payload).toMatchObject({ playerIdx: d.playerIdx, reason: d.reason });
-      const tables = shown.reduce<Tables>((t, m) => applyMessage(t, m, 0), {});
+      expect(shown.at(-1)!.tables![h.table].turn).toMatchObject({ playerIdx: d.playerIdx, move: { reason: d.reason } });
+      const tables = shown.reduce<Tables>((t, m) => applyTables(t, m, 0), {});
       const view = tables[h.table];
       expect(view.display).toMatchObject({ phase: 'reasoning', playerIdx: d.playerIdx, reason: d.reason, action: d.action });
       expect(view.gameState!.currentPlayerIdx).toBe(d.playerIdx);
-      const after = whyFrames(h, beats[stop + 1]).reduce<Tables>((t, m) => applyMessage(t, m, 0), {})[h.table];
+      const after = whyFrames(h, beats[stop + 1]).reduce<Tables>((t, m) => applyTables(t, m, 0), {})[h.table];
       expect(after.display!.phase).toBe('revealed');
     });
   });
 
-  it('plays every frame once and in order', () => {
+  it('plays every row once and in order', () => {
     HANDS.forEach((h, i) => {
       const ups = BEATS[i].map(b => b.upto);
       for (let j = 1; j < ups.length; j++) expect(ups[j]).toBeGreaterThanOrEqual(ups[j - 1]);
       const steps = new Set<number>();
       for (let j = 1; j < ups.length; j++) for (let f = ups[j - 1]; f < ups[j]; f++) steps.add(f);
-      expect(steps.size + 2).toBe(h.frames.length);
+      expect(steps.size + 1).toBe(h.rows.length);
     });
   });
 });
@@ -164,9 +162,9 @@ describe('the replay controls', () => {
 describe('the lines beside the table', () => {
   it('shows the all-in the model said on the seat once the move is applied, with the chips the engine moved', () => {
     const h = HANDS[4], d = h.featured, beats = BEATS[4], stop = stopOf(beats);
-    const at = whyFrames(h, beats[stop]).reduce<Tables>((t, m) => applyMessage(t, m, 0), {})[h.table];
+    const at = whyFrames(h, beats[stop]).reduce<Tables>((t, m) => applyTables(t, m, 0), {})[h.table];
     expect(at.display).toMatchObject({ phase: 'reasoning', action: 'ALL_IN', amount: 0 });
-    const after = whyFrames(h, beats[stop + 1]).reduce<Tables>((t, m) => applyMessage(t, m, 0), {})[h.table];
+    const after = whyFrames(h, beats[stop + 1]).reduce<Tables>((t, m) => applyTables(t, m, 0), {})[h.table];
     const p = after.gameState!.players[d.playerIdx], was = at.gameState!.players[d.playerIdx];
     expect(p.lastAction).toBe('ALL-IN');
     expect(p.lastAmount ?? 0).toBe(0);
@@ -304,7 +302,7 @@ describe('the reasoning panel during the replay', () => {
       const beats = BEATS[i], d = h.featured;
       for (const x of h.decisions) {
         const b = x === d ? stopOf(beats) : beats.findIndex(y => y.kind === 'act' && y.upto === x.applied + 1);
-        const shown = whyFrames(h, beats[b]).reduce<Tables>((t, m) => applyMessage(t, m, 0), {})[h.table].display;
+        const shown = whyFrames(h, beats[b]).reduce<Tables>((t, m) => applyTables(t, m, 0), {})[h.table].display;
         const p = panelState(shown, d)!;
         expect(p.playerName).toBe(x.playerName);
         expect(p.reason).toBe(x === d ? `\u201c${x.reason}\u201d` : x.reason);
@@ -313,7 +311,7 @@ describe('the reasoning panel during the replay', () => {
     const h = HANDS.find(x => x.decisions.some(d => d.status !== 'ok'))!, i = HANDS.indexOf(h);
     const x = h.decisions.find(d => d.status !== 'ok')!;
     const b = BEATS[i].findIndex(y => y.kind === 'act' && y.upto === x.applied + 1);
-    const shown = whyFrames(h, BEATS[i][b]).reduce<Tables>((t, m) => applyMessage(t, m, 0), {})[h.table].display;
+    const shown = whyFrames(h, BEATS[i][b]).reduce<Tables>((t, m) => applyTables(t, m, 0), {})[h.table].display;
     expect(panelState(shown, h.featured)).toEqual(shown);
     expect(shown).toMatchObject({ playerName: x.playerName, reason: '', status: x.status });
   });

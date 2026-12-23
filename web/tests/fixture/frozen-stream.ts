@@ -1,22 +1,25 @@
 import http from 'node:http';
+import type { StreamFrame } from '../../src/lib/contract.ts';
 
 const [enginePort, ownPort] = process.argv.slice(2).map(Number);
 const engine = { host: '127.0.0.1', port: enginePort };
 const DEFAULT_TABLE = '5-10-200bb';
 
-function frames(onFrame: (type: string, frame: string) => boolean): Promise<void> {
+type Block = { text: string; frame: StreamFrame };
+
+function blocks(onBlock: (block: Block) => boolean): Promise<void> {
   return new Promise((resolve, reject) => {
-    const req = http.get({ ...engine, path: '/stream' }, res => {
+    const req = http.get({ ...engine, path: '/live' }, res => {
       let buffer = '';
       res.setEncoding('utf8');
       res.on('data', chunk => {
         buffer += chunk;
         for (let end = buffer.indexOf('\n\n'); end >= 0; end = buffer.indexOf('\n\n')) {
-          const frame = buffer.slice(0, end + 2);
+          const text = buffer.slice(0, end + 2);
           buffer = buffer.slice(end + 2);
-          if (frame.startsWith(':')) continue;
-          const type = /"type":"([a-z_]+)"/.exec(frame)?.[1] ?? '';
-          if (onFrame(type, frame)) { req.destroy(); resolve(); return; }
+          if (text.startsWith(':')) continue;
+          const frame = JSON.parse(text.slice('data: '.length, text.indexOf('\n'))) as StreamFrame;
+          if (onBlock({ text, frame })) { req.destroy(); resolve(); return; }
         }
       });
     });
@@ -24,18 +27,13 @@ function frames(onFrame: (type: string, frame: string) => boolean): Promise<void
   });
 }
 
-const tableOf = (frame: string) => /"table":"([^"]+)"/.exec(frame)?.[1];
-
 async function everyTableDealt() {
   const waiting = new Set<string>();
-  await frames((type, frame) => {
-    if (type === 'snapshot') {
-      const tables = (JSON.parse(frame.replace(/^data: /, '')) as { payload: { tables: Record<string, { off?: boolean; state: { handNumber: number } }> } }).payload.tables;
-      for (const [key, t] of Object.entries(tables)) if (!t.off && t.state.handNumber < 1) waiting.add(key);
-      return waiting.size === 0;
+  await blocks(({ frame }) => {
+    for (const [key, row] of Object.entries(frame.tables ?? {})) {
+      if (row.off || row.state.handNumber > 0) waiting.delete(key);
+      else waiting.add(key);
     }
-    const table = tableOf(frame);
-    if (type === 'hand_start' && table) waiting.delete(table);
     return waiting.size === 0;
   });
 }
@@ -44,18 +42,21 @@ type Recording = { snapshot: string; stats: string; action: string };
 
 async function recordOnce(): Promise<Recording | null> {
   const got = { snapshot: '', stats: '', action: '' };
-  let turn: number | null = null;
-  await frames((type, frame) => {
-    if (type === 'snapshot' && !got.snapshot) {
-      const shown = (JSON.parse(frame.replace(/^data: /, '')) as { payload: { tables: Record<string, { turn: { type: string; payload: { turn: number } } | null }> } }).payload.tables[DEFAULT_TABLE]?.turn;
-      if (shown?.type !== 'llm_thinking') return true;
-      got.snapshot = frame;
-      turn = shown.payload.turn;
-    } else if (type === 'stats' && got.snapshot && !got.stats) got.stats = frame;
-    else if (type === 'llm_action' && got.snapshot && !got.action && tableOf(frame) === DEFAULT_TABLE && frame.includes(`"turn":${turn},`)) got.action = frame;
+  let startedAt = 0, missed = false;
+  await blocks(({ text, frame }) => {
+    const turn = frame.tables?.[DEFAULT_TABLE]?.turn;
+    if (frame.all) {
+      if (!turn || turn.move) return (missed = true);
+      got.snapshot = text;
+      startedAt = turn.startedAt;
+    } else if (frame.stats && !got.stats) got.stats = text;
+    else if (turn && !got.action) {
+      if (turn.startedAt !== startedAt || !turn.move || turn.applied) return (missed = true);
+      got.action = text;
+    }
     return !!got.action && !!got.stats;
   });
-  return got.snapshot ? got : null;
+  return missed ? null : got;
 }
 
 async function record(): Promise<Recording> {
@@ -64,13 +65,6 @@ async function record(): Promise<Recording> {
     const got = await recordOnce();
     if (got) return got;
   }
-}
-
-function onlyTables(snapshot: string, keys: string[] | null) {
-  if (!keys) return snapshot;
-  const frame = JSON.parse(snapshot.replace(/^data: /, '')) as { payload: { tables: Record<string, unknown> } };
-  frame.payload.tables = Object.fromEntries(Object.entries(frame.payload.tables).filter(([key]) => keys.includes(key)));
-  return `data: ${JSON.stringify(frame)}\n\n`;
 }
 
 type Body = { status: number; encoding: string | undefined; type: string | undefined; bytes: Buffer };
@@ -91,10 +85,10 @@ const bodyOnce = (url: string) => {
   return bodies.get(url)!;
 };
 
-type Client = { streams: Set<http.ServerResponse>; offline: boolean; only: string[] | null };
+type Client = { streams: Set<http.ServerResponse>; offline: boolean; first: string | null };
 const clients = new Map<string, Client>();
 const clientOf = (id: string) => {
-  if (!clients.has(id)) clients.set(id, { streams: new Set(), offline: false, only: null });
+  if (!clients.has(id)) clients.set(id, { streams: new Set(), offline: false, first: null });
   return clients.get(id)!;
 };
 
@@ -121,9 +115,9 @@ async function control(req: http.IncomingMessage, res: http.ServerResponse, id: 
     if (client.offline) for (const stream of client.streams) stream.destroy();
     return json(res, { offline: client.offline, dropped });
   }
-  if (verb === 'only') {
-    client.only = url.searchParams.get('tables')?.split(',').filter(Boolean) ?? null;
-    return json(res, { only: client.only });
+  if (verb === 'first') {
+    client.first = `data: ${await readBody(req)}\n\n`;
+    return json(res, {});
   }
   if (verb === 'push') {
     const text = await readBody(req);
@@ -137,10 +131,10 @@ async function control(req: http.IncomingMessage, res: http.ServerResponse, id: 
 
 async function serveEngine(req: http.IncomingMessage, res: http.ServerResponse, client: Client | null, path: string, search: string) {
   const { snapshot, stats } = await recorded;
-  if (path === '/stream') {
+  if (path === '/live') {
     if (client?.offline) { res.writeHead(503, cors); res.end(); return; }
     res.writeHead(200, { ...cors, 'Content-Type': 'text/event-stream' });
-    res.write(onlyTables(snapshot, client?.only ?? null) + stats);
+    res.write((client?.first ?? snapshot) + stats);
     if (client) {
       client.streams.add(res);
       res.on('close', () => client.streams.delete(res));

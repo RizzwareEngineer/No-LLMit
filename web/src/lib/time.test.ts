@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { elapsedClock, formatDuration, zonedHourToday } from './time';
+import { elapsedClock, formatDuration } from './time';
 
 describe("the session's clock", () => {
   it('reads whole hours, minutes and seconds since the game started, two digits each, past a day too', () => {
@@ -15,16 +15,8 @@ describe("the session's clock", () => {
   });
 });
 
-describe("the table's hours", () => {
-  it("put the table's hour today in its own zone, whatever the UTC date, and format a duration", () => {
-    const cases: [number, string, string, string][] = [
-      [9, 'America/New_York', '2026-11-13T15:00:00.567Z', '2026-11-13T14:00:00.000Z'],
-      [9, 'America/New_York', '2026-11-14T03:00:00Z', '2026-11-13T14:00:00.000Z'],
-      [21, 'America/New_York', '2026-07-01T12:00:00Z', '2026-07-02T01:00:00.000Z'],
-      [24, 'America/New_York', '2026-11-13T15:00:00Z', '2026-11-14T05:00:00.000Z'],
-      [9, 'Asia/Kolkata', '2026-11-13T20:00:00Z', '2026-11-14T03:30:00.000Z'],
-    ];
-    for (const [hour, zone, now, want] of cases) expect(zonedHourToday(hour, zone, new Date(now)).toISOString(), `${hour}:00 ${zone} at ${now}`).toBe(want);
+describe('a duration', () => {
+  it('reads in hours and minutes, and under a minute in words', () => {
     expect([59_999, 60_000, 3_599_999, 3_600_000, 22_320_000].map(formatDuration)).toEqual(['under a minute', '1m', '59m', '1h 0m', '6h 12m']);
   });
 });

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -168,26 +169,19 @@ func TestTheTurnBudgetTheModelServiceNamesReachesEveryDecideCall(t *testing.T) {
 	viewer := &http.Client{Timeout: 30 * time.Second}
 	var stream *http.Response
 	for start := time.Now(); stream == nil; time.Sleep(10 * time.Millisecond) {
-		if stream, err = viewer.Get(fmt.Sprintf("http://127.0.0.1:%d/stream", port)); err != nil && time.Since(start) > 30*time.Second {
+		if stream, err = viewer.Get(fmt.Sprintf("http://127.0.0.1:%d/live", port)); err != nil && time.Since(start) > 30*time.Second {
 			t.Fatalf("no stream in 30s: %v", err)
 		}
 	}
 	defer stream.Body.Close()
-	frames := bufio.NewReader(stream.Body)
-	for thinking := false; !thinking; {
-		f, err := readFrame(frames)
+	updates := bufio.NewReader(stream.Body)
+	for turn := (*TurnPayload)(nil); turn == nil; {
+		b, err := readBlock(updates)
 		if err != nil {
-			t.Fatalf("no llm_thinking frame: %v", err)
+			t.Fatalf("no turn: %v", err)
 		}
-		for _, m := range parseFrames(t, []byte(f)) {
-			if m.Type != MsgLLMThinking || thinking {
-				continue
-			}
-			thinking = true
-			var p LLMThinkingPayload
-			if err := json.Unmarshal(m.Payload, &p); err != nil || p.BudgetMs != 7000 {
-				t.Errorf("llm_thinking frame %s showed a turn budget of %d ms, want the served 7000 (%v)", m.Payload, p.BudgetMs, err)
-			}
+		if turn = parseBlock(t, b).Tables["5-10-100bb"].Turn; turn != nil && turn.BudgetMs != 7000 {
+			t.Errorf("the first turn %+v showed a budget of %d ms, want the served 7000", turn, turn.BudgetMs)
 		}
 	}
 	for call := 1; call <= 5; call++ {
@@ -255,7 +249,12 @@ func TestPagesAreReadWhileATablePlays(t *testing.T) {
 	reads := []func() error{
 		get((&Server{tables: tables}).handleUsage, "/api/usage"),
 		get(c.handleTimeline, "/api/stats/timeline"),
-		func() error { _, err := h.since(0, true).snapshotFrame(); return err },
+		func() error {
+			if len(received(t, h.since(0, true, false))) != 2 {
+				return errors.New("the first update is not the tables and the statistics")
+			}
+			return nil
+		},
 	}
 	tbl.startGame()
 	played := make(chan struct{})

@@ -1,8 +1,10 @@
 import { assert, test } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { GameState, PlayerState, ServerMessage } from './api';
-import { type Tables, applyMessage } from './stream';
+import { frameOf, moveOf, rowOf, turnOf } from '../../tests/fixture/rows';
+import type { GameState, PlayerState } from './api';
+import type { TablePayload } from './contract';
+import { type Tables, applyTables } from './stream';
 import { NO_TURNS, datasetWord, exampleDecision, exampleRow, aboutTurns, legalFromPrompt, promptShown, rowGroups, shortPrompt, PROMPT_SHOWN, replyShown } from './aboutTurn';
 import { EMPTY_LOG, logDecisions, type DataRow } from './aboutData';
 import { EXAMPLE_REPLY, EXAMPLE_USER_PROMPT } from './systemPrompt';
@@ -18,13 +20,13 @@ const state = (hand = 7): GameState => ({
   players: [player(0, { currentBet: 5 }), player(1, { currentBet: 10 }), player(2), player(3), player(4), player(5), player(6), player(7), player(8)],
   stakes: { smallBlind: 5, bigBlind: 10 }, gameStartTime: '',
 });
-const msg = (type: string, payload: unknown) => ({ seq: 1, table: T, type, payload }) as ServerMessage;
+const raised = moveOf('RAISE', 30, 'Ace-king opens from early position.', { reply: REPLY });
 
-function run(messages: ServerMessage[]) {
+function run(rows: TablePayload[]) {
   let tables: Tables = {}, turns = NO_TURNS;
   const seen = [];
-  for (const m of messages) {
-    tables = applyMessage(tables, m, 1000);
+  for (const row of rows) {
+    tables = applyTables(tables, frameOf({ [T]: row }), 1000);
     const v = tables[T];
     turns = aboutTurns(turns, T, v.gameState, v.display);
     seen.push({ prompt: promptShown(turns, EXAMPLE_DECISION), reply: replyShown(turns, EXAMPLE_DECISION) });
@@ -32,12 +34,12 @@ function run(messages: ServerMessage[]) {
   return { turns, seen };
 }
 
-test('before any decision steps 2 and 3 show the example; llm_thinking with its prompt: step 2 shows that real prompt; llm_action: step 3 shows its real reply, same action and reason as the caption', () => {
+test('before any decision steps 2 and 3 show the example; a turn with its prompt: step 2 shows that real prompt; its move: step 3 shows its real reply, same action and reason as the caption', () => {
   const { seen } = run([
-    msg('game_state', state()),
-    msg('llm_thinking', { turn: 4, playerIdx: 2, playerName: 'M2', budgetMs: 45000, elapsedMs: 0, prompt: PROMPT }),
-    msg('llm_action', { turn: 4, playerIdx: 2, playerName: 'M2', action: 'RAISE', amount: 30, reason: 'Ace-king opens from early position.', reply: REPLY }),
-    msg('game_state', state()),
+    rowOf(state()),
+    rowOf(state(), { turn: turnOf(4, 2, 'M2', { prompt: PROMPT }) }),
+    rowOf(state(), { turn: turnOf(4, 2, 'M2', { prompt: PROMPT, move: raised }) }),
+    rowOf(state(), { turn: turnOf(4, 2, 'M2', { prompt: PROMPT, move: raised, applied: true }) }),
   ]);
   assert.strictEqual(seen[0].prompt, EXAMPLE_DECISION, 'before any decision: the example prompt and reply');
   assert.strictEqual(seen[0].prompt.prompt, EXAMPLE_USER_PROMPT);
@@ -54,11 +56,11 @@ test('before any decision steps 2 and 3 show the example; llm_thinking with its 
   assert.strictEqual(seen[3].reply, seen[2].reply, 'the revealed turn keeps the same decision object');
 });
 
-test('a prompt that comes only with the action (no prompt before the reply) still fills step 2', () => {
+test('a prompt that comes only with the move (no prompt before the reply) still fills step 2', () => {
   const { seen } = run([
-    msg('game_state', state()),
-    msg('llm_thinking', { turn: 1, playerIdx: 2, playerName: 'M2', budgetMs: 45000, elapsedMs: 0 }),
-    msg('llm_action', { turn: 1, playerIdx: 2, playerName: 'M2', action: 'FOLD', amount: 0, reason: 'x', prompt: PROMPT, reply: 'ACTION: fold\nAMOUNT: 0\nREASON: x' }),
+    rowOf(state()),
+    rowOf(state(), { turn: turnOf(1, 2, 'M2') }),
+    rowOf(state(), { turn: turnOf(1, 2, 'M2', { prompt: PROMPT, move: moveOf('FOLD', 0, 'x', { reply: 'ACTION: fold\nAMOUNT: 0\nREASON: x' }) }) }),
   ]);
   assert.strictEqual(seen[1].prompt, EXAMPLE_DECISION);
   assert.strictEqual(seen[2].prompt.prompt, PROMPT);
@@ -68,10 +70,10 @@ test('a prompt that comes only with the action (no prompt before the reply) stil
 test('the next turn: step 2 moves to the new prompt, step 3 keeps the last reply until the new one comes', () => {
   const next = PROMPT.replace('Player 3 (UTG)', 'Player 4 (UTG+1)');
   const { seen } = run([
-    msg('game_state', state()),
-    msg('llm_thinking', { turn: 4, playerIdx: 2, playerName: 'M2', prompt: PROMPT }),
-    msg('llm_action', { turn: 4, playerIdx: 2, playerName: 'M2', action: 'RAISE', amount: 30, reason: 'r', reply: REPLY }),
-    msg('llm_thinking', { turn: 5, playerIdx: 3, playerName: 'M3', prompt: next }),
+    rowOf(state()),
+    rowOf(state(), { turn: turnOf(4, 2, 'M2', { prompt: PROMPT }) }),
+    rowOf(state(), { turn: turnOf(4, 2, 'M2', { prompt: PROMPT, move: raised }) }),
+    rowOf(state(), { turn: turnOf(5, 3, 'M3', { prompt: next }) }),
   ]);
   assert.strictEqual(seen[3].prompt.prompt, next);
   assert.strictEqual(seen[3].prompt.player, 'M3');
@@ -88,10 +90,10 @@ test('another table shown: nothing of the last table is kept', () => {
   assert.strictEqual(replyShown(turns, EXAMPLE_DECISION), EXAMPLE_DECISION);
 });
 
-function logged(messages: ServerMessage[]): DataRow {
+function logged(rows: TablePayload[]): DataRow {
   let tables: Tables = {}, log = EMPTY_LOG;
-  for (const m of messages) {
-    tables = applyMessage(tables, m, 0);
+  for (const row of rows) {
+    tables = applyTables(tables, frameOf({ [T]: row }), 0);
     log = logDecisions(log, Object.entries(tables).map(([key, v]) => ({ key, gameState: v.gameState, display: v.display })));
   }
   return log.rows[0];
@@ -102,9 +104,9 @@ test('the full row derives every field it can from the live decision, and greys 
   const st = state(12);
   st.players[2] = { ...st.players[2], position: 'UTG', stack: 1990 };
   const r = logged([
-    msg('game_state', st),
-    msg('llm_thinking', { turn: 4, playerIdx: 2, playerName: 'M2', prompt: PROMPT }),
-    msg('llm_action', { turn: 4, playerIdx: 2, playerName: 'M2', action: 'RAISE', amount: 30, reason: 'Ace-king opens from early position.', reply: REPLY, status: 'ok' }),
+    rowOf(st),
+    rowOf(st, { turn: turnOf(4, 2, 'M2', { prompt: PROMPT }) }),
+    rowOf(st, { turn: turnOf(4, 2, 'M2', { prompt: PROMPT, move: { ...raised, status: 'ok' } }) }),
   ]);
   const row = flat(r, true);
   assert.deepEqual(row.decision_number, { v: 4, live: true });
@@ -131,9 +133,9 @@ test('the full row derives every field it can from the live decision, and greys 
 
 test('a reply the engine did not play shows its status, retry, the rejected try and the fallback it applied', () => {
   const r = logged([
-    msg('game_state', state(3)),
-    msg('llm_thinking', { turn: 1, playerIdx: 2, playerName: 'M2', prompt: PROMPT }),
-    msg('llm_action', { turn: 1, playerIdx: 2, playerName: 'M2', action: 'FOLD', amount: 0, reason: '', reply: 'ACTION: raise\nAMOUNT: 7\n\n--- retry ---\nACTION: call\nAMOUNT: 7', status: 'illegal', retried: true }),
+    rowOf(state(3)),
+    rowOf(state(3), { turn: turnOf(1, 2, 'M2', { prompt: PROMPT }) }),
+    rowOf(state(3), { turn: turnOf(1, 2, 'M2', { prompt: PROMPT, move: moveOf('FOLD', 0, '', { reply: 'ACTION: raise\nAMOUNT: 7\n\n--- retry ---\nACTION: call\nAMOUNT: 7', status: 'illegal', retried: true }) }) }),
   ]);
   const row = Object.fromEntries(rowGroups(r, true).flatMap(g => g.fields).map(([k, v]) => [k, v]));
   assert.deepEqual([row.parsed_action, row.parsed_raise_to, row.status, row.retried, row.played_action, row.chips_added, row.rejected_reply], ['call', null, 'illegal', true, 'fold', 0, 'ACTION: raise\nAMOUNT: 7']);

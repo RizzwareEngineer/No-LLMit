@@ -25,7 +25,7 @@ type Server struct {
 const httpShutdownTimeout = 5 * time.Second
 
 func (s *Server) Start(ctx context.Context, c Config) error {
-	h := newHubFor(len(c.Tables))
+	h := newHub()
 	stats := newStatsCache()
 	stats.hub = h
 	f, saver := newFloor(c), newSaver()
@@ -102,7 +102,7 @@ type usagePayload struct {
 
 func (s *Server) routes(h *hub, stats *statsCache, c Config) *http.ServeMux {
 	mux := http.NewServeMux()
-	mux.HandleFunc("/stream", handleCORS(h.handleStream))
+	mux.HandleFunc("/live", handleCORS(h.handleStream))
 	mux.HandleFunc("/health", handleHealth)
 	mux.HandleFunc("/api/usage", handleCORS(s.handleUsage))
 	mux.HandleFunc("/api/stats/timeline", handleCORS(stats.handleTimeline))

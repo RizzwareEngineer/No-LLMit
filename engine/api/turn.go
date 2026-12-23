@@ -26,15 +26,13 @@ func (t *Table) playTurn(day string) {
 	}
 	t.recorder.beginDecision(t.gs, validActions)
 	t.turns++
-	turnNum := t.turns
-	thinking := ServerMessage{Type: MsgLLMThinking, Payload: LLMThinkingPayload{
-		Turn: turnNum, PlayerIdx: playerIdx, PlayerName: playerName,
-		BudgetMs: int(t.turnBudget.Milliseconds()), startedAt: time.Now(), Prompt: prompt,
-	}}
-	t.turn, t.turnApplied = &thinking, false
-	t.publish(thinking)
-
 	start := time.Now()
+	t.turn = &TurnPayload{
+		Turn: t.turns, PlayerIdx: playerIdx, PlayerName: playerName,
+		BudgetMs: int(t.turnBudget.Milliseconds()), StartedAt: start.UnixMilli(), Prompt: prompt,
+	}
+	t.publish()
+
 	turn := decideLLMTurn(t.gs, func() (*client.LLMDecisionResponse, error) { return askLLM(req, t.turnBudget) })
 	turn.prompt = prompt
 	decision := turn.decision
@@ -47,7 +45,7 @@ func (t *Table) playTurn(day string) {
 	}
 
 	t.settle(day, decision.Retried)
-	reason := t.publishAction(turn, turnNum, playerIdx, playerName, prompt)
+	reason := t.publishMove(turn)
 
 	reasoning := time.Duration(len(reason))*25*time.Millisecond + 200*time.Millisecond
 	t.sleep(min(max(reasoning, minReasoning), maxReasoning))
@@ -57,37 +55,29 @@ func (t *Table) playTurn(day string) {
 	if streetDueAfterAction(t.gs) {
 		t.advanceStreet()
 	}
-	t.turnApplied = true
-	t.publish(ServerMessage{Type: MsgGameState})
+	t.turn.Applied = true
+	t.publish()
 
 	t.sleep(postActionDelay)
 }
 
-func (t *Table) publishAction(turn llmTurn, turnNum, playerIdx int, playerName, prompt string) string {
+func (t *Table) publishMove(turn llmTurn) string {
 	decision := turn.decision
 	reason := decision.Reason
 	if turn.fallback {
 		reason = ""
 	}
-	whole := LLMActionPayload{
-		Turn:       turnNum,
-		PlayerIdx:  playerIdx,
-		PlayerName: playerName,
-		Action:     turn.applied.Type,
-		Amount:     turn.applied.Amount,
-		Reason:     reason,
-		Prompt:     cmp.Or(decision.Prompt, prompt),
-		Reply:      decision.Raw,
-		Status:     turn.status(),
-		Retried:    decision.Retried,
+	t.turn.Prompt = cmp.Or(decision.Prompt, t.turn.Prompt)
+	t.turn.Move = &MovePayload{
+		At:      time.Now().UnixMilli(),
+		Action:  turn.applied.Type,
+		Amount:  turn.applied.Amount,
+		Reason:  reason,
+		Reply:   decision.Raw,
+		Status:  turn.status(),
+		Retried: decision.Retried,
 	}
-	live := whole
-	if live.Prompt == prompt {
-		live.Prompt = ""
-	}
-	acted := ServerMessage{Type: MsgLLMAction, Payload: live}
-	t.turn = &ServerMessage{Type: MsgLLMAction, Payload: whole}
-	t.publish(acted)
+	t.publish()
 	return reason
 }
 
