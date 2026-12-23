@@ -232,6 +232,27 @@ func TestStoppingFinishesTheSaveInProgressAndDealsNoMoreHands(t *testing.T) {
 	}
 }
 
+func TestAHandThatEndsAfterTheStopSignalIsNotSaved(t *testing.T) {
+	defer func(old func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error)) {
+		askLLM = old
+	}(askLLM)
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	askLLM = func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
+		stop()
+		r := reply("FOLD", 0)
+		return &r, nil
+	}
+	tables, _ := testTables(tableConfig{5, 10, 100, false})
+	tbl, saver, notified := tables[0], &fakeSaver{}, 0
+	tbl.saver, tbl.onSaved = saver, func(history.HandRecord) { notified++ }
+	tbl.Run(ctx)
+	if saver.tries != 0 || notified != 0 || tbl.gs.HandNumber != 1 || !tbl.gs.IsHandComplete() {
+		t.Errorf("%d tries to save, onSaved %d times, hand #%d complete %v; want the hand played to its end and not saved", saver.tries, notified, tbl.gs.HandNumber, tbl.gs.IsHandComplete())
+	}
+	tbl.floor.waitForSaves()
+}
+
 type rpcBody struct {
 	Hand         history.HandRecord `json:"p_hand"`
 	Prompts      []HandPrompt       `json:"p_prompts"`
