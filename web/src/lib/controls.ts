@@ -1,3 +1,4 @@
+import { TEXT } from './tokens';
 import { TYPE } from './type';
 
 export const CONTROL_BASE = 32;
@@ -24,3 +25,6 @@ export const PILL = {
 export const SEG_BOX = 'flex shrink-0 w-fit max-w-full h-ctl rounded-ctl p-s1 text-body';
 export const SEG_ITEM = 'h-ctl-sm rounded-ctl px-s3 font-semibold';
 export const ICON = { sm: CONTROL.sm.icon, md: CONTROL.md.icon, lg: CONTROL.lg.icon } as const;
+export const NEXT_BUTTON = `${PILL.lg} bg-white hover:bg-[rgba(55,53,47,0.04)]`;
+export const PILL_MIN = 'min-w-28';
+export const NEXT_STYLE = { color: TEXT, borderColor: 'rgba(55, 53, 47, 0.2)' };

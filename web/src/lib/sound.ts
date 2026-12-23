@@ -1,15 +1,18 @@
+import { rememberedSwitch } from '@/lib/rememberedSwitch';
+import { useStore } from '@/lib/store';
+
 type SoundKind = 'deal' | 'flip' | 'chip' | 'push' | 'showdown' | 'shuffle' | 'overtake' | 'lead';
 
 export const RIFFLE = { start: 0.22, gap: 0.04, land: 0.08, cards: 12, square: 0.8, length: 0.9 };
 
-const STORAGE_KEY = 'nollmit:sound';
+const soundOn = rememberedSwitch('nollmit:sound', 'on', 'off');
+export const isSoundOn = soundOn.get;
+export const useSoundOn = () => useStore(soundOn, false);
 let ctx: AudioContext | null = null;
 let noise: AudioBuffer | null = null;
 let whooshNoise: AudioBuffer | null = null;
-let enabled: boolean | null = null;
 let raceUntil = 0;
 let dealUntil = 0;
-const listeners = new Set<() => void>();
 
 const IDLE_MS = 10000;
 let parked = false;
@@ -30,17 +33,6 @@ function unlock() {
   rest();
 }
 
-export function isSoundOn(): boolean {
-  if (enabled === null) {
-    try {
-      enabled = localStorage.getItem(STORAGE_KEY) === 'on';
-    } catch {
-      enabled = false;
-    }
-  }
-  return enabled;
-}
-
 export function unlockOnFirstGesture() {
   const once = () => {
     window.removeEventListener('pointerdown', once);
@@ -54,20 +46,9 @@ export function unlockOnFirstGesture() {
   return () => { window.removeEventListener('pointerdown', once); window.removeEventListener('keydown', once); };
 }
 
-export function subscribeSound(listener: () => void) {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-}
-
 export function setSoundOn(on: boolean) {
-  try {
-    if (on) unlock();
-    enabled = on;
-    localStorage.setItem(STORAGE_KEY, on ? 'on' : 'off');
-  } catch {
-  } finally {
-    listeners.forEach(l => l());
-  }
+  try { if (on) unlock(); } catch { return; }
+  soundOn.set(on);
 }
 
 function noiseOf(c: AudioContext, seconds: number, shape: (through: number) => number) {
@@ -114,12 +95,12 @@ function tone(c: AudioContext, freq: number, start: number, length: number, type
 }
 
 export function playSound(kind: SoundKind) {
-  if (enabled && ctx && parked && ctx.state === 'suspended') {
+  if (isSoundOn() && ctx && parked && ctx.state === 'suspended') {
     parked = false;
     void ctx.resume().then(() => playSound(kind), () => {});
     return;
   }
-  if (!enabled || !ctx || ctx.state !== 'running') return;
+  if (!isSoundOn() || !ctx || ctx.state !== 'running') return;
   rest();
   const c = ctx;
   const now = c.currentTime;

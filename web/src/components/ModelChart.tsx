@@ -1,8 +1,8 @@
 import BandTable from '@/components/BandTable';
 import { modelColor } from '@/lib/families';
-import { figureEms } from '@/lib/format';
+import { figureEms, signed } from '@/lib/format';
 import { band, series } from '@/lib/series';
-import { type ModelStats, NO_HANDS, ciHalf, netColor, signed } from '@/lib/stats';
+import { type ModelStats, NO_HANDS, ciHalf, netColor } from '@/lib/stats';
 import { niceTicks, tickText } from '@/lib/ticks';
 import { AXIS, GRID, MUTED, MUTED_RGBA, ZERO_LINE } from '@/lib/tokens';
 import { TYPE } from '@/lib/type';

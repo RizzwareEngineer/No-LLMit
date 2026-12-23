@@ -1,137 +1,18 @@
 'use client';
 
-import { useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { AnimatePresence, MotionConfig, PresenceContext, cubicBezier, motion, usePresence } from 'motion/react';
-import { PILL } from '@/lib/controls';
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { AnimatePresence, MotionConfig, PresenceContext, motion, usePresence } from 'motion/react';
 import { useRememberedBox } from '@/lib/boxes';
+import { GLIDE } from '@/lib/glide';
 import { isPhone, prefersReducedMotion } from '@/lib/layout';
-import { snapTop } from '@/lib/snap';
-import { fromCard } from '@/lib/statsScreens';
-import { approach } from '@/lib/screenGate';
-import { CARD, CARD_SHADOW, HEADER, Segmented, TITLE } from '@/components/ui';
-import { BLUE, EASE_CURVE, TEXT } from '@/lib/tokens';
-
-export { CARD, CARD_SHADOW, HEADER, Segmented, TITLE };
-
-const screens = () => [...document.querySelectorAll<HTMLElement>('[data-screen]')];
-const topOf = (el: HTMLElement) => el.getBoundingClientRect().top + window.scrollY;
-
-let pendingY: number | null = null;
-let pendingId: string | null = null;
-let clearTimer: ReturnType<typeof setTimeout> | undefined;
-const settle = () => {
-  pendingY = null;
-  pendingId = null;
-  clearTimeout(clearTimer);
-};
-export const stopPaging = settle;
-
-export function pageBy(dir: 1 | -1) {
-  if (performance.now() < heldUntil) { queued = dir; return true; }
-  const y = pendingY ?? window.scrollY;
-  const h = window.innerHeight;
-  const list = screens();
-  const tops = list.map(topOf);
-  const here = list[tops.findIndex(t => Math.abs(t - y) < 2)];
-  const card = fromCard(here?.dataset.back, dir);
-  if (card.overview) {
-    backToOverview();
-    if (card.then !== null && performance.now() < heldUntil) queued = card.then;
-    return true;
-  }
-  if (dir > 0 && here?.hasAttribute('data-end')) return false;
-  let top = dir > 0 ? tops.find(t => t > y + 1) : tops.findLast(t => t < y - 1);
-  if (top === undefined) return false;
-  top = dir > 0 ? Math.min(top, y + h) : Math.max(top, y - h);
-  const at = top;
-  scrollToTop(Math.min(top, document.documentElement.scrollHeight - h), list[tops.findIndex(t => Math.abs(t - at) < 2)]?.id ?? '');
-  return true;
-}
-
-const QUEUED_MS = 80;
-
-export function pageTo(id: string, instant = false) {
-  const el = document.getElementById(id);
-  if (el) scrollToTop(topOf(el), id, instant);
-}
-
-let heldUntil = 0, queued: 1 | -1 | null = null, release: ReturnType<typeof setTimeout> | undefined;
-export const hold = (ms: number) => {
-  heldUntil = performance.now() + ms;
-  clearTimeout(release);
-  release = setTimeout(() => {
-    const dir = queued;
-    queued = null;
-    if (dir !== null && performance.now() >= heldUntil) pageBy(dir);
-  }, Math.max(0, ms) + QUEUED_MS);
-};
-
-let onScreen = '';
-const listeners = new Set<() => void>();
-export const currentScreen = () => onScreen;
-export function setScreen(id: string) {
-  if (id === onScreen) return;
-  onScreen = id;
-  listeners.forEach(l => l());
-}
-const subscribe = (l: () => void) => {
-  listeners.add(l);
-  return () => { listeners.delete(l); };
-};
-export const useScreen = () => useSyncExternalStore(subscribe, currentScreen, () => '');
-export const backToOverview = () => window.dispatchEvent(new Event('overview'));
-export const isPaging = () => pendingId !== null;
-let restY: number | null = null;
-
-export function resnap(min = 0, travel = false) {
-  const target = pendingId !== null ? document.getElementById(pendingId) : null;
-  const list = screens();
-  const y = window.scrollY;
-  const h = window.innerHeight;
-  settle();
-  let el = target;
-  if (!el) {
-    const inside = list.find(s => { const t = topOf(s); return t <= y + 1 && y + h <= t + s.offsetHeight + 1; });
-    if (inside && topOf(inside) >= min) { restY = y; return; }
-    const shown = list.filter(s => topOf(s) >= min - 1), top = snapTop(shown.map(topOf), y, travel ? restY : null, h);
-    el = shown.find(s => topOf(s) === top) ?? null;
-  }
-  if (el) restY = topOf(el);
-  if (!el || Math.abs(topOf(el) - y) < 1) return;
-  window.dispatchEvent(new CustomEvent('screenchange', { detail: el.id }));
-  window.scrollTo({ top: topOf(el), behavior: 'instant' });
-}
-
-function scrollToTop(top: number, id: string, instant = false) {
-  pendingY = top;
-  pendingId = id || null;
-  clearTimeout(clearTimer);
-  clearTimer = setTimeout(settle, 1000);
-  window.addEventListener('scrollend', () => resnap(), { once: true });
-  approach(top);
-  window.dispatchEvent(new CustomEvent('screenchange', { detail: id }));
-  window.scrollTo(instant ? { top, behavior: 'instant' } : { top });
-}
-
-export function scrollsInside(el: Element | null, dir: number) {
-  for (; el && el !== document.documentElement && el !== document.body; el = el.parentElement) {
-    const { overflowY } = getComputedStyle(el);
-    if ((overflowY !== 'auto' && overflowY !== 'scroll') || el.scrollHeight - el.clientHeight <= 2) continue;
-    if (dir > 0 ? el.scrollTop + el.clientHeight < el.scrollHeight - 1 : el.scrollTop >= 1) return true;
-  }
-  return false;
-}
+import { CARD, CARD_SHADOW, HEADER, TITLE } from '@/components/ui';
+import { BLUE, TEXT } from '@/lib/tokens';
 
 const statsZoom = () => (typeof window === 'undefined' || isPhone() ? 1 : parseFloat(document.documentElement.style.getPropertyValue('--sz')) || 1);
 const toLayout = (p: { x: number; y: number }) => { const z = statsZoom(); return z === 1 ? p : { x: p.x / z, y: p.y / z }; };
 export function StatsZoom({ children }: { children: React.ReactNode }) {
   return <MotionConfig transformPagePoint={toLayout}>{children}</MotionConfig>;
 }
-
-export const GLIDE_MS = 500;
-const glideEase = cubicBezier(...EASE_CURVE);
-export const GLIDE = { duration: GLIDE_MS / 1000, ease: (t: number) => { const v = glideEase(t); return v > 1 - 3e-4 ? 1 : v; } } as const;
-export const OUT = { duration: 0.12, ease: 'easeOut' } as const;
 
 export default function Panel({
   id,
@@ -281,10 +162,3 @@ function Swap({ stay = false, children }: { stay?: boolean; children: React.Reac
     </div>
   );
 }
-
-
-export const NEXT_BUTTON = `${PILL.lg} bg-white hover:bg-[rgba(55,53,47,0.04)]`;
-export const PILL_MIN = 'min-w-28';
-export const NEXT_STYLE = { color: TEXT, borderColor: 'rgba(55, 53, 47, 0.2)' };
-
-

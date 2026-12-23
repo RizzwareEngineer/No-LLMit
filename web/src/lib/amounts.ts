@@ -1,38 +1,14 @@
-import { createContext, useContext, useSyncExternalStore } from "react";
+import { createContext, useContext } from "react";
 import { unitText, unitTexts, unitValue } from "@/lib/format";
+import { rememberedSwitch } from "@/lib/rememberedSwitch";
+import { useStore } from "@/lib/store";
 
-const STORAGE_KEY = 'nollmit:amounts';
-let inBB: boolean | null = null;
-const listeners = new Set<() => void>();
-
-export function subscribeAmounts(listener: () => void) {
-  listeners.add(listener);
-  return () => { listeners.delete(listener); };
-}
-
-export function isBB(): boolean {
-  if (inBB === null) {
-    try {
-      inBB = localStorage.getItem(STORAGE_KEY) === 'bb';
-    } catch {
-      inBB = false;
-    }
-  }
-  return inBB;
-}
-
-export function setBB(on: boolean) {
-  inBB = on;
-  try {
-    localStorage.setItem(STORAGE_KEY, on ? 'bb' : 'chips');
-  } catch {}
-  listeners.forEach(l => l());
-}
+export const inBB = rememberedSwitch('nollmit:amounts', 'bb', 'chips');
 
 export const TableBigBlind = createContext<number | null>(null);
 export function useBigBlind(): number | null {
   const own = useContext(TableBigBlind);
-  return useSyncExternalStore(subscribeAmounts, () => (isBB() ? own : null), () => null);
+  return useStore(inBB, false) ? own : null;
 }
 
 export function amountParts(chips: number, bb: number | null) {

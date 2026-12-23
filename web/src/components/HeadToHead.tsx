@@ -1,14 +1,16 @@
 'use client';
 
-import { Component, Fragment, memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Component, Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { TYPE, stepAtMost } from '@/lib/type';
 import { createPortal } from 'react-dom';
 import { motion } from 'motion/react';
-import { GLIDE, GLIDE_MS } from '@/components/Section';
+import { GLIDE, GLIDE_MS } from '@/lib/glide';
 import LLMLogo from '@/components/LLMLogo';
 import NameForm from '@/components/NameForm';
-import { DASH, MIN_HANDS, MIN_PAIR_HANDS, ModelStats, bb100Among, bb100Of, chips, netColor, plural, signed, useChanges } from '@/lib/stats';
-import { figureEms, fitFigure } from '@/lib/format';
+import { DASH, MIN_HANDS, MIN_PAIR_HANDS, ModelStats, bb100Among, bb100Of, chips, netColor, plural } from '@/lib/stats';
+import { useChanges } from '@/hooks/useChanges';
+import { createStore, useStore } from '@/lib/store';
+import { figureEms, fitFigure, signed } from '@/lib/format';
 import { matchupOrder } from '@/lib/sorting';
 import { modelButton } from '@/lib/modelView';
 import { cardMatrix, figureStep, gaps, matrixWidth, scaled, tileFigures, tileHeight } from '@/lib/matrixFit';
@@ -20,10 +22,7 @@ const Fit = memo(function Fit({ n, room, full, px, at, extra }: { n: number; roo
   return <motion.span aria-hidden layout="position" layoutDependency={at} transition={GLIDE} className={`inline-block ${extra ? 'add-in' : ''}`}>{fitFigure(n, room, px, full)}</motion.span>;
 });
 
-let tileBare = true;
-const bareSubs = new Set<() => void>();
-const setTileBare = (v: boolean) => { if (v === tileBare) return; tileBare = v; bareSubs.forEach(f => f()); };
-const onTileBare = (f: () => void) => { bareSubs.add(f); return () => { bareSubs.delete(f); }; };
+const tileBare = createStore(true);
 const ROW_NAMES = '[data-row-name] > [translate=no]';
 const STILL = '(prefers-reduced-motion: reduce)';
 const CLEAR = 'rgba(0, 0, 0, 0)';
@@ -201,7 +200,7 @@ export default memo(function HeadToHead({
       const { height, lineHeight } = getComputedStyle(td);
       const b = !tileFigures({ cellW: td.offsetWidth * z, cellH: Math.round(parseFloat(height)) * z, px: TILE_PX * z, line: (parseFloat(lineHeight) || TILE_PX * 1.5) * z });
       setBare(b);
-      setTileBare(b);
+      tileBare.set(b);
     };
     read();
     const ro = new ResizeObserver(read);
@@ -231,7 +230,7 @@ export default memo(function HeadToHead({
     const ro = nameWatch.current;
     if (ro) outer.current?.querySelectorAll(ROW_NAMES).forEach(e => ro.observe(e));
   });
-  const figuresExtra = useSyncExternalStore(onTileBare, () => tileBare, () => true) && !mini;
+  const figuresExtra = useStore(tileBare, true) && !mini;
   useLayoutEffect(() => {
     const el = tipEl.current;
     if (!tip || !el) return;

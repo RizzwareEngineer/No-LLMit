@@ -3,7 +3,9 @@
 import { Activity, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown } from '@phosphor-icons/react';
 import { AboutWideScreen } from '@/components/about/screens';
-import Panel, { GLIDE_MS, NEXT_BUTTON, NEXT_STYLE, OUT, PILL_MIN, StatsZoom, backToOverview, currentScreen, hold, pageBy, pageTo, setScreen, stopPaging } from '@/components/Section';
+import Panel, { StatsZoom } from '@/components/Panel';
+import { GLIDE_MS, OUT } from '@/lib/glide';
+import { backToOverview, currentScreen, hold, pageBy, pageTo, setScreen, stopPaging } from '@/lib/paging';
 import CumulativeChart from '@/components/CumulativeChart';
 import { MINI_CHROME, TABLE_VIEW, type TableView } from '@/components/StatsTable';
 import HeadToHead, { MatrixFade } from '@/components/HeadToHead';
@@ -15,7 +17,7 @@ import { syncAttrs } from '@/lib/timeline';
 import { StatsReplayBar } from '@/components/ReplayBar';
 import { useGate } from '@/lib/screenGate';
 import { prefersReducedMotion } from '@/lib/layout';
-import { CONTROL } from '@/lib/controls';
+import { CONTROL, NEXT_BUTTON, NEXT_STYLE, PILL_MIN } from '@/lib/controls';
 import { MUTED } from '@/lib/tokens';
 import { ASIDE, AtHand, BLOCK, Leader, SyncedProfiles, WIDE, WIDE_VARS, leaderAt, type StatsProps, useLiveTimeline, useStatsFields, useTableChoice } from '@/components/stats/shared';
 

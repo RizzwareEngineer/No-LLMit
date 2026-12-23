@@ -1,16 +1,16 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
 import { SpeakerHigh, SpeakerSlash } from "@phosphor-icons/react";
-import { isSoundOn, setSoundOn, subscribeSound } from "@/lib/sound";
-import { isBB, setBB, subscribeAmounts } from "@/lib/amounts";
+import { setSoundOn, useSoundOn } from "@/lib/sound";
+import { inBB } from "@/lib/amounts";
+import { useStore } from "@/lib/store";
 import { MUTED, SHADOW, TEXT } from "@/lib/tokens";
 import { ICON, PILL } from "@/lib/controls";
 
 const SOUND_BORDER = "rgba(55, 53, 47, 0.16)";
 
 export default function SoundToggle() {
-  const on = useSyncExternalStore(subscribeSound, isSoundOn, () => false);
+  const on = useSoundOn();
   const Icon = on ? SpeakerHigh : SpeakerSlash;
   return (
     <button
@@ -29,14 +29,14 @@ export default function SoundToggle() {
 }
 
 export function UnitToggle() {
-  const bb = useSyncExternalStore(subscribeAmounts, isBB, () => false);
+  const bb = useStore(inBB, false);
   return (
     <div role="group" aria-label="Amounts in" className="flex items-center h-ctl-sm rounded-ctl text-body" style={{ background: 'rgba(55, 53, 47, 0.06)' }}>
       {([['Chips', false], ['BB', true]] as const).map(([label, on]) => (
         <button
           key={label}
           type="button"
-          onClick={() => setBB(on)}
+          onClick={() => inBB.set(on)}
           aria-pressed={bb === on}
           title={on ? 'Amounts in big blinds' : 'Amounts in chips'}
           className="h-ctl-sm rounded-ctl px-s2 font-semibold"

@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, SquaresFour } from '@phosphor-icons/react';
-import { NEXT_STYLE } from '@/components/Section';
+import { NEXT_STYLE } from '@/lib/controls';
 import { EASE, MUTED } from '@/lib/tokens';
 import { type Dir } from '@/lib/tableGrid';
 import { CENTRE, DPAD_BOX, DPAD_INK, type DpadHot, dpadLabelOf, dpadLabels, dpadTop, noTableName } from '@/lib/dpad';

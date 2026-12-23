@@ -8,12 +8,13 @@ import LLMLogo from '@/components/LLMLogo';
 import NameForm from '@/components/NameForm';
 import { isPhone } from '@/lib/layout';
 import { TYPE } from '@/lib/type';
-import { GLIDE, GLIDE_MS } from '@/components/Section';
+import { GLIDE, GLIDE_MS } from '@/lib/glide';
 import { dashRows } from '@/lib/profileRows';
 import { tileColumns } from '@/lib/tileColumns';
 import { modelButton } from '@/lib/modelView';
 import { DEFAULT_PROFILE_SORT, type ProfileSort, ariaSortOf, nextProfileSort, sortProfiles } from '@/lib/sorting';
-import { MIN_HANDS, ModelStats, type ProfileKey, STAT_DEFINITIONS, DASH, ciTitle, netColor, pct, signedBrief, rosterGroups, NOT_SEATED, NOT_SEATED_HINT } from '@/lib/stats';
+import { MIN_HANDS, ModelStats, type ProfileKey, STAT_DEFINITIONS, DASH, ciTitle, netColor, pct, rosterGroups, NOT_SEATED, NOT_SEATED_HINT } from '@/lib/stats';
+import { signedBrief } from '@/lib/format';
 import { BLUE, MUTED, TEXT, TIP_SHADOW } from '@/lib/tokens';
 
 interface Column {

@@ -1,7 +1,8 @@
 "use client";
 
-import { createContext, useContext, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { createContext, useContext, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { nameForms } from "@/lib/names";
+import { createStore, usePick } from "@/lib/store";
 
 const widthOf = (el: Element) => parseFloat(getComputedStyle(el).width) || 0;
 
@@ -21,24 +22,22 @@ function roomWidth(parent: HTMLElement) {
 }
 
 export const SeatNameScope = createContext<string | null>(null);
-const linkedPicks = new Map<string, Map<object, number>>();
-const linkSubs = new Set<() => void>();
+type Picks = ReadonlyMap<string, ReadonlyMap<object, number>>;
+const NO_PICKS: Picks = new Map();
+const linkedPicks = createStore(NO_PICKS);
 const sharePick = (key: string, who: object, pick: number | null) => {
-  const picks = linkedPicks.get(key) ?? new Map<object, number>();
-  if (pick === null ? !picks.has(who) : picks.get(who) === pick) return;
+  const all = linkedPicks.get(), picks = new Map(all.get(key));
   if (pick === null) picks.delete(who); else picks.set(who, pick);
-  linkedPicks.set(key, picks);
-  linkSubs.forEach(f => f());
+  linkedPicks.set(new Map(all).set(key, picks));
 };
-const onLinkedPick = (f: () => void) => { linkSubs.add(f); return () => { linkSubs.delete(f); }; };
-const linkedPickOf = (key: string) => Math.max(-1, ...(linkedPicks.get(key)?.values() ?? []));
+const linkedPickOf = (all: Picks, key: string) => Math.max(-1, ...(all.get(key)?.values() ?? []));
 
 export default function FitName({ name, className = '', style, linked = false }: { name: string; className?: string; style?: CSSProperties; linked?: boolean }) {
   const box = useRef<HTMLDivElement>(null), forms = useRef<HTMLSpanElement>(null), [who] = useState(() => ({}));
   const all = nameForms(name);
   const [pick, setPick] = useState(0);
   const scope = useContext(SeatNameScope), key = linked && scope !== null ? `${scope}|${name}` : null;
-  const shared = useSyncExternalStore(onLinkedPick, () => (key === null ? -1 : linkedPickOf(key)), () => -1);
+  const shared = usePick(linkedPicks, NO_PICKS, all => (key === null ? -1 : linkedPickOf(all, key)));
   useLayoutEffect(() => {
     if (key === null) return;
     sharePick(key, who, pick);

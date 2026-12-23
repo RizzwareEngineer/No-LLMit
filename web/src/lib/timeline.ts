@@ -1,38 +1,5 @@
-'use client';
-
-import { useEffect, useState, useSyncExternalStore } from 'react';
-import { API_URL } from '@/lib/api';
 import type { FiveColumnRows, FourColumnRows, ProfileRows, TimelinePayload } from '@/lib/contract';
 import type { ModelStats } from '@/lib/stats';
-import { PLAY_MS, REPLAY_IDLE, type ReplayClock, replayClock, replayFrame, replayHand } from '@/lib/replay';
-
-export { PLAY_MS };
-let clock: ReplayClock = REPLAY_IDLE;
-export const replaySpeed = () => clock.speed;
-let progress = 1;
-let frame = 0;
-const subs = new Set<() => void>();
-let step = 0;
-const testSpeed = () => (window as { __replaySpeed?: number }).__replaySpeed;
-function tick(t: number) {
-  ({ progress, step } = replayFrame(clock, t, progress));
-  subs.forEach(f => f());
-  cancelAnimationFrame(frame);
-  if (progress < 1 && clock.held === null) frame = requestAnimationFrame(tick);
-}
-export const playReplay = () => { clock = replayClock(clock, { type: 'play', at: performance.now(), speed: testSpeed() }); tick(clock.start!); };
-export const skipReplay = () => { clock = replayClock(clock, { type: 'skip' }); tick(0); };
-export const pauseReplay = () => { if (progress < 1) { clock = replayClock(clock, { type: 'pause', progress }); tick(performance.now()); } };
-export const resumeReplay = () => {
-  if (clock.held === null) return;
-  clock = replayClock(clock, { type: 'resume', at: performance.now(), speed: testSpeed() }); tick(performance.now());
-};
-export const seekReplay = (p: number) => { clock = replayClock(clock, { type: 'seek', to: p, at: performance.now(), progress }); tick(performance.now()); };
-export const replayHeld = () => clock.held !== null;
-export const replayStep = () => step;
-const subscribe = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
-export const useReplay = <T,>(select: (p: number) => T): T => useSyncExternalStore(subscribe, () => select(progress), () => select(1));
-export const useReplayHeld = () => useSyncExternalStore(subscribe, replayHeld, () => false);
 
 type Profile = Pick<ModelStats, 'hands' | 'bb100' | 'vpip' | 'pfr' | 'af'>;
 type Running = { at: number[]; sum: number[] };
@@ -129,27 +96,6 @@ export function handsAt(tl: Timeline, names: string[], hand: number, table?: num
   }
   return n;
 }
-
-export function useTimeline(refreshKey?: number): Timeline | null {
-  const [tl, setTl] = useState<Timeline | null>(null);
-  useEffect(() => {
-    if (refreshKey === undefined) return;
-    let cancelled = false;
-    fetch(`${API_URL}/api/stats/timeline`, { cache: 'no-cache' })
-      .then(res => { if (!res.ok) throw new Error(`timeline ${res.status}`); return res.json(); })
-      .then(j => { if (!cancelled) setTl(parse(j)); })
-      .catch(() => {});
-    return () => { cancelled = true; };
-  }, [refreshKey]);
-  return tl;
-}
-
-export const useReplayHand = (tl: Timeline | null) => useReplay(p => (tl ? replayHand(p, tl.hands) : null));
-
-export const useReplaySnap = (tl: Timeline | null) => useReplay(p => {
-  const hand = tl && replayHand(p, tl.hands);
-  return hand === null ? null : tl!.snaps[lastAtOrBefore(tl!.snaps, hand)] ?? 0;
-});
 
 export const syncAttrs = (tl: Timeline | null, hand: number | null) => (tl ? { 'data-sync-hand': hand ?? tl.hands } : {});
 export const replayable = (tl: Timeline | null) => !!tl?.hands;

@@ -8,7 +8,8 @@ import { missPct } from '@/components/StatsTable';
 import { SmallSampleNote, StatsMessage } from '@/components/StatsPanel';
 import { modelButton } from '@/lib/modelView';
 import { Caps } from '@/components/ui';
-import { DASH, MIN_HANDS, ModelStats, ciHalf, NO_HANDS, netColor, pct, signed, chips, grouped } from '@/lib/stats';
+import { DASH, MIN_HANDS, ModelStats, ciHalf, NO_HANDS, netColor, pct, chips } from '@/lib/stats';
+import { grouped, signed } from '@/lib/format';
 import { MUTED, TEXT } from '@/lib/tokens';
 import { POSITIONS } from '@/lib/positions';
 

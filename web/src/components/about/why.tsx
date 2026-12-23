@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useReducedMotion } from 'motion/react';
 import { ArrowCounterClockwise, CaretLeft, CaretRight, Pause, Play } from '@phosphor-icons/react';
 import LLMLogo from '@/components/LLMLogo';
@@ -10,12 +10,13 @@ import { LiveTable } from '@/components/about/live';
 import { BLUNDER_RED, BlunderBadge, SeatMove } from '@/components/about/whyBadge';
 import { useSettle } from '@/lib/settle';
 import { useTabVisible } from '@/lib/visible';
-import { TableBigBlind, isBB, subscribeAmounts } from '@/lib/amounts';
+import { TableBigBlind, inBB } from '@/lib/amounts';
+import { useStore } from '@/lib/store';
 import { NO_HAND, WHY } from '@/lib/copy';
 import { CONTROL } from '@/lib/controls';
 import { EMPTY_TABLE, applyTables, arrive, type Tables } from '@/lib/stream';
 import { actorOf } from '@/lib/tableProps';
-import { useLayout } from '@/lib/tableSwitches';
+import { useLayout } from '@/lib/layout';
 import {
   REPLY_BADGE, TABLE_CHROME, beatAt, liftMs, hiddenFrames, holdFrames, zoomFrames, zoomOf, panelState, pillLabel, WHY_MS, WHY_SWITCH_MS, resultLine, scrubKey, sideShift, sourceLine, stepTo, stopOf, tickAt, whyAfter, whyBeats, whyFrames, whyHands, whyJump, whyLoads, whyPicks, whyStart, whyTicks,
   type Beat, type WhyEvent, type WhyExamples, type WhyHand, type WhyPick, type WhyPlay, type WhyTick,
@@ -375,7 +376,7 @@ export default function WhyReplay({ shown: viewShown, on, instant, late, slot, w
   const atResult = !!state && !!handBeats && handBeats[state.play.beat]?.kind === 'result';
   const table = state && hand ? state.tables[hand.table] ?? EMPTY_TABLE : null;
   const bb = hand?.bigBlind ?? 10;
-  const useBB = useSyncExternalStore(subscribeAmounts, isBB, () => false);
+  const useBB = useStore(inBB, false);
   const move = d ? pillLabel(d, useBB ? bb : null) : '';
   const liftKey = state && !reduce && state.lifting ? state.load : null;
   const lifting = liftKey !== null;

@@ -1,8 +1,9 @@
 'use client';
 
-import { memo, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { AboutPhoneScreen } from '@/components/about/screens';
-import { CARD, CARD_SHADOW, HEADER, TITLE, currentScreen, setScreen } from '@/components/Section';
+import { CARD, CARD_SHADOW, HEADER, TITLE } from '@/components/ui';
+import { currentScreen, setScreen } from '@/lib/paging';
 import CumulativeChart from '@/components/CumulativeChart';
 import { TABLE_VIEW, type TableView } from '@/components/StatsTable';
 import HeadToHead from '@/components/HeadToHead';
@@ -11,13 +12,13 @@ import { WINDOW } from '@/lib/statsScreens';
 import { syncAttrs } from '@/lib/timeline';
 import { StatsReplayBar } from '@/components/ReplayBar';
 import { useGate } from '@/lib/screenGate';
-import { isPhone, onLayoutChange } from '@/lib/layout';
+import { useLayout } from '@/lib/layout';
 import { MUTED, TEXT } from '@/lib/tokens';
 import { ASIDE, AtHand, BLOCK_VARS, Leader, SyncedProfiles, leaderAt, type StatsProps, useLiveTimeline, useStatsFields, useTableChoice } from '@/components/stats/shared';
 import { WideStats } from '@/components/stats/WideStats';
 
 export default memo(function StatsSections(props: StatsProps) {
-  return useSyncExternalStore(onLayoutChange, isPhone, () => false) ? <PhoneStats {...props} /> : <WideStats {...props} />;
+  return useLayout() === 'phone' ? <PhoneStats {...props} /> : <WideStats {...props} />;
 });
 
 const LAZY = '[content-visibility:auto] [contain-intrinsic-size:auto_100svh]';

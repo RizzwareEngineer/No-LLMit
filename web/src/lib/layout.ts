@@ -1,4 +1,5 @@
 import { CHROME, STAGE, stageScale } from './stageFit';
+import { useStore } from './store';
 
 const DESK_MIN_W = 992;
 const SHORT_H = 500;
@@ -8,7 +9,11 @@ export const PHONE = `not all and ${DESK}`;
 export const isPhone = () => window.matchMedia(PHONE).matches;
 export const noSub = () => () => {};
 export const prefersReducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-export const onLayoutChange = (cb: () => void) => { const m = window.matchMedia(PHONE); m.addEventListener('change', cb); return () => m.removeEventListener('change', cb); };
+const layout = {
+  get: () => (isPhone() ? 'phone' as const : 'desk' as const),
+  subscribe: (cb: () => void) => { const m = window.matchMedia(PHONE); m.addEventListener('change', cb); return () => m.removeEventListener('change', cb); },
+};
+export const useLayout = () => useStore<'phone' | 'desk' | null>(layout, null);
 export const PICTURE_W = 1440, PICTURE_H = 790;
 export const COLUMN = { max: 1328, gutter: 16 } as const;
 export function pageColumn(viewW: number, k: number, max: number, gutter: number) {
