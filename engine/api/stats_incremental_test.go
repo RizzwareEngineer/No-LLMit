@@ -23,9 +23,6 @@ func mixedHands(t *testing.T, n int) []history.HandRecord {
 		if rng.Intn(6) == 0 {
 			hands[i].TableKey = ""
 		}
-		if rng.Intn(3) == 0 {
-			hands[i].AIEV = nil
-		}
 		hands[i].StartedAt = hands[i].StartedAt.Add(time.Duration(rng.Intn(4)) * time.Second)
 	}
 	return hands
@@ -57,7 +54,7 @@ func rebuilt(c *statsCache) *statsCache {
 	return f
 }
 
-func TestIncrementalStatsEqualAFullRebuildForShuffledArrivalAndLateEV(t *testing.T) {
+func TestIncrementalStatsEqualAFullRebuildForShuffledArrival(t *testing.T) {
 	hands := mixedHands(t, 500)
 	later := hands[400:]
 	hands = hands[:400]
@@ -85,20 +82,10 @@ func TestIncrementalStatsEqualAFullRebuildForShuffledArrivalAndLateEV(t *testing
 	for _, cfg := range defaultTables {
 		c.tables = append(c.tables, &Table{cfg: cfg, seated: []string{"x"}})
 	}
-	var cold []history.HandRecord
 	checked := 0
 	for k, i := range arrival {
 		h := hands[i]
-		if stats.Project(h).NeedsEV() {
-			cold = append(cold, h)
-		}
 		c.add(h)
-		if len(cold) > 0 && rng.Intn(3) == 0 {
-			x := cold[rng.Intn(len(cold))]
-			c.mu.Lock()
-			c.setAIEV(x, stats.AIEV(x))
-			c.mu.Unlock()
-		}
 		if rng.Intn(5) == 0 || k == len(arrival)-1 {
 			c.recompute()
 			gotS, gotT := sameStats(c)
@@ -122,16 +109,7 @@ func TestIncrementalStatsEqualAFullRebuildForShuffledArrivalAndLateEV(t *testing
 	b := c.builder
 	for k, h := range later {
 		h.StartedAt = h.StartedAt.Add(time.Hour)
-		if stats.Project(h).NeedsEV() {
-			cold = append(cold, h)
-		}
 		c.add(h)
-		if len(cold) > 0 && rng.Intn(2) == 0 {
-			x := cold[rng.Intn(len(cold))]
-			c.mu.Lock()
-			c.setAIEV(x, stats.AIEV(x))
-			c.mu.Unlock()
-		}
 		c.recompute()
 		gotS, gotT := sameStats(c)
 		wantS, wantT := sameStats(rebuilt(c))
@@ -143,21 +121,11 @@ func TestIncrementalStatsEqualAFullRebuildForShuffledArrivalAndLateEV(t *testing
 		t.Error("hands arriving in order rebuilt the stats from scratch")
 	}
 	hands = append(hands, later...)
-	for _, x := range cold {
-		c.mu.Lock()
-		c.setAIEV(x, stats.AIEV(x))
-		c.mu.Unlock()
-	}
-	c.recompute()
-	gotS, gotT := sameStats(c)
-	wantS, wantT := sameStats(rebuilt(c))
-	if !bytes.Equal(gotS, wantS) || !bytes.Equal(gotT, wantT) {
-		t.Fatal("once every all-in EV arrived the incremental stats differ from a full rebuild")
-	}
+	gotS, _ := sameStats(c)
 	var s stats.Stats
 	json.Unmarshal(gotS, &s)
-	if s.Partial || s.Scope.Hands != len(hands) {
-		t.Errorf("partial %v, %d hands", s.Partial, s.Scope.Hands)
+	if s.Scope.Hands != len(hands) {
+		t.Errorf("%d hands, want %d", s.Scope.Hands, len(hands))
 	}
 }
 
@@ -167,7 +135,7 @@ func TestEachTablesProfitAndLossMatchesItsOwnStats(t *testing.T) {
 		key := tb.cfg.key()
 		var hands []stats.Hand
 		for _, h := range c.hands {
-			if h := c.tag(h.Hand); h.TableKey == key {
+			if h := c.tag(h); h.TableKey == key {
 				hands = append(hands, h)
 			}
 		}
@@ -182,7 +150,7 @@ func TestEachTablesProfitAndLossMatchesItsOwnStats(t *testing.T) {
 	}
 }
 
-func TestNothingIsRecomputedWhenNoHandOrAllInEVChanged(t *testing.T) {
+func TestNothingIsRecomputedWhenNoHandWasAdded(t *testing.T) {
 	hands := mixedHands(t, 50)
 	c := scaleCache(hands)
 	c.mu.Lock()

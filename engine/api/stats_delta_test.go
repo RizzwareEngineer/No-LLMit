@@ -87,16 +87,17 @@ func TestTheHandEndStatsMessageCarriesRoundedChangesThatRebuildTheRows(t *testin
 				t.Fatalf("hand %d: table %s rebuilt from the changes differs", k, tb.Key)
 			}
 		}
-		if now.Scope.BigBlind == ref && len(ev.Tables) > 1 {
+		sameBlind := now.Scope.BigBlind == ref
+		ref = now.Scope.BigBlind
+		if sameBlind && len(ev.Tables) > 1 {
 			t.Fatalf("hand %d at %q sent %d tables", k, h.TableKey, len(ev.Tables))
 		}
-		ref = now.Scope.BigBlind
 		seated := map[string]bool{}
 		for _, p := range h.Seats {
 			seated[p.Name] = true
 		}
 		for _, r := range rows {
-			if !seated[r.Name] {
+			if sameBlind && !seated[r.Name] {
 				t.Fatalf("hand %d sent %s, who did not play it", k, r.Name)
 			}
 			if r.BBFrom != nil {

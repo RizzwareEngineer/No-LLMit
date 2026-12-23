@@ -15,7 +15,6 @@ type Stats struct {
 	Models      []Model   `json:"models"`
 	Seated      []string  `json:"seated,omitempty"`
 	Tables      []Table   `json:"tables,omitempty"`
-	Partial     bool      `json:"partial"`
 }
 
 type Table struct {
@@ -159,10 +158,9 @@ const (
 
 type acc struct {
 	name, model                    string
-	bbs, bbCum, aievBBs, aievCum   []float64
+	bbs, bbCum, aievCum            []float64
 	at                             []int32
 	prof                           []profStep
-	evFrom                         int
 	spread                         running
 	net                            chipSum
 	vpip, pfr, threeBet, cbet, ftc count
@@ -233,15 +231,13 @@ type Builder struct {
 	bbIDs   map[int]int
 	blinds  map[int]int
 	ref     int
-	pending map[int]bool
-	evDirty map[*acc]bool
 	lineups []lineupRow
 	lineup  map[int][]int
 	byHand  []int32
 }
 
 func NewBuilder(blinds ...int) *Builder {
-	b := &Builder{accs: map[string]*acc{}, ids: map[string]int{}, tables: map[string]*tableAccs{}, tids: map[string]int{}, bbIDs: map[int]int{}, blinds: map[int]int{}, pending: map[int]bool{}, evDirty: map[*acc]bool{}, lineup: map[int][]int{}}
+	b := &Builder{accs: map[string]*acc{}, ids: map[string]int{}, tables: map[string]*tableAccs{}, tids: map[string]int{}, bbIDs: map[int]int{}, blinds: map[int]int{}, lineup: map[int][]int{}}
 	for _, bb := range blinds {
 		b.bbID(max(bb, 1))
 	}
@@ -262,7 +258,7 @@ func Blinds(hands []Hand) []int {
 
 func (b *Builder) get(name string) *acc {
 	if b.accs[name] == nil {
-		b.accs[name] = &acc{name: name, pos: map[string]*posAcc{}, vs: map[string]*vsAcc{}, evFrom: -1}
+		b.accs[name] = &acc{name: name, pos: map[string]*posAcc{}, vs: map[string]*vsAcc{}}
 		b.ids[name] = len(b.names)
 		b.names = append(b.names, name)
 	}
@@ -309,9 +305,8 @@ func (b *Builder) HasBlind(bb int) bool {
 }
 
 func (b *Builder) Add(h Hand) {
-	i := b.n
 	b.n++
-	hand := i + 1
+	hand := b.n
 	bb := max(h.BigBlind, 1)
 	bid := b.bbID(bb)
 	b.ref = countBlind(b.blinds, b.ref, bb)
@@ -330,10 +325,6 @@ func (b *Builder) Add(h Hand) {
 		at.hands++
 		at.ref = countBlind(at.blinds, at.ref, bb)
 		tid = b.tids[h.TableKey]
-	}
-	ev, done := h.aievNet()
-	if !done {
-		b.pending[i] = true
 	}
 
 	accs := make([]*acc, len(h.seats))
@@ -361,10 +352,8 @@ func (b *Builder) Add(h Hand) {
 		a.bbs = append(a.bbs, x)
 		a.spread.add(x)
 		a.bbCum = append(a.bbCum, last(a.bbCum)+x)
-		a.at = append(a.at, int32(i))
-		y := ev[j] / fbb
-		a.aievBBs = append(a.aievBBs, y)
-		a.aievCum = append(a.aievCum, last(a.aievCum)+y)
+		a.at = append(a.at, int32(hand-1))
+		a.aievCum = append(a.aievCum, last(a.aievCum)+s.ev/fbb)
 		var ta *tableAcc
 		if at != nil {
 			ta = at.get(names[j])
@@ -475,37 +464,6 @@ func last(xs []float64) float64 {
 	return xs[len(xs)-1]
 }
 
-func (b *Builder) SetEV(i int, h Hand) {
-	if i < 0 || i >= b.n {
-		return
-	}
-	ev, done := h.aievNet()
-	if !done {
-		return
-	}
-	delete(b.pending, i)
-	fbb := float64(max(h.BigBlind, 1))
-	for j, s := range h.seats {
-		a := b.accs[s.name.String()]
-		if a == nil {
-			continue
-		}
-		k, ok := slices.BinarySearch(a.at, int32(i))
-		if !ok {
-			continue
-		}
-		y := ev[j] / fbb
-		if a.aievBBs[k] == y {
-			continue
-		}
-		a.aievBBs[k] = y
-		if a.evFrom < 0 || k < a.evFrom {
-			a.evFrom = k
-		}
-		b.evDirty[a] = true
-	}
-}
-
 type running struct {
 	n, mean, m2 float64
 }
@@ -545,24 +503,8 @@ func (b *Builder) biggest(p potMax, ref int) int {
 	return out
 }
 
-func (b *Builder) settle() {
-	for a := range b.evDirty {
-		total := 0.0
-		if a.evFrom > 0 {
-			total = a.aievCum[a.evFrom-1]
-		}
-		for k := a.evFrom; k < len(a.aievBBs); k++ {
-			total += a.aievBBs[k]
-			a.aievCum[k] = total
-		}
-		a.evFrom = -1
-	}
-	clear(b.evDirty)
-}
-
 func (b *Builder) Stats() Stats {
-	b.settle()
-	out := Stats{Models: []Model{}, Partial: len(b.pending) > 0}
+	out := Stats{Models: []Model{}}
 	if b.n > 0 {
 		out.Scope = Scope{BigBlind: b.ref}
 	}

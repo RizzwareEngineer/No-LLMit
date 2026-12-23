@@ -120,7 +120,3 @@ export function Leader({ tl, models, at }: { tl: Timeline | null; models: ModelS
     </span>
   );
 }
-
-export function Definition({ children }: { children: React.ReactNode }) {
-  return <p className="mb-s2 text-body leading-snug [contain:inline-size]" style={{ color: MUTED }}>{children}</p>;
-}

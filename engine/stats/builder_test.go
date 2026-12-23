@@ -23,6 +23,9 @@ func generatedHands(tb testing.TB, n int, seed int64) []history.HandRecord {
 	if err != nil || len(base) == 0 {
 		tb.Fatalf("%d hands, %v", len(base), err)
 	}
+	for i := range base {
+		base[i].AIEV = AIEV(base[i])
+	}
 	rng := rand.New(rand.NewSource(seed))
 	blinds := []int{2, 10, 50, 200}
 	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -43,32 +46,18 @@ func generatedHands(tb testing.TB, n int, seed int64) []history.HandRecord {
 	return out
 }
 
-func TestABuilderFedHandByHandWithLateEVMatchesOneBuiltAtOnce(t *testing.T) {
+func TestABuilderFedHandByHandMatchesOneBuiltAtOnce(t *testing.T) {
 	hands := generatedHands(t, 900, 3)
 	projected := make([]Hand, len(hands))
 	for i, h := range hands {
 		projected[i] = Project(h)
 	}
 	b := NewBuilder(Blinds(projected)...)
-	var late []int
-	rng := rand.New(rand.NewSource(5))
 	for i, h := range projected {
-		if h.needsEV && rng.Intn(2) == 0 {
-			h.ev = nil
-			late = append(late, i)
-		}
 		b.Add(h)
-		if len(late) > 0 && rng.Intn(4) == 0 {
-			k := rng.Intn(len(late))
-			b.SetEV(late[k], projected[late[k]])
-			late = append(late[:k], late[k+1:]...)
-		}
 		if i%97 == 0 {
 			b.Stats()
 		}
-	}
-	for _, i := range late {
-		b.SetEV(i, projected[i])
 	}
 	s1, t1 := ComputeHands(projected)
 	got, _ := json.Marshal([]any{b.Stats(), b.Timeline()})
@@ -97,7 +86,6 @@ func TestTheRunningCIAgreesWithTheTwoPassCIToSixSignificantDigits(t *testing.T) 
 	projected := make([]Hand, len(hands))
 	for i, h := range hands {
 		projected[i] = Project(h)
-		projected[i].needsEV = false
 	}
 	b := NewBuilder(Blinds(projected)...)
 	for _, h := range projected {

@@ -298,10 +298,6 @@ function Swap({ snap, stay = false, children }: { snap: boolean; stay?: boolean;
   );
 }
 
-export function Added({ children }: { children: React.ReactNode }) {
-  return <div className="added">{children}</div>;
-}
-
 
 export const NEXT_BUTTON = `${PILL.lg} bg-white hover:bg-[rgba(55,53,47,0.04)]`;
 export const PILL_MIN = 'min-w-28';

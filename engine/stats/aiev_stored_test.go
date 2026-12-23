@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"strconv"
 	"testing"
 
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
@@ -41,9 +42,7 @@ func statsOutput(t *testing.T, hands []history.HandRecord) []byte {
 }
 
 func TestStatsOutputIsUnchangedByStoredAllInEV(t *testing.T) {
-	worked := allTestHands(t)
-	WarmAIEV(worked, -1)
-	want := statsOutput(t, worked)
+	want := statsOutput(t, allTestHands(t))
 
 	hands := allTestHands(t)
 	var buf bytes.Buffer
@@ -69,6 +68,50 @@ func TestStatsOutputIsUnchangedByStoredAllInEV(t *testing.T) {
 		t.Errorf("%d hands carry a stored all-in EV, want 7", stored)
 	}
 	if got := statsOutput(t, read); !bytes.Equal(got, want) {
-		t.Errorf("stats from stored all-in EV differ from stats worked out in memory")
+		t.Errorf("stats from stored all-in EV differ from stats of hands that lack it")
+	}
+}
+
+func TestAStoredAllInEVIsUsedAsItIs(t *testing.T) {
+	h := fixtureHands(t)[4]
+	h.AIEV = map[string]float64{"0": 40, "1": -60, "2": 20}
+	seat := map[string]string{}
+	for _, s := range h.Seats {
+		seat[s.Name] = strconv.Itoa(s.Seat)
+	}
+	for _, x := range Compute([]history.HandRecord{h}).Models {
+		wantFloat(t, x.Name, x.AIEVBB100, 100*h.AIEV[seat[x.Name]]/float64(h.Config.BigBlind))
+	}
+}
+
+func TestAThreeWayAllInWithoutAStoredValueGivesTheSameOutputAsWithIt(t *testing.T) {
+	act := func(street string, seat int, kind string, amount int) history.ActionRecord {
+		return history.ActionRecord{Street: street, Seat: seat, Status: "ok", Applied: history.AppliedAction{Type: kind, Amount: amount}}
+	}
+	bare := history.HandRecord{
+		HandID: "three-way", TableKey: "5-10-200bb", Config: history.HandConfig{SmallBlind: 5, BigBlind: 10},
+		Seats:  []history.SeatRecord{{Seat: 0, Name: "A"}, {Seat: 1, Name: "B"}, {Seat: 2, Name: "C"}},
+		Blinds: []history.BlindRecord{{Seat: 1, Amount: 5}, {Seat: 2, Amount: 10}},
+		Board:  []string{"9h", "8h", "7c", "3h", "4s"},
+		Actions: []history.ActionRecord{
+			act("preflop", 0, "RAISE", 30), act("preflop", 1, "CALL", 25), act("preflop", 2, "CALL", 20),
+			act("flop", 1, "ALL_IN", 270), act("flop", 2, "ALL_IN", 270), act("flop", 0, "ALL_IN", 70),
+		},
+		Result: history.HandResult{
+			Pots:     []history.PotRecord{{Amount: 300, WinnerSeat: 0, PotNumber: 1}, {Amount: 400, WinnerSeat: 1, PotNumber: 2}},
+			Showdown: []history.ShowdownRecord{{Seat: 0, HoleCards: []string{"Ah", "2h"}}, {Seat: 1, HoleCards: []string{"9c", "9d"}}, {Seat: 2, HoleCards: []string{"Tc", "Js"}}},
+			Net:      map[string]int{"0": 200, "1": 100, "2": -300},
+		},
+	}
+	stored := bare
+	stored.AIEV = AIEV(bare)
+	for seat, net := range bare.Result.Net {
+		if near(stored.AIEV[seat], float64(net)) {
+			t.Fatalf("seat %s has an all-in EV equal to its net result %d, so the hand proves nothing", seat, net)
+		}
+	}
+	got, want := statsOutput(t, []history.HandRecord{bare}), statsOutput(t, []history.HandRecord{stored})
+	if !bytes.Equal(got, want) {
+		t.Errorf("without the stored value\n%s\nwith it\n%s", got, want)
 	}
 }

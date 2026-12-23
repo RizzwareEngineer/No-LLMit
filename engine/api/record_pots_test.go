@@ -85,7 +85,7 @@ func TestAHandOfSchema3IsReadByEveryReader(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "hands.jsonl"), append(line, '\n'), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	loaded, err := collect(func(each eachHand) error { return loadHandDir(dir, each) })
+	loaded, err := loadHandFile(filepath.Join(dir, "hands.jsonl"))
 	if err != nil || len(loaded) != 1 || !reflect.DeepEqual(loaded[0].Result, record.Result) {
 		t.Errorf("the stats loader read %d hands, %v", len(loaded), err)
 	}

@@ -8,15 +8,12 @@ import (
 	"math"
 	"net/http"
 	"path/filepath"
-	"runtime"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/rizzwareengineer/no-LLMit/engine/game"
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
 	"github.com/rizzwareengineer/no-LLMit/engine/stats"
 )
@@ -43,7 +40,6 @@ func newPayload(v any) payload {
 type batch struct {
 	start   int
 	hands   []stats.Hand
-	evs     map[int]stats.Hand
 	rebuild bool
 	added   bool
 }
@@ -57,19 +53,9 @@ func (c *statsCache) take(all bool) batch {
 	}
 	b.hands = make([]stats.Hand, len(c.hands)-b.start)
 	for i, h := range c.hands[b.start:] {
-		b.hands[i] = c.tag(h.Hand)
+		b.hands[i] = c.tag(h)
 	}
-	if !b.rebuild {
-		for _, i := range c.evs {
-			if i < b.start {
-				if b.evs == nil {
-					b.evs = map[int]stats.Hand{}
-				}
-				b.evs[i] = c.tag(c.hands[i].Hand)
-			}
-		}
-	}
-	c.evs, c.applied, c.rebuild, c.added = nil, len(c.hands), false, false
+	c.applied, c.rebuild, c.added = len(c.hands), false, false
 	return b
 }
 
@@ -126,7 +112,7 @@ func (c *statsCache) recompute() {
 			added = added || work.added
 		}
 	}
-	if !work.rebuild && b != nil && len(work.hands) == 0 && len(work.evs) == 0 {
+	if !work.rebuild && b != nil && len(work.hands) == 0 {
 		c.bmu.Unlock()
 		return
 	}
@@ -137,9 +123,6 @@ func (c *statsCache) recompute() {
 	}
 	for _, h := range hands {
 		b.Add(h)
-	}
-	for i, h := range work.evs {
-		b.SetEV(i, h)
 	}
 	allStats := b.Stats()
 	for i, tb := range allStats.Tables {
@@ -161,9 +144,7 @@ func (c *statsCache) recompute() {
 	c.mu.Unlock()
 	c.bmu.Unlock()
 
-	warmedUp := c.partial && !allStats.Partial
-	c.partial = allStats.Partial
-	if c.hub != nil && all[0].json != nil && (added || warmedUp) {
+	if c.hub != nil && all[0].json != nil && added {
 		first := c.rows == nil
 		var ev any = c.changedRows(allStats)
 		if first {
@@ -218,7 +199,7 @@ func (c *statsCache) tablePayloads(t *Table, lp *lazyPayload, at time.Time) [2]p
 		c.mu.Lock()
 		var hands []stats.Hand
 		for _, h := range c.hands[:c.applied] {
-			if h := c.tag(h.Hand); h.TableKey == key {
+			if h := c.tag(h); h.TableKey == key {
 				hands = append(hands, h)
 			}
 		}
@@ -255,23 +236,8 @@ type tablePnLPayload struct {
 const (
 	statsPollEvery  = 5 * time.Minute
 	statsRetryEvery = 15 * time.Second
-	warmReportEvery = 10 * time.Second
 	statsMinGap     = 2 * time.Second
 )
-
-type heldHand struct {
-	stats.Hand
-	full *history.HandRecord
-}
-
-func hold(h history.HandRecord) heldHand {
-	k := heldHand{Hand: stats.Project(h)}
-	if k.NeedsEV() {
-		t := trimHand(h)
-		k.full = &t
-	}
-	return k
-}
 
 type statsCache struct {
 	load      func(each eachHand) error
@@ -280,17 +246,14 @@ type statsCache struct {
 	minGap    time.Duration
 	loadedAt  time.Time
 	dirty     chan struct{}
-	warmed    chan struct{}
 	retryWait time.Duration
-	keep      func(rows []aievRow) error
 
 	mu       sync.Mutex
-	hands    []heldHand
+	hands    []stats.Hand
 	seen     map[string]bool
 	added    bool
 	rebuild  bool
 	applied  int
-	evs      []int
 	all      payload
 	timeline *lazyPayload
 	gen      uint64
@@ -300,9 +263,6 @@ type statsCache struct {
 	bmu     sync.Mutex
 	builder *stats.Builder
 
-	partial  bool
-	warmerOn bool
-	coldAt   int
 	rows     map[string]sentRow
 	sentTabs map[string][]byte
 	pnl      map[string][]byte
@@ -313,16 +273,13 @@ type statsCache struct {
 }
 
 func newStatsCache() *statsCache {
-	c := &statsCache{dirty: make(chan struct{}, 1), warmed: make(chan struct{}, 1), pollEvery: statsPollEvery, retryWait: statsRetryEvery, minGap: statsMinGap, seen: map[string]bool{}}
+	c := &statsCache{dirty: make(chan struct{}, 1), pollEvery: statsPollEvery, retryWait: statsRetryEvery, minGap: statsMinGap, seen: map[string]bool{}}
 	if base, key := supabaseEnv(); base != "" {
-		db := &supabaseHands{base: base, key: key}
-		c.load = func(each eachHand) error { return db.load(time.Time{}, each) }
-		c.loadSince = db.load
-		c.keep = db.keep
+		c.loadSince = func(since time.Time, each eachHand) error { return loadSupabaseHands(base, key, since, each) }
+		c.load = func(each eachHand) error { return c.loadSince(time.Time{}, each) }
 	} else {
-		dir := handDir()
-		c.load = func(each eachHand) error { return loadHandDir(dir, each) }
-		c.keep = func(rows []aievRow) error { return keepAIEVFile(filepath.Join(dir, aievFile), rows) }
+		path := filepath.Join(handDir(), "hands.jsonl")
+		c.load = func(each eachHand) error { return eachHandIn(path, each) }
 	}
 	return c
 }
@@ -335,8 +292,8 @@ func (c *statsCache) run() {
 	for {
 		if !loaded && try {
 			at := time.Now()
-			var hands []heldHand
-			if err := c.load(func(h history.HandRecord) { hands = append(hands, hold(h)) }); err != nil {
+			var hands []stats.Hand
+			if err := c.load(func(h history.HandRecord) { hands = append(hands, stats.Project(h)) }); err != nil {
 				log.Printf("!!! Stats: loading hands failed: %v", err)
 			} else {
 				c.replace(hands)
@@ -358,14 +315,11 @@ func (c *statsCache) run() {
 		} else {
 			c.recompute()
 			last = time.Now()
-			c.startWarm()
 		}
 		select {
 		case <-tick.C:
 			try, poll = false, true
 		case <-c.dirty:
-			try, poll = false, false
-		case <-c.warmed:
 			try, poll = false, false
 		case <-again:
 			try, poll = !loaded, false
@@ -385,81 +339,8 @@ func signal(ch chan struct{}) {
 	}
 }
 
-func (c *statsCache) startWarm() {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.warmerOn {
-		return
-	}
-	if _, ok := c.nextCold(); ok {
-		c.warmerOn = true
-		go c.warm()
-	}
-}
-
-func (c *statsCache) nextCold() (history.HandRecord, bool) {
-	for ; c.coldAt < len(c.hands); c.coldAt++ {
-		if h := c.hands[c.coldAt]; h.full != nil && h.NeedsEV() {
-			return *h.full, true
-		}
-	}
-	return history.HandRecord{}, false
-}
-
-func (c *statsCache) setAIEV(h history.HandRecord, v map[string]float64) {
-	i := c.coldAt
-	if i >= len(c.hands) || c.hands[i].ID != h.HandID {
-		i = sort.Search(len(c.hands), func(i int) bool { return !c.hands[i].StartedAt.Before(h.StartedAt) })
-		for ; i < len(c.hands) && c.hands[i].ID != h.HandID; i++ {
-		}
-		if i == len(c.hands) {
-			i = slices.IndexFunc(c.hands, func(k heldHand) bool { return k.ID == h.HandID })
-		}
-	}
-	if i >= 0 {
-		c.hands[i].SetEV(v)
-		c.hands[i].full = nil
-		c.evs = append(c.evs, i)
-	}
-}
-
-func (c *statsCache) warm() {
-	var rows []aievRow
-	last := time.Now()
-	flush := func() {
-		if c.keep != nil && len(rows) > 0 {
-			if err := c.keep(rows); err != nil {
-				log.Printf("!!! Stats: keeping the all-in EV of %d hands failed: %v", len(rows), err)
-			}
-		}
-		rows, last = nil, time.Now()
-		if c.warmed != nil {
-			signal(c.warmed)
-		}
-	}
-	for {
-		c.mu.Lock()
-		h, ok := c.nextCold()
-		if !ok {
-			c.warmerOn = false
-			c.mu.Unlock()
-			flush()
-			return
-		}
-		c.mu.Unlock()
-		v := stats.AIEV(h)
-		c.mu.Lock()
-		c.setAIEV(h, v)
-		c.mu.Unlock()
-		rows = append(rows, aievRow{h.HandID, v})
-		if time.Since(last) >= warmReportEvery {
-			flush()
-		}
-		runtime.Gosched()
-	}
-}
-
 func (c *statsCache) add(h history.HandRecord) {
+	projected := stats.Project(h)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.seen[h.HandID] {
@@ -471,20 +352,17 @@ func (c *statsCache) add(h history.HandRecord) {
 	if i < len(c.hands) {
 		c.rebuild = true
 	}
-	c.hands = append(c.hands, heldHand{})
+	c.hands = append(c.hands, stats.Hand{})
 	copy(c.hands[i+1:], c.hands[i:])
-	c.hands[i] = hold(h)
-	if c.hands[i].full != nil {
-		c.coldAt = 0
-	}
+	c.hands[i] = projected
 }
 
-func (c *statsCache) replace(loaded []heldHand) {
+func (c *statsCache) replace(loaded []stats.Hand) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	old := c.hands
-	c.hands, c.seen, c.added, c.coldAt, c.rebuild = nil, map[string]bool{}, true, 0, true
-	for _, src := range [][]heldHand{loaded, old} {
+	c.hands, c.seen, c.added, c.rebuild = nil, map[string]bool{}, true, true
+	for _, src := range [][]stats.Hand{loaded, old} {
 		for _, h := range src {
 			if !c.seen[h.ID] {
 				c.seen[h.ID] = true
@@ -494,26 +372,6 @@ func (c *statsCache) replace(loaded []heldHand) {
 	}
 	sort.SliceStable(c.hands, func(i, j int) bool { return c.hands[i].StartedAt.Before(c.hands[j].StartedAt) })
 }
-
-func trimHand(h history.HandRecord) history.HandRecord {
-	h.Deck = nil
-	h.Actions = append([]history.ActionRecord(nil), h.Actions...)
-	for i, a := range h.Actions {
-		a.Parsed, a.PromptID, a.Player, a.Model, a.UpstreamProvider, a.PromptVersion = nil, "", "", "", "", ""
-		a.Attempts, a.Error, a.FallbackReason, a.ModelRequested = nil, nil, nil, nil
-		legal := a.LegalActions
-		a.LegalActions = nil
-		for _, l := range legal {
-			if l.Type == "CHECK" {
-				a.LegalActions = checkLegal
-			}
-		}
-		h.Actions[i] = a
-	}
-	return h
-}
-
-var checkLegal = []game.LLMValidAction{{Type: "CHECK"}}
 
 func (c *statsCache) handle(w http.ResponseWriter, r *http.Request) { c.serve(w, r, false) }
 

@@ -19,7 +19,7 @@ import { useGate } from '@/lib/screenGate';
 import { isPhone, onLayoutChange } from '@/lib/layout';
 import { useDraftA } from '@/lib/visible';
 import { MUTED, TEXT } from '@/lib/tokens';
-import { ASIDE, AtHand, BLOCK_VARS, Definition, Leader, SyncedProfiles, leaderAt, type StatsProps, useTableChoice, useTimelineAsk } from '@/components/stats/shared';
+import { ASIDE, AtHand, BLOCK_VARS, Leader, SyncedProfiles, leaderAt, type StatsProps, useTableChoice, useTimelineAsk } from '@/components/stats/shared';
 import { WideStats } from '@/components/stats/WideStats';
 
 export default memo(function StatsSections(props: StatsProps) {
@@ -130,10 +130,7 @@ function PhoneStats({ stats: data, error, tables }: StatsProps) {
       {shown('stats-table') && <section id="stats-table" data-screen aria-label="Profiles" className={WINDOW}>
         {phoneBar}
         {card('stats-panel', 'Profiles', ready && <Leader tl={tl} models={field} />, !ready ? message : (
-          <>
-            {data.partial && <Definition>All-in EV still computing…</Definition>}
-            <SyncedProfiles tl={tl} models={models} seated={seated} view={profView} />
-          </>
+          <SyncedProfiles tl={tl} models={models} seated={seated} view={profView} />
         ))}
       </section>}
       {shown('pairwise') && <section id="pairwise" data-screen aria-label="Matchups" className={WINDOW}>

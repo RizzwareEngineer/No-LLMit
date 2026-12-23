@@ -2,10 +2,8 @@ package stats
 
 import (
 	"math/rand"
-	"runtime"
 	"slices"
 	"strconv"
-	"sync"
 
 	"github.com/rizzwareengineer/no-LLMit/engine/game"
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
@@ -54,34 +52,6 @@ func seatNets(stored map[string]float64) map[int]float64 {
 		}
 	}
 	return out
-}
-
-func WarmAIEV(hands []history.HandRecord, limit int) (warmed []int, remaining int) {
-	for i, h := range hands {
-		if !needsEV(h) {
-			continue
-		}
-		if h.AIEV != nil {
-			continue
-		}
-		if limit >= 0 && len(warmed) >= limit {
-			remaining++
-			continue
-		}
-		warmed = append(warmed, i)
-	}
-	var wg sync.WaitGroup
-	sem := make(chan struct{}, max(1, runtime.NumCPU()/2))
-	for _, i := range warmed {
-		wg.Add(1)
-		sem <- struct{}{}
-		go func(h *history.HandRecord) {
-			defer func() { <-sem; wg.Done() }()
-			h.AIEV = seatKeys(workAIEV(*h))
-		}(&hands[i])
-	}
-	wg.Wait()
-	return warmed, remaining
 }
 
 func workAIEV(h history.HandRecord) map[int]float64 {

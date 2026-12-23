@@ -5,7 +5,7 @@ import { flushSync } from 'react-dom';
 import { motion, useReducedMotion, useScroll, useTransform } from 'motion/react';
 import { ArrowDown } from '@phosphor-icons/react';
 import { AboutWideScreen } from '@/components/about/screens';
-import Panel, { Added, CARD, CARD_SHADOW, GLIDE_MS, HEADER, NEXT_BUTTON, NEXT_STYLE, OUT, PILL_MIN, StatsZoom, TITLE, backToOverview, currentScreen, hold, pageBy, setScreen, stopPaging } from '@/components/Section';
+import Panel, { CARD, CARD_SHADOW, GLIDE_MS, HEADER, NEXT_BUTTON, NEXT_STYLE, OUT, PILL_MIN, StatsZoom, TITLE, backToOverview, currentScreen, hold, pageBy, setScreen, stopPaging } from '@/components/Section';
 import CumulativeChart, { LEGEND_H } from '@/components/CumulativeChart';
 import { MINI_CHROME, TABLE_VIEW, type TableView } from '@/components/StatsTable';
 import HeadToHead, { MatrixFade, NAMES } from '@/components/HeadToHead';
@@ -20,7 +20,7 @@ import { useGate } from '@/lib/screenGate';
 import { PHONE, noSub } from '@/lib/layout';
 import { CONTROL } from '@/lib/controls';
 import { MUTED, TEXT } from '@/lib/tokens';
-import { ASIDE, AtHand, BLOCK, Definition, Leader, MU_V, SyncedProfiles, WIDE, WIDE_VARS, leaderAt, type StatsProps, useTableChoice, useTimelineAsk } from '@/components/stats/shared';
+import { ASIDE, AtHand, BLOCK, Leader, MU_V, SyncedProfiles, WIDE, WIDE_VARS, leaderAt, type StatsProps, useTableChoice, useTimelineAsk } from '@/components/stats/shared';
 
 type Screen = (typeof SCREENS)[number];
 type Tile = Exclude<Screen, 'stats' | typeof END_SCREEN>;
@@ -299,14 +299,7 @@ export function WideStats({ stats: data, error, tables }: StatsProps) {
 
   const profView = useState<TableView>(TABLE_VIEW);
   const statsBody = (card: boolean, snap = false) => !ready ? message : (
-    <>
-      {card && data.partial && (
-        <Added>
-          <Definition>All-in EV still computing…</Definition>
-        </Added>
-      )}
-      <SyncedProfiles tl={tl} models={models} seated={seated} mini={!card} snap={snap} view={profView} />
-    </>
+    <SyncedProfiles tl={tl} models={models} seated={seated} mini={!card} snap={snap} view={profView} />
   );
   const seatedNames = useMemo(() => muField.map(m => m.name), [muField]);
   const pairwiseBody = (card: boolean, key: string, snap = false) => !ready ? message : (
