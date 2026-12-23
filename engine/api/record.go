@@ -114,7 +114,7 @@ func (r *handRecorder) endDecision(turn llmTurn) {
 		a.Attempts = append(a.Attempts, at.AttemptRecord)
 		pa := history.PromptAttempt{Attempt: at.Attempt, Raw: at.Raw, Reasoning: at.Reasoning}
 		if at.Attempt > 1 {
-			p.RetryPrompt = cmp.Or(at.RetryPrompt, d.RetryPrompt)
+			p.RetryPrompt = at.RetryPrompt
 			pa.RetryPrompt = nonEmpty(p.RetryPrompt)
 		}
 		if at.Model != nil {

@@ -95,7 +95,7 @@ type llmTurn struct {
 
 func (t llmTurn) status() string {
 	switch {
-	case t.serviceErr || t.decision == nil || t.decision.Status == "":
+	case t.serviceErr || t.decision.Status == "":
 		return history.StatusServiceError
 	case t.rejected:
 		return history.StatusEngineRejected

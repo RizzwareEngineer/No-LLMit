@@ -65,10 +65,9 @@ type LLMDecisionResponse struct {
 	Reason    string `json:"reason"`
 	LatencyMs int    `json:"latency_ms"`
 
-	Status      string `json:"status"`
-	Error       string `json:"error"`
-	Prompt      string `json:"prompt"`
-	RetryPrompt string `json:"retry_prompt"`
+	Status string `json:"status"`
+	Error  string `json:"error"`
+	Prompt string `json:"prompt"`
 
 	PromptInfo
 	ModelRequested string `json:"model_requested"`

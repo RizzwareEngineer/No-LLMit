@@ -21,8 +21,6 @@ import (
 
 type payload struct{ json, gz []byte }
 
-var gzipWriters = sync.Pool{New: func() any { return gzip.NewWriter(nil) }}
-
 func newPayload(v any) payload {
 	b, err := json.Marshal(v)
 	if err != nil {
@@ -30,11 +28,9 @@ func newPayload(v any) payload {
 		return payload{}
 	}
 	var z bytes.Buffer
-	w := gzipWriters.Get().(*gzip.Writer)
-	w.Reset(&z)
+	w := gzip.NewWriter(&z)
 	w.Write(b)
 	w.Close()
-	gzipWriters.Put(w)
 	return payload{b, z.Bytes()}
 }
 
