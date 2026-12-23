@@ -183,13 +183,13 @@ func TestHandDescriptions(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			if got := getHandDescription(ranked(c.cards)); got != c.want {
+			if got := DescribeHand(ranked(c.cards)); got != c.want {
 				t.Errorf("%s is described %q, want %q", c.cards, got, c.want)
 			}
 		})
 	}
 	t.Run("a hand with no cards is described as unknown", func(t *testing.T) {
-		if got := getHandDescription(HandResult{}); got != "Unknown" {
+		if got := DescribeHand(HandResult{}); got != "Unknown" {
 			t.Errorf("described %q", got)
 		}
 	})

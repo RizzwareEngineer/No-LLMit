@@ -176,6 +176,16 @@ def check(hands, prompts_by_id, systems, seen, allow_empty_system_prompt=False):
         net = h["result"]["net"]
         if sum(net.values()) != 0:
             problems.append(f"{hid}: nets sum to {sum(net.values())}, not zero")
+        aiev, names = h.get("aiev") or {}, set()
+        for s in h["seats"]:
+            if aiev.get(str(s["seat"])) is None:
+                problems.append(f"{hid}: no all-in EV for seat {s['seat']}")
+            if s["name"] in names:
+                problems.append(f"{hid}: two seats are named {s['name']!r}")
+            names.add(s["name"])
+        for s in h["result"]["showdown"]:
+            if not s.get("hand"):
+                problems.append(f"{hid}: seat {s['seat']} shows a hand without a name")
         for a in h["actions"]:
             if a["prompt_id"] not in prompts_by_id:
                 problems.append(f"{hid}: no prompt row for decision {a['prompt_id']}")

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"runtime/debug"
+	"slices"
 	"time"
 
 	"github.com/rizzwareengineer/no-LLMit/engine/game"
@@ -219,7 +220,11 @@ func (r *handRecorder) finish(gs *game.GameState) (history.HandRecord, []HandPro
 			r.record.Result.Net[fmt.Sprint(seat.Seat)] = net
 		}
 		if wentToShowdown && (p.Status == game.PlayerActive || p.Status == game.PlayerAllIn) {
-			r.record.Result.Showdown = append(r.record.Result.Showdown, history.ShowdownRecord{Seat: seat.Seat, HoleCards: seat.HoleCards})
+			r.record.Result.Showdown = append(r.record.Result.Showdown, history.ShowdownRecord{
+				Seat:      seat.Seat,
+				HoleCards: seat.HoleCards,
+				Hand:      game.DescribeHand(game.EvaluateHand(slices.Concat(p.HoleCards, gs.CommunityCards))),
+			})
 		}
 	}
 	r.record.AIEV = stats.AIEV(r.record)

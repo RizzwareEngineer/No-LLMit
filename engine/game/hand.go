@@ -231,7 +231,7 @@ func findWinners(players []Player, communityCards []Card, eligibleIndices []int)
 	return winners
 }
 
-func getHandDescription(result HandResult) string {
+func DescribeHand(result HandResult) string {
 	switch result.HandType {
 	case RoyalFlush:
 		return "Royal Flush"

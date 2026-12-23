@@ -287,7 +287,7 @@ func (gs *GameState) finishHand() {
 		allCards = append(allCards, gs.CommunityCards...)
 		result := EvaluateHand(allCards)
 		gs.Winners[i].HandType = result.HandType
-		gs.Winners[i].HandDesc = getHandDescription(result)
+		gs.Winners[i].HandDesc = DescribeHand(result)
 	}
 
 	for i := range gs.Players {

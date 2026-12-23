@@ -13,22 +13,22 @@ import (
 )
 
 type HandRecord struct {
-	Schema     int                `json:"schema"`
-	HandID     string             `json:"hand_id"`
-	TableID    string             `json:"table_id"`
-	TableKey   string             `json:"table_key,omitempty"`
-	HandNumber int                `json:"hand_number"`
-	StartedAt  time.Time          `json:"started_at"`
-	EndedAt    time.Time          `json:"ended_at"`
-	Config     HandConfig         `json:"config"`
-	ButtonSeat int                `json:"button_seat"`
-	Seats      []SeatRecord       `json:"seats"`
-	Blinds     []BlindRecord      `json:"blinds"`
-	Deck       []string           `json:"deck"`
-	Board      []string           `json:"board"`
-	Actions    []ActionRecord     `json:"actions"`
-	Result     HandResult         `json:"result"`
-	AIEV       map[string]float64 `json:"aiev,omitempty"`
+	Schema     int             `json:"schema"`
+	HandID     string          `json:"hand_id"`
+	TableID    string          `json:"table_id"`
+	TableKey   string          `json:"table_key,omitempty"`
+	HandNumber int             `json:"hand_number"`
+	StartedAt  time.Time       `json:"started_at"`
+	EndedAt    time.Time       `json:"ended_at"`
+	Config     HandConfig      `json:"config"`
+	ButtonSeat int             `json:"button_seat"`
+	Seats      []SeatRecord    `json:"seats"`
+	Blinds     []BlindRecord   `json:"blinds"`
+	Deck       []string        `json:"deck"`
+	Board      []string        `json:"board"`
+	Actions    []ActionRecord  `json:"actions"`
+	Result     HandResult      `json:"result"`
+	AIEV       map[int]float64 `json:"aiev"`
 }
 
 const Schema = 3
@@ -158,6 +158,7 @@ type UncalledRecord struct {
 type ShowdownRecord struct {
 	Seat      int      `json:"seat"`
 	HoleCards []string `json:"hole_cards"`
+	Hand      string   `json:"hand"`
 }
 
 func EachHand(r io.Reader, each func(HandRecord)) error {
@@ -190,6 +191,11 @@ func ReadHand(b []byte) (HandRecord, error) {
 	}
 	if h.Schema != Schema {
 		return HandRecord{}, fmt.Errorf("hand %s has schema %d; this engine reads only %d", h.HandID, h.Schema, Schema)
+	}
+	for _, s := range h.Seats {
+		if _, ok := h.AIEV[s.Seat]; !ok {
+			return HandRecord{}, fmt.Errorf("hand %s has no all-in EV for seat %d", h.HandID, s.Seat)
+		}
 	}
 	return h, nil
 }
