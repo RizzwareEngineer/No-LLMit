@@ -2,7 +2,6 @@ package api
 
 import (
 	"encoding/json"
-	"math"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -87,14 +86,6 @@ func TestTheTimelineSaysWhenItsStatsWereMade(t *testing.T) {
 	}
 	if again := made(); !again.Equal(first) {
 		t.Errorf("a second request says %v, the first said %v", again, first)
-	}
-}
-
-func TestRoundingLeavesNoMinusZero(t *testing.T) {
-	for x, want := range map[float64]float64{-0.004: 0, 0.004: 0, -0.006: -0.01, 2.345678: 2.35} {
-		if got := roundTo(x, 2); got != want || math.Signbit(got) != (want < 0) {
-			t.Errorf("roundTo(%v, 2) = %v, want %v", x, got, want)
-		}
 	}
 }
 

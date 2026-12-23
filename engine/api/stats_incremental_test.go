@@ -143,7 +143,7 @@ func TestEachTablesRowsMatchTheStatsOfItsOwnHands(t *testing.T) {
 		}
 		for _, m := range own.Models {
 			got, chips := rows[m.Name], float64(m.NetChips*all.Scope.BigBlind)/float64(own.Scope.BigBlind)
-			if got.Hands != m.Hands || got.NetChips != int(math.Round(chips)) || got.BB100 != roundTo(m.BB100, 2) {
+			if got.Hands != m.Hands || got.NetChips != int(math.Round(chips)) || got.BB100 != stats.Round(m.BB100, 2) {
 				t.Errorf("%s %s: %d hands, %d chips, %v bb/100; want %d, %v, %v", tb.Key, m.Name, got.Hands, got.NetChips, got.BB100, m.Hands, chips, m.BB100)
 			}
 		}

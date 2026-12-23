@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -111,6 +112,30 @@ func TestAHandAllInFromTheBlindsPausesBeforeEveryStreet(t *testing.T) {
 	}
 }
 
+func TestAFallbackMovePausesForTheShortestReadingTime(t *testing.T) {
+	defer func(ask func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error), render func(client.DecisionRequest) (string, error)) {
+		askLLM, renderPrompt = ask, render
+	}(askLLM, renderPrompt)
+	renderPrompt = func(client.DecisionRequest) (string, error) { return "", nil }
+	unread, rejected := reply("FOLD", 0), reply("CHECK", 0)
+	unread.Status = history.StatusIllegal
+	for name, r := range map[string]client.LLMDecisionResponse{"an illegal reply": unread, "a move the engine rejects": rejected} {
+		r.Reason = strings.Repeat("because ", 100)
+		askLLM = func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) { return &r, nil }
+		tbl := testTable(t)
+		tbl.floor.pace = 1e-3
+		if _, err := tbl.dealHand(); err != nil {
+			t.Fatal(err)
+		}
+		var paused []time.Duration
+		tbl.pause = func(d time.Duration) { paused = append(paused, d) }
+		tbl.playTurn("2026-11-13")
+		if want := []time.Duration{tbl.paced(minReasoning), tbl.paced(postActionDelay)}; !slices.Equal(paused, want) {
+			t.Errorf("%s: paused %v, want %v", name, paused, want)
+		}
+	}
+}
+
 func TestAgreement(t *testing.T) {
 	p := func(action string, amount int) *history.ParsedAction {
 		return &history.ParsedAction{Action: action, Amount: amount}
@@ -130,6 +155,7 @@ func TestAgreement(t *testing.T) {
 		{p("ALL_IN", 0), history.AppliedAction{Type: "ALL_IN", Amount: 900}, true},
 		{p("ALL_IN", 0), history.AppliedAction{Type: "FOLD"}, false},
 		{p("RAISE", 60), history.AppliedAction{Type: "RAISE", Amount: 80}, false},
+		{p("RAISE", 60), history.AppliedAction{Type: "RAISE", Amount: 40}, false},
 		{p("RAISE", 60), history.AppliedAction{Type: "ALL_IN", Amount: 80}, false},
 		{p("CALL", 0), history.AppliedAction{Type: "FOLD"}, false},
 		{p("CHECK", 0), history.AppliedAction{Type: "FOLD"}, false},
