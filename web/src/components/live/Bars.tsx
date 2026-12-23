@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useState } from 'react';
 import type { Status } from './status';
-import StickyBar, { PhoneBar } from './StickyBar';
+import DeskBar from './DeskBar';
+import PhoneBar from './PhoneBar';
 import TabBar from './TabBar';
 import { pictureK, type useLayout } from '@/lib/layout';
 import { BAR_H } from '@/lib/stageFit';
@@ -32,7 +33,7 @@ export default function Bars({ layout, status, table, tables, sliding }: { layou
   return (
     <>
       <header aria-label="Table status">
-        {layout !== 'phone' && <StickyBar show={!inView} slide={scrolled} blank={blank} status={status} tables={tables} />}
+        {layout !== 'phone' && <DeskBar show={!inView} slide={scrolled} blank={blank} status={status} tables={tables} />}
         {layout !== 'desk' && <PhoneBar blank={blank} status={status} handNumber={table.gameState?.handNumber ?? 0} />}
       </header>
       {layout !== 'desk' && <TabBar tableInView={inView} />}

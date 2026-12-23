@@ -3,8 +3,6 @@
 import { useEffect } from "react";
 import { SpeakerHigh, SpeakerSlash } from "@phosphor-icons/react";
 import { isSoundOn, setSoundOn, unlockOnFirstGesture, useSoundOn } from "@/lib/sound";
-import { inBB } from "@/lib/amounts";
-import { useStore } from "@/lib/store";
 import { CONTROL, PILL } from "@/lib/controls";
 
 type Props = Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'title'> & { size: number; title?: (on: boolean) => string };
@@ -31,24 +29,4 @@ export default function SoundToggle() {
 
 export function useSoundUnlock() {
   useEffect(() => (isSoundOn() ? unlockOnFirstGesture() : undefined), []);
-}
-
-export function UnitToggle() {
-  const bb = useStore(inBB, false);
-  return (
-    <div role="group" aria-label="Amounts in" className="flex items-center h-ctl-sm rounded-ctl text-body bg-ink/6">
-      {([['Chips', false], ['BB', true]] as const).map(([label, on]) => (
-        <button
-          key={label}
-          type="button"
-          onClick={() => inBB.set(on)}
-          aria-pressed={bb === on}
-          title={on ? 'Amounts in big blinds' : 'Amounts in chips'}
-          className={`h-ctl-sm rounded-ctl px-s2 font-semibold ${bb === on ? 'bg-white text-ink shadow-panel!' : 'text-muted'}`}
-        >
-          {label}
-        </button>
-      ))}
-    </div>
-  );
 }
