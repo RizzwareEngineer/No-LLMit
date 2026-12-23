@@ -33,17 +33,11 @@ export function HandPicks({ picks, at, onPick }: { picks: readonly WhyPick[]; at
   }, [at]);
   return (
     <div ref={group} role="group" aria-label="Models" className="relative flex flex-wrap gap-s2 md:w-fit md:flex-col md:flex-nowrap md:items-stretch">
-      {picks.map(p => p.hand === null ? (
-        <button key={p.player} type="button" disabled data-why-pick={p.player} aria-label={`${p.player}, ${NO_HAND}`}
-          className={`${CHIP} bg-white cursor-not-allowed opacity-40 grayscale`}>
-          <LLMLogo model={p.player} size={CONTROL.sm.icon} />
-          {p.player}
-        </button>
-      ) : (
-        <button key={p.player} type="button" data-why-pick={p.player} aria-pressed={at === p.hand}
-          onClick={() => onPick(p.hand!)} className={`${CHIP} ${at === p.hand ? 'bg-transparent' : 'bg-white'}`}>
-          <LLMLogo model={p.player} size={CONTROL.sm.icon} />
-          {p.player}
+      {picks.map(({ player, hand }) => (
+        <button key={player} type="button" data-why-pick={player} disabled={hand === null} aria-label={hand === null ? `${player}, ${NO_HAND}` : undefined} aria-pressed={hand === null ? undefined : hand === at}
+          onClick={() => { if (hand !== null) onPick(hand); }} className={`${CHIP} ${hand === at ? 'bg-transparent' : 'bg-white'} disabled:cursor-not-allowed disabled:opacity-40 disabled:grayscale`}>
+          <LLMLogo model={player} size={CONTROL.sm.icon} />
+          {player}
         </button>
       ))}
       {mark && (
