@@ -5,6 +5,7 @@ import { AboutPhoneScreen } from '@/components/about/screens';
 import Trends from '@/components/trends/Trends';
 import PhoneMatchups from '@/components/matchups/PhoneMatchups';
 import { StatsReplayBar } from '@/components/replay/ReplayBar';
+import { PhoneScreens } from './PhoneScreens';
 import { StatsMessage } from './messages';
 import { usePhoneScreen } from '@/components/paging/usePhoneScreen';
 import { Leader, TableAndLeader } from './Leader';
@@ -16,7 +17,7 @@ import { useRightFade } from './useRightFade';
 import { type StatsProps, type StatsView, useStatsView } from './useStatsView';
 import { CARD, HEADER, TITLE } from '@/components/ui';
 import { useGate } from '@/components/paging/screenGate';
-import { WINDOW } from '@/components/paging/screenOrder';
+import { TILES, type Tile } from '@/components/paging/screenOrder';
 
 const LAZY = '[content-visibility:auto] [contain-intrinsic-size:auto_100svh]';
 const LAZY_BODY = '[content-visibility:auto] [contain-intrinsic-size:auto_0px]';
@@ -26,20 +27,12 @@ export function PhoneStats(props: StatsProps) {
   const room = useRef<HTMLDivElement>(null);
   const view = useStatsView(props, useGate(room, false), true);
   const table = useMatchupsTable(view, props.tables);
+  const cards: Record<Tile, React.ReactNode> = { race: <TrendsCard view={view} />, 'stats-table': <ProfilesCard view={view} />, pairwise: <MatchupsCard view={view} table={table} /> };
   usePhoneScreen(room);
   useRightFade(room, props.stats, table.picked);
   return (
     <div ref={room} className="stats-room relative w-full" style={{ '--card-m-phone': matrixRoom(Math.max(1, view.muField.length)) } as React.CSSProperties}>
-      <section id="race" data-screen aria-label="Trends" className={WINDOW}>
-        <div id="stats" aria-hidden className="absolute top-0" />
-        <TrendsCard view={view} />
-      </section>
-      <section id="stats-table" data-screen aria-label="Profiles" className={WINDOW}>
-        <ProfilesCard view={view} />
-      </section>
-      <section id="pairwise" data-screen aria-label="Matchups" className={WINDOW}>
-        <MatchupsCard view={view} table={table} />
-      </section>
+      <PhoneScreens>{tile => cards[tile]}</PhoneScreens>
       <AboutPhoneScreen className={LAZY} />
     </div>
   );
@@ -47,7 +40,7 @@ export function PhoneStats(props: StatsProps) {
 
 function TrendsCard({ view }: { view: StatsView }) {
   return (
-    <PhoneCard id="race-panel" title="Trends" view={view} aside={<Leader tl={view.timeline} models={view.field} />}>
+    <PhoneCard id="race-panel" title={TILES.race} view={view} aside={<Leader tl={view.timeline} models={view.field} />}>
       <Trends compact bigBlind={view.bigBlind} models={view.field} everyone={view.models} timeline={view.timeline} />
     </PhoneCard>
   );
@@ -55,7 +48,7 @@ function TrendsCard({ view }: { view: StatsView }) {
 
 function ProfilesCard({ view }: { view: StatsView }) {
   return (
-    <PhoneCard id="stats-panel" title="Profiles" view={view} aside={<Leader tl={view.timeline} models={view.field} />}>
+    <PhoneCard id="stats-panel" title={TILES['stats-table']} view={view} aside={<Leader tl={view.timeline} models={view.field} />}>
       <SyncedProfiles view={view} />
     </PhoneCard>
   );
@@ -64,7 +57,7 @@ function ProfilesCard({ view }: { view: StatsView }) {
 function MatchupsCard({ view, table }: { view: StatsView; table: MatchupsTable }) {
   const { timeline, bigBlind, seatedNames } = view;
   return (
-    <PhoneCard id="pairwise-card" title="Matchups" view={view} aside={<TableAndLeader tl={timeline} table={table} className="flex-wrap gap-x-s2 gap-y-s1" />} className="[&_.panel-scroll]:[container-type:inline-size]">
+    <PhoneCard id="pairwise-card" title={TILES.pairwise} view={view} aside={<TableAndLeader tl={timeline} table={table} className="flex-wrap gap-x-s2 gap-y-s1" />} className="[&_.panel-scroll]:[container-type:inline-size]">
       <SyncedMatchups tl={timeline} {...table.lineupOf(table.picked)} table={table.picked}>
         {(shown, leader) => <PhoneMatchups key={table.picked} models={shown} bigBlind={bigBlind} seats={seatedNames} leader={leader} />}
       </SyncedMatchups>
