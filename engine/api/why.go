@@ -83,8 +83,8 @@ func checkDecision(gs *game.GameState, p game.Player, idx, turns int, a history.
 		return fmt.Errorf("decision %d: %d to call, the record says %d", a.N, amountToCall(gs, p), a.ToCall)
 	case a.StackBefore != p.Stack:
 		return fmt.Errorf("decision %d: stack %d, the record says %d", a.N, p.Stack, a.StackBefore)
-	case a.PotBefore != gs.SimplifiedPotCalculation():
-		return fmt.Errorf("decision %d: pot %d, the record says %d", a.N, gs.SimplifiedPotCalculation(), a.PotBefore)
+	case a.PotBefore != gs.PotTotal():
+		return fmt.Errorf("decision %d: pot %d, the record says %d", a.N, gs.PotTotal(), a.PotBefore)
 	}
 	return nil
 }

@@ -84,7 +84,7 @@ func (r *handRecorder) beginDecision(gs *game.GameState, legal []game.LLMValidAc
 		Street:       gs.Street.String(),
 		Seat:         idx,
 		Player:       p.Name,
-		PotBefore:    gs.SimplifiedPotCalculation(),
+		PotBefore:    gs.PotTotal(),
 		ToCall:       amountToCall(gs, p),
 		StackBefore:  p.Stack,
 		LegalActions: legal,
@@ -203,7 +203,7 @@ func (r *handRecorder) finish(gs *game.GameState) (history.HandRecord, []HandPro
 	r.record.Config.Provider, r.record.Config.PromptVersion = r.promptInfo.Provider, r.promptInfo.PromptVersion
 	r.record.Board = game.CardStrings(gs.CommunityCards)
 
-	wentToShowdown := gs.CountActivePlayers() > 1
+	wentToShowdown := gs.CountInHand() > 1
 	r.record.Result = history.HandResult{Pots: []history.PotRecord{}, Uncalled: []history.UncalledRecord{}, Showdown: []history.ShowdownRecord{}, Net: map[int]int{}}
 	for i, w := range gs.Winners {
 		if i == 0 || w.PotNumber != gs.Winners[i-1].PotNumber {

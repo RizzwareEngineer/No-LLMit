@@ -252,7 +252,7 @@ func buildDecisionRequest(gs *game.GameState, validActions []game.LLMValidAction
 		Seat:       idx,
 		Position:   gs.PositionName(idx),
 		HoleCards:  game.CardStrings(you.HoleCards),
-		Pot:        gs.SimplifiedPotCalculation(),
+		Pot:        gs.PotTotal(),
 		ToCall:     amountToCall(gs, you),
 		Stack:      you.Stack,
 	}

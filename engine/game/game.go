@@ -139,18 +139,13 @@ func (gs *GameState) StartHand() error {
 
 func (gs *GameState) ClearHand() {
 	gs.CommunityCards = []Card{}
-	gs.Winners = nil
-	gs.resetPotsForNewHand()
-	for i := range gs.Players {
-		gs.Players[i].HoleCards = []Card{}
-		gs.Players[i].LastAction = nil
-		gs.Players[i].HasActedThisRound = false
-		gs.Players[i].RaiseClosed = false
-		gs.Players[i].HandStartStack = gs.Players[i].Stack
-		gs.Players[i].Status = PlayerActive
-		if gs.Players[i].Stack == 0 {
-			gs.Players[i].Status = PlayerFolded
+	gs.Pots, gs.Uncalled, gs.Winners = []Pot{}, nil, nil
+	for i, p := range gs.Players {
+		status := PlayerActive
+		if p.Stack == 0 {
+			status = PlayerFolded
 		}
+		gs.Players[i] = Player{ID: p.ID, Name: p.Name, Stack: p.Stack, HandStartStack: p.Stack, Winnings: p.Winnings, HoleCards: []Card{}, Status: status}
 	}
 }
 
@@ -204,9 +199,9 @@ func (gs *GameState) dealHoleCards() {
 }
 
 func (gs *GameState) AdvanceStreet() {
-	gs.collectBetsIntoPot()
+	gs.clearStreetBets()
 
-	if gs.CountActivePlayers() == 1 {
+	if gs.CountInHand() == 1 {
 		gs.finishHand()
 		return
 	}
@@ -248,7 +243,7 @@ func (gs *GameState) finishHand() {
 	}
 	gs.calculatePots()
 	gs.Winners = gs.awardPots(ranks)
-	wonByFolds := gs.CountActivePlayers() == 1
+	wonByFolds := gs.CountInHand() == 1
 	for i := range gs.Winners {
 		w := &gs.Winners[i]
 		w.HandDesc = DescribeHand(hands[w.PlayerIdx])
@@ -302,7 +297,7 @@ func (gs *GameState) recordActionForLLMs(seat int, action string, amount int) {
 		Action: action,
 		Amount: amount,
 		Street: gs.Street,
-		Pot:    gs.SimplifiedPotCalculation(),
+		Pot:    gs.PotTotal(),
 	})
 }
 

@@ -95,7 +95,7 @@ func (gs *GameState) raiseRefusal(player *Player) error {
 	if player.RaiseClosed {
 		return errRaiseClosed
 	}
-	if gs.CountActiveNonAllInPlayers() < 2 {
+	if gs.CountAbleToAct() < 2 {
 		return errNobodyAnswers
 	}
 	return nil
@@ -272,7 +272,7 @@ func (gs *GameState) isBettingRoundComplete() bool {
 	return true
 }
 
-func (gs *GameState) CountActivePlayers() int {
+func (gs *GameState) CountInHand() int {
 	count := 0
 	for _, p := range gs.Players {
 		if p.Status == PlayerActive || p.Status == PlayerAllIn {
@@ -282,7 +282,7 @@ func (gs *GameState) CountActivePlayers() int {
 	return count
 }
 
-func (gs *GameState) CountActiveNonAllInPlayers() int {
+func (gs *GameState) CountAbleToAct() int {
 	count := 0
 	for _, p := range gs.Players {
 		if p.Status == PlayerActive {

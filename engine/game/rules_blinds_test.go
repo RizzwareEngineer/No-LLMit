@@ -21,8 +21,8 @@ func TestBlindsAndTheButton(t *testing.T) {
 		if got, want := bets(gs), []int{0, 5, 10, 0}; !reflect.DeepEqual(got, want) {
 			t.Errorf("blinds posted %v, want %v", got, want)
 		}
-		if gs.Players[1].Stack != 995 || gs.Players[2].Stack != 990 || gs.SimplifiedPotCalculation() != 15 {
-			t.Errorf("stacks %d and %d, pot %d; want 995, 990 and 15", gs.Players[1].Stack, gs.Players[2].Stack, gs.SimplifiedPotCalculation())
+		if gs.Players[1].Stack != 995 || gs.Players[2].Stack != 990 || gs.PotTotal() != 15 {
+			t.Errorf("stacks %d and %d, pot %d; want 995, 990 and 15", gs.Players[1].Stack, gs.Players[2].Stack, gs.PotTotal())
 		}
 	})
 	t.Run("preflop the first player to act is left of the big blind", func(t *testing.T) {

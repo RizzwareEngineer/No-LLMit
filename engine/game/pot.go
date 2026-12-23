@@ -74,7 +74,7 @@ func SplitPots(put map[int]int, live []int) ([]Pot, []Uncalled) {
 	return pots, uncalled
 }
 
-func (gs *GameState) SimplifiedPotCalculation() int {
+func (gs *GameState) PotTotal() int {
 	total := 0
 	for _, p := range gs.Players {
 		total += p.TotalBetThisHand
@@ -82,7 +82,7 @@ func (gs *GameState) SimplifiedPotCalculation() int {
 	return total
 }
 
-func (gs *GameState) collectBetsIntoPot() {
+func (gs *GameState) clearStreetBets() {
 	for i := range gs.Players {
 		gs.Players[i].CurrentBet = 0
 	}
@@ -128,13 +128,4 @@ func (gs *GameState) awardPots(ranks []int) []Winner {
 	}
 
 	return winners
-}
-
-func (gs *GameState) resetPotsForNewHand() {
-	gs.Pots = []Pot{}
-	gs.Uncalled = nil
-	for i := range gs.Players {
-		gs.Players[i].TotalBetThisHand = 0
-		gs.Players[i].CurrentBet = 0
-	}
 }

@@ -33,8 +33,8 @@ func TestStreets(t *testing.T) {
 				t.Errorf("seat %d: bet %d, acted %v, closed %v, put in %d", i, p.CurrentBet, p.HasActedThisRound, p.RaiseClosed, p.TotalBetThisHand)
 			}
 		}
-		if gs.CurrentBet != 0 || gs.MinRaise != 10 || gs.SimplifiedPotCalculation() != 600 {
-			t.Errorf("bet to call %d, raise size %d, pot %d", gs.CurrentBet, gs.MinRaise, gs.SimplifiedPotCalculation())
+		if gs.CurrentBet != 0 || gs.MinRaise != 10 || gs.PotTotal() != 600 {
+			t.Errorf("bet to call %d, raise size %d, pot %d", gs.CurrentBet, gs.MinRaise, gs.PotTotal())
 		}
 	})
 	t.Run("an all-in call for exactly the bet ends the round when everyone else has acted", func(t *testing.T) {
