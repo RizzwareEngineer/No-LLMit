@@ -1,6 +1,6 @@
 import { Warning } from '@phosphor-icons/react';
 import LLMLogo from '@/components/LLMLogo';
-import NameForm from '@/components/NameForm';
+import FitName from '@/components/FitName';
 import { CARD, type Glide, Glides, type Look, fadesIn } from './look';
 import type { Figure } from './rows';
 import { modelButton } from '@/lib/modelView';
@@ -9,7 +9,7 @@ import { MUTED, TEXT, TIP_SHADOW } from '@/lib/tokens';
 
 const NAME = 'flex items-center gap-s2 min-w-0';
 const Name = ({ name, look }: { name: string; look: Look }) => (
-  <><LLMLogo model={name} size={16} /><span translate="no" className={`truncate ${look.nameFit}`}>{look.shortens ? <NameForm name={name} /> : name}</span></>
+  <><LLMLogo model={name} size={16} /><span translate="no" className={`truncate ${look.nameFit}`}>{look.shortens ? <FitName name={name} /> : name}</span></>
 );
 const PlainName = (props: { name: string; look: Look }) => <span className={NAME} style={{ color: TEXT }} title={props.name}><Name {...props} /></span>;
 

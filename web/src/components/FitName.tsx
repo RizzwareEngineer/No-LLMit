@@ -1,75 +1,42 @@
 "use client";
 
-import { createContext, useContext, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
-import { nameForms } from "@/lib/names";
+import { createContext, useContext, useLayoutEffect, useRef, useState } from "react";
+import { shortName } from "@/lib/families";
 import { createStore, usePick } from "@/lib/store";
 
-const widthOf = (el: Element) => parseFloat(getComputedStyle(el).width) || 0;
+export const SameFormEverywhere = createContext(false);
+const NO_NAMES: readonly string[] = [];
+const tooLong = createStore(NO_NAMES);
+const without = (names: readonly string[], name: string) => names.filter((_, i) => i !== names.indexOf(name));
 
-function roomWidth(parent: HTMLElement) {
-  let w = widthOf(parent), el: HTMLElement | null = parent;
-  for (let i = 0; i < 3 && el; i++, el = el.parentElement) {
-    const row = el.parentElement;
-    if (!row) break;
-    const cs = getComputedStyle(row);
-    if (!cs.display.endsWith('flex') || cs.flexDirection !== 'row' || cs.justifyContent !== 'space-between') continue;
-    const kids = [...row.children] as HTMLElement[];
-    const used = kids.reduce((s, k) => s + widthOf(k), 0) + (parseFloat(cs.columnGap) || 0) * Math.max(0, kids.length - 1);
-    w += Math.max(0, widthOf(row) - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - used);
-    break;
-  }
-  return w;
+function useFits(name: string) {
+  const probe = useRef<HTMLSpanElement>(null), [fits, setFits] = useState(true);
+  useLayoutEffect(() => {
+    const [start, whole] = probe.current!.children as HTMLCollectionOf<HTMLElement>;
+    const look = () => setFits(whole.offsetTop === start.offsetTop);
+    look();
+    const watch = new ResizeObserver(look);
+    watch.observe(probe.current!);
+    return () => watch.disconnect();
+  }, [name]);
+  return [probe, fits] as const;
 }
 
-export const SeatNameScope = createContext<string | null>(null);
-type Picks = ReadonlyMap<string, ReadonlyMap<object, number>>;
-const NO_PICKS: Picks = new Map();
-const linkedPicks = createStore(NO_PICKS);
-const sharePick = (key: string, who: object, pick: number | null) => {
-  const all = linkedPicks.get(), picks = new Map(all.get(key));
-  if (pick === null) picks.delete(who); else picks.set(who, pick);
-  linkedPicks.set(new Map(all).set(key, picks));
-};
-const linkedPickOf = (all: Picks, key: string) => Math.max(-1, ...(all.get(key)?.values() ?? []));
-
-export default function FitName({ name, className = '', style, linked = false }: { name: string; className?: string; style?: CSSProperties; linked?: boolean }) {
-  const box = useRef<HTMLDivElement>(null), forms = useRef<HTMLSpanElement>(null), [who] = useState(() => ({}));
-  const all = nameForms(name);
-  const [pick, setPick] = useState(0);
-  const scope = useContext(SeatNameScope), key = linked && scope !== null ? `${scope}|${name}` : null;
-  const shared = usePick(linkedPicks, NO_PICKS, all => (key === null ? -1 : linkedPickOf(all, key)));
+export default function FitName({ name }: { name: string }) {
+  const [probe, fits] = useFits(name), together = useContext(SameFormEverywhere);
+  const fitsElsewhere = usePick(tooLong, NO_NAMES, names => !together || !names.includes(name));
   useLayoutEffect(() => {
-    if (key === null) return;
-    sharePick(key, who, pick);
-    return () => sharePick(key, who, null);
-  }, [key, who, pick]);
-  const watch = useRef<ResizeObserver | null>(null);
-  useLayoutEffect(() => {
-    const parent = box.current?.parentElement, measured = forms.current;
-    if (!parent || !measured) return;
-    const fit = () => {
-      const room = roomWidth(parent), widths = [...measured.children].map(widthOf);
-      const i = widths.findIndex(w => w <= room);
-      setPick(i < 0 ? widths.length - 1 : i);
-    };
-    fit();
-    const ro = new ResizeObserver(fit);
-    ro.observe(parent);
-    watch.current = ro;
-    return () => { ro.disconnect(); watch.current = null; };
-  }, [name]);
-  useLayoutEffect(() => {
-    const ro = watch.current, parent = box.current?.parentElement;
-    for (let el: HTMLElement | null | undefined = parent, i = 0; ro && el?.parentElement && i < 3; el = el.parentElement, i++) {
-      for (const k of el.parentElement.children) if (k !== el) ro.observe(k);
-    }
-  });
+    if (!together || fits) return;
+    tooLong.set([...tooLong.get(), name]);
+    return () => tooLong.set(without(tooLong.get(), name));
+  }, [together, fits, name]);
   return (
-    <div ref={box} className={`relative truncate ${className}`} style={style} title={name}>
-      {all[Math.min(Math.max(pick, shared), all.length - 1)]}
-      <span ref={forms} aria-hidden className="invisible absolute left-0 top-0 w-0 overflow-hidden whitespace-nowrap">
-        {all.map(f => <span key={f} className="absolute left-0 top-0">{f}</span>)}
+    <>
+      {fits && fitsElsewhere ? name : shortName(name)}
+      <span ref={probe} aria-hidden className="invisible absolute flex h-0 w-max max-w-[inherit] flex-wrap overflow-hidden [padding:inherit]">
+        <span className="h-px" />
+        <span data-name={name} className="after:content-[attr(data-name)]" />
       </span>
-    </div>
+    </>
   );
 }

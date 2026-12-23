@@ -65,13 +65,15 @@ function DeskSeat({ seat, player, position, active, allIn, chance, win, hand, th
       <div className="relative flex-1 flex flex-col overflow-hidden transition-colors bg-inherit hover:bg-[rgba(55,53,47,0.03)]">
         <SeatStack stack={stack} name={name} />
         <div data-seat-top className="flex items-start justify-between min-w-0 p-s3 pb-0" style={{ columnGap: SEAT_GAP.badge }}>
-          <div className="flex items-center min-w-0" style={{ columnGap: SEAT_GAP.logo }}>
+          <div className="flex flex-1 items-center min-w-0" style={{ columnGap: SEAT_GAP.logo }}>
             <LLMLogo model={name} size={SEAT_LOGO} lodGrow />
-            <div data-lod-text className="flex flex-col min-w-0 leading-[16.5px]">
-              <FitName name={name} linked className="text-small font-bold" style={{ color: TEXT }} />
-              <div className="relative">
-                <div data-chips={stack} className="w-fit text-small tabular-nums whitespace-nowrap" style={{ color: MUTED }}>{stackText}</div>
-                <SeatChips stack={stack} name={name} text={stackText} />
+            <div className="relative flex flex-1 min-w-0">
+              <div data-lod-text className="flex flex-col min-w-0 leading-[16.5px]">
+                <div className="truncate max-w-full text-small font-bold" style={{ color: TEXT }} title={name}><FitName name={name} /></div>
+                <div className="relative">
+                  <div data-chips={stack} className="w-fit text-small tabular-nums whitespace-nowrap" style={{ color: MUTED }}>{stackText}</div>
+                  <SeatChips stack={stack} name={name} text={stackText} />
+                </div>
               </div>
             </div>
           </div>

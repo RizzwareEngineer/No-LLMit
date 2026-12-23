@@ -45,14 +45,6 @@ export function bubbleAt(spot: Spot): Bubble {
   return { x: 0, top: LOGO / 2 + 18, align: 'center' };
 }
 
-export function seatLabel(name: string): string {
-  const words = name.split(' ');
-  const size = words.find(w => /^[A-Z]?\d+(\.\d+)?B$/.test(w));
-  if (size) return size;
-  const rest = words.slice(1).filter(w => !/^\d+(\.\d+)*$/.test(w));
-  return rest.length ? rest.join(' ') : name;
-}
-
 export function seatPlace(spot: Spot) {
   const b = seatBox(spot);
   return {
