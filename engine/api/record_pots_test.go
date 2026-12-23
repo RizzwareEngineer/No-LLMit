@@ -160,7 +160,7 @@ func chipCheckStack(rng *rand.Rand) int {
 	}
 }
 
-func randomReply(rng *rand.Rand, legal []game.LLMValidAction) func() (*client.LLMDecisionResponse, error) {
+func randomReply(rng *rand.Rand, legal []game.LegalAction) func() (*client.LLMDecisionResponse, error) {
 	return func() (*client.LLMDecisionResponse, error) {
 		weights := map[string]int{"FOLD": 15, "CHECK": 30, "CALL": 35, "RAISE": 18, "BET": 18, "ALL-IN": 14}
 		total := 0
@@ -168,7 +168,7 @@ func randomReply(rng *rand.Rand, legal []game.LLMValidAction) func() (*client.LL
 			total += weights[a.Type]
 		}
 		pick := rng.IntN(total)
-		var chosen game.LLMValidAction
+		var chosen game.LegalAction
 		for _, a := range legal {
 			if pick -= weights[a.Type]; pick < 0 {
 				chosen = a
@@ -202,8 +202,8 @@ func playRandomHand(t *testing.T, rng *rand.Rand, gs *game.GameState, rec *handR
 		if !gs.IsWaitingForAction() {
 			t.Fatalf("hand %d stalls on the %s", gs.HandNumber, gs.Street)
 		}
-		legal := buildLLMValidActions(gs)
-		rec.beginDecision(gs, legal)
+		legal := gs.LegalActions()
+		rec.beginDecision(gs)
 		turn := decideLLMTurn(gs, randomReply(rng, legal))
 		*gs = *turn.next
 		rec.endDecision(turn)

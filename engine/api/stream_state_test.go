@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/rizzwareengineer/no-LLMit/engine/game"
@@ -77,13 +78,14 @@ func TestStreamedStateIsTheEngineAfterEveryAction(t *testing.T) {
 				if !gs.IsWaitingForAction() {
 					gs.AdvanceStreet()
 				} else {
-					valid := gs.GetValidActions()
-					va := valid[rng.IntN(len(valid))]
-					amount := va.MinAmount
-					if va.MaxAmount > va.MinAmount {
-						amount += rng.IntN(va.MaxAmount - va.MinAmount + 1)
+					legal := gs.LegalActions()
+					l := legal[rng.IntN(len(legal))]
+					amount := l.Amount
+					if l.Max > 0 {
+						amount = l.Min + rng.IntN(l.Max-l.Min+1)
 					}
-					if err := gs.ProcessAction(game.Action{Type: va.Type, Amount: amount, PlayerIdx: gs.CurrentPlayerIdx}); err != nil {
+					typ, _ := ParseActionType(strings.NewReplacer("BET", "RAISE", "-", "_").Replace(l.Type))
+					if err := gs.ProcessAction(game.Action{Type: typ, Amount: amount, PlayerIdx: gs.CurrentPlayerIdx}); err != nil {
 						t.Fatal(err)
 					}
 				}

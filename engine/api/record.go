@@ -57,7 +57,7 @@ func newHandRecorder(gs *game.GameState, tableID, tableKey string, rebought []in
 	return r
 }
 
-func (r *handRecorder) beginDecision(gs *game.GameState, legal []game.LLMValidAction) {
+func (r *handRecorder) beginDecision(gs *game.GameState) {
 	idx := gs.CurrentPlayerIdx
 	p := gs.Players[idx]
 	n := len(r.record.Actions) + 1
@@ -69,7 +69,7 @@ func (r *handRecorder) beginDecision(gs *game.GameState, legal []game.LLMValidAc
 		PotBefore:    gs.PotTotal(),
 		ToCall:       amountToCall(gs, p),
 		StackBefore:  p.Stack,
-		LegalActions: legal,
+		LegalActions: gs.LegalActions(),
 		PromptID:     fmt.Sprintf("%s-%02d", r.record.HandID, n),
 	}
 	r.prompts = append(r.prompts, history.HandPrompt{PromptID: r.pending.PromptID, N: n, Attempts: []history.PromptAttempt{}})

@@ -290,8 +290,8 @@ func outcomeOf(gs *GameState) tableOutcome {
 func checkDecision(rng *rand.Rand, gs *GameState, run *invariantRun) {
 	idx := gs.CurrentPlayerIdx
 	me := gs.Players[idx]
-	valid := gs.GetValidActions()
-	if me.Status != PlayerActive || me.Stack <= 0 || len(valid) == 0 || valid[0].Type != ActionFold {
+	valid := gs.LegalActions()
+	if me.Status != PlayerActive || me.Stack <= 0 || len(valid) == 0 || typeOf(valid[0]) != ActionFold {
 		run.fail(ruleAskedSeatCanAct, "seat %d (%s, %d chips) is asked and offered %+v", idx, me.Status, me.Stack, valid)
 		return
 	}
@@ -299,20 +299,20 @@ func checkDecision(rng *rand.Rand, gs *GameState, run *invariantRun) {
 	try := func(typ ActionType, amount int) (*GameState, error) {
 		return gs.TryAction(Action{Type: typ, Amount: amount, PlayerIdx: idx})
 	}
-	for _, va := range valid {
-		amounts := []int{va.MinAmount}
-		if va.Type == ActionRaise {
-			amounts = append(amounts, va.MaxAmount, va.MinAmount+rng.IntN(va.MaxAmount-va.MinAmount+1))
-			if _, err := try(ActionRaise, va.MinAmount-1); err == nil {
-				run.fail(ruleRaiseBounds, "a raise to %d under the minimum %d was accepted", va.MinAmount-1, va.MinAmount)
+	for _, l := range valid {
+		amounts := []int{smallest(l)}
+		if typeOf(l) == ActionRaise {
+			amounts = append(amounts, l.Max, l.Min+rng.IntN(l.Max-l.Min+1))
+			if _, err := try(ActionRaise, l.Min-1); err == nil {
+				run.fail(ruleRaiseBounds, "a raise to %d under the minimum %d was accepted", l.Min-1, l.Min)
 			}
-			if _, err := try(ActionRaise, va.MaxAmount+1); err == nil {
-				run.fail(ruleRaiseBounds, "a raise to %d over the stack's %d was accepted", va.MaxAmount+1, va.MaxAmount)
+			if _, err := try(ActionRaise, l.Max+1); err == nil {
+				run.fail(ruleRaiseBounds, "a raise to %d over the stack's %d was accepted", l.Max+1, l.Max)
 			}
 		}
 		for _, a := range amounts {
-			if _, err := try(va.Type, a); err != nil {
-				run.fail(ruleListedAccepted, "listed %v %d was refused: %v", va.Type, a, err)
+			if _, err := try(typeOf(l), a); err != nil {
+				run.fail(ruleListedAccepted, "listed %s %d was refused: %v", l.Type, a, err)
 			}
 		}
 	}
@@ -342,28 +342,28 @@ func checkDecision(rng *rand.Rand, gs *GameState, run *invariantRun) {
 	}
 }
 
-func listedAs(valid []ValidAction, typ ActionType, amount int) bool {
-	for _, va := range valid {
-		if va.Type != typ {
+func listedAs(valid []LegalAction, typ ActionType, amount int) bool {
+	for _, l := range valid {
+		if typeOf(l) != typ {
 			continue
 		}
-		if typ != ActionRaise || (amount >= va.MinAmount && amount <= va.MaxAmount) {
+		if typ != ActionRaise || (amount >= l.Min && amount <= l.Max) {
 			return true
 		}
 	}
 	return false
 }
 
-func playsAsListed(gs *GameState, valid []ValidAction, amount int, got tableOutcome) bool {
-	for _, va := range valid {
-		a := va.MinAmount
-		if va.Type == ActionRaise {
-			if amount < va.MinAmount || amount > va.MaxAmount {
+func playsAsListed(gs *GameState, valid []LegalAction, amount int, got tableOutcome) bool {
+	for _, l := range valid {
+		a := l.Amount
+		if typeOf(l) == ActionRaise {
+			if amount < l.Min || amount > l.Max {
 				continue
 			}
 			a = amount
 		}
-		next, err := gs.TryAction(Action{Type: va.Type, Amount: a, PlayerIdx: gs.CurrentPlayerIdx})
+		next, err := gs.TryAction(Action{Type: typeOf(l), Amount: a, PlayerIdx: gs.CurrentPlayerIdx})
 		if err == nil && reflect.DeepEqual(outcomeOf(next), got) {
 			return true
 		}

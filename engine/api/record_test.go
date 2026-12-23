@@ -53,8 +53,7 @@ func playTable(t *testing.T, names []string, stacks []int, holes [][]string, boa
 		if gs.IsHandComplete() {
 			t.Fatal("script is longer than the hand")
 		}
-		legal := buildLLMValidActions(gs)
-		rec.beginDecision(gs, legal)
+		rec.beginDecision(gs)
 
 		turn := decideLLMTurn(gs, ask)
 		*gs = *turn.next

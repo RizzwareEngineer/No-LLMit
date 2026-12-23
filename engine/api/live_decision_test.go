@@ -47,7 +47,7 @@ func TestTheRowHoldsWhatTheLastReplySaidAndTheSavedHandTheLastAnswer(t *testing.
 		r.Status = history.StatusIllegal
 		return r
 	}
-	legal := []game.LLMValidAction{{Type: "FOLD"}, {Type: "CALL", Amount: 195}, {Type: "ALL-IN", Amount: 200}}
+	legal := []game.LegalAction{{Type: "FOLD"}, {Type: "CALL", Amount: 195}, {Type: "ALL-IN", Amount: 200}}
 
 	for _, c := range []struct {
 		name    string

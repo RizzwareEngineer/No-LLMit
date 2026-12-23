@@ -71,7 +71,7 @@ func TestStreets(t *testing.T) {
 		closed := !offers(gs, ActionRaise)
 		play(t, gs, callMove, streetMove, checkMove)
 		if !closed || gs.CurrentPlayerIdx != 0 || !offers(gs, ActionRaise) {
-			t.Errorf("closed before the flop: %v; on the flop player %d is offered %+v", closed, gs.CurrentPlayerIdx, gs.GetValidActions())
+			t.Errorf("closed before the flop: %v; on the flop player %d is offered %+v", closed, gs.CurrentPlayerIdx, gs.LegalActions())
 		}
 	})
 	t.Run("clearing a hand keeps who the players are, their chips and their winnings", func(t *testing.T) {

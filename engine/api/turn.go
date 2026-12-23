@@ -15,19 +15,18 @@ import (
 func (t *Table) playTurn(day string) {
 	playerIdx := t.gs.CurrentPlayerIdx
 	playerName := t.gs.Players[playerIdx].Name
-	validActions := buildLLMValidActions(t.gs)
-	req := buildDecisionRequest(t.gs, validActions)
+	req := buildDecisionRequest(t.gs)
 	prompt, err := t.floor.models.RenderPrompt(req)
 	if err != nil {
 		log.Printf("%s: no prompt for the stream before the reply: %v", t.cfg.key(), err)
 	}
-	t.recorder.beginDecision(t.gs, validActions)
+	t.recorder.beginDecision(t.gs)
 	t.turns++
 	start := time.Now()
 	t.turn = &TurnPayload{
 		Turn: t.turns, PlayerIdx: playerIdx, PlayerName: playerName,
 		BudgetMs: int(t.floor.turnBudget.Milliseconds()), StartedAt: start.UnixMilli(),
-		LegalActions: validActions, ToCall: &req.ToCall, Prompt: prompt,
+		LegalActions: req.LegalActions, ToCall: &req.ToCall, Prompt: prompt,
 	}
 	t.publish()
 
@@ -213,45 +212,20 @@ func fallbackAction(gs *game.GameState, idx int) *game.GameState {
 
 func amountToCall(gs *game.GameState, p game.Player) int { return max(gs.CurrentBet-p.CurrentBet, 0) }
 
-func buildLLMValidActions(gs *game.GameState) []game.LLMValidAction {
-	validActions := gs.GetValidActions()
-	var llmActions []game.LLMValidAction
-	player := gs.Players[gs.CurrentPlayerIdx]
-
-	for _, va := range validActions {
-		llmAction := game.LLMValidAction{Type: va.Type.String()}
-		switch va.Type {
-		case game.ActionCall:
-			llmAction.Amount = va.MinAmount
-		case game.ActionRaise:
-			llmAction.Type = gs.RaiseName()
-			llmAction.Min = va.MinAmount
-			llmAction.Max = va.MaxAmount
-		case game.ActionAllIn:
-			if amountToCall(gs, player) >= player.Stack {
-				llmActions = append(llmActions, game.LLMValidAction{Type: "CALL", Amount: player.Stack})
-			}
-			llmAction.Amount = va.MaxAmount
-		}
-		llmActions = append(llmActions, llmAction)
-	}
-
-	return llmActions
-}
-
-func buildDecisionRequest(gs *game.GameState, validActions []game.LLMValidAction) client.DecisionRequest {
+func buildDecisionRequest(gs *game.GameState) client.DecisionRequest {
 	idx := gs.CurrentPlayerIdx
 	you := gs.Players[idx]
 	req := client.DecisionRequest{
-		PlayerName: you.Name,
-		SmallBlind: gs.Stakes.SmallBlind,
-		BigBlind:   gs.Stakes.BigBlind,
-		Seat:       idx,
-		Position:   gs.PositionName(idx),
-		HoleCards:  game.CardStrings(you.HoleCards),
-		Pot:        gs.PotTotal(),
-		ToCall:     amountToCall(gs, you),
-		Stack:      you.Stack,
+		PlayerName:   you.Name,
+		SmallBlind:   gs.Stakes.SmallBlind,
+		BigBlind:     gs.Stakes.BigBlind,
+		Seat:         idx,
+		Position:     gs.PositionName(idx),
+		HoleCards:    game.CardStrings(you.HoleCards),
+		Pot:          gs.PotTotal(),
+		ToCall:       amountToCall(gs, you),
+		Stack:        you.Stack,
+		LegalActions: gs.LegalActions(),
 	}
 
 	n := len(gs.Players)
@@ -283,6 +257,5 @@ func buildDecisionRequest(gs *game.GameState, validActions []game.LLMValidAction
 		req.Streets = append(req.Streets, st)
 	}
 
-	req.LegalActions = validActions
 	return req
 }

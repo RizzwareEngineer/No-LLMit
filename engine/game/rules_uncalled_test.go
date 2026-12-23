@@ -118,9 +118,9 @@ func walkToFoldWins(t *testing.T, gs *GameState, start []int) int {
 		return walkToFoldWins(t, next, start)
 	}
 	wins := 0
-	for _, va := range gs.GetValidActions() {
-		for amount := va.MinAmount; amount <= max(va.MinAmount, va.MaxAmount); amount++ {
-			next, err := gs.TryAction(Action{Type: va.Type, Amount: amount, PlayerIdx: gs.CurrentPlayerIdx})
+	for _, l := range gs.LegalActions() {
+		for amount := smallest(l); amount <= largest(l); amount++ {
+			next, err := gs.TryAction(Action{Type: typeOf(l), Amount: amount, PlayerIdx: gs.CurrentPlayerIdx})
 			if err != nil {
 				t.Fatal(err)
 			}

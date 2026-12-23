@@ -34,7 +34,7 @@ func TestBlindsAndTheButton(t *testing.T) {
 	t.Run("the big blind acts last preflop and may check its option when everyone calls", func(t *testing.T) {
 		gs := dealtAndPlayed(t, []int{1000, 1000, 1000, 1000}, callMove, callMove, callMove)
 		if gs.CurrentPlayerIdx != 2 || !offers(gs, ActionCheck) || !offers(gs, ActionRaise) {
-			t.Errorf("player %d to act with %+v, want the big blind with check and raise", gs.CurrentPlayerIdx, gs.GetValidActions())
+			t.Errorf("player %d to act with %+v, want the big blind with check and raise", gs.CurrentPlayerIdx, gs.LegalActions())
 		}
 	})
 	t.Run("heads-up the button posts the small blind, acts first preflop and acts last after the flop", func(t *testing.T) {
@@ -72,8 +72,8 @@ func TestBlindsAndTheButton(t *testing.T) {
 		if bb.CurrentBet != 7 || bb.Stack != 0 || bb.Status != PlayerAllIn || gs.CurrentBet != 10 || gs.MinRaise != 10 {
 			t.Errorf("big blind posted %d, has %d, %s; bet to call %d, raise size %d", bb.CurrentBet, bb.Stack, bb.Status, gs.CurrentBet, gs.MinRaise)
 		}
-		if want := (ValidAction{Type: ActionCall, MinAmount: 10}); !reflect.DeepEqual(gs.GetValidActions()[1], want) {
-			t.Errorf("the button is offered %+v, want %+v", gs.GetValidActions()[1], want)
+		if want := call(10); !reflect.DeepEqual(gs.LegalActions()[1], want) {
+			t.Errorf("the button is offered %+v, want %+v", gs.LegalActions()[1], want)
 		}
 	})
 	t.Run("a hand cannot start with fewer than two seats holding chips", func(t *testing.T) {

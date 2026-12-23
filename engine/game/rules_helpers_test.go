@@ -106,14 +106,18 @@ func bets(gs *GameState) []int {
 	return out
 }
 
+func typeOf(l LegalAction) ActionType {
+	return map[string]ActionType{"FOLD": ActionFold, "CHECK": ActionCheck, "CALL": ActionCall, "BET": ActionRaise, "RAISE": ActionRaise, "ALL-IN": ActionAllIn}[l.Type]
+}
+
+func smallest(l LegalAction) int { return max(l.Amount, l.Min) }
+
+func largest(l LegalAction) int { return max(l.Amount, l.Max) }
+
 func randomLegalAction(rng *rand.Rand, gs *GameState) Action {
-	valid := gs.GetValidActions()
-	va := valid[rng.IntN(len(valid))]
-	amount := va.MinAmount
-	if va.MaxAmount > va.MinAmount {
-		amount += rng.IntN(va.MaxAmount - va.MinAmount + 1)
-	}
-	return Action{Type: va.Type, Amount: amount, PlayerIdx: gs.CurrentPlayerIdx}
+	legal := gs.LegalActions()
+	l := legal[rng.IntN(len(legal))]
+	return Action{Type: typeOf(l), Amount: smallest(l) + rng.IntN(largest(l)-smallest(l)+1), PlayerIdx: gs.CurrentPlayerIdx}
 }
 
 func CompareHands(a, b HandResult) int { return cmp.Compare(a.HandRank, b.HandRank) }

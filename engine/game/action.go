@@ -6,35 +6,33 @@ import (
 	"slices"
 )
 
-type ValidAction struct {
-	Type      ActionType
-	MinAmount int
-	MaxAmount int
+type LegalAction struct {
+	Type   string `json:"type"`
+	Amount int    `json:"amount,omitempty"`
+	Min    int    `json:"min,omitempty"`
+	Max    int    `json:"max,omitempty"`
 }
 
-func (gs *GameState) GetValidActions() []ValidAction {
+func (gs *GameState) LegalActions() []LegalAction {
 	if !gs.IsWaitingForAction() {
 		return nil
 	}
 	player := &gs.Players[gs.CurrentPlayerIdx]
-	actions := []ValidAction{{Type: ActionFold}}
-	toCall := gs.CurrentBet - player.CurrentBet
+	toCall, allIn := gs.CurrentBet-player.CurrentBet, player.CurrentBet+player.Stack
+	legal := []LegalAction{{Type: ActionFold.String()}}
 	if toCall == 0 {
-		actions = append(actions, ValidAction{Type: ActionCheck})
-	} else if toCall < player.Stack {
-		actions = append(actions, ValidAction{Type: ActionCall, MinAmount: toCall})
+		legal = append(legal, LegalAction{Type: ActionCheck.String()})
+	} else {
+		legal = append(legal, LegalAction{Type: ActionCall.String(), Amount: min(toCall, player.Stack)})
 	}
 	mayRaise := gs.raiseRefusal(player) == nil
-	allIn := player.Stack + player.CurrentBet
-	minRaiseTotal := gs.CurrentBet + gs.MinRaise
-	if mayRaise && allIn >= minRaiseTotal {
-		actions = append(actions, ValidAction{Type: ActionRaise, MinAmount: minRaiseTotal, MaxAmount: allIn})
+	if smallest := gs.CurrentBet + gs.MinRaise; mayRaise && allIn >= smallest {
+		legal = append(legal, LegalAction{Type: gs.RaiseName(), Min: smallest, Max: allIn})
 	}
 	if mayRaise || player.Stack <= toCall {
-		actions = append(actions, ValidAction{Type: ActionAllIn, MinAmount: allIn, MaxAmount: allIn})
+		legal = append(legal, LegalAction{Type: ActionAllIn.String(), Amount: allIn})
 	}
-
-	return actions
+	return legal
 }
 
 func (gs *GameState) ProcessAction(action Action) error {

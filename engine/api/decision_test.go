@@ -27,6 +27,20 @@ func threeHanded(t *testing.T, steps ...func(*game.GameState)) *game.GameState {
 	return gs
 }
 
+func dealtWithStacks(t *testing.T, stacks ...int) *game.GameState {
+	t.Helper()
+	names := []string{"A", "B", "C", "D", "E", "F"}[:len(stacks)]
+	gs := game.NewGame(game.GameConfig{PlayerNames: names, StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}, Seed: 20261129})
+	for i, s := range stacks {
+		gs.Players[i].Stack = s
+	}
+	gs.ButtonIdx = 0
+	if err := gs.StartHand(); err != nil {
+		t.Fatal(err)
+	}
+	return gs
+}
+
 func act(t *testing.T, at game.ActionType, amount int) func(*game.GameState) {
 	return func(gs *game.GameState) {
 		t.Helper()
@@ -48,7 +62,7 @@ func TestDecisionRequestRetellsTheHandAsData(t *testing.T) {
 	if gs.Street != game.StreetRiver {
 		t.Fatalf("expected river, got %s", gs.Street)
 	}
-	req := buildDecisionRequest(gs, buildLLMValidActions(gs))
+	req := buildDecisionRequest(gs)
 
 	btn, sb, bb := gs.ButtonIdx, (gs.ButtonIdx+1)%3, (gs.ButtonIdx+2)%3
 	if req.Seat != bb || req.Position != "BB" || req.PlayerName != gs.Players[bb].Name || len(req.HoleCards) != 2 {
@@ -83,7 +97,7 @@ func TestDecisionRequestRetellsTheHandAsData(t *testing.T) {
 		t.Errorf("river: %+v", r)
 	}
 
-	wantLegal := []game.LLMValidAction{{Type: "FOLD"}, {Type: "CHECK"}, {Type: "BET", Min: 10, Max: 1930}, {Type: "ALL-IN", Amount: 1930}}
+	wantLegal := []game.LegalAction{{Type: "FOLD"}, {Type: "CHECK"}, {Type: "BET", Min: 10, Max: 1930}, {Type: "ALL-IN", Amount: 1930}}
 	if !reflect.DeepEqual(req.LegalActions, wantLegal) {
 		t.Errorf("legal actions: %+v", req.LegalActions)
 	}
@@ -149,10 +163,10 @@ func playRandomHands(t *testing.T, seed uint64, games int) []history.HandRecord 
 					continue
 				}
 				idx := gs.CurrentPlayerIdx
-				legal := buildLLMValidActions(gs)
-				req := buildDecisionRequest(gs, legal)
+				legal := gs.LegalActions()
+				req := buildDecisionRequest(gs)
 				checkRetold(t, gs, req)
-				rec.beginDecision(gs, legal)
+				rec.beginDecision(gs)
 
 				l := legal[rng.IntN(len(legal))]
 				amount := l.Amount

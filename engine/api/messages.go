@@ -26,16 +26,16 @@ type TablePayload struct {
 }
 
 type TurnPayload struct {
-	Turn         int                   `json:"turn"`
-	PlayerIdx    int                   `json:"playerIdx"`
-	PlayerName   string                `json:"playerName"`
-	BudgetMs     int                   `json:"budgetMs"`
-	StartedAt    int64                 `json:"startedAt"`
-	LegalActions []game.LLMValidAction `json:"legalActions,omitempty"`
-	ToCall       *int                  `json:"toCall,omitempty"`
-	Prompt       string                `json:"prompt,omitempty"`
-	Move         *MovePayload          `json:"move,omitempty"`
-	Applied      bool                  `json:"applied,omitempty"`
+	Turn         int                `json:"turn"`
+	PlayerIdx    int                `json:"playerIdx"`
+	PlayerName   string             `json:"playerName"`
+	BudgetMs     int                `json:"budgetMs"`
+	StartedAt    int64              `json:"startedAt"`
+	LegalActions []game.LegalAction `json:"legalActions,omitempty"`
+	ToCall       *int               `json:"toCall,omitempty"`
+	Prompt       string             `json:"prompt,omitempty"`
+	Move         *MovePayload       `json:"move,omitempty"`
+	Applied      bool               `json:"applied,omitempty"`
 }
 
 type MovePayload struct {
