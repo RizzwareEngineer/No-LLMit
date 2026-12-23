@@ -4,8 +4,8 @@ import { openWeights } from '../src/lib/families';
 import { series } from '../src/lib/series';
 import { type ModelStats, signed } from '../src/lib/stats';
 import { onTable, parse, sampleAt } from '../src/lib/timeline';
-import { CROWD_ENGINE_URL } from './fixture/ports';
-import { engineStats, routeToCrowdEngine } from './fixture/table';
+import { CROWD_ENGINE_URL, STATS_ENGINE_URL } from './fixture/ports';
+import { engineStats, routeToCrowdEngine, routeToStatsEngine } from './fixture/table';
 
 const chart = (page: Page) => page.getByRole('group', { name: /^bb\/100 over hands played/ });
 const lines = (page: Page) => chart(page).locator('path[fill="none"]:not([stroke-dasharray])');
@@ -37,8 +37,8 @@ async function crowd() {
   return { played, seated, hands: timeline.hands, valuesAt };
 }
 
-async function openTrends(page: Page) {
-  await routeToCrowdEngine(page);
+async function openTrends(page: Page, routeToEngine = routeToCrowdEngine) {
+  await routeToEngine(page);
   await page.goto('/');
   await page.getByRole('button', { name: 'Stats', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Replay', exact: true }).first()).toBeEnabled({ timeout: 20_000 });
@@ -102,6 +102,36 @@ test('a filter of the opened Trends chart changes which lines are drawn, the too
   await expect(tooltipHand(page)).toHaveCount(0);
 });
 
+for (const { range, hands } of [{ range: 'Last 100', hands: [40, 700] }, { range: 'Last 1,000', hands: [100, 1100] }]) {
+  test(`a replay with "${range}" draws the lines`, async ({ page }) => {
+    await openTrends(page);
+    await page.getByRole('heading', { name: 'Trends' }).click();
+    await expect(page.locator('.stats-room[data-glide]')).toHaveCount(0);
+    await page.getByRole('group', { name: 'Hands shown' }).getByRole('button', { name: range, exact: true }).click();
+    await page.getByRole('button', { name: 'Replay', exact: true }).first().click();
+    await page.getByRole('button', { name: 'Pause', exact: true }).first().click();
+    for (const hand of hands) {
+      await page.getByRole('slider', { name: 'Replay hand' }).first().fill(String(hand));
+      const { seated, valuesAt } = await crowd();
+      await expectLines(page, valuesAt(seated, hand).length);
+    }
+  });
+}
+
+test('with fewer than 100 hands, each line ends at the height of its value', async ({ page }) => {
+  const { models }: StatsPayload = await engineStats(STATS_ENGINE_URL);
+  const best = [...models as ModelStats[]].sort((a, b) => b.bb100 - a.bb100).map(m => m.bb100);
+  await openTrends(page, routeToStatsEngine);
+  await page.getByRole('heading', { name: 'Trends' }).click();
+  await expect(page.locator('.stats-room[data-glide]')).toHaveCount(0);
+  await expectLines(page, best.length);
+  await expect.poll(async () => {
+    const ends = await lines(page).evaluateAll(paths => paths.map(p => Number(p.getAttribute('d')!.split(',').at(-1))));
+    const [top, bottom] = [Math.min(...ends), Math.max(...ends)];
+    return ends.sort((a, b) => a - b).map(y => Math.round(100 * (bottom - y) / (bottom - top)));
+  }).toEqual(best.map(v => Math.round(100 * (v - best.at(-1)!) / (best[0] - best.at(-1)!))));
+});
+
 test.describe('on a phone', () => {
   const { viewport, userAgent, isMobile, hasTouch, deviceScaleFactor } = devices['iPhone 13'];
   test.use({ viewport, userAgent, isMobile, hasTouch, deviceScaleFactor });
@@ -115,6 +145,11 @@ test.describe('on a phone', () => {
     await expect(sheet).toBeHidden();
     await page.getByRole('button', { name: 'Filters', exact: true }).click();
     await expect(sheet).toBeVisible();
+    const over = await sheet.getByRole('group').evaluateAll(groups => groups.flatMap(g => {
+      const box = g.getBoundingClientRect();
+      return [...g.querySelectorAll('button')].filter(b => b.getBoundingClientRect().top < box.top || b.getBoundingClientRect().bottom > box.bottom).map(b => `${g.getAttribute('aria-label')}: ${b.textContent}`);
+    }));
+    expect(over, 'buttons that stick out of their group').toEqual([]);
     await sheet.getByRole('button', { name: 'All models', exact: true }).click();
     await sheet.getByRole('button', { name: 'Done', exact: true }).click();
     await expect(sheet).toBeHidden();

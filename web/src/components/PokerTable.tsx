@@ -129,7 +129,7 @@ function PokerTable({
   view,
   surface = 'table',
   epoch = 0,
-  runOut: runOutFlag = false,
+  runOut: runningOut = false,
 }: PokerTableProps) {
   const hidePositions = !!buttonDetermination;
   const shown = (p: PlayerState) => !!p.acted;
@@ -155,7 +155,7 @@ function PokerTable({
   const blank = players.length === 0;
   const dealer = !blank && !still;
   const board = useBoardDeal(communityCards, `${view ?? ''}#${epoch}#${handNumber}`, dealer && !reduce, street === 'complete', anchor);
-  const runOut = (runOutFlag || players.some(p => p.winChance != null)) && street !== 'complete';
+  const runOut = runningOut && street !== 'complete';
 
   const bb = useBigBlind();
   const turnKey = display ? `${handNumber}:${display.turn}` : '';

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ModelStats } from './stats';
-import { robustRange, series } from './series';
+import { RATE_FROM, SCALE_FROM, robustRange, series, settledFrom } from './series';
 
 describe("Trends' lines", () => {
   it("plot the engine's running bb/100, chips and big blinds", () => {
@@ -9,6 +9,13 @@ describe("Trends' lines", () => {
     expect(series(m, 'bb')).toEqual([[0, 0], [10, 5], [200, -30]]);
     expect(series(m, 'chips', 10)).toEqual([[0, 0], [10, 50], [200, -300]]);
     expect(series(m, 'bb100', 1, true)).toEqual([[0, 0], [10, 20]]);
+  });
+});
+
+describe('settledFrom', () => {
+  it('is hand 100, or 20 on a phone, and a quarter of the way while the longest line is short', () => {
+    expect([8, 200, 400, 5000].map(n => settledFrom(n, SCALE_FROM))).toEqual([2, 50, 100, 100]);
+    expect([8, 80, 5000].map(n => settledFrom(n, RATE_FROM))).toEqual([2, 20, 20]);
   });
 });
 
