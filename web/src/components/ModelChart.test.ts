@@ -32,4 +32,14 @@ describe('ModelChart', () => {
     expect(top).toBeLessThan(-30);
     expect(top + height).toBeGreaterThan(10);
   });
+
+  it('reads out each value with the low and the high end of its band', () => {
+    expect(draw([[0, 0], [100, 10]], [-10, 30])).toContain('<th scope="row">100</th><td>+10.0</td><td>−10.0</td><td>+30.0</td>');
+  });
+
+  it('puts a win near the top and a loss near the bottom', () => {
+    const height = (last: number) => Number(draw([[0, 0], [100, last]]).match(/data-last-value="true"[^>]*top:([\d.]+)%/)![1]);
+    expect(height(10)).toBeLessThan(10);
+    expect(height(-10)).toBeGreaterThan(90);
+  });
 });
