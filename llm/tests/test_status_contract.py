@@ -19,7 +19,7 @@ def engine_statuses() -> set[str]:
 
 def status_after(provider, monkeypatch) -> str:
     monkeypatch.setattr(decide, "time", FakeClock())
-    return decide.decide(preflop_request(), provider)["status"]
+    return decide.decide(preflop_request(), provider).status
 
 
 SCENARIOS = {

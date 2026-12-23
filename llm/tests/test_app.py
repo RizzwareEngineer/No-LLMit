@@ -113,20 +113,60 @@ def test_token_guards_every_route_but_health(monkeypatch, client):
         assert client.request(method, path, json=body, headers={"Authorization": "Bearer s3cret"}).status_code == 200, (method, path)
 
 
+def decide_with_usage(monkeypatch, *replies):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test")
+    monkeypatch.setattr(app, "complete", openrouter.complete)
+    FakeTransport(*[httpx.Response(200, json={
+        "choices": [{"finish_reason": "stop", "message": {"content": content}}], "usage": usage,
+    }) for content, usage in replies]).install(monkeypatch)
+    return TestClient(app.app, raise_server_exceptions=False).post("/decide", json=preflop_request().model_dump())
+
+
+def test_a_token_count_of_5_point_0_leaves_as_5_because_the_engine_cannot_read_a_fraction(monkeypatch):
+    usage = {"prompt_tokens": 5.0, "completion_tokens": 6.0, "completion_tokens_details": {"reasoning_tokens": 7.0},
+             "prompt_tokens_details": {"cached_tokens": 8.0}}
+    response = decide_with_usage(monkeypatch, (CALL, usage))
+    [attempt] = response.json()["attempts"]
+    counts = [attempt[k] for k in ("tokens_in", "tokens_out", "reasoning_tokens", "cached_tokens")]
+    assert (response.status_code, repr(counts)) == (200, "[5, 6, 7, 8]")
+
+
+@pytest.mark.parametrize("usage", [
+    pytest.param({"cost": "0.002"}, id="cost"),
+    pytest.param({"prompt_tokens": "100"}, id="tokens in"),
+    pytest.param({"completion_tokens": "20"}, id="tokens out"),
+    pytest.param({"completion_tokens_details": {"reasoning_tokens": "12"}}, id="reasoning tokens"),
+])
+def test_a_cost_or_a_token_count_that_arrives_as_text_is_refused(monkeypatch, usage):
+    assert decide_with_usage(monkeypatch, (CALL, usage)).status_code == 500
+
+
+def test_the_second_attempt_holds_the_retry_question_and_the_first_holds_none(monkeypatch):
+    body = decide_with_usage(monkeypatch, (CHECK_FACING_A_BET, {}), (CALL, {})).json()
+    assert (body["status"], body["action"]) == ("ok", "CALL")
+    assert [a["retry_prompt"] for a in body["attempts"]] == [None, (
+        "That reply wasn't legal: there is 10 to call, so check is not legal. "
+        "Reply again in the three-line format with one of: fold, call 10, raise to 20–2,057, raise all-in 2,057.")]
+
+
 def known_usage_replies():
     return ScriptedProvider(
         {"raw": CHECK_FACING_A_BET, "model": "vendor/model-2", "finish_reason": "stop", "reasoning_tokens": 12,
-         "usage": {"prompt_tokens": 100, "completion_tokens": 20, "cost": 0.25}},
+         "tokens_in": 100, "tokens_out": 20, "cost_usd": 0.25},
         {"raw": CALL, "model": "vendor/model-2", "finish_reason": "stop", "reasoning_tokens": 7,
-         "usage": {"prompt_tokens": 130, "completion_tokens": 25, "cost": 0.5}},
+         "tokens_in": 130, "tokens_out": 25, "cost_usd": 0.5},
     )
 
 
-def test_decide_answers_with_the_cost_and_token_counts_summed_over_the_turn(monkeypatch, client):
+def test_each_attempt_carries_its_own_cost_and_counts_and_the_log_line_names_the_tokens_of_the_turn(monkeypatch, client, caplog):
     monkeypatch.setattr(app, "complete", known_usage_replies())
-    body = client.post("/decide", json=preflop_request().model_dump()).json()
-    assert (body["status"], body["retried"], body["action"]) == ("ok", True, "CALL")
-    assert (body["tokens_in"], body["tokens_out"], body["reasoning_tokens"], body["cost_usd"]) == (230, 45, 19, 0.75)
+    with caplog.at_level("INFO", logger=app.logger.name):
+        body = client.post("/decide", json=preflop_request().model_dump()).json()
+    assert (body["status"], body["action"]) == ("ok", "CALL")
+    assert [(a["tokens_in"], a["tokens_out"], a["reasoning_tokens"], a["cost_usd"]) for a in body["attempts"]] == [
+        (100, 20, 12, 0.25), (130, 25, 7, 0.5)]
+    [line] = [r.getMessage() for r in caplog.records if r.getMessage().startswith("decide ")]
+    assert " attempts=2 " in line and line.endswith(" tokens_in=230 tokens_out=45")
 
 
 def app_loaded_under(monkeypatch, env):
