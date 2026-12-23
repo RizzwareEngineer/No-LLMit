@@ -52,7 +52,7 @@ func (c *statsCache) count() (s stats.Stats, news bool) {
 	c.counted = len(c.hands)
 	c.gen++
 	c.genAt, c.timeline = time.Now().UTC(), sync.OnceValue(c.buildTimeline)
-	s = c.builder.Stats().Rounded()
+	s = c.builder.Stats()
 	s.GeneratedAt, s.Seated = c.genAt, c.seated
 	return s, true
 }

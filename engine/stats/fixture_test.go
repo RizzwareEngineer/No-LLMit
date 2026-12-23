@@ -47,7 +47,7 @@ func modelsByName(s Stats) map[string]Model {
 
 func wantRate(t *testing.T, who string, got *float64, want float64) {
 	t.Helper()
-	if got == nil || !near(*got, want) {
+	if want = round(want, ratePlaces); got == nil || *got != want {
 		t.Errorf("%s: got %v, want %v", who, deref(got), want)
 	}
 }
@@ -60,6 +60,20 @@ func wantNull(t *testing.T, who string, got *float64) {
 }
 
 func wantFloat(t *testing.T, who string, got, want float64) {
+	t.Helper()
+	if want = round(want, exactPlaces); got != want {
+		t.Errorf("%s: got %v, want %v", who, got, want)
+	}
+}
+
+func wantInterval(t *testing.T, who string, got *[2]float64, lo, hi float64) {
+	t.Helper()
+	if want := [2]float64{round(lo, exactPlaces), round(hi, exactPlaces)}; got == nil || *got != want {
+		t.Errorf("%s ci %v, want %v", who, got, want)
+	}
+}
+
+func wantNear(t *testing.T, who string, got, want float64) {
 	t.Helper()
 	if !near(got, want) {
 		t.Errorf("%s: got %v, want %v", who, got, want)
@@ -189,26 +203,12 @@ func TestBB100IsBigBlindsWonPer100HandsWithEachHandInItsOwnBigBlind(t *testing.T
 
 func TestBB100ConfidenceIntervalIsTheNormalApproximation(t *testing.T) {
 	m := fixtureModels(t)
-	check := func(t *testing.T, name string, lo, hi float64) {
-		t.Helper()
-		ci := m[name].BB100CI
-		if ci == nil || !near(ci[0], lo) || !near(ci[1], hi) {
-			t.Errorf("%s ci %v, want [%v, %v]", name, ci, lo, hi)
-		}
-	}
 	t.Run("Gemma's bb per hand -3 -39 0 3 -1 have mean -8 and sample variance 305 so the half width is 1.96 root 61", func(t *testing.T) {
-		check(t, gemma, 100*(-8-1.96*math.Sqrt(61)), 100*(-8+1.96*math.Sqrt(61)))
+		wantInterval(t, gemma, m[gemma].BB100CI, 100*(-8-1.96*math.Sqrt(61)), 100*(-8+1.96*math.Sqrt(61)))
 	})
 
 	t.Run("Claude's first two hands, 3.5 and -1 bb, have mean 1.25 and sample variance 10.125 so the half width is 1.96 times 2.25", func(t *testing.T) {
-		check := func(t *testing.T, name string, lo, hi float64) {
-			t.Helper()
-			ci := modelsByName(Compute(fixtureHands(t)[:2]))[name].BB100CI
-			if ci == nil || !near(ci[0], lo) || !near(ci[1], hi) {
-				t.Errorf("%s ci %v, want [%v, %v]", name, ci, lo, hi)
-			}
-		}
-		check(t, claude, -316, 566)
+		wantInterval(t, claude, modelsByName(Compute(fixtureHands(t)[:2]))[claude].BB100CI, -316, 566)
 	})
 
 	t.Run("one hand has no interval", func(t *testing.T) {
@@ -231,9 +231,9 @@ func TestAllInAdjustedBB100ScoresTheTurnAllInByEquity(t *testing.T) {
 	t.Run("the all-in EV that the record carries is the one worked out from its cards", func(t *testing.T) {
 		h := fixtureHands(t)[4]
 		for _, ev := range []map[int]float64{h.AIEV, AIEV(h)} {
-			wantFloat(t, claude, ev[0], claudeEV)
-			wantFloat(t, gpt, ev[1], gptEV)
-			wantFloat(t, llama, ev[2], -10)
+			wantNear(t, claude, ev[0], claudeEV)
+			wantNear(t, gpt, ev[1], gptEV)
+			wantNear(t, llama, ev[2], -10)
 		}
 	})
 	t.Run("a model in no all-in has its all-in adjusted bb/100 equal to its bb/100", func(t *testing.T) {
@@ -245,7 +245,7 @@ func TestAllInAdjustedBB100ScoresTheTurnAllInByEquity(t *testing.T) {
 		for _, x := range m {
 			sum += x.AIEVBB100 * float64(x.Hands) / 100
 		}
-		wantFloat(t, "sum", sum, 0)
+		wantNear(t, "sum", sum, 0)
 	})
 	t.Run("the all-in adjusted curve follows each all-in, whichever seat is listed first", func(t *testing.T) {
 		e := claudeEV / 20
@@ -265,12 +265,9 @@ func TestAllInAdjustedBB100ScoresTheTurnAllInByEquity(t *testing.T) {
 			}
 			m := modelsByName(b.Stats())[claude]
 			wantFloat(t, c.name, m.AIEVBB100, 100*(2*e+4)/3)
-			want := [][2]float64{{0, 0}, {1, e}, {2, e + 4}, {3, 2*e + 4}}
-			for k, w := range want {
-				if k >= len(m.CumulativeAIEVBB) || m.CumulativeAIEVBB[k][0] != w[0] || !near(m.CumulativeAIEVBB[k][1], w[1]) {
-					t.Errorf("%s: Claude's all-in adjusted curve %v, want %v", c.name, m.CumulativeAIEVBB, want)
-					break
-				}
+			want := [][2]float64{{0, 0}, {1, round(e, curvePlaces)}, {2, round(e+4, curvePlaces)}, {3, round(2*e+4, exactPlaces)}}
+			if !reflect.DeepEqual(m.CumulativeAIEVBB, want) {
+				t.Errorf("%s: Claude's all-in adjusted curve %v, want %v", c.name, m.CumulativeAIEVBB, want)
 			}
 		}
 	})
@@ -372,19 +369,18 @@ func TestProfileFiguresOfTheFixture(t *testing.T) {
 	})
 
 	t.Run("by position counts each position's hands, vpip, pfr and bb/100 apart", func(t *testing.T) {
-		one, half, third, zero := 1.0, 0.5, 1.0/3, 0.0
+		one, half, third, zero := 1.0, 0.5, 0.3333, 0.0
 		want := map[string]Position{
 			"BTN": {Hands: 3, VPIP: &one, PFR: &half, BB100: 250},
 			"SB":  {Hands: 2, VPIP: &one, PFR: &half, BB100: -200},
-			"BB":  {Hands: 3, VPIP: &third, PFR: &zero, BB100: -5050.0 / 3},
+			"BB":  {Hands: 3, VPIP: &third, PFR: &zero, BB100: round(-5050.0/3, exactPlaces)},
 		}
 		got := m[claude].ByPosition
 		if len(got) != 3 {
 			t.Fatalf("positions %v", got)
 		}
 		for pos, w := range want {
-			g := got[pos]
-			if g.Hands != w.Hands || !near(g.BB100, w.BB100) || g.VPIP == nil || !near(*g.VPIP, *w.VPIP) || g.PFR == nil || !near(*g.PFR, *w.PFR) {
+			if g := got[pos]; !reflect.DeepEqual(g, w) {
 				t.Errorf("Claude %s: %d hands, vpip %v, pfr %v, bb100 %v; want %+v", pos, g.Hands, deref(g.VPIP), deref(g.PFR), g.BB100, w)
 			}
 		}
@@ -491,7 +487,7 @@ func TestTimelineOfTheFixture(t *testing.T) {
 	t.Run("a profile snapshot every 25 hands counts only the hands up to it", func(t *testing.T) {
 		first := fixtureHands(t)[0]
 		row := func(hand, model, hands int, bb100, vpip, pfr float64) []any {
-			return []any{hand, model, hands, bb100, vpip, pfr, nil}
+			return []any{hand, model, hands, bb100, &vpip, &pfr, (*float64)(nil)}
 		}
 		for _, c := range []struct {
 			n    int
@@ -529,7 +525,7 @@ func TestTimelineOfTheFixture(t *testing.T) {
 	t.Run("the all-in adjusted curve moves by the equity share at the all-in and by the result elsewhere", func(t *testing.T) {
 		c := m[claude].CumulativeAIEVBB
 		at5 := 11.5 + (21.0/22*2010-1000)/20
-		if len(c) != 9 || c[4] != [2]float64{4, 11.5} || c[5][0] != 5 || !near(c[5][1], at5) || !near(c[7][1], at5-9) || !near(c[8][1], at5-8.5) {
+		if len(c) != 9 || c[4] != [2]float64{4, 11.5} || c[5] != [2]float64{5, round(at5, curvePlaces)} || c[7][1] != round(at5-9, curvePlaces) || c[8][1] != round(at5-8.5, exactPlaces) {
 			t.Errorf("Claude all-in adjusted curve %v, want %v at hand 5", c, at5)
 		}
 	})

@@ -114,21 +114,9 @@ func TestTimelineEndsAtTheTotals(t *testing.T) {
 		}
 
 		last := profileRows(tl, n)
-		val := func(x any) *float64 {
-			if x == nil {
-				return nil
-			}
-			f := x.(float64)
-			return &f
-		}
-		closeTo := func(got any, want *float64, tol float64) bool {
-			g := val(got)
-			return (g == nil) == (want == nil) && (g == nil || math.Abs(*g-*want) <= tol)
-		}
 		for _, m := range s.Models {
 			r := last[m.Name]
-			if r == nil || r[2] != m.Hands || !closeTo(r[3], &m.BB100, 5e-10) || !closeTo(r[4], m.VPIP, 5e-5) ||
-				!closeTo(r[5], m.PFR, 5e-5) || !closeTo(r[6], m.AF, 5e-5) {
+			if r == nil || !reflect.DeepEqual(r[2:], []any{m.Hands, m.BB100, m.VPIP, m.PFR, m.AF}) {
 				t.Errorf("n=%d %s: last snapshot %v, totals hands %d bb100 %v vpip %v pfr %v af %v",
 					n, m.Name, r, m.Hands, m.BB100, deref(m.VPIP), deref(m.PFR), deref(m.AF))
 			}
@@ -190,7 +178,7 @@ func TestTimelineEndsAtTheTotals(t *testing.T) {
 
 func TestRoundingLeavesNoMinusZero(t *testing.T) {
 	for x, want := range map[float64]float64{-0.004: 0, 0.004: 0, -0.006: -0.01, 2.345678: 2.35, 0.125: 0.13, -0.125: -0.13} {
-		if got := Round(x, 2); got != want || math.Signbit(got) != (want < 0) {
+		if got := round(x, 2); got != want || math.Signbit(got) != (want < 0) {
 			t.Errorf("Round(%v, 2) = %v, want %v", x, got, want)
 		}
 	}

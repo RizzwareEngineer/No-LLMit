@@ -48,9 +48,6 @@ func TestTheHandEndStatsMessageCarriesChangesThatRebuildTheRoundedFullStats(t *t
 	c := scaleCache(hands[:150])
 	held := &heldStats{models: map[string]stats.Model{}, tables: map[string]stats.Table{}}
 	_, s := fullStats(t, c)
-	if !reflect.DeepEqual(s, s.Rounded()) {
-		t.Fatal("the first message holds more digits than a change carries")
-	}
 	for _, m := range s.Models {
 		held.models[m.Name] = m
 	}

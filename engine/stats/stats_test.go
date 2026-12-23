@@ -97,7 +97,7 @@ func TestMissRateCountsOnlyTheModelsOwnMisses(t *testing.T) {
 	for _, x := range Compute([]history.HandRecord{h}).Models {
 		m[x.Name] = x
 	}
-	if r := m["A"].MissRate; r == nil || !near(*r, 2.0/8) {
+	if r := m["A"].MissRate; r == nil || *r != 0.25 {
 		t.Errorf("A miss_rate = %v, want 2/8", r)
 	}
 	if r := m["B"].MissRate; r == nil || *r != 0 {

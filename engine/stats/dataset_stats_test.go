@@ -81,7 +81,7 @@ func TestTheStatsTheDatasetIsCheckedAgainstAreTheEngines(t *testing.T) {
 		t.Errorf("%d players saved, %d in the hands", len(saved), len(built))
 	}
 	for name, want := range built {
-		if got := saved[name]; got.Hands != want.Hands || !near(got.BB100, want.BB100) || !near(got.AIEVBB100, want.AIEVBB100) {
+		if got := saved[name]; got.Hands != want.Hands || round(got.BB100, exactPlaces) != want.BB100 || round(got.AIEVBB100, exactPlaces) != want.AIEVBB100 {
 			t.Errorf("%s: saved %+v, the engine reports %+v; if the hands changed, run go test ./stats -run '%s' -update from engine/", name, got, want, t.Name())
 		}
 	}

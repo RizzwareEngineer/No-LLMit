@@ -172,17 +172,10 @@ func (b *Builder) profileRows(models []string, step int) [][]any {
 				af.add(a.plays[k].aggr, a.plays[k].calls)
 			}
 			if k > 0 {
-				out = append(out, []any{end, m, k, Round(100*cumMean(a.bbCum[:k]), ExactPlaces), orNull(preflop.vpip.rate()), orNull(preflop.pfr.rate()), orNull(af.rate())})
+				out = append(out, []any{end, m, k, per100(cumMean(a.bbCum[:k])), preflop.vpip.rate(), preflop.pfr.rate(), af.rate()})
 			}
 		}
 	}
 	slices.SortStableFunc(out, func(x, y []any) int { return x[0].(int) - y[0].(int) })
 	return out
-}
-
-func orNull(rate *float64) any {
-	if rate == nil {
-		return nil
-	}
-	return Round(*rate, ratePlaces)
 }

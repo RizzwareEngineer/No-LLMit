@@ -57,7 +57,7 @@ func TestEachLiveTableGetsItsOwnMatrixOfOnlyItsHands(t *testing.T) {
 				t.Errorf("%s: %d rows, want %d", tb.Key, len(tb.Models), len(want))
 				break
 			}
-			if g := tb.Models[i]; g.Name != w.Name || g.Hands != w.Hands || g.NetChips != w.NetChips || !near(g.BB100, w.BB100) {
+			if g := tb.Models[i]; g.Name != w.Name || g.Hands != w.Hands || g.NetChips != w.NetChips || g.BB100 != round(w.BB100, exactPlaces) {
 				t.Errorf("%s row %d: %s %d hands %d chips %v bb/100, want %s %d hands %d chips %v bb/100", tb.Key, i, g.Name, g.Hands, g.NetChips, g.BB100, w.Name, w.Hands, w.NetChips, w.BB100)
 			}
 		}

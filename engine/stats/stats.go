@@ -118,7 +118,7 @@ func (c count) rate() *float64 {
 	if c.d == 0 {
 		return nil
 	}
-	r := c.n / c.d
+	r := round(c.n/c.d, ratePlaces)
 	return &r
 }
 
@@ -376,10 +376,23 @@ func (r running) ci95(m float64) *[2]float64 {
 		return nil
 	}
 	half := 1.96 * math.Sqrt(r.m2/(r.n-1)) / math.Sqrt(r.n)
-	return &[2]float64{100 * (m - half), 100 * (m + half)}
+	return &[2]float64{per100(m - half), per100(m + half)}
 }
 
 const maxCurvePoints = 200
+
+const (
+	exactPlaces = 9
+	ratePlaces  = 4
+	curvePlaces = 2
+)
+
+func round(x float64, places int) float64 {
+	p := math.Pow10(places)
+	return math.Round(x*p)/p + 0
+}
+
+func per100(perHand float64) float64 { return round(100*perHand, exactPlaces) }
 
 func (b *Builder) chips(bbs float64) int { return int(math.Round(bbs * float64(b.ref))) }
 
@@ -408,7 +421,7 @@ func (b *Builder) tableResults() []Table {
 func (b *Builder) tableModels(t *tableAccs) []TableModel {
 	out := make([]TableModel, 0, len(t.models))
 	for name, a := range t.models {
-		out = append(out, TableModel{Name: name, Hands: a.hands, NetChips: b.chips(a.bbs), BB100: 100 * a.bbs / float64(a.hands), Vs: b.vsResults(a.vs)})
+		out = append(out, TableModel{Name: name, Hands: a.hands, NetChips: b.chips(a.bbs), BB100: round(100*a.bbs/float64(a.hands), exactPlaces), Vs: b.vsResults(a.vs)})
 	}
 	slices.SortFunc(out, func(x, y TableModel) int { return mostChipsFirst(x.NetChips, y.NetChips, x.Name, y.Name) })
 	return out
@@ -426,7 +439,7 @@ func (b *Builder) result(a *acc) Model {
 	mean := cumMean(a.bbCum)
 	m := Model{
 		Name: a.name, Model: a.model, Hands: len(a.bbCum),
-		NetChips: b.chips(last(a.bbCum)), BB100: 100 * mean, BB100CI: a.spread.ci95(mean), AIEVBB100: 100 * cumMean(a.aievCum),
+		NetChips: b.chips(last(a.bbCum)), BB100: per100(mean), BB100CI: a.spread.ci95(mean), AIEVBB100: per100(cumMean(a.aievCum)),
 		VPIP: a.preflop.vpip.rate(), PFR: a.preflop.pfr.rate(), AF: a.af.rate(), ThreeBet: a.threeBet.rate(),
 		CBet: a.cbet.rate(), FoldToCBet: a.ftc.rate(), WTSD: a.wtsd.rate(), WSD: a.wsd.rate(),
 		FoldCheckFree: a.checkFree.rate(), MissRate: a.miss.rate(),
@@ -434,7 +447,7 @@ func (b *Builder) result(a *acc) Model {
 		ByPosition: map[string]Position{}, CumulativeBB: curveOf(a.bbCum), CumulativeAIEVBB: curveOf(a.aievCum), Vs: b.vsResults(a.vs),
 	}
 	for name, p := range a.pos {
-		m.ByPosition[name] = Position{Hands: p.hands, VPIP: p.preflop.vpip.rate(), PFR: p.preflop.pfr.rate(), BB100: 100 * p.bbs / float64(p.hands)}
+		m.ByPosition[name] = Position{Hands: p.hands, VPIP: p.preflop.vpip.rate(), PFR: p.preflop.pfr.rate(), BB100: round(100*p.bbs/float64(p.hands), exactPlaces)}
 	}
 	return m
 }
@@ -452,11 +465,8 @@ func curveOf(cum []float64) [][2]float64 {
 	n := len(cum)
 	step := curveStep(n)
 	out := make([][2]float64, 1, n/step+2)
-	for i := step - 1; i < n; i += step {
-		out = append(out, [2]float64{float64(i + 1), cum[i]})
+	for i := step - 1; i < n-1; i += step {
+		out = append(out, [2]float64{float64(i + 1), round(cum[i], curvePlaces)})
 	}
-	if n%step != 0 {
-		out = append(out, [2]float64{float64(n), cum[n-1]})
-	}
-	return out
+	return append(out, [2]float64{float64(n), round(cum[n-1], exactPlaces)})
 }
