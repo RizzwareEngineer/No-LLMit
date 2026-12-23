@@ -1,7 +1,7 @@
 import { rememberedSwitch } from '@/lib/rememberedSwitch';
 import { useStore } from '@/lib/store';
 
-type SoundKind = 'deal' | 'flip' | 'chip' | 'push' | 'showdown' | 'shuffle' | 'overtake' | 'lead';
+export type SoundKind = 'deal' | 'flip' | 'chip' | 'push' | 'showdown' | 'shuffle' | 'overtake' | 'lead';
 
 export const RIFFLE = { start: 0.22, gap: 0.04, land: 0.08, cards: 12, square: 0.8, length: 0.9 };
 
@@ -94,38 +94,8 @@ function tone(c: AudioContext, freq: number, start: number, length: number, type
   osc.stop(start + length + 0.02);
 }
 
-export function playSound(kind: SoundKind) {
-  if (isSoundOn() && ctx && parked && ctx.state === 'suspended') {
-    parked = false;
-    void ctx.resume().then(() => playSound(kind), () => {});
-    return;
-  }
-  if (!isSoundOn() || !ctx || ctx.state !== 'running') return;
-  rest();
-  const c = ctx;
-  const now = c.currentTime;
-  if (kind === 'overtake' || kind === 'lead') {
-    if (kind === 'overtake' && now < raceUntil) return;
-    const at = Math.max(now, raceUntil);
-    if (kind === 'overtake') {
-      whooshNoise ??= noiseOf(c, 0.12, () => 1);
-      const { src, filter, gain } = hiss(c, whooshNoise);
-      filter.Q.value = 1.2;
-      filter.frequency.setValueAtTime(700, at);
-      filter.frequency.exponentialRampToValueAtTime(2600, at + 0.12);
-      gain.gain.setValueAtTime(0.0001, at);
-      gain.gain.exponentialRampToValueAtTime(0.09, at + 0.04);
-      gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.12);
-      src.start(at);
-      raceUntil = at + 0.12;
-    } else {
-      tone(c, 1318.5, at, 0.22, 'sine', 0.09);
-      tone(c, 1975.5, at + 0.07, 0.3, 'sine', 0.07);
-      raceUntil = at + 0.39;
-    }
-    return;
-  }
-  if (kind === 'deal') {
+const SOUNDS: Record<SoundKind, (c: AudioContext, now: number) => void> = {
+  deal(c, now) {
     const at = Math.max(now, dealUntil);
     const { src, filter, gain } = hiss(c, getNoise(c));
     src.playbackRate.value = 0.9 + Math.random() * 0.2;
@@ -136,27 +106,63 @@ export function playSound(kind: SoundKind) {
     gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.06);
     src.start(at, 0, 0.065);
     dealUntil = at + 0.065;
-  } else if (kind === 'shuffle') {
-    const at = now - (c.outputLatency || 0);
-    for (let i = 0; i < RIFFLE.cards * 3; i++) {
-      const land = RIFFLE.start + Math.floor(i / 3) * RIFFLE.gap + RIFFLE.land + (i % 3) * (RIFFLE.gap / 3);
-      flick(c, Math.max(now, at + land + Math.random() * 0.004), 0.01, 2800 + Math.random() * 2400, 0.06 + Math.random() * 0.08);
-    }
-    flick(c, Math.max(now, at + RIFFLE.length), 0.05, 900, 0.2);
-  } else if (kind === 'flip') {
+  },
+  flip(c, now) {
     flick(c, now, 0.05, 1300, 0.12);
     flick(c, now + 0.03, 0.04, 2200, 0.06);
-  } else if (kind === 'push') {
+  },
+  chip(c, now) {
+    tone(c, 2400, now, 0.05, 'triangle', 0.12);
+    tone(c, 3100, now + 0.045, 0.05, 'triangle', 0.09);
+  },
+  push(c, now) {
     for (let i = 0; i < 7; i++) {
       const at = now + i * 0.035 + Math.random() * 0.01;
       tone(c, 900 + Math.random() * 300, at, 0.06, 'triangle', 0.06);
     }
     tone(c, 140, now, 0.22, 'sine', 0.14);
     flick(c, now + 0.24, 0.08, 500, 0.18);
-  } else if (kind === 'chip') {
-    tone(c, 2400, now, 0.05, 'triangle', 0.12);
-    tone(c, 3100, now + 0.045, 0.05, 'triangle', 0.09);
-  } else {
+  },
+  showdown(c, now) {
     [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(c, f, now + i * 0.08, 0.3, 'triangle', 0.12));
+  },
+  shuffle(c, now) {
+    const at = now - (c.outputLatency || 0);
+    for (let i = 0; i < RIFFLE.cards * 3; i++) {
+      const land = RIFFLE.start + Math.floor(i / 3) * RIFFLE.gap + RIFFLE.land + (i % 3) * (RIFFLE.gap / 3);
+      flick(c, Math.max(now, at + land + Math.random() * 0.004), 0.01, 2800 + Math.random() * 2400, 0.06 + Math.random() * 0.08);
+    }
+    flick(c, Math.max(now, at + RIFFLE.length), 0.05, 900, 0.2);
+  },
+  overtake(c, now) {
+    if (now < raceUntil) return;
+    whooshNoise ??= noiseOf(c, 0.12, () => 1);
+    const { src, filter, gain } = hiss(c, whooshNoise);
+    filter.Q.value = 1.2;
+    filter.frequency.setValueAtTime(700, now);
+    filter.frequency.exponentialRampToValueAtTime(2600, now + 0.12);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.09, now + 0.04);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
+    src.start(now);
+    raceUntil = now + 0.12;
+  },
+  lead(c, now) {
+    const at = Math.max(now, raceUntil);
+    tone(c, 1318.5, at, 0.22, 'sine', 0.09);
+    tone(c, 1975.5, at + 0.07, 0.3, 'sine', 0.07);
+    raceUntil = at + 0.39;
+  },
+};
+
+export function playSound(kind: SoundKind) {
+  if (!isSoundOn() || !ctx) return;
+  if (parked && ctx.state === 'suspended') {
+    parked = false;
+    void ctx.resume().then(() => playSound(kind), () => {});
+    return;
   }
+  if (ctx.state !== 'running') return;
+  rest();
+  SOUNDS[kind](ctx, ctx.currentTime);
 }
