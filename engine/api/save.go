@@ -43,7 +43,7 @@ func (t *Table) saveWithRetry(ctx context.Context, h store.Hand) {
 			failed = true
 			t.setNotice(TableNoticePayload{Kind: NoticeSaving, Message: "The table is paused until the last hand is saved."})
 		}
-		t.waitToRetry(ctx, wait)
+		waitOrStop(ctx, wait)
 	}
 	if failed {
 		log.Printf("Hand %s saved, table resumed", h.Record.HandID)

@@ -114,17 +114,17 @@ func (f *floor) nextOpen(now time.Time) time.Time {
 
 func (t *Table) waitForOpenHours() {
 	closed := false
-	for !t.floor.isOpen(t.now()) {
+	for !t.floor.isOpen(time.Now()) {
 		if !closed {
 			closed = true
 			log.Printf("Table %s closed for the day (open %d to %d %s)", t.cfg.key(), t.floor.openHour, t.floor.closeHour, t.floor.hoursZone)
 			t.setNotice(TableNoticePayload{
 				Kind:      NoticeClosed,
 				Message:   "The table is closed.",
-				ReopensAt: t.floor.nextOpen(t.now()).Format(time.RFC3339),
+				ReopensAt: t.floor.nextOpen(time.Now()).Format(time.RFC3339),
 			})
 		}
-		t.pause(10 * time.Second)
+		time.Sleep(10 * time.Second)
 	}
 	if closed {
 		log.Printf("Table %s open", t.cfg.key())
@@ -183,14 +183,14 @@ func (f *floor) usage(now time.Time) TableUsage {
 }
 
 func (t *Table) Calls() TableCalls {
-	return TableCalls{CallsToday: t.floor.tableCallsOn(utcDay(t.now()), t.cfg.key()), Off: t.cfg.Off}
+	return TableCalls{CallsToday: t.floor.tableCallsOn(utcDay(time.Now()), t.cfg.key()), Off: t.cfg.Off}
 }
 
 func (f *floor) paced(d time.Duration) time.Duration { return time.Duration(float64(d) * f.pace) }
 
 func (t *Table) waitForBudget() string {
 	for {
-		day := utcDay(t.now())
+		day := utcDay(time.Now())
 		spent := t.reserve(day)
 		if spent {
 			if t.notice.Kind == NoticeCap {
@@ -204,9 +204,9 @@ func (t *Table) waitForBudget() string {
 			t.setNotice(TableNoticePayload{
 				Kind:      NoticeCap,
 				Message:   "Daily LLM call limit reached.",
-				ReopensAt: t.now().UTC().Truncate(24 * time.Hour).Add(24 * time.Hour).Format(time.RFC3339),
+				ReopensAt: time.Now().UTC().Truncate(24 * time.Hour).Add(24 * time.Hour).Format(time.RFC3339),
 			})
 		}
-		t.pause(10 * time.Second)
+		time.Sleep(10 * time.Second)
 	}
 }

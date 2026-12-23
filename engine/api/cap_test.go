@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/rizzwareengineer/no-LLMit/engine/client"
@@ -63,11 +64,17 @@ func TestTheDailyCallCap(t *testing.T) {
 		}
 	})
 	t.Run("the cap's day is the UTC day, not the server's local day", func(t *testing.T) {
-		tbl := testTable(t)
-		fakeClock(tbl, time.Date(2026, 11, 13, 23, 30, 0, 0, time.FixedZone("UTC-5", -5*3600)))
-		if got := tbl.waitForBudget(); got != nextDay || tbl.floor.callsDay != nextDay {
-			t.Errorf("reserved on %q, counting %q; want the UTC day %s", got, tbl.floor.callsDay, nextDay)
+		local := time.Date(2026, 11, 13, 23, 30, 0, 0, time.FixedZone("UTC-5", -5*3600))
+		if got := utcDay(local); got != nextDay {
+			t.Errorf("%v is on %q, want the UTC day %s", local, got, nextDay)
 		}
+		synctest.Test(t, func(t *testing.T) {
+			tbl := testTable(t)
+			time.Sleep(time.Until(local))
+			if got := tbl.waitForBudget(); got != nextDay || tbl.floor.callsDay != nextDay {
+				t.Errorf("reserved on %q, counting %q; want the UTC day %s", got, tbl.floor.callsDay, nextDay)
+			}
+		})
 	})
 	t.Run("a cap of zero starts no turn", func(t *testing.T) {
 		f := &floor{dailyCallCap: 0}
@@ -76,20 +83,22 @@ func TestTheDailyCallCap(t *testing.T) {
 		}
 	})
 	t.Run("a table's count starts again at the next UTC day", func(t *testing.T) {
-		tbl := testTable(t)
-		now := fakeClock(tbl, time.Date(2026, 11, 13, 23, 59, 0, 0, time.UTC))
-		tbl.reserve(day)
-		if c := tbl.Calls().CallsToday; c != 1 {
-			t.Fatalf("before midnight: %d calls, want 1", c)
-		}
-		*now = now.Add(2 * time.Minute)
-		if c, shared := tbl.Calls().CallsToday, tbl.floor.usage(tbl.now()).CallsToday; c != 0 || shared != 0 {
-			t.Errorf("after midnight UTC before any turn: %d calls at the table and %d shared, want 0 and 0", c, shared)
-		}
-		tbl.reserve(nextDay)
-		if c := tbl.Calls().CallsToday; c != 1 {
-			t.Errorf("first turn of the new day: %d calls, want 1", c)
-		}
+		synctest.Test(t, func(t *testing.T) {
+			tbl := testTable(t)
+			time.Sleep(time.Until(time.Date(2026, 11, 13, 23, 59, 0, 0, time.UTC)))
+			tbl.reserve(day)
+			if c := tbl.Calls().CallsToday; c != 1 {
+				t.Fatalf("before midnight: %d calls, want 1", c)
+			}
+			time.Sleep(2 * time.Minute)
+			if c, shared := tbl.Calls().CallsToday, tbl.floor.usage(time.Now()).CallsToday; c != 0 || shared != 0 {
+				t.Errorf("after midnight UTC before any turn: %d calls at the table and %d shared, want 0 and 0", c, shared)
+			}
+			tbl.reserve(nextDay)
+			if c := tbl.Calls().CallsToday; c != 1 {
+				t.Errorf("first turn of the new day: %d calls, want 1", c)
+			}
+		})
 	})
 }
 

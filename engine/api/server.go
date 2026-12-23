@@ -19,7 +19,6 @@ type Server struct {
 	stats    *statsCache
 	tables   []*Table
 	waitlist *waitlist
-	now      func() time.Time
 
 	usageMu  sync.Mutex
 	usageAt  time.Time
@@ -33,7 +32,6 @@ func NewServer(c Config, models modelService, saved store.Store) *Server {
 		floor:    f,
 		stats:    newStatsCache(f.hub, saved.Loader, c.Tables),
 		waitlist: newWaitlist(saved.Waitlist, c.WaitlistDailyMax, c.SiteURL),
-		now:      time.Now,
 	}
 	f.onSaved = s.stats.Add
 	for i, cfg := range c.Tables {
@@ -47,7 +45,7 @@ const httpShutdownTimeout = 5 * time.Second
 
 func (s *Server) Start(ctx context.Context) error {
 	go func() {
-		seated, budget := lineup(s.floor.models, lineupWait)
+		seated, budget := lineup(s.floor.models)
 		s.floor.turnBudget = budget
 		for _, t := range s.tables {
 			t.seatLineup(seated)
@@ -126,7 +124,7 @@ func (s *Server) handleUsage(w http.ResponseWriter, r *http.Request) {
 	for _, t := range s.tables {
 		calls[t.cfg.key()] = t.Calls()
 	}
-	writeJSON(w, http.StatusOK, usagePayload{Table: s.floor.usage(s.now()), Tables: calls, LLM: s.llmUsage()})
+	writeJSON(w, http.StatusOK, usagePayload{Table: s.floor.usage(time.Now()), Tables: calls, LLM: s.llmUsage()})
 }
 
 func (s *Server) llmUsage() json.RawMessage {

@@ -107,14 +107,10 @@ type Table struct {
 	cfg   tableConfig
 	index int
 
-	id          string
-	waitToRetry func(context.Context, time.Duration)
-	recorder    *handRecorder
-	rebought    []int
-	promptInfo  client.PromptInfo
-
-	now   func() time.Time
-	pause func(time.Duration)
+	id         string
+	recorder   *handRecorder
+	rebought   []int
+	promptInfo client.PromptInfo
 
 	seated []string
 }
@@ -131,13 +127,10 @@ func NewTable(f *floor, cfg tableConfig, index int) *Table {
 		})
 	}
 	return &Table{
-		id:          "tbl_" + hex.EncodeToString(idBytes),
-		floor:       f,
-		cfg:         cfg,
-		index:       index,
-		waitToRetry: waitOrStop,
-		now:         time.Now,
-		pause:       time.Sleep,
+		id:    "tbl_" + hex.EncodeToString(idBytes),
+		floor: f,
+		cfg:   cfg,
+		index: index,
 	}
 }
 
@@ -165,7 +158,7 @@ func (t *Table) publish() {
 }
 
 func (t *Table) sleep(d time.Duration) {
-	t.pause(t.floor.paced(d))
+	time.Sleep(t.floor.paced(d))
 }
 
 func (t *Table) Run(ctx context.Context) {
@@ -203,7 +196,7 @@ func (t *Table) startGame() {
 
 const lineupWait = 5 * time.Second
 
-func lineup(models modelService, wait time.Duration) ([]string, time.Duration) {
+func lineup(models modelService) ([]string, time.Duration) {
 	for i := 1; ; i++ {
 		names, turnBudget, err := models.Seated()
 		if err == nil && len(names) < 2 {
@@ -216,7 +209,7 @@ func lineup(models modelService, wait time.Duration) ([]string, time.Duration) {
 		if i%12 == 0 {
 			log.Printf("!!! Lineup unavailable after %d tries (%v); waiting for the LLM service", i, err)
 		}
-		time.Sleep(wait)
+		time.Sleep(lineupWait)
 	}
 }
 

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/rizzwareengineer/no-LLMit/engine/client"
@@ -90,43 +91,53 @@ func TestACompletedHandWithNoDecisionIsSaved(t *testing.T) {
 }
 
 func TestAHandAllInFromTheBlindsPausesBeforeEveryStreet(t *testing.T) {
-	tbl := testTable(t)
-	tbl.gs = game.NewGame(game.GameConfig{PlayerNames: []string{"A", "B"}, StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}})
-	tbl.gs.Players[0].Stack, tbl.gs.Players[1].Stack = 3, 7
-	if _, err := tbl.dealHand(); err != nil {
-		t.Fatal(err)
-	}
-	var paused []game.Street
-	tbl.pause = func(d time.Duration) {
-		if d != tbl.floor.paced(postActionDelay) {
-			t.Errorf("a pause of %v on %s, want %v", d, tbl.gs.Street, tbl.floor.paced(postActionDelay))
+	synctest.Test(t, func(t *testing.T) {
+		tbl := testTable(t)
+		tbl.floor.pace = 0.6
+		tbl.gs = game.NewGame(game.GameConfig{PlayerNames: []string{"A", "B"}, StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}})
+		tbl.gs.Players[0].Stack, tbl.gs.Players[1].Stack = 3, 7
+		rows := watchRows(t, tbl.floor.hub)
+		if _, err := tbl.dealHand(); err != nil {
+			t.Fatal(err)
 		}
-		paused = append(paused, tbl.gs.Street)
-	}
-	tbl.playStreets()
-	if want := []game.Street{game.StreetPreflop, game.StreetFlop, game.StreetTurn, game.StreetRiver}; !slices.Equal(paused, want) || !tbl.gs.IsHandComplete() {
-		t.Errorf("paused on %v and ended on %s, want a pause on %v and a finished hand", paused, tbl.gs.Street, want)
-	}
+		tbl.playStreets()
+		end := time.Now()
+		seen := rows(tbl)
+		var paused []string
+		for i, wait := range waitsAfter(seen, end)[:len(seen)-1] {
+			street := seen[i].State.Street
+			if wait != tbl.floor.paced(postActionDelay) {
+				t.Errorf("a pause of %v on %s, want %v", wait, street, tbl.floor.paced(postActionDelay))
+			}
+			paused = append(paused, street)
+		}
+		if want := []string{"preflop", "flop", "turn", "river"}; !slices.Equal(paused, want) || !tbl.gs.IsHandComplete() {
+			t.Errorf("paused on %v and ended on %s, want a pause on %v and a finished hand", paused, tbl.gs.Street, want)
+		}
+	})
 }
 
 func TestAFallbackMovePausesForTheShortestReadingTime(t *testing.T) {
 	unread, rejected := reply("FOLD", 0), reply("CHECK", 0)
 	unread.Status = history.StatusIllegal
 	for name, r := range map[string]client.LLMDecisionResponse{"an illegal reply": unread, "a move the engine rejects": rejected} {
-		r.Reason = strings.Repeat("because ", 100)
-		decide := func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) { return &r, nil }
-		tbl := testTable(t)
-		tbl.floor.models = fakeModels{decide: decide}
-		tbl.floor.pace = 1e-3
-		if _, err := tbl.dealHand(); err != nil {
-			t.Fatal(err)
-		}
-		var paused []time.Duration
-		tbl.pause = func(d time.Duration) { paused = append(paused, d) }
-		tbl.playTurn("2026-11-13")
-		if want := []time.Duration{tbl.floor.paced(minReasoning), tbl.floor.paced(postActionDelay)}; !slices.Equal(paused, want) {
-			t.Errorf("%s: paused %v, want %v", name, paused, want)
-		}
+		synctest.Test(t, func(t *testing.T) {
+			r.Reason = strings.Repeat("because ", 100)
+			decide := func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) { return &r, nil }
+			tbl := testTable(t)
+			tbl.floor.models = fakeModels{decide: decide}
+			tbl.floor.pace = 1e-3
+			if _, err := tbl.dealHand(); err != nil {
+				t.Fatal(err)
+			}
+			rows := watchRows(t, tbl.floor.hub)
+			tbl.playTurn("2026-11-13")
+			end := time.Now()
+			paused := waitsAfter(rows(tbl), end)[1:]
+			if want := []time.Duration{tbl.floor.paced(minReasoning), tbl.floor.paced(postActionDelay)}; !slices.Equal(paused, want) {
+				t.Errorf("%s: paused %v, want %v", name, paused, want)
+			}
+		})
 	}
 }
 

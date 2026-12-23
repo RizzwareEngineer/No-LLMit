@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 	_ "time/tzdata"
 )
@@ -87,8 +88,7 @@ func TestUsageSendsTheMomentsTheTableOpensAndClosesToday(t *testing.T) {
 		}
 		tbl := testTable(t)
 		tbl.floor.openHour, tbl.floor.closeHour, tbl.floor.hoursZone = c.openHour, c.closeHour, c.zone
-		fakeClock(tbl, at(c.now))
-		body, err := json.Marshal(tbl.floor.usage(tbl.now()))
+		body, err := json.Marshal(tbl.floor.usage(at(c.now)))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -113,19 +113,25 @@ func TestUsageSendsTheMomentsTheTableOpensAndClosesToday(t *testing.T) {
 }
 
 func TestTheLineupWaitsForAStartingService(t *testing.T) {
-	want, calls := []string{"A", "B", "C"}, 0
-	late := func() ([]string, time.Duration, error) {
-		switch calls++; {
-		case calls <= 10:
-			return nil, 0, errors.New("LLM service not reachable")
-		case calls <= 20:
-			return nil, 0, nil
+	synctest.Test(t, func(t *testing.T) {
+		want, calls := []string{"A", "B", "C"}, 0
+		late := func() ([]string, time.Duration, error) {
+			switch calls++; {
+			case calls <= 10:
+				return nil, 0, errors.New("LLM service not reachable")
+			case calls <= 20:
+				return nil, 0, nil
+			}
+			return want, 7 * time.Second, nil
 		}
-		return want, 7 * time.Second, nil
-	}
-	if got, turnBudget := lineup(fakeModels{seated: late}, 0); !reflect.DeepEqual(got, want) || turnBudget != 7*time.Second || calls != 21 {
-		t.Errorf("got %v and a turn budget of %v after %d calls", got, turnBudget, calls)
-	}
+		began := time.Now()
+		if got, turnBudget := lineup(fakeModels{seated: late}); !reflect.DeepEqual(got, want) || turnBudget != 7*time.Second || calls != 21 {
+			t.Errorf("got %v and a turn budget of %v after %d calls", got, turnBudget, calls)
+		}
+		if took := time.Since(began); took != 20*5*time.Second {
+			t.Errorf("21 calls took %v, want 5 s between two", took)
+		}
+	})
 }
 
 func TestOutage(t *testing.T) {
@@ -233,80 +239,71 @@ func TestRebuyInAVoidedHandIsFlaggedOnTheNextHand(t *testing.T) {
 	}
 }
 
-func fakeClock(tbl *Table, at time.Time) *time.Time {
-	now := at
-	tbl.now = func() time.Time { return now }
-	tbl.pause = func(d time.Duration) { now = now.Add(d) }
-	return &now
-}
-
 func TestClosedTableWaitsForOpenHours(t *testing.T) {
-	ny, err := time.LoadLocation("America/New_York")
-	if err != nil {
-		t.Fatal(err)
-	}
-	tbl := testTable(t)
-	tbl.floor.openHour, tbl.floor.closeHour, tbl.floor.hoursZone = 9, 21, ny
-	now := fakeClock(tbl, time.Date(2026, 11, 13, 22, 30, 0, 0, ny))
-	var seen TableNoticePayload
-	var open bool
-	pause := tbl.pause
-	tbl.pause = func(d time.Duration) {
-		if seen.Kind == "" {
-			seen, open = tbl.notice, tbl.floor.usage(tbl.now()).Open
+	synctest.Test(t, func(t *testing.T) {
+		ny, err := time.LoadLocation("America/New_York")
+		if err != nil {
+			t.Fatal(err)
 		}
-		pause(d)
-	}
-	rows := watchRows(t, tbl)
+		tbl := testTable(t)
+		tbl.floor.openHour, tbl.floor.closeHour, tbl.floor.hoursZone = 9, 21, ny
+		time.Sleep(time.Until(time.Date(2026, 11, 13, 22, 30, 0, 0, ny)))
+		rows := watchRows(t, tbl.floor.hub)
 
-	tbl.waitForOpenHours()
-	if want := "2026-11-14T09:00:00-05:00"; seen.Kind != "closed" || seen.ReopensAt != want || open {
-		t.Errorf("while closed: notice %+v, usage open %v; want closed, reopening %s", seen, open, want)
-	}
-	if opened := time.Date(2026, 11, 14, 9, 0, 0, 0, ny); now.Before(opened) || now.Sub(opened) >= 10*time.Second {
-		t.Errorf("waited until %v, want within 10 s after %v", *now, opened)
-	}
-	if got := noticeKinds(rows()); got != "closed," || tbl.notice.Kind != "" {
-		t.Errorf("notices %q, left %+v; want closed then cleared", got, tbl.notice)
-	}
+		tbl.waitForOpenHours()
+		now := time.Now()
+		closed := rows(tbl)[0]
+		seen, open := *closed.Notice, tbl.floor.usage(closed.at).Open
+		if want := "2026-11-14T09:00:00-05:00"; seen.Kind != "closed" || seen.ReopensAt != want || open {
+			t.Errorf("while closed: notice %+v, usage open %v; want closed, reopening %s", seen, open, want)
+		}
+		if opened := time.Date(2026, 11, 14, 9, 0, 0, 0, ny); now.Before(opened) || now.Sub(opened) >= 10*time.Second {
+			t.Errorf("waited until %v, want within 10 s after %v", now, opened)
+		}
+		if got := noticeKinds(rows(tbl)); got != "closed," || tbl.notice.Kind != "" {
+			t.Errorf("notices %q, left %+v; want closed then cleared", got, tbl.notice)
+		}
+	})
 }
 
 func TestAllInRunOutDealsAStreetPerPauseAndEndsWithoutAnother(t *testing.T) {
-	decide := func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
-		r := reply("ALL_IN", 0)
-		return &r, nil
-	}
-	tbl := testTable(t)
-	tbl.floor.models = fakeModels{decide: decide}
-	tbl.floor.saver, tbl.floor.dailyCallCap = &fakeSaver{}, 100
-	tbl.floor.pace = 1e-6
+	synctest.Test(t, func(t *testing.T) {
+		decide := func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
+			r := reply("ALL_IN", 0)
+			return &r, nil
+		}
+		tbl := testTable(t)
+		tbl.floor.models = fakeModels{decide: decide}
+		tbl.floor.saver, tbl.floor.dailyCallCap = &fakeSaver{}, 100
+		tbl.floor.pace = 1e-6
 
-	rows := watchRows(t, tbl)
-	tbl.playHand(context.Background())
-	var streets []string
-	for _, r := range rows() {
-		s := r.State
-		if !s.RunOut && s.Street != "complete" {
-			continue
-		}
-		street := fmt.Sprintf("%s %d", s.Street, len(s.CommunityCards))
-		streets = append(streets, street)
-		total := 0
-		for i, p := range s.Players {
-			if stillIn := s.RunOut && p.Status != "folded"; stillIn != (p.WinChance != nil) {
-				t.Errorf("%s: seat %d is %s and shows a chance: %t, want %t", street, i, p.Status, p.WinChance != nil, stillIn)
+		rows := watchRows(t, tbl.floor.hub)
+		tbl.playHand(context.Background())
+		var streets []string
+		for _, r := range rows(tbl) {
+			s := r.State
+			if !s.RunOut && s.Street != "complete" {
+				continue
 			}
-			if p.WinChance != nil {
-				total += *p.WinChance
+			street := fmt.Sprintf("%s %d", s.Street, len(s.CommunityCards))
+			streets = append(streets, street)
+			total := 0
+			for i, p := range s.Players {
+				if stillIn := s.RunOut && p.Status != "folded"; stillIn != (p.WinChance != nil) {
+					t.Errorf("%s: seat %d is %s and shows a chance: %t, want %t", street, i, p.Status, p.WinChance != nil, stillIn)
+				}
+				if p.WinChance != nil {
+					total += *p.WinChance
+				}
+			}
+			if s.RunOut && total != 100 {
+				t.Errorf("%s: the chances sum to %d, want 100", street, total)
 			}
 		}
-		if s.RunOut && total != 100 {
-			t.Errorf("%s: the chances sum to %d, want 100", street, total)
+		if want := []string{"preflop 0", "flop 3", "turn 4", "river 5", "complete 5"}; !reflect.DeepEqual(streets, want) {
+			t.Errorf("at each pause and at the end the table showed %q, want %q", streets, want)
 		}
-	}
-	if want := []string{"preflop 0", "flop 3", "turn 4", "river 5", "complete 5"}; !reflect.DeepEqual(streets, want) {
-		t.Errorf("at each pause and at the end the table showed %q, want %q", streets, want)
-	}
+	})
 }
 
 func TestParseTables(t *testing.T) {
@@ -353,7 +350,6 @@ func testTables(cfgs ...tableConfig) ([]*Table, *hub) {
 	for i, cfg := range cfgs {
 		tbl := NewTable(f, cfg, i)
 		tbl.seatLineup([]string{"A", "B", "C"})
-		fakeClock(tbl, time.Date(2026, 11, 13, 12, 0, 0, 0, time.UTC))
 		out = append(out, tbl)
 	}
 	return out, f.hub
@@ -497,58 +493,6 @@ func TestWithTheDefaultTablesOnlyFiveTenDealsCallsTheModelsAndSaves(t *testing.T
 	}
 }
 
-type sharedClock struct {
-	mu      sync.Mutex
-	turned  *sync.Cond
-	at      time.Time
-	active  int
-	paused  int
-	step    time.Duration
-	moments int
-}
-
-func (c *sharedClock) now() time.Time {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.at
-}
-
-func (c *sharedClock) pause(d time.Duration) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	moment := c.moments
-	c.paused++
-	c.step = max(c.step, d)
-	c.moveIfAllPaused()
-	for moment == c.moments {
-		c.turned.Wait()
-	}
-}
-
-func (c *sharedClock) leave() {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.active--
-	c.moveIfAllPaused()
-}
-
-func (c *sharedClock) moveIfAllPaused() {
-	if c.paused > 0 && c.paused == c.active {
-		c.at, c.paused, c.step = c.at.Add(c.step), 0, 0
-		c.moments++
-		c.turned.Broadcast()
-	}
-}
-
-func onClock(tables []*Table, at time.Time) *sharedClock {
-	c := &sharedClock{at: at, active: len(tables)}
-	c.turned = sync.NewCond(&c.mu)
-	for _, tbl := range tables {
-		tbl.now, tbl.pause = c.now, c.pause
-	}
-	return c
-}
-
 func TestTablesNeverGoPastTheSharedCap(t *testing.T) {
 	for _, retried := range []bool{true, false} {
 		tables, _ := testTables(defaultTables...)
@@ -594,45 +538,44 @@ func TestTablesNeverGoPastTheSharedCap(t *testing.T) {
 }
 
 func TestCapStopsAndResumesEveryTable(t *testing.T) {
-	tables, _ := testTables(allRunning(defaultTables)...)
-	for _, tbl := range tables {
-		seat(tbl)
-	}
-	clock := onClock(tables, time.Date(2026, 11, 13, 23, 59, 0, 0, time.UTC))
-	f := tables[0].floor
-	f.dailyCallCap, f.calls, f.callsDay = 8, 7, "2026-11-13"
+	synctest.Test(t, func(t *testing.T) {
+		tables, _ := testTables(allRunning(defaultTables)...)
+		for _, tbl := range tables {
+			seat(tbl)
+		}
+		time.Sleep(time.Until(time.Date(2026, 11, 13, 23, 59, 0, 0, time.UTC)))
+		f := tables[0].floor
+		f.dailyCallCap, f.calls, f.callsDay = 8, 7, "2026-11-13"
 
-	seen := make([]func() []TablePayload, len(tables))
-	for i, tbl := range tables {
-		seen[i] = watchRows(t, tbl)
-	}
-	var wg sync.WaitGroup
-	resumed := make([]time.Time, len(tables))
-	days := make([]string, len(tables))
-	for i, tbl := range tables {
-		wg.Add(1)
-		go func() { defer wg.Done(); days[i] = tbl.waitForBudget(); resumed[i] = tbl.now(); clock.leave() }()
-	}
-	wg.Wait()
-	midnight := time.Date(2026, 11, 14, 0, 0, 0, 0, time.UTC)
-	for i, tbl := range tables {
-		key := tbl.cfg.key()
-		if rows := seen[i](); noticeKinds(rows) != "cap," || rows[0].Notice.ReopensAt != "2026-11-14T00:00:00Z" || days[i] != "2026-11-14" {
-			t.Errorf("%s: notices %q, the first %+v, budget day %q; want cap reopening at midnight UTC, then cleared", key, noticeKinds(rows), rows[0].Notice, days[i])
+		seen := watchRows(t, f.hub)
+		var wg sync.WaitGroup
+		resumed := make([]time.Time, len(tables))
+		days := make([]string, len(tables))
+		for i, tbl := range tables {
+			wg.Add(1)
+			go func() { defer wg.Done(); days[i] = tbl.waitForBudget(); resumed[i] = time.Now() }()
 		}
-		if !resumed[i].Equal(midnight) {
-			t.Errorf("%s resumed at %v, want at the first poll after midnight, %v, with every other table", key, resumed[i], midnight)
+		wg.Wait()
+		midnight := time.Date(2026, 11, 14, 0, 0, 0, 0, time.UTC)
+		for i, tbl := range tables {
+			key := tbl.cfg.key()
+			if rows := seen(tbl); noticeKinds(rows) != "cap," || rows[0].Notice.ReopensAt != "2026-11-14T00:00:00Z" || days[i] != "2026-11-14" {
+				t.Errorf("%s: notices %q, the first %+v, budget day %q; want cap reopening at midnight UTC, then cleared", key, noticeKinds(rows), rows[0].Notice, days[i])
+			}
+			if !resumed[i].Equal(midnight) {
+				t.Errorf("%s resumed at %v, want at the first poll after midnight, %v, with every other table", key, resumed[i], midnight)
+			}
 		}
-	}
-	if f.calls != 4 || f.held != 4 || f.callsDay != "2026-11-14" {
-		t.Errorf("%d calls and %d held on %s, want the four turns' 4 and 4 on 2026-11-14", f.calls, f.held, f.callsDay)
-	}
-	for i, tbl := range tables {
-		tbl.settle(days[i], true)
-	}
-	if f.calls != 8 || f.reserve("2026-11-14", "") {
-		t.Errorf("%d calls after four retried turns; another turn could start past the cap of 8", f.calls)
-	}
+		if f.calls != 4 || f.held != 4 || f.callsDay != "2026-11-14" {
+			t.Errorf("%d calls and %d held on %s, want the four turns' 4 and 4 on 2026-11-14", f.calls, f.held, f.callsDay)
+		}
+		for i, tbl := range tables {
+			tbl.settle(days[i], true)
+		}
+		if f.calls != 8 || f.reserve("2026-11-14", "") {
+			t.Errorf("%d calls after four retried turns; another turn could start past the cap of 8", f.calls)
+		}
+	})
 }
 
 func TestTheFirstUpdateHasEveryTable(t *testing.T) {
@@ -683,35 +626,37 @@ func seat(tbl *Table) {
 }
 
 func TestAFinishedHandSaysWhenTheNextOneIsDealt(t *testing.T) {
-	decide := func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
-		r := reply("FOLD", 0)
-		return &r, nil
-	}
-	tbl := testTable(t)
-	tbl.floor.models = fakeModels{decide: decide}
-	tbl.pause = func(time.Duration) {}
-	tbl.floor.pace = 0.1
-	tbl.gs = game.NewGame(game.GameConfig{PlayerNames: []string{"A", "B", "C"}, StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}})
-	if _, err := tbl.dealHand(); err != nil {
-		t.Fatal(err)
-	}
-	rows := watchRows(t, tbl)
-	tbl.playStreets()
-	for _, r := range rows() {
-		want := int64(0)
-		if r.State.Street == "complete" {
-			want = tbl.nextHandAt.UnixMilli()
+	synctest.Test(t, func(t *testing.T) {
+		decide := func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
+			r := reply("FOLD", 0)
+			return &r, nil
 		}
-		if r.State.NextHandAt != want {
-			t.Errorf("%s: the next hand is dealt at %d, want %d", r.State.Street, r.State.NextHandAt, want)
+		tbl := testTable(t)
+		tbl.floor.models = fakeModels{decide: decide}
+		tbl.floor.pace = 0.1
+		tbl.gs = game.NewGame(game.GameConfig{PlayerNames: []string{"A", "B", "C"}, StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}})
+		if _, err := tbl.dealHand(); err != nil {
+			t.Fatal(err)
 		}
-	}
-	if left := time.Until(tbl.nextHandAt); left < nextHandDelay/10 || left > (postActionDelay+nextHandDelay)/10 {
-		t.Errorf("the next hand is %v away", left)
-	}
-	tbl.nextHandAt = time.Now()
-	tbl.publish()
-	if at := shownRow(t, tbl.floor.hub, tbl.cfg.key()).State.NextHandAt; at != 0 {
-		t.Errorf("a moment that has passed is sent: %d", at)
-	}
+		rows := watchRows(t, tbl.floor.hub)
+		tbl.playStreets()
+		end := time.Now()
+		for _, r := range rows(tbl) {
+			want := int64(0)
+			if r.State.Street == "complete" {
+				want = tbl.nextHandAt.UnixMilli()
+			}
+			if r.State.NextHandAt != want {
+				t.Errorf("%s: the next hand is dealt at %d, want %d", r.State.Street, r.State.NextHandAt, want)
+			}
+		}
+		if left := tbl.nextHandAt.Sub(end); left < nextHandDelay/10 || left > (postActionDelay+nextHandDelay)/10 {
+			t.Errorf("the next hand is %v away", left)
+		}
+		tbl.nextHandAt = time.Now()
+		tbl.publish()
+		if at := shownRow(t, tbl.floor.hub, tbl.cfg.key()).State.NextHandAt; at != 0 {
+			t.Errorf("a moment that has passed is sent: %d", at)
+		}
+	})
 }

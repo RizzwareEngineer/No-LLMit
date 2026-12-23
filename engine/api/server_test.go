@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/rizzwareengineer/no-LLMit/engine/client"
@@ -60,12 +61,12 @@ func TestUsageRequestsDoNotQueueBehindAFetch(t *testing.T) {
 func TestUsageReportsEveryTableBesideTheSharedCount(t *testing.T) {
 	usage := func() (json.RawMessage, error) { return nil, nil }
 	tables, _ := testTables(defaultTables[:3]...)
-	today := tables[0].now().UTC().Format("2006-01-02")
+	today := utcDay(time.Now())
 	tables[1].reserve(today)
 	tables[1].settle(today, true)
 	tables[2].reserve(today)
 	tables[0].floor.models = fakeModels{usage: usage}
-	s := &Server{floor: tables[0].floor, tables: tables, now: tables[0].now}
+	s := &Server{floor: tables[0].floor, tables: tables}
 	rec := httptest.NewRecorder()
 	s.handleUsage(rec, httptest.NewRequest(http.MethodGet, "/api/usage", nil))
 	var got struct {
@@ -170,12 +171,12 @@ func TestPagesAreReadWhileATablePlays(t *testing.T) {
 		r.PromptVersion, r.Provider = "v1", "test"
 		return &r, nil
 	}
+	saver := &fakeSaver{fails: 1}
 	none := fakeLoader{all: func() ([]history.HandRecord, error) { return nil, nil }}
 	s := NewServer(Config{Tables: []tableConfig{{5, 10, 200, false}}, DailyCallCap: 1000, Pace: 1e-6},
-		fakeModels{decide: decide, usage: usage}, store.Store{Saver: &fakeSaver{fails: 1}, Loader: none})
+		fakeModels{decide: decide, usage: usage}, store.Store{Saver: saver, Loader: none})
 	tbl = s.tables[0]
 	tbl.seatLineup([]string{"A", "B", "C"})
-	tbl.pause, tbl.waitToRetry = func(time.Duration) {}, func(context.Context, time.Duration) {}
 	c, h := s.stats, s.floor.hub
 	c.minGap = 0
 	c.recompute()
@@ -232,7 +233,10 @@ func TestPagesAreReadWhileATablePlays(t *testing.T) {
 	go func() {
 		defer close(played)
 		for range hands {
-			tbl.playHand(context.Background())
+			ctx, stop := context.WithCancel(context.Background())
+			saver.stop = stop
+			tbl.playHand(ctx)
+			stop()
 		}
 	}()
 	readers.Wait()
@@ -260,58 +264,47 @@ func TestTheSettingsReachTheServer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := NewServer(c, foldingModels(), store.Open(store.Config{}))
-	s.now = func() time.Time { return time.Date(2026, 11, 13, 15, 0, 0, 0, time.UTC) }
-	if s.floor.seed != 11 {
-		t.Errorf("seed %d, want 11", s.floor.seed)
-	}
-	site := httptest.NewServer(s.routes())
-	defer site.Close()
-	viewer, err := http.Get(site.URL + "/live")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer viewer.Body.Close()
+	synctest.Test(t, func(t *testing.T) {
+		time.Sleep(time.Until(time.Date(2026, 11, 13, 15, 0, 0, 0, time.UTC)))
+		s := NewServer(c, foldingModels(), store.Open(store.Config{}))
+		if s.floor.seed != 11 {
+			t.Errorf("seed %d, want 11", s.floor.seed)
+		}
+		site := s.routes()
+		go site.ServeHTTP(deadlineWriter{httptest.NewRecorder()}, httptest.NewRequest("GET", "/live", nil).WithContext(t.Context()))
+		synctest.Wait()
 
-	resp, err := http.Get(site.URL + "/api/usage")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close()
-	var got struct{ Table TableUsage }
-	if err := json.NewDecoder(resp.Body).Decode(&got); err != nil {
-		t.Fatal(err)
-	}
-	want := TableUsage{
-		DailyCallCap: 7,
-		Open:         true,
-		OpensAt:      time.Date(2026, 11, 13, 14, 0, 0, 0, time.UTC).UnixMilli(),
-		ClosesAt:     time.Date(2026, 11, 14, 2, 0, 0, 0, time.UTC).UnixMilli(),
-		Spectators:   1,
-	}
-	if got.Table != want {
-		t.Errorf("usage %+v, want %+v", got.Table, want)
-	}
-
-	for _, signUp := range []struct {
-		email string
-		want  int
-	}{{"ada@example.com", http.StatusCreated}, {"bob@example.com", http.StatusTooManyRequests}} {
-		req, err := http.NewRequest("POST", site.URL+"/api/waitlist", strings.NewReader(`{"email":"`+signUp.email+`"}`))
-		if err != nil {
+		answer := httptest.NewRecorder()
+		site.ServeHTTP(answer, httptest.NewRequest("GET", "/api/usage", nil))
+		var got struct{ Table TableUsage }
+		if err := json.NewDecoder(answer.Body).Decode(&got); err != nil {
 			t.Fatal(err)
 		}
-		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("Origin", "https://site.example")
-		resp, err := http.DefaultClient.Do(req)
-		if err != nil {
-			t.Fatal(err)
+		want := TableUsage{
+			DailyCallCap: 7,
+			Open:         true,
+			OpensAt:      time.Date(2026, 11, 13, 14, 0, 0, 0, time.UTC).UnixMilli(),
+			ClosesAt:     time.Date(2026, 11, 14, 2, 0, 0, 0, time.UTC).UnixMilli(),
+			Spectators:   1,
 		}
-		resp.Body.Close()
-		if resp.StatusCode != signUp.want {
-			t.Errorf("%s signs up from the site: %d, want %d", signUp.email, resp.StatusCode, signUp.want)
+		if got.Table != want {
+			t.Errorf("usage %+v, want %+v", got.Table, want)
 		}
-	}
+
+		for _, signUp := range []struct {
+			email string
+			want  int
+		}{{"ada@example.com", http.StatusCreated}, {"bob@example.com", http.StatusTooManyRequests}} {
+			req := httptest.NewRequest("POST", "/api/waitlist", strings.NewReader(`{"email":"`+signUp.email+`"}`))
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Origin", "https://site.example")
+			answer := httptest.NewRecorder()
+			site.ServeHTTP(answer, req)
+			if answer.Code != signUp.want {
+				t.Errorf("%s signs up from the site: %d, want %d", signUp.email, answer.Code, signUp.want)
+			}
+		}
+	})
 }
 
 type heldSaver struct {
