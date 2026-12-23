@@ -9,7 +9,7 @@ import { PILL } from '@/lib/controls';
 import { useFillIn } from '@/lib/boxes';
 import { setSoundOn, useSoundOn } from '@/lib/sound';
 import { prefersReducedMotion } from '@/lib/layout';
-import { BAR_ITEMS, barStatus, type BarPlace } from '@/lib/aboutData';
+import { BAR_ITEMS, barStatus, type BarPlace } from '@/components/about/barStatus';
 import { BLUE, EASE_CURVE, MUTED, TEXT } from '@/lib/tokens';
 
 const NAV_LABEL: Record<BarPlace, string> = { table: 'Tables', stats: 'Stats', about: 'About' };

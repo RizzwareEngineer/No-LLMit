@@ -1,20 +1,16 @@
 export type Step = 1 | 2 | 3 | 4;
 export type Picture = 'table' | 'dataset' | 'stats';
-export type Cover = 'side' | 'whole';
 
-export type StepInfo = { n: Step; title: string; picture: Picture; detail: string | null; sheet: string | null; cover: Cover };
+export type StepInfo = { n: Step; title: string; picture: Picture; detail: string | null };
 
 export const STEPS: readonly StepInfo[] = [
-  { n: 1, title: 'Same prompts for every model.', picture: 'table', detail: 'See the prompts', sheet: 'The prompts', cover: 'side' },
-  { n: 2, title: 'One standard reply from each model.', picture: 'table', detail: 'See the reply', sheet: 'The reply', cover: 'side' },
-  { n: 3, title: 'Every hand goes into an open dataset.', picture: 'dataset', detail: null, sheet: 'One row of the dataset', cover: 'whole' },
-  { n: 4, title: 'Every hand benchmarks each model.', picture: 'stats', detail: null, sheet: null, cover: 'whole' },
+  { n: 1, title: 'Same prompts for every model.', picture: 'table', detail: 'See the prompts' },
+  { n: 2, title: 'One standard reply from each model.', picture: 'table', detail: 'See the reply' },
+  { n: 3, title: 'Every hand goes into an open dataset.', picture: 'dataset', detail: null },
+  { n: 4, title: 'Every hand benchmarks each model.', picture: 'stats', detail: null },
 ];
 
 export const stepInfo = (n: Step): StepInfo => STEPS[n - 1];
-
-export type Side = 'left' | 'right';
-export const sheetSide = (seatX: number | null, frameW: number): Side => (seatX !== null && frameW > 0 && seatX < frameW / 2 ? 'right' : 'left');
 
 export const STEP_MS = 10_000;
 export const nextStep = (s: Step): Step => ((s % STEPS.length) + 1) as Step;

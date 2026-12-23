@@ -16,7 +16,7 @@ import { late } from "@/lib/late";
 import { closeModel, forgetModel, useModelView } from "@/lib/modelView";
 import StickyBar, { PhoneBar } from "@/components/StickyBar";
 import StatsButton from "@/components/StatsButton";
-import { barPlace } from "@/lib/aboutData";
+import { barPlace } from "@/components/about/barStatus";
 import TabBar, { type Tab } from "@/components/TabBar";
 import SessionProgress from "@/components/SessionProgress";
 import { isSoundOn, unlockOnFirstGesture } from "@/lib/sound";

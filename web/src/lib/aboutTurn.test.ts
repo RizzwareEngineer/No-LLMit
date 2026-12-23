@@ -6,7 +6,8 @@ import type { GameState, PlayerState } from './api';
 import type { MovePayload, TablePayload, TurnPayload } from './contract';
 import { type Tables, applyTables } from './stream';
 import { EXAMPLE, EXAMPLE_ROW, datasetWord, rowGroups, shortPrompt, PROMPT_SHOWN } from './aboutTurn';
-import { EMPTY_LOG, cellText, didOf, logDecisions, reasonOf, replyText, sawOf, type DataRow } from './aboutData';
+import { cellText, didOf, reasonOf } from '@/components/about/rowWords';
+import { EMPTY_LOG, logDecisions, replyText, sawOf, type DataRow } from './aboutData';
 import { EXAMPLE_REPLY, EXAMPLE_USER_PROMPT } from './systemPrompt';
 
 const T = '5-10-200bb';
