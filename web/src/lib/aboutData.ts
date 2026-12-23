@@ -30,9 +30,10 @@ export function rowOf(t: LogTable, first: boolean): DataRow | null {
   if (d.phase === 'revealed' && (!first || gs.street === 'complete')) return null;
   const me = gs.players[d.playerIdx];
   const top = Math.max(0, ...gs.players.map(p => p.currentBet));
+  const stack = me?.stack ?? 0;
   const held: Saw = {
     hole: me?.holeCards ?? [], position: me?.position ?? '', street: gs.street, board: gs.communityCards, pot: gs.pot,
-    toCall: Math.max(0, top - (me?.currentBet ?? 0)), stack: me?.stack ?? 0, sized: gs.street === 'preflop' || top > 0 ? 'raise' : 'bet',
+    toCall: Math.min(stack, Math.max(0, top - (me?.currentBet ?? 0))), stack, sized: gs.street === 'preflop' || top > 0 ? 'raise' : 'bet',
   };
   return {
     key: `${t.key}|${gs.handNumber}:${d.turn}`, table: t.key, hand: gs.handNumber, turn: d.turn, seat: d.playerIdx, street: gs.street,

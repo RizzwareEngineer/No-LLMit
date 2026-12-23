@@ -71,13 +71,7 @@ export const liftMs = () => WHY_MS.out + WHY_MS.big + WHY_MS.back;
 export const WHY_SWITCH_MS = { back: 200, out: 200, in: 250 } as const;
 
 export type Box = { x: number; y: number; w: number; h: number };
-export type Lift = { dx: number; dy: number; scale: number };
-export const LIFT_FILL = { w: 0.6, h: 0.8 } as const;
-
-export function liftOf(seat: Box, table: Box, felt: Box = table): Lift {
-  const scale = Math.max(1, Math.min((table.w * LIFT_FILL.w) / seat.w, (table.h * LIFT_FILL.h) / seat.h));
-  return { dx: felt.x + felt.w / 2 - (seat.x + seat.w / 2), dy: felt.y + felt.h / 2 - (seat.y + seat.h / 2), scale };
-}
+const LIFT_FILL = { w: 0.6, h: 0.8 } as const;
 
 export type Zoom = { ox: number; oy: number; scale: number };
 
@@ -88,7 +82,7 @@ function centreAxis(lo: number, size: number, len: number, scale: number): numbe
 }
 
 export function zoomOf(seat: Box, table: Box): Zoom {
-  const { scale } = liftOf(seat, table);
+  const scale = Math.max(1, Math.min((table.w * LIFT_FILL.w) / seat.w, (table.h * LIFT_FILL.h) / seat.h));
   return { ox: centreAxis(seat.x - table.x, seat.w, table.w, scale), oy: centreAxis(seat.y - table.y, seat.h, table.h, scale), scale };
 }
 

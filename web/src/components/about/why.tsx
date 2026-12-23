@@ -5,6 +5,7 @@ import { useReducedMotion } from 'motion/react';
 import { ArrowCounterClockwise, CaretLeft, CaretRight, Pause, Play } from '@phosphor-icons/react';
 import LLMLogo from '@/components/LLMLogo';
 import ReasoningPanel, { Caption } from '@/components/ReasoningPanel';
+import { fade } from '@/components/about/content';
 import { LiveCtx, LiveTable, liveValueOf } from '@/components/about/live';
 import { BLUNDER_RED, BlunderBadge, SeatMove } from '@/components/about/whyBadge';
 import { useSettle } from '@/lib/settle';
@@ -294,8 +295,6 @@ async function loadHands(): Promise<{ picks: WhyPick[]; hands: WhyHand[] }> {
 }
 
 export type WhySlot = { w: number; h: number };
-
-const fade = (on: boolean, instant = false) => `${instant ? '' : `motion-safe:duration-(--fade-ms) ${on ? 'motion-safe:transition-opacity' : 'motion-safe:transition-[opacity,visibility]'}`} ${on ? '' : 'opacity-0 invisible'}`;
 
 const SIDE = { paddingTop: TABLE_CHROME.above, paddingBottom: TABLE_CHROME.below } as const;
 
