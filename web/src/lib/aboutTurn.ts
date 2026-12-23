@@ -12,7 +12,7 @@ export const EXAMPLE_ROW = {
     { street: 'preflop', seat: 0, position: 'SB', action: 'small_blind', street_total: 5, is_all_in: false },
     { street: 'preflop', seat: 1, position: 'BB', action: 'big_blind', street_total: 10, is_all_in: false },
   ], tokens_in: 431, tokens_out: 41, reasoning_tokens: 0, cost_usd: 0.000021, latency_ms: 1840,
-  net_bb: 18, decision_id: 'tbl_3f9a1c2e7b4d5a60-000042-07', hand_id: 'tbl_3f9a1c2e7b4d5a60-000042', decided_at: '2026-12-07T14:03:22Z',
+  chips: 100, net_bb: 18, decision_id: 'tbl_3f9a1c2e7b4d5a60-000042-07', hand_id: 'tbl_3f9a1c2e7b4d5a60-000042', decided_at: '2026-12-07T14:03:22Z',
 };
 export const PROMPT_SHOWN = 72;
 export const shortPrompt = (p: string) => {
@@ -76,8 +76,8 @@ export function rowGroups(r: DataRow, real: boolean): RowGroup[] {
       ['parsed_raise_to', said?.amount || null, real],
       ['played_action', playedWord(r), real],
       ['is_all_in', r.action === 'ALL_IN', real],
-      ['chips_added', r.action === 'CALL' ? r.amount : r.action === 'FOLD' || r.action === 'CHECK' ? 0 : 60, real && !total],
-      ['street_total', total ? r.amount : 60, real && total],
+      ['chips_added', r.action === 'CALL' ? r.amount : r.action === 'FOLD' || r.action === 'CHECK' ? 0 : EXAMPLE_ROW.chips, real && !total],
+      ['street_total', total ? r.amount : EXAMPLE_ROW.chips, real && total],
       ['status', r.status, real],
       ['retried', r.retried, real],
       ['rejected_reply', rejected ?? null, real],

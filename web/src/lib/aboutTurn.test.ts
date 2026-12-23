@@ -5,7 +5,7 @@ import { frameOf, moveOf, rowOf, turnOf } from '../../tests/fixture/rows';
 import type { GameState, PlayerState } from './api';
 import type { MovePayload, TablePayload, TurnPayload } from './contract';
 import { type Tables, applyTables } from './stream';
-import { EXAMPLE, datasetWord, rowGroups, shortPrompt, PROMPT_SHOWN } from './aboutTurn';
+import { EXAMPLE, EXAMPLE_ROW, datasetWord, rowGroups, shortPrompt, PROMPT_SHOWN } from './aboutTurn';
 import { EMPTY_LOG, didOf, logDecisions, reasonOf, replyText, sawOf, type DataRow } from './aboutData';
 import { EXAMPLE_REPLY, EXAMPLE_USER_PROMPT } from './systemPrompt';
 
@@ -123,20 +123,23 @@ test('a decision without a reply or a prompt shows the legal moves the engine se
   assert.deepEqual([row.legal_actions.live, row.user_prompt.live, row.parsed_action, row.raw_reply, row.rejected_reply], [true, true, { v: null, live: true }, { v: null, live: true }, { v: null, live: true }]);
 });
 
-test('a grey value is always an example: it is never empty and never depends on the decision', () => {
-  const rows = [
-    decided(raised),
-    decided(moveOf('CALL', 10, 'Priced in.', { replies: [REPLY, REPLY], parsed: { action: 'CALL', amount: 0, reason: 'Priced in.' }, status: 'ok', retried: true })),
-    decided(moveOf('ALL_IN', 2000, 'Jam.', { replies: [REPLY], parsed: { action: 'ALL_IN', amount: 0, reason: 'Jam.' }, status: 'ok' })),
-    decided(moveOf('FOLD', 0, '', { status: 'service_error' }), { prompt: undefined }),
-  ];
-  const seen: Record<string, unknown> = {};
-  for (const [k, v, live] of rows.flatMap(r => rowGroups(r, true)).flatMap(g => g.fields)) {
-    if (live) continue;
-    assert.ok(v !== null && v !== '' && !(Array.isArray(v) && v.length === 0), `${k} is grey and empty`);
-    assert.deepEqual(v, seen[k] ??= v, `${k} is grey and differs between decisions`);
-  }
-  assert.ok(Object.keys(seen).length > 15);
+test('grey marks exactly the values that are not this decision\'s own, and they are the same examples on every row', () => {
+  const NEVER_SENT = {
+    model_requested: 'openai/gpt-oss-20b', model_served: 'openai/gpt-oss-20b', upstream_provider: 'DeepInfra', effective_stack: 1075, stacks_behind: EXAMPLE_ROW.stacks_behind,
+    actions_before: EXAMPLE_ROW.actions_before, prompt_version: 'a1b2c3d', reasoning_text: EXAMPLE_ROW.reasoning, hand_all_in_ev_net_bb: 18, tokens_in: 431, tokens_out: 41,
+    reasoning_tokens: 0, cost_usd: 0.000021, turn_latency_ms: 1840, decision_id: EXAMPLE_ROW.decision_id, hand_id: EXAMPLE_ROW.hand_id, decided_at: EXAMPLE_ROW.decided_at,
+  };
+  const grey = (r: DataRow) => Object.fromEntries(rowGroups(r, true).flatMap(g => g.fields).filter(([, , live]) => !live).map(([k, v]) => [k, v]));
+  const raise = decided(raised), call = decided(moveOf('CALL', 10, 'Priced in.', { replies: [REPLY], status: 'ok' }));
+  const jam = decided(moveOf('ALL_IN', 2000, 'Jam.', { replies: [REPLY], status: 'ok' })), down = decided(moveOf('FOLD', 0, '', { status: 'service_error' }), { prompt: undefined });
+  const running = { hand_net_bb: 18 };
+  assert.deepEqual(grey(raise), { ...NEVER_SENT, ...running, chips_added: 100 });
+  assert.deepEqual(grey(jam), { ...NEVER_SENT, ...running, chips_added: 100 });
+  assert.deepEqual(grey(call), { ...NEVER_SENT, ...running, street_total: 100 });
+  assert.deepEqual(grey(down), { ...NEVER_SENT, ...running, street_total: 100 });
+  assert.deepEqual(grey({ ...raise, net: -125 }), { ...NEVER_SENT, chips_added: 100 }, 'the hand is over');
+  assert.deepEqual(grey({ ...raise, net: -125, depth: null }), { ...NEVER_SENT, chips_added: 100, table_buy_in: 2000 }, 'a table whose buy-in is not known');
+  assert.deepEqual([values(EXAMPLE).chips_added, values(EXAMPLE).street_total], [100, 100]);
 });
 
 test('the example reads as its own prompt and reply', () => {
