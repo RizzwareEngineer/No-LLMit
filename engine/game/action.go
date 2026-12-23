@@ -145,9 +145,7 @@ func (gs *GameState) processCall(player *Player, action Action) error {
 		return gs.processAllIn(player, Action{Type: ActionAllIn, PlayerIdx: action.PlayerIdx})
 	}
 
-	player.Stack -= amountToCall
-	player.CurrentBet = gs.CurrentBet
-	player.TotalBetThisHand += amountToCall
+	player.putIn(amountToCall)
 	player.HasActedThisRound = true
 	player.LastAction = &Action{Type: ActionCall, Amount: amountToCall, PlayerIdx: action.PlayerIdx}
 	gs.askNextAfter(action.PlayerIdx)
@@ -178,9 +176,7 @@ func (gs *GameState) processRaise(player *Player, action Action) error {
 		return gs.processAllIn(player, Action{Type: ActionAllIn, PlayerIdx: action.PlayerIdx, Amount: player.Stack + player.CurrentBet})
 	}
 
-	player.Stack -= totalNeeded
-	player.CurrentBet = raiseToAmount
-	player.TotalBetThisHand += totalNeeded
+	player.putIn(totalNeeded)
 	player.HasActedThisRound = true
 	player.LastAction = &Action{Type: ActionRaise, Amount: raiseToAmount, PlayerIdx: action.PlayerIdx, Bet: gs.RaiseName() == "BET"}
 
@@ -200,8 +196,7 @@ func (gs *GameState) RaiseName() string {
 }
 
 func (gs *GameState) processAllIn(player *Player, action Action) error {
-	allInAmount := player.Stack
-	totalBet := player.CurrentBet + allInAmount
+	totalBet := player.CurrentBet + player.Stack
 	if player.RaiseClosed && totalBet > gs.CurrentBet {
 		return fmt.Errorf("an all-in for less than a full raise does not reopen raising; call or fold")
 	}
@@ -209,10 +204,7 @@ func (gs *GameState) processAllIn(player *Player, action Action) error {
 		return errNoRaise
 	}
 
-	player.Stack = 0
-	player.CurrentBet = totalBet
-	player.TotalBetThisHand += allInAmount
-	player.Status = PlayerAllIn
+	player.putIn(player.Stack)
 	player.HasActedThisRound = true
 	player.LastAction = &Action{Type: ActionAllIn, Amount: totalBet, PlayerIdx: action.PlayerIdx}
 

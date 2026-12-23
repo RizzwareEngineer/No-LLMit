@@ -168,31 +168,16 @@ func (gs *GameState) rotateButton() {
 }
 
 func (gs *GameState) postBlinds() {
-	sbIdx, bbIdx := gs.blindSeats()
-
-	sbPlayer := &gs.Players[sbIdx]
-	sbAmount := min(gs.Stakes.SmallBlind, sbPlayer.Stack)
-	sbPlayer.Stack -= sbAmount
-	sbPlayer.CurrentBet = sbAmount
-	sbPlayer.TotalBetThisHand = sbAmount
-	if sbPlayer.Stack == 0 {
-		sbPlayer.Status = PlayerAllIn
-	}
-
-	bbPlayer := &gs.Players[bbIdx]
-	bbAmount := min(gs.Stakes.BigBlind, bbPlayer.Stack)
-	bbPlayer.Stack -= bbAmount
-	bbPlayer.CurrentBet = bbAmount
-	bbPlayer.TotalBetThisHand = bbAmount
-	if bbPlayer.Stack == 0 {
-		bbPlayer.Status = PlayerAllIn
-	}
+	smallSeat, bigSeat := gs.blindSeats()
+	small, big := &gs.Players[smallSeat], &gs.Players[bigSeat]
+	small.putIn(min(gs.Stakes.SmallBlind, small.Stack))
+	big.putIn(min(gs.Stakes.BigBlind, big.Stack))
 
 	gs.CurrentBet = gs.Stakes.BigBlind
 	gs.MinRaise = gs.Stakes.BigBlind
 
-	gs.recordActionForLLMs(sbIdx, "post", sbAmount)
-	gs.recordActionForLLMs(bbIdx, "post", bbAmount)
+	gs.recordActionForLLMs(smallSeat, "post", small.CurrentBet)
+	gs.recordActionForLLMs(bigSeat, "post", big.CurrentBet)
 }
 
 func (gs *GameState) blindSeats() (small, big int) {
