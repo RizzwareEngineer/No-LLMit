@@ -14,7 +14,7 @@ import { useMeasured } from './useMeasured';
 import { useStore } from '@/lib/store';
 import { actorOf } from '@/components/table/tableProps';
 import { BLUE, MUTED, TEXT } from '@/lib/tokens';
-import { panelState, pillLabel, sourceLine, type WhyHand } from './whyReplay';
+import { quoteFeatured, pillLabel, sourceLine, type WhyHand } from './whyReplay';
 
 const RAISED = `0 0 0 1px ${TEXT}, rgba(15, 15, 15, 0.12) 0px 0px 0px 1px, rgba(15, 15, 15, 0.12) 0px 6px 20px`;
 const REPLY_BADGE = 32;
@@ -55,7 +55,7 @@ function ReplayTag({ hidden }: { hidden: boolean }) {
 
 function Reasoning({ replay: { table, hand, beat, round } }: { replay: WhyReplay }) {
   const layout = useLayout();
-  const bad = hand.featured, display = panelState(table.display, bad);
+  const bad = hand.featured, display = quoteFeatured(table.display, bad);
   const turnKey = display ? `${round}:${hand.handNumber}:${display.turn}` : '';
   const blunder = beat.kind === 'stop' && display?.turn === bad.turn && display.phase !== 'thinking';
   const badge = (className: string) => blunder && <BlunderBadge size={REPLY_BADGE} className={className} />;

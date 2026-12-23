@@ -2,9 +2,9 @@
 
 import { useInView } from 'motion/react';
 import { useEffect, useId, useRef, useState } from 'react';
-import DonateButton from '@/components/DonateButton';
+import { DonateButton, DonationLines } from '@/components/Donation';
 import PlaySoonButton from './PlaySoonButton';
-import { DonationLines, fade, tabPanel } from './look';
+import { fade, tabPanel } from './look';
 import { PILL } from '@/lib/controls';
 import { BLUE, LOSS, MUTED, TEXT } from '@/lib/tokens';
 import { joinWaitlist, waitlistCount } from './waitlist';

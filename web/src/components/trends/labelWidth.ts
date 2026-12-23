@@ -1,11 +1,11 @@
 import { useLayoutEffect, useState } from 'react';
-import { digitsAs } from './labelStack';
 import { logoSize } from './EndLabels';
 import type { Size } from './frame';
 import type { Drawn } from './glide';
 import { wholeNumber } from './units';
 
 const GAPS = 16;
+export const digitsAs = (text: string) => text.replace(/\d/g, '8');
 let pen: CanvasRenderingContext2D | null = null;
 
 export function useFont(el: React.RefObject<HTMLElement | null>) {

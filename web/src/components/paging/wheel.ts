@@ -80,12 +80,3 @@ export function screenRoom({ top, bottom }: { top: number; bottom: number }, sto
 
 const LINE_PX = 40;
 export const wheelPx = ({ deltaY, deltaMode }: Pick<WheelEvent, 'deltaY' | 'deltaMode'>, h: number) => Math.abs(deltaY) * (deltaMode === 1 ? LINE_PX : deltaMode === 2 ? h : 1);
-
-export type ZoomTail = { last: number; abs: number };
-export const ZOOM_TAIL_MS = 150;
-export const zoomed = (t: number): ZoomTail => ({ last: t, abs: Infinity });
-export function zoomTail(z: ZoomTail, t: number, dy: number): [ZoomTail, boolean] {
-  const abs = Math.abs(dy);
-  if (t - z.last >= ZOOM_TAIL_MS || abs > z.abs) return [{ last: -Infinity, abs: 0 }, false];
-  return [{ last: t, abs }, true];
-}

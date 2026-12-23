@@ -1,6 +1,6 @@
 import { NAMES, STRIP, TOTALS } from '@/components/matchups/size';
 import { MINI_CHROME } from '@/components/profiles/Profiles';
-import { SEATS } from '@/lib/constants';
+import { SEATS } from '@/lib/tables';
 import { gaps, muColumn, muRow } from '@/components/matchups/matrixFit';
 import { H, W } from '@/components/trends/series';
 

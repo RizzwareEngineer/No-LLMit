@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { typedSoFar, typingMs } from '@/lib/stream';
+import { typedSoFar, typingMs } from './typing';
 
 describe("the reason's typing speed", () => {
   it('is 25 ms per character at the normal pace when the pace is absent, zero or negative', () => {

@@ -1,7 +1,7 @@
 import type { GameState } from '@/lib/api';
 import type { LegalAction, ParsedAction } from '@/lib/contract';
 import type { DisplayState } from '@/lib/stream';
-import { specOfKey } from '@/components/overview/tableGrid';
+import { specOfKey } from '@/lib/tables';
 
 export type Saw = { hole: string[]; position: string; street: string; board: string[]; pot: number; toCall: number; stack: number; sized: 'bet' | 'raise' };
 export type DataRow = {

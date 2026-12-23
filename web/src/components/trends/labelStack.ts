@@ -1,5 +1,3 @@
-export const digitsAs = (text: string) => text.replace(/\d/g, '8');
-
 export function stack(ps: { x: number; w: number; y: number }[], gap: number, lo: number, hi: number) {
   const out = ps.map(p => Math.min(Math.max(p.y, lo), hi));
   gap = Math.min(gap, (hi - lo) / Math.max(1, ps.length - 1));

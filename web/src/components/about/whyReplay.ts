@@ -2,7 +2,7 @@ import type { MovePayload, StreamFrame, TablePayload, TurnPayload } from '@/lib/
 import { stakesText, unitText } from '@/lib/format';
 import { CARD_FLIGHT, DEAL_STAGGER } from '@/components/table/flights';
 import type { DisplayState } from '@/lib/stream';
-import { SEATS } from '@/lib/constants';
+import { SEATS } from '@/lib/tables';
 import { SAY } from '@/lib/actions';
 
 export type WhyDecision = Pick<TurnPayload, 'turn' | 'playerIdx' | 'playerName'> & MovePayload & { street: string; thinking: number; acted: number; applied: number };
@@ -67,7 +67,7 @@ export const WHY_MS = {
 } as const;
 export const WHY_SWITCH_MS = { back: 200, out: 200, in: 250 } as const;
 
-export function panelState(display: DisplayState | null, featured: WhyDecision | null): DisplayState | null {
+export function quoteFeatured(display: DisplayState | null, featured: WhyDecision | null): DisplayState | null {
   if (!display || !featured || display.turn !== featured.turn || display.phase === 'thinking' || !display.reason) return display;
   return { ...display, reason: `\u201c${display.reason}\u201d` };
 }

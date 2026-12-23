@@ -7,7 +7,7 @@ import { RankNumber } from './Names';
 import type { Size } from './size';
 import type { Figures } from './figures';
 import type { Spot } from './useHover';
-import { SEATS } from '@/lib/constants';
+import { SEATS } from '@/lib/tables';
 import { GLIDE } from '@/lib/glide';
 import { DASH } from '@/lib/stats';
 import { TEXT } from '@/lib/tokens';

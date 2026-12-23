@@ -8,8 +8,7 @@ import { useFillIn, useRememberedBox } from "@/lib/boxes";
 import { USAGE_HINT } from "@/lib/copy";
 import { grouped } from "@/lib/format";
 import { MUTED, SHADOW, TEXT, TIP_SHADOW, WIN } from "@/lib/tokens";
-import DonateButton from "@/components/DonateButton";
-import { OwnerLine } from "@/components/about/look";
+import { DonateButton, OwnerLine } from "@/components/Donation";
 
 const USAGE_POLL_MS = 30_000;
 

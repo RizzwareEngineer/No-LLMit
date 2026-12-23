@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { applyTables, type Tables } from '@/lib/stream';
 import {
-  WHY_MS, panelState, pillLabel, resultLine, sourceLine, stopOf, whyBeats, whyFrames, whyHand, whyHands, whyPicks,
+  WHY_MS, quoteFeatured, pillLabel, resultLine, sourceLine, stopOf, whyBeats, whyFrames, whyHand, whyHands, whyPicks,
   type WhyExamples,
 } from './whyReplay';
 
@@ -128,7 +128,7 @@ describe('the reasoning panel during the replay', () => {
       for (const x of h.decisions) {
         const b = x === d ? stopOf(beats) : beats.findIndex(y => y.kind === 'act' && y.upto === x.applied + 1);
         const shown = whyFrames(h, beats[b]).reduce<Tables>((t, m) => applyTables(t, m, 0), {})[h.table].display;
-        const p = panelState(shown, d)!;
+        const p = quoteFeatured(shown, d)!;
         expect(p.playerName).toBe(x.playerName);
         expect(p.reason).toBe(x === d ? `\u201c${x.reason}\u201d` : x.reason);
       }
@@ -137,7 +137,7 @@ describe('the reasoning panel during the replay', () => {
     const x = h.decisions.find(d => d.status !== 'ok')!;
     const b = BEATS[i].findIndex(y => y.kind === 'act' && y.upto === x.applied + 1);
     const shown = whyFrames(h, BEATS[i][b]).reduce<Tables>((t, m) => applyTables(t, m, 0), {})[h.table].display;
-    expect(panelState(shown, h.featured)).toEqual(shown);
+    expect(quoteFeatured(shown, h.featured)).toEqual(shown);
     expect(shown).toMatchObject({ playerName: x.playerName, reason: '', status: x.status });
   });
 });

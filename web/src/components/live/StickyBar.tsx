@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useRef } from 'react';
 import { AnimatePresence, animate, motion } from 'motion/react';
-import DonateButton from '@/components/DonateButton';
+import { DonateButton } from '@/components/Donation';
 import LiveDot from './LiveDot';
 import { type Status, watchingText } from './status';
 import SoundToggle, { SoundButton, UnitToggle } from './SoundToggle';

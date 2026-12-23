@@ -3,8 +3,7 @@ import type { UsagePayload } from '@/lib/contract';
 import { grouped, stakesText } from '@/lib/format';
 import type { LiveTable } from '@/lib/stats';
 import type { TableView } from '@/lib/stream';
-import { byStakesThenDepth } from '@/components/overview/tableGrid';
-import type { KeyedTable } from '@/lib/tables';
+import { byStakesThenDepth, type KeyedTable } from '@/lib/tables';
 
 export type Usage = { usage: UsagePayload | null; error: boolean };
 export type Status = { lost: boolean; known: boolean; handKnown: boolean; noHand: boolean; live: boolean; label: string; watching: number | undefined };

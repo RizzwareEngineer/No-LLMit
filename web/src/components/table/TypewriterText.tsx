@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useLayoutEffect, useRef } from "react";
-import { typedSoFar, typingMs } from "@/lib/stream";
+import { typedSoFar, typingMs } from "./typing";
 
 interface TypewriterTextProps {
   text: string;
