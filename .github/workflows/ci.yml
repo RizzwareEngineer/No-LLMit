@@ -112,7 +112,6 @@ jobs:
         continue-on-error: true
         run: |
           git worktree add "$PROOF/base-tree" "$BASE_SHA"
-          [ -d "$PROOF/base-tree/web/tests/proof" ] || cp -r web/tests/proof "$PROOF/base-tree/web/tests/"
           (cd "$PROOF/base-tree/web" && npm ci)
           make -f "$GITHUB_WORKSPACE/Makefile" -C "$PROOF/base-tree" proof OUT="$GITHUB_WORKSPACE/web/proof-out"
       - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
