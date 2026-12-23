@@ -2,7 +2,6 @@ import random
 import time
 
 import pytest
-import requests
 from fastapi.testclient import TestClient
 
 import app
@@ -11,7 +10,7 @@ import parsing
 from conftest import short_raise_request, short_stack_request, turn_check_request, turn_request, with_
 from fakes import FakeClock, ScriptedProvider
 from providers import mock
-from providers.openrouter import ProviderError
+from providers.openrouter import ProviderConnectTimeout, ProviderError
 
 CALL = "ACTION: call\nAMOUNT: 0\nREASON: Odds."
 CHECK = "ACTION: check\nAMOUNT: 0\nREASON: Free card."
@@ -67,6 +66,8 @@ def missed(request, reply, why, **kw):
     "\U0001f525 ACTION: raise \U0001f525\nAMOUNT: 300 \U0001f4b0\nREASON: Value.",
     "ACTION:\u00a0raise\u200b\nAMOUNT:\u00a0300\x00\nREASON:\u00a0Odds.",
     "\ufeffACTION: raise\u3002\nAMOUNT: 300\u3002",
+    "AC\u200bTION: raise\nAMOUNT: 300\nREASON: Value.",
+    "ACTION: raise to\u00a0300\nREASON: Value.",
 ])
 def test_the_three_fields_in_any_dress(reply):
     assert play(FACING, reply) == ("RAISE", 300)
@@ -77,6 +78,19 @@ def test_the_reason_is_kept_whole():
     assert out["reason"] == "His likely reaction: fold to more pressure,\nso I keep the pot small."
     assert decide.decide(FACING, said("ACTION: fold | AMOUNT: 0 | REASON: Not calling a raise with K4."))["reason"] == "Not calling a raise with K4."
     assert decide.decide(FACING, said("ACTION: call"))["reason"] == ""
+    assert decide.decide(FACING, said("ACTION: raise to 300\nAMOUNT:\nREASON: Value,\nand he folds often."))["reason"] == "Value,\nand he folds often."
+
+
+@pytest.mark.parametrize("reply", [
+    "**ACTION:** call\n**AMOUNT:** 0\n**REASON:** Pot odds.",
+    "**ACTION: call**\n**AMOUNT: 0**\n**REASON: Pot odds.**",
+    "```\nACTION: call\nAMOUNT: 0\nREASON: Pot odds.\n```",
+    "ACTION: `call`\nAMOUNT: `0`\nREASON: `Pot odds.`",
+    "ACTION: call\nAMOUNT: 0\nREASON:\n- Pot odds.",
+])
+def test_the_reason_comes_out_without_its_marks(reply):
+    out = decide.decide(FACING, said(reply))
+    assert (out["action"], out["retried"], out["reason"]) == ("CALL", False, "Pot odds.")
 
 
 @pytest.mark.parametrize("line,want", [
@@ -195,6 +209,7 @@ def test_an_absurd_number_fits_the_engine():
 def test_a_bare_move_is_an_answer_only_alone():
     assert play(FACING, "Call") == ("CALL", 0)
     assert play(FACING, "RAISE: 300") == ("RAISE", 300)
+    assert play(FACING, "```text\nCall\n```") == ("CALL", 0)
     assert play(FACING, "all in\n") == ("ALL_IN", 0)
     assert play(FACING, "Call 100\nREASON: Odds.") == ("CALL", 0)
     for reply in ["Call. The pot odds are good.", "Fold - too weak to continue.", "Call.\n\nActually no, fold.", "Fold?\nNo - call.",
@@ -225,7 +240,7 @@ def test_the_service_never_answers_500_for_a_reply(monkeypatch):
     monkeypatch.setattr(app, "complete", said("Call, the price is right.", CALL))
     res = client.post("/decide", json=FACING.model_dump())
     assert (res.status_code, res.json()["status"], res.json()["retried"]) == (200, "ok", True)
-    for failure, status in ((ProviderError("429 Too Many Requests"), "api_error"), (requests.ConnectTimeout("connect"), "timeout")):
+    for failure, status in ((ProviderError("429 Too Many Requests"), "api_error"), (ProviderConnectTimeout("connect"), "timeout")):
         monkeypatch.setattr(app, "complete", ScriptedProvider(failure, failure, failure))
         res = client.post("/decide", json=FACING.model_dump())
         assert (res.status_code, res.json()["status"], res.json()["error"]) == (200, status, str(failure))

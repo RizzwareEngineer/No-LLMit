@@ -1,0 +1,11 @@
+Blinds 5/10.
+
+Opponents:
+Player 2 (SB): 990 (99 BB)
+Player 1 (BTN): 11,990 (1199 BB)
+
+You are Player 3 (BB), 990 (99 BB), holding 8c 9s.
+
+Preflop: Player 2 (SB) posts 5, Player 3 (BB) posts 10, Player 1 (BTN) calls 10, Player 2 (SB) calls 5. Pot 30.
+
+Legal actions: fold, check, raise to 20–1,000, raise all-in 1,000.
