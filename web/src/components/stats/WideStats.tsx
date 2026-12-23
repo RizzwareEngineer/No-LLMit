@@ -25,6 +25,7 @@ const PANELS: Record<Tile, string> = { race: 'race-panel', 'stats-table': 'stats
 export function WideStats({ stats: data, error, tables }: StatsProps) {
   const [{ on, lift, landed }, setTiles] = useState<{ on: Tile | null; lift: Tile | null; landed: boolean }>({ on: null, lift: null, landed: false });
   const open = useRef<Tile | null>(null);
+  const bareUntil = useRef(0);
   const stage = useRef<HTMLDivElement>(null);
   const statsOn = useGate(stage, true, 1);
   const statsSeen = useGate(stage, false);
@@ -72,6 +73,7 @@ export function WideStats({ stats: data, error, tables }: StatsProps) {
     const onEnd = () => { if (target !== null) show(middle()?.id ?? target); };
 
     const mark = (name: string, on: boolean, value = '') => (on ? room.current?.setAttribute(name, value) : room.current?.removeAttribute(name));
+    const bare = (on: boolean) => { mark('data-bare', on); bareUntil.current = on ? Infinity : performance.now(); };
     const later = (ms: number) => new Promise<void>(r => (ms > 0 ? setTimeout(r, ms) : r()));
     const frames = () => new Promise<void>(r => requestAnimationFrame(() => requestAnimationFrame(() => r())));
     const grown = (panel: string, ms: number) => new Promise<void>(r => {
@@ -103,7 +105,7 @@ export function WideStats({ stats: data, error, tables }: StatsProps) {
       const g = prefersReducedMotion() ? 0 : GLIDE_MS, late = g && g + 1500;
       hold(late + 1000);
       mark('data-glide', true, to ?? 'overview');
-      mark('data-bare', true);
+      bare(true);
       if (tile !== 'race') { rest = last; mark('data-still', true); }
       const panel = document.getElementById(PANELS[tile]);
       panel?.focus({ preventScroll: true });
@@ -113,14 +115,14 @@ export function WideStats({ stats: data, error, tables }: StatsProps) {
         setTiles({ on: to, lift: to, landed: false });
         await grown(PANELS[to], late);
         setTiles(s => ({ ...s, landed: true }));
-        mark('data-bare', false);
+        bare(false);
         await later(g && FADE_IN_MS);
       } else {
         await Promise.all([toTop(panel?.querySelector('.panel-scroll') ?? null), later(g && FADE_MS)]);
         await frames();
         setTiles(s => ({ ...s, on: null }));
         await later(g + SETTLE_MS);
-        mark('data-bare', false);
+        bare(false);
       }
       mark('data-glide', false);
       stopPaging();
@@ -191,7 +193,7 @@ export function WideStats({ stats: data, error, tables }: StatsProps) {
     }} />
   );
   const swallow = (e: React.MouseEvent) => {
-    if (!room.current?.hasAttribute('data-bare')) return;
+    if (e.timeStamp >= bareUntil.current) return;
     e.preventDefault();
     e.stopPropagation();
   };
