@@ -2,10 +2,9 @@ import asyncio
 import os
 
 import httpx
-from pydantic import TypeAdapter
 
 from registry import MODELS
-from schemas import DecisionRequest, Reported
+from schemas import DecisionRequest
 
 API_URL = "https://openrouter.ai/api/v1/chat/completions"
 TEMPERATURE = 0.7
@@ -13,7 +12,6 @@ MAX_TOKENS = 1536
 REASONING_TOKENS = 1024
 CONNECT_TIMEOUT = 10.0
 STORABLE = {0: None, **dict.fromkeys(range(0xD800, 0xE000), "\ufffd")}
-reported_text = TypeAdapter(Reported[str]).validate_python
 
 
 class ProviderError(Exception):
@@ -92,12 +90,12 @@ def complete(request: DecisionRequest, messages: list[dict], timeout: float) -> 
             raise ProviderError(f"{model_id}: malformed reply: content is a {type(raw).__name__}")
 
         usage = _object(body.get("usage"))
-        reasoning = message.get("reasoning")
+        reasoning, served = message.get("reasoning"), body.get("model")
         return {
             "raw": raw,
             "reasoning": reasoning if isinstance(reasoning, str) and reasoning else None,
             "finish_reason": finish_reason,
-            "model": reported_text(body.get("model")) or model_id,
+            "model": served if isinstance(served, str) and served else model_id,
             "upstream_provider": body.get("provider"),
             "generation_id": body.get("id"),
             "tokens_in": usage.get("prompt_tokens"),

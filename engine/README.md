@@ -31,7 +31,7 @@ See `.env.example`. The engine reads the process environment, not that file, onc
 - `LLM_SERVICE_URL`, `LLM_SERVICE_TOKEN`: address of the LLM service and the bearer token sent to it.
 - `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`: store hands, stats and the waitlist in Supabase. Set both or neither.
 - `HAND_LOG_DIR`: where hands go without Supabase. Default `data`.
-- `DAILY_CALL_CAP`: model calls per UTC day for all tables together, never exceeded. A whole number, 0 or more. Default 5000. Below 2 no turn can start.
+- `DAILY_CALL_CAP`: model calls per UTC day for all tables together, never exceeded. A call that the LLM service repeats because the provider failed counts once. A turn without an answer from the LLM service counts as two calls. A whole number, 0 or more. Default 5000. Below 2 no turn can start.
 - `TABLE_PACE`: multiplier on every pause, a number above 0. Default 0.6. It is read once at start. For another speed, start with it: `TABLE_PACE=0.2 go run .` here, or `TABLE_PACE=0.2 scripts/dev.sh` from the root for the whole app.
 - `TABLE_OPEN_HOUR`, `TABLE_CLOSE_HOUR`, `TABLE_TIMEZONE`: daily opening hours. The open hour is 0 to 23 (default 0), the close hour 1 to 24 (default 24), and the open hour must be before the close hour. The timezone is a name such as `America/Los_Angeles`. Other hours than 0 to 24 need a timezone: without one the engine does not start.
 - `WAITLIST_DAILY_MAX`: new waitlist rows per UTC day, 0 or more. Default 5000.

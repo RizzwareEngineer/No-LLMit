@@ -142,6 +142,14 @@ def test_a_token_count_of_5_point_0_leaves_as_5_because_the_engine_cannot_read_a
     assert (response.status_code, repr(counts)) == (200, "[5, 6, 7, 8]")
 
 
+@pytest.mark.parametrize("count", [0, 2**63 - 1])
+def test_the_smallest_and_the_largest_token_count_are_kept(monkeypatch, count):
+    usage = {"prompt_tokens": count, "completion_tokens": count, "completion_tokens_details": {"reasoning_tokens": count},
+             "prompt_tokens_details": {"cached_tokens": count}}
+    [attempt] = decide_with_usage(monkeypatch, (CALL, usage)).json()["attempts"]
+    assert [attempt[k] for k in ("tokens_in", "tokens_out", "reasoning_tokens", "cached_tokens")] == [count] * 4
+
+
 @pytest.mark.parametrize("usage,field,number", [
     pytest.param({"cost": "0.002"}, "cost_usd", 0.002, id="cost"),
     pytest.param({"prompt_tokens": "100"}, "tokens_in", 100, id="tokens in"),
