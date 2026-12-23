@@ -34,13 +34,12 @@ const httpShutdownTimeout = 5 * time.Second
 
 func (s *Server) Start(ctx context.Context, c Config) error {
 	s.hub, s.floor = newHub(), newFloor(c)
-	stats := newStatsCache(s.saved)
-	stats.hub = s.hub
+	stats := newStatsCache(s.hub, s.saved)
 	for i, cfg := range c.Tables {
 		s.tables = append(s.tables, NewTable(s.hub, s.floor, cfg, i, s.models, s.saved, stats.Add))
+		stats.tableKeys = append(stats.tableKeys, cfg.key())
 		log.Printf("Table %s: blinds %d/%d, starting stack %d, off %t", cfg.key(), cfg.SmallBlind, cfg.BigBlind, cfg.startingStack(), cfg.Off)
 	}
-	stats.tables = s.tables
 	go func() {
 		seated, budget := lineup(s.models)
 		s.floor.turnBudget = budget

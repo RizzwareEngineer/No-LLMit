@@ -60,7 +60,7 @@ func (c *statsCache) take() batch {
 }
 
 func (c *statsCache) tag(h stats.Hand) stats.Hand {
-	if !slices.ContainsFunc(c.tables, func(t *Table) bool { return t.cfg.key() == h.TableKey.Value() }) {
+	if !slices.Contains(c.tableKeys, h.TableKey.Value()) {
 		h.TableKey = unique.Make("")
 	}
 	return h
@@ -129,7 +129,6 @@ type statsCache struct {
 	saved     store.HandLoader
 	pollEvery time.Duration
 	minGap    time.Duration
-	loadedAt  time.Time
 	dirty     chan struct{}
 	retryWait time.Duration
 
@@ -149,55 +148,50 @@ type statsCache struct {
 	sentTabs map[string][]byte
 	hub      *hub
 
-	seated []string
-	tables []*Table
+	seated    []string
+	tableKeys []string
 }
 
-func newStatsCache(saved store.HandLoader) *statsCache {
-	return &statsCache{saved: saved, dirty: make(chan struct{}, 1), pollEvery: statsPollEvery, retryWait: statsRetryEvery, minGap: statsMinGap, seen: map[string]bool{}}
+func newStatsCache(h *hub, saved store.HandLoader) *statsCache {
+	return &statsCache{hub: h, saved: saved, dirty: make(chan struct{}, 1), pollEvery: statsPollEvery, retryWait: statsRetryEvery, minGap: statsMinGap, seen: map[string]bool{}}
 }
 
 func (c *statsCache) run() {
-	tick := time.NewTicker(c.pollEvery)
-	defer tick.Stop()
-	loaded, try, poll := false, true, false
-	var last time.Time
+	loadedAt := c.loadUntilItWorks()
+	poll := time.NewTicker(c.pollEvery)
+	defer poll.Stop()
 	for {
-		if !loaded && try {
-			at := time.Now()
-			var hands []stats.Hand
-			if err := c.saved.LoadAll(func(h history.HandRecord) { hands = append(hands, stats.Project(h)) }); err != nil {
-				log.Printf("!!! Stats: loading hands failed: %v", err)
-			} else {
-				c.replace(hands)
-				loaded, c.loadedAt = true, at
-			}
-		} else if loaded && poll {
-			at := time.Now()
-			if err := c.saved.LoadNew(c.loadedAt.Add(-time.Minute), func(h history.HandRecord) { c.add(h) }); err != nil {
-				log.Printf("!!! Stats: loading new hands failed: %v", err)
-			} else {
-				c.loadedAt = at
-			}
-		}
-		var again <-chan time.Time
-		if !loaded {
-			again = time.After(c.retryWait)
-		} else if wait := c.minGap - time.Since(last); wait > 0 {
-			again = time.After(wait)
-		} else {
-			c.recompute()
-			last = time.Now()
-		}
+		c.recompute()
+		time.Sleep(c.minGap)
 		select {
-		case <-tick.C:
-			try, poll = false, true
 		case <-c.dirty:
-			try, poll = false, false
-		case <-again:
-			try, poll = !loaded, false
+		case <-poll.C:
+			loadedAt = c.loadNew(loadedAt)
 		}
 	}
+}
+
+func (c *statsCache) loadUntilItWorks() time.Time {
+	for {
+		at := time.Now()
+		var hands []stats.Hand
+		err := c.saved.LoadAll(func(h history.HandRecord) { hands = append(hands, stats.Project(h)) })
+		if err == nil {
+			c.replace(hands)
+			return at
+		}
+		log.Printf("!!! Stats: loading hands failed: %v", err)
+		time.Sleep(c.retryWait)
+	}
+}
+
+func (c *statsCache) loadNew(loadedAt time.Time) time.Time {
+	at := time.Now()
+	if err := c.saved.LoadNew(loadedAt.Add(-time.Minute), c.add); err != nil {
+		log.Printf("!!! Stats: loading new hands failed: %v", err)
+		return loadedAt
+	}
+	return at
 }
 
 func (c *statsCache) Add(h history.HandRecord) {

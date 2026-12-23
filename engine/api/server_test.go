@@ -180,7 +180,7 @@ func TestPagesAreReadWhileATablePlays(t *testing.T) {
 	}
 	tbl.models = fakeModels{decide: decide, usage: usage}
 	c := newTestCache(func() ([]history.HandRecord, error) { return nil, nil })
-	c.hub, c.tables = h, tables
+	c.hub, c.tableKeys = h, []string{tbl.cfg.key()}
 	c.recompute()
 	go c.run()
 	saved, runOuts := 0, 0

@@ -232,11 +232,7 @@ func TestStatsPerTable(t *testing.T) {
 	high := hands[1]
 	high.HandID, high.TableKey, high.Config.SmallBlind, high.Config.BigBlind = "high-1", "25-50-500bb", 25, 50
 	c := newTestCache(nil)
-	c.tables = []*Table{
-		{cfg: tableConfig{1, 2, 100, false}},
-		{cfg: tableConfig{5, 10, 200, false}},
-		{cfg: tableConfig{5, 10, 100, false}},
-	}
+	c.tableKeys = keys([]tableConfig{{1, 2, 100, false}, {5, 10, 200, false}, {5, 10, 100, false}})
 	if code, _ := c.getTimeline(); code != http.StatusServiceUnavailable {
 		t.Errorf("before the first load: %d", code)
 	}
@@ -289,9 +285,7 @@ func TestStatsServeEachLiveTablesMatrixFromTheSameRecompute(t *testing.T) {
 	hands[1].TableKey = "1-2-200bb"
 	hands[2].TableKey = "9-18-200bb"
 	c := newTestCache(nil)
-	for _, cfg := range []tableConfig{{1, 2, 200, true}, {5, 10, 200, false}} {
-		c.tables = append(c.tables, &Table{cfg: cfg})
-	}
+	c.tableKeys = keys([]tableConfig{{1, 2, 200, true}, {5, 10, 200, false}})
 	for _, h := range hands {
 		c.add(h)
 	}
