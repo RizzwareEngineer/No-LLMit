@@ -1,7 +1,6 @@
 import type { DataRow } from './log';
-import type { Step } from './steps';
 
-export type PanelName = Step | 'caveats';
+export type PanelName = 1 | 2 | 3 | 'caveats';
 export type Side = 'left' | 'right';
 export type OpenPanel = { name: PanelName; side: Side; row: DataRow | null };
 export type PanelEvent = { kind: 'open'; panel: OpenPanel } | { kind: 'close'; name: PanelName } | { kind: 'leave' };

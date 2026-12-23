@@ -1,7 +1,7 @@
 export type Step = 1 | 2 | 3 | 4;
 export type Picture = 'table' | 'dataset' | 'stats';
 
-export type StepInfo = { n: Step; title: string; picture: Picture; detail: string | null };
+export type StepInfo = { title: string } & ({ n: 1 | 2; picture: 'table'; detail: string } | { n: 3; picture: 'dataset'; detail: null } | { n: 4; picture: 'stats'; detail: null });
 
 export const STEPS: readonly StepInfo[] = [
   { n: 1, title: 'Same prompts for every model.', picture: 'table', detail: 'See the prompts' },

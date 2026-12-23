@@ -84,7 +84,7 @@ function StatusLine({ gameState: gs }: Pick<TableView, 'gameState'>) {
   );
 }
 
-function DetailButton({ step, label, open, onClick }: { step: Step; label: string; open: boolean; onClick: () => void }) {
+function DetailButton({ step, label, open, onClick }: { step: PanelName; label: string; open: boolean; onClick: () => void }) {
   return (
     <button type="button" data-detail-action={step} aria-expanded={open} aria-controls={`about-detail-${step}`} onClick={onClick}
       className={`${PILL.md} gap-s2 bg-white hover:bg-picked text-link border-link`}>
@@ -126,7 +126,6 @@ function PanelOf({ panel: { name, side, row }, last: { asked, answered, litKey }
     case 2: return <ReplyPanel answered={answered} highlight={highlight} side={side} onClose={onClose} />;
     case 3: return <RowPanel row={rows.find(r => r.key === (row?.key ?? litKey)) ?? row} side={side} onClose={onClose} />;
     case 'caveats': return <CaveatsPanel side={side} onClose={onClose} />;
-    case 4: return null;
   }
 }
 
@@ -135,7 +134,7 @@ export default function HowItWorks({ shown, slide, loop }: { shown: boolean; sli
   const { table, tables, log, stats } = live;
   const last = lastDecision(live), { players, askedSeat, answeredSeat, litKey } = last;
   const { step, send } = loop;
-  const { picture, detail } = stepInfo(step), onTable = picture === 'table';
+  const info = stepInfo(step), { picture } = info, onTable = picture === 'table';
   const how = useRef<HTMLElement>(null);
   const { panel, open, close, leave } = usePanel(how, shown);
   const highlight = useHighlight(step);
@@ -164,8 +163,8 @@ export default function HowItWorks({ shown, slide, loop }: { shown: boolean; sli
           <div data-picture="stats" {...unseen(picture !== 'stats')} className={`absolute inset-0 overflow-hidden ${fade(seen('stats'))}`}>
             <StatsView acting={last.model} seated={players.map(p => p.name).filter(Boolean)} onStats={() => pageTo('stats')} />
           </div>
-          {detail && <div className={`${fade(shown)} z-40 md:absolute md:top-0 md:right-0 max-md:relative max-md:order-first max-md:flex max-md:justify-end max-md:px-s4 max-md:pt-s4`}>
-            <DetailButton key={step} step={step} label={detail} open={panel?.name === step} onClick={() => toggle(step)} />
+          {info.detail && <div className={`${fade(shown)} z-40 md:absolute md:top-0 md:right-0 max-md:relative max-md:order-first max-md:flex max-md:justify-end max-md:px-s4 max-md:pt-s4`}>
+            <DetailButton key={info.n} step={info.n} label={info.detail} open={panel?.name === info.n} onClick={() => toggle(info.n)} />
           </div>}
           <AnimatePresence>
             {panel && <div key={panel.name} className="contents">
