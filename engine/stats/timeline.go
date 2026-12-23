@@ -78,7 +78,7 @@ func (b *Builder) Timeline() Timeline {
 		a := b.accs[name]
 		for mb := ma + 1; mb < len(tl.Models); mb++ {
 			if v := a.vs[tl.Models[mb]]; v != nil {
-				b.seriesRows(v.events, bucket, b.ref, func(e, d int) { tl.Matchups.Rows = append(tl.Matchups.Rows, [4]int{e, ma, mb, d}) })
+				b.seriesRows(v.events, bucket, func(e, d int) { tl.Matchups.Rows = append(tl.Matchups.Rows, [4]int{e, ma, mb, d}) })
 			}
 		}
 	}
@@ -90,10 +90,10 @@ func (b *Builder) Timeline() Timeline {
 			if a == nil {
 				continue
 			}
-			b.seriesRows(a.events, bucket, b.ref, func(e, d int) { tl.TableNets.Rows = append(tl.TableNets.Rows, [4]int{e, t, ma, d}) })
+			b.seriesRows(a.events, bucket, func(e, d int) { tl.TableNets.Rows = append(tl.TableNets.Rows, [4]int{e, t, ma, d}) })
 			for mb := ma + 1; mb < len(tl.Models); mb++ {
 				if v := a.vs[tl.Models[mb]]; v != nil {
-					b.seriesRows(v.events, bucket, b.ref, func(e, d int) { tl.TableMatchups.Rows = append(tl.TableMatchups.Rows, [5]int{e, t, ma, mb, d}) })
+					b.seriesRows(v.events, bucket, func(e, d int) { tl.TableMatchups.Rows = append(tl.TableMatchups.Rows, [5]int{e, t, ma, mb, d}) })
 				}
 			}
 		}
@@ -144,14 +144,13 @@ func (b *Builder) handTables(tindex map[string]int) (string, int) {
 	return string(out), width
 }
 
-func (b *Builder) seriesRows(events []event, step, ref int, emit func(e, d int)) {
+func (b *Builder) seriesRows(events []event, step int, emit func(e, d int)) {
 	if len(events) == 0 {
 		return
 	}
-	chips := b.chipsToBlind(ref)
 	total, sent, cur := 0.0, 0, -1
 	flush := func() {
-		if d := int(math.Round(total)) - sent; d != 0 {
+		if d := b.chips(total) - sent; d != 0 {
 			sent += d
 			emit(cur, d)
 		}
@@ -162,7 +161,7 @@ func (b *Builder) seriesRows(events []event, step, ref int, emit func(e, d int))
 			flush()
 		}
 		cur = e
-		total += ev.raw * chips[ev.bb]
+		total += ev.bbs
 	}
 	flush()
 }
