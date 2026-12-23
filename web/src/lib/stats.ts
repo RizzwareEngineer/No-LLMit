@@ -64,7 +64,7 @@ export function rosterGroups(models: { name: string }[], seated: string[] | unde
   };
 }
 
-export function seatedModels<T extends { name: string }>(models: T[], seated: string[] | undefined) {
+function seatedModels<T extends { name: string }>(models: T[], seated: string[] | undefined) {
   const at = seated ? models.filter(m => seated.includes(m.name)) : [];
   return at.length >= 2 ? at : models;
 }
@@ -77,6 +77,12 @@ export const noHandsRow = (name: string): ModelStats => ({
 export function matchupField(models: ModelStats[], seated: string[] | undefined) {
   if (!seated?.length) return models;
   return seated.map(name => models.find(m => m.name === name) ?? noHandsRow(name));
+}
+
+export function statsFields(data: StatsResponse | null) {
+  const models = data?.models ?? [];
+  const seated = data?.seated;
+  return { models, seated, field: seatedModels(models, seated), muField: matchupField(models, seated), bigBlind: data?.scope.big_blind ?? 10, hands: data?.scope.hands };
 }
 
 export type LiveTable = { key: string; label: string; off?: boolean };
@@ -132,5 +138,5 @@ export const STAT_DEFINITIONS: Record<ProfileKey, string> = {
   wtsd: 'Went to showdown: share of hands that saw the flop and reached showdown.',
   wsd: 'Won money at showdown: share of showdowns it won.',
   fold_when_check_free: 'Share of decisions where it folded although checking was free. Always a mistake.',
-  miss_rate: 'Share of decisions where its own reply was still illegal or unreadable after a retry, so the engine checked or folded for it.',
+  miss_rate: 'Share of decisions where its last answer was illegal or unreadable, so the engine checked or folded for it.',
 };

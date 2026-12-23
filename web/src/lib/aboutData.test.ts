@@ -5,7 +5,7 @@ import type { GameState, PlayerState } from './api';
 import type { StreamFrame } from './contract';
 import { type Tables, applyTables } from './stream';
 import {
-  type DataLog, type DataRow, type Saw, DASH, EMPTY_LOG, LOG_MAX, NO_REASON, barStatus, bbText, cardText, cardsText, cellText, didOf, moveText, netText, sawOf, sawText, tableShape, logDecisions, newestOn, promptOn, promptSections, rankScale, reasonOf, replyOn, replyText, sectionOf,
+  type DataLog, type DataRow, type Saw, DASH, EMPTY_LOG, LOG_MAX, MISSED, NO_REASON, barStatus, bbText, cardText, cardsText, cellText, didOf, moveText, netText, sawOf, sawText, tableShape, logDecisions, newestOn, promptOn, promptSections, rankScale, reasonOf, replyOn, replyText, sectionOf,
 } from './aboutData';
 import { actionWord } from './actions';
 import { EXAMPLE_USER_PROMPT } from './systemPrompt';
@@ -384,4 +384,11 @@ test('the bar counts only the tables the engine runs, with one table in the sing
   assert.strictEqual(barStatus('Live', [off, {}, off, off], 12).text, 'Live · 1 table · 12 watching');
   assert.strictEqual(barStatus('Live', [{}, {}], undefined).text, 'Live · 2 tables');
   assert.strictEqual(barStatus('Paused', [{}], undefined).text, 'Paused');
+});
+
+test('every status but a played move and an engine refusal has its words', () => {
+  const history = readFileSync(new URL('../../../engine/history/history.go', import.meta.url), 'utf8');
+  const statuses = [...history.matchAll(/^\s+Status\w+\s*=\s*"(\w+)"/gm)].map(m => m[1]);
+  assert.isAtLeast(statuses.length, 7);
+  assert.deepEqual(Object.keys(MISSED).sort(), statuses.filter(s => s !== 'ok' && s !== 'engine_rejected').sort());
 });

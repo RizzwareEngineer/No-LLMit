@@ -6,6 +6,7 @@ import { TYPE } from '@/lib/type';
 import { animate, motion, useReducedMotion } from 'motion/react';
 import { GLIDE_MS, Segmented } from '@/components/Section';
 import BandTable from '@/components/BandTable';
+import { roundAway } from '@/lib/format';
 import LLMLogo from '@/components/LLMLogo';
 import { family, modelColor, openWeights } from '@/lib/families';
 import { ModelStats, chips, ciHalf, netColor, signed } from '@/lib/stats';
@@ -293,7 +294,7 @@ export default function CumulativeChart({
 
   const rate = metric === 'bb100';
   const unit = rate ? 'bb/100' : metric;
-  const fmt = (v: number) => (metric === 'chips' ? chips(Math.round(v)) : signed(v));
+  const fmt = (v: number) => (metric === 'chips' ? chips(roundAway(v)) : signed(v));
   const interactive = !mini;
   const byName = new Map([...everyone, ...models].map(m => [m.name, m]));
   const curveOf = (m: ModelStats, ev = false) => { const p = series(m, metric, bigBlind, ev); return timeline ? onTable(timeline, m.name, p, m.hands) : p; };
@@ -422,7 +423,7 @@ export default function CumulativeChart({
   const fs = TYPE.body * u;
   const ts = TYPE.body * u;
   const pillFont = `500 ${ts}px ${face.split('|')[0]}`;
-  const valueOf = (v: number) => (rate ? signed(Math.round(v), 0) : fmt(v));
+  const valueOf = (v: number) => (rate ? signed(roundAway(v), 0) : fmt(v));
   const ended = [...drawn].filter(([n, p]) => p.length && byName.has(n));
   const rankW = textW(digitsAs(String(ended.length)), pillFont);
   const labelW = Math.max(0, ...ended.map(([n, p]) => labelWidth({ rank: rankW, logo: Math.round(15 * u), name: textW(n, pillFont), value: textW(widestValue([valueOf(p.at(-1)![1])]), pillFont), gaps: PILL_GAPS })));

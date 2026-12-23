@@ -159,31 +159,31 @@ NOTES = {"decisions": DECISION_NOTES, "hands": HAND_NOTES, "seats": SEAT_NOTES, 
 
 STATUS_NOTES = {
     "ok": "The model's move was played. It may still have been retried (`retried`) or resized (`amount_adjusted`).",
-    "illegal": "Both replies were read but neither was a legal move; the engine played the fallback.",
-    "unparseable": "No move could be read from the final reply; the engine played the fallback.",
-    "timeout": "The turn ran out of time before a playable reply; a provider failure, not the model's choice.",
+    "illegal": "The last answer was read but was not a legal move; the engine played the fallback. A later try that got no answer does not count.",
+    "unparseable": "No move could be read from the last answer; the engine played the fallback. A later try that got no answer does not count.",
+    "timeout": "The first call ran out of time, so there was no reply; a provider failure, not the model's choice.",
     "api_error": "The provider failed (network, rate limit, server error); a provider failure.",
-    "service_error": "The model service failed or gave no answer the engine could use; a provider failure.",
+    "service_error": "The model service failed or gave no answer the engine could use; not the model's miss.",
     "engine_rejected": "The model service accepted the reply but the engine refused it; the engine played the fallback.",
 }
 PROBLEM_NOTES = {
     "no_action": "No ACTION line was found.",
-    "only_the_move": "The ACTION line held more than the move.",
-    "one_action": "The reply held more than one ACTION line.",
-    "too_long": "The reply was longer than three short lines.",
-    "cut_off": "The token limit cut the reply off before its end.",
+    "only_the_move": "The ACTION line was not only a move.",
+    "one_action": "The reply held more than one ACTION line, and they did not match.",
+    "too_long": "The reply was longer than 20,000 characters.",
+    "cut_off": "The reply did not end normally (the token limit or a provider's filter, for example) and was not complete.",
     "no_size": "A bet or raise gave no size.",
-    "one_number": "AMOUNT was not one whole number of chips.",
-    "not_chips": "AMOUNT was in big blinds, a multiple or a percentage, not chips.",
-    "two_sizes": "ACTION and AMOUNT gave two different sizes.",
+    "one_number": "A bet or raise size was not one whole number of chips.",
+    "not_chips": "A bet or raise size was in big blinds, a multiple or a percentage, not chips.",
+    "two_sizes": "The reply gave a bet or raise two different numbers, or a number and `all-in`.",
     "below_min": "The bet or raise was below the minimum.",
     "above_max": "The bet or raise was above the maximum (the stack).",
-    "only_all_in": "The only legal bet or raise was all-in, and the size was not the all-in total.",
+    "only_all_in": "The only legal bet or raise was all-in, and the reply did not give the all-in total.",
     "no_raise": "No bet or raise was legal.",
     "check_facing_bet": "Check while facing a bet.",
     "nothing_to_call": "Call with nothing to call.",
     "not_legal": "Any other move that was not on the legal list.",
-    "timeout": "The call ran out of time.",
+    "timeout": "The call, or the whole turn, ran out of time.",
     "api_error": "The provider failed.",
     "parser_error": "The reply parser itself failed (a service bug, not the model's miss).",
 }
@@ -333,7 +333,7 @@ code (engine/stats) the site's leaderboard runs, so the numbers match it.
 
 **Rule-following rate**: the share of decisions with `status = 'ok' AND NOT retried`, among decisions where a model call
 returned (`raw_reply IS NOT NULL OR rejected_reply IS NOT NULL`). Report provider failures
-(`status IN ('timeout', 'api_error', 'service_error')`) apart: they are the provider's misses, not the model's.
+(`status IN ('timeout', 'api_error', 'service_error')`) apart: they are not the model's misses.
 
 ```sql
 SELECT player,

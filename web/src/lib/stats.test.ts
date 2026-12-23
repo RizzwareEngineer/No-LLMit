@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { StatsResponse } from './stats';
-import { type ModelStats, bb100Among, bb100Of, chips, ciHalf, leaderBy, netColor, matchupField, ALL_TABLES, tableMatchups, modelSlug, noHandsRow } from './stats';
+import { type ModelStats, bb100Among, bb100Of, chips, ciHalf, leaderBy, netColor, matchupField, ALL_TABLES, tableMatchups, modelSlug, noHandsRow, statsFields } from './stats';
 
 const model = (m: Partial<ModelStats>) => m as ModelStats;
 const withCi = (bb100_ci: [number, number] | null) => ({ bb100_ci }) as ModelStats;
@@ -54,6 +54,16 @@ describe('the Matchups lineup', () => {
     expect(matchupField(STATS, undefined), 'nobody seated keeps every model with stats').toBe(STATS);
     expect(matchupField(STATS, [])).toBe(STATS);
     expect(matchupField([], undefined)).toEqual([]);
+  });
+
+  it('gives Matchups every seated model and the other cards those with stats, and nothing before the stats arrive', () => {
+    const data = { models: STATS, seated: SEATS, scope: { big_blind: 20, hands: 40 } } as unknown as StatsResponse;
+    const { models, field, muField, bigBlind, hands } = statsFields(data);
+    expect(names(muField)).toEqual(SEATS);
+    expect(names(field)).toEqual(['A', 'B']);
+    expect(models).toBe(STATS);
+    expect([bigBlind, hands]).toEqual([20, 40]);
+    expect(statsFields(null)).toEqual({ models: [], seated: undefined, field: [], muField: [], bigBlind: 10, hands: undefined });
   });
 });
 
