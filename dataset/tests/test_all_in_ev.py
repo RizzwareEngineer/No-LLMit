@@ -1,18 +1,14 @@
 import json
-import os
-import subprocess
 from collections import defaultdict
 
 import pytest
 
-from conftest import read, write_jsonl
+from conftest import FIX, read
 
 
-def test_the_dataset_all_in_ev_sums_to_what_engine_stats_reports(exported, tmp_path):
-    out, hands, _ = exported
-    path = write_jsonl(tmp_path / "hands.jsonl", hands)
-    run = subprocess.run([os.environ["HANDEV"], "-in", str(path), "-leaderboard"], capture_output=True, text=True, check=True)
-    board = {r["name"]: r for r in map(json.loads, run.stdout.splitlines())}
+def test_the_dataset_all_in_ev_sums_to_what_the_engine_reports_on_the_same_hands(exported):
+    out, _, _ = exported
+    board = json.loads((FIX / "engine_stats.json").read_text())
     ev, net, n = defaultdict(float), defaultdict(float), defaultdict(int)
     for s in read(out, "seats"):
         ev[s["player"]] += s["all_in_ev_net_bb"]

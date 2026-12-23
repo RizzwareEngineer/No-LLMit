@@ -57,6 +57,19 @@ def test_a_record_of_another_schema_is_refused_by_name_whatever_its_shape(tmp_pa
     assert err.splitlines()[1:] == [f"  {H2}: record schema {named}, only 3 is read"]
 
 
+@pytest.mark.parametrize("change, error", [
+    (lambda h: h.pop("aiev"), "no all-in EV for seat 0"),
+    (lambda h: h["aiev"].pop("1"), "no all-in EV for seat 1"),
+    (lambda h: h["result"]["showdown"][1].pop("hand"), "seat 1 shows a hand without a name"),
+    (lambda h: h["result"]["showdown"][1].update(hand=""), "seat 1 shows a hand without a name"),
+    (lambda h: h["seats"][2].update(name="A"), "two seats are named 'A'"),
+])
+def test_a_record_without_a_seats_all_in_ev_a_shown_hands_name_or_its_own_player_is_refused(tmp_path, capsys, change, error):
+    hands, prompts, systems = source()
+    change(hand(hands, ALLIN))
+    assert f"  {ALLIN}: {error}" in refused(tmp_path, capsys, hands, prompts, systems).splitlines()
+
+
 def test_a_payout_that_kept_an_uncalled_bet_is_refused(tmp_path, capsys):
     hands, prompts, systems = source()
     h = hand(hands, ALLIN)
