@@ -62,21 +62,16 @@ func NewGame(config GameConfig) *GameState {
 		}
 	}
 
-	gs := &GameState{
+	return &GameState{
 		Players:            players,
 		CommunityCards:     []Card{},
 		Pots:               []Pot{},
-		Street:             StreetPreflop,
-		ButtonIdx:          0,
 		CurrentPlayerIdx:   -1,
 		Stakes:             config.Stakes,
-		HandNumber:         0,
 		GameStartTime:      time.Now(),
 		deck:               NewDeck(config.Seed),
 		LLMActionsThisHand: []LLMAction{},
 	}
-
-	return gs
 }
 
 type ButtonCard struct {
@@ -87,53 +82,39 @@ type ButtonCard struct {
 func (gs *GameState) DetermineButton() []ButtonCard {
 	gs.deck.Shuffle()
 	cards := make([]ButtonCard, len(gs.Players))
-
-	highestIdx := 0
-	var highestCard Card
-
+	var highest Card
 	for i, p := range gs.Players {
 		card := gs.deck.Deal(1)[0]
-		cards[i] = ButtonCard{
-			PlayerName: p.Name,
-			Card:       card.String(),
-		}
-
-		if i == 0 || card.compareForButton(highestCard) > 0 {
-			highestCard = card
-			highestIdx = i
+		cards[i] = ButtonCard{PlayerName: p.Name, Card: card.String()}
+		if card.compareForButton(highest) > 0 {
+			highest, gs.ButtonIdx = card, i
 		}
 	}
-
-	gs.ButtonIdx = highestIdx
 	gs.deck.Shuffle()
-
 	return cards
 }
 
-func (gs *GameState) StartHand() error {
-	activeCount := 0
-	for _, p := range gs.Players {
-		if p.Stack > 0 {
-			activeCount++
-		}
-	}
-	if activeCount < 2 {
-		return fmt.Errorf("not enough players to start hand (need at least 2, have %d)", activeCount)
+func (gs *GameState) StartHand() error { return gs.startHand(nil) }
+
+func (gs *GameState) startHand(fixedDeck []Card) error {
+	if n := gs.count(func(p Player) bool { return p.Stack > 0 }); n < 2 {
+		return fmt.Errorf("not enough players to start hand (need at least 2, have %d)", n)
 	}
 
 	gs.HandNumber++
 	gs.deck.Shuffle()
+	if fixedDeck != nil {
+		gs.deck.cards = fixedDeck
+	}
 	gs.ClearHand()
-
 	if gs.HandNumber > 1 {
-		gs.rotateButton()
+		gs.ButtonIdx = gs.nextSeat(gs.ButtonIdx, Player.inHand)
 	}
 	gs.Street = StreetPreflop
-	gs.postBlinds()
+	small, big := gs.blindSeats()
+	gs.postBlinds(small, big)
 	gs.dealHoleCards()
-
-	_, bigBlind := gs.blindSeats()
-	gs.askNextAfter(bigBlind)
+	gs.askNextAfter(big)
 	return nil
 }
 
@@ -159,19 +140,11 @@ func (gs *GameState) nextSeat(from int, holds func(Player) bool) int {
 	return -1
 }
 
-func (gs *GameState) rotateButton() {
-	gs.ButtonIdx = gs.nextSeat(gs.ButtonIdx, Player.inHand)
-}
-
-func (gs *GameState) postBlinds() {
-	smallSeat, bigSeat := gs.blindSeats()
+func (gs *GameState) postBlinds(smallSeat, bigSeat int) {
 	small, big := &gs.Players[smallSeat], &gs.Players[bigSeat]
 	small.putIn(min(gs.Stakes.SmallBlind, small.Stack))
 	big.putIn(min(gs.Stakes.BigBlind, big.Stack))
-
-	gs.CurrentBet = gs.Stakes.BigBlind
-	gs.MinRaise = gs.Stakes.BigBlind
-
+	gs.CurrentBet, gs.MinRaise = gs.Stakes.BigBlind, gs.Stakes.BigBlind
 	gs.recordActionForLLMs(smallSeat, "post", small.CurrentBet)
 	gs.recordActionForLLMs(bigSeat, "post", big.CurrentBet)
 }
@@ -185,15 +158,10 @@ func (gs *GameState) blindSeats() (small, big int) {
 }
 
 func (gs *GameState) dealHoleCards() {
-	startIdx := (gs.ButtonIdx + 1) % len(gs.Players)
-
-	for round := 0; round < 2; round++ {
-		for i := 0; i < len(gs.Players); i++ {
-			idx := (startIdx + i) % len(gs.Players)
-			if gs.Players[idx].Status == PlayerFolded {
-				continue
-			}
-			gs.Players[idx].HoleCards = append(gs.Players[idx].HoleCards, gs.deck.Deal(1)[0])
+	n := len(gs.Players)
+	for i := range 2 * n {
+		if p := &gs.Players[(gs.ButtonIdx+1+i)%n]; p.inHand() {
+			p.HoleCards = append(p.HoleCards, gs.deck.Deal(1)...)
 		}
 	}
 }
@@ -208,14 +176,11 @@ func (gs *GameState) AdvanceStreet() {
 
 	switch gs.Street {
 	case StreetPreflop:
-		gs.Street = StreetFlop
-		gs.dealFlop()
+		gs.dealStreet(StreetFlop, 3)
 	case StreetFlop:
-		gs.Street = StreetTurn
-		gs.dealOne()
+		gs.dealStreet(StreetTurn, 1)
 	case StreetTurn:
-		gs.Street = StreetRiver
-		gs.dealOne()
+		gs.dealStreet(StreetRiver, 1)
 	case StreetRiver:
 		gs.finishHand()
 		return
@@ -225,14 +190,10 @@ func (gs *GameState) AdvanceStreet() {
 	gs.askNextAfter(gs.ButtonIdx)
 }
 
-func (gs *GameState) dealFlop() {
+func (gs *GameState) dealStreet(street Street, cards int) {
+	gs.Street = street
 	gs.deck.burn()
-	gs.CommunityCards = append(gs.CommunityCards, gs.deck.Deal(3)...)
-}
-
-func (gs *GameState) dealOne() {
-	gs.deck.burn()
-	gs.CommunityCards = append(gs.CommunityCards, gs.deck.Deal(1)[0])
+	gs.CommunityCards = append(gs.CommunityCards, gs.deck.Deal(cards)...)
 }
 
 func (gs *GameState) finishHand() {
@@ -265,14 +226,11 @@ func (gs *GameState) IsHandComplete() bool {
 }
 
 func (gs *GameState) IsWaitingForAction() bool {
-	return gs.CurrentPlayerIdx >= 0 && gs.CurrentPlayerIdx < len(gs.Players)
+	return gs.CurrentPlayerIdx >= 0
 }
 
 func (gs *GameState) NeedToAdvanceStreet() bool {
-	if gs.IsHandComplete() {
-		return false
-	}
-	return gs.isBettingRoundComplete()
+	return !gs.IsHandComplete() && gs.isBettingRoundComplete()
 }
 
 func (gs *GameState) RebuyBrokePlayers(stack int) []int {

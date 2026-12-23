@@ -42,8 +42,9 @@ func TestNextSeat(t *testing.T) {
 		}
 		gs.ButtonIdx = 4
 		gs.Players[0].Stack = 0
-		gs.ClearHand()
-		gs.rotateButton()
+		if err := gs.StartHand(); err != nil {
+			t.Fatal(err)
+		}
 		if gs.ButtonIdx != 2 {
 			t.Errorf("button at %d, want 2", gs.ButtonIdx)
 		}

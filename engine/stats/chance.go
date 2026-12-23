@@ -1,6 +1,7 @@
 package stats
 
 import (
+	"cmp"
 	"math"
 	"slices"
 
@@ -42,28 +43,13 @@ func Percents(shares []float64) []int {
 	for i := range order {
 		order[i] = i
 	}
-	slices.SortStableFunc(order, func(a, b int) int {
-		switch {
-		case rest[a] > rest[b]:
-			return -1
-		case rest[a] < rest[b]:
-			return 1
-		}
-		return 0
-	})
-	for k := 0; sum < 100; k = (k + 1) % len(order) {
-		out[order[k]]++
+	slices.SortStableFunc(order, func(a, b int) int { return cmp.Compare(rest[b], rest[a]) })
+	for k := 0; sum < 100; k++ {
+		out[order[k%len(order)]]++
 		sum++
 	}
-	for sum > 100 {
-		big := 0
-		for i := range out {
-			if out[i] > out[big] {
-				big = i
-			}
-		}
-		out[big]--
-		sum--
+	for ; sum > 100; sum-- {
+		out[slices.Index(out, slices.Max(out))]--
 	}
 	return out
 }

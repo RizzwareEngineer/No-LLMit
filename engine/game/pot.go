@@ -3,7 +3,6 @@ package game
 import (
 	"maps"
 	"slices"
-	"sort"
 )
 
 type Pot struct {
@@ -38,7 +37,7 @@ func (gs *GameState) calculatePots() {
 
 func SplitPots(put map[int]int, live []int) ([]Pot, []Uncalled) {
 	live = slices.Clone(live)
-	sort.SliceStable(live, func(i, j int) bool { return put[live[i]] < put[live[j]] })
+	slices.SortStableFunc(live, func(a, b int) int { return put[a] - put[b] })
 	top := live[len(live)-1]
 	matched := 0
 	for seat, c := range put {
@@ -102,10 +101,8 @@ func (gs *GameState) awardPots(ranks []int) []Winner {
 		}
 		potNumber++
 
-		n := len(gs.Players)
-		sort.Slice(potWinners, func(i, j int) bool {
-			return (potWinners[i]-gs.ButtonIdx-1+n)%n < (potWinners[j]-gs.ButtonIdx-1+n)%n
-		})
+		fromButton := func(seat int) int { return (seat - gs.ButtonIdx - 1 + len(gs.Players)) % len(gs.Players) }
+		slices.SortFunc(potWinners, func(a, b int) int { return fromButton(a) - fromButton(b) })
 
 		share := pot.Amount / len(potWinners)
 		oddChips := pot.Amount % len(potWinners)

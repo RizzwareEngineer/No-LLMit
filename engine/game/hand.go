@@ -161,16 +161,6 @@ func EvaluateHand(cards []Card) HandResult {
 	return decodeRank(HandRank(cards))
 }
 
-func CompareHands(a, b HandResult) int {
-	if a.HandRank > b.HandRank {
-		return 1
-	}
-	if a.HandRank < b.HandRank {
-		return -1
-	}
-	return 0
-}
-
 func BestAmong(seats, ranks, reuse []int) []int {
 	best := reuse[:0]
 	for _, seat := range seats {
@@ -214,18 +204,8 @@ func DescribeHand(result HandResult) string {
 }
 
 func rankName(r Rank) string {
-	switch r {
-	case Ace:
-		return "Ace"
-	case King:
-		return "King"
-	case Queen:
-		return "Queen"
-	case Jack:
-		return "Jack"
-	case Ten:
-		return "Ten"
-	default:
+	if r < Ten {
 		return r.String()
 	}
+	return []string{"Ten", "Jack", "Queen", "King", "Ace"}[r-Ten]
 }

@@ -12,38 +12,17 @@ const preflopSamples = 10000
 
 var boardAt = map[string]int{"preflop": 0, "flop": 3, "turn": 4}
 
-func needsEV(h history.HandRecord) bool {
-	if len(h.Actions) == 0 || len(h.Result.Showdown) < 2 || len(h.Board) != 5 {
-		return false
-	}
-	_, ok := boardAt[h.Actions[len(h.Actions)-1].Street]
-	return ok
-}
-
-func actualNets(h history.HandRecord) map[int]float64 {
+func AIEV(h history.HandRecord) map[int]float64 {
 	out := make(map[int]float64, len(h.Seats))
 	for _, s := range h.Seats {
 		out[s.Seat] = float64(h.Result.Net[s.Seat])
 	}
-	return out
-}
-
-func AIEV(h history.HandRecord) map[int]float64 {
-	out := actualNets(h)
-	if !needsEV(h) {
+	if len(h.Actions) == 0 || len(h.Result.Showdown) < 2 || len(h.Board) != 5 {
 		return out
 	}
-	known := boardAt[h.Actions[len(h.Actions)-1].Street]
-
-	contrib := contributions(h)
-	inShowdown := map[int]bool{}
-	for _, sd := range h.Result.Showdown {
-		inShowdown[sd.Seat] = true
-	}
-	for seat, c := range contrib {
-		if !inShowdown[seat] && h.Result.Net[seat] != -c {
-			return out
-		}
+	known, open := boardAt[h.Actions[len(h.Actions)-1].Street]
+	if !open {
+		return out
 	}
 
 	var holes [][]game.Card
@@ -59,6 +38,12 @@ func AIEV(h history.HandRecord) map[int]float64 {
 	board, err := parseCards(h.Board[:known])
 	if err != nil {
 		return out
+	}
+	contrib := contributions(h)
+	for seat, c := range contrib {
+		if !slices.Contains(seats, seat) && h.Result.Net[seat] != -c {
+			return out
+		}
 	}
 
 	pots, uncalled := game.SplitPots(contrib, seats)
