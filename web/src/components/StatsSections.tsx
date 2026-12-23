@@ -5,8 +5,8 @@ import { AboutPhoneScreen } from '@/components/about/screens';
 import { CARD, CARD_SHADOW, HEADER, TITLE } from '@/components/ui';
 import { currentScreen, setScreen } from '@/lib/paging';
 import CumulativeChart from '@/components/CumulativeChart';
-import { TABLE_VIEW, type TableView } from '@/components/StatsTable';
-import HeadToHead from '@/components/HeadToHead';
+import { TABLE_VIEW, type TableView } from '@/components/profiles/view';
+import PhoneMatchups from '@/components/matchups/PhoneMatchups';
 import { StatsMessage } from '@/components/StatsPanel';
 import { WINDOW } from '@/lib/statsScreens';
 import { syncAttrs } from '@/lib/timeline';
@@ -108,7 +108,7 @@ function PhoneStats({ stats: data, error, tables }: StatsProps) {
           <AtHand tl={tl} models={muModels} at={muAt}>
             {(ms, hand) => (
               <div {...syncAttrs(tl, hand)} data-mu-table={muTable} className="contents">
-                <HeadToHead key={muTable} models={ms} bigBlind={bigBlind} fitTo={muField.map(m => m.name)} leader={leaderAt(tl, ms, hand, muAt)?.m.name} phone />
+                <PhoneMatchups key={muTable} models={ms} bigBlind={bigBlind} seats={muField.map(m => m.name)} leader={leaderAt(tl, ms, hand, muAt)?.m.name} />
               </div>
             )}
           </AtHand>
