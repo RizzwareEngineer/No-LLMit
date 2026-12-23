@@ -1,6 +1,15 @@
 package game
 
-import "fmt"
+import (
+	"cmp"
+	"fmt"
+	"slices"
+)
+
+var (
+	rankTexts = []string{"2", "3", "4", "5", "6", "7", "8", "9", "T", "J", "Q", "K", "A"}
+	suitTexts = []string{"h", "d", "c", "s"}
+)
 
 type Suit int
 
@@ -11,9 +20,7 @@ const (
 	Spades
 )
 
-func (s Suit) String() string {
-	return []string{"h", "d", "c", "s"}[s]
-}
+func (s Suit) String() string { return suitTexts[s] }
 
 func CardStrings(cards []Card) []string {
 	out := make([]string, len(cards))
@@ -41,22 +48,7 @@ const (
 	Ace   Rank = 14
 )
 
-func (r Rank) String() string {
-	switch r {
-	case Ten:
-		return "T"
-	case Jack:
-		return "J"
-	case Queen:
-		return "Q"
-	case King:
-		return "K"
-	case Ace:
-		return "A"
-	default:
-		return fmt.Sprintf("%d", r)
-	}
-}
+func (r Rank) String() string { return rankTexts[r-Two] }
 
 type Card struct {
 	Rank Rank
@@ -67,79 +59,26 @@ func (c Card) String() string {
 	return c.Rank.String() + c.Suit.String()
 }
 
-func (s Suit) suitRank() int {
-	ranks := map[Suit]int{Spades: 4, Hearts: 3, Diamonds: 2, Clubs: 1}
-	return ranks[s]
-}
+var buttonSuitOrder = [...]int{Clubs: 1, Diamonds: 2, Hearts: 3, Spades: 4}
 
 func (c Card) compareForButton(other Card) int {
-	if c.Rank > other.Rank {
-		return 1
-	}
-	if c.Rank < other.Rank {
-		return -1
-	}
-	if c.Suit.suitRank() > other.Suit.suitRank() {
-		return 1
-	}
-	if c.Suit.suitRank() < other.Suit.suitRank() {
-		return -1
-	}
-	return 0
+	return cmp.Or(cmp.Compare(c.Rank, other.Rank), cmp.Compare(buttonSuitOrder[c.Suit], buttonSuitOrder[other.Suit]))
 }
 
 func ParseCard(s string) (Card, error) {
 	if len(s) < 2 {
 		return Card{}, fmt.Errorf("invalid card string: %s", s)
 	}
-
-	var rank Rank
-	rankStr := s[:len(s)-1]
-	switch rankStr {
-	case "2":
-		rank = Two
-	case "3":
-		rank = Three
-	case "4":
-		rank = Four
-	case "5":
-		rank = Five
-	case "6":
-		rank = Six
-	case "7":
-		rank = Seven
-	case "8":
-		rank = Eight
-	case "9":
-		rank = Nine
-	case "T", "10":
-		rank = Ten
-	case "J":
-		rank = Jack
-	case "Q":
-		rank = Queen
-	case "K":
-		rank = King
-	case "A":
-		rank = Ace
-	default:
-		return Card{}, fmt.Errorf("invalid rank: %s", rankStr)
+	rankText, suitText := s[:len(s)-1], s[len(s)-1:]
+	rank, suit := slices.Index(rankTexts, rankText), slices.Index(suitTexts, suitText)
+	if rankText == "10" {
+		rank = int(Ten - Two)
 	}
-
-	var suit Suit
-	suitStr := s[len(s)-1:]
-	switch suitStr {
-	case "h":
-		suit = Hearts
-	case "d":
-		suit = Diamonds
-	case "c":
-		suit = Clubs
-	case "s":
-		suit = Spades
-	default:
-		return Card{}, fmt.Errorf("invalid suit: %s", suitStr)
+	if rank < 0 {
+		return Card{}, fmt.Errorf("invalid rank: %s", rankText)
 	}
-
-	return Card{Rank: rank, Suit: suit}, nil
+	if suit < 0 {
+		return Card{}, fmt.Errorf("invalid suit: %s", suitText)
+	}
+	return Card{Rank: Two + Rank(rank), Suit: Suit(suit)}, nil
 }

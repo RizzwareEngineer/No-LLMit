@@ -13,23 +13,21 @@ func NewDeck(seed int64) *Deck {
 		seed = rand.Int63()
 	}
 	d := &Deck{
-		cards: make([]Card, 52),
-		index: 0,
+		cards: FullDeck(),
 		rng:   rand.New(rand.NewSource(seed)),
 	}
-	d.initCards()
 	d.Shuffle()
 	return d
 }
 
-func (d *Deck) initCards() {
-	i := 0
+func FullDeck() []Card {
+	cards := make([]Card, 0, 52)
 	for suit := Hearts; suit <= Spades; suit++ {
 		for rank := Two; rank <= Ace; rank++ {
-			d.cards[i] = Card{Rank: rank, Suit: suit}
-			i++
+			cards = append(cards, Card{Rank: rank, Suit: suit})
 		}
 	}
+	return cards
 }
 
 func (d *Deck) Shuffle() {

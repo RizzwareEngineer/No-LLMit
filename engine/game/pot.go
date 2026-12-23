@@ -3,7 +3,6 @@ package game
 import (
 	"maps"
 	"slices"
-	"sort"
 )
 
 type Pot struct {
@@ -29,7 +28,7 @@ func (gs *GameState) calculatePots() {
 	var live []int
 	for i, p := range gs.Players {
 		put[i] = p.TotalBetThisHand
-		if p.Status != PlayerFolded {
+		if p.inHand() {
 			live = append(live, i)
 		}
 	}
@@ -38,7 +37,7 @@ func (gs *GameState) calculatePots() {
 
 func SplitPots(put map[int]int, live []int) ([]Pot, []Uncalled) {
 	live = slices.Clone(live)
-	sort.SliceStable(live, func(i, j int) bool { return put[live[i]] < put[live[j]] })
+	slices.SortStableFunc(live, func(a, b int) int { return put[a] - put[b] })
 	top := live[len(live)-1]
 	matched := 0
 	for seat, c := range put {
@@ -74,7 +73,7 @@ func SplitPots(put map[int]int, live []int) ([]Pot, []Uncalled) {
 	return pots, uncalled
 }
 
-func (gs *GameState) SimplifiedPotCalculation() int {
+func (gs *GameState) PotTotal() int {
 	total := 0
 	for _, p := range gs.Players {
 		total += p.TotalBetThisHand
@@ -82,13 +81,13 @@ func (gs *GameState) SimplifiedPotCalculation() int {
 	return total
 }
 
-func (gs *GameState) collectBetsIntoPot() {
+func (gs *GameState) clearStreetBets() {
 	for i := range gs.Players {
 		gs.Players[i].CurrentBet = 0
 	}
 }
 
-func (gs *GameState) awardPots(communityCards []Card, evaluateFunc func([]Player, []Card, []int) []int) []Winner {
+func (gs *GameState) awardPots(ranks []int) []Winner {
 	var winners []Winner
 	for _, u := range gs.Uncalled {
 		gs.Players[u.PlayerIdx].Stack += u.Amount
@@ -96,26 +95,17 @@ func (gs *GameState) awardPots(communityCards []Card, evaluateFunc func([]Player
 
 	potNumber := 0
 	for _, pot := range gs.Pots {
-		if len(pot.EligiblePlayers) == 0 {
+		potWinners := BestAmong(pot.EligiblePlayers, ranks, nil)
+		if len(potWinners) == 0 {
 			continue
 		}
 		potNumber++
 
-		potWinners := slices.Clone(pot.EligiblePlayers)
-		if len(potWinners) > 1 {
-			potWinners = evaluateFunc(gs.Players, communityCards, pot.EligiblePlayers)
-		}
-		if len(potWinners) == 0 {
-			continue
-		}
-		n := len(gs.Players)
-		sort.Slice(potWinners, func(i, j int) bool {
-			return (potWinners[i]-gs.ButtonIdx-1+n)%n < (potWinners[j]-gs.ButtonIdx-1+n)%n
-		})
+		fromButton := func(seat int) int { return (seat - gs.ButtonIdx - 1 + len(gs.Players)) % len(gs.Players) }
+		slices.SortFunc(potWinners, func(a, b int) int { return fromButton(a) - fromButton(b) })
 
 		share := pot.Amount / len(potWinners)
 		oddChips := pot.Amount % len(potWinners)
-		eligible := slices.Clone(pot.EligiblePlayers)
 
 		for i, winnerIdx := range potWinners {
 			amount := share
@@ -128,20 +118,11 @@ func (gs *GameState) awardPots(communityCards []Card, evaluateFunc func([]Player
 			winners = append(winners, Winner{
 				PlayerIdx:       winnerIdx,
 				Amount:          amount,
-				EligiblePlayers: eligible,
+				EligiblePlayers: pot.EligiblePlayers,
 				PotNumber:       potNumber,
 			})
 		}
 	}
 
 	return winners
-}
-
-func (gs *GameState) resetPotsForNewHand() {
-	gs.Pots = []Pot{}
-	gs.Uncalled = nil
-	for i := range gs.Players {
-		gs.Players[i].TotalBetThisHand = 0
-		gs.Players[i].CurrentBet = 0
-	}
 }

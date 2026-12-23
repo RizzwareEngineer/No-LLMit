@@ -6,14 +6,8 @@ import (
 	"testing"
 )
 
-func fullDeck() []string {
-	d := &Deck{cards: make([]Card, 52)}
-	d.initCards()
-	return CardStrings(d.cards)
-}
-
 func TestStartHandWithDeckDealsTheGivenOrder(t *testing.T) {
-	order := fullDeck()
+	order := CardStrings(FullDeck())
 	gs := NewGame(GameConfig{PlayerNames: []string{"A", "B", "C"}, StartingStack: 100, Stakes: Stakes{SmallBlind: 1, BigBlind: 2}})
 	gs.ButtonIdx = 2
 	if err := gs.StartHandWithDeck(order); err != nil {
@@ -63,7 +57,7 @@ func TestStartHandWithDeckDealsTheGivenOrder(t *testing.T) {
 }
 
 func TestStartHandWithDeckRejectsABadDeck(t *testing.T) {
-	order := fullDeck()
+	order := CardStrings(FullDeck())
 	cases := map[string][]string{
 		"short":      order[:51],
 		"twice":      append(append([]string{}, order[:51]...), order[0]),

@@ -150,7 +150,7 @@ func ConvertGameState(gs *game.GameState) GameStatePayload {
 	return GameStatePayload{
 		HandNumber:       gs.HandNumber,
 		Street:           gs.Street.String(),
-		Pot:              gs.SimplifiedPotCalculation(),
+		Pot:              gs.PotTotal(),
 		CommunityCards:   game.CardStrings(gs.CommunityCards),
 		CurrentPlayerIdx: gs.CurrentPlayerIdx,
 		Players:          players,
@@ -166,7 +166,7 @@ func ConvertGameState(gs *game.GameState) GameStatePayload {
 
 func RunningOut(gs *game.GameState) bool {
 	return !gs.IsHandComplete() && !gs.IsWaitingForAction() &&
-		gs.CountActivePlayers() >= 2 && gs.CountActiveNonAllInPlayers() <= 1
+		gs.CountInHand() >= 2 && gs.CountAbleToAct() <= 1
 }
 
 func winChances(gs *game.GameState) []*int {

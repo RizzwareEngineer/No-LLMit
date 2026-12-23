@@ -33,8 +33,8 @@ func TestStreets(t *testing.T) {
 				t.Errorf("seat %d: bet %d, acted %v, closed %v, put in %d", i, p.CurrentBet, p.HasActedThisRound, p.RaiseClosed, p.TotalBetThisHand)
 			}
 		}
-		if gs.CurrentBet != 0 || gs.MinRaise != 10 || gs.SimplifiedPotCalculation() != 600 {
-			t.Errorf("bet to call %d, raise size %d, pot %d", gs.CurrentBet, gs.MinRaise, gs.SimplifiedPotCalculation())
+		if gs.CurrentBet != 0 || gs.MinRaise != 10 || gs.PotTotal() != 600 {
+			t.Errorf("bet to call %d, raise size %d, pot %d", gs.CurrentBet, gs.MinRaise, gs.PotTotal())
 		}
 	})
 	t.Run("an all-in call for exactly the bet ends the round when everyone else has acted", func(t *testing.T) {
@@ -64,6 +64,26 @@ func TestStreets(t *testing.T) {
 		playOut(t, gs)
 		if len(gs.CommunityCards) != 5 || stacksTotal(gs) != 1080 || gs.Players[0].Stack < 950 {
 			t.Errorf("board %v, %d chips in all (1080), the covering stack has %d (at least its uncalled 50 back)", gs.CommunityCards, stacksTotal(gs), gs.Players[0].Stack)
+		}
+	})
+	t.Run("a raise closed by a short all-in is open again on the next street", func(t *testing.T) {
+		gs := dealtAndPlayed(t, []int{1000, 30, 1000}, raiseTo(25), allInMove, callMove)
+		closed := !offers(gs, ActionRaise)
+		play(t, gs, callMove, streetMove, checkMove)
+		if !closed || gs.CurrentPlayerIdx != 0 || !offers(gs, ActionRaise) {
+			t.Errorf("closed before the flop: %v; on the flop player %d is offered %+v", closed, gs.CurrentPlayerIdx, gs.GetValidActions())
+		}
+	})
+	t.Run("clearing a hand keeps who the players are, their chips and their winnings", func(t *testing.T) {
+		gs := dealtAndPlayed(t, []int{1000, 1000, 1000}, raiseTo(60), foldMove, foldMove, streetMove)
+		gs.ClearHand()
+		want := []Player{
+			{ID: "1", Name: "A", Stack: 1015, HandStartStack: 1015, Winnings: 15, HoleCards: []Card{}},
+			{ID: "2", Name: "B", Stack: 995, HandStartStack: 995, Winnings: -5, HoleCards: []Card{}},
+			{ID: "3", Name: "C", Stack: 990, HandStartStack: 990, Winnings: -10, HoleCards: []Card{}},
+		}
+		if !reflect.DeepEqual(gs.Players, want) {
+			t.Errorf("players\n %+v\nwant\n %+v", gs.Players, want)
 		}
 	})
 	t.Run("the hand's action history is cleared once the hand ends", func(t *testing.T) {
