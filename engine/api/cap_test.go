@@ -142,16 +142,18 @@ func TestAnAnswerWithoutAttemptsCountsAsOneCallAndTheRestStaysSetAsideWhileTheTu
 		}
 		day := tbl.waitForBudget()
 		go tbl.playTurn(day)
+		counts := func(when string, held int) {
+			f := tbl.floor
+			f.countsMu.Lock()
+			defer f.countsMu.Unlock()
+			if f.calls != 1 || f.held != held {
+				t.Errorf("%s: %d calls, %d held; want 1 and %d", when, f.calls, f.held, held)
+			}
+		}
 		time.Sleep(tbl.floor.paced(thinkingDuration) - time.Millisecond)
-		synctest.Wait()
-		if f := tbl.floor; f.calls != 1 || f.held != 4 {
-			t.Errorf("while the turn thinks: %d calls, %d held; want 1 and 4", f.calls, f.held)
-		}
+		counts("while the turn thinks", 4)
 		time.Sleep(time.Minute)
-		synctest.Wait()
-		if f := tbl.floor; f.calls != 1 || f.held != 0 {
-			t.Errorf("after the turn: %d calls, %d held; want 1 and 0", f.calls, f.held)
-		}
+		counts("after the turn", 0)
 	})
 }
 
