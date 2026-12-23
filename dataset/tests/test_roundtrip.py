@@ -10,12 +10,12 @@ import pytest
 
 import export
 import hh
-from conftest import GENERATED, REPRO, all_sources, jsonl, read, run_export, schema1, schema2, systems
+from conftest import all_sources, jsonl, mock, read, run_export, saved_record, scripted, systems
 from replay import kind
-from rows import PROVIDER_FAILURES, SEP, hand_day, table_buy_in, when, word
-from schema import ATTEMPTS, DAY_TABLES
+from rows import hand_day, when, word
+from schema import DAY_TABLES
 
-DAYS = {"2026-10-09", "2026-11-02", "2026-11-03", "2026-12-02"}
+SCRIPTED_DAYS = {"2026-12-01", "2026-12-02", "2026-12-03"}
 VOCAB = {"fold", "check", "call", "bet", "raise", "all_in"}
 
 
@@ -26,25 +26,22 @@ def by(rows, key):
 def test_every_file_of_every_day_and_the_row_counts(exported):
     out, hands, prompts = exported
     days = {p.name[4:] for p in out.glob("day=*")}
-    assert days == DAYS
-    assert (out / ".exported-days").read_text().split() == sorted(DAYS)
+    assert days == SCRIPTED_DAYS | {hand_day(h) for h in hands}
+    assert (out / ".exported-days").read_text().split() == sorted(days)
     assert len(read(out, "hands")) == len(hands)
     assert len(read(out, "seats")) == sum(len(h["seats"]) for h in hands)
     assert len(read(out, "decisions")) == sum(len(h["actions"]) for h in hands)
-    assert len(read(out, "attempts")) == sum(len(a.get("attempts") or []) for h in hands if h["schema"] == 2 for a in h["actions"])
-    for d in ("2026-10-09", "2026-11-02", "2026-11-03"):
-        t = pq.read_table(out / f"day={d}" / "attempts.parquet")
-        assert t.num_rows == 0 and t.schema.equals(ATTEMPTS)
+    assert len(read(out, "attempts")) == sum(len(a["attempts"]) for h in hands for a in h["actions"])
     raw = [json.loads(line) for f in out.glob("day=*/hands.jsonl") for line in f.read_text().splitlines()]
     assert sorted(raw, key=lambda h: h["hand_id"]) == sorted(hands, key=lambda h: h["hand_id"])
 
 
-def test_schema_2_decisions_round_trip(exported):
+def test_decisions_round_trip(exported):
     out, hands, prompts = exported
     rows = by(read(out, "decisions"), "decision_id")
     texts = by(prompts, "prompt_id")
     seen = Counter()
-    for h in (h for h in hands if h["schema"] == 2):
+    for h in hands:
         for a in h["actions"]:
             r, p = rows[a["prompt_id"]], texts[a["prompt_id"]]
             atts = a["attempts"]
@@ -65,21 +62,23 @@ def test_schema_2_decisions_round_trip(exported):
             seen["sized"] += want in ("bet", "raise")
             if want != "all_in":
                 assert r["parsed_raise_to"] == (a["parsed"]["amount"] if want in ("bet", "raise") else None), a["prompt_id"]
-            assert r["raw_reply"] == p["attempts"][-1]["raw"] == p["raw_reply"]
+            assert r["raw_reply"] == p["attempts"][-1]["raw"] == (p["raw_reply"] or None)
             assert r["reasoning_text"] == p["attempts"][-1]["reasoning"]
             assert r["model_latency_ms"] == final["latency_ms"] and r["generation_id"] == final["generation_id"]
             assert r["finish_reason"] == final["finish_reason"]
             for k in ("tokens_in", "tokens_out", "reasoning_tokens", "cached_tokens"):
                 got = [x[k] for x in atts if x[k] is not None]
                 assert r[k] == (sum(got) if got else None), k
-            assert r["cost_usd"] == pytest.approx(sum(x["cost_usd"] for x in atts))
+            costs = [x["cost_usd"] for x in atts if x["cost_usd"] is not None]
+            assert r["cost_usd"] == (pytest.approx(sum(costs)) if costs else None)
+            seen["cost partly unknown"] += 0 < len(costs) < len(atts)
             if a["retried"]:
                 seen["retried"] += 1
                 assert r["rejected_reply"] == p["attempts"][0]["raw"] and r["rejection_reason"] == atts[0]["problem_code"]
                 assert r["retry_prompt"] == p["retry_prompt"]
             else:
                 assert r["rejected_reply"] is r["rejection_reason"] is r["retry_prompt"] is None
-    assert seen["retried"] >= 2 and seen["sized"] >= 2, seen
+    assert seen["retried"] == 3 and seen["sized"] >= 2 and seen["cost partly unknown"] == 1, seen
 
 
 def test_attempt_rows_round_trip(exported):
@@ -87,7 +86,7 @@ def test_attempt_rows_round_trip(exported):
     rows = {(a["decision_id"], a["attempt"]): a for a in read(out, "attempts")}
     texts = by(prompts, "prompt_id")
     checked = 0
-    for h in (h for h in hands if h["schema"] == 2):
+    for h in hands:
         for a in h["actions"]:
             for at in a["attempts"]:
                 checked += 1
@@ -103,7 +102,7 @@ def test_attempt_rows_round_trip(exported):
 
 
 def test_an_attempt_keeps_its_provider_retries_and_its_timed_out_flag_as_two_separate_facts(tmp_path):
-    hands, prompts, system_rows = schema2()
+    hands, prompts, system_rows = scripted()
     retried, timed_out = hands[0]["actions"][0], hands[0]["actions"][1]
     retried["attempts"][0].update(provider_retries=2, timed_out=False)
     timed_out["attempts"][1].update(provider_retries=0, timed_out=True)
@@ -112,50 +111,63 @@ def test_an_attempt_keeps_its_provider_retries_and_its_timed_out_flag_as_two_sep
     rows = {(a["decision_id"], a["attempt"]): (a["provider_retries"], a["timed_out"]) for a in read(out, "attempts")}
     assert rows.pop((retried["prompt_id"], 1)) == (2, False)
     assert rows.pop((timed_out["prompt_id"], 2)) == (0, True)
+    assert rows.pop((hands[3]["actions"][2]["prompt_id"], 1)) == (0, True)
     assert rows and set(rows.values()) == {(0, False)}
 
 
-def test_schema_1_columns_it_cannot_fill_are_null(exported):
-    out, hands, prompts = exported
-    rows = by(read(out, "decisions"), "decision_id")
-    texts = by(prompts, "prompt_id")
-    seen = Counter()
-    for h in (h for h in hands if h["schema"] == 1):
-        for a in h["actions"]:
-            r = rows[a["prompt_id"]]
-            for k in ("decided_at", "model_requested", "reasoning_text", "rejection_reason", "fallback_reason",
-                      "finish_reason", "model_latency_ms", "cached_tokens", "generation_id", "served_matches_requested"):
-                assert r[k] is None, (a["prompt_id"], k)
-            retried = a.get("retried") or False
-            placeholder = a["status"] == "unparseable" or (a["status"] in PROVIDER_FAILURES and not retried)
-            if placeholder:
-                seen["placeholder"] += 1
-                assert r["parsed_action"] is r["parsed_raise_to"] is r["parsed_reason"] is None, a["prompt_id"]
-            else:
-                assert r["parsed_action"] == word(a["parsed"]["action"], {kind(x["type"]) for x in a["legal_actions"]})
-                assert r["parsed_reason"] == a["parsed"]["reason"]
-            raw = texts[a["prompt_id"]]["raw_reply"]
-            if retried:
-                seen["retried"] += 1
-                first, _, second = raw.partition(SEP)
-                assert r["rejected_reply"] == first and r["raw_reply"] == (second or None)
-            else:
-                assert r["rejected_reply"] is None and r["raw_reply"] == (raw or None)
-            assert r["turn_latency_ms"] == (None if a["status"] == "service_error" else a["latency_ms"])
-            assert r["model_served"] == (a.get("model") or next(s for s in h["seats"] if s["seat"] == a["seat"]).get("model"))
-    assert seen["placeholder"] > 10 and seen["retried"] > 10
-    hand_rows = by(read(out, "hands"), "hand_id")
-    for h in (h for h in hands if h["schema"] == 1):
-        assert hand_rows[h["hand_id"]]["engine_commit"] is None and hand_rows[h["hand_id"]]["record_schema"] == 1
-        assert hand_rows[h["hand_id"]]["table_buy_in"] is None
-    assert hand_rows["tbl_5c4e2a7f91d03b68-000003"]["engine_commit"] == "0123abcd"
+def test_a_service_error_leaves_the_reply_the_move_and_the_tokens_unknown_not_zero(tmp_path):
+    saved = saved_record("won_by_folds_after_a_service_error")
+    failed = next(a for a in saved["p_hand"]["actions"] if a["status"] == "service_error")
+    assert failed["attempts"] == [] and not {"model", "upstream_provider", "prompt_version"} & set(failed)
+    out = tmp_path / "out"
+    export.export([saved["p_hand"]], saved["p_prompts"], export.known_systems(str(out), systems()), str(out))
+    r = by(read(out, "decisions"), "decision_id")[failed["prompt_id"]]
+    for k in ("raw_reply", "reasoning_text", "rejected_reply", "rejection_reason", "retry_prompt", "parsed_action",
+              "parsed_raise_to", "parsed_reason", "finish_reason", "generation_id", "model_served", "upstream_provider",
+              "served_matches_requested", "tokens_in", "tokens_out", "reasoning_tokens", "cached_tokens", "cost_usd",
+              "turn_latency_ms", "model_latency_ms"):
+        assert r[k] is None, k
+    assert r["error"] and r["fallback_reason"] and r["amount_adjusted"] is False and r["retried"] is False
+    assert r["prompt_version"] == saved["p_hand"]["config"]["prompt_version"]
+    assert not [x for x in read(out, "attempts") if x["decision_id"] == failed["prompt_id"]]
 
 
-def test_schema_1_buy_in_comes_from_the_table_key():
-    h = {"config": {"small_blind": 5, "big_blind": 10}, "table_key": "5-10-200bb"}
-    assert table_buy_in(h) == 2000
-    assert table_buy_in({**h, "table_key": None}) is None
-    assert table_buy_in({**h, "config": {**h["config"], "starting_stack": 1000}}) == 1000
+def test_a_call_that_never_named_a_model_or_a_host_leaves_both_unknown(tmp_path):
+    saved = saved_record("won_by_folds_after_a_service_error")
+    h = saved["p_hand"]
+    a = next(a for a in h["actions"] if a["attempts"])
+    a.pop("model", None)
+    a.pop("upstream_provider", None)
+    for at in a["attempts"]:
+        at.update(model=None, upstream_provider=None)
+    out = tmp_path / "out"
+    export.export([h], saved["p_prompts"], export.known_systems(str(out), systems()), str(out))
+    r = by(read(out, "decisions"), "decision_id")[a["prompt_id"]]
+    assert r["model_served"] is r["upstream_provider"] is r["served_matches_requested"] is None
+    assert r["raw_reply"] and r["model_requested"] == a["model_requested"]
+    called = [x for x in read(out, "attempts") if x["decision_id"] == a["prompt_id"]]
+    assert called and all(x["model_served"] is x["upstream_provider"] is None for x in called)
+
+
+def test_a_hand_without_a_decision_because_the_blinds_put_everybody_all_in(tmp_path):
+    h = json.loads(json.dumps(HEADS_UP))
+    h["actions"] = []
+    for seat, stack in zip(h["seats"], (10, 5), strict=True):
+        seat["stack_start"] = stack
+        del seat["model"]
+    h["result"].update(net={"0": 5, "1": -5}, uncalled=[{"seat": 0, "amount": 5}],
+                       pots=[{"amount": 10, "winner_seat": 0, "eligible_seats": [1, 0], "pot_number": 1}])
+    out = tmp_path / "out"
+    export.export([h], [], export.known_systems(str(out), systems()), str(out))
+    row = read(out, "hands")[0]
+    assert (row["n_decisions"], row["prompt_version"], row["engine_commit"], row["pot"], row["showdown"]) == (0, "v1", None, 10, True)
+    assert [(s["contributed"], s["won"], s["net"], s["model_served"], s["model_requested"]) for s in read(out, "seats")] == [
+        (5, 10, 5, None, None), (5, 0, -5, None, None)]
+    for name in ("decisions", "attempts"):
+        table = pq.read_table(out / f"day={hand_day(h)}" / f"{name}.parquet")
+        assert table.num_rows == 0 and table.schema.equals(DAY_TABLES[name])
+    text = (out / f"day={hand_day(h)}" / "pokerstars.txt").read_text()
+    assert "Uncalled bet (5) returned to Ada" in text and "Ada collected 10 from pot" in text
 
 
 def test_parsed_and_played_vocabulary(exported):
@@ -183,7 +195,6 @@ def test_nets_chips_and_returned_chips(exported):
     out, hands, _ = exported
     seats = read(out, "seats")
     decisions = read(out, "decisions")
-    anomalous = {h["hand_id"] for h in read(out, "hands") if h["payout_anomaly"]}
     net = Counter()
     for s in seats:
         net[s["hand_id"]] += s["net"]
@@ -205,10 +216,11 @@ def test_nets_chips_and_returned_chips(exported):
     returned = Counter()
     for (hid, _), street in totals.items():
         ranked = sorted(street.values(), reverse=True) + [0]
-        if ranked[0] > ranked[1] and hid not in anomalous:
+        if ranked[0] > ranked[1]:
             seat = next(k for k, v in street.items() if v == ranked[0])
             returned[(hid, seat)] += ranked[0] - ranked[1]
-    assert sum(returned.values()) > 0 and anomalous == {"tbl_a00000-000004"}
+    assert returned == {(h["hand_id"], u["seat"]): u["amount"] for h in hands for u in h["result"]["uncalled"]}
+    assert returned[("tbl_5c4e2a7f91d03b68-000005", 4)] == 120
     for s in seats:
         k = (s["hand_id"], s["seat"])
         assert added[k] + s["blind_posted"] - returned[k] == s["contributed"], k
@@ -225,15 +237,16 @@ def test_hand_results_on_decisions_are_copied_from_seats(exported):
 def test_pot_and_pots(exported):
     out, hands, _ = exported
     rows = by(read(out, "hands"), "hand_id")
-    split = rows["tbl_gen001-000002"]["pots"]
-    assert split[0] == {"amount": 250, "eligible_seats": [3, 5, 1, 2], "winner_seats": [2, 3, 5, 1]}
-    assert [p["winner_seats"] for p in split] == [[2, 3, 5, 1], [2, 5, 1], [2, 1]]
+    assert rows["tbl_5c4e2a7f91d03b68-000004"]["pots"] == [
+        {"amount": 16, "eligible_seats": [2, 0, 3], "winner_seats": [2]},
+        {"amount": 13, "eligible_seats": [0, 3], "winner_seats": [3, 0]}]
     seats = Counter()
     for s in read(out, "seats"):
         seats[s["hand_id"]] += s["contributed"]
     for hid, r in rows.items():
         assert r["pot"] == seats[hid]
-        assert sum(p["amount"] for p in r["pots"]) == sum(p["amount"] for p in by_id(hands)[hid]["result"]["pots"])
+        assert r["pot"] == sum(p["amount"] for p in r["pots"]) == sum(p["amount"] for p in by_id(hands)[hid]["result"]["pots"])
+        assert r["engine_commit"] == by_id(hands)[hid]["config"]["engine_commit"]
         assert r["n_decisions"] == len(by_id(hands)[hid]["actions"]) and r["players_dealt"] == len(by_id(hands)[hid]["seats"])
 
 
@@ -246,8 +259,10 @@ def test_prompt_versions(exported):
     rows = by(pq.read_table(out / "prompt_versions.parquet").to_pylist(), "prompt_version")
     v2 = rows["c8afdf7"]
     assert v2["system_prompt"].startswith("You are an expert") and v2["temperature"] == 0.7 and v2["retry_limit"] == 1
-    assert (v2["first_day"], v2["last_day"], v2["hands"]) == ("2026-12-02", "2026-12-02", 3)
-    assert rows["d7fd8ae"]["temperature"] is None and rows["d7fd8ae"]["hands"] == 40
+    assert (v2["first_day"], v2["last_day"], v2["hands"]) == ("2026-12-01", "2026-12-03", 5)
+    mocked = mock()[0]
+    version = rows[mocked[0]["config"]["prompt_version"]]
+    assert version["temperature"] is None and version["hands"] == len(mocked)
     assert [json.loads(line) for line in (out / "prompt_versions.jsonl").read_text().splitlines()] == \
         pq.read_table(out / "prompt_versions.parquet").to_pylist()
 
@@ -315,11 +330,11 @@ def test_pokerstars_matches_the_decisions_table(exported):
             assert (added, street_total, allin) == (d["chips_added"], d["street_total"], d["is_all_in"]), d["decision_id"]
             assert status == d["status"], d["decision_id"]
             fallbacks += status != "ok"
-    assert fallbacks > 10
+    assert fallbacks == 4
 
 
 def test_supabase_loader_pages_and_counts_voided_hands(monkeypatch):
-    hs, ps = jsonl(GENERATED / "hands.jsonl"), jsonl(GENERATED / "prompts.jsonl")
+    hs, ps = mock()
     ps[0]["retry_prompt"] = "F"
     voided = [{"hand_id": "tbl_x-000007", "started_at": "2026-11-02T15:00:00Z"},
               {"hand_id": "tbl_x-000008", "started_at": "2026-11-02T16:00:00Z"}]
@@ -392,8 +407,7 @@ def test_get_retries_a_dropped_connection_and_a_server_error_but_not_a_client_er
 
 
 def test_export_without_day_goes_one_day_at_a_time(monkeypatch, tmp_path, capsys):
-    hs, ps = schema1()
-    hs = [h for h in hs if h["hand_id"].startswith("tbl_gen")]
+    hs, ps, _ = scripted()
     first = min(hh.start_order(h) for h in hs)[0]
     loaded = []
 
@@ -423,10 +437,10 @@ def test_a_re_export_removes_a_local_day_left_with_no_hands(tmp_path):
     hs, ps, sy = all_sources()
     out = tmp_path / "out"
     export.export(hs, ps, export.known_systems(str(out), sy), str(out))
-    assert (out / "day=2026-11-03").exists()
-    keep = [h for h in hs if hand_day(h) != "2026-11-03"]
-    export.export(keep, ps, export.known_systems(str(out), sy), str(out), window=["2026-11-02", "2026-11-03"])
-    assert not (out / "day=2026-11-03").exists() and (out / "day=2026-11-02").exists() and (out / "day=2026-12-02").exists()
+    assert (out / "day=2026-12-01").exists()
+    keep = [h for h in hs if hand_day(h) != "2026-12-01"]
+    export.export(keep, ps, export.known_systems(str(out), sy), str(out), window=["2026-12-01", "2026-12-02"])
+    assert not (out / "day=2026-12-01").exists() and (out / "day=2026-12-02").exists() and (out / "day=2026-12-03").exists()
 
 
 def test_stars_hand_number_fits_64_bits_for_long_table_ids():
@@ -436,52 +450,12 @@ def test_stars_hand_number_fits_64_bits_for_long_table_ids():
     assert 0 < hh.stars_hand_number(long) < 2**63
 
 
-def test_engine_payout_hands_carry_a_note(exported, capsys):
-    out, _, _ = exported
-    text = (out / "day=2026-11-03" / "pokerstars.txt").read_text()
-    assert "#note tbl_a00000-000004: engine payout" in text
-    assert "P0 collected 23 from pot" in text and "returned to P2" not in text.split("000004")[1].split("PokerStars")[0]
-    rows = by(read(out, "hands"), "hand_id")
-    assert rows["tbl_a00000-000004"]["payout_anomaly"].startswith("engine payout: uncalled chips (2)")
-    assert sum(r["payout_anomaly"] is not None for r in rows.values()) == 1
-    hh.hands_to_text(jsonl(REPRO))
-    assert "1 hand(s) carry a #note" in capsys.readouterr().err
-
-
-def test_fold_out_returns_what_the_winner_did_not_cover(tmp_path):
-    h = json.loads(json.dumps(next(x for x in jsonl(REPRO) if x["hand_id"] == "tbl_a00000-000004")))
-    h["hand_id"], h["hand_number"], h["board"] = "tbl_a00000-000099", 99, ["Qc", "5s", "Th"]
-    h["result"] = {"pots": [{"amount": 28, "winner_seat": 0}], "showdown": [], "net": {"0": 20, "1": -10, "2": -10}}
-    first = h["actions"][0]
-
-    def act(n, street, seat, applied, to_call, stack, pot):
-        return {**first, "n": n, "street": street, "seat": seat, "player": f"P{seat}", "to_call": to_call,
-                "stack_before": stack, "pot_before": pot, "prompt_id": f"tbl_a00000-000099-{n:02d}",
-                "legal_actions": [applied], "parsed": {"action": applied["type"], "amount": applied.get("amount", 0), "reason": "r"},
-                "applied": applied}
-
-    h["actions"] = [{**first, "prompt_id": "tbl_a00000-000099-01"},
-                    act(2, "preflop", 1, {"type": "CALL", "amount": 5}, 5, 103, 23),
-                    act(3, "preflop", 2, {"type": "CHECK"}, 0, 223, 28),
-                    act(4, "flop", 1, {"type": "FOLD"}, 0, 98, 28),
-                    act(5, "flop", 2, {"type": "FOLD"}, 0, 223, 28)]
-    prompts = [{"prompt_id": a["prompt_id"], "n": a["n"], "prompt": "P", "raw_reply": "R"} for a in h["actions"]]
-    out = tmp_path / "out"
-    export.export([h], prompts, export.known_systems(str(out), systems()), str(out))
-    hand = read(out, "hands")[0]
-    assert hand["payout_anomaly"] == "engine payout: uncalled chips (4) were not returned; collected amounts follow the engine"
-    assert hand["pot"] == 28
-    assert {s["seat"]: s["contributed"] for s in read(out, "seats")} == {0: 8, 1: 10, 2: 10}
-    text = (out / f"day={hand_day(h)}" / "pokerstars.txt").read_text()
-    assert "#note tbl_a00000-000099: engine payout: uncalled chips (4)" in text and "P0 collected 28 from pot" in text
-
-
-def _at_table(hand, prompts, table_id, key, sb, bb):
+def _at_table(hand, prompts, table_id, key, buy_in):
     h = json.loads(json.dumps(hand))
     old = h["hand_id"]
     h["table_id"], h["table_key"] = table_id, key
     h["hand_id"] = f"{table_id}-{h['hand_number']:06d}"
-    h["config"].update(small_blind=sb, big_blind=bb)
+    h["config"]["starting_stack"] = buy_in
     for a in h["actions"]:
         a["prompt_id"] = h["hand_id"] + a["prompt_id"][len(old):]
     ps = [{**p, "prompt_id": h["hand_id"] + p["prompt_id"][len(old):]} for p in prompts if p["prompt_id"].startswith(old + "-")]
@@ -489,16 +463,16 @@ def _at_table(hand, prompts, table_id, key, sb, bb):
 
 
 def test_tables_dealing_at_once_stay_apart(tmp_path):
-    src, prompts = jsonl(GENERATED / "hands.jsonl"), jsonl(GENERATED / "prompts.jsonl")
-    a, pa_ = _at_table(src[11], prompts, "tbl_1111111111111111", "5-10-100bb", 5, 10)
-    b, pb = _at_table(src[11], prompts, "tbl_2222222222222222", "5-10-200bb", 5, 10)
-    old = {k: v for k, v in src[1].items() if k != "table_key"}
-    old_prompts = [p for p in prompts if p["prompt_id"].startswith(old["hand_id"] + "-")]
+    src, prompts = mock()
+    a, pa_ = _at_table(src[11], prompts, "tbl_1111111111111111", "5-10-100bb", 1000)
+    b, pb = _at_table(src[11], prompts, "tbl_2222222222222222", "5-10-200bb", 2000)
+    c = src[1]
+    pc = [p for p in prompts if p["prompt_id"].startswith(c["hand_id"] + "-")]
     out = tmp_path / "out"
-    export.export([a, b, old], pa_ + pb + old_prompts, export.known_systems(str(out), systems()), str(out))
+    export.export([a, b, c], pa_ + pb + pc, export.known_systems(str(out), systems()), str(out))
     hands = read(out, "hands")
     assert sorted((h["hand_id"], h["table_key"], h["table_buy_in"]) for h in hands) == sorted(
-        [(a["hand_id"], "5-10-100bb", 1000), (b["hand_id"], "5-10-200bb", 2000), (old["hand_id"], None, None)])
+        [(a["hand_id"], "5-10-100bb", 1000), (b["hand_id"], "5-10-200bb", 2000), (c["hand_id"], "5-10-200bb", 2000)])
     for name in ("seats", "decisions"):
         assert {r["hand_id"]: r["table_key"] for r in read(out, name)} == {h["hand_id"]: h["table_key"] for h in hands}
     text = (out / f"day={hand_day(a)}" / "pokerstars.txt").read_text()
@@ -512,17 +486,18 @@ def test_the_export_runs_twice_into_one_folder_and_gives_the_same_tables(tmp_pat
     first = {n: read(out, n) for n in DAY_TABLES}
     run_export(tmp_path, hs, ps, sy, out=out)
     assert {n: read(out, n) for n in DAY_TABLES} == first
-    assert Path(out / "prompt_versions.jsonl").read_text().count("\n") == 4
+    assert Path(out / "prompt_versions.jsonl").read_text().count("\n") == 3
 
 
 HEADS_UP = {
-    'schema': 2,
+    'schema': 3,
     'hand_id': 'tbl_b00000-000002',
     'table_id': 'tbl_b00000',
+    'table_key': '5-10-200bb',
     'hand_number': 2,
     'started_at': '2026-12-04T17:48:57.850309111Z',
     'ended_at': '2026-12-04T17:48:57.850400211Z',
-    'config': {'small_blind': 5, 'big_blind': 10, 'provider': 'test', 'prompt_version': 'v1', 'memory': 'none', 'engine_commit': ''},
+    'config': {'small_blind': 5, 'big_blind': 10, 'starting_stack': 2000, 'provider': 'test', 'prompt_version': 'v1', 'memory': 'none', 'engine_commit': ''},
     'button_seat': 1,
     'seats': [{'seat': 0, 'name': 'Ada', 'model': 'model-Ada', 'model_requested': None, 'position': 'BB', 'stack_start': 2000, 'hole_cards': ['6h', '7d']},
               {'seat': 1, 'name': 'Bo', 'model': 'model-Bo', 'model_requested': None, 'position': 'BTN', 'stack_start': 2000, 'hole_cards': ['Qh', '9d']}],
@@ -586,7 +561,7 @@ HEADS_UP = {
          'model': 'model-Bo', 'decided_at': '2026-12-04T17:48:57.850388051Z', 'model_requested': None, 'error': None, 'fallback_reason': None,
          'attempts': []},
     ],
-    'result': {'pots': [{'amount': 140, 'winner_seat': 0, 'eligible_seats': [0, 1], 'pot_number': 1}], 'showdown': [{'seat': 0, 'hole_cards': ['6h', '7d']},
+    'result': {'pots': [{'amount': 140, 'winner_seat': 0, 'eligible_seats': [0, 1], 'pot_number': 1}], 'uncalled': [], 'showdown': [{'seat': 0, 'hole_cards': ['6h', '7d']},
               {'seat': 1, 'hole_cards': ['Qh', '9d']}], 'net': {'0': 70, '1': -70}},
 }
 HEADS_UP_PROMPTS = [
