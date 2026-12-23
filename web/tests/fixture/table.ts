@@ -1,5 +1,5 @@
 import { type Page, expect, test } from '@playwright/test';
-import type { SnapshotPayload, SnapshotTable, StreamFrame } from '../../src/lib/contract';
+import type { SnapshotPayload, SnapshotTable, StatsPayload, StreamFrame } from '../../src/lib/contract';
 import { CROWD_ENGINE_URL, ENGINE_URL, FROZEN_URL, STATS_ENGINE_URL } from './ports';
 
 const RANKS: Record<string, string> = { A: 'Ace', K: 'King', Q: 'Queen', J: 'Jack', T: '10' };
@@ -50,7 +50,7 @@ export async function frozenSnapshot(): Promise<SnapshotPayload> {
   return frame.payload as SnapshotPayload;
 }
 
-export async function engineSnapshot(engine = ENGINE_URL): Promise<SnapshotPayload> {
+async function streamPayload(engine: string, type: StreamFrame['type']): Promise<unknown> {
   const controller = new AbortController();
   const response = await fetch(`${engine}/stream`, { signal: controller.signal });
   const reader = response.body!.getReader();
@@ -59,13 +59,20 @@ export async function engineSnapshot(engine = ENGINE_URL): Promise<SnapshotPaylo
   for (;;) {
     const { value } = await reader.read();
     text += decoder.decode(value, { stream: true });
-    const end = text.indexOf('\n\n');
-    if (end >= 0) {
-      controller.abort();
-      return (JSON.parse(text.slice(0, end).replace(/^data: /, '')) as StreamFrame).payload as SnapshotPayload;
+    for (let end = text.indexOf('\n\n'); end >= 0; end = text.indexOf('\n\n')) {
+      const data = text.slice(0, end);
+      text = text.slice(end + 2);
+      const frame = data.startsWith('data: ') ? JSON.parse(data.slice(6)) as StreamFrame : null;
+      if (frame?.type === type) {
+        controller.abort();
+        return frame.payload;
+      }
     }
   }
 }
+
+export const engineSnapshot = (engine = ENGINE_URL) => streamPayload(engine, 'snapshot') as Promise<SnapshotPayload>;
+export const engineStats = (engine: string) => streamPayload(engine, 'stats') as Promise<StatsPayload>;
 
 export function readTable(page: Page): Promise<DrawnTable> {
   return page.evaluate(() => {

@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 
 RECORD_SCHEMA = 3
+NO_ANSWER = ("timeout", "api_error")
 STREET_CARDS = {"preflop": 0, "flop": 3, "turn": 4, "river": 5}
 
 
@@ -190,9 +191,9 @@ def check(hands, prompts_by_id, systems, seen, allow_empty_system_prompt=False):
                 problems.append(f"{hid}: no prompt row for decision {a['prompt_id']}")
             if a["status"] == "ok" and not agrees(a["parsed"], a["applied"]):
                 problems.append(f"{a['prompt_id']}: status ok but parsed {a['parsed']} and applied {a['applied']} disagree")
-            final = a["attempts"][-1] if a["attempts"] else None
-            if final is not None and not same_move(a["parsed"], final["parsed"]):
-                problems.append(f"{a['prompt_id']}: parsed {a['parsed']} is not the final attempt's parsed {final['parsed']}")
+            answers = [None] + [at["parsed"] for at in a["attempts"] if at["problem_code"] not in NO_ANSWER]
+            if a["attempts"] and not same_move(a["parsed"], answers[-1]):
+                problems.append(f"{a['prompt_id']}: parsed {a['parsed']} is not the last answer's parsed {answers[-1]}")
             version = a.get("prompt_version") or h["config"]["prompt_version"]
             if not allow_empty_system_prompt and not system_text(systems, version):
                 empty.setdefault(version, a["prompt_id"])

@@ -9,3 +9,4 @@ export const MUTED_RGBA = 'rgba(55, 53, 47, 0.72)';
 export const BLUE = 'rgb(31, 111, 196)';
 export const WIN = 'var(--win)';
 export const LOSS = 'var(--loss)';
+export const CARD_BACK = 'rounded card-back shadow-[0_0_0_1px_rgba(255,255,255,0.85),0_1px_2px_rgba(15,15,15,0.25)]';

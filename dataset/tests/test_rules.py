@@ -108,11 +108,11 @@ def test_an_ok_decision_whose_parsed_and_applied_moves_disagree_is_refused(tmp_p
     assert f"{H1}-01: status ok but parsed" in err and "disagree" in err
 
 
-def test_a_decision_whose_parsed_is_not_its_final_attempts_is_refused(tmp_path, capsys):
+def test_a_decision_whose_parsed_is_not_its_last_answers_is_refused(tmp_path, capsys):
     hands, prompts, systems = source()
     hand(hands, H2)["actions"][2]["attempts"][-1]["parsed"]["action"] = "CALL"
     err = refused(tmp_path, capsys, hands, prompts, systems)
-    assert f"{H2}-03: parsed" in err and "is not the final attempt's parsed" in err
+    assert f"{H2}-03: parsed" in err and "is not the last answer's parsed" in err
 
 
 def test_a_hand_id_seen_again_in_a_later_load_is_refused(tmp_path):

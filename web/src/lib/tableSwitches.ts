@@ -1,13 +1,5 @@
 import { useSyncExternalStore } from "react";
 import { DESK, isPhone, onLayoutChange } from "@/lib/layout";
-import { CARD_CLASS, CARD_SIZES } from "@/lib/sizes";
-
-export { CARD_CLASS, CARD_SIZES };
-
-export const cardSizeNow = (): number => (isPhone() ? 0 : 1);
-export const deckSize = (size = cardSizeNow()) => CARD_SIZES[size];
-
-export const useCardSize = () => useSyncExternalStore(onLayoutChange, cardSizeNow, () => 0);
 
 export type View = { t: string | null; tables: boolean };
 export const VIEW_KEY = 'no-llmit:view';

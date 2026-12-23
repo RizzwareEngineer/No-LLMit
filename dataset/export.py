@@ -12,7 +12,7 @@ Writes, per day (America/New_York date the hand started):
   out/day=YYYY-MM-DD/hands.jsonl        the raw hand records
   out/day=YYYY-MM-DD/pokerstars.txt     PokerStars-format hand histories
 and for the whole output dir:
-  out/prompt_versions.parquet, out/prompt_versions.jsonl, out/voided_per_day.jsonl, out/README.md
+  out/prompt_versions.parquet, out/voided_per_day.jsonl, out/README.md
 
 A day is refused (exit code 2, nothing more written) when its records break a rule: see check(), replay()
 and check_seats().
@@ -46,6 +46,7 @@ GET_ATTEMPTS = 3
 EXPORTED = ".exported-days"
 WINDOW = ".export-window"
 TAGS = ".hf-tags"
+PROMPT_VERSIONS_FILE = "prompt_versions.parquet"
 
 
 def _read_jsonl(path):
@@ -164,8 +165,13 @@ def _read_all(out, name, columns):
     return pa.concat_tables([pq.read_table(f, columns=columns) for f in files]).to_pylist() if files else []
 
 
+def read_prompt_versions(out):
+    path = os.path.join(out, PROMPT_VERSIONS_FILE)
+    return pq.read_table(path).to_pylist() if os.path.exists(path) else []
+
+
 def known_systems(out, systems):
-    known = {row["prompt_version"]: row for row in _read_jsonl_if_exists(os.path.join(out, "prompt_versions.jsonl"))}
+    known = {row["prompt_version"]: row for row in read_prompt_versions(out)}
     for s in systems:
         old = known.get(s["prompt_version"], {})
         settings = s.get("settings") or {}
@@ -196,9 +202,7 @@ def write_prompt_versions(out, systems):
                      **{c: k.get(c) for c in ("temperature", "max_tokens", "reasoning_max_tokens", "turn_budget_s",
                                               "retry_limit")},
                      "first_day": lo, "last_day": hi, "hands": n})
-    pq.write_table(pa.Table.from_pylist(rows, schema=PROMPT_VERSIONS), os.path.join(out, "prompt_versions.parquet"))
-    with open(os.path.join(out, "prompt_versions.jsonl"), "w") as f:
-        f.writelines(json.dumps(r) + "\n" for r in rows)
+    pq.write_table(pa.Table.from_pylist(rows, schema=PROMPT_VERSIONS), os.path.join(out, PROMPT_VERSIONS_FILE))
     return rows
 
 

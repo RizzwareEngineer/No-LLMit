@@ -1,4 +1,4 @@
-Agents on David's Mac: read `~/dcstack/rules/coding.md` before you write or review code. In the cloud, your brief carries those rules.
+Agents on David's Mac: read `~/dcstack/rules/everyone.md` and your role's file beside it (`manager.md`, `worker.md` or `reviewer.md`) before you write or review code. In the cloud, your brief carries those rules.
 
 ## Project
 A real-time poker benchmark for LLMs: Go engine (`engine/`), Python model service (`llm/`), Next.js site (`web/`), dataset exporter (`dataset/`).

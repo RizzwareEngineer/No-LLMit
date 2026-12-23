@@ -3,62 +3,19 @@ package stats
 import (
 	"math"
 	"slices"
-	"strings"
-	"sync"
 
 	"github.com/rizzwareengineer/no-LLMit/engine/game"
 )
-
-const chanceCacheSize = 512
-
-var (
-	chanceMu    sync.Mutex
-	chanceCache = map[string][]int{}
-)
-
-func CachedWinChances(holes [][]game.Card, board []game.Card) []int {
-	if len(holes) == 0 {
-		return nil
-	}
-	chanceMu.Lock()
-	defer chanceMu.Unlock()
-	if v, ok := chanceCache[chanceKey(holes, board)]; ok {
-		return slices.Clone(v)
-	}
-	return nil
-}
 
 func WinChances(holes [][]game.Card, board []game.Card) []int {
 	if len(holes) == 0 {
 		return nil
 	}
-	if v := CachedWinChances(holes, board); v != nil {
-		return v
-	}
 	all := make([]int, len(holes))
 	for i := range all {
 		all[i] = i
 	}
-	shares := expectedWinnings(holes, board, []game.Pot{{Amount: 1, EligiblePlayers: all}})
-	out := Percents(shares)
-	key := chanceKey(holes, board)
-	chanceMu.Lock()
-	if len(chanceCache) >= chanceCacheSize {
-		clear(chanceCache)
-	}
-	chanceCache[key] = out
-	chanceMu.Unlock()
-	return slices.Clone(out)
-}
-
-func chanceKey(holes [][]game.Card, board []game.Card) string {
-	var b strings.Builder
-	for _, h := range holes {
-		b.WriteString(strings.Join(game.CardStrings(h), ""))
-		b.WriteByte('|')
-	}
-	b.WriteString(strings.Join(game.CardStrings(board), ""))
-	return b.String()
+	return Percents(expectedWinnings(holes, board, []game.Pot{{Amount: 1, EligiblePlayers: all}}))
 }
 
 func Percents(shares []float64) []int {

@@ -37,7 +37,6 @@ func scaleHands(t *testing.T, n int) []history.HandRecord {
 
 func scaleCache(hands []history.HandRecord) *statsCache {
 	c := newTestCache(nil)
-	c.hub = newHub()
 	c.seated = []string{"a"}
 	for _, cfg := range defaultTables {
 		c.tables = append(c.tables, &Table{cfg: cfg, seated: []string{"a"}})

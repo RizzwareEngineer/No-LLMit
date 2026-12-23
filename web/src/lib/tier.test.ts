@@ -1,5 +1,6 @@
+import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
-import { canChangeScreen, tier } from './tier';
+import { canChangeScreen, GROUNDBREAKING, tier } from './tier';
 
 describe('the tier of a pull request', () => {
   it('is routine when the proof is identical and nothing deep changed, visible when the proof differs, and groundbreaking for a migration or a locked path whatever the proof says', () => {
@@ -29,5 +30,39 @@ describe('whether changed paths can change a screen', () => {
     expect(canChangeScreen(['dataset/export.py', '.github/assets/table.png', 'design/system-design.excalidraw'])).toBe(false);
     expect(canChangeScreen(['README.md', 'web/src/lib/time.ts'])).toBe(true);
     expect(canChangeScreen([])).toBe(false);
+  });
+});
+
+describe('the groundbreaking lists', () => {
+  const tiersOf = (paths: string[]) => Object.fromEntries(paths.map(p => [p, tier([p], true).name]));
+  const all = (paths: string[], name: string) => Object.fromEntries(paths.map(p => [p, name]));
+
+  it('hold the files that change saved data or decide what gets checked, deleted ones too', () => {
+    const paths = [
+      'dataset/schema.py', 'dataset/rows.py', 'engine/api/record.go', 'llm/decide.py',
+      'web/src/lib/tier.ts', 'web/tests/proof/run.ts', 'web/tests/proof/compare.ts', 'scripts/no-new-comments.mjs', 'scripts/gate.sh', 'scripts/removed.sh',
+      'web/eslint.config.mjs', 'web/playwright.config.ts', 'web/vitest.config.ts', 'web/tsconfig.json', 'ruff.toml', 'pyrightconfig.json', 'engine/api/staticcheck.conf', 'llm/pytest.ini',
+      'engine/api/store.go', 'llm/tests/conftest.py', 'dataset/tests/conftest.py',
+      'engine/game/pot.go', 'engine/history/history.go', 'engine/go.mod', 'engine/go.sum', 'railway.json', 'web/package.json', 'web/package-lock.json', 'dataset/pytest.ini',
+    ];
+    expect(tiersOf(paths)).toEqual(all(paths, 'groundbreaking'));
+  });
+
+  it('leave ordinary files alone', () => {
+    const paths = [
+      'web/src/components/StatsTable.tsx', 'web/src/lib/tier.test.ts', 'engine/api/record_test.go', 'llm/tests/test_parsing.py', 'web/tests/stats.spec.ts', 'web/tests/fixture/servers.ts',
+      'dataset/export.py', 'dataset/hh.py', '.github/assets/table.png', 'web/README.md', 'web/next.config.ts', 'web/postcss.config.mjs',
+    ];
+    expect(tiersOf(paths)).toEqual(all(paths, 'routine'));
+  });
+
+  it('name nothing that git no longer tracks', () => {
+    const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: new URL('../../..', import.meta.url), encoding: 'utf8' }).split('\0');
+    const { folders, files, patterns } = GROUNDBREAKING;
+    expect([
+      ...folders.filter(f => !tracked.some(p => p.startsWith(f))),
+      ...files.filter(f => !tracked.includes(f)),
+      ...patterns.filter(r => !tracked.some(p => r.test(p))).map(String),
+    ]).toEqual([]);
   });
 });

@@ -29,7 +29,6 @@ func (c *whyCapture) publish(msgs ...ServerMessage) {
 }
 
 func whyState(gs *game.GameState, shown map[int]bool) ServerMessage {
-	WarmWinChances(gs)
 	p := ConvertGameState(gs)
 	for seat, allIn := range shown {
 		if allIn && gs.Players[seat].LastAction != nil {

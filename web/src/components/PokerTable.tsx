@@ -41,7 +41,7 @@ interface PokerTableProps {
   stats?: Record<string, ModelStats>;
   display?: DisplayState | null;
   clock?: Clock | null;
-  lod?: { k: number; morph?: boolean } | null;
+  lod?: 'far' | 'morph';
   still?: boolean;
   view?: string | null;
   surface?: Surface;
@@ -125,7 +125,7 @@ function PokerTable({
   display = null,
   clock = null,
   still = false,
-  lod = null,
+  lod,
   view,
   surface = 'table',
   epoch = 0,
@@ -198,7 +198,6 @@ function PokerTable({
       handNumber={handNumber}
       fillIn={!switched}
       dealDelays={delays?.[idx]}
-      compact={!!spot}
       spot={spot}
       ring={spot && idx === currentPlayerIdx ? clock : undefined}
       onOpen={spot ? () => openStats(idx) : undefined}
@@ -243,7 +242,7 @@ function PokerTable({
       <FarContext.Provider value={!!lod}>
       <div
         data-desk-table
-        data-lod={lod ? (lod.morph ? 'morph' : 'far') : undefined}
+        data-lod={lod}
         data-lod-pot={lod ? 'hide' : undefined}
         className="hidden md:block relative bg-white shrink-0 self-stretch rounded"
         style={{ width: TABLE_W, ...cardStyle, ...(lod ? { '--lod-g': LOD.logo, ...CARD_LOD_VARS, '--lod-bd': `${LOD.boardDown}px`, '--lod-pu': `${LOD.potUp}px` } as CSSProperties : null) }}
@@ -311,7 +310,6 @@ function PokerTable({
       {!blank && !still && <TableMotion
         players={players}
         handNumber={handNumber}
-        boardCount={communityCards.length}
         winnerIdxs={Object.keys(winnersByIdx).map(Number)}
         nextDealAt={street === 'complete' ? nextDealAt : null}
         onDeck={toDeck}

@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"maps"
 	"math"
-	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -150,9 +149,10 @@ func TestASavedHandWithoutAnAllInEVIsLeftOutOfTheStats(t *testing.T) {
 	t.Setenv("SUPABASE_URL", "")
 	writeHands(t, dir, hands)
 	c := newStatsCache()
+	c.hub = newHub()
 	go c.run()
-	waitFor(t, "the load", func() bool { code, _ := c.get("/api/stats"); return code == http.StatusOK })
-	_, got := c.get("/api/stats")
+	waitFor(t, "the load", func() bool { raw, _ := fullStats(t, c); return raw != nil })
+	_, got := fullStats(t, c)
 	if got.Scope.Hands != 4 || !reflect.DeepEqual(modelNets(got), modelNets(want)) {
 		t.Errorf("%d hands with nets %v, want 4 with %v", got.Scope.Hands, modelNets(got), modelNets(want))
 	}

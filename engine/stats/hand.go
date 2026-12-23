@@ -9,15 +9,14 @@ import (
 )
 
 type Hand struct {
-	ID         string
-	StartedAt  time.Time
-	TableKey   string
-	SmallBlind int
-	BigBlind   int
-	totalPot   int
-	totalWon   float64
-	flop       bool
-	seats      []seatFacts
+	ID        string
+	StartedAt time.Time
+	TableKey  string
+	BigBlind  int
+	totalPot  int
+	totalWon  float64
+	flop      bool
+	seats     []seatFacts
 }
 
 type seatFacts struct {
@@ -90,7 +89,7 @@ func clamp16(n int) uint16 { return uint16(min(n, 1<<16-1)) }
 
 func Project(h history.HandRecord) Hand {
 	out := Hand{
-		ID: h.HandID, StartedAt: h.StartedAt, TableKey: wordOf(h.TableKey).String(), SmallBlind: h.Config.SmallBlind, BigBlind: h.Config.BigBlind,
+		ID: h.HandID, StartedAt: h.StartedAt, TableKey: wordOf(h.TableKey).String(), BigBlind: h.Config.BigBlind,
 		flop: len(h.Board) >= 3,
 	}
 	out.seats = make([]seatFacts, len(h.Seats))

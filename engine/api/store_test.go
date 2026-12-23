@@ -225,7 +225,9 @@ func fakeSupabase(t *testing.T) (*supabaseSaver, *[]rpcBody) {
 			return
 		}
 		var b rpcBody
-		if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
+		body := json.NewDecoder(r.Body)
+		body.DisallowUnknownFields()
+		if err := body.Decode(&b); err != nil {
 			t.Errorf("save_hand body: %v", err)
 		}
 		got = append(got, b)
