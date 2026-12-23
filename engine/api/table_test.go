@@ -537,12 +537,12 @@ func TestTablesNeverGoPastTheSharedCap(t *testing.T) {
 						mu.Unlock()
 						tbl.settle("2026-11-13", retried)
 					}
-					f.mu.Lock()
+					f.countsMu.Lock()
 					if f.calls > f.dailyCallCap || f.calls+f.held > f.dailyCallCap {
 						over++
 					}
 					spent := f.held == 0 && f.calls+callsPerTurn > f.dailyCallCap
-					f.mu.Unlock()
+					f.countsMu.Unlock()
 					if spent {
 						return
 					}
@@ -662,9 +662,7 @@ func TestStreamAwayForOneTablesRingResumesByReplayWithEveryTablePublishing(t *te
 	last := h.since(0, true).seq
 	for range ringSize {
 		for _, tbl := range tables {
-			tbl.mu.Lock()
 			tbl.publish(ServerMessage{Type: MsgGameState})
-			tbl.mu.Unlock()
 		}
 	}
 	v := h.since(last, false)
@@ -694,9 +692,7 @@ func TestStreamAwayForOneTablesRingResumesByReplayWithEveryTablePublishing(t *te
 			t.Errorf("%s: %d frames replayed, want %d", tbl.cfg.key(), n, ringSize)
 		}
 	}
-	tables[0].mu.Lock()
 	tables[0].publish(ServerMessage{Type: MsgGameState})
-	tables[0].mu.Unlock()
 	if v := h.since(last, false); !v.snap {
 		t.Fatalf("%d frames behind a ring of %d: no snapshot", v.seq-last, len(h.ring))
 	}
