@@ -1,13 +1,13 @@
 import path from 'node:path';
 import { E2E_DIST_DIR, ENGINE_URL, FIXTURE_PORTS, FIXTURE_SEED } from './ports';
 
-export const WEB_DIR = path.resolve(__dirname, '../..');
+const WEB_DIR = path.resolve(__dirname, '../..');
 export const REPO_DIR = path.resolve(WEB_DIR, '..');
-export const WORK_DIR = path.join(WEB_DIR, '.e2e-fixture');
-export const ENGINE_BIN = path.join(WORK_DIR, 'engine-bin');
-export const LIVE_HANDS_DIR = path.join(WORK_DIR, 'live-hands');
-export const STATS_HANDS_DIR = path.join(WORK_DIR, 'stats-hands');
-export const CROWD_HANDS_DIR = path.join(WORK_DIR, 'crowd-hands');
+const WORK_DIR = path.join(WEB_DIR, '.e2e-fixture');
+const ENGINE_BIN = path.join(WORK_DIR, 'engine-bin');
+const LIVE_HANDS_DIR = path.join(WORK_DIR, 'live-hands');
+const STATS_HANDS_DIR = path.join(WORK_DIR, 'stats-hands');
+const CROWD_HANDS_DIR = path.join(WORK_DIR, 'crowd-hands');
 
 const engineEnv = (port: number, handsDir: string, extra: Record<string, string>) => ({
   PORT: String(port),
@@ -23,10 +23,10 @@ const engineEnv = (port: number, handsDir: string, extra: Record<string, string>
 
 type FixtureServer = { name: string; command: string; url: string; cwd?: string; env?: Record<string, string> };
 
-export const webServers: FixtureServer[] = [
+const servers: FixtureServer[] = [
   {
     name: 'mock model',
-    command: `node --experimental-strip-types --no-warnings ${path.join(WEB_DIR, 'tests', 'fixture', 'prepare.ts')} ${WEB_DIR} && exec uv run --quiet --python 3.11 --no-project --with-requirements requirements.txt python -m uvicorn app:app --host 127.0.0.1 --port ${FIXTURE_PORTS.model} --log-level warning`,
+    command: `node --experimental-strip-types --no-warnings ${path.join(WEB_DIR, 'tests', 'fixture', 'prepare.ts')} ${WEB_DIR} ${ENGINE_BIN} ${LIVE_HANDS_DIR} ${STATS_HANDS_DIR} ${CROWD_HANDS_DIR} && exec uv run --quiet --python 3.11 --no-project --with-requirements requirements.txt python -m uvicorn app:app --host 127.0.0.1 --port ${FIXTURE_PORTS.model} --log-level warning`,
     cwd: path.join(REPO_DIR, 'llm'),
     url: `http://127.0.0.1:${FIXTURE_PORTS.model}/health`,
     env: { LLM_PROVIDER: 'mock', MOCK_SEED: String(FIXTURE_SEED) },
@@ -63,3 +63,5 @@ export const webServers: FixtureServer[] = [
     env: { NEXT_DIST_DIR: E2E_DIST_DIR, NEXT_TELEMETRY_DISABLED: '1' },
   },
 ];
+
+export const webServers = servers.map(server => ({ ...server, reuseExistingServer: false, timeout: 120_000, stdout: 'ignore' as const, stderr: 'ignore' as const }));
