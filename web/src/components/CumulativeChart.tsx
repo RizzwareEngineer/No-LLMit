@@ -11,7 +11,7 @@ import { family, modelColor, openWeights } from '@/lib/families';
 import { ModelStats, chips, ciHalf, netColor, signed } from '@/lib/stats';
 import { PLAY_MS, Timeline, crossing, onTable, playedAt, replaySpeed, sampleAt, replayStep, skipReplay, syncAttrs, useReplay } from '@/lib/timeline';
 import { playSound } from '@/lib/sound';
-import { H, RATE_FROM, SCALE_FROM, W, band, fitFrom, robustRange, series, type Metric } from '@/lib/series';
+import { H, RATE_FROM, SCALE_FROM, W, band, fitFrom, robustRange, series, settledFrom, type Metric } from '@/lib/series';
 import { gridTicks, niceTicks, tickText } from '@/lib/ticks';
 import { isPhone } from '@/lib/layout';
 import { intersectingNow } from '@/lib/visible';
@@ -321,7 +321,7 @@ export default function CumulativeChart({
   }, [compact, hasLegend]);
   const lastHand = Math.max(1, ...listed.flatMap(m => pts(m).map(p => p[0])));
   const whole = !(range && range < lastHand);
-  const from = Math.max(whole ? 0 : lastHand - range, Math.min(lastHand - 1, ...listed.map(m => pts(m)[0][0])));
+  const from = Math.max(whole || playing ? 0 : lastHand - range, Math.min(lastHand - 1, ...listed.map(m => pts(m)[0][0])));
   const fit = (n: number, at: number, w: number): [number, number] | null => {
     const all = lastHand - from, ww = Math.min(Math.max(w, Math.min(ZOOM_MIN, all)), all);
     if (ww >= all - 1e-9) return null;
@@ -382,7 +382,7 @@ export default function CumulativeChart({
   const drawn = new Map(fading(old.lines, lines).map(n => [n, drawnOf(nowX, old.lines.get(n), lines.get(n))]));
   const evDrawn = fading(old.evs, evs).map(n => ({ n, p: drawnOf(nowX, old.evs.get(n), evs.get(n)), o: fade(old.evs, evs, n) }));
 
-  const settle = compact ? RATE_FROM : SCALE_FROM;
+  const settle = settledFrom(Math.max(0, ...on.map(m => m.hands)), compact ? RATE_FROM : SCALE_FROM);
   const fitAt = new Map(rate ? [...byName.keys()].map(n => [n, timeline ? onTable(timeline, n, [[settle, 0]], byName.get(n)!.hands)[0]?.[0] ?? Infinity : settle]) : []);
   const fitted = (n: string, p: Pts) => (fitAt.size ? p.filter(q => q[0] >= (fitAt.get(n) ?? Infinity)) : p);
   const from0 = fitFrom(zoom ? (X1 - X0) / Math.max(lastHand - from, 1e-9) : 1);

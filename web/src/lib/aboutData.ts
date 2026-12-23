@@ -1,14 +1,16 @@
 import type { GameState } from './api';
+import type { LegalAction, ParsedAction } from './contract';
 import { type DisplayState, runningTables } from './stream';
 import type { ModelStats } from './stats';
 import { END_SCREEN } from './statsScreens';
 import { positionOf } from './positions';
-import { APPLIED, SAY, actionCode, actionWord } from './actions';
+import { APPLIED, SAY, actionWord } from './actions';
 
 export type Saw = { hole: string[]; position: string; street: string; board: string[]; pot: number; toCall: number; stack: number; sized: 'bet' | 'raise' };
 export type DataRow = {
   key: string; table: string; session: string; hand: number; turn: number; seat: number; street: string; model: string; position: string; input: string;
-  action: string; amount: number; reason: string; sb: number; bb: number; depth: number | null; reply: string; status: string; retried: boolean;
+  action: string; amount: number; sb: number; bb: number; depth: number | null;
+  legalActions: LegalAction[]; replies: string[]; parsed: ParsedAction | null; status: string; retried: boolean;
   saw: Saw; net: number | null;
 };
 export type LogTable = { key: string; gameState: GameState | null; display: DisplayState | null; startingStack?: number };
@@ -39,8 +41,8 @@ export function rowOf(t: LogTable, first: boolean): DataRow | null {
   return {
     key: `${t.key}|${gs.gameStartTime}|${gs.handNumber}:${d.turn}`, table: t.key, session: gs.gameStartTime, hand: gs.handNumber, turn: d.turn, seat: d.playerIdx, street: saw.street,
     model: d.playerName, position: me?.position ?? '', input: d.prompt ?? '',
-    action: d.action, amount: d.amount, reason: d.reason ?? '', ...tableShape(t.key, gs, t.startingStack),
-    reply: d.reply ?? '', status: d.status ?? 'ok', retried: !!d.retried, saw, net: null,
+    action: d.action, amount: d.amount, ...tableShape(t.key, gs, t.startingStack),
+    legalActions: d.legalActions ?? [], replies: d.replies ?? [], parsed: d.parsed ?? null, status: d.status ?? 'ok', retried: !!d.retried, saw, net: null,
   };
 }
 
@@ -57,8 +59,11 @@ const settled = (rows: DataRow[], tables: readonly LogTable[]): DataRow[] => {
   return changed ? out : rows;
 };
 
-type Said = 'key' | 'input' | 'reply';
-const lastOn = (rows: readonly DataRow[], table: string | null, said: Said) => rows.find(r => r.table === table && r[said]) ?? null;
+export const replyText = (r: Pick<DataRow, 'replies'>) => r.replies.join('\n\n--- retry ---\n');
+
+const SAID = { key: (r: DataRow) => r.key, input: (r: DataRow) => r.input, reply: replyText };
+type Said = keyof typeof SAID;
+const lastOn = (rows: readonly DataRow[], table: string | null, said: Said) => rows.find(r => r.table === table && SAID[said](r)) ?? null;
 const newest = (rows: DataRow[], max: number) =>
   rows.filter((r, i) => i < max || (['key', 'input', 'reply'] as const).some(said => lastOn(rows, r.table, said) === r));
 
@@ -93,17 +98,6 @@ export const DATA_COLS: { k: ColKey; label: string }[] = [
 export const moreColumns = (fullRow: number) => Math.max(0, fullRow - DATA_COLS.length);
 export const moreLabel = (fullRow: number) => `${moreColumns(fullRow)} more columns`;
 export const MORE_HINT = 'Each row also keeps the exact prompt, the raw reply and reasoning, the legal moves, tokens, cost and time.';
-
-export type ReplyParsed = { action: string; amount: number; reason: string };
-export function parseReply(reply: string): ReplyParsed | null {
-  const last = reply.split(RETRY).at(-1) ?? reply;
-  const line = (k: string) => last.match(new RegExp(`^${k}:\\s*(.*)$`, 'mi'))?.[1].trim();
-  const action = line('ACTION');
-  if (!action) return null;
-  const amount = parseInt((line('AMOUNT') ?? '0').replace(/[^\d]/g, ''), 10) || 0;
-  return { action: actionCode(action), amount, reason: line('REASON') ?? '' };
-}
-export const RETRY = '\n\n--- retry ---\n';
 
 const SUIT: Record<string, string> = { s: '♠', h: '♥', d: '♦', c: '♣' };
 export const RED_SUITS = '♥♦';
@@ -155,30 +149,14 @@ export function moveText(action: string, amount: number, bb: number, sized: Saw[
 }
 
 const MISSED: Record<string, string> = { illegal: 'illegal reply', unparseable: 'unreadable reply', timeout: 'no reply', api_error: 'no reply', service_error: 'no reply' };
-const same = (a: string) => (a === 'BET' ? 'RAISE' : a);
-
-export function askedOther(r: Pick<DataRow, 'reply' | 'status' | 'action' | 'amount' | 'saw'>): ReplyParsed | null {
-  if (r.status !== 'ok' || !r.reply) return null;
-  const said = parseReply(r.reply);
-  if (!said) return null;
-  const sized = (a: string) => a === 'BET' || a === 'RAISE';
-  if (same(said.action) === same(r.action)) return sized(said.action) && said.amount > 0 && said.amount !== r.amount ? said : null;
-  if (r.action === 'ALL_IN' && sized(said.action) && said.amount === r.amount) return null;
-  if (r.action === 'ALL_IN' && said.action === 'CALL' && r.saw.toCall >= r.saw.stack) return null;
-  return said;
-}
 
 export type Did = { move: string; note: string };
-export function didOf(r: Pick<DataRow, 'reply' | 'status' | 'action' | 'amount' | 'retried' | 'bb' | 'saw'>): Did {
-  const notes: string[] = [];
-  if (r.status !== 'ok') notes.push(`${MISSED[r.status] ?? 'unplayable reply'}, ${APPLIED[r.action] ?? actionWord(r.action)}`);
-  else if (r.retried) notes.push('second try');
-  const other = askedOther(r);
-  if (other) notes.push(`asked: ${moveText(other.action, other.amount, r.bb, r.saw.sized).replace(/^\w/, c => c.toLowerCase())}`);
-  return { move: moveText(r.action, r.amount, r.bb, r.saw.sized), note: notes.join(' · ') };
+export function didOf(r: Pick<DataRow, 'status' | 'action' | 'amount' | 'retried' | 'bb' | 'saw'>): Did {
+  const note = r.status !== 'ok' ? `${MISSED[r.status] ?? 'unplayable reply'}, ${APPLIED[r.action] ?? actionWord(r.action)}` : r.retried ? 'second try' : '';
+  return { move: moveText(r.action, r.amount, r.bb, r.saw.sized), note };
 }
 
-export const reasonOf = (r: Pick<DataRow, 'reply' | 'reason'>) => (r.reply ? parseReply(r.reply)?.reason : '') || r.reason;
+export const reasonOf = (r: Pick<DataRow, 'parsed'>) => r.parsed?.reason ?? '';
 export const NO_REASON = 'no readable reason';
 export const quoted = (s: string) => `“${s}”`;
 
