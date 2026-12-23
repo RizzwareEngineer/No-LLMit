@@ -28,5 +28,3 @@ export const ICON = { sm: CONTROL.sm.icon, md: CONTROL.md.icon, lg: CONTROL.lg.i
 export const NEXT_BUTTON = `${PILL.lg} bg-white hover:bg-[rgba(55,53,47,0.04)]`;
 export const PILL_MIN = 'min-w-28';
 export const NEXT_STYLE = { color: TEXT, borderColor: 'rgba(55, 53, 47, 0.2)' };
-
-

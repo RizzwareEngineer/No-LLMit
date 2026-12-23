@@ -42,10 +42,16 @@ const servers: FixtureServer[] = [
   },
   { name: 'crowd mock model', ...mockModel(FIXTURE_PORTS.crowdModel, ALL_LLMS.slice(7, 16)) },
   {
+    name: 'frozen stream',
+    command: `node --experimental-strip-types --no-warnings tests/fixture/frozen-stream.ts ${FIXTURE_PORTS.engine} ${FIXTURE_PORTS.model} ${FIXTURE_PORTS.frozenStream}`,
+    cwd: WEB_DIR,
+    url: `http://127.0.0.1:${FIXTURE_PORTS.frozenStream}/health`,
+  },
+  {
     name: 'engine',
     command: ENGINE_BIN,
     url: `${ENGINE_URL}/health`,
-    env: engineEnv(FIXTURE_PORTS.engine, LIVE_HANDS_DIR, { TABLE_PACE: '0.02', DAILY_CALL_CAP: '1000000' }),
+    env: engineEnv(FIXTURE_PORTS.engine, LIVE_HANDS_DIR, { TABLE_PACE: '0.02', DAILY_CALL_CAP: '1000000', LLM_SERVICE_URL: `http://127.0.0.1:${FIXTURE_PORTS.frozenStream}/model` }),
   },
   {
     name: 'stats engine',
@@ -66,14 +72,8 @@ const servers: FixtureServer[] = [
     env: engineEnv(FIXTURE_PORTS.emptyEngine, EMPTY_HANDS_DIR, { DAILY_CALL_CAP: '0' }),
   },
   {
-    name: 'frozen stream',
-    command: `node --experimental-strip-types --no-warnings tests/fixture/frozen-stream.ts ${FIXTURE_PORTS.engine} ${FIXTURE_PORTS.frozenStream}`,
-    cwd: WEB_DIR,
-    url: `http://127.0.0.1:${FIXTURE_PORTS.frozenStream}/health`,
-  },
-  {
     name: 'site',
-    command: `npx next start -p ${FIXTURE_PORTS.site}`,
+    command: `curl -fsS -m 60 -o /dev/null http://127.0.0.1:${FIXTURE_PORTS.frozenStream}/__frozen/action && exec npx next start -p ${FIXTURE_PORTS.site}`,
     cwd: WEB_DIR,
     url: `http://localhost:${FIXTURE_PORTS.site}`,
     env: { NEXT_DIST_DIR: E2E_DIST_DIR, NEXT_TELEMETRY_DISABLED: '1' },
