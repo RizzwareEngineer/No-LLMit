@@ -195,7 +195,7 @@ FILES = [
     ("day=YYYY-MM-DD/attempts.parquet", "One row per model call (a retried decision has two, one the model service failed to answer has none)."),
     ("day=YYYY-MM-DD/hands.jsonl", "The engine's raw hand records, one JSON object per line (the format of engine/history/history.go)."),
     ("day=YYYY-MM-DD/pokerstars.txt", "PokerStars-format hand histories for trackers; a fallback move carries a chat line `NAME said, \"engine fallback: STATUS\"`."),
-    ("prompt_versions.parquet, prompt_versions.jsonl", "One row per prompt version, with its system prompt and settings."),
+    ("prompt_versions.parquet", "One row per prompt version, with its system prompt and settings."),
     ("voided_per_day.jsonl", "Voided hands per day, for the days whose count could be read."),
 ]
 
@@ -232,7 +232,7 @@ def write_card(out, repo):
         first_last[k] = (min(lo, s["day"]), max(hi, s["day"]))
     lineup = "\n".join(f"| {n} | `{m}` | {lo} | {hi} |" for (n, m), (lo, hi) in sorted(first_last.items()))
 
-    versions = export._read_jsonl_if_exists(os.path.join(out, "prompt_versions.jsonl"))
+    versions = export.read_prompt_versions(out)
     version_rows = "\n".join(
         f"| `{v['prompt_version']}` | {v['first_day'] or '-'} | {v['last_day'] or '-'} | {v['hands']} | "
         f"{'-' if v['temperature'] is None else v['temperature']} | {'-' if v['max_tokens'] is None else v['max_tokens']} | "
@@ -257,7 +257,6 @@ def write_card(out, repo):
     problem_rows = "\n".join(f"| `{k}` | {v} |" for k, v in PROBLEM_NOTES.items())
     file_rows = "\n".join(f"| `{f}` | {d} |" for f, d in FILES)
     tables = "\n\n".join(f"### {name}\n\n{schema_md(name)}" for name in TABLES)
-    jsonl_note = "The same columns as `prompt_versions.parquet`."
 
     card = f"""---
 license: cc-by-4.0
@@ -369,7 +368,7 @@ not itemised: each winner's `collected` line is their total from all pots.
 
 ## Columns
 
-Every column of every table. `prompt_versions.jsonl`: {jsonl_note}
+Every column of every table.
 
 {tables}
 
