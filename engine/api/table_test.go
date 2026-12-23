@@ -16,12 +16,13 @@ import (
 	"sync"
 	"testing"
 	"time"
+	_ "time/tzdata"
 )
 
 func TestNextOpen(t *testing.T) {
 	ny, err := time.LoadLocation("America/New_York")
 	if err != nil {
-		t.Skip("no tzdata")
+		t.Fatal(err)
 	}
 	tbl := &floor{openHour: 9, closeHour: 21, hoursZone: ny}
 	cases := []struct{ now, want time.Time }{
@@ -177,7 +178,7 @@ func fakeClock(tbl *Table, at time.Time) *time.Time {
 func TestClosedTableWaitsForOpenHours(t *testing.T) {
 	ny, err := time.LoadLocation("America/New_York")
 	if err != nil {
-		t.Skip("no tzdata")
+		t.Fatal(err)
 	}
 	tbl := testTable(t)
 	tbl.openHour, tbl.closeHour, tbl.hoursZone = 9, 21, ny

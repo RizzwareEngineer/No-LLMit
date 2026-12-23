@@ -1,10 +1,9 @@
 'use client';
 
-import { memo, startTransition, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { memo, startTransition, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
 import type { LiveTable, StatsResponse } from '@/lib/stats';
 import { isPhone, onLayoutChange } from '@/lib/layout';
-import { isPaging } from '@/components/Section';
 import { ABOUT_WINDOW, END_SCREEN, SCREENS, WINDOW, backOf } from '@/lib/statsScreens';
 import { TEXT } from '@/lib/tokens';
 
@@ -15,26 +14,8 @@ export default memo(function StatsScreens(props: { stats: StatsResponse | null; 
   const phone = useSyncExternalStore(onLayoutChange, isPhone, () => false);
   const hold = useRef<HTMLDivElement>(null);
   const [on, failed] = useStatsMount(hold);
-  return on && StatsSections ? <KeepScroll><StatsSections {...props} /></KeepScroll> : <StatsHold ref={hold} phone={phone} failed={failed} />;
+  return on && StatsSections ? <StatsSections {...props} /> : <StatsHold ref={hold} phone={phone} failed={failed} />;
 });
-
-let lastY = typeof window !== 'undefined' ? window.scrollY : 0;
-let ahead = false;
-if (typeof window !== 'undefined') window.addEventListener('scroll', () => { lastY = window.scrollY; }, { passive: true });
-function KeepScroll({ children }: { children: React.ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const y = lastY;
-    const keep = () => { if (!isPaging() && Math.abs(window.scrollY - y) > window.innerHeight / 2) window.scrollTo({ top: y, behavior: 'instant' }); };
-    keep();
-    const box = ref.current?.parentElement, ro = new ResizeObserver(() => { keep(); ro.disconnect(); });
-    if (box && !ahead) ro.observe(box);
-    const stop = () => ro.disconnect();
-    const t = setTimeout(stop, 500);
-    return () => { clearTimeout(t); stop(); };
-  }, []);
-  return <><span ref={ref} hidden />{children}</>;
-}
 
 const EARLY_MS = 3000;
 const NAV = '[data-stats-button], [data-about-pill], [data-pill], [data-tab-bar], header';
@@ -45,13 +26,12 @@ function useStatsMount(hold: React.RefObject<HTMLDivElement | null>): [boolean, 
     if (on) return;
     let done = false, live = true;
     const go = (now = false) => {
-      if (now && StatsSections && live) { lastY = window.scrollY; done = true; ahead = true; flushSync(() => setOn(true)); return; }
+      if (now && StatsSections && live) { done = true; flushSync(() => setOn(true)); return; }
       if (done) return;
       done = true;
-      lastY = window.scrollY;
       loadStats().then(() => { if (live) setOn(true); }, () => { done = false; if (live) setFailed(true); });
     };
-    const early = () => { if (!done) loadStats().then(() => { if (live && !done) { done = true; lastY = window.scrollY; startTransition(() => setOn(true)); } }, () => {}); };
+    const early = () => { if (!done) loadStats().then(() => { if (live && !done) { done = true; startTransition(() => setOn(true)); } }, () => {}); };
     const byIdle = typeof window.requestIdleCallback === 'function';
     const idle = byIdle ? window.requestIdleCallback(early, { timeout: EARLY_MS }) : window.setTimeout(early, EARLY_MS);
     const near = (e: Event) => { if (e.target instanceof Element && e.target.closest(NAV)) go(e.type === 'pointerdown'); };

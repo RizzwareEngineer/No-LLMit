@@ -5,10 +5,10 @@ import { createPortal } from "react-dom";
 import { animate, motion, useReducedMotion } from "motion/react";
 import { PlayerState } from "@/lib/api";
 import { RIFFLE, playSound } from "@/lib/sound";
-import { deckSize, useCardSize } from "@/lib/tableSwitches";
-import { CARD_CLASS } from "@/lib/sizes";
+import { HOLE_CARD, PHONE_CARD } from "@/lib/sizes";
+import { CARD_BACK } from "@/lib/tokens";
 import { checkVisible } from "@/lib/visible";
-import { noSub } from "@/lib/layout";
+import { isPhone, noSub } from "@/lib/layout";
 import { type Arrival, CARD_FLIGHT, type DeckChange, type DeckPhase, PUSH, type MotionFrame, type ShuffleMemo, type Surface, animationsFor, arrivalOf, dealStart, motionFrame, shuffleOf, shuffleWait, winnersKey } from "@/lib/tableMotion";
 
 const FLIGHT = 0.4;
@@ -41,9 +41,8 @@ export function onScreen(root: Root) {
   return !document.hidden && !!r && r.bottom > 0 && r.top < window.innerHeight;
 }
 
-const BACK = 'rounded card-back shadow-[0_0_0_1px_rgba(255,255,255,0.85),0_1px_2px_rgba(15,15,15,0.25)]';
 const FLIGHT_CLASS = {
-  card: `absolute left-0 top-0 -ml-3.5 -mt-5 ${CARD_CLASS[0]} opacity-0 will-change-transform ${BACK}`,
+  card: `absolute left-0 top-0 opacity-0 will-change-transform ${CARD_BACK}`,
   chip: 'absolute left-0 top-0 -ml-[7px] -mt-[4px] w-3.5 h-[7px] rounded-[50%] bg-white opacity-0 will-change-transform shadow-[0_0_0_0.6px_#37352f,0_2px_0_#37352f]',
 };
 
@@ -61,7 +60,7 @@ function fly(layer: HTMLElement, kind: 'chip' | 'card', from: Box | null, to: Bo
   const [x0, y0] = [from.left + from.width / 2, from.top + from.height / 2];
   const [x1, y1] = [to.left + to.width / 2, to.top + to.height / 2];
   if (kind === 'card') {
-    const card = deckSize();
+    const card = isPhone() ? PHONE_CARD : HOLE_CARD;
     Object.assign(el.style, { width: `${card.w}px`, height: `${card.h}px`, marginLeft: `${-card.w / 2}px`, marginTop: `${-card.h / 2}px` });
     animate(el, { x: [x0, x1], y: [y0, y1], scale: [z, z], opacity: [1, 1] }, { duration: CARD_FLIGHT, delay, ease: 'easeOut' }).then(() => el.remove());
     return;
@@ -94,8 +93,8 @@ function push(layer: HTMLElement, from: Box | null, to: Box | null, z: number) {
   }
 }
 
-export function Deck({ phase }: { phase: DeckPhase }) {
-  const size = useCardSize(), box = deckSize(size);
+export function Deck({ phase, compact = false }: { phase: DeckPhase; compact?: boolean }) {
+  const box = compact ? PHONE_CARD : HOLE_CARD;
   return (
     <motion.div
       data-deck={phase}
@@ -117,7 +116,7 @@ const RiffleCard = memo(function RiffleCard({ k, spread }: { k: number; spread: 
   const lean = (((k * 7) % 5) - 2) * 1.5;
   return (
     <motion.div
-      className={`absolute inset-0 ${BACK}`}
+      className={`absolute inset-0 ${CARD_BACK}`}
       style={{ zIndex: k, y: -k * 0.5 }}
       animate={{ x: [0, side * spread, side * spread, 0, 0, 0], rotate: [0, side * 8, side * 8, lean, lean, 0] }}
       transition={{ duration: RIFFLE.length, times: [0, at(RIFFLE.start - 0.04), at(fall), at(fall + RIFFLE.land), at(RIFFLE.square), 1], ease: 'easeInOut' }}
@@ -131,7 +130,6 @@ const clearDue = (due: { current: Due }) => { if (due.current) clearTimeout(due.
 interface TableMotionProps {
   players: PlayerState[];
   handNumber: number;
-  boardCount: number;
   winnerIdxs: number[];
   nextDealAt: number | null;
   onDeck: (change: DeckChange) => void;
@@ -142,7 +140,7 @@ interface TableMotionProps {
   epoch?: number;
 }
 
-export default function TableMotion({ players, handNumber, boardCount, winnerIdxs, nextDealAt, onDeck, notice = false, view, ended = false, surface = 'table', epoch = 0 }: TableMotionProps) {
+export default function TableMotion({ players, handNumber, winnerIdxs, nextDealAt, onDeck, notice = false, view, ended = false, surface = 'table', epoch = 0 }: TableMotionProps) {
   const layerRef = useRef<HTMLDivElement>(null);
   const anchor = useRef<HTMLSpanElement>(null);
   const flightEpoch = useRef<number | null>(null);
@@ -161,7 +159,7 @@ export default function TableMotion({ players, handNumber, boardCount, winnerIdx
       const seen = onScreen(root);
       const felt = seen ? visibleRect(root, '[data-felt]') : null;
       const bet = (idx: number) => visibleRect(root, `[data-bet="${idx}"]`);
-      const now: Snapshot = { ...motionFrame(view, handNumber, players, boardCount, winners), betAt: {} };
+      const now: Snapshot = { ...motionFrame(view, handNumber, players, winners), betAt: {} };
       if (felt) betsOf(now, root, felt, players);
       blind.current = felt ? null : players;
       prev.current = now;
@@ -227,7 +225,7 @@ export default function TableMotion({ players, handNumber, boardCount, winnerIdx
     };
     dealt(at, at + animateChange() * 1000);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [players, handNumber, boardCount, winners, reduce, epoch]);
+  }, [players, handNumber, winners, reduce, epoch]);
 
   const memo = useRef<ShuffleMemo | null>(null);
   const shuffleEpoch = useRef<number | null>(null);

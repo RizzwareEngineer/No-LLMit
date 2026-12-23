@@ -109,6 +109,7 @@ func TestDecideLLMTurnFallsBackOnEveryBadStatus(t *testing.T) {
 }
 
 func TestEveryToldMoveIsPlayedAndTheRetoldHandAddsUp(t *testing.T) {
+	t.Parallel()
 	allIns, checked := 0, 0
 	for _, h := range playRandomHands(t, 3, 40) {
 		for _, a := range h.Actions {

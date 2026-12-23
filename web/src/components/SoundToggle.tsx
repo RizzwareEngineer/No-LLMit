@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import { SpeakerHigh, SpeakerSlash } from "@phosphor-icons/react";
-import { isSoundOn, setSoundOn, subscribeSound, unlockOnFirstGesture } from "@/lib/sound";
+import { isSoundOn, setSoundOn, subscribeSound } from "@/lib/sound";
 import { isBB, setBB, subscribeAmounts } from "@/lib/amounts";
 import { MUTED, SHADOW, TEXT } from "@/lib/tokens";
 import { ICON, PILL } from "@/lib/controls";
@@ -11,10 +11,6 @@ const SOUND_BORDER = "rgba(55, 53, 47, 0.16)";
 
 export default function SoundToggle() {
   const on = useSyncExternalStore(subscribeSound, isSoundOn, () => false);
-  useEffect(() => {
-    if (!isSoundOn()) return;
-    return unlockOnFirstGesture();
-  }, []);
   const Icon = on ? SpeakerHigh : SpeakerSlash;
   return (
     <button

@@ -157,10 +157,10 @@ export default memo(function HeadToHead({
   const lineup = matchupOrder(models, fitTo);
   const names = new Set(lineup.map(m => m.name));
   const among = new Map(lineup.map(m => [m.name, bb100Among(m, names, bigBlind)]));
-  const totalOf = (m: ModelStats) => { const t = among.get(m.name)!; const everyone = Object.keys(m.vs ?? {}).every(o => names.has(o)); return { none: m.hands === 0 || t.hands === 0, bb: everyone ? m.bb100 : (bb100Of(t.net, bigBlind, m.hands) ?? 0), hands: t.hands }; };
+  const totalOf = (m: ModelStats) => { const t = among.get(m.name)!; const everyone = Object.keys(m.vs).every(o => names.has(o)); return { none: m.hands === 0 || t.hands === 0, bb: everyone ? m.bb100 : (bb100Of(t.net, bigBlind, m.hands) ?? 0), hands: t.hands }; };
   const sorted = [...lineup].sort((a, b) => { const x = totalOf(a), y = totalOf(b); return Number(x.none) - Number(y.none) || y.bb - x.bb; });
   const cellOf = (row: ModelStats, col: string) => {
-    const v = row.vs?.[col];
+    const v = row.vs[col];
     const hands = v?.hands ?? 0;
     const bb = v ? bb100Of(v.net_chips, bigBlind, hands) : null;
     return { v, hands, bb };
@@ -170,7 +170,6 @@ export default memo(function HeadToHead({
   const [bare, setBare] = useState(true);
   const wide = !mini && !phone;
   const single = one && wide;
-  const namesCol = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState<{ w: number; h: number; names: number; at: number } | null>(null);
   const strip = mini ? STRIP : CARD_STRIP;
   const matrixAt = (b: NonNullable<typeof box>, at: number) => cardMatrix({ w: b.w, h: b.h, n: models.length, names: (b.names * at) / b.at + NUM_W, totals: scaled(TOTALS, at), strip });
@@ -304,7 +303,7 @@ export default memo(function HeadToHead({
     <Glide dep={table} off={!single} root={outer}>
     <div ref={outer} className={`relative flex flex-col ${mini ? 'flex-1 min-h-0' : phone ? 'w-max flex-1' : sized ? 'mx-auto my-auto' : 'w-max mx-auto my-auto'} ${extras ? 'adds' : ''}`} style={sized ? { width: box!.w, height: box!.h - sized.spareH } : undefined}>
       <div className={`flex ${sized ? 'justify-start' : 'justify-center-safe'} tabular-nums ${mini ? 'flex-1 min-h-0' : 'text-body md:text-body'}`} style={{ containerType: mini ? 'size' : undefined, fontSize: px }} onMouseLeave={() => setTip(null)}>
-        <div ref={namesCol} className={`shrink-0 flex flex-col ${mini ? '' : `${pin} left-0 z-[2]`}`} style={{ width: namesW, fontSize: px }}>
+        <div className={`shrink-0 flex flex-col ${mini ? '' : `${pin} left-0 z-[2]`}`} style={{ width: namesW, fontSize: px }}>
           <span className={`flex shrink-0 items-end justify-end pr-s1 pb-s1 ${pin && `${pin} top-0 z-[1]`}`} style={{ height: strip }}>
             {wide && <span className={`add-in ${label}`} style={{ color: MUTED }} title="Rows and columns run in the same order: best bb/100 first">{RANKED}</span>}
           </span>
@@ -445,7 +444,7 @@ export default memo(function HeadToHead({
 });
 
 const pairsOf = (sorted: ModelStats[], bigBlind: number) => sorted.flatMap(row => sorted.filter(col => col !== row).map(col => {
-  const v = row.vs?.[col.name];
+  const v = row.vs[col.name];
   const hands = v?.hands ?? 0;
   return { bb: v ? bb100Of(v.net_chips, bigBlind, hands) : null, hands };
 }));

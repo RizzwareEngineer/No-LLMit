@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, memo, useContext, useLayoutEffect, useRef, useState } from 'react';
-import { ARMS, INLAY, R0, SEAT_GLYPH, SW, T, chipColumns, columnsLayout, radius, roomColumns, seatGlyphAt, type Denom } from '@/lib/chips';
+import { ARMS, INLAY, R0, SEAT_GLYPH, SW, T, chipColumns, columnsLayout, radius, roomColumns, type Denom } from '@/lib/chips';
 import { useAmountTexts } from '@/lib/amounts';
 import { Held } from '@/components/ui';
 
@@ -97,11 +97,11 @@ export function SeatStack({ stack, name }: { stack: number; name: string }) {
 export function SeatChips({ stack, name, text }: { stack: number; name: string; text: string }) {
   const texts = useAmountTexts(stack);
   const prev = usePrevious(name, stack);
-  const g = roomColumns(stack, SEAT_GLYPH.room), at = seatGlyphAt(0, g);
+  const g = roomColumns(stack, SEAT_GLYPH.room);
   return (
     <span data-seat-chips aria-hidden className="absolute left-0 top-0 flex items-start pointer-events-none">
       <Held now={text} all={texts} className="invisible text-small tabular-nums whitespace-nowrap" />
-      <span className="block" style={{ marginLeft: at.left, width: g.w, height: g.h }}>
+      <span className="block" style={{ marginLeft: SEAT_GLYPH.gap, width: g.w, height: g.h }}>
         <ChipColumns amount={stack} was={prev} room={SEAT_GLYPH.room} />
       </span>
     </span>
