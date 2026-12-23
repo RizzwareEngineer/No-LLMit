@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
-	"path/filepath"
 	"slices"
 	"sort"
 	"strconv"
@@ -17,6 +16,7 @@ import (
 
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
 	"github.com/rizzwareengineer/no-LLMit/engine/stats"
+	"github.com/rizzwareengineer/no-LLMit/engine/store"
 )
 
 type payload struct{ json, gz []byte }
@@ -126,8 +126,7 @@ const (
 )
 
 type statsCache struct {
-	load      func(each eachHand) error
-	loadSince func(since time.Time, each eachHand) error
+	saved     store.HandLoader
 	pollEvery time.Duration
 	minGap    time.Duration
 	loadedAt  time.Time
@@ -154,16 +153,8 @@ type statsCache struct {
 	tables []*Table
 }
 
-func newStatsCache() *statsCache {
-	c := &statsCache{dirty: make(chan struct{}, 1), pollEvery: statsPollEvery, retryWait: statsRetryEvery, minGap: statsMinGap, seen: map[string]bool{}}
-	if base, key := supabaseEnv(); base != "" {
-		c.loadSince = func(since time.Time, each eachHand) error { return loadSupabaseHands(base, key, since, each) }
-		c.load = func(each eachHand) error { return c.loadSince(time.Time{}, each) }
-	} else {
-		path := filepath.Join(handDir(), "hands.jsonl")
-		c.load = func(each eachHand) error { return eachHandIn(path, each) }
-	}
-	return c
+func newStatsCache(saved store.HandLoader) *statsCache {
+	return &statsCache{saved: saved, dirty: make(chan struct{}, 1), pollEvery: statsPollEvery, retryWait: statsRetryEvery, minGap: statsMinGap, seen: map[string]bool{}}
 }
 
 func (c *statsCache) run() {
@@ -175,15 +166,15 @@ func (c *statsCache) run() {
 		if !loaded && try {
 			at := time.Now()
 			var hands []stats.Hand
-			if err := c.load(func(h history.HandRecord) { hands = append(hands, stats.Project(h)) }); err != nil {
+			if err := c.saved.LoadAll(func(h history.HandRecord) { hands = append(hands, stats.Project(h)) }); err != nil {
 				log.Printf("!!! Stats: loading hands failed: %v", err)
 			} else {
 				c.replace(hands)
 				loaded, c.loadedAt = true, at
 			}
-		} else if loaded && poll && c.loadSince != nil {
+		} else if loaded && poll {
 			at := time.Now()
-			if err := c.loadSince(c.loadedAt.Add(-time.Minute), func(h history.HandRecord) { c.add(h) }); err != nil {
+			if err := c.saved.LoadNew(c.loadedAt.Add(-time.Minute), func(h history.HandRecord) { c.add(h) }); err != nil {
 				log.Printf("!!! Stats: loading new hands failed: %v", err)
 			} else {
 				c.loadedAt = at

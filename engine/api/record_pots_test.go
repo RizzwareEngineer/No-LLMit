@@ -6,17 +6,19 @@ import (
 	"maps"
 	"math"
 	"math/rand/v2"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/rizzwareengineer/no-LLMit/engine/client"
 	"github.com/rizzwareengineer/no-LLMit/engine/game"
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
 	"github.com/rizzwareengineer/no-LLMit/engine/stats"
+	"github.com/rizzwareengineer/no-LLMit/engine/store"
 )
 
 func sidePotScript() []client.LLMDecisionResponse {
@@ -115,18 +117,28 @@ func TestAHandTheEngineRecordsIsReadByEveryReader(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "hands.jsonl"), append(line, '\n'), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	loaded, err := loadHandFile(filepath.Join(dir, "hands.jsonl"))
+	loaded, err := loadedFrom(store.Open("", "", dir))
 	if err != nil || len(loaded) != 1 || !reflect.DeepEqual(loaded[0].Result, record.Result) {
 		t.Errorf("the stats loader read %d hands, %v", len(loaded), err)
 	}
-	page := `[{"hand_id":"h","started_at":"2026-12-06T00:00:00Z","doc":` + string(line) + `}]`
-	fromPage, err := collect(func(each eachHand) error {
-		_, _, _, err := readHandPage(strings.NewReader(page), each)
-		return err
-	})
+	database := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		page := `[{"hand_id":"h","started_at":"2026-12-06T00:00:00Z","doc":` + string(line) + `}]`
+		if r.URL.Query().Has("or") {
+			page = `[]`
+		}
+		w.Write([]byte(page))
+	}))
+	defer database.Close()
+	fromPage, err := loadedFrom(store.Open(database.URL, "k", ""))
 	if err != nil || len(fromPage) != 1 {
 		t.Errorf("the database page reader passed on %d hands, %v", len(fromPage), err)
 	}
+}
+
+func loadedFrom(saved store.HandLoader) ([]history.HandRecord, error) {
+	var out []history.HandRecord
+	err := saved.LoadAll(func(h history.HandRecord) { out = append(out, h) })
+	return out, err
 }
 
 const (

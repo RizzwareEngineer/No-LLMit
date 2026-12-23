@@ -17,6 +17,7 @@ import (
 
 	"github.com/rizzwareengineer/no-LLMit/engine/client"
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
+	"github.com/rizzwareengineer/no-LLMit/engine/store"
 )
 
 func TestUsageRequestsDoNotQueueBehindAFetch(t *testing.T) {
@@ -108,11 +109,10 @@ func TestTheTurnBudgetTheModelServiceNamesReachesEveryDecideCall(t *testing.T) {
 		w.Write([]byte(`{}`))
 	}))
 	defer service.Close()
-	t.Setenv("HAND_LOG_DIR", t.TempDir())
-	t.Setenv("SUPABASE_URL", "")
 	defer log.SetOutput(log.Writer())
 	log.SetOutput(io.Discard)
 	budgets := make(chan time.Duration, 100)
+	saved := store.Open("", "", t.TempDir())
 	free, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -122,7 +122,7 @@ func TestTheTurnBudgetTheModelServiceNamesReachesEveryDecideCall(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	stopped := make(chan error, 1)
 	go func() {
-		stopped <- NewServer(watchedModels{client.New(service.URL, ""), budgets}).Start(ctx, Config{Port: port, Tables: []tableConfig{{5, 10, 100, false}}, DailyCallCap: 1000, Pace: 1e-6})
+		stopped <- NewServer(watchedModels{client.New(service.URL, ""), budgets}, saved).Start(ctx, Config{Port: port, Tables: []tableConfig{{5, 10, 100, false}}, DailyCallCap: 1000, Pace: 1e-6})
 	}()
 	viewer := &http.Client{Timeout: 30 * time.Second}
 	var stream *http.Response

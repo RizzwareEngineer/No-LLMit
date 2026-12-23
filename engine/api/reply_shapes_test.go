@@ -13,7 +13,7 @@ import (
 type playedTurn struct {
 	saved  history.ActionRecord
 	seat   string
-	prompt HandPrompt
+	prompt history.HandPrompt
 	row    TurnPayload
 	calls  int
 }

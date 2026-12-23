@@ -12,12 +12,12 @@ import (
 	"github.com/rizzwareengineer/no-LLMit/engine/client"
 	"github.com/rizzwareengineer/no-LLMit/engine/game"
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
+	"github.com/rizzwareengineer/no-LLMit/engine/store"
 )
 
-type keptSaver struct{ hands []savedHand }
+type keptSaver struct{ hands []store.Hand }
 
-func (k *keptSaver) save(h *savedHand) error { k.hands = append(k.hands, *h); return nil }
-func (k *keptSaver) describe() string        { return "kept" }
+func (k *keptSaver) Save(h *store.Hand) error { k.hands = append(k.hands, *h); return nil }
 
 type scriptedHand struct {
 	name           string
@@ -114,7 +114,7 @@ func savedHandOf(t *testing.T, s scriptedHand) rpcBody {
 		h.Actions[i].DecidedAt = &decided
 	}
 	database, posts := fakeSupabase(t)
-	if err := database.save(&saved); err != nil || len(*posts) != 1 {
+	if err := database.Save(&saved); err != nil || len(*posts) != 1 {
 		t.Fatalf("%d saves, %v", len(*posts), err)
 	}
 	return (*posts)[0]

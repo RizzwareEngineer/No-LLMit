@@ -9,10 +9,13 @@ import (
 	"net/http"
 	"sync"
 	"time"
+
+	"github.com/rizzwareengineer/no-LLMit/engine/store"
 )
 
 type Server struct {
 	models modelService
+	saved  store.Store
 	tables []*Table
 
 	usageMu  sync.Mutex
@@ -20,17 +23,19 @@ type Server struct {
 	usageLLM json.RawMessage
 }
 
-func NewServer(models modelService) *Server { return &Server{models: models} }
+func NewServer(models modelService, saved store.Store) *Server {
+	return &Server{models: models, saved: saved}
+}
 
 const httpShutdownTimeout = 5 * time.Second
 
 func (s *Server) Start(ctx context.Context, c Config) error {
 	h := newHub()
-	stats := newStatsCache()
+	stats := newStatsCache(s.saved)
 	stats.hub = h
-	f, saver := newFloor(c), newSaver()
+	f := newFloor(c)
 	for i, cfg := range c.Tables {
-		s.tables = append(s.tables, NewTable(h, f, cfg, i, s.models, saver, stats.Add))
+		s.tables = append(s.tables, NewTable(h, f, cfg, i, s.models, s.saved, stats.Add))
 		log.Printf("Table %s: blinds %d/%d, starting stack %d, off %t", cfg.key(), cfg.SmallBlind, cfg.BigBlind, cfg.startingStack(), cfg.Off)
 	}
 	stats.tables = s.tables
@@ -106,7 +111,7 @@ func (s *Server) routes(h *hub, stats *statsCache, c Config) *http.ServeMux {
 	mux.HandleFunc("/health", handleHealth)
 	mux.HandleFunc("/api/usage", handleCORS(s.handleUsage))
 	mux.HandleFunc("/api/stats/timeline", handleCORS(stats.handleTimeline))
-	mux.HandleFunc("/api/waitlist", handleCORS(waitlistHandler(newWaitlist(), c.WaitlistDailyMax)))
+	mux.HandleFunc("/api/waitlist", handleCORS(waitlistHandler(s.saved, c.WaitlistDailyMax)))
 	return mux
 }
 

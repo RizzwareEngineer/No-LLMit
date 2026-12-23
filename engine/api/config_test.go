@@ -11,7 +11,7 @@ func from(env map[string]string) func(string) string { return func(k string) str
 
 func TestLoadConfig(t *testing.T) {
 	c, err := LoadConfig(from(nil))
-	want := Config{LLMServiceURL: "http://localhost:5001", Port: 8080, Tables: defaultTables, DailyCallCap: 5000, Pace: 0.6, OpenHour: 0, CloseHour: 24, WaitlistDailyMax: 5000}
+	want := Config{LLMServiceURL: "http://localhost:5001", HandLogDir: "data", Port: 8080, Tables: defaultTables, DailyCallCap: 5000, Pace: 0.6, OpenHour: 0, CloseHour: 24, WaitlistDailyMax: 5000}
 	if err != nil || !reflect.DeepEqual(c, want) {
 		t.Errorf("unset: %+v, %v; want %+v", c, err, want)
 	}
@@ -65,12 +65,27 @@ func TestAnAddressOrAFolderIsReadAsItIsSetOrTakesItsDefault(t *testing.T) {
 	}{
 		{"LLM_SERVICE_URL", func(c Config) string { return c.LLMServiceURL }, map[string]string{"": "http://localhost:5001", "http://llm:5001": "http://llm:5001"}},
 		{"LLM_SERVICE_TOKEN", func(c Config) string { return c.LLMServiceToken }, map[string]string{"": "", "s3cret": "s3cret"}},
+		{"HAND_LOG_DIR", func(c Config) string { return c.HandLogDir }, map[string]string{"": "data", "/var/hands": "/var/hands"}},
 	} {
 		for set, want := range c.want {
 			got, err := LoadConfig(from(map[string]string{c.key: set}))
 			if err != nil || c.read(got) != want {
 				t.Errorf("%s=%q reads as %q, %v; want %q", c.key, set, c.read(got), err, want)
 			}
+		}
+	}
+}
+
+func TestTheTwoSupabaseSettingsLoseOnlyTheSlashesAtTheEndOfTheAddress(t *testing.T) {
+	for set, want := range map[[2]string][2]string{
+		{"", ""}: {"", ""}, {"/", ""}: {"", ""},
+		{"https://x.supabase.co", "k"}:    {"https://x.supabase.co", "k"},
+		{"https://x.supabase.co/", "k/"}:  {"https://x.supabase.co", "k/"},
+		{"https://x.supabase.co//", "k/"}: {"https://x.supabase.co", "k/"},
+	} {
+		c, err := LoadConfig(from(map[string]string{"SUPABASE_URL": set[0], "SUPABASE_SERVICE_KEY": set[1]}))
+		if got := [2]string{c.SupabaseURL, c.SupabaseKey}; err != nil || got != want {
+			t.Errorf("%q reads as %q, %v; want %q", set, got, err, want)
 		}
 	}
 }

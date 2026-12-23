@@ -4,11 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"reflect"
 	"strings"
 	"sync"
@@ -18,6 +15,7 @@ import (
 	"github.com/rizzwareengineer/no-LLMit/engine/client"
 	"github.com/rizzwareengineer/no-LLMit/engine/game"
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
+	"github.com/rizzwareengineer/no-LLMit/engine/store"
 )
 
 type fakeSaver struct {
@@ -26,15 +24,13 @@ type fakeSaver struct {
 	saved []string
 }
 
-func (f *fakeSaver) save(h *savedHand) error {
+func (f *fakeSaver) Save(h *store.Hand) error {
 	if f.tries++; f.tries <= f.fails {
 		return errors.New("database unavailable")
 	}
 	f.saved = append(f.saved, h.Record.HandID+"|"+h.SystemPrompt)
 	return nil
 }
-
-func (f *fakeSaver) describe() string { return "fake" }
 
 func testTable(t *testing.T) *Table {
 	gs := game.NewGame(game.GameConfig{PlayerNames: []string{"A", "B", "C"}, StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}})
@@ -66,7 +62,7 @@ func TestFailingSavePausesUntilItSucceedsWaitingTwiceAsLongEachTryUpToAMinute(t 
 	tbl.onSaved = func(h history.HandRecord) { notified = append(notified, h.HandID) }
 
 	rows := watchRows(t, tbl)
-	tbl.saveWithRetry(context.Background(), savedHand{Record: history.HandRecord{HandID: "h1"}, SystemPrompt: "sys"})
+	tbl.saveWithRetry(context.Background(), store.Hand{Record: history.HandRecord{HandID: "h1"}, SystemPrompt: "sys"})
 	if saver.tries != 4 || strings.Join(saver.saved, ",") != "h1|sys" {
 		t.Errorf("%d tries, saved %v", saver.tries, saver.saved)
 	}
@@ -80,7 +76,7 @@ func TestFailingSavePausesUntilItSucceedsWaitingTwiceAsLongEachTryUpToAMinute(t 
 		t.Errorf("notice left as %q", tbl.notice.Kind)
 	}
 
-	tbl.saveWithRetry(context.Background(), savedHand{Record: history.HandRecord{HandID: "h2"}})
+	tbl.saveWithRetry(context.Background(), store.Hand{Record: history.HandRecord{HandID: "h2"}})
 	if got := noticeKinds(rows()); got != "saving," || len(notified) != 2 {
 		t.Errorf("notices %q, onSaved %v", got, notified)
 	}
@@ -89,7 +85,7 @@ func TestFailingSavePausesUntilItSucceedsWaitingTwiceAsLongEachTryUpToAMinute(t 
 	cancel()
 	down := &fakeSaver{fails: 1000}
 	tbl.saver = down
-	tbl.saveWithRetry(stopped, savedHand{Record: history.HandRecord{HandID: "h3"}})
+	tbl.saveWithRetry(stopped, store.Hand{Record: history.HandRecord{HandID: "h3"}})
 	if down.tries != 1 || len(notified) != 2 {
 		t.Errorf("once the engine stops: %d tries, onSaved %v; want one try and no onSaved", down.tries, notified)
 	}
@@ -97,7 +93,7 @@ func TestFailingSavePausesUntilItSucceedsWaitingTwiceAsLongEachTryUpToAMinute(t 
 	var waits []string
 	tbl.waitToRetry = func(_ context.Context, wait time.Duration) { waits = append(waits, wait.String()) }
 	tbl.saver = &fakeSaver{fails: 8}
-	tbl.saveWithRetry(context.Background(), savedHand{Record: history.HandRecord{HandID: "h4"}})
+	tbl.saveWithRetry(context.Background(), store.Hand{Record: history.HandRecord{HandID: "h4"}})
 	if got, want := strings.Join(waits, ","), "2s,4s,8s,16s,32s,1m0s,1m0s,1m0s"; got != want {
 		t.Errorf("waits between tries %s, want %s", got, want)
 	}
@@ -108,15 +104,13 @@ type scriptedSaver struct {
 	tries  int
 }
 
-func (s *scriptedSaver) save(*savedHand) error {
+func (s *scriptedSaver) Save(*store.Hand) error {
 	s.tries++
 	if s.tries > len(s.during) {
 		return errors.New("one try too many")
 	}
 	return s.during[s.tries-1]()
 }
-
-func (s *scriptedSaver) describe() string { return "scripted" }
 
 func TestATryThatBeginsAfterTheStopSignalIsTheLastAndNothingWaitsForIt(t *testing.T) {
 	down := errors.New("database unavailable")
@@ -158,7 +152,7 @@ func TestATryThatBeginsAfterTheStopSignalIsTheLastAndNothingWaitsForIt(t *testin
 			saver, notified := &scriptedSaver{during: c.during(stop)}, 0
 			tbl.saver, tbl.onSaved = saver, func(history.HandRecord) { notified++ }
 			start := time.Now()
-			tbl.saveWithRetry(ctx, savedHand{Record: history.HandRecord{HandID: "h1"}})
+			tbl.saveWithRetry(ctx, store.Hand{Record: history.HandRecord{HandID: "h1"}})
 			if took := time.Since(start); saver.tries != len(saver.during) || notified != c.saved || took > firstSaveWait/2 {
 				t.Errorf("%d tries, onSaved %d times, took %v; want %d tries, %d and no wait", saver.tries, notified, took, len(saver.during), c.saved)
 			}
@@ -173,15 +167,13 @@ type cancellingSaver struct {
 	saved   []string
 }
 
-func (s *cancellingSaver) save(h *savedHand) error {
+func (s *cancellingSaver) Save(h *store.Hand) error {
 	s.cancel()
 	close(s.entered)
 	<-s.release
 	s.saved = append(s.saved, h.Record.HandID)
 	return nil
 }
-
-func (s *cancellingSaver) describe() string { return "cancelling" }
 
 func TestStoppingFinishesTheSaveInProgressAndDealsNoMoreHands(t *testing.T) {
 	decide := func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
@@ -250,13 +242,13 @@ func TestAHandThatEndsAfterTheStopSignalIsNotSaved(t *testing.T) {
 }
 
 type rpcBody struct {
-	Hand         history.HandRecord `json:"p_hand"`
-	Prompts      []HandPrompt       `json:"p_prompts"`
-	SystemPrompt string             `json:"p_system_prompt"`
-	Settings     json.RawMessage    `json:"p_settings"`
+	Hand         history.HandRecord   `json:"p_hand"`
+	Prompts      []history.HandPrompt `json:"p_prompts"`
+	SystemPrompt string               `json:"p_system_prompt"`
+	Settings     json.RawMessage      `json:"p_settings"`
 }
 
-func fakeSupabase(t *testing.T) (*supabaseSaver, *[]rpcBody) {
+func fakeSupabase(t *testing.T) (store.HandSaver, *[]rpcBody) {
 	t.Helper()
 	var mu sync.Mutex
 	var got []rpcBody
@@ -275,7 +267,7 @@ func fakeSupabase(t *testing.T) (*supabaseSaver, *[]rpcBody) {
 		got = append(got, b)
 	}))
 	t.Cleanup(srv.Close)
-	return &supabaseSaver{url: srv.URL, key: "k", http: srv.Client()}, &got
+	return store.Open(srv.URL, "k", ""), &got
 }
 
 var (
@@ -411,96 +403,4 @@ func TestSaveHandKeepsMockHandsOutOfSupabase(t *testing.T) {
 			t.Errorf("%s: voided %v, sent %+v, onSaved %d times, %d changes on the stream; want %+v and no notice", c.name, voided, got, saved, tbl.hub.seq, c.want)
 		}
 	}
-}
-
-func TestFileSaverKeepsEachTablesHandsWhole(t *testing.T) {
-	s := &fileSaver{dir: t.TempDir()}
-	big := strings.Repeat("x", 4_000)
-	var wg sync.WaitGroup
-	for table := range 4 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for n := 1; n <= 5; n++ {
-				id := fmt.Sprintf("tbl_%d-%06d", table, n)
-				h := savedHand{Record: history.HandRecord{Schema: history.Schema, HandID: id, TableID: fmt.Sprintf("tbl_%d", table)}}
-				for p := 1; p <= 3; p++ {
-					h.Prompts = append(h.Prompts, HandPrompt{PromptID: fmt.Sprintf("%s-%02d", id, p), Prompt: big})
-				}
-				if err := s.save(&h); err != nil {
-					t.Error(err)
-				}
-			}
-		}()
-	}
-	wg.Wait()
-	hands, err := loadHandFile(filepath.Join(s.dir, "hands.jsonl"))
-	if err != nil || len(hands) != 20 {
-		t.Fatalf("%d hands read back: %v", len(hands), err)
-	}
-	ids := map[string]bool{}
-	for _, h := range hands {
-		ids[h.HandID] = true
-	}
-	if len(ids) != 20 {
-		t.Errorf("%d distinct hand ids, want 20", len(ids))
-	}
-	raw, err := os.ReadFile(filepath.Join(s.dir, "prompts.jsonl"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	lines := strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n")
-	if len(lines) != 60 {
-		t.Fatalf("%d prompt lines, want 60", len(lines))
-	}
-	hand := ""
-	for i, line := range lines {
-		var p HandPrompt
-		if err := json.Unmarshal([]byte(line), &p); err != nil || len(p.Prompt) != len(big) {
-			t.Fatalf("prompt line %d is not whole: %v", i, err)
-		}
-		if i%3 == 0 {
-			hand = strings.TrimSuffix(p.PromptID, "-01")
-		}
-		if want := fmt.Sprintf("%s-%02d", hand, i%3+1); p.PromptID != want {
-			t.Fatalf("prompt line %d is %s, want %s: one hand's prompts were split by another's", i, p.PromptID, want)
-		}
-	}
-}
-
-func TestFileSaverRetryKeepsTheHandOnceWithAllItsPrompts(t *testing.T) {
-	s := &fileSaver{dir: t.TempDir()}
-	h := savedHand{Record: history.HandRecord{Schema: history.Schema, HandID: "h1"}, Prompts: []HandPrompt{{PromptID: "h1-01"}, {PromptID: "h1-02"}}}
-	hands, prompts := filepath.Join(s.dir, "hands.jsonl"), filepath.Join(s.dir, "prompts.jsonl")
-	if err := os.Mkdir(prompts, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.save(&h); err == nil {
-		t.Fatal("the save did not fail")
-	}
-	if got, err := loadHandFile(hands); err != nil || len(got) != 0 {
-		t.Errorf("after the failed save: %d hands, %v; want none without their prompts", len(got), err)
-	}
-	if err := os.Remove(prompts); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.save(&h); err != nil {
-		t.Fatal(err)
-	}
-	if got, err := loadHandFile(hands); err != nil || len(got) != 1 {
-		t.Errorf("after the retry: %d hands, %v; want 1", len(got), err)
-	}
-	raw, err := os.ReadFile(prompts)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if lines := strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n"); len(lines) != 2 || !strings.Contains(lines[0], "h1-01") || !strings.Contains(lines[1], "h1-02") {
-		t.Errorf("prompt lines %q, want h1-01 and h1-02 once each", lines)
-	}
-}
-
-func loadHandFile(path string) ([]history.HandRecord, error) {
-	var out []history.HandRecord
-	err := eachHandIn(path, func(h history.HandRecord) { out = append(out, h) })
-	return out, err
 }

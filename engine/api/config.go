@@ -13,6 +13,9 @@ import (
 type Config struct {
 	LLMServiceURL    string
 	LLMServiceToken  string
+	SupabaseURL      string
+	SupabaseKey      string
+	HandLogDir       string
 	Port             int
 	Tables           []tableConfig
 	DailyCallCap     int
@@ -29,6 +32,9 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 	c := Config{
 		LLMServiceURL:    cmp.Or(getenv("LLM_SERVICE_URL"), "http://localhost:5001"),
 		LLMServiceToken:  getenv("LLM_SERVICE_TOKEN"),
+		SupabaseURL:      strings.TrimRight(getenv("SUPABASE_URL"), "/"),
+		SupabaseKey:      getenv("SUPABASE_SERVICE_KEY"),
+		HandLogDir:       cmp.Or(getenv("HAND_LOG_DIR"), "data"),
 		Port:             8080,
 		Tables:           defaultTables,
 		DailyCallCap:     defaultDailyCallCap,
@@ -86,7 +92,7 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 	} else if c.OpenHour != 0 || c.CloseHour != 24 {
 		errs = append(errs, fmt.Errorf("TABLE_OPEN_HOUR=%d and TABLE_CLOSE_HOUR=%d need a TABLE_TIMEZONE", c.OpenHour, c.CloseHour))
 	}
-	if (strings.TrimRight(getenv("SUPABASE_URL"), "/") == "") != (getenv("SUPABASE_SERVICE_KEY") == "") {
+	if (c.SupabaseURL == "") != (c.SupabaseKey == "") {
 		errs = append(errs, errors.New("SUPABASE_URL and SUPABASE_SERVICE_KEY: set both to save hands to Supabase, or neither to save them to files"))
 	}
 	return c, errors.Join(errs...)

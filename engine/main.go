@@ -10,6 +10,7 @@ import (
 
 	"github.com/rizzwareengineer/no-LLMit/engine/api"
 	"github.com/rizzwareengineer/no-LLMit/engine/client"
+	"github.com/rizzwareengineer/no-LLMit/engine/store"
 )
 
 func main() {
@@ -23,7 +24,9 @@ func main() {
 		<-ctx.Done()
 		stop()
 	}()
-	if err := api.NewServer(client.New(cfg.LLMServiceURL, cfg.LLMServiceToken)).Start(ctx, cfg); err != nil {
+	models := client.New(cfg.LLMServiceURL, cfg.LLMServiceToken)
+	saved := store.Open(cfg.SupabaseURL, cfg.SupabaseKey, cfg.HandLogDir)
+	if err := api.NewServer(models, saved).Start(ctx, cfg); err != nil {
 		log.Fatalf("Server error: %v", err)
 	}
 }

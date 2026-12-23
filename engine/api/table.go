@@ -16,6 +16,7 @@ import (
 	"github.com/rizzwareengineer/no-LLMit/engine/client"
 	"github.com/rizzwareengineer/no-LLMit/engine/game"
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
+	"github.com/rizzwareengineer/no-LLMit/engine/store"
 )
 
 const (
@@ -110,7 +111,7 @@ type Table struct {
 
 	id          string
 	models      modelService
-	saver       handSaver
+	saver       store.HandSaver
 	waitToRetry func(context.Context, time.Duration)
 	onSaved     func(history.HandRecord)
 	recorder    *handRecorder
@@ -123,7 +124,7 @@ type Table struct {
 	seated []string
 }
 
-func NewTable(h *hub, f *floor, cfg tableConfig, index int, models modelService, saver handSaver, onSaved func(history.HandRecord)) *Table {
+func NewTable(h *hub, f *floor, cfg tableConfig, index int, models modelService, saver store.HandSaver, onSaved func(history.HandRecord)) *Table {
 	idBytes := make([]byte, 8)
 	rand.Read(idBytes)
 	if cfg.Off {
@@ -386,7 +387,7 @@ func (t *Table) saveHand(ctx context.Context) (voided bool) {
 		return false
 	}
 	defer t.floor.saves.Done()
-	t.saveWithRetry(ctx, savedHand{Record: record, Prompts: prompts, SystemPrompt: info.SystemPrompt, Settings: info.Settings})
+	t.saveWithRetry(ctx, store.Hand{Record: record, Prompts: prompts, SystemPrompt: info.SystemPrompt, Settings: info.Settings})
 	return false
 }
 
