@@ -2,8 +2,8 @@ package stats
 
 import (
 	"math"
-	"sync"
 	"time"
+	"unique"
 
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
 )
@@ -11,7 +11,7 @@ import (
 type Hand struct {
 	ID        string
 	StartedAt time.Time
-	TableKey  string
+	TableKey  unique.Handle[string]
 	BigBlind  int
 	totalPot  int
 	totalWon  float64
@@ -20,45 +20,13 @@ type Hand struct {
 }
 
 type seatFacts struct {
-	name, model, position word
+	name, model, position unique.Handle[string]
 	net                   int
 	ev                    float64
 	facts                 uint16
 	decisions, missed     uint16
 	freeChecks, freeFolds uint16
 	aggr, calls           uint16
-}
-
-type word uint32
-
-var (
-	wordMu  sync.RWMutex
-	wordIDs = map[string]word{"": 0}
-	words   = []string{""}
-)
-
-func wordOf(s string) word {
-	wordMu.RLock()
-	w, ok := wordIDs[s]
-	wordMu.RUnlock()
-	if ok {
-		return w
-	}
-	wordMu.Lock()
-	defer wordMu.Unlock()
-	if w, ok := wordIDs[s]; ok {
-		return w
-	}
-	w = word(len(words))
-	wordIDs[s] = w
-	words = append(words, s)
-	return w
-}
-
-func (w word) String() string {
-	wordMu.RLock()
-	defer wordMu.RUnlock()
-	return words[w]
 }
 
 const (
@@ -89,7 +57,7 @@ func clamp16(n int) uint16 { return uint16(min(n, 1<<16-1)) }
 
 func Project(h history.HandRecord) Hand {
 	out := Hand{
-		ID: h.HandID, StartedAt: h.StartedAt, TableKey: wordOf(h.TableKey).String(), BigBlind: h.Config.BigBlind,
+		ID: h.HandID, StartedAt: h.StartedAt, TableKey: unique.Make(h.TableKey), BigBlind: h.Config.BigBlind,
 		flop: len(h.Board) >= 3,
 	}
 	out.seats = make([]seatFacts, len(h.Seats))
@@ -97,7 +65,7 @@ func Project(h history.HandRecord) Hand {
 	type counts struct{ decisions, missed, freeChecks, freeFolds, aggr, calls int }
 	cn := make([]counts, len(h.Seats))
 	for i, s := range h.Seats {
-		out.seats[i] = seatFacts{name: wordOf(s.Name), model: wordOf(s.Model), position: wordOf(s.Position), net: netOf(&h, s.Seat), ev: h.AIEV[s.Seat]}
+		out.seats[i] = seatFacts{name: unique.Make(s.Name), model: unique.Make(s.Model), position: unique.Make(s.Position), net: netOf(&h, s.Seat), ev: h.AIEV[s.Seat]}
 		sh[s.Seat] = i
 	}
 

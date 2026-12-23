@@ -241,19 +241,6 @@ func handsTogether(tl Timeline, a, b string, hand int) int {
 	return n
 }
 
-func handTable(tl Timeline, hand int) int {
-	w := tl.HandTableWidth
-	code := tl.HandTables[(hand-1)*w : hand*w]
-	if code[0] == '-' {
-		return -1
-	}
-	t := 0
-	for _, c := range []byte(code) {
-		t = t*len(tableDigits) + strings.IndexByte(tableDigits, c)
-	}
-	return t
-}
-
 func rowHands(tl Timeline, i, upTo int) int {
 	table, from, to := tl.LineupTables[i], tl.Lineups[i][0], upTo
 	for j := i + 1; j < len(tl.Lineups); j++ {
@@ -264,7 +251,7 @@ func rowHands(tl Timeline, i, upTo int) int {
 	}
 	n := 0
 	for h := from; h <= to; h++ {
-		if handTable(tl, h) == table {
+		if tl.HandTables[h-1] == table {
 			n++
 		}
 	}
@@ -277,8 +264,8 @@ func TestALineupRowIsWrittenOnlyWhenThatTablesSeatingChanges(t *testing.T) {
 		hands[i].TableKey = []string{"t-a", "t-b", "t-c"}[i%3]
 	}
 	_, tl := ComputeWithTimeline(hands)
-	if len(tl.Lineups) != 3 || len(tl.HandTables) != 300 || tl.HandTableWidth != 1 || tl.HandTables[:6] != "012012" {
-		t.Errorf("%d lineups, hand tables %q (width %d)", len(tl.Lineups), tl.HandTables[:min(12, len(tl.HandTables))], tl.HandTableWidth)
+	if len(tl.Lineups) != 3 || len(tl.HandTables) != 300 || !slices.Equal(tl.HandTables[:6], []int{0, 1, 2, 0, 1, 2}) {
+		t.Errorf("%d lineups, hand tables %v", len(tl.Lineups), tl.HandTables[:min(12, len(tl.HandTables))])
 	}
 	for i := range tl.Lineups {
 		if got := rowHands(tl, i, 300); got != 100 {
@@ -287,22 +274,41 @@ func TestALineupRowIsWrittenOnlyWhenThatTablesSeatingChanges(t *testing.T) {
 	}
 }
 
-func TestHandTablesTakeTwoDigitsPast62Tables(t *testing.T) {
+func TestHandsAtNoTableCountInAllTablesAndInNoSingleOne(t *testing.T) {
+	hands := syntheticHands(300)
+	for i := range hands {
+		hands[i].TableKey = []string{"t-b", "", "t-a"}[i%3]
+	}
+	s, tl := ComputeWithTimeline(hands)
+	if len(tl.HandTables) != 300 || !slices.Equal(tl.HandTables[:6], []int{1, -1, 0, 1, -1, 0}) {
+		t.Errorf("%d hand tables starting %v", len(tl.HandTables), tl.HandTables[:min(6, len(tl.HandTables))])
+	}
+	for i, table := range tl.LineupTables {
+		if got := rowHands(tl, i, 300); got != 100 {
+			t.Errorf("the lineup at table %d covers %d hands, want 100", table, got)
+		}
+	}
+	a, b := s.Models[0].Name, s.Models[1].Name
+	if got := handsTogether(tl, a, b, 300); got != 300 || s.Models[0].Vs[b].Hands != 300 {
+		t.Errorf("all tables: %d hands together in the timeline, %d in the statistics, want 300", got, s.Models[0].Vs[b].Hands)
+	}
+	for _, tb := range s.Tables {
+		if tb.Hands != 100 {
+			t.Errorf("%s: %d hands, want 100", tb.Key, tb.Hands)
+		}
+	}
+}
+
+func TestHandTablesIndexMoreThan62Tables(t *testing.T) {
 	first := syntheticHands(1)[0]
-	for _, c := range []struct {
-		tables, width int
-		last          string
-	}{{62, 1, "Z"}, {63, 2, "10"}} {
-		hands := make([]history.HandRecord, c.tables)
-		for i := range hands {
-			hands[i] = first
-			hands[i].HandID = fmt.Sprintf("table-%02d", i)
-			hands[i].TableKey = fmt.Sprintf("t%02d", i)
-		}
-		_, tl := ComputeWithTimeline(hands)
-		if tl.HandTableWidth != c.width || len(tl.HandTables) != c.tables*c.width || !strings.HasSuffix(tl.HandTables, c.last) {
-			t.Errorf("%d tables: width %d, hand tables ending %q, want width %d ending %q", c.tables, tl.HandTableWidth, tl.HandTables[max(0, len(tl.HandTables)-4):], c.width, c.last)
-		}
+	hands, want := make([]history.HandRecord, 70), make([]int, 70)
+	for i := range hands {
+		hands[i], want[i] = first, i
+		hands[i].HandID = fmt.Sprintf("table-%02d", i)
+		hands[i].TableKey = fmt.Sprintf("t%02d", i)
+	}
+	if _, tl := ComputeWithTimeline(hands); !slices.Equal(tl.HandTables, want) {
+		t.Errorf("hand tables %v, want 0 to 69", tl.HandTables)
 	}
 }
 
