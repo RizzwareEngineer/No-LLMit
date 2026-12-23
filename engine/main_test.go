@@ -25,7 +25,7 @@ func standInForTheModels(t *testing.T) *httptest.Server {
 		}
 		switch r.URL.Path {
 		case "/models":
-			io.WriteString(w, `{"seated":["A","B","C"],"turn_budget_s":7}`)
+			io.WriteString(w, `{"seated":["A","B","C"],"turn_budget_s":7,"calls_per_turn":2}`)
 		case "/decide":
 			io.WriteString(w, `{"action":"FOLD","amount":0,"status":"ok","prompt_version":"v1","provider":"test","attempts":[]}`)
 		default:

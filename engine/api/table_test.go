@@ -8,6 +8,9 @@ import (
 	"github.com/rizzwareengineer/no-LLMit/engine/client"
 	"github.com/rizzwareengineer/no-LLMit/engine/game"
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
+	"io"
+	"log"
+	"net/http"
 	"reflect"
 	"runtime"
 	"slices"
@@ -114,24 +117,58 @@ func TestUsageSendsTheMomentsTheTableOpensAndClosesToday(t *testing.T) {
 
 func TestTheLineupWaitsForAStartingService(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		want, calls := []string{"A", "B", "C"}, 0
-		late := func() ([]string, time.Duration, error) {
+		want, calls := client.Lineup{Seated: abc, TurnBudget: 7 * time.Second, CallsPerTurn: 2}, 0
+		late := func() (client.Lineup, error) {
 			switch calls++; {
 			case calls <= 10:
-				return nil, 0, errors.New("LLM service not reachable")
+				return client.Lineup{}, errors.New("LLM service not reachable")
 			case calls <= 20:
-				return nil, 0, nil
+				return client.Lineup{}, nil
 			}
-			return want, 7 * time.Second, nil
+			return want, nil
 		}
 		began := time.Now()
-		if got, turnBudget := lineup(fakeModels{seated: late}); !reflect.DeepEqual(got, want) || turnBudget != 7*time.Second || calls != 21 {
-			t.Errorf("got %v and a turn budget of %v after %d calls", got, turnBudget, calls)
+		if got := lineup(fakeModels{seated: late}); !reflect.DeepEqual(got, want) || calls != 21 {
+			t.Errorf("got %+v after %d calls", got, calls)
 		}
 		if took := time.Since(began); took != 20*5*time.Second {
 			t.Errorf("21 calls took %v, want 5 s between two", took)
 		}
 	})
+}
+
+func TestAServiceThatDoesNotSayHowManyCallsATurnTakesSeatsNobodyAndIsAskedAgain(t *testing.T) {
+	for _, old := range []string{`"turn_budget_s":45`, `"turn_budget_s":45,"calls_per_turn":0`, `"turn_budget_s":45,"calls_per_turn":-2`, `"calls_per_turn":2`} {
+		missing := "calls_per_turn"
+		if !strings.Contains(old, "turn_budget_s") {
+			missing = "turn_budget_s"
+		}
+		func() {
+			defer func(network http.RoundTripper, out io.Writer) {
+				http.DefaultTransport = network
+				log.SetOutput(out)
+			}(http.DefaultTransport, log.Writer())
+			calls, rules := 0, old
+			http.DefaultTransport = answeredHere{http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				if calls++; calls > 12 {
+					rules = `"turn_budget_s":45,"calls_per_turn":2`
+				}
+				io.WriteString(w, `{"seated":["A","B","C"],`+rules+`}`)
+			})}
+			var said strings.Builder
+			log.SetOutput(&said)
+			synctest.Test(t, func(t *testing.T) {
+				began := time.Now()
+				got := lineup(client.Client{URL: "http://localhost:5001"})
+				if took := time.Since(began); got.CallsPerTurn != 2 || calls != 13 || took != time.Minute {
+					t.Errorf("%s: %+v after %d calls in %v, want the lineup of the 13th call after a minute", old, got, calls, took)
+				}
+			})
+			if !strings.Contains(said.String(), "Lineup unavailable after 12 tries") || !strings.Contains(said.String(), missing) {
+				t.Errorf("%s: the log says %q, want it to name %s", old, said.String(), missing)
+			}
+		}()
+	}
 }
 
 func TestOutage(t *testing.T) {
@@ -345,6 +382,7 @@ func allRunning(cfgs []tableConfig) []tableConfig {
 
 func testTables(cfgs ...tableConfig) ([]*Table, *hub) {
 	f := newFloor(Config{DailyCallCap: 1000, Pace: 1e-6}, fakeModels{}, &fakeSaver{})
+	f.lineup = client.Lineup{CallsPerTurn: 2}
 	f.onSaved = func(history.HandRecord) {}
 	var out []*Table
 	for i, cfg := range cfgs {
@@ -516,7 +554,7 @@ func TestTablesNeverGoPastTheSharedCap(t *testing.T) {
 					if f.calls > f.dailyCallCap || f.calls+f.held > f.dailyCallCap {
 						over++
 					}
-					spent := f.held == 0 && f.calls+callsPerTurn > f.dailyCallCap
+					spent := f.held == 0 && f.calls+f.lineup.CallsPerTurn > f.dailyCallCap
 					f.countsMu.Unlock()
 					if spent {
 						return

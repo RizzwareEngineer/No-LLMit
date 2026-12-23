@@ -3,6 +3,7 @@ package client
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -137,14 +138,27 @@ func (c Client) RenderPrompt(req DecisionRequest) (string, error) {
 	return body.Prompt, err
 }
 
-func (c Client) Seated() ([]string, time.Duration, error) {
+type Lineup struct {
+	Seated       []string
+	TurnBudget   time.Duration
+	CallsPerTurn int
+}
+
+func (c Client) Lineup() (Lineup, error) {
 	body, err := call[struct {
-		Seated      []string `json:"seated"`
-		TurnBudgetS float64  `json:"turn_budget_s"`
+		Seated       []string `json:"seated"`
+		TurnBudgetS  float64  `json:"turn_budget_s"`
+		CallsPerTurn int      `json:"calls_per_turn"`
 	}](c, infoTimeout, http.MethodGet, "/models", nil)
-	budget := DefaultTurnBudget
-	if err == nil && body.TurnBudgetS > 0 {
-		budget = time.Duration(body.TurnBudgetS * float64(time.Second))
+	if err != nil {
+		return Lineup{}, err
 	}
-	return body.Seated, budget, err
+	l := Lineup{body.Seated, time.Duration(body.TurnBudgetS * float64(time.Second)), body.CallsPerTurn}
+	switch {
+	case l.TurnBudget <= 0:
+		return Lineup{}, errors.New("the LLM service names no turn_budget_s above 0")
+	case l.CallsPerTurn <= 0:
+		return Lineup{}, errors.New("the LLM service names no calls_per_turn above 0")
+	}
+	return l, nil
 }

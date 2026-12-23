@@ -88,7 +88,7 @@ func parseTables(v string) ([]tableConfig, error) {
 const defaultDailyCallCap = 5000
 
 type modelService interface {
-	Seated() ([]string, time.Duration, error)
+	Lineup() (client.Lineup, error)
 	RenderPrompt(client.DecisionRequest) (string, error)
 	Decide(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error)
 	Usage() (json.RawMessage, error)
@@ -196,15 +196,15 @@ func (t *Table) startGame() {
 
 const lineupWait = 5 * time.Second
 
-func lineup(models modelService) ([]string, time.Duration) {
+func lineup(models modelService) client.Lineup {
 	for i := 1; ; i++ {
-		names, turnBudget, err := models.Seated()
-		if err == nil && len(names) < 2 {
-			err = fmt.Errorf("only %d seated", len(names))
+		l, err := models.Lineup()
+		if err == nil && len(l.Seated) < 2 {
+			err = fmt.Errorf("only %d seated", len(l.Seated))
 		}
 		if err == nil {
-			log.Printf("Lineup: %v", names)
-			return names, turnBudget
+			log.Printf("Lineup: %v", l.Seated)
+			return l
 		}
 		if i%12 == 0 {
 			log.Printf("!!! Lineup unavailable after %d tries (%v); waiting for the LLM service", i, err)
@@ -213,9 +213,9 @@ func lineup(models modelService) ([]string, time.Duration) {
 	}
 }
 
-func (t *Table) seatLineup(lineup []string) {
+func (t *Table) seatLineup(seated []string) {
 	if !t.cfg.Off {
-		t.seated = rotated(lineup, t.index)
+		t.seated = rotated(seated, t.index)
 	}
 }
 

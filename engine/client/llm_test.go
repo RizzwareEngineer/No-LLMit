@@ -6,6 +6,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -13,31 +14,41 @@ import (
 	"github.com/rizzwareengineer/no-LLMit/engine/game"
 )
 
-func TestGetSeated(t *testing.T) {
-	budget := ``
+func TestTheLineupComesWithTheTurnsTimeAndCalls(t *testing.T) {
+	rules := `,"turn_budget_s":60.0,"calls_per_turn":3`
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/models" || r.URL.RawQuery != "" {
 			t.Errorf("unexpected request %s", r.URL)
 		}
-		w.Write([]byte(`{"provider":"mock","seated":["A","B"],"models":[]` + budget + `}`))
+		w.Write([]byte(`{"provider":"mock","seated":["A","B"],"models":[]` + rules + `}`))
 	}))
 	defer srv.Close()
 
 	c := Client{URL: srv.URL}
-	got, b, err := c.Seated()
-	if err != nil || len(got) != 2 || got[0] != "A" {
-		t.Fatalf("Seated = %v, %v", got, err)
+	want := Lineup{Seated: []string{"A", "B"}, TurnBudget: 60 * time.Second, CallsPerTurn: 3}
+	if got, err := c.Lineup(); err != nil || !reflect.DeepEqual(got, want) || decideTimeout(got.TurnBudget) != 65*time.Second {
+		t.Errorf("%+v, decide timeout %v, %v; want %+v and 65s", got, decideTimeout(got.TurnBudget), err, want)
 	}
-	if b != DefaultTurnBudget {
-		t.Errorf("no turn_budget_s: budget %v, want the default %v", b, DefaultTurnBudget)
-	}
-	budget = `,"turn_budget_s":60.0`
-	if _, b, err := c.Seated(); err != nil || b != 60*time.Second || decideTimeout(b) != 65*time.Second {
-		t.Errorf("turn_budget_s 60: budget %v, decide timeout %v, %v; want 60s and 65s", b, decideTimeout(b), err)
+	for _, bad := range []struct{ rules, missing string }{
+		{``, "turn_budget_s"},
+		{`,"calls_per_turn":2`, "turn_budget_s"},
+		{`,"turn_budget_s":null,"calls_per_turn":2`, "turn_budget_s"},
+		{`,"turn_budget_s":0,"calls_per_turn":2`, "turn_budget_s"},
+		{`,"turn_budget_s":-45,"calls_per_turn":2`, "turn_budget_s"},
+		{`,"turn_budget_s":45`, "calls_per_turn"},
+		{`,"turn_budget_s":45,"calls_per_turn":null`, "calls_per_turn"},
+		{`,"turn_budget_s":45,"calls_per_turn":0`, "calls_per_turn"},
+		{`,"turn_budget_s":45,"calls_per_turn":-1`, "calls_per_turn"},
+		{`,"turn_budget_s":45,"calls_per_turn":1.5`, "calls_per_turn"},
+	} {
+		rules = bad.rules
+		if got, err := c.Lineup(); err == nil || !strings.Contains(err.Error(), bad.missing) || got.Seated != nil {
+			t.Errorf("a service that sends %q: %+v, %v; want nobody seated and an error that names %s", bad.rules, got, err, bad.missing)
+		}
 	}
 
 	srv.Close()
-	if _, _, err := c.Seated(); err == nil {
+	if _, err := c.Lineup(); err == nil {
 		t.Fatal("expected an error when the service is down")
 	}
 }
@@ -86,7 +97,7 @@ func TestLLMServiceTokenIsSentOnEveryCall(t *testing.T) {
 			w.Write([]byte(`{"action":"FOLD","status":"ok"}`))
 			return
 		}
-		w.Write([]byte(`{}`))
+		w.Write([]byte(`{"turn_budget_s":45,"calls_per_turn":2}`))
 	}))
 	defer srv.Close()
 
@@ -100,7 +111,7 @@ func TestLLMServiceTokenIsSentOnEveryCall(t *testing.T) {
 	if _, err := c.RenderPrompt(DecisionRequest{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := c.Seated(); err != nil {
+	if _, err := c.Lineup(); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := (Client{URL: srv.URL}).Usage(); err != nil {
@@ -170,7 +181,7 @@ func TestADecisionGetsTheTurnsTimeAndTheOtherCallsFiveSeconds(t *testing.T) {
 	c.Decide(DecisionRequest{}, 45*time.Second)
 	c.RenderPrompt(DecisionRequest{})
 	c.Usage()
-	c.Seated()
+	c.Lineup()
 	want := map[string]time.Duration{"POST /decide": 50 * time.Second, "POST /prompt": 5 * time.Second,
 		"GET /usage": 5 * time.Second, "GET /models": 5 * time.Second}
 	if !maps.Equal(waits, want) {

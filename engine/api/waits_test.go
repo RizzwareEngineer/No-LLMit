@@ -73,6 +73,7 @@ func TestEveryWaitOfATableLastsAsLongAsItShould(t *testing.T) {
 			return &r, nil
 		}
 		f := newFloor(Config{DailyCallCap: 1000, Pace: 0.6, OpenHour: 9, CloseHour: 21, Zone: newYork(t)}, fakeModels{decide: decide}, &fakeSaver{fails: 1})
+		f.lineup = client.Lineup{CallsPerTurn: 2}
 		f.onSaved = func(history.HandRecord) {}
 		tbl := NewTable(f, tableConfig{5, 10, 100, false}, 0)
 		tbl.seatLineup(abc)
@@ -172,9 +173,9 @@ func TestTheStopSignalEndsTheEngineAtOnceDuringEveryKindOfWait(t *testing.T) {
 	unreachable, silent, stuck := foldingModels(), foldingModels(), foldingModels()
 	asked, answer := make(chan struct{}, 100), make(chan struct{})
 	defer close(answer)
-	unreachable.seated = func() ([]string, time.Duration, error) {
+	unreachable.seated = func() (client.Lineup, error) {
 		asked <- struct{}{}
-		return nil, 0, errors.New("LLM service not reachable")
+		return client.Lineup{}, errors.New("LLM service not reachable")
 	}
 	silent.decide = func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
 		return &client.LLMDecisionResponse{Status: history.StatusAPIError}, nil

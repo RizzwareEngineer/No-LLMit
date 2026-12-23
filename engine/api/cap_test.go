@@ -19,15 +19,16 @@ func TestTheDailyCallCap(t *testing.T) {
 			})
 		})
 	}
+	twoCalls := client.Lineup{CallsPerTurn: 2}
 	counting := func(dailyCallCap, calls int) *floor {
-		return &floor{dailyCallCap: dailyCallCap, calls: calls, callsDay: day, tableCalls: map[string]int{}}
+		return &floor{lineup: twoCalls, dailyCallCap: dailyCallCap, calls: calls, callsDay: day, tableCalls: map[string]int{}}
 	}
 	starts := func(f *floor) bool {
 		_, ok := f.reserve("")
 		return ok
 	}
 	onTheDay("a turn counts its first call and holds one back for a retry", func(t *testing.T) {
-		f := &floor{dailyCallCap: 10}
+		f := &floor{lineup: twoCalls, dailyCallCap: 10}
 		if on, ok := f.reserve(""); !ok || f.calls != 1 || f.held != 1 || f.callsDay != day || on != day {
 			t.Errorf("%d calls, %d held on %q, reserved on %q; want 1 and 1 on %s", f.calls, f.held, f.callsDay, on, day)
 		}
@@ -90,7 +91,7 @@ func TestTheDailyCallCap(t *testing.T) {
 		}
 	})
 	onTheDay("a cap of zero starts no turn", func(t *testing.T) {
-		if starts(&floor{dailyCallCap: 0}) {
+		if starts(&floor{lineup: twoCalls, dailyCallCap: 0}) {
 			t.Error("a turn started under a cap of zero")
 		}
 	})
@@ -126,5 +127,52 @@ func TestATurnWhoseCallToTheModelServiceFailedCountsAsTwoCalls(t *testing.T) {
 	tbl.playTurn(day)
 	if got, atTable := tbl.floor.calls-before, tbl.Calls().CallsToday; got != 2 || atTable != 2 || tbl.floor.held != 0 {
 		t.Errorf("the day's count is %d higher, %d at the table, %d held; want 2, 2 and 0", got, atTable, tbl.floor.held)
+	}
+}
+
+func TestNoTurnStartsThatCouldGoOverTheDailyLimitHoweverManyCallsATurnTakes(t *testing.T) {
+	const limit = 23
+	for _, most := range []int{1, 2, 5} {
+		for made := 0; made <= most; made++ {
+			synctest.Test(t, func(t *testing.T) {
+				decide := func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
+					if made == 0 {
+						return nil, errors.New("cut off by the time limit")
+					}
+					r := withAttempts(reply("FOLD", 0), make([]client.Attempt, made)...)
+					return &r, nil
+				}
+				tbl := testTable(t)
+				tbl.floor.models = fakeModels{decide: decide}
+				tbl.floor.lineup.CallsPerTurn, tbl.floor.dailyCallCap = most, limit
+				counted := made
+				if made == 0 {
+					counted = most
+				}
+				spent := 0
+				for spent+most <= limit {
+					began := time.Now()
+					day := tbl.waitForBudget()
+					if waited := time.Since(began); waited > 0 {
+						t.Fatalf("%d calls a turn: with %d of %d calls spent the table waited %v", most, spent, limit, waited)
+					}
+					if shown := tbl.Calls().CallsToday; shown != spent+1 {
+						t.Errorf("%d calls a turn: during a turn after %d calls the count says %d", most, spent, shown)
+					}
+					if _, err := tbl.dealHand(); err != nil {
+						t.Fatal(err)
+					}
+					tbl.playTurn(day)
+					spent += counted
+					if shown := tbl.floor.usage(time.Now()).CallsToday; shown != spent {
+						t.Errorf("%d calls a turn, %d counted each: the count says %d, want %d", most, counted, shown, spent)
+					}
+				}
+				before := time.Now()
+				if day := tbl.waitForBudget(); day != utcDay(before.Add(24*time.Hour)) {
+					t.Errorf("%d calls a turn: with %d of %d calls spent a turn started on %s", most, spent, limit, day)
+				}
+			})
+		}
 	}
 }

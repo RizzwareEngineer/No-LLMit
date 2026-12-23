@@ -45,8 +45,8 @@ const httpShutdownTimeout = 5 * time.Second
 
 func (s *Server) Start(ctx context.Context) error {
 	go func() {
-		seated, budget := lineup(s.floor.models)
-		s.floor.turnBudget = budget
+		s.floor.lineup = lineup(s.floor.models)
+		seated := s.floor.lineup.Seated
 		for _, t := range s.tables {
 			t.seatLineup(seated)
 		}

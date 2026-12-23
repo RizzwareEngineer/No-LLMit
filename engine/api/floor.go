@@ -6,11 +6,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/rizzwareengineer/no-LLMit/engine/client"
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
 	"github.com/rizzwareengineer/no-LLMit/engine/store"
 )
-
-const callsPerTurn = 2
 
 type floor struct {
 	hub     *hub
@@ -25,7 +24,7 @@ type floor struct {
 	callsDay     string
 	tableCalls   map[string]int
 	pace         float64
-	turnBudget   time.Duration
+	lineup       client.Lineup
 	seed         int64
 	engineCommit string
 
@@ -59,11 +58,11 @@ func (f *floor) reserve(key string) (day string, ok bool) {
 	if f.callsDay != day {
 		f.callsDay, f.calls, f.held, f.tableCalls = day, 0, 0, map[string]int{}
 	}
-	if callsPerTurn > f.dailyCallCap-f.calls-f.held {
+	if f.lineup.CallsPerTurn > f.dailyCallCap-f.calls-f.held {
 		return day, false
 	}
 	f.count(key, 1)
-	f.held += callsPerTurn - 1
+	f.held += f.lineup.CallsPerTurn - 1
 	return day, true
 }
 
@@ -73,7 +72,7 @@ func (f *floor) settle(day, key string, made int) {
 	if f.callsDay != day {
 		return
 	}
-	f.held -= callsPerTurn - 1
+	f.held -= f.lineup.CallsPerTurn - 1
 	f.count(key, made-1)
 }
 

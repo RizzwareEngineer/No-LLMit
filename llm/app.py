@@ -61,7 +61,7 @@ def render_prompt(request: DecisionRequest):
 
 @app.get("/models")
 def get_models():
-    return {"provider": PROVIDER, "seated": registry.LINEUP, "turn_budget_s": decide.TURN_BUDGET}
+    return {"provider": PROVIDER, "seated": registry.LINEUP, "turn_budget_s": decide.TURN_BUDGET, "calls_per_turn": decide.ATTEMPTS}
 
 
 def requested_model(player_name: str) -> str | None:

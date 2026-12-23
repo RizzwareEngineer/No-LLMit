@@ -47,7 +47,7 @@ func testTable(t *testing.T) *Table {
 	if err := gs.StartHand(); err != nil {
 		t.Fatal(err)
 	}
-	return &Table{id: "tbl_test", floor: &floor{hub: newHub(), models: fakeModels{}, onSaved: func(history.HandRecord) {}, dailyCallCap: 1000, tableCalls: map[string]int{}}, cfg: tableConfig{5, 10, 100, false}, gs: gs}
+	return &Table{id: "tbl_test", floor: &floor{lineup: client.Lineup{CallsPerTurn: 2}, hub: newHub(), models: fakeModels{}, onSaved: func(history.HandRecord) {}, dailyCallCap: 1000, tableCalls: map[string]int{}}, cfg: tableConfig{5, 10, 100, false}, gs: gs}
 }
 
 func noticeKinds(rows []seenRow) string {

@@ -26,12 +26,14 @@ func (t *Table) playTurn(day string) {
 	start := time.Now()
 	t.turn = &TurnPayload{
 		Turn: t.turns, PlayerIdx: playerIdx, PlayerName: playerName,
-		BudgetMs: int(t.floor.turnBudget.Milliseconds()), StartedAt: start.UnixMilli(),
+		BudgetMs: int(t.floor.lineup.TurnBudget.Milliseconds()), StartedAt: start.UnixMilli(),
 		LegalActions: validActions, ToCall: &req.ToCall, Prompt: prompt,
 	}
 	t.publish()
 
-	turn := decideLLMTurn(t.gs, func() (*client.LLMDecisionResponse, error) { return t.floor.models.Decide(req, t.floor.turnBudget) })
+	turn := decideLLMTurn(t.gs, func() (*client.LLMDecisionResponse, error) {
+		return t.floor.models.Decide(req, t.floor.lineup.TurnBudget)
+	})
 	turn.prompt = prompt
 	decision := turn.decision
 	if decision.PromptVersion != "" {
@@ -42,7 +44,7 @@ func (t *Table) playTurn(day string) {
 		time.Sleep(remaining)
 	}
 
-	t.floor.settle(day, t.cfg.key(), turn.calls())
+	t.floor.settle(day, t.cfg.key(), turn.calls(t.floor.lineup.CallsPerTurn))
 	reason := t.publishMove(turn)
 
 	reasoning := time.Duration(len(reason))*25*time.Millisecond + 200*time.Millisecond
@@ -126,9 +128,9 @@ func (t llmTurn) readInLastAttempt() *history.ParsedAction {
 
 func (t llmTurn) retried() bool { return len(t.decision.Attempts) > 1 }
 
-func (t llmTurn) calls() int {
+func (t llmTurn) calls(most int) int {
 	if t.serviceErr {
-		return callsPerTurn
+		return most
 	}
 	return max(len(t.decision.Attempts), 1)
 }
