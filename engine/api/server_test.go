@@ -177,7 +177,7 @@ func TestPagesAreReadWhileATablePlays(t *testing.T) {
 	tbl := tables[0]
 	tbl.now, tbl.pause = time.Now, func(time.Duration) {}
 	tbl.saver = &fakeSaver{fails: 1}
-	tbl.waitToRetry = func(context.Context, time.Duration) bool { return true }
+	tbl.waitToRetry = func(context.Context, time.Duration) {}
 	askLLM = func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
 		r := reply("FOLD", 0)
 		switch tbl.gs.HandNumber {

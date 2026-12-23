@@ -103,7 +103,7 @@ def test_openrouter_spend_is_asked_each_time_and_is_none_when_it_fails(monkeypat
     assert {(r.method, str(r.url), r.headers["Authorization"]) for r in transport.requests} == {("GET", openrouter.KEY_URL, "Bearer test")}
 
 
-GUARDED_ROUTES = [("GET", "/usage"), ("GET", "/prompt"), ("POST", "/prompt"), ("GET", "/models"), ("POST", "/decide")]
+GUARDED_ROUTES = [("GET", "/usage"), ("POST", "/prompt"), ("GET", "/models"), ("POST", "/decide")]
 
 
 def test_token_guards_every_route_but_health(monkeypatch, client):

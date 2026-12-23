@@ -101,4 +101,6 @@ class DecisionResponse(BaseModel):
     prompt_version: str
     provider: str = ""
     model_requested: str | None = None
+    system_prompt: str = ""
+    settings: dict = {}
     attempts: list[Attempt]
