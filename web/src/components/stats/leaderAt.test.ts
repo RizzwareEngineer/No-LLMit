@@ -7,7 +7,7 @@ const row = (name: string, hands: number, bb100: number, curve: [number, number]
 const models = [row('A', 1000, 5, [[0, 0], [500, 100], [1000, 50]]), row('B', 1000, 8, [[0, 0], [500, 10], [1000, 80]]), row('C', 499, 90)];
 const profile = (hands: number) => ({ hands, bb100: 0, vpip: null, pfr: null, af: null });
 const tl = {
-  hands: 1000, step: 500, snaps: [500, 1000], pairs: [], lineups: [], tables: ['t'], tablePairs: [], tableNets: new Map(),
+  hands: 1000, snaps: [500, 1000], pairs: [], lineups: [], tables: ['t'], tablePairs: [], tableNets: new Map(),
   profiles: [500, 1000].map(n => new Map(['A', 'B'].map(name => [name, profile(n)]))),
 } as unknown as Timeline;
 

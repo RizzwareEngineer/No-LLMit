@@ -5,7 +5,6 @@ type Profile = Pick<ModelStats, 'hands' | 'bb100' | 'vpip' | 'pfr' | 'af'>;
 type Running = { at: number[]; sum: number[] };
 export interface Timeline {
   hands: number;
-  step: number;
   snaps: number[];
   profiles: Map<string, Profile>[];
   pairs: ({ a: string; b: string } & Running)[];
@@ -79,7 +78,7 @@ export function parse(j: TimelinePayload): Timeline {
   const pairs = runningTotals(j.matchups, cell => ({ a: names[cell('a')], b: names[cell('b')] }));
   const tablePairs = runningTotals(j.table_matchups, cell => ({ table: cell('table'), a: names[cell('a')], b: names[cell('b')] }));
   const nets = runningTotals(j.table_nets, cell => ({ table: cell('table'), model: names[cell('model')] }));
-  return { hands: j.hands, step: j.profile_step, snaps, profiles, pairs, lineups, tables: j.tables, tablePairs, tableNets: new Map(nets.map(n => [`${n.table}|${n.model}`, n])) };
+  return { hands: j.hands, snaps, profiles, pairs, lineups, tables: j.tables, tablePairs, tableNets: new Map(nets.map(n => [`${n.table}|${n.model}`, n])) };
 }
 
 const handsIn = (r: Timeline['lineups'][number], hand: number) => {

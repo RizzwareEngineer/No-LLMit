@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { fadeWidth } from './rightFade';
+import { fadeWidth } from './useRightFade';
 
 const table = { from: 0, width: 300, whole: 600, edge: 300, columns: [{ left: 0, right: 280 }, { left: 280, right: 340 }, { left: 340, right: 600 }] };
 
