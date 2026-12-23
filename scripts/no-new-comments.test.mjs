@@ -99,30 +99,41 @@ test('shell: a # that starts a word is a comment, any other # is not', () => {
   assert.deepEqual(check('scripts/a.sh', `echo $# \${#x} $((16#ff)) a#b "a # b" 'a # b' $'it\\'s # b' \\# "\${x:-it's # b}" "a\n# b"\n`), []);
 });
 
-test('shell: the body of a here-document is not code, the lines around it are', () => {
-  assert.deepEqual(check('scripts/a.sh', "cat <<EOF # a\nit's\n# no\nEOF\nx=1 # b\n"), ['1: # a', '5: # b']);
-  assert.deepEqual(check('scripts/a.sh', "cat <<'EOF'\n# no\n EOF\n\tEOF\nEOF\n# a\n"), ['6: # a']);
-  assert.deepEqual(check('scripts/a.sh', 'cat <<-EOF\n\t# no\n\tEOF\n# a\n'), ['4: # a']);
-  assert.deepEqual(check('scripts/a.sh', 'cat <<EOF\nEOF\n# a\ncat <<EOF\n# no\nEOF\n'), ['3: # a']);
+test('shell: a # opens a comment on line 1 and after a backtick, and an escaped quote opens no string', () => {
+  assert.deepEqual(check('scripts/a.sh', "# a\necho \\' # b\nx=`# c\n`\n"), ['1: # a', '2: # b', '3: # c']);
 });
 
-test('shell: << that opens no here-document hides nothing', () => {
-  for (const line of ['cat <<<EOF', 'x=$((1<<EOF))', 'echo "<<EOF"', 'x=1 # <<EOF']) {
-    assert.ok(check('scripts/a.sh', `${line}\n# a\nEOF\n`).includes('2: # a'), line);
+test('shell: a here-document is refused in every form', () => {
+  for (const opening of ['<<EOF', '<<-EOF', "<< 'EOF'", '<<\\EOF', '<<"EOF"', '<<END-OF', '<<$x', '<<!', '<<""', '<<3', '<<3; x=$((1))']) {
+    assert.deepEqual(check('scripts/a.sh', `x=1\ncat ${opening}\nit's\nEOF\n`), ['2: does not parse: here-document: not read, use printf or a file'], opening);
+  }
+});
+
+test('shell: << that opens no here-document passes and hides nothing', () => {
+  assert.deepEqual(check('scripts/a.sh', 'echo "usage:\n  tool <<EOF"\n# a\nx=1\necho "\nEOF\n"\n'), ['3: # a']);
+  for (const line of ['cat <<<EOF', 'cat <<<3', 'x=$((1<<3))', 'x=$((1 << 3 | 1<<4))', "echo '<<EOF'", 'x=1 # <<EOF']) {
+    assert.deepEqual(check('scripts/a.sh', `${line}\n# a\nEOF\n`).filter(f => !f.startsWith('1:')), ['2: # a'], line);
   }
 });
 
 test('toml and staticcheck.conf: # outside a string is a comment', () => {
   for (const path of ['ruff.toml', 'engine/staticcheck.conf']) {
     assert.deepEqual(check(path, `x = 1# a\ny = "#" # b\nz = '\\' # c\nw = """\n"# no\n"""\nv = '''\n# no'''\n`), ['1: # a', '2: # b', '3: # c']);
+    assert.deepEqual(check(path, `x = """a""""\ny = """a"""""\nz = '''a''''\nw = '''a'''''\nv = """\\""" # no\n""" # a\n`), ['6: # a']);
   }
 });
 
 test('.gitignore, .ini and requirements files are read', () => {
   assert.deepEqual(check('web/.gitignore', '# a\n\\#name\nb#c\n#! d\n'), ['1: # a', '4: #! d']);
-  assert.deepEqual(check('llm/pytest.ini', '[pytest] ; a\n; b\nx = 1 # c\ny = p;q\n'), ['1: ; a', '2: ; b', '3: # c']);
+  assert.deepEqual(check('llm/pytest.ini', '[pytest] ; a\n; b\nx = 1 # c\ny = p;q\n  ; d\n'), ['1: ; a', '2: ; b', '3: # c', '5: ; d']);
   assert.deepEqual(check('llm/requirements.txt', '# a\nx==1 # b\ngit+https://x/y#egg=z\n'), ['1: # a', '2: # b']);
   assert.deepEqual(check('llm/requirements-dev.txt', 'x==1 # a\n'), ['1: # a']);
+});
+
+test('.ini: a long run of spaces is read in no time', () => {
+  const start = performance.now();
+  assert.deepEqual(check('llm/pytest.ini', `x =${' '.repeat(50000)}1\n; a\n`), ['2: ; a']);
+  assert.ok(performance.now() - start < 1000);
 });
 
 test('go.mod: comments fail, the indirect mark passes', () => {
@@ -143,7 +154,8 @@ test('a tracked file of a type with no reader is an error', () => {
 test('a file that does not parse is an error, and the files beside it are still read', () => {
   const broken = {
     'a.py': 'x = 1\ndef f(:\n', 'a.ts': 'const a = ;\n', 'a.json': '{"a": }\n', 'a.go': 'var a = `x\n', 'a.css': 'a {}\n/* x\n', 'a.sql': "select 'x\n",
-    'a.toml': 'a = "x\n', 'a.sh': "echo 'x\n", 'b.sh': 'cat <<EOF\nx\n',
+    'b.go': 'var a = 1\n/* x\n', 'b.sql': 'select 1;\n/* x\n',
+    'a.toml': 'a = "x\n', 'a.sh': "echo 'x\n",
   };
   const tree = { ...broken, 'b.py': '# a\n' };
   const found = findComments(Object.keys(tree), p => tree[p]);
