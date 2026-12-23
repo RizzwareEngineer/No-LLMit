@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { MARKDOWN_FILES, PROMPT_VERSION_INPUTS, SUPPRESSIONS, ceilingProblems, findComments, findSuppressions, markdownProblems } from './no-new-comments.mjs';
 
 const check = (path, text) => findComments([path], () => text).map(f => `${f.line}: ${f.text}`);
@@ -70,7 +75,96 @@ test('shell, yaml, Makefile, Dockerfile and .env.example: # comments fail, $# an
 
 test('files outside the source kinds and under node_modules are not read', () => {
   const read = () => { throw new Error('read'); };
-  assert.deepEqual(findComments(['README.md', 'web/node_modules/x/a.js', 'llm/requirements.txt'], read), []);
+  assert.deepEqual(findComments(['README.md', 'web/node_modules/x/a.js', 'web/public/a.svg', 'engine/go.sum', 'llm/tests/saved_prompts/a.txt'], read), []);
+});
+
+test('python: a statement that is only a string fails wherever it stands', () => {
+  assert.deepEqual(check('llm/a.py', 'def f(): "doc"\n'), ['1: "doc"']);
+  assert.deepEqual(check('llm/a.py', 'def f():\n    x = 1\n    "lone"\n    b"raw"\n    f"{x} # y"\n    ("a"\n     "b")\n    return x\n'), ['3: "lone"', '4: b"raw"', '5: f"{x} # y"', '6: "a"']);
+  assert.deepEqual(check('llm/a.py', 'x = 1; "é"; "after" # why\n'), ['1: "é"', '1: "after"', '1: # why']);
+});
+
+test('python: strings with a use pass, and so does an empty file', () => {
+  assert.deepEqual(check('llm/a.py', 'def f(a="# x", *, b="y"):\n    g("z")\n    return f"{a} # b"\n'), []);
+  assert.deepEqual(check('llm/a.py', ''), []);
+});
+
+test('shell: a # that starts a word is a comment, any other # is not', () => {
+  assert.deepEqual(check('scripts/a.sh', 'x=$(echo hi);# a\ny &# b\nz |# c\n  w\n(# d\n  v)# e\n'), ['1: # a', '2: # b', '3: # c', '5: # d', '6: # e']);
+  assert.deepEqual(check('scripts/a.sh', `echo $# \${#x} $((16#ff)) a#b "a # b" 'a # b' $'it\\'s # b' $(echo hi)#c \\# "\${x:-it's # b}" \${x/ #/}\n`), []);
+  assert.deepEqual(check('scripts/a.sh', `echo "it's $(date "+%s # no" # a\n) # no" # b\n`), ['1: # a', '2: # b']);
+  assert.deepEqual(check('scripts/a.sh', 'x="$(case $1 in a) echo 1 ;; # a\n  *) echo 2 ;; esac # b\n)" # c\n'), ['1: # a', '2: # b', '3: # c']);
+  assert.deepEqual(check('scripts/a.sh', 'x=`date # a`; y=1 # b\necho $((1<<3)) # c\n'), ['1: # a', '1: # b', '2: # c']);
+});
+
+test('shell: the body of a here-document is not code, the lines around it are', () => {
+  assert.deepEqual(check('scripts/a.sh', "cat <<EOF # a\nit's\n# no\nEOF\nx=1 # b\n"), ['1: # a', '5: # b']);
+  assert.deepEqual(check('scripts/a.sh', "cat <<'EOF'\n# no\n EOF\n\tEOF\nEOF\n# a\n"), ['6: # a']);
+  assert.deepEqual(check('scripts/a.sh', 'cat <<-EOF\n\t# no\n\tEOF\n# a\n'), ['4: # a']);
+  assert.deepEqual(check('scripts/a.sh', 'cat <<A <<"B C"\n# no\nA\n# no\nB C\n# a\n'), ['6: # a']);
+  assert.deepEqual(check('scripts/a.sh', 'x="$(cat <<EOF\n"# no\nEOF\n)"\ncat <<<EOF\n# a\n'), ['6: # a']);
+});
+
+test('toml and staticcheck.conf: # outside a string is a comment', () => {
+  for (const path of ['ruff.toml', 'engine/staticcheck.conf']) {
+    assert.deepEqual(check(path, `x = 1# a\ny = "#" # b\nz = '\\' # c\nw = """\n"# no\n"""\nv = '''\n# no'''\n`), ['1: # a', '2: # b', '3: # c']);
+  }
+});
+
+test('.gitignore, .ini and requirements files are read', () => {
+  assert.deepEqual(check('web/.gitignore', '# a\n\\#name\nb#c\n#! d\n'), ['1: # a', '4: #! d']);
+  assert.deepEqual(check('llm/pytest.ini', '[pytest] ; a\n; b\nx = 1 # c\ny = p;q\n'), ['1: ; a', '2: ; b', '3: # c']);
+  assert.deepEqual(check('llm/requirements.txt', '# a\nx==1 # b\ngit+https://x/y#egg=z\n'), ['1: # a', '2: # b']);
+  assert.deepEqual(check('llm/requirements-dev.txt', 'x==1 # a\n'), ['1: # a']);
+});
+
+test('go.mod: comments fail, the indirect mark passes', () => {
+  assert.deepEqual(check('engine/go.mod', 'module a // why\n\nrequire (\n\tb v1 // indirect\n\tc v1 // indirect, why\n)\n'), ['1: // why', '5: // indirect, why']);
+});
+
+test('.mts, .cts, .json and every Dockerfile name are read', () => {
+  for (const path of ['web/a.mts', 'web/a.cts']) assert.deepEqual(check(path, 'const a = <T,>(x: T) => x; // why\n'), ['1: // why']);
+  assert.deepEqual(check('web/tsconfig.json', '{\n  "a": "http://x", // why\n  /* b */ "c": ["/* no */"]\n}\n'), ['2: // why', '3: /* b */']);
+  assert.deepEqual(check('web/tsconfig.json', '{} // @ts-ignore\n'), ['1: // @ts-ignore']);
+  for (const path of ['engine/Dockerfile.dev', 'engine/dev.Dockerfile']) assert.deepEqual(check(path, '# why\nFROM x\n'), ['1: # why']);
+});
+
+test('a tracked file of a type with no reader is an error', () => {
+  for (const path of ['a.rs', 'scripts/run', 'llm/notes.txt', '.editorconfig']) assert.deepEqual(check(path, ''), ['1: no reader for this file type'], path);
+});
+
+test('a file that does not parse is an error, and the files beside it are still read', () => {
+  const broken = {
+    'a.py': 'x = 1\ndef f(:\n', 'a.ts': 'const a = ;\n', 'a.json': '{"a": }\n', 'a.go': 'var a = `x\n', 'a.css': 'a {}\n/* x\n', 'a.sql': "select 'x\n",
+    'a.toml': 'a = "x\n', 'a.sh': "echo 'x\n", 'b.sh': 'echo "$(x"\n', 'c.sh': 'cat <<EOF\nx\n',
+  };
+  const tree = { ...broken, 'b.py': '# a\n' };
+  const found = findComments(Object.keys(tree), p => tree[p]);
+  assert.deepEqual(found.filter(f => f.text.startsWith('does not parse: ')).map(f => f.path).sort(), Object.keys(broken).sort());
+  assert.deepEqual(found.filter(f => !broken[f.path]), [{ path: 'b.py', line: 1, text: '# a' }]);
+  assert.equal(found.find(f => f.path === 'a.py').line, 2);
+});
+
+test('the command reads odd names, skips a deleted file, and fails on a file it cannot read', () => {
+  const root = mkdtempSync(join(tmpdir(), 'comments-'));
+  const outsideAnyGitHook = { cwd: root, env: { PATH: process.env.PATH, HOME: process.env.HOME } };
+  try {
+    mkdirSync(join(root, 'scripts'));
+    cpSync(join(dirname(fileURLToPath(import.meta.url)), 'no-new-comments.mjs'), join(root, 'scripts/check.mjs'));
+    const files = { 'a b é.py': '# a\n', 'deleted.go': '// b\n', 'latin.go': Buffer.from('var a = "\xe9"\n', 'latin1'), 'latin.py': Buffer.from('a = "\xe9"\n', 'latin1') };
+    for (const [name, bytes] of Object.entries(files)) writeFileSync(join(root, name), bytes);
+    execFileSync('git', ['init', '-q'], outsideAnyGitHook);
+    execFileSync('git', ['add', ...Object.keys(files)], outsideAnyGitHook);
+    rmSync(join(root, 'deleted.go'));
+    const { status, stdout } = spawnSync('node', ['scripts/check.mjs'], { ...outsideAnyGitHook, encoding: 'utf8' });
+    assert.equal(status, 1);
+    assert.match(stdout, /^a b é\.py:1: # a$/m);
+    assert.match(stdout, /^latin\.go:1: cannot be read: /m);
+    assert.match(stdout, /^latin\.py:1: cannot be read: /m);
+    assert.doesNotMatch(stdout, /deleted\.go/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('the tracked Markdown files are exactly the fixed list', () => {
