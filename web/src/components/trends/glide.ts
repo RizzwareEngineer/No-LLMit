@@ -1,10 +1,6 @@
-import { GLIDE_MS } from '@/lib/glide';
-import { EASE_CURVE } from '@/lib/tokens';
 import type { Filters } from './filters';
 import { type Line, type Span, type Whole, lerp, trace } from './lines';
 import { replaySpan } from './window';
-
-export const LAYOUT_GLIDE = { duration: GLIDE_MS / 1000, ease: EASE_CURVE } as const;
 
 export type Scene = { key: string; replaying: boolean; span: number; window: Span; lines: Map<string, Line>; allInEv: Map<string, Line> };
 export type Glide = { from: Scene; to: Scene; seconds: number };

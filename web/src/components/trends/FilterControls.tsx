@@ -1,8 +1,8 @@
 import { useRef } from 'react';
 import { motion } from 'motion/react';
+import { GLIDE } from '@/lib/glide';
 import { Segmented } from '@/components/ui';
 import { DEFAULTS, type Filters, RANGES, choiceCount, type familyChoices, toggled, wholeText } from './filters';
-import { LAYOUT_GLIDE } from './glide';
 
 type RowProps = { label: string; children: React.ReactNode; full?: boolean };
 type Choices = {
@@ -72,7 +72,7 @@ function Controls({ choices: { filters, change, families, lastHand, everyoneKnow
 export function FilterRow({ choices }: { choices: Choices }) {
   const { filters: { allInEv }, change } = choices;
   return (
-    <motion.div layout="position" transition={LAYOUT_GLIDE} className="added mb-s2 flex flex-wrap items-start gap-x-s4 gap-y-s2 md:gap-x-s6 md:gap-y-s3 text-body text-muted">
+    <motion.div layout="position" transition={GLIDE} className="added mb-s2 flex flex-wrap items-start gap-x-s4 gap-y-s2 md:gap-x-s6 md:gap-y-s3 text-body text-muted">
       <Controls choices={choices} Row={FieldRow} allInEv={<Toggles label="All-in EV" title={ALL_IN_EV} items={[{ name: 'All-in EV', on: allInEv, toggle: () => change({ allInEv: !allInEv }) }]} />} />
     </motion.div>
   );
