@@ -21,9 +21,9 @@ import { amountParts, formatAmount, useAmountTexts, useBigBlind } from "@/lib/am
 import { formatDuration, formatLocalTime } from "@/lib/time";
 import { useFillIn } from "@/lib/boxes";
 import { DECK } from "@/lib/phoneTable";
-import { CARD_CLASS, useCardSize } from "@/lib/tableSwitches";
+import { CARD_CLASS } from "@/lib/sizes";
 import { arrivedDealAt } from "@/lib/stream";
-import { BLUE, SHADOW, TEXT } from "@/lib/tokens";
+import { BLUE, CARD_BACK, SHADOW, TEXT } from "@/lib/tokens";
 
 interface WinnerDisplay {
   name: string;
@@ -56,17 +56,16 @@ interface TableFeltProps {
   runOut?: boolean;
 }
 
-const BACK = 'rounded card-back shadow-[0_0_0_1px_rgba(255,255,255,0.85),0_1px_2px_rgba(15,15,15,0.25)]';
 const HALF = BOARD_MS.flip / 2000;
 
 function BoardSlot({ i, card, phase, turning, cls }: { i: number; card?: string; phase: SlotPhase; turning: boolean; cls: string }) {
   const face = phase === 'up' ? 'up' : phase === 'hidden' || !card ? undefined : 'down';
   return (
     <div data-board-slot={i} data-face={face} className={`relative shrink-0 ${cls}`} style={{ perspective: 600 }}>
-      {phase === 'flying' && <motion.div className={`absolute inset-0 ${BACK}`} initial={{ y: -BOARD_DROP, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ duration: BOARD_MS.flight / 1000, ease: [0.2, 0.7, 0.3, 1] }} />}
-      {phase === 'down' && <div className={`absolute inset-0 ${BACK}`} />}
+      {phase === 'flying' && <motion.div className={`absolute inset-0 ${CARD_BACK}`} initial={{ y: -BOARD_DROP, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ duration: BOARD_MS.flight / 1000, ease: [0.2, 0.7, 0.3, 1] }} />}
+      {phase === 'down' && <div className={`absolute inset-0 ${CARD_BACK}`} />}
       {phase === 'up' && card && (turning ? <>
-        <motion.div className={`absolute inset-0 ${BACK}`} initial={{ rotateY: 0 }} animate={{ rotateY: 90 }} transition={{ duration: HALF, ease: 'easeIn' }} />
+        <motion.div className={`absolute inset-0 ${CARD_BACK}`} initial={{ rotateY: 0 }} animate={{ rotateY: 90 }} transition={{ duration: HALF, ease: 'easeIn' }} />
         <motion.div className="absolute inset-0" initial={{ rotateY: -90 }} animate={{ rotateY: 0 }} transition={{ duration: HALF, delay: HALF, ease: 'easeOut' }}>
           <Card value={card} className={cls} />
         </motion.div>
@@ -156,7 +155,7 @@ export default function TableFelt({
   board,
   runOut = false,
 }: TableFeltProps) {
-  const bb = useBigBlind(), size = useCardSize();
+  const bb = useBigBlind();
   const potIn = amountParts(pot, bb);
   const far = useFar() && !compact;
   const potTexts = useAmountTexts(pot), collectedTexts = useAmountTexts(Math.max(0, pot - betsOut));
@@ -175,7 +174,7 @@ export default function TableFelt({
   if (view !== entered.view) setEntered({ view, keys: new Set([...cards.map((c, i) => `${c}-${i}`), ...(buttonDetermination?.cards ?? []).map((bc, i) => `b${i}-${bc.card}`)]) });
   if (entered.keys.size && !cards.length && !buttonDetermination?.cards.length) setEntered({ view, keys: new Set() });
   const rises = (key: string) => live && !entered.keys.has(key);
-  const cls = CARD_CLASS[size];
+  const cls = CARD_CLASS[compact ? 'phone' : 'desk'];
 
   const countBox = useRef<HTMLElement>(null), countText = useRef<HTMLSpanElement>(null);
   useSecondsDraw(nextDealAt ? now => arrivedDealAt(nextDealAt) - now : null, s => {
@@ -263,7 +262,7 @@ export default function TableFelt({
             {!deck && !board && cards.map((card, i) => (
               <Card key={`${card}-${i}`} value={card} className={cls} rise={rises(`${card}-${i}`)} />
             ))}
-            {deck && (compact ? <div className="relative" style={{ top: DECK.top + 2, width: DECK.w, height: DECK.h }}><Deck phase={deck} /></div> : <Deck phase={deck} />)}
+            {deck && (compact ? <div className="relative" style={{ top: DECK.top + 2, width: DECK.w, height: DECK.h }}><Deck phase={deck} compact /></div> : <Deck phase={deck} />)}
           </>
         )}
       </div>
