@@ -5,10 +5,15 @@ import type { TableView } from './stream';
 type Winners = Record<number, { amount: number; handDesc: string }>;
 const NO_PLAYERS: GameState['players'] = [], NO_CARDS: string[] = [], NO_WINNERS: Winners = {};
 
-function winnersOf({ winners }: GameState): Winners {
-  if (!winners?.length) return NO_WINNERS;
+const known = new WeakMap<GameState, Winners>();
+
+function winnersOf(game: GameState): Winners {
+  if (!game.winners?.length) return NO_WINNERS;
+  const held = known.get(game);
+  if (held) return held;
   const byIdx: Winners = {};
-  for (const w of winners) (byIdx[w.playerIdx] ??= { amount: 0, handDesc: w.handDesc }).amount += w.amount;
+  for (const w of game.winners) (byIdx[w.playerIdx] ??= { amount: 0, handDesc: w.handDesc }).amount += w.amount;
+  known.set(game, byIdx);
   return byIdx;
 }
 

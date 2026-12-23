@@ -46,6 +46,12 @@ test('a table without a state is blank, and its empty inputs are the same object
   assert.strictEqual(a.winnersByIdx, b.winnersByIdx);
 });
 
+test('the winners of a finished hand stay the same objects while a notice comes and goes, so no seat is drawn again', () => {
+  const finished = rowOf(state({ street: 'complete', winners: [won(1, 4000)] })), notice = { kind: 'closed' as const, message: 'The table is closed.' };
+  const before = applyTables({}, frameOf({ t: finished }), 0), after = applyTables(before, frameOf({ t: { ...finished, notice } }), 0);
+  assert.strictEqual(tableProps(after.t).winnersByIdx, tableProps(before.t).winnersByIdx);
+});
+
 test('a notice and the draw for the button are passed on', () => {
   const notice = { kind: 'closed' as const, message: 'The table is closed.' };
   const props = drawn(rowOf(state({ handNumber: 0 }), { notice, buttonCards: [{ playerName: 'M1', card: 'As' }] }));
