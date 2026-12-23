@@ -1,7 +1,7 @@
-import { ALL_LLMS } from '@/lib/families';
-import type { ModelStatsPayload, StatsPayload, VsStatsPayload } from '@/lib/contract';
-import { signed } from '@/lib/format';
-import { LOSS, MUTED_RGBA, WIN } from '@/lib/tokens';
+import { ALL_LLMS } from './families';
+import type { ModelStatsPayload, StatsPayload, VsStatsPayload } from './contract';
+import { signed } from './format';
+import { LOSS, MUTED_RGBA, WIN } from './tokens';
 
 export type ModelStats = Omit<ModelStatsPayload, 'aiev_bb100' | 'vs'> & {
   aiev_bb100: number | null;

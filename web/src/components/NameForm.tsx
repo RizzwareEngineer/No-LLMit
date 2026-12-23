@@ -1,28 +1,32 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { nameForms } from "@/lib/names";
 
-export default function NameForm({ name }: { name: string }) {
-  const ref = useRef<HTMLSpanElement>(null);
+function longestThatFits(name: string, text: HTMLElement, host: HTMLElement) {
+  if (!(parseFloat(getComputedStyle(host).maxWidth) > 0)) return name;
+  const shown = text.textContent, forms = nameForms(name);
+  const fitting = forms.find(form => { text.textContent = form; return host.scrollWidth <= host.clientWidth; });
+  text.textContent = shown;
+  return fitting ?? forms.at(-1)!;
+}
+
+function useFittingName(name: string, ref: RefObject<HTMLElement | null>) {
   const [form, setForm] = useState(name);
   useLayoutEffect(() => {
-    const host = ref.current?.parentElement;
-    if (!host) return;
-    const fit = () => {
-      const el = ref.current;
-      if (!el || !(parseFloat(getComputedStyle(host).maxWidth) > 0)) { setForm(name); return; }
-      const was = el.textContent, forms = nameForms(name);
-      let pick = forms.at(-1)!;
-      for (const f of forms) { el.textContent = f; if (host.scrollWidth <= host.clientWidth) { pick = f; break; } }
-      el.textContent = was;
-      setForm(pick);
-    };
+    const text = ref.current, host = text?.parentElement;
+    if (!text || !host) return;
+    const fit = () => setForm(longestThatFits(name, text, host));
     fit();
     const ro = new ResizeObserver(fit);
     ro.observe(host.closest(".card-chrome") ?? document.documentElement);
     ro.observe(host);
     return () => ro.disconnect();
-  }, [name]);
-  return <span ref={ref}>{form}</span>;
+  }, [name, ref]);
+  return form;
+}
+
+export default function NameForm({ name }: { name: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  return <span ref={ref}>{useFittingName(name, ref)}</span>;
 }

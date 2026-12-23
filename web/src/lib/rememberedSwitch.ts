@@ -1,4 +1,4 @@
-import { createStore } from '@/lib/store';
+import { createStore } from './store';
 
 export function rememberedSwitch(key: string, on: string, off: string) {
   const chosen = createStore<boolean | null>(null);

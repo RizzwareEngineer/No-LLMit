@@ -1,5 +1,5 @@
-import type { PlayerState } from '@/lib/api';
-import type { ModelStats, ProfileKey } from '@/lib/stats';
+import type { PlayerState } from './api';
+import type { ModelStats, ProfileKey } from './stats';
 
 export type ProfileSort = { key: ProfileKey; desc: boolean };
 export const LOWER_IS_BETTER: readonly ProfileKey[] = ['fold_when_check_free', 'miss_rate'];

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { assert, test } from 'vitest';
-import { STEPS } from './aboutSteps';
+import { STEPS } from '@/components/about/steps';
 import { DONATE, DONATION, OWNER, OWNER_HANDLE, SPONSORS, TAGLINE, WHY } from './copy';
 
 test('the donation text is the owner\'s three sentences word for word, and every line of the tagline, the why, the donation text and the walkthrough steps is one sentence', () => {

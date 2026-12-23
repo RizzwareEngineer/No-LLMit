@@ -1,6 +1,6 @@
 'use client';
 
-import { createStore, useStore } from '@/lib/store';
+import { createStore, useStore } from './store';
 
 const shown = createStore<string | null>(null);
 const held = (): string | null => {
