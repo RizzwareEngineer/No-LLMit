@@ -273,6 +273,9 @@ func TestStatsOfRandomHandsAddUp(t *testing.T) {
 
 func TestStatsPerTable(t *testing.T) {
 	hands := statsHands(t)
+	for i := range hands[1:] {
+		hands[1+i].TableKey = "5-10-200bb"
+	}
 	micro := hands[0]
 	micro.HandID, micro.TableKey, micro.Config.SmallBlind, micro.Config.BigBlind = "micro-1", "1-2-100bb", 1, 2
 	high := hands[1]
@@ -304,8 +307,8 @@ func TestStatsPerTable(t *testing.T) {
 	for _, tb := range all.Tables {
 		got[tb.Key] = tb.Hands
 	}
-	if want := map[string]int{"1-2-100bb": 1, "5-10-200bb": 5}; !reflect.DeepEqual(got, want) {
-		t.Errorf("hands per table %v, want %v: no hand at 5-10-100bb, and 25-50-500bb is not configured", got, want)
+	if want := map[string]int{"1-2-100bb": 1, "5-10-200bb": 4}; !reflect.DeepEqual(got, want) {
+		t.Errorf("hands per table %v, want %v: no hand at 5-10-100bb, 25-50-500bb is not configured, and one 5/10 hand names no table", got, want)
 	}
 	if _, tl := c.getTimeline(); tl.Hands != 7 || !slices.Equal(slices.Sorted(slices.Values(tl.Tables)), []string{"1-2-100bb", "5-10-200bb"}) {
 		t.Errorf("timeline: %d hands at %v, want 7 at the two tables with hands", tl.Hands, tl.Tables)
@@ -348,14 +351,8 @@ func TestStatsServeEachLiveTablesMatrixFromTheSameRecompute(t *testing.T) {
 	for _, tb := range s.Tables {
 		got[tb.Key] = tb.Hands
 	}
-	byBlinds := 0
-	for _, h := range hands[3:] {
-		if h.TableKey == "" && h.Config.SmallBlind == 5 && h.Config.BigBlind == 10 {
-			byBlinds++
-		}
-	}
-	if len(got) != 2 || got["1-2-200bb"] != 1 || got["5-10-200bb"] != 1+byBlinds {
-		t.Errorf("tables %v, want 1-2-200bb: 1 and 5-10-200bb: %d", got, 1+byBlinds)
+	if want := map[string]int{"1-2-200bb": 1, "5-10-200bb": 1}; !reflect.DeepEqual(got, want) {
+		t.Errorf("tables %v, want %v", got, want)
 	}
 	_, tl := c.getTimeline()
 	if len(tl.Tables) != 2 || len(tl.LineupTables) != len(tl.Lineups) {
