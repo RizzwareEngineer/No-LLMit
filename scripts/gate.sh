@@ -17,7 +17,7 @@ lane() {
 }
 
 engine_lane() { cd "$ROOT/engine" && go vet ./... && go test -count=1 -race ./api/... && go test -count=1 $(go list ./... | grep -v /api); }
-staticcheck_lane() { cd "$ROOT/engine" && go run honnef.co/go/tools/cmd/staticcheck@v0.7.0 ./...; }
+staticcheck_lane() { cd "$ROOT/engine" && go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...; }
 python_lane() {
   cd "$ROOT/llm" && uv run --quiet --python 3.11 --no-project --with-requirements requirements-dev.txt pytest -q -p no:cacheprovider -rfEs -m "not network" &&
   cd "$ROOT/dataset" && uv run --quiet --python 3.11 --no-project --with-requirements requirements-dev.txt pytest -q -p no:cacheprovider -rfEs
