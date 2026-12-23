@@ -14,8 +14,8 @@ Writes, per day (America/New_York date the hand started):
 and for the whole output dir:
   out/prompt_versions.parquet, out/voided_per_day.jsonl, out/README.md
 
-A day is refused (exit code 2, nothing more written) when its records break a rule: see check(), replay()
-and check_seats().
+A day is refused (exit code 2, nothing more written) when its records break a rule: see checks.py and
+replay.py.
 """
 
 import argparse
@@ -36,7 +36,7 @@ import pyarrow.parquet as pq
 import card
 import folder
 import hh
-from replay import check
+from checks import check
 from rows import Refused, flatten, hand_day, when
 from schema import DAY_TABLES, SETTINGS, fingerprint
 

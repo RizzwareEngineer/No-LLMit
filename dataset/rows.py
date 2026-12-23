@@ -1,7 +1,8 @@
 from datetime import datetime, timezone
 
 import hh
-from replay import STREET_CARDS, check_seats, kind, replay
+from checks import check_net_seats, check_seats
+from replay import STREET_CARDS, kind, replay
 from schema import DAY_TABLES
 
 USAGE = ("tokens_in", "tokens_out", "reasoning_tokens", "cached_tokens", "cost_usd")
@@ -159,7 +160,7 @@ def flatten(hands, prompts):
     histories, problems = [], []
     for h in hands:
         r = replay(h)
-        problems += r.problems
+        problems += r.problems + check_net_seats(h, r)
         try:
             histories.append(hh.render(h, r))
         except (KeyError, TypeError, ValueError) as e:

@@ -2,8 +2,9 @@ import pyarrow.parquet as pq
 import pytest
 
 import export
+from checks import check_seats
 from conftest import run_export, saved_record, scripted
-from replay import check_seats, replay
+from replay import replay
 from rows import Refused
 
 H1 = "tbl_5c4e2a7f91d03b68-000001"
