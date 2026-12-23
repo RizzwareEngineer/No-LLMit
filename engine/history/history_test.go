@@ -10,7 +10,7 @@ import (
 )
 
 func TestReadHandsSkipsAnUnreadableLine(t *testing.T) {
-	in := `{"schema":3,"hand_id":"a"}` + "\n\n" + `{"schema":3,"hand_id":"b"}` + "\n" + `{"schema":3,"hand_id":"x`
+	in := `{"schema":4,"hand_id":"a"}` + "\n\n" + `{"schema":4,"hand_id":"b"}` + "\n" + `{"schema":4,"hand_id":"x`
 	hands, err := ReadHands(strings.NewReader(in))
 	if err != nil || len(hands) != 2 || hands[0].HandID != "a" || hands[1].HandID != "b" {
 		t.Errorf("%+v %v", hands, err)
@@ -69,16 +69,16 @@ func TestReadHandsRefusesEveryOtherSchemaAndKeepsTheHandsBeside(t *testing.T) {
 	log.SetOutput(&logged)
 	t.Cleanup(func() { log.SetOutput(before) })
 	in := strings.Join([]string{
-		`{"schema":3,"hand_id":"first"}`, `{"schema":2,"hand_id":"old"}`, `{"schema":4,"hand_id":"new"}`,
-		`{"hand_id":"bare"}`, `{"schema":3,"hand_id":"last"}`,
+		`{"schema":4,"hand_id":"first"}`, `{"schema":3,"hand_id":"old"}`, `{"schema":5,"hand_id":"new"}`,
+		`{"hand_id":"bare"}`, `{"schema":4,"hand_id":"last"}`,
 	}, "\n")
 	hands, err := ReadHands(strings.NewReader(in))
 	if err != nil || len(hands) != 2 || hands[0].HandID != "first" || hands[1].HandID != "last" {
 		t.Errorf("%+v %v", hands, err)
 	}
 	for _, want := range []string{
-		"!!! Skipping unreadable hand on line 2: hand old has schema 2",
-		"!!! Skipping unreadable hand on line 3: hand new has schema 4",
+		"!!! Skipping unreadable hand on line 2: hand old has schema 3",
+		"!!! Skipping unreadable hand on line 3: hand new has schema 5",
 		"!!! Skipping unreadable hand on line 4: hand bare has schema 0",
 	} {
 		if !strings.Contains(logged.String(), want) {
@@ -93,12 +93,12 @@ func TestReadHandsRefusesAHandInWhichASeatHasNoNetOrNoAllInEV(t *testing.T) {
 	log.SetOutput(&logged)
 	t.Cleanup(func() { log.SetOutput(before) })
 	in := strings.Join([]string{
-		`{"schema":3,"hand_id":"first","seats":[{"seat":0},{"seat":4}],"result":{"net":{"0":0,"4":0}},"aiev":{"0":0,"4":-2.5}}`,
-		`{"schema":3,"hand_id":"without","seats":[{"seat":0},{"seat":4}],"result":{"net":{"0":0,"4":0}}}`,
-		`{"schema":3,"hand_id":"partial","seats":[{"seat":0},{"seat":4}],"result":{"net":{"0":0,"4":0}},"aiev":{"0":2.5}}`,
-		`{"schema":3,"hand_id":"netless","seats":[{"seat":0},{"seat":4}],"aiev":{"0":0,"4":0}}`,
-		`{"schema":3,"hand_id":"short","seats":[{"seat":0},{"seat":4}],"result":{"net":{"0":0}},"aiev":{"0":0,"4":0}}`,
-		`{"schema":3,"hand_id":"last","seats":[{"seat":0}],"result":{"net":{"0":0}},"aiev":{"0":0}}`,
+		`{"schema":4,"hand_id":"first","seats":[{"seat":0},{"seat":4}],"result":{"net":{"0":0,"4":0}},"aiev":{"0":0,"4":-2.5}}`,
+		`{"schema":4,"hand_id":"without","seats":[{"seat":0},{"seat":4}],"result":{"net":{"0":0,"4":0}}}`,
+		`{"schema":4,"hand_id":"partial","seats":[{"seat":0},{"seat":4}],"result":{"net":{"0":0,"4":0}},"aiev":{"0":2.5}}`,
+		`{"schema":4,"hand_id":"netless","seats":[{"seat":0},{"seat":4}],"aiev":{"0":0,"4":0}}`,
+		`{"schema":4,"hand_id":"short","seats":[{"seat":0},{"seat":4}],"result":{"net":{"0":0}},"aiev":{"0":0,"4":0}}`,
+		`{"schema":4,"hand_id":"last","seats":[{"seat":0}],"result":{"net":{"0":0}},"aiev":{"0":0}}`,
 	}, "\n")
 	hands, err := ReadHands(strings.NewReader(in))
 	if err != nil || len(hands) != 2 || hands[0].HandID != "first" || hands[0].AIEV[4] != -2.5 || hands[1].HandID != "last" {

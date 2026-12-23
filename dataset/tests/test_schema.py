@@ -30,7 +30,7 @@ def psql(sql=None, file=None):
 
 
 def hand(table_id, key, n=1):
-    h = {"schema": 3, "hand_id": f"{table_id}-{n:06d}", "table_id": table_id, "hand_number": n,
+    h = {"schema": 4, "hand_id": f"{table_id}-{n:06d}", "table_id": table_id, "hand_number": n,
          "started_at": "2026-11-27T12:00:00Z", "ended_at": "2026-11-27T12:01:00Z",
          "config": {"small_blind": 1, "big_blind": 2, "prompt_version": "v1"}}
     if key:

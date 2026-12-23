@@ -507,7 +507,7 @@ def test_the_export_runs_twice_into_one_folder_and_gives_the_same_tables(tmp_pat
 
 
 HEADS_UP = {
-    'schema': 3,
+    'schema': 4,
     'hand_id': 'tbl_b00000-000002',
     'table_id': 'tbl_b00000',
     'table_key': '5-10-200bb',

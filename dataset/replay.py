@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-RECORD_SCHEMA = 3
+RECORD_SCHEMA = 4
 STREET_CARDS = {"preflop": 0, "flop": 3, "turn": 4, "river": 5}
 
 

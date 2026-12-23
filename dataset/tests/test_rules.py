@@ -48,13 +48,13 @@ def test_nets_that_do_not_match_the_chips_put_in_are_refused(tmp_path, capsys, n
     assert error in refused(tmp_path, capsys, hands, prompts, systems)
 
 
-@pytest.mark.parametrize("version, named", [(2, "2"), (4, "4"), (None, "None"), ("3", "'3'"), (3.0, "3.0")])
+@pytest.mark.parametrize("version, named", [(3, "3"), (5, "5"), (None, "None"), ("4", "'4'"), (4.0, "4.0")])
 def test_a_record_of_another_schema_is_refused_by_name_whatever_its_shape(tmp_path, capsys, version, named):
     hands, prompts, systems = source()
     other = {"hand_id": H2} if version is None else {"schema": version, "hand_id": H2}
     hands[hands.index(hand(hands, H2))] = other
     err = refused(tmp_path, capsys, hands, prompts, systems)
-    assert err.splitlines()[1:] == [f"  {H2}: record schema {named}, only 3 is read"]
+    assert err.splitlines()[1:] == [f"  {H2}: record schema {named}, only 4 is read"]
 
 
 @pytest.mark.parametrize("change, error", [

@@ -31,7 +31,7 @@ type HandRecord struct {
 	AIEV       map[int]float64 `json:"aiev"`
 }
 
-const Schema = 3
+const Schema = 4
 
 const (
 	StatusOK             = "ok"
