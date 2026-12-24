@@ -20,7 +20,6 @@ func (t *Table) playTurn(day string) {
 	if err != nil {
 		log.Printf("%s: no prompt for the stream before the reply: %v", t.cfg.key(), err)
 	}
-	t.recorder.beginDecision(t.gs)
 	t.turns++
 	start := time.Now()
 	t.turn = &TurnPayload{
@@ -47,8 +46,8 @@ func (t *Table) playTurn(day string) {
 	reasoning := time.Duration(len(reason))*25*time.Millisecond + 200*time.Millisecond
 	t.sleep(min(max(reasoning, minReasoning), maxReasoning))
 
+	t.recorder.recordDecision(t.gs, turn)
 	*t.gs = *turn.next
-	t.recorder.endDecision(turn)
 	if streetFollowsAtOnce(t.gs) {
 		t.advanceStreet()
 	}
@@ -194,7 +193,7 @@ func serviceFallbackReason(d *client.LLMDecisionResponse) string {
 }
 
 func checkLLMDecision(gs *game.GameState, idx int, d *client.LLMDecisionResponse) (*game.GameState, string) {
-	actionType, ok := ParseActionType(d.Action)
+	actionType, ok := game.ParseActionType(d.Action)
 	if !ok {
 		return nil, fmt.Sprintf("%q is not a legal action", d.Action)
 	}

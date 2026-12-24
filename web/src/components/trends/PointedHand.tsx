@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
 import { modelColor } from '@/lib/families';
+import { grouped } from '@/lib/format';
 import { netColor } from '@/lib/stats';
 import { type Frame, inFrame } from './frame';
 import type { Units } from './units';
@@ -35,7 +36,7 @@ export function Tooltip({ frame, pointed: { hand, values }, hot, units }: { fram
       className="absolute z-10 pointer-events-none rounded bg-white tabular-nums shadow-tip"
       style={{ fontSize: text, padding: `${8 * unit}px ${10 * unit}px`, top: frame.top, left: Math.min(x + BESIDE, full.width - 4) }}
     >
-      <div className="font-bold mb-s1 text-ink">Hand {hand.toLocaleString('en-US')}</div>
+      <div className="font-bold mb-s1 text-ink">Hand {grouped(hand)}</div>
       {values.map(({ name, value }) => (
         <div key={name} className={`flex items-center gap-s2 whitespace-nowrap ${name === hot ? 'font-bold' : ''} text-ink`} style={{ lineHeight: `${20 * unit}px` }}>
           <span aria-hidden className="inline-block w-2.5 h-2.5 rounded-full" style={{ background: modelColor(name) }} />

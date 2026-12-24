@@ -8,6 +8,7 @@ import { clockColor, useClockDraw } from "./useSecondsDraw";
 import { useBigBlind } from "@/lib/amounts";
 import { formatAmount } from "@/lib/format";
 import { useFillIn } from "@/lib/boxes";
+import { CAPTION_H, REASON_H } from "@/lib/stageFit";
 import type { Clock, DisplayState } from "@/lib/stream";
 
 interface ReasoningPanelProps {
@@ -67,7 +68,7 @@ export default function ReasoningPanel({ displayState, clock, blank = false, str
   useFillIn(ref, !blank);
   const move = spokenMove(displayState, useBigBlind()), playerName = displayState?.playerName || stageOf(street);
   return (
-    <div ref={ref} data-reasoning-panel className={`relative bg-white h-[100px] rounded overflow-hidden ${blank ? '[&>*]:invisible' : ''} shadow-panel`}>
+    <div ref={ref} data-reasoning-panel className={`relative bg-white rounded overflow-hidden ${blank ? '[&>*]:invisible' : ''} shadow-panel`} style={{ height: REASON_H }}>
       <p className="sr-only" aria-live="polite">{move?.sentence}</p>
       <div className="flex h-full">
         <div className={`w-[200px] shrink-0 flex flex-col items-center justify-center border-r border-line ${displayState ? 'bg-accent/6' : 'bg-ink/2'}`}>
@@ -124,7 +125,8 @@ export function Caption({ displayState, blank = false, turnKey, mark, pace }: Pi
       data-lcp="caption"
       onClick={() => reason && setOpen(expanded ? null : key)}
       aria-expanded={reason ? expanded : undefined}
-      className={`w-full min-h-[76px] text-left bg-white rounded px-s4 py-s2 ${blank ? '[&>*]:invisible' : ''} shadow-panel! text-ink`}
+      className={`w-full text-left bg-white rounded px-s4 py-s2 ${blank ? '[&>*]:invisible' : ''} shadow-panel! text-ink`}
+      style={{ minHeight: CAPTION_H }}
     >
       <span className="sr-only" aria-live="polite">{move?.sentence}</span>
       <CaptionHead playerName={displayState?.playerName} move={move} mark={mark} />

@@ -27,20 +27,6 @@ func threeHanded(t *testing.T, steps ...func(*game.GameState)) *game.GameState {
 	return gs
 }
 
-func dealtWithStacks(t *testing.T, stacks ...int) *game.GameState {
-	t.Helper()
-	names := []string{"A", "B", "C", "D", "E", "F"}[:len(stacks)]
-	gs := game.NewGame(game.GameConfig{PlayerNames: names, StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}, Seed: 20261129})
-	for i, s := range stacks {
-		gs.Players[i].Stack = s
-	}
-	gs.ButtonIdx = 0
-	if err := gs.StartHand(); err != nil {
-		t.Fatal(err)
-	}
-	return gs
-}
-
 func act(t *testing.T, at game.ActionType, amount int) func(*game.GameState) {
 	return func(gs *game.GameState) {
 		t.Helper()
@@ -169,8 +155,6 @@ func playRandomHands(t *testing.T, seed uint64, games int) []history.HandRecord 
 				legal := gs.LegalActions()
 				req := buildDecisionRequest(gs)
 				checkRetold(t, gs, req)
-				rec.beginDecision(gs)
-
 				l := legal[rng.IntN(len(legal))]
 				amount := l.Amount
 				switch {
@@ -192,8 +176,8 @@ func playRandomHands(t *testing.T, seed uint64, games int) []history.HandRecord 
 				if l.Type == "ALL_IN" && (turn.applied.Type != "ALL_IN" || turn.applied.Amount != l.Amount) {
 					t.Fatalf("ALL_IN %d with %d legal was played as %+v", amount, l.Amount, turn.applied)
 				}
+				rec.recordDecision(gs, turn)
 				*gs = *turn.next
-				rec.endDecision(turn)
 				done := gs.Players[idx].LastMove
 				if turn.applied.Type != done.Name || turn.applied.Amount != done.Amount {
 					t.Fatalf("shown %+v, but the engine applied %s %d", turn.applied, done.Name, done.Amount)

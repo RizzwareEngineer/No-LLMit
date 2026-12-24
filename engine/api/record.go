@@ -15,7 +15,6 @@ import (
 type handRecorder struct {
 	record     history.HandRecord
 	prompts    []history.HandPrompt
-	pending    *history.ActionRecord
 	promptInfo client.PromptInfo
 }
 
@@ -53,36 +52,23 @@ func newHandRecorder(gs *game.GameState, tableID, tableKey string, startingStack
 	return r
 }
 
-func (r *handRecorder) beginDecision(gs *game.GameState) {
+func (r *handRecorder) recordDecision(gs *game.GameState, turn llmTurn) {
+	d := turn.decision
 	idx := gs.CurrentPlayerIdx
-	p := gs.Players[idx]
+	player := gs.Players[idx]
 	n := len(r.record.Actions) + 1
-	r.pending = &history.ActionRecord{
+	a := history.ActionRecord{
 		N:            n,
 		Street:       gs.Street.String(),
 		Seat:         idx,
-		Player:       p.Name,
+		Player:       player.Name,
 		PotBefore:    gs.PotTotal(),
-		ToCall:       gs.ToCall(p),
-		StackBefore:  p.Stack,
+		ToCall:       gs.ToCall(player),
+		StackBefore:  player.Stack,
 		LegalActions: gs.LegalActions(),
 		PromptID:     fmt.Sprintf("%s-%02d", r.record.HandID, n),
 	}
-	r.prompts = append(r.prompts, history.HandPrompt{PromptID: r.pending.PromptID, N: n, Attempts: []history.PromptAttempt{}})
-}
-
-func appliedAction(next *game.GameState, idx int) history.AppliedAction {
-	applied := next.Players[idx].LastMove
-	return history.AppliedAction{Type: applied.Name, Amount: applied.Amount}
-}
-
-func (r *handRecorder) endDecision(turn llmTurn) {
-	d := turn.decision
-	a := r.pending
-	if a == nil {
-		return
-	}
-	r.pending = nil
+	r.prompts = append(r.prompts, history.HandPrompt{PromptID: a.PromptID, N: n, Attempts: []history.PromptAttempt{}})
 
 	a.Parsed = turn.parsed()
 	if !turn.serviceErr {
@@ -118,7 +104,7 @@ func (r *handRecorder) endDecision(turn llmTurn) {
 			p.RawReply = *at.Raw
 		}
 	}
-	r.record.Actions = append(r.record.Actions, *a)
+	r.record.Actions = append(r.record.Actions, a)
 
 	if r.promptInfo.PromptVersion == "" {
 		r.promptInfo = d.PromptInfo
@@ -187,4 +173,9 @@ func (r *handRecorder) finish(gs *game.GameState) (history.HandRecord, []history
 	}
 	r.record.AIEV = stats.AIEV(r.record)
 	return r.record, r.prompts
+}
+
+func appliedAction(next *game.GameState, idx int) history.AppliedAction {
+	applied := next.Players[idx].LastMove
+	return history.AppliedAction{Type: applied.Name, Amount: applied.Amount}
 }

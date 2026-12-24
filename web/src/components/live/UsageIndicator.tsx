@@ -86,7 +86,7 @@ export function useUsage(ready: boolean) {
   return { usage, error };
 }
 
-export type UsageBar = { key: 'table' | 'all'; label: string; calls: number | null; share: number; text: string };
+type UsageBar = { key: 'table' | 'all'; label: string; calls: number | null; share: number; text: string };
 export function usageBars(usage: UsagePayload | null, tableKey: string | null, error = false): UsageBar[] {
   const t = error ? undefined : usage?.table;
   const cap = t?.dailyCallCap ?? 0;

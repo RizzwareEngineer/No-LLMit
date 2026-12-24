@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { cornerInView } from './SeatStats';
-import { middleOf } from './useSeatCard';
+import { middleOf } from './onScreen';
 
 it('the card of a seat stands in the middle of the table, and stays whole on the screen', () => {
   const card = { width: 300, height: 200 }, phone = { width: 393, height: 852 };

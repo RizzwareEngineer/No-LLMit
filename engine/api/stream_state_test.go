@@ -84,7 +84,7 @@ func TestStreamedStateIsTheEngineAfterEveryAction(t *testing.T) {
 					if l.Max > 0 {
 						amount = l.Min + rng.IntN(l.Max-l.Min+1)
 					}
-					typ, _ := ParseActionType(strings.Replace(l.Type, "BET", "RAISE", 1))
+					typ, _ := game.ParseActionType(strings.Replace(l.Type, "BET", "RAISE", 1))
 					if err := gs.ProcessAction(game.Action{Type: typ, Amount: amount, PlayerIdx: gs.CurrentPlayerIdx}); err != nil {
 						t.Fatal(err)
 					}

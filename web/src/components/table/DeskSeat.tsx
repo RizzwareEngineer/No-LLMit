@@ -18,7 +18,7 @@ import { SEAT_GAP, SEAT_LOGO } from "@/lib/tableSizes";
 const BLIND: Record<string, string> = { SB: 'SMALL BLIND', BB: 'BIG BLIND' };
 
 function PositionBadge({ position }: { position: string }) {
-  const { name, tone } = positionOf(position) ?? { name: position, tone: 'bg-gray-600 text-white' };
+  const { name, tone } = positionOf(position);
   return (
     <div data-position {...(position === 'BTN' ? { 'data-lod-btn': '' } : { 'data-lod-text': '' })} title={name}
       className={`min-w-8 px-s1 text-small leading-4 rounded font-bold shrink-0 text-center whitespace-nowrap ${tone}`}>

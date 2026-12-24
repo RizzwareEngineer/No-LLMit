@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ModelStats } from '@/lib/stats';
+import { type ModelStats, noHandsRow } from '@/lib/stats';
 import { type Timeline, crossing, handsAt, lastAtOrBefore, matchupsAt, onTable, parse, playedAt, profilesAt, replayable, sampleAt } from './timeline';
 
 const model = (m: Partial<ModelStats>) => ({ cumulative_bb: [[0, 0]], ...m }) as ModelStats;
@@ -168,6 +168,34 @@ describe('a table that a model has left', () => {
   it('lists nobody who sat only at another table, and nobody else under All tables', () => {
     expect(at(10).flatMap(m => Object.keys(m.vs)).includes('D')).toBe(false);
     expect(matchupsAt(tl, shown, 10).map(m => Object.keys(m.vs))).toEqual([['B'], ['A']]);
+  });
+});
+
+describe('a replayed row', () => {
+  const allTime: ModelStats = {
+    name: 'A', model: 'a-1', hands: 99, net_chips: 99, bb100: 99, bb100_ci: [98, 99], aiev_bb100: 99, vpip: 99, pfr: 99, three_bet: 99, af: 99, cbet: 99, fold_to_cbet: 99,
+    wtsd: 99, wsd: 99, fold_when_check_free: 99, miss_rate: 99, biggest_pot_won: 99, biggest_pot_lost: 99, by_position: { BB: { hands: 99, vpip: 99, pfr: 99, bb100: 99 } },
+    cumulative_bb: [[0, 0], [99, 99]], cumulative_aiev_bb: [[0, 0], [99, 99]], vs: { B: { pots: 99, net_chips: 99, hands: 99 } },
+  };
+  const tl = parse({
+    ...base, hands: 2, lineups: [[1, 0, 1]], lineup_tables: [0], hand_tables: [0, 0],
+    profiles: { ...base.profiles, rows: [[2, 0, 2, 10, 0.5, 0.25, 1]] },
+  });
+  const KNOWN = { profile: Object.keys(tl.profiles[0].get('A')!), matchup: ['hands', 'net_chips', 'bb100', 'vs'] };
+  const rows: [string, string[], ModelStats][] = [
+    ['Profiles', KNOWN.profile, profilesAt(tl, [allTime], 0).shown[0]],
+    ['Matchups of all tables', KNOWN.matchup, matchupsAt(tl, [allTime], 2)[0]],
+    ['Matchups of one table', KNOWN.matchup, matchupsAt(tl, [allTime], 2, { key: '1-2-200bb', bigBlind: 2 })[0]],
+    ['Matchups of a table it does not know', [], matchupsAt(tl, [allTime], 2, { key: '25-50-200bb', bigBlind: 50 })[0]],
+  ];
+
+  it.each(rows)('of %s holds no value of all time', (_, known, row) => {
+    expect(row).toMatchObject({ name: 'A', model: 'a-1' });
+    for (const [figure, value] of Object.entries(allTime).filter(([key]) => key !== 'name' && key !== 'model')) {
+      const now = row[figure as keyof ModelStats];
+      expect(now, figure).not.toEqual(value);
+      if (!known.includes(figure)) expect(now, figure).toEqual(noHandsRow('A')[figure as keyof ModelStats]);
+    }
   });
 });
 

@@ -13,7 +13,7 @@ export function forgetModel() {
   shown.set(null);
 }
 
-export function openModel(name: string) {
+function openModel(name: string) {
   if (held() !== null) history.replaceState({ ...history.state, model: name }, '');
   else history.pushState({ ...history.state, model: name }, '');
   shown.set(name);

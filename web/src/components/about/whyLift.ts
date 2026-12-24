@@ -7,7 +7,7 @@ export const LIFT_MS = WHY_MS.out + WHY_MS.big + WHY_MS.back;
 
 const LIFT_FILL = { w: 0.6, h: 0.8 } as const;
 
-export type Zoom = { ox: number; oy: number; scale: number };
+type Zoom = { ox: number; oy: number; scale: number };
 
 function centreAxis(lo: number, size: number, len: number, scale: number): number {
   const centre = lo + size / 2;

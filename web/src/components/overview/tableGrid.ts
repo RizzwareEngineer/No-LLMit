@@ -8,9 +8,10 @@ export function tableLabel({ gameState, startingStack }: Pick<TableView, 'gameSt
   return `${stakesText(smallBlind, bigBlind)}${startingStack && bigBlind ? ` · ${startingStack / bigBlind} BB` : ''}`;
 }
 
-export const LABEL_H = 24, GX = 20, GY = 20;
+export const LABEL_H = 24, GY = 20;
+const GX = 20;
 
-export type Grid = {
+type Grid = {
   cols: number; tw: number; th: number; gx: number;
   rows: string[][];
 };

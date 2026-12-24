@@ -13,7 +13,6 @@ const run = (s: WhyPlay, n: number, reduce = false) => {
   return s;
 };
 
-
 describe('the replay controls', () => {
   it('auto-plays through the stop, the result and on to the next hand, then loops', () => {
     let s = whyStart(false, BEATS);

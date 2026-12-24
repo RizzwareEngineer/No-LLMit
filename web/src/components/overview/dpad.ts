@@ -4,7 +4,7 @@ import { CONTROL_BORDER, DPAD_CELL } from '@/lib/controls';
 import { HEAD } from '@/lib/stageFit';
 
 const DPAD_DIRS: readonly Dir[] = ['up', 'left', 'right', 'down'];
-export type DpadArrow = { dir: Dir; label: string | null; to: string | null };
+type DpadArrow = { dir: Dir; label: string | null; to: string | null };
 
 export function dpadOf(rows: readonly (readonly string[])[], key: string | null, tables: readonly TableView[]): DpadArrow[] {
   return DPAD_DIRS.map(dir => {

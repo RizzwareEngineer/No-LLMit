@@ -1,19 +1,16 @@
-import { PHONE_CARD } from '@/lib/tableSizes';
-
-export type Lin = readonly [frac: number, px: number];
+type Lin = readonly [frac: number, px: number];
 export const css = (l: Lin) => `calc(${+(l[0] * 100).toFixed(4)}% + ${+l[1].toFixed(2)}px)`;
 
 export const FELT = { side: 30, top: 40, bottom: 60 } as const;
 export const LOGO = 48;
 export const POT_TOP = -36;
-export const DECK = { w: PHONE_CARD.w, h: PHONE_CARD.h, top: 2 } as const;
 
 export interface Spot {
   x: Lin; y: Lin;
   cards: readonly [number, number]; bet: readonly [number, number];
   bubble?: Bubble;
 }
-export type Bubble = { x: number; top: number; align: 'center' | 'left' };
+type Bubble = { x: number; top: number; align: 'center' | 'left' };
 
 function onRim(deg: number): Pick<Spot, 'x' | 'y'> {
   const s = Math.sin((deg * Math.PI) / 180), c = Math.cos((deg * Math.PI) / 180);
@@ -29,8 +26,8 @@ export const SEAT_SPOTS: readonly Spot[] = [mirrored(SEAT_2), SEAT_1, SEAT_2, SE
 
 export const MIDDLE: Lin = [0.5, (FELT.top - FELT.bottom) / 2 + 6];
 
-export const TEXT_H = 28;
-export function seatBox(spot: Spot) {
+const TEXT_H = 28;
+function seatBox(spot: Spot) {
   const c = spot.cards, half = LOGO / 2, x = TEXT_BOX;
   const l = Math.min(-36, c[0] - 33, x[0]), r = Math.max(36, c[0] + 33, x[2]), t = Math.min(-half - 4, c[1] - 27, x[1]), b = Math.max(half + 4, c[1] + 27, x[3]);
   return { left: l, top: t, width: r - l, height: b - t };

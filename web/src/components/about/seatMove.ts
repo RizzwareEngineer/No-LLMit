@@ -1,7 +1,7 @@
 import { CONTROL } from '@/lib/controls';
 import type { Box } from './useMeasured';
 
-export type Edges = { l: number; t: number; r: number; b: number };
+type Edges = { l: number; t: number; r: number; b: number };
 export const SEAT_BADGE = 48;
 const BADGE_GAP = 4;
 export const PILL_H = CONTROL.sm.h;

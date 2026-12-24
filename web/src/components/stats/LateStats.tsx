@@ -3,9 +3,10 @@
 import { memo, startTransition, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { LiveTable, StatsResponse } from '@/lib/stats';
+import { PhoneScreens } from './PhoneScreens';
 import { late } from '@/lib/late';
 import { useLayout } from '@/lib/layout';
-import { ABOUT_WINDOW, END_SCREEN, SCREENS, WINDOW } from '@/components/paging/screenOrder';
+import { ABOUT_WINDOW, END_SCREEN, SCREENS } from '@/components/paging/screenOrder';
 
 const sections = late(() => import('./Stats').then(m => m.default));
 
@@ -57,9 +58,7 @@ function StatsHold({ phone, failed, ref }: { phone: boolean; failed: boolean; re
   const note = failed ? <p role="status" className="absolute inset-x-0 top-1/2 -translate-y-1/2 text-center text-body leading-5 whitespace-nowrap text-ink">Stats did not load. Reload the page.</p> : null;
   if (phone) return (
     <div ref={ref} className="stats-room relative w-full">
-      <section id="race" data-screen aria-label="Trends" className={WINDOW}><div id="stats" aria-hidden className="absolute top-0" />{note}</section>
-      <section id="stats-table" data-screen aria-label="Profiles" className={WINDOW}>{note}</section>
-      <section id="pairwise" data-screen aria-label="Matchups" className={WINDOW}>{note}</section>
+      <PhoneScreens>{() => note}</PhoneScreens>
       <section id={END_SCREEN} data-screen data-end aria-label="About" className={ABOUT_WINDOW}>{note}</section>
     </div>
   );

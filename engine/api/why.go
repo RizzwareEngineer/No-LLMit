@@ -21,7 +21,7 @@ func whyRow(gs *game.GameState, shown map[int]bool, startingStack int, turn *Tur
 }
 
 func whyAction(a history.AppliedAction, idx int) (game.Action, bool) {
-	t, ok := ParseActionType(a.Type)
+	t, ok := game.ParseActionType(a.Type)
 	if a.Type == "BET" {
 		t, ok = game.ActionRaise, true
 	}

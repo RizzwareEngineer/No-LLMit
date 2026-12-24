@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Transition } from 'motion/react';
 import LLMLogo from '@/components/LLMLogo';
+import { useTiles } from '@/components/paging/tileMoves';
+import { scrollsIn } from '@/components/paging/tiles';
 import { CARD_GROUPS } from './columns';
 import HeaderCell from './HeaderCell';
 import { CARD, Glides, type Look, SLIDE, fadesIn } from './look';
@@ -21,6 +23,8 @@ function useMove(look: Look): Transition {
   }, [opening]);
   return opening ? GLIDE : SLIDE;
 }
+
+const useRedrawOnceGrown = () => useTiles(s => scrollsIn(s, 'stats-table'));
 
 function GroupRow() {
   return (
@@ -53,6 +57,7 @@ function NotSeated({ names }: { names: string[] }) {
 export default function ProfilesTable({ look, rows, view, change }: { look: Look; rows: ProfileRows; view: ProfilesView; change: (c: ViewChange) => void }) {
   const table = useRef<HTMLTableElement>(null), opened = look === CARD, { sort, picked } = view;
   const move = useMove(look);
+  useRedrawOnceGrown();
   useRowFit(table, opened);
   const head = `sticky top-0 z-10 bg-white text-body ${look.head}`;
   const row = (m: ModelStats, figures: Figure[], rank: number | null) => (

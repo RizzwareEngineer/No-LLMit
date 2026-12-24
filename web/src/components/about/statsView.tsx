@@ -5,19 +5,27 @@ import LLMLogo from '@/components/LLMLogo';
 import StatsButton from '@/components/paging/StatsButton';
 import { Caps } from '@/components/ui';
 import { DASH, ciTitle, netColor, type ModelStats } from '@/lib/stats';
-import { signed } from '@/lib/format';
+import { grouped, signed } from '@/lib/format';
 import { modelColor } from '@/lib/families';
 import { FrameHead } from './look';
 import { useLive } from './live';
-import { rankScale } from './rankScale';
 import { runningTables } from '@/lib/stream';
 import { MUTED } from '@/lib/tokens';
 
 const EDGE_FADE = 24;
 const NAME_W = 'w-[30%]', VALUE_W = 'w-20', HANDS_W = 'w-24';
-const GLIDE = 'motion-safe:transition-[left,width] motion-safe:duration-300 motion-safe:ease-out';
+const SLIDE = 'motion-safe:transition-[left,width] motion-safe:duration-300 motion-safe:ease-out';
 const at = ([lo, hi]: [number, number], v: number) => Math.min(100, Math.max(0, ((v - lo) / (hi - lo)) * 100));
 const edgeMask = (l: boolean, r: boolean) => (l || r ? `linear-gradient(to right, ${l ? `transparent, black ${EDGE_FADE}px` : 'black'}, ${r ? `black calc(100% - ${EDGE_FADE}px), transparent` : 'black'})` : undefined);
+
+export function rankScale(rows: readonly Pick<ModelStats, 'bb100' | 'bb100_ci'>[]): [number, number] {
+  const cap = Math.max(100, 4 * Math.max(0, ...rows.map(m => Math.abs(m.bb100))));
+  let lo = Math.max(-cap, Math.min(0, ...rows.flatMap(m => [m.bb100, m.bb100_ci?.[0] ?? 0])));
+  let hi = Math.min(cap, Math.max(0, ...rows.flatMap(m => [m.bb100, m.bb100_ci?.[1] ?? 0])));
+  if (hi - lo < 1e-9) { lo = -1; hi = 1; }
+  const air = (hi - lo) / 20;
+  return [lo - air, hi + air];
+}
 
 function RankRow({ name, m, acting, scale, index }: { name: string; m: ModelStats | undefined; acting: boolean; scale: [number, number]; index: number }) {
   const color = modelColor(name);
@@ -31,14 +39,14 @@ function RankRow({ name, m, acting, scale, index }: { name: string; m: ModelStat
         {acting && <span className="shrink-0 text-muted">acting</span>}
       </span>
       <span className="relative flex-1 min-w-0 self-stretch">
-        <span aria-hidden className={`absolute inset-y-0 w-px ${GLIDE} bg-ink/40`} style={{ left: `${at(scale, 0)}%` }} />
-        {ci && <span aria-hidden className={`absolute top-1/2 -translate-y-1/2 h-1.5 rounded-full ${GLIDE}`}
+        <span aria-hidden className={`absolute inset-y-0 w-px ${SLIDE} bg-ink/40`} style={{ left: `${at(scale, 0)}%` }} />
+        {ci && <span aria-hidden className={`absolute top-1/2 -translate-y-1/2 h-1.5 rounded-full ${SLIDE}`}
           style={{ left: `${l}%`, width: `${r - l}%`, background: color, opacity: 0.25, maskImage: edgeMask(ci[0] < scale[0], ci[1] > scale[1]), WebkitMaskImage: edgeMask(ci[0] < scale[0], ci[1] > scale[1]) }} />}
-        {m && <span aria-hidden className={`absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ${GLIDE}`} style={{ left: `${at(scale, m.bb100)}%`, background: color }} />}
+        {m && <span aria-hidden className={`absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ${SLIDE}`} style={{ left: `${at(scale, m.bb100)}%`, background: color }} />}
         {m && ci && <span className="sr-only">{ciTitle(m)}</span>}
       </span>
       <span className={`${VALUE_W} shrink-0 text-right font-bold whitespace-nowrap`} style={{ color: m ? netColor(m.bb100) : MUTED }}>{m ? signed(m.bb100, 1) : DASH}</span>
-      <span className={`${HANDS_W} shrink-0 text-right whitespace-nowrap max-md:hidden text-muted`}>{m ? `${m.hands.toLocaleString('en-US')} hands` : ''}</span>
+      <span className={`${HANDS_W} shrink-0 text-right whitespace-nowrap max-md:hidden text-muted`}>{m ? `${grouped(m.hands)} hands` : ''}</span>
     </motion.li>
   );
 }
@@ -51,7 +59,7 @@ function RankAxis({ scale }: { scale: [number, number] }) {
       <span className={`${NAME_W} shrink-0`} />
       <span className="relative flex-1 min-w-0">
         {far(scale[0]) && <span className="absolute left-0">{signed(scale[0], 0)}</span>}
-        <span className={`absolute -translate-x-1/2 ${GLIDE}`} style={{ left: `${zero}%` }}>0</span>
+        <span className={`absolute -translate-x-1/2 ${SLIDE}`} style={{ left: `${zero}%` }}>0</span>
         {far(scale[1]) && <span className="absolute right-0">{signed(scale[1], 0)}</span>}
       </span>
       <span className={`${VALUE_W} shrink-0`} />
@@ -69,7 +77,7 @@ export function StatsView({ acting, seated, onStats }: { acting: string | null; 
   const rows = [...known.map(m => m.name), ...names.filter(n => !byName.has(n))];
   const scale = rankScale(known);
   const figures: [string, string][] = [
-    ['Hands recorded', stats ? stats.scope.hands.toLocaleString('en-US') : '–'],
+    ['Hands recorded', stats ? grouped(stats.scope.hands) : '–'],
     ['Models', stats ? String(stats.models.length) : '–'],
     ['Tables', running ? String(running) : '–'],
   ];

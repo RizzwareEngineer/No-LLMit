@@ -1,5 +1,7 @@
 package game
 
+import "slices"
+
 type PlayerStatus int
 
 const (
@@ -22,8 +24,15 @@ const (
 	ActionAllIn
 )
 
+var actionNames = []string{"FOLD", "CHECK", "CALL", "RAISE", "ALL_IN"}
+
 func (at ActionType) String() string {
-	return []string{"FOLD", "CHECK", "CALL", "RAISE", "ALL_IN"}[at]
+	return actionNames[at]
+}
+
+func ParseActionType(name string) (ActionType, bool) {
+	i := slices.Index(actionNames, name)
+	return ActionType(max(i, 0)), i >= 0
 }
 
 type Action struct {

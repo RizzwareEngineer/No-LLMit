@@ -6,6 +6,7 @@ import { DonateButton, DonationLines } from '@/components/Donation';
 import PlaySoonButton from './PlaySoonButton';
 import { fade, tabPanel } from './look';
 import { PILL } from '@/lib/controls';
+import { grouped } from '@/lib/format';
 import { joinWaitlist, waitlistCount } from './waitlist';
 
 type Status = 'pending' | 'joined' | 'invalid' | 'failed';
@@ -59,7 +60,7 @@ function Waitlist() {
       </div>
       <div className="flex items-center justify-between gap-s2 h-5 text-body whitespace-nowrap">
         <span aria-live="polite" data-waitlist-said className={`truncate ${status === 'joined' ? 'text-ink' : 'text-muted'}`}>{said || ''}</span>
-        <span data-waitlist-count className={`text-body leading-normal shrink-0 tabular-nums ${count === null ? 'invisible' : ''} text-muted`}>{count ? `${count.toLocaleString('en-US')} on the waitlist` : 'Be the first on the waitlist.'}</span>
+        <span data-waitlist-count className={`text-body leading-normal shrink-0 tabular-nums ${count === null ? 'invisible' : ''} text-muted`}>{count ? `${grouped(count)} on the waitlist` : 'Be the first on the waitlist.'}</span>
       </div>
     </form>
   );

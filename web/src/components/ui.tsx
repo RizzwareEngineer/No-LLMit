@@ -89,7 +89,7 @@ export function useTip() {
   const hover = { onMouseEnter: () => setOpen(true), onMouseLeave: () => setOpen(false) };
   return { open, setOpen, id, hover };
 }
-export type TipState = ReturnType<typeof useTip>;
+type TipState = ReturnType<typeof useTip>;
 
 export function InfoButton({ tip, label }: { tip: TipState; label: string }) {
   return (

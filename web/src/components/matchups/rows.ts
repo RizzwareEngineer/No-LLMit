@@ -1,5 +1,4 @@
 import { signed } from '@/lib/format';
-import { matchupOrder } from '@/lib/sorting';
 import { MIN_HANDS, MIN_PAIR_HANDS, type ModelStats, bb100Among, bb100Of, netColor, plural } from '@/lib/stats';
 import { INK, LOSS, MUTED, WIN } from '@/lib/tokens';
 
@@ -33,6 +32,12 @@ function tintOf(met: Meeting[]) {
     const strength = 0.08 + 0.5 * Math.sqrt(Math.min(1, Math.abs(bb) / most));
     return `color-mix(in srgb, ${bb > 0 ? WIN : LOSS} ${(100 * strength * (few ? FAINT : 1)).toFixed(1)}%, transparent)`;
   };
+}
+
+export function matchupOrder(models: readonly ModelStats[], seats: readonly string[] = []) {
+  const seat = (m: ModelStats) => { const i = seats.indexOf(m.name); return i < 0 ? seats.length : i; };
+  const played = models.filter(m => m.hands > 0).sort((a, b) => b.bb100 - a.bb100);
+  return [...played, ...models.filter(m => !(m.hands > 0)).sort((a, b) => seat(a) - seat(b))];
 }
 
 function cellOf(row: string, col: string, met: Meeting | null, tint: (m: Meeting) => string): Cell {
