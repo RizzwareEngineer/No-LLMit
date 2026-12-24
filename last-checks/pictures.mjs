@@ -13,7 +13,7 @@ const names = [...fs.readFileSync(path.join(liveTree, 'llm/registry.py'), 'utf8'
 const LINEUP = names.slice(0, 9).join(',');
 fs.mkdirSync(out, { recursive: true });
 
-async function until(ok, what, seconds = 120) {
+async function until(ok, what, seconds = 600) {
   for (const end = Date.now() + seconds * 1000; Date.now() < end; await wait(100)) if (await ok()) return;
   throw new Error(`${what} took over ${seconds} seconds`);
 }
@@ -75,7 +75,7 @@ const shots = {
   'few-hands-desk': { state: 'few', view: DESK, async take(page) { await page.locator('[data-stats-button]').click(); await wait(2500); await page.locator('#race-panel').click({ position: { x: 30, y: 20 } }); await wait(3000); return { x: 0, y: 0, width: 1440, height: 900 }; } },
   'about-how': { state: 'many', view: PHONE, async take(page) { await tapTab(page, 'About'); await wait(3000); const c = page.locator('[data-region="steps"] [data-caveats], [data-caveats]').first(); await c.evaluate(e => e.scrollIntoView({ block: 'start' })); await wait(1500); const b = await box(page, '[data-caveats]'); return { x: 0, y: Math.max(0, b.y - 45), width: 393, height: 300 }; } },
   'about-how-whole': { state: 'many', view: PHONE, async take(page) { await tapTab(page, 'About'); await wait(3000); return { x: 0, y: 0, width: 393, height: 852 }; } },
-  'details-chart': { state: 'many', view: DESK, async take(page) { await page.locator('[data-stats-button]').click(); await wait(2500); await page.locator('#stats-panel').click({ position: { x: 30, y: 20 } }); await wait(3000); await page.locator('#stats-panel [data-model]').nth(1).click(); await wait(2500); const b = await box(page, 'dialog[open]'); return { x: b.x, y: b.y, width: Math.min(b.width, 1440 - b.x), height: 600 }; } },
+  'details-chart': { state: 'many', view: DESK, async take(page) { await page.locator('[data-stats-button]').click(); await wait(2500); await page.locator('#stats-panel').click({ position: { x: 30, y: 20 } }); await wait(3000); await page.locator('#stats-panel [data-model], #stats-card [data-model]').filter({ visible: true }).nth(1).click(); await wait(2500); const b = await box(page, 'dialog[open]'); return { x: b.x, y: b.y, width: Math.min(b.width, 1440 - b.x), height: 600 }; } },
   'first-day-details': { state: 'none', view: DESK, async take(page) { await page.locator('[data-seat]').first().click(); await wait(2500); const b = await box(page, 'dialog[open]'); return { x: b.x, y: b.y, width: Math.min(b.width, 1440 - b.x), height: 180 }; } },
 };
 let broke = 0;

@@ -1,0 +1,55 @@
+name: pictures
+
+on:
+  push:
+    branches: [swarm/site-names]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pictures-again
+  cancel-in-progress: true
+
+env:
+  NEW: cb766e41dad4064cd0448d611ac3e6d75e3d5b71
+  MAIN: 81b90e9e7c2b68184a21ab35aa46e8baaa4cf6f1
+  NEXT_TELEMETRY_DISABLED: "1"
+  ENGINE: webkit
+
+jobs:
+  pictures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version: "1.27.5"
+          cache: false
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86
+        with:
+          enable-cache: false
+      - name: build both sites
+        run: |
+          mkdir -p /tmp/trees
+          build() {
+            git worktree add --detach "/tmp/trees/$1" "$2"
+            (cd "/tmp/trees/$1/web" && npm ci --no-audit --no-fund && NEXT_PUBLIC_API_URL="http://localhost:$3" npx next build) > "/tmp/$1-build.log" 2>&1 || { tail -60 "/tmp/$1-build.log"; return 1; }
+          }
+          build new "$NEW" 8190
+          build live "$MAIN" 8191
+          (cd /tmp/trees/new/web && npx playwright install --with-deps --only-shell chromium > /dev/null)
+      - name: take the pictures
+        run: node last-checks/pictures.mjs /tmp/trees/new /tmp/trees/live /tmp/work /tmp/pictures || { for f in /tmp/work/*/engine.log; do tail -n 20 "$f"; done; exit 1; }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: pictures
+          path: /tmp/pictures
+          retention-days: 3
