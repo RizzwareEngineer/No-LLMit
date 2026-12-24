@@ -1,11 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { DONATION } from '../src/lib/copy';
-import { DEFAULT_TABLE, addressTrail, expectedTable, frozenSnapshot, readPnl, readTable, routeToFrozenEngine, sortedKeys, tableName } from './fixture/table';
+import { DEFAULT_TABLE, addressTrail, expectedTable, frozenSnapshot, readPnl, readTable, routeToFrozenEngine, sortedKeys, tableName, allTables, dpad, overview, clickStats } from './fixture/table';
 
 const address = (page: Page) => { const u = new URL(page.url()); return u.pathname + u.search + u.hash; };
-const overview = (page: Page) => page.getByRole('link', { name: /^Table / });
-const dpad = (page: Page) => page.getByRole('group', { name: 'Neighbour tables' });
-const allTables = (page: Page) => dpad(page).getByRole('button', { name: 'All tables' });
 const escaped = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 test('with only 5/10 running, moving between tables keeps the address at /: the arrow keys and the d-pad never leave 5/10 for a greyed table, All tables shows every table in order with the greyed ones not openable and the donation text with its Donate button beside them, covering none, 5/10 opened there is its own, Back and Forward land on the view they left, and a reload keeps the view while a new tab starts on the landing', async ({ page, context }) => {
@@ -73,7 +70,7 @@ test('with only 5/10 running, moving between tables keeps the address at /: the 
   await at(DEFAULT_TABLE);
   expect(address(page)).toBe('/');
   expect(await seen()).toEqual(['/']);
-  await page.getByRole('region', { name: 'Live table' }).getByRole('button', { name: 'Stats', exact: true }).click();
+  await clickStats(page);
   await expect(page.locator('#stats')).toBeInViewport({ ratio: 0.5 });
   await page.reload();
   await at(DEFAULT_TABLE);
@@ -122,7 +119,7 @@ test('old ?t= and ?tables=1 links open their view once and the address becomes /
   expect(errors).toEqual([]);
 });
 
-test('/robots.txt allows every crawler and names the sitemap, /sitemap.xml lists the home page, the home page names / as canonical, /about, /stats and a path under each redirect to / by their own rules, and an unknown path and the deleted /a still land on /', async ({ page, request }) => {
+test('/robots.txt allows every crawler and names the sitemap, /sitemap.xml lists the home page, the home page names / as canonical, /about, /stats and a path under each redirect to / by their own rule and keep their query, and an unknown path and the deleted /a still land on /', async ({ page, request }) => {
   const robots = await request.get('/robots.txt', { maxRedirects: 0 });
   expect(robots.status()).toBe(200);
   const robotsText = await robots.text();
@@ -137,11 +134,42 @@ test('/robots.txt allows every crawler and names the sitemap, /sitemap.xml lists
     expect([moved.status(), moved.headers().location], old).toEqual([307, '/']);
     expect(moved.headers()['content-type'] ?? '', `${old} is sent on by its own rule, not by the page for unknown paths`).not.toContain('text/html');
   }
+  for (const old of ['/about', '/about/x', '/stats', '/stats/x']) {
+    const moved = await request.get(`${old}?tables=1`, { maxRedirects: 0 });
+    expect([moved.status(), moved.headers().location], `${old} keeps its query`).toEqual([307, '/?tables=1']);
+  }
   await routeToFrozenEngine(page);
   await page.goto('/');
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://no-llmit.com');
   for (const gone of ['/no-such-page', '/a']) {
     await page.goto(gone);
     await expect.poll(() => address(page), gone).toBe('/');
+  }
+});
+
+test('a table opened as its own view is left behind when / is opened again, by the address bar or from inside the page', async ({ page }) => {
+  const snapshot = await frozenSnapshot();
+  const view = () => page.evaluate(() => (window.history.state as { view?: unknown } | null)?.view);
+  const openOwn = async () => {
+    await allTables(page).click();
+    await page.getByRole('link', { name: `Table ${tableName(DEFAULT_TABLE)}` }).click();
+    await expect.poll(view).toEqual({ t: DEFAULT_TABLE, tables: true });
+    await expect.poll(() => readTable(page)).toEqual(expectedTable(snapshot.tables[DEFAULT_TABLE]));
+  };
+  const reopenings = {
+    'page.goto': async () => { await page.goto('/'); },
+    'location.href': async () => {
+      const loaded = page.waitForEvent('load');
+      await page.evaluate(url => { location.href = url; }, '/');
+      await loaded;
+    },
+  };
+  await routeToFrozenEngine(page);
+  await page.goto('/');
+  for (const [how, reopen] of Object.entries(reopenings)) {
+    await openOwn();
+    await reopen();
+    await expect.poll(() => readTable(page), { message: how }).toEqual(expectedTable(snapshot.tables[DEFAULT_TABLE]));
+    await expect.poll(view, { message: how }).toEqual({ t: null, tables: false });
   }
 });

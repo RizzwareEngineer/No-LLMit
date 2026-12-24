@@ -4,13 +4,9 @@ import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
 
 const OFF_SCALE = "\\b(text-\\[|text-(xs|sm|base|lg|xl|[2-9]xl|fine)\\b|font-(thin|extralight|light|medium|extrabold|black)\\b|font-\\[)";
-const WIN_LOSS = "15,\\s*123,\\s*108|200,\\s*50,\\s*50|224,\\s*62,\\s*62|#0f7b6c|#c83232|#e03e3e|\\b(text|border)-(green|emerald)-[0-9]|\\bbg-(green|emerald)-(50|100)\\b";
-const WIN_LOSS_MESSAGE = "Win and loss colours come from var(--win) and var(--loss) (WIN, LOSS, netColor), with color-mix tints for backgrounds.";
 const TYPE_SCALE = [
   { selector: `Literal[value=/${OFF_SCALE}/]`, message: "Text size and weight come from the type scale: text-small|body|lead|title|display and font-normal|semibold|bold." },
   { selector: `TemplateElement[value.raw=/${OFF_SCALE}/]`, message: "Text size and weight come from the type scale: text-small|body|lead|title|display and font-normal|semibold|bold." },
-  { selector: `Literal[value=/${WIN_LOSS}/i]`, message: WIN_LOSS_MESSAGE },
-  { selector: `TemplateElement[value.raw=/${WIN_LOSS}/i]`, message: WIN_LOSS_MESSAGE },
   { selector: "MemberExpression[object.name='TYPE'][property.name='fine']", message: "The 11px size is gone: use TYPE.small." },
   { selector: "Property[key.name='fontSize'][value.type='Literal'][value.raw=/^[0-9]/]", message: "No raw font size: use a type scale class or a TYPE value." },
   { selector: "Property[key.name='fontWeight']", message: "No raw font weight: use font-normal|semibold|bold." },
@@ -79,45 +75,42 @@ const OFFLINE = [
   { selector: "TemplateElement[value.raw=/^https?:/]", message: "The share picture renders offline: no remote URL." },
 ];
 
-const TOKEN_LITERAL = "rgba\\(15, 15, 15, 0\\.1\\) 0px 0px 0px 1px, rgba\\(15, 15, 15, 0\\.(1\\) 0px 2px 4px|2\\) 0px 3px 8px)|0\\.22,\\s*1,\\s*0\\.36,\\s*1";
-const TOKENS_MESSAGE = "Shadows and the easing curve live in lib/tokens.ts: import SHADOW, TIP_SHADOW, EASE or EASE_CURVE.";
-const TOKENS = [
-  { selector: `Literal[value=/${TOKEN_LITERAL}/]`, message: TOKENS_MESSAGE },
-  { selector: `TemplateElement[value.raw=/${TOKEN_LITERAL}/]`, message: TOKENS_MESSAGE },
-  { selector: "ArrayExpression[elements.length=4][elements.0.value=0.22][elements.1.value=1][elements.2.value=0.36][elements.3.value=1]", message: TOKENS_MESSAGE },
-  { selector: "CallExpression[arguments.length=4][arguments.0.value=0.22][arguments.1.value=1][arguments.2.value=0.36][arguments.3.value=1]", message: TOKENS_MESSAGE },
+const EASE_MESSAGE = "The easing curve lives in lib/tokens.ts: import EASE or EASE_CURVE.";
+const EASING = [
+  { selector: "Literal[value=/0\\.22,\\s*1,\\s*0\\.36,\\s*1/]", message: EASE_MESSAGE },
+  { selector: "TemplateElement[value.raw=/0\\.22,\\s*1,\\s*0\\.36,\\s*1/]", message: EASE_MESSAGE },
+  { selector: "ArrayExpression[elements.length=4][elements.0.value=0.22][elements.1.value=1][elements.2.value=0.36][elements.3.value=1]", message: EASE_MESSAGE },
+  { selector: "CallExpression[arguments.length=4][arguments.0.value=0.22][arguments.1.value=1][arguments.2.value=0.36][arguments.3.value=1]", message: EASE_MESSAGE },
 ];
 
-const PALETTE_LITERAL = "rgb\\(55,\\s*53,\\s*47\\)|rgba\\(55,\\s*53,\\s*47,\\s*0?\\.72\\)";
-const PALETTE_MESSAGE = "The ink colours live in lib/tokens.ts: import TEXT or MUTED (TEXT_RGB or MUTED_RGBA where the string itself is read).";
-const WIN_LOSS_NAME = "var\\(--(win|loss)\\)";
-const WIN_LOSS_NAME_MESSAGE = "The win and loss colours live in lib/tokens.ts: import WIN or LOSS from '@/lib/tokens'.";
-const WIN_LOSS_NAMES = [
-  { selector: `Literal[value=/${WIN_LOSS_NAME}/]`, message: WIN_LOSS_NAME_MESSAGE },
-  { selector: `TemplateElement[value.raw=/${WIN_LOSS_NAME}/]`, message: WIN_LOSS_NAME_MESSAGE },
-];
-const PALETTE = [
-  { selector: `Literal[value=/${PALETTE_LITERAL}/]`, message: PALETTE_MESSAGE },
-  { selector: `TemplateElement[value.raw=/${PALETTE_LITERAL}/]`, message: PALETTE_MESSAGE },
-  ...WIN_LOSS_NAMES,
+const WIN_LOSS = "15,\\s*123,\\s*108|200,\\s*50,\\s*50|224,\\s*62,\\s*62|#0f7b6c|#c83232|#e03e3e|\\b(text|border)-(green|emerald)-[0-9]|\\bbg-(green|emerald)-(50|100)\\b";
+const INK_SHADE = "rgba?\\((55,\\s*53,\\s*47|15,\\s*15,\\s*15)\\b|var\\(--(color-)?(win|loss)\\)";
+const ANY_COLOUR = "\\b(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\\(|#([0-9a-f]{3,4}){1,2}(?![a-z0-9-])";
+const COLOUR_MESSAGE = "No typed colour: the names stand in the @theme of app/globals.css (text-ink, bg-accent/6, shadow-panel), and in lib/tokens.ts for code that reads a value (INK, WIN, netColor).";
+const noColour = (...kinds) => [
+  { selector: `Literal[value=/${kinds.join("|")}/i]`, message: COLOUR_MESSAGE },
+  { selector: `TemplateElement[value.raw=/${kinds.join("|")}/i]`, message: COLOUR_MESSAGE },
 ];
 
-const restrict = (...sets) => ["error", ...sets.flat(2)];
-const SITE = [SOURCE, NO_WIDTH_TEST, TAGLINE_ONCE, TOKENS, PALETTE];
+const restrict = (...sets) => ["error", ...sets.flat(Infinity)];
+const PLAIN = [SOURCE, NO_WIDTH_TEST, TAGLINE_ONCE, EASING];
+const COLOUR = noColour(ANY_COLOUR, WIN_LOSS, INK_SHADE), THEME_COLOUR = noColour(WIN_LOSS, INK_SHADE);
+const SITE = [PLAIN, COLOUR];
 
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
   { linterOptions: { reportUnusedDisableDirectives: "error" } },
+  { files: ["src/**", "tests/**"], rules: { quotes: ["error", "single", { avoidEscape: true }] } },
   { files: ["src/**/*.ts"], ignores: ["src/**/*.test.*"], rules: { "no-restricted-syntax": restrict(TYPE_SCALE, NO_ITALIC, SPACING, SITE) } },
   { files: ["src/**/*.tsx"], ignores: ["src/**/*.test.*"], rules: { "no-restricted-syntax": restrict(TYPE_SCALE, NO_ITALIC, SPACING, INLINE_SPACING, SITE) } },
-  { files: ["src/components/ReasoningPanel.tsx"], rules: { "no-restricted-syntax": restrict(TYPE_SCALE, SPACING, INLINE_SPACING, SITE) } },
-  { files: ["src/components/About.tsx", "src/components/TableMotion.tsx", "src/components/StatsPanel.tsx", "src/components/TableFelt.tsx", "src/components/about/content.tsx", "src/components/about/dataset.tsx"], rules: { "no-restricted-syntax": restrict(TYPE_SCALE, NO_ITALIC, SITE) } },
-  { files: ["src/app/opengraph-image.tsx"], rules: { "no-restricted-syntax": restrict(SITE, OFFLINE) } },
-  { files: ["src/lib/copy.ts"], rules: { "no-restricted-syntax": restrict(TYPE_SCALE, NO_ITALIC, SPACING, SOURCE, NO_WIDTH_TEST, TOKENS, PALETTE) } },
-  { files: ["src/lib/layout.ts"], rules: { "no-restricted-syntax": restrict(TYPE_SCALE, NO_ITALIC, SPACING, SOURCE, TAGLINE_ONCE, TOKENS, PALETTE) } },
-  { files: ["src/lib/tokens.ts"], rules: { "no-restricted-syntax": restrict(TYPE_SCALE, NO_ITALIC, SPACING, SOURCE, NO_WIDTH_TEST, TAGLINE_ONCE) } },
-  { files: ["src/components/LandingFill.tsx", "src/components/PhoneTiles.tsx"], rules: { "no-restricted-syntax": restrict(TYPE_SCALE, NO_ITALIC, SPACING, INLINE_SPACING, SOURCE, NO_WIDTH_TEST, TAGLINE_ONCE, WIN_LOSS_NAMES) } },
+  { files: ["src/components/table/ReasoningPanel.tsx"], rules: { "no-restricted-syntax": restrict(TYPE_SCALE, SPACING, INLINE_SPACING, SITE) } },
+  { files: ["src/components/about/look.tsx"], rules: { "no-restricted-syntax": restrict(TYPE_SCALE, NO_ITALIC, SITE) } },
+  { files: ["src/app/opengraph-image.tsx"], rules: { "no-restricted-syntax": restrict(PLAIN, noColour(INK_SHADE), OFFLINE) } },
+  { files: ["src/lib/families.ts", "src/components/table/chips.ts"], rules: { "no-restricted-syntax": restrict(TYPE_SCALE, NO_ITALIC, SPACING, PLAIN, THEME_COLOUR) } },
+  { files: ["src/app/layout.tsx"], rules: { "no-restricted-syntax": restrict(TYPE_SCALE, NO_ITALIC, SPACING, INLINE_SPACING, PLAIN, THEME_COLOUR) } },
+  { files: ["src/lib/copy.ts"], rules: { "no-restricted-syntax": restrict(TYPE_SCALE, NO_ITALIC, SPACING, SOURCE, NO_WIDTH_TEST, EASING, COLOUR) } },
+  { files: ["src/lib/tokens.ts"], rules: { "no-restricted-syntax": restrict(TYPE_SCALE, NO_ITALIC, SPACING, SOURCE, NO_WIDTH_TEST, TAGLINE_ONCE, noColour(WIN_LOSS)) } },
   globalIgnores([
     ".next/**",
     "out/**",

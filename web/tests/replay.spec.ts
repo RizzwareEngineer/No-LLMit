@@ -1,12 +1,15 @@
 import { expect, test, type Page } from '@playwright/test';
-import { routeToFrozenEngine } from './fixture/table';
-import { FROZEN_URL } from './fixture/ports';
-import { PLAY_MS } from '../src/lib/replay';
+import type { TimelinePayload } from '../src/lib/contract';
+import { engineSnapshot, engineStats, routeToFrozenEngine, routeToStatsEngine, clickStats, clickTile, openTile } from './fixture/table';
+import { FROZEN_URL, STATS_ENGINE_URL } from './fixture/ports';
+import { CARD_COLUMNS } from '../src/components/profiles/columns';
+import { PLAY_MS } from '../src/components/replay/replay';
 
 const bar = (page: Page) => page.locator('[data-stats-replay-bar]').first();
 const count = (page: Page) => bar(page).locator('[data-replay-count] > :not([aria-hidden]) b').textContent().then(t => Number((t ?? '').replace(/,/g, '')));
-const TODAY_ONLY = [3, 6, 8, 9, 10, 11, 12, 13];
-const todayFigures = (page: Page) => page.locator('#stats-card table tbody tr').evaluateAll((rows, cols) => rows.map(r => [...r.children].map(c => (c.textContent ?? '').trim())).filter(r => r[1] && r[1] !== '—').flatMap(r => cols.map(i => r[i])), TODAY_ONLY);
+const IN_REPLAY = ['hands', 'bb100', 'vpip', 'pfr', 'af'];
+const TODAY_ONLY = CARD_COLUMNS.flatMap(({ key }, i) => (IN_REPLAY.includes(key) ? [] : [i + 1]));
+const todayFigures = (page: Page) => page.locator('#stats-panel table tbody tr').evaluateAll((rows, cols) => rows.map(r => [...r.children].map(c => (c.textContent ?? '').trim())).filter(r => r[1] && r[1] !== '—').flatMap(r => cols.map(i => r[i])), TODAY_ONLY);
 const syncedAt = (page: Page) => page.evaluate(() => ['#race-panel', '#stats-panel', '#pairwise-panel'].map(id => Number(document.querySelector(`${id} [data-sync-hand]`)?.getAttribute('data-sync-hand'))));
 
 test('Replay plays Trends, Profiles and Matchups together over PLAY_MS, pauses, Exit replay returns all three to all time, and a replay left to run goes back to live by itself', async ({ page }) => {
@@ -17,8 +20,11 @@ test('Replay plays Trends, Profiles and Matchups together over PLAY_MS, pauses, 
   await routeToFrozenEngine(page);
   await page.clock.install();
   await page.goto('/');
-  await page.getByRole('button', { name: 'Stats', exact: true }).click();
+  await clickStats(page);
   await expect(bar(page).getByRole('button', { name: 'Replay', exact: true })).toBeEnabled({ timeout: 20_000 });
+  await clickTile(page, '#stats-panel');
+  await expect(page.locator('#stats-panel')).toBeFocused();
+  await expect.poll(async () => { await page.clock.runFor(100); return page.locator('.stats-room[data-glide]').count(); }).toBe(0);
   await bar(page).getByRole('button', { name: 'Replay', exact: true }).click();
   await expect(bar(page)).toContainText(`of ${hands.toLocaleString('en-US')}`);
   await expect(bar(page).locator('[data-stats-live]')).toHaveText('Exit replay');
@@ -45,4 +51,64 @@ test('Replay plays Trends, Profiles and Matchups together over PLAY_MS, pauses, 
   await page.clock.runFor(run + 1000);
   await expect.poll(async () => { await page.clock.runFor(100); return bar(page).locator('[data-stats-replay]').count(); }).toBe(1);
   await expect.poll(() => syncedAt(page)).toEqual([hands, hands, hands]);
+});
+
+function timelineUpTo(hands: number, whole: TimelinePayload): TimelinePayload {
+  const upTo = <R extends { fields: readonly string[]; rows: readonly (readonly (number | null)[])[] }>(t: R): R => ({ ...t, rows: t.rows.filter(r => r[0]! <= hands) });
+  return {
+    ...whole,
+    hands,
+    profiles: { ...whole.profiles, rows: whole.profiles.rows.map(([, model, played, ...figures]) => [hands, model, Math.min(played!, hands), ...figures]) } as TimelinePayload['profiles'],
+    matchups: upTo(whole.matchups),
+    table_matchups: upTo(whole.table_matchups),
+    table_nets: upTo(whole.table_nets),
+    lineups: whole.lineups.filter(([from]) => from <= hands),
+    lineup_tables: whole.lineup_tables.slice(0, whole.lineups.filter(([from]) => from <= hands).length),
+    hand_tables: whole.hand_tables.slice(0, hands),
+  };
+}
+
+test('with a timeline older than the statistics, Replay asks for it again, and paused at its end the counter, Matchups and Profiles name the same number of hands', async ({ page }) => {
+  const whole = await (await fetch(`${STATS_ENGINE_URL}/api/stats/timeline`)).json() as TimelinePayload;
+  const { hands } = whole;
+  const [snapshot, stats] = [await engineSnapshot(STATS_ENGINE_URL), await engineStats(STATS_ENGINE_URL)];
+  const older = { ...stats, scope: { ...stats.scope, hands: hands - 3 } };
+  let asked = 0, streams = 0, playHands = () => {};
+  const played = new Promise<void>(done => { playHands = done; });
+  await routeToStatsEngine(page);
+  await page.route('**/live', async route => {
+    if (++streams === 1) return route.fulfill({ contentType: 'text/event-stream', body: [snapshot, { now: snapshot.now, stats: older }].map(frame => `data: ${JSON.stringify(frame)}\n\n`).join('') });
+    await played;
+    return route.fallback();
+  });
+  await page.route('**/api/stats/timeline', route => (++asked === 1 ? route.fulfill({ json: timelineUpTo(hands - 3, whole) }) : route.fallback()));
+  await page.goto('/');
+  await clickStats(page);
+  await expect(bar(page).getByRole('button', { name: 'Replay', exact: true })).toBeEnabled({ timeout: 20_000 });
+  await expect.poll(() => syncedAt(page)).toEqual([hands - 3, hands - 3, hands - 3]);
+  playHands();
+  await expect.poll(() => syncedAt(page)).toEqual([hands, hands, hands]);
+  expect(asked).toBe(1);
+  await bar(page).getByRole('button', { name: 'Replay', exact: true }).click();
+  await expect.poll(() => asked).toBe(2);
+  await bar(page).getByRole('button', { name: 'Pause', exact: true }).click();
+  const slider = bar(page).getByRole('slider', { name: 'Replay hand' });
+  await slider.press('End');
+  await expect(slider).toHaveAttribute('aria-valuetext', `Hand ${hands} of ${hands}`);
+  expect(await count(page)).toBe(hands);
+  const matchups = page.locator('#pairwise-panel');
+  await openTile(page, '#pairwise-panel');
+  await matchups.getByRole('button', { name: 'All tables' }).click();
+  await expect(matchups).toContainText(`over ${hands} hands together`);
+  await expect.poll(() => page.locator('#stats-panel table tbody tr').evaluateAll(rows => Math.max(...rows.map(r => Number(r.children[1]?.textContent) || 0)))).toBe(hands);
+  await expect.poll(() => syncedAt(page)).toEqual([hands, hands, hands]);
+  await expect(bar(page).locator('[data-stats-live]')).toBeVisible();
+  await slider.press('Home');
+  expect(await count(page)).toBe(0);
+  await slider.press('ArrowRight');
+  expect(await count(page)).toBe(1);
+  await bar(page).getByRole('button', { name: 'Exit replay', exact: true }).click();
+  await expect(bar(page).locator('[data-stats-replay]')).toBeVisible();
+  await expect.poll(() => syncedAt(page)).toEqual([hands, hands, hands]);
+  expect(asked).toBe(2);
 });

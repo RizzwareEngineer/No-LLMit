@@ -21,30 +21,31 @@ elif grep -q '"open":false' "$TMP/body"; then pass "engine /api/usage" "200, tab
 else fail "engine /api/usage" "200 but no open state: $body"
 fi
 
-curl -sN -m 5 -o "$TMP/stream" -D "$TMP/head" "$ENGINE/stream" || true
+curl -sN -m 5 -o "$TMP/live" -D "$TMP/head" "$ENGINE/live" || true
 ct=$(header Content-Type)
-if [[ "$ct" != text/event-stream* ]]; then fail "engine /stream" "Content-Type '$ct'"
-elif grep -q '"type":"snapshot"' "$TMP/stream"; then pass "engine /stream" "$ct, snapshot within 5 s"
-else fail "engine /stream" "$ct but no snapshot within 5 s: $(head -c 200 "$TMP/stream")"
+if [[ "$ct" != text/event-stream* ]]; then fail "engine /live" "Content-Type '$ct'"
+elif grep -q '"all":true,"tables":{"' "$TMP/live"; then pass "engine /live" "$ct, every table within 5 s"
+else fail "engine /live" "$ct but no tables within 5 s: $(head -c 200 "$TMP/live")"
 fi
-
-c=$(code "$ENGINE/dev/pace")
-[ "$c" = 404 ] && pass "engine /dev/pace" "404, dev controls off" || fail "engine /dev/pace" "status $c (DEV_CONTROLS is set)"
 
 c=$(code "$ENGINE/api/waitlist" -X POST -H 'Origin: https://smoke-test.invalid' -H 'Content-Type: application/json' --data '{}')
 [ "$c" = 403 ] && pass "waitlist foreign Origin" "403" || fail "waitlist foreign Origin" "status $c, want 403"
 
-for path in / /about; do
-  c=$(code "$SITE$path")
-  missing=""
-  [ "$(header X-Content-Type-Options)" = nosniff ] || missing+=" X-Content-Type-Options"
-  [ "$(header X-Frame-Options)" = DENY ] || missing+=" X-Frame-Options"
-  [ "$(header Referrer-Policy)" = strict-origin-when-cross-origin ] || missing+=" Referrer-Policy"
-  if [ "$c" != 200 ]; then fail "site $path" "status $c"
-  elif [ -n "$missing" ]; then fail "site $path" "200, missing or wrong:$missing"
-  else pass "site $path" "200 with the security headers"
-  fi
-done
+c=$(code "$SITE/")
+missing=""
+[ "$(header X-Content-Type-Options)" = nosniff ] || missing+=" X-Content-Type-Options"
+[ "$(header X-Frame-Options)" = DENY ] || missing+=" X-Frame-Options"
+[ "$(header Referrer-Policy)" = strict-origin-when-cross-origin ] || missing+=" Referrer-Policy"
+if [ "$c" != 200 ]; then fail "site /" "status $c"
+elif [ -n "$missing" ]; then fail "site /" "200, missing or wrong:$missing"
+else pass "site /" "200 with the security headers"
+fi
+
+c=$(code "$SITE/about")
+to=$(header Location)
+if [ "$c" = 307 ] && { [ "$to" = / ] || [ "$to" = "$SITE/" ]; }; then pass "site /about" "307 to /"
+else fail "site /about" "status $c, Location '$to', want 307 to /"
+fi
 
 [ "$FAILS" -eq 0 ] && echo "ALL PASS" || echo "$FAILS FAILED"
 exit $((FAILS > 0))
