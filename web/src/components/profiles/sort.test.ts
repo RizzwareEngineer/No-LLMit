@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest';
+import type { ModelStats } from '@/lib/stats';
+import { CARD_COLUMNS, type StatKey } from './columns';
+import { DEFAULT_PROFILE_SORT, ariaSortOf, nextProfileSort, sortProfiles } from './sort';
+
+const row = (name: string, figures: Partial<Record<StatKey, number | null>>) => ({
+  name, hands: 0, bb100: 0, aiev_bb100: null, vpip: 0, pfr: 0, three_bet: null, af: null, cbet: null, fold_to_cbet: null, wtsd: null, wsd: null,
+  fold_when_check_free: null, miss_rate: null, ...figures,
+}) as unknown as ModelStats;
+const names = (ms: ModelStats[]) => ms.map(m => m.name);
+const ROWS = [
+  row('A', { hands: 900, bb100: 12.5, aiev_bb100: 3, vpip: 0.3, pfr: 0.2, three_bet: 0.05, af: 2, cbet: 0.6, fold_to_cbet: 0.4, wtsd: 0.3, wsd: 0.5, fold_when_check_free: 0.01, miss_rate: 0.002 }),
+  row('B', { hands: 300, bb100: -40, aiev_bb100: -10, vpip: 0.5, pfr: 0.1, three_bet: 0.12, af: 0.8, cbet: 0.4, fold_to_cbet: 0.7, wtsd: 0.4, wsd: 0.45, fold_when_check_free: 0.2, miss_rate: 0.03 }),
+  row('C', { hands: 1200, bb100: 30, aiev_bb100: 25, vpip: 0.2, pfr: 0.18, three_bet: 0.02, af: 3.5, cbet: 0.8, fold_to_cbet: 0.2, wtsd: 0.2, wsd: 0.6, fold_when_check_free: 0, miss_rate: 0 }),
+  row('D', { hands: 40, bb100: 300, aiev_bb100: null, vpip: 0.9, pfr: 0.05, three_bet: null, af: null, cbet: null, fold_to_cbet: null, wtsd: null, wsd: null, fold_when_check_free: null, miss_rate: null }),
+];
+
+describe('the Profiles table', () => {
+  it('says so on its header: bb/100 descending, every other sortable header none, and the tile marks none', () => {
+    expect(ariaSortOf(DEFAULT_PROFILE_SORT, 'bb100', true)).toBe('descending');
+    expect(ariaSortOf(DEFAULT_PROFILE_SORT, 'hands', true)).toBe('none');
+    expect(ariaSortOf(DEFAULT_PROFILE_SORT, 'hands', false)).toBeUndefined();
+    expect(ariaSortOf(DEFAULT_PROFILE_SORT, 'bb100', false)).toBe('descending');
+    expect(ariaSortOf({ key: 'miss_rate', desc: false }, 'miss_rate', true)).toBe('ascending');
+  });
+
+  const order: Partial<Record<StatKey, [string[], string[]]>> = {
+    hands: [['C', 'A', 'B', 'D'], ['D', 'B', 'A', 'C']],
+    bb100: [['D', 'C', 'A', 'B'], ['B', 'A', 'C', 'D']],
+    aiev_bb100: [['C', 'A', 'B', 'D'], ['B', 'A', 'C', 'D']],
+    vpip: [['D', 'B', 'A', 'C'], ['C', 'A', 'B', 'D']],
+    pfr: [['A', 'C', 'B', 'D'], ['D', 'B', 'C', 'A']],
+    three_bet: [['B', 'A', 'C', 'D'], ['C', 'A', 'B', 'D']],
+    af: [['C', 'A', 'B', 'D'], ['B', 'A', 'C', 'D']],
+    cbet: [['C', 'A', 'B', 'D'], ['B', 'A', 'C', 'D']],
+    fold_to_cbet: [['B', 'A', 'C', 'D'], ['C', 'A', 'B', 'D']],
+    wtsd: [['B', 'A', 'C', 'D'], ['C', 'A', 'B', 'D']],
+    wsd: [['C', 'A', 'B', 'D'], ['B', 'A', 'C', 'D']],
+    fold_when_check_free: [['B', 'A', 'C', 'D'], ['C', 'A', 'B', 'D']],
+    miss_rate: [['B', 'A', 'C', 'D'], ['C', 'A', 'B', 'D']],
+  };
+  const PROFILE_KEYS = CARD_COLUMNS.map(c => c.key), LOWER_IS_BETTER = CARD_COLUMNS.filter(c => c.lowerIsBetter).map(c => c.key);
+  it('is sorted by bb/100 highest first by default, and sorts by every key both ways, the rows with nothing to count last either way', () => {
+    expect(DEFAULT_PROFILE_SORT).toEqual({ key: 'bb100', desc: true });
+    expect(names(sortProfiles(ROWS, DEFAULT_PROFILE_SORT))).toEqual(['D', 'C', 'A', 'B']);
+    for (const key of PROFILE_KEYS) {
+      expect(names(sortProfiles(ROWS, { key, desc: true })), `${key} descending`).toEqual(order[key]?.[0]);
+      expect(names(sortProfiles(ROWS, { key, desc: false })), `${key} ascending`).toEqual(order[key]?.[1]);
+    }
+  });
+
+  it('keeps the rows that tie in the order they came, and leaves its input as it was', () => {
+    const tied = [row('X', { hands: 5 }), row('Y', { hands: 5 }), row('Z', { hands: 9 })];
+    expect(names(sortProfiles(tied, { key: 'hands', desc: true }))).toEqual(['Z', 'X', 'Y']);
+    expect(names(sortProfiles(tied, { key: 'hands', desc: false }))).toEqual(['X', 'Y', 'Z']);
+    expect(names(tied)).toEqual(['X', 'Y', 'Z']);
+  });
+
+  it('puts every row with nothing to count last in a long shuffled table, both ways', () => {
+    let seed = 3;
+    const rnd = () => { seed = (seed * 1103515245 + 12345) % 2 ** 31; return seed / 2 ** 31; };
+    const many = Array.from({ length: 80 }, (_, i) => row(`m${i}`, { af: rnd() < 0.4 ? null : Math.round(rnd() * 50) / 10 }));
+    for (const desc of [true, false]) {
+      const got = sortProfiles(many, { key: 'af', desc }).map(m => m.af);
+      const valued = got.filter(v => v !== null) as number[];
+      expect(got.slice(valued.length).every(v => v === null), `desc ${desc}`).toBe(true);
+      expect(valued).toEqual([...valued].sort((a, b) => (desc ? b - a : a - b)));
+    }
+  });
+
+  it('first sorts a column highest first and a mistakes column lowest first, flips on a second click, and goes back to bb/100 highest first', () => {
+    expect(LOWER_IS_BETTER).toEqual(['fold_when_check_free', 'miss_rate']);
+    for (const key of PROFILE_KEYS) expect(nextProfileSort(DEFAULT_PROFILE_SORT, key), key).toEqual(key === 'bb100' ? { key, desc: false } : { key, desc: !LOWER_IS_BETTER.includes(key) });
+    expect(nextProfileSort(DEFAULT_PROFILE_SORT, 'miss_rate')).toEqual({ key: 'miss_rate', desc: false });
+    expect(nextProfileSort(DEFAULT_PROFILE_SORT, 'hands')).toEqual({ key: 'hands', desc: true });
+    const once = nextProfileSort(DEFAULT_PROFILE_SORT, 'vpip');
+    const twice = nextProfileSort(once, 'vpip');
+    expect([once, twice, nextProfileSort(twice, 'vpip')]).toEqual([{ key: 'vpip', desc: true }, { key: 'vpip', desc: false }, { key: 'vpip', desc: true }]);
+    expect(nextProfileSort({ key: 'miss_rate', desc: false }, 'miss_rate')).toEqual({ key: 'miss_rate', desc: true });
+    expect(nextProfileSort({ key: 'miss_rate', desc: false }, 'bb100')).toEqual(DEFAULT_PROFILE_SORT);
+  });
+});

@@ -1,0 +1,41 @@
+import { useRef } from 'react';
+import { figuresOf } from './figures';
+import HoverCard from './HoverCard';
+import type { Look } from './look';
+import { bestOpponent, matchupsOf } from './rows';
+import MatchupsTable from './MatchupsTable';
+import { PhoneNames } from './Names';
+import { phoneSize } from './size';
+import { NO_MATCHUPS, PhoneRanking } from './Totals';
+import { useFlashes } from './useFlashes';
+import { useHover } from './useHover';
+import { useCellWidth } from './useRooms';
+import type { ModelStats } from '@/lib/stats';
+
+const LOOK: Look = { opened: true, oneTable: false, figures: 'fading in' };
+const TOTAL = { room: 34, text: 12 };
+type Props = { models: ModelStats[]; bigBlind: number; seats: string[]; leader?: string | null };
+
+function FilledMatchups({ models, bigBlind, seats, leader }: Props) {
+  const frame = useRef<HTMLDivElement>(null), matrix = useRef<HTMLDivElement>(null);
+  const rows = matchupsOf(models, bigBlind, seats), { spot, hide, pointer } = useHover(rows);
+  const cellWidth = useCellWidth(matrix, rows.length, true), size = phoneSize(rows.length, seats.length, cellWidth);
+  const figures = figuresOf(rows, cellWidth, size.text, TOTAL);
+  useFlashes(frame, figures, `${cellWidth}|${size.text}`);
+  return (
+    <div ref={frame} className={`relative flex flex-col w-max flex-1 ${rows.some(r => r.joins) ? 'adds' : ''}`}>
+      <div className="flex justify-center-safe tabular-nums text-body" style={{ fontSize: size.text }} onMouseLeave={hide}>
+        <PhoneNames rows={rows} size={size} leader={leader} lit={spot?.row} />
+        <div ref={matrix} {...pointer} className="shrink-0" style={{ width: size.width, height: `calc(${size.height} + ${size.strip}px)` }}>
+          <MatchupsTable rows={rows} figures={figures} look={LOOK} size={size} spot={spot} best={bestOpponent(rows.find(r => r.name === leader))} />
+        </div>
+      </div>
+      <PhoneRanking rows={rows} figures={figures} leader={leader} />
+      <HoverCard spot={spot} rows={rows} />
+    </div>
+  );
+}
+
+export default function PhoneMatchups(props: Props) {
+  return props.models.length ? <FilledMatchups {...props} /> : NO_MATCHUPS;
+}
