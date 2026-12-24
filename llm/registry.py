@@ -41,10 +41,4 @@ def parse_lineup(value: str | None) -> list[str]:
     return names
 
 
-def rotated_lineup(session: int) -> list[str]:
-    roster = list(MODELS)
-    start = session * SEATS
-    return [roster[(start + k) % len(roster)] for k in range(SEATS)]
-
-
 LINEUP = parse_lineup(os.getenv("LINEUP"))

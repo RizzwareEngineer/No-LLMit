@@ -1,3 +1,11 @@
+import asyncio
+import json
+
+import httpx
+
+NO_ANSWER = object()
+
+
 class FakeClock:
     def __init__(self, start: float = 1000.0):
         self.now = start
@@ -32,8 +40,39 @@ class ScriptedProvider:
             raise outcome
         if isinstance(outcome, dict):
             return outcome
-        return {"raw": outcome, "model": "fake", "usage": {}, "finish_reason": "stop"}
+        return {"raw": outcome, "model": "fake", "finish_reason": "stop"}
 
     @property
     def count(self) -> int:
         return len(self.calls)
+
+
+class FakeTransport:
+    def __init__(self, *outcomes):
+        self.outcomes = list(outcomes)
+        self.requests: list[httpx.Request] = []
+
+    def install(self, monkeypatch):
+        async def handle(_, request):
+            return await self.answer(request)
+
+        monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", handle)
+        return self
+
+    async def answer(self, request):
+        self.requests.append(request)
+        if len(self.requests) > len(self.outcomes):
+            raise AssertionError("the transport was used more often than scripted")
+        outcome = self.outcomes[len(self.requests) - 1]
+        if outcome is NO_ANSWER:
+            await asyncio.Event().wait()
+        if isinstance(outcome, BaseException):
+            raise outcome
+        return outcome
+
+    @property
+    def count(self) -> int:
+        return len(self.requests)
+
+    def sent_json(self) -> dict:
+        return json.loads(self.requests[-1].content)

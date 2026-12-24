@@ -39,8 +39,7 @@ HANDS = pa.schema([
     ("big_blind", pa.int32()), ("table_buy_in", pa.int64()), ("button_seat", pa.int8()),
     ("players_dealt", pa.int8()), ("board", CARDS), ("deck", CARDS), ("pot", pa.int64()),
     ("pots", pa.list_(POT)), ("showdown", pa.bool_()), ("n_decisions", pa.int16()),
-    ("prompt_version", pa.string()), ("record_schema", pa.int16()), ("engine_commit", pa.string()),
-    ("payout_anomaly", pa.string()),
+    ("prompt_version", pa.string()), ("engine_commit", pa.string()),
 ])
 SEATS = pa.schema([
     ("hand_id", pa.string()), ("session_id", pa.string()), ("table_key", pa.string()), ("day", pa.string()),
@@ -59,10 +58,11 @@ ATTEMPTS = pa.schema([
     ("reasoning_tokens", pa.int64()), ("cached_tokens", pa.int64()), ("cost_usd", pa.float64()),
     ("latency_ms", pa.int64()), ("provider_retries", pa.int8()), ("timed_out", pa.bool_()), ("error", pa.string()),
 ])
+SETTINGS = {"temperature": pa.float64(), "max_tokens": pa.int32(), "reasoning_max_tokens": pa.int32(),
+            "turn_budget_s": pa.float64(), "retry_limit": pa.int8()}
 PROMPT_VERSIONS = pa.schema([
-    ("prompt_version", pa.string()), ("system_prompt", pa.string()), ("temperature", pa.float64()),
-    ("max_tokens", pa.int32()), ("reasoning_max_tokens", pa.int32()), ("turn_budget_s", pa.float64()),
-    ("retry_limit", pa.int8()), ("first_day", pa.string()), ("last_day", pa.string()), ("hands", pa.int32()),
+    ("prompt_version", pa.string()), ("system_prompt", pa.string()), *SETTINGS.items(),
+    ("first_day", pa.string()), ("last_day", pa.string()), ("hands", pa.int32()),
 ])
 VOIDED = pa.schema([("day", pa.string()), ("voided_hands", pa.int32())])
 DAY_TABLES = {"decisions": DECISIONS, "hands": HANDS, "seats": SEATS, "attempts": ATTEMPTS}
