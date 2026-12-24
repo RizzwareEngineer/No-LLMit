@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { viewAfterKey } from './aboutViews';
+import { viewAfterKey } from './views';
 
 describe('a key pressed on the About tabs', () => {
   it('moves along the views on the arrows, wrapping at the ends, to the first on Home and the last on End, and leaves it for any other key', () => {

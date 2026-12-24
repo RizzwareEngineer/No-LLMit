@@ -1,27 +1,27 @@
-import type { Mark } from '@/components/about/live';
-import type { ReplyPart } from '@/lib/aboutTurn';
-import type { PromptSection } from '@/lib/aboutData';
+import type { ReplyPart } from './rowGroups';
+import type { PromptSection } from './promptSections';
 
-const tight = (sel: string, part?: string, strong = false): Mark => ({ n: '', sel, all: true, look: 'tight', part, strong });
+export type Mark = { sel: string; part: string; look: 'part' | 'spot' };
+
+const mark = (sel: string, part: string): Mark => ({ sel, part, look: 'part' });
 const NAMES = '[data-seat] [data-seat-top] [data-lod-text] > :first-child';
 const LOGOS = '[data-seat] [data-lod-logo]';
 const STACKS = '[data-seat] [data-seat-top] [data-lod-text] > :nth-child(2)';
 const BETS = '[data-bet]';
 const BOARD = '[data-felt-cards] [role=img]';
 const POT = '[data-lod-pot]';
-export const seat = (i: number) => `[data-seat="${i}"]`;
+const seat = (i: number) => `[data-seat="${i}"]`;
 
 export type PromptHot = 'system' | PromptSection;
 export function promptMarks(k: PromptHot, a: number): Mark[] {
   const me = a >= 0 ? seat(a) : null;
-  const m = (sel: string, part: string) => tight(sel, part, true);
   switch (k) {
-    case 'system': return [m(NAMES, 'name'), m(LOGOS, 'logo')];
-    case 'blinds': return [m('[data-blinds]', 'blinds')];
-    case 'stacks': return [m(STACKS, 'stacks')];
-    case 'you': return me ? [m(`${me} [data-lod-logo]`, 'you'), m(`${me} [data-seat-top] [data-lod-text] > :first-child`, 'you'), m(`${me} [data-position]`, 'you'), m(`${me} [data-hole]`, 'you')] : [];
-    case 'action': return [m('[data-seat] [data-action]', 'action'), m(BOARD, 'action'), m(POT, 'action')];
-    case 'legal': return [m(BETS, 'legal'), ...(me ? [m(`${me} [data-seat-top] [data-lod-text] > :nth-child(2)`, 'legal')] : [])];
+    case 'system': return [mark(NAMES, 'name'), mark(LOGOS, 'logo')];
+    case 'blinds': return [mark('[data-blinds]', 'blinds')];
+    case 'stacks': return [mark(STACKS, 'stacks')];
+    case 'you': return me ? [mark(`${me} [data-lod-logo]`, 'you'), mark(`${me} [data-seat-top] [data-lod-text] > :first-child`, 'you'), mark(`${me} [data-position]`, 'you'), mark(`${me} [data-hole]`, 'you')] : [];
+    case 'action': return [mark('[data-seat] [data-action]', 'action'), mark(BOARD, 'action'), mark(POT, 'action')];
+    case 'legal': return [mark(BETS, 'legal'), ...(me ? [mark(`${me} [data-seat-top] [data-lod-text] > :nth-child(2)`, 'legal')] : [])];
     case 'other': return [];
   }
 }
@@ -38,6 +38,5 @@ export function promptPartAt(t: Element, a: number): PromptHot | null {
   if (t.closest('[data-lod-logo], [data-seat-top] [data-lod-text] > :first-child')) return 'system';
   return null;
 }
-const CAPTION_BOX = '[data-caption] || [data-prompt-caption]';
-const boxMark: Mark = { n: '', sel: CAPTION_BOX, look: 'spot', part: 'box' };
-export const replyMarks = (k: ReplyPart | null): Mark[] => (k === 'reason' ? [tight('[data-lcp="caption-reason"]', 'reason', true)] : [boxMark]);
+const CAPTION: Mark = { sel: '[data-caption]', part: 'box', look: 'spot' };
+export const replyMarks = (k: ReplyPart | null): Mark[] => [k === 'reason' ? mark('[data-lcp="caption-reason"]', 'reason') : CAPTION];

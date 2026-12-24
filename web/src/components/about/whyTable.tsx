@@ -1,0 +1,97 @@
+'use client';
+
+import { useRef } from 'react';
+import ReasoningPanel, { Caption } from '@/components/table/ReasoningPanel';
+import { fade } from './look';
+import { useNewHandFadesIn, useOldHandFadesOut, useTableShownAtOnce } from './handChange';
+import { LiveTable } from './live';
+import type { WhyReplay } from './useWhyReplay';
+import { BlunderBadge, SeatMove } from './whyBadge';
+import { seatCard, useLift } from './whyLift';
+import { TableBigBlind, inBB } from '@/lib/amounts';
+import { useLayout } from '@/lib/layout';
+import { useMeasured } from './useMeasured';
+import { useStore } from '@/lib/store';
+import { actorOf } from '@/components/table/drawn';
+import { quoteFeatured, pillLabel, sourceLine, type WhyHand } from './whyReplay';
+
+const REPLY_BADGE = 32;
+
+type Frame = React.RefObject<HTMLDivElement | null>;
+
+function Raised({ frame, seat }: { frame: Frame; seat: number }) {
+  const at = useMeasured(frame, (el, place) => {
+    const card = seatCard(el, seat), b = card && place(card.getBoundingClientRect());
+    return b && { seat, box: { left: Math.round(b.x), top: Math.round(b.y), width: Math.round(b.w), height: Math.round(b.h) } };
+  }, true);
+  if (at?.seat !== seat) return null;
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-0 z-20">
+      <div className="absolute rounded shadow-[0_0_0_1px_var(--color-ink),0_0_0_1px_--alpha(var(--color-shade)/12%),0_6px_20px_--alpha(var(--color-shade)/12%)]" style={at.box} />
+    </div>
+  );
+}
+
+function SourceLine({ hand }: { hand: WhyHand }) {
+  const [first, ...rest] = sourceLine(hand).split(' · ');
+  return (
+    <p data-why-source className="min-w-0 md:truncate text-lead leading-6 tabular-nums text-muted">
+      <span className="font-semibold text-ink">{first}</span>
+      {rest.map(x => <span key={x}> · {x}</span>)}
+    </p>
+  );
+}
+
+function ReplayTag({ hidden }: { hidden: boolean }) {
+  return (
+    <span className={`inline-flex items-center gap-s2 shrink-0 text-body whitespace-nowrap ${hidden ? 'opacity-0' : 'motion-safe:transition-opacity motion-safe:duration-(--fade-ms)'} text-muted`}>
+      <span aria-hidden className="size-1.5 rounded-full bg-link" />
+      <span className="font-semibold uppercase tracking-wider">Replay</span>
+    </span>
+  );
+}
+
+function Reasoning({ replay: { table, hand, beat, round } }: { replay: WhyReplay }) {
+  const layout = useLayout();
+  const bad = hand.featured, display = quoteFeatured(table.display, bad);
+  const turnKey = display ? `${round}:${hand.handNumber}:${display.turn}` : '';
+  const blunder = beat.kind === 'stop' && display?.turn === bad.turn && display.phase !== 'thinking';
+  const badge = (className: string) => blunder && <BlunderBadge size={REPLY_BADGE} className={className} />;
+  return (
+    <div data-why-panel data-actor-name={display?.playerName ?? ''}>
+      {layout !== 'phone' && <div className="max-md:hidden md:-mb-s6"><ReasoningPanel displayState={display} clock={null} turnKey={turnKey} mark={badge('-mt-s3 -mb-s1')} /></div>}
+      {layout !== 'desk' && <div className="md:hidden"><Caption displayState={display} turnKey={turnKey} mark={badge('-mt-s2 -mb-s1 ml-s1')} /></div>}
+    </div>
+  );
+}
+
+function ReplayedTable({ replay, frame, tagHidden }: { replay: WhyReplay; frame: Frame; tagHidden: boolean }) {
+  const { hand, beat, table, round, arrived, lifting, next, watched, send } = replay;
+  const bad = hand.featured, seat = bad.playerIdx;
+  const useBB = useStore(inBB, false);
+  useTableShownAtOnce(frame, round);
+  useOldHandFadesOut(frame, !!next && !lifting, send);
+  useNewHandFadesIn(frame, arrived);
+  useLift(frame, seat, lifting && watched ? round : null, !!next, send);
+  return (
+    <>
+      <div data-why-table className="h-full flex flex-col min-h-0">
+        <TableBigBlind.Provider value={hand.bigBlind}>
+          <LiveTable live={{ table, tableKey: hand.table, wake: round }} quiet={actorOf(table) === seat} under={<Reasoning replay={replay} />}
+            status={<div className="mb-s1 flex items-center justify-between gap-s3 h-8 shrink-0 min-w-0"><SourceLine hand={hand} /><ReplayTag hidden={tagHidden} /></div>} />
+        </TableBigBlind.Provider>
+      </div>
+      {!lifting && !next?.lifted && <Raised frame={frame} seat={seat} />}
+      <SeatMove box={frame} seat={seat} move={pillLabel(bad, useBB ? hand.bigBlind : null)} show={beat.kind === 'stop'} />
+    </>
+  );
+}
+
+export function WhyTable({ replay, shown, instant, tagHidden }: { replay: WhyReplay | null; shown: boolean; instant: boolean; tagHidden: boolean }) {
+  const frame = useRef<HTMLDivElement>(null);
+  return (
+    <div ref={frame} data-why-frame data-why-group className={`max-md:order-1 relative z-40 min-w-0 md:w-(--why-tw) md:h-(--why-th) ${fade(shown, instant)} ${shown ? 'visible' : ''}`}>
+      {replay ? <ReplayedTable replay={replay} frame={frame} tagHidden={tagHidden} /> : <div data-why-table className="h-full flex flex-col min-h-0" />}
+    </div>
+  );
+}
