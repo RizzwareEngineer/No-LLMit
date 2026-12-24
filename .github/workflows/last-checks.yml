@@ -8,79 +8,58 @@ permissions:
   contents: read
 
 concurrency:
-  group: last-checks-mac
+  group: last-checks-rules
   cancel-in-progress: true
 
 env:
   NEW: 0b68d201a71144a5d09369450ebcb61be9ac616d
   MAIN: 81b90e9e7c2b68184a21ab35aa46e8baaa4cf6f1
-  NEXT_TELEMETRY_DISABLED: "1"
-  ENGINE: webkit
 
 jobs:
-  safari:
-    runs-on: ${{ matrix.on }}
-    timeout-minutes: 50
-    strategy:
-      fail-fast: false
-      matrix:
-        on: [macos-latest]
-        state: [new, main]
-        part: [1, 2]
-        include:
-          - { on: ubuntu-latest, state: new, part: 0 }
-          - { on: ubuntu-latest, state: main, part: 0 }
+  twice:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           path: tools
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: ${{ matrix.state == 'new' && env.NEW || env.MAIN }}
-          path: app
+          ref: ${{ env.MAIN }}
+          path: live
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.NEW }}
+          path: new
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
         with:
-          go-version-file: app/engine/go.mod
+          go-version-file: new/engine/go.mod
           cache: false
       - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86
         with:
           enable-cache: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        with:
-          node-version: "22"
-      - name: install and build
-        working-directory: app/web
+      - name: the rules and what a model is asked
         run: |
-          npm ci
-          npx playwright install ${{ matrix.part == 0 && '--with-deps' || '' }} webkit chromium > /dev/null
-          NEXT_DIST_DIR=.next-e2e NEXT_PUBLIC_API_URL=http://localhost:8190 npx next build > /dev/null
-          cp ../../tools/last-checks/other.config.ts ../../tools/last-checks/failed.mjs .
-          cp ../../tools/last-checks/probe.spec.ts ../../tools/last-checks/where.spec.ts tests/
-          perl -pi -e "s/defaultBrowserType === 'webkit' \? 'chromium' : defaultBrowserType/'webkit'/" tests/phone.spec.ts
-          perl -pi -e 's/timeout: (2000|2_000|3000|5000|10_000|15_000|20_000|25_000)\b/timeout: 40_000/; s/toPass\(\{ timeout: 30_000/toPass({ timeout: 150_000/; s/setTimeout\(90_000\)/setTimeout(300_000)/' tests/*.spec.ts tests/fixture/table.ts
-          grep -rn "timeout: 40_000\|150_000\|300_000" tests | wc -l
-          uname -a
-      - name: how the page runs in this browser
-        if: matrix.part != 2
-        working-directory: app/web
+          mkdir -p twice/live twice/new
+          for v in live new; do
+            cp -r $v/engine/. twice/$v/
+            rm -rf twice/$v/go.mod twice/$v/main.go twice/$v/cmd
+            find twice/$v -name '*_test.go' -delete
+            find twice/$v -name '*.go' -print0 | xargs -0 perl -pi -e "s#github.com/rizzwareengineer/no-LLMit/engine/#twice/$v/#g"
+            cp tools/last-checks/twice_${v}_api.go.txt twice/$v/api/twice.go
+            cp tools/last-checks/twice_stats.go.txt twice/$v/stats/twice.go
+          done
+          cp tools/last-checks/twice_main.go.txt twice/main.go
+          cd twice
+          printf 'module twice\n\ngo 1.25\n' > go.mod
+          go build -o twice .
+          ./twice
+      - name: the prompt and the reading of a reply
+        if: always()
         run: |
-          npx playwright test -c other.config.ts probe.spec.ts where.spec.ts > probe.log 2>&1 || true
-          grep -E 'PROBE|WHERE' probe.log || tail -40 probe.log
-          tail -5 probe.log
-      - name: browser tests
-        if: matrix.part != 0
-        working-directory: app/web
-        run: |
-          rm tests/probe.spec.ts tests/where.spec.ts
-          npx playwright test -c other.config.ts --shard=${{ matrix.part }}/2 > run.log 2>&1 || true
-      - name: what failed
-        if: matrix.part != 0
-        working-directory: app/web
-        run: node failed.mjs || tail -60 run.log
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: matrix.part != 0
-        with:
-          name: failed-${{ matrix.state }}-${{ matrix.part }}
-          path: app/web/test-results/**/*.png
-          retention-days: 3
-          if-no-files-found: ignore
+          for v in live new; do
+            uv run --quiet --python 3.11 --no-project --with-requirements $v/llm/requirements.txt python tools/last-checks/twice_decisions.py $v/llm new/llm/tests twice/requests-$v.jsonl decisions-$v.jsonl 7 &
+          done
+          wait
+          python3 tools/last-checks/twice_compare.py decisions-live.jsonl decisions-new.jsonl
+          for f in prompts.py; do diff <(cd live/llm && uv run --quiet --python 3.11 --no-project --with-requirements requirements.txt python -c 'import prompts; print(prompts.system_prompt)') <(cd new/llm && uv run --quiet --python 3.11 --no-project --with-requirements requirements.txt python -c 'import prompts; print(prompts.system_prompt)') && echo "the system prompt is the same"; done

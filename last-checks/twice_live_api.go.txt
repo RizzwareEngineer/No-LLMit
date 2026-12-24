@@ -1,0 +1,12 @@
+package api
+
+import (
+	"twice/live/client"
+	"twice/live/game"
+)
+
+func TwiceOptions(gs *game.GameState) []game.LLMValidAction { return buildLLMValidActions(gs) }
+
+func TwiceRequest(gs *game.GameState) client.DecisionRequest {
+	return buildDecisionRequest(gs, buildLLMValidActions(gs))
+}

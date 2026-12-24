@@ -1,0 +1,8 @@
+package api
+
+import (
+	"twice/new/client"
+	"twice/new/game"
+)
+
+func TwiceRequest(gs *game.GameState) client.DecisionRequest { return buildDecisionRequest(gs) }

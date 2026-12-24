@@ -1,0 +1,497 @@
+package main
+
+import (
+	"bufio"
+	"encoding/json"
+	"fmt"
+	"math/rand"
+	"os"
+	"reflect"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	liveapi "twice/live/api"
+	livegame "twice/live/game"
+	livestats "twice/live/stats"
+	newapi "twice/new/api"
+	newgame "twice/new/game"
+	newstats "twice/new/stats"
+)
+
+type seat struct {
+	ID, Name, Cards, Status, Position, Last, LastStreet string
+	LastAmount, Stack, Bet, Total, Start, Winnings      int
+}
+
+type option struct {
+	Type             string
+	Amount, Min, Max int
+}
+
+type move struct {
+	Seat, Amount, Pot int
+	Name, Street      string
+}
+
+type win struct {
+	Pot, Seat, Amount int
+	Desc              string
+}
+
+type pot struct {
+	Amount   int
+	Eligible []int
+}
+
+type view struct {
+	Seats                             []seat
+	Board, Street                     string
+	Button, Next, Bet, MinRaise, Hand int
+	PotTotal, InHand, Able            int
+	Options                           []option
+	Moves                             []move
+	Pots                              []pot
+	Wins                              []win
+	Back                              [][2]int
+	Over, Waiting, Due                bool
+}
+
+func plain(s string) string { return strings.ReplaceAll(s, "-", "_") }
+
+func ofLive(gs *livegame.GameState) view {
+	v := view{
+		Board: strings.Join(livegame.CardStrings(gs.CommunityCards), " "), Street: gs.Street.String(),
+		Button: gs.ButtonIdx, Next: gs.CurrentPlayerIdx, Bet: gs.CurrentBet, MinRaise: gs.MinRaise, Hand: gs.HandNumber,
+		PotTotal: gs.SimplifiedPotCalculation(), InHand: gs.CountActivePlayers(), Able: gs.CountActiveNonAllInPlayers(),
+		Over: gs.IsHandComplete(), Waiting: gs.IsWaitingForAction(), Due: gs.NeedToAdvanceStreet(),
+	}
+	for i, p := range gs.Players {
+		s := seat{
+			ID: p.ID, Name: p.Name, Cards: strings.Join(livegame.CardStrings(p.HoleCards), " "), Status: p.Status.String(), Position: gs.PositionName(i),
+			Stack: p.Stack, Bet: p.CurrentBet, Total: p.TotalBetThisHand, Start: p.HandStartStack, Winnings: p.Winnings,
+		}
+		if a := p.LastAction; a != nil {
+			s.Last, s.LastAmount, s.LastStreet = plain(a.Name()), a.Amount, a.Street.String()
+		}
+		v.Seats = append(v.Seats, s)
+	}
+	if v.Waiting {
+		for _, o := range liveapi.TwiceOptions(gs) {
+			v.Options = append(v.Options, option{plain(o.Type), o.Amount, o.Min, o.Max})
+		}
+	}
+	for _, m := range gs.LLMActionsThisHand {
+		v.Moves = append(v.Moves, move{m.Seat, m.Amount, m.Pot, plain(m.Action), m.Street.String()})
+	}
+	for _, w := range gs.Winners {
+		v.Wins = append(v.Wins, win{w.PotNumber, w.PlayerIdx, w.Amount, w.HandDesc})
+	}
+	if v.InHand > 1 {
+		for _, p := range gs.Pots {
+			v.Pots = append(v.Pots, pot{p.Amount, p.EligiblePlayers})
+		}
+	}
+	for _, u := range gs.Uncalled {
+		v.Back = append(v.Back, [2]int{u.PlayerIdx, u.Amount})
+	}
+	return v
+}
+
+func ofNew(gs *newgame.GameState) view {
+	v := view{
+		Board: strings.Join(newgame.CardStrings(gs.CommunityCards), " "), Street: gs.Street.String(),
+		Button: gs.ButtonIdx, Next: gs.CurrentPlayerIdx, Bet: gs.CurrentBet, MinRaise: gs.MinRaise, Hand: gs.HandNumber,
+		PotTotal: gs.PotTotal(), InHand: gs.CountInHand(), Able: gs.CountAbleToAct(),
+		Over: gs.IsHandComplete(), Waiting: gs.IsWaitingForAction(), Due: gs.IsStreetDue(),
+	}
+	for i, p := range gs.Players {
+		s := seat{
+			ID: p.ID, Name: p.Name, Cards: strings.Join(newgame.CardStrings(p.HoleCards), " "), Status: p.Status.String(), Position: gs.PositionName(i),
+			Stack: p.Stack, Bet: p.CurrentBet, Total: p.TotalBetThisHand, Start: p.HandStartStack, Winnings: p.Winnings,
+		}
+		if m := p.LastMove; m.Name != "" {
+			s.Last, s.LastAmount, s.LastStreet = plain(m.Name), m.Amount, m.Street.String()
+		}
+		v.Seats = append(v.Seats, s)
+	}
+	for _, o := range gs.LegalActions() {
+		v.Options = append(v.Options, option{plain(o.Type), o.Amount, o.Min, o.Max})
+	}
+	for _, m := range gs.Moves {
+		name := plain(m.Name)
+		if name == "BET" {
+			name = "RAISE"
+		}
+		v.Moves = append(v.Moves, move{m.Seat, m.Amount, m.Pot, name, m.Street.String()})
+	}
+	for i, p := range gs.Pots {
+		for _, w := range p.Winners {
+			v.Wins = append(v.Wins, win{i + 1, w.PlayerIdx, w.Amount, w.HandDesc})
+		}
+		if v.InHand > 1 {
+			v.Pots = append(v.Pots, pot{p.Amount, p.EligiblePlayers})
+		}
+	}
+	for _, u := range gs.Uncalled {
+		v.Back = append(v.Back, [2]int{u.PlayerIdx, u.Amount})
+	}
+	return v
+}
+
+var (
+	hands, byFolds, sidePots, returned, shared, states, moves, refused, asked, spots, ranked, rebuys, apart atomic.Int64
+
+	fileMu            sync.Mutex
+	liveFile, newFile *bufio.Writer
+	written           int
+)
+
+const requestsWanted = 120000
+
+func text(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
+}
+
+func differ(what string, live, next any) {
+	if n := apart.Add(1); n <= 5 {
+		a, _ := json.Marshal(live)
+		b, _ := json.Marshal(next)
+		fmt.Printf("DIFFERENT %s\n  live %s\n  new  %s\n", what, a, b)
+	}
+}
+
+func same(what string, live, next any) bool {
+	if reflect.DeepEqual(live, next) {
+		return true
+	}
+	differ(what, live, next)
+	return false
+}
+
+type table struct {
+	r    *rand.Rand
+	live *livegame.GameState
+	next *newgame.GameState
+}
+
+func (t *table) states() (view, bool) {
+	a, b := ofLive(t.live), ofNew(t.next)
+	states.Add(1)
+	return a, same("state", a, b)
+}
+
+func (t *table) try(kind, amount, who int) bool {
+	a, errA := t.live.TryAction(livegame.Action{Type: livegame.ActionType(kind), Amount: amount, PlayerIdx: who})
+	b, errB := t.next.TryAction(newgame.Action{Type: newgame.ActionType(kind), Amount: amount, PlayerIdx: who})
+	if !same("answer to a move", text(errA), text(errB)) {
+		return false
+	}
+	if errA != nil {
+		refused.Add(1)
+		return true
+	}
+	return same("state after a tried move", ofLive(a), ofNew(b))
+}
+
+func (t *table) request() bool {
+	a, _ := json.Marshal(liveapi.TwiceRequest(t.live))
+	b, _ := json.Marshal(newapi.TwiceRequest(t.next))
+	asked.Add(1)
+	if !same("request", strings.ReplaceAll(string(a), `"type":"ALL-IN"`, `"type":"ALL_IN"`), string(b)) {
+		return false
+	}
+	if t.r.Intn(60) == 0 {
+		fileMu.Lock()
+		if written < requestsWanted {
+			written++
+			liveFile.Write(append(a, '\n'))
+			newFile.Write(append(b, '\n'))
+		}
+		fileMu.Unlock()
+	}
+	return true
+}
+
+func (t *table) choose(options []option, shoves float64) (kind, amount int) {
+	byName := map[string]option{}
+	for _, o := range options {
+		byName[o.Type] = o
+	}
+	sized, canSize := byName["RAISE"]
+	if bet, ok := byName["BET"]; ok {
+		sized, canSize = bet, true
+	}
+	_, canShove := byName["ALL_IN"]
+	p := t.r.Float64()
+	switch {
+	case canShove && p < shoves:
+		return 4, 0
+	case canSize && p < shoves+0.3:
+		total := sized.Min
+		switch t.r.Intn(5) {
+		case 0, 1:
+			total += t.r.Intn(min(sized.Max-sized.Min, 3*sized.Min) + 1)
+		case 2:
+			total += t.r.Intn(sized.Max - sized.Min + 1)
+		case 3:
+			if t.r.Intn(4) == 0 {
+				total = sized.Max
+			}
+		}
+		return 3, total
+	case p > 0.88:
+		return 0, 0
+	}
+	if _, ok := byName["CHECK"]; ok {
+		return 1, 0
+	}
+	return 2, 0
+}
+
+func (t *table) deck() []string {
+	order := newgame.CardStrings(newgame.FullDeck())
+	t.r.Shuffle(len(order), func(i, j int) { order[i], order[j] = order[j], order[i] })
+	switch t.r.Intn(200) {
+	case 0:
+		order[3] = order[40]
+	case 1:
+		order = order[:51]
+	case 2:
+		order[7] = "1x"
+	}
+	return order
+}
+
+func (t *table) start() bool {
+	if t.r.Intn(3) == 0 {
+		order := t.deck()
+		return same("start with a fixed deck", text(t.live.StartHandWithDeck(order)), text(t.next.StartHandWithDeck(order)))
+	}
+	return same("start", text(t.live.StartHand()), text(t.next.StartHand()))
+}
+
+func (t *table) hand(shoves float64) bool {
+	before := t.live.HandNumber
+	if !t.start() {
+		return false
+	}
+	if t.live.HandNumber == before {
+		_, ok := t.states()
+		return ok
+	}
+	if !same("deck", t.live.DeckOrder(), t.next.DeckOrder()) {
+		return false
+	}
+	for {
+		v, ok := t.states()
+		if !ok {
+			return false
+		}
+		switch {
+		case v.Over:
+			hands.Add(1)
+			if v.InHand == 1 {
+				byFolds.Add(1)
+			}
+			if len(v.Pots) > 1 {
+				sidePots.Add(1)
+			}
+			if len(v.Back) > 0 {
+				returned.Add(1)
+			}
+			if len(v.Wins) > max(1, len(v.Pots)) {
+				shared.Add(1)
+			}
+			return true
+		case v.Due:
+			t.live.AdvanceStreet()
+			t.next.AdvanceStreet()
+			continue
+		case !v.Waiting:
+			differ("a hand that waits for nobody", v, v)
+			return false
+		}
+		if !t.request() {
+			return false
+		}
+		for t.r.Intn(3) == 0 {
+			who := v.Next
+			if t.r.Intn(6) == 0 {
+				who = t.r.Intn(len(v.Seats)+2) - 1
+			}
+			if !t.try(t.r.Intn(6), t.r.Intn(v.Seats[v.Next].Stack*3/2+20)-5, who) {
+				return false
+			}
+		}
+		kind, amount := t.choose(v.Options, shoves)
+		errA := t.live.ProcessAction(livegame.Action{Type: livegame.ActionType(kind), Amount: amount, PlayerIdx: v.Next})
+		errB := t.next.ProcessAction(newgame.Action{Type: newgame.ActionType(kind), Amount: amount, PlayerIdx: v.Next})
+		moves.Add(1)
+		if errA != nil || errB != nil {
+			differ("a legal move was refused", text(errA), text(errB))
+			return false
+		}
+	}
+}
+
+func play(r *rand.Rand) {
+	names := []string{"A", "B", "C", "D", "E", "F", "G", "H", "I", "J"}
+	n := 9
+	if r.Intn(2) == 0 {
+		n = 2 + r.Intn(9)
+	}
+	blinds := [][2]int{{5, 10}, {1, 2}, {2, 5}, {25, 50}, {1, 1}, {3, 7}}[r.Intn(6)]
+	stack := blinds[1] * []int{200, 100, 40, 12, 4, 1}[r.Intn(6)]
+	seed := r.Int63() + 1
+	t := &table{
+		r:    r,
+		live: livegame.NewGame(livegame.GameConfig{PlayerNames: names[:n], StartingStack: stack, Stakes: livegame.Stakes{SmallBlind: blinds[0], BigBlind: blinds[1]}, Seed: seed}),
+		next: newgame.NewGame(newgame.GameConfig{PlayerNames: names[:n], StartingStack: stack, Stakes: newgame.Stakes{SmallBlind: blinds[0], BigBlind: blinds[1]}, Seed: seed}),
+	}
+	if r.Intn(5) > 0 {
+		var a, b []string
+		for _, c := range t.live.DetermineButton() {
+			a = append(a, c.PlayerName+c.Card)
+		}
+		for _, c := range t.next.DetermineButton() {
+			b = append(b, c.PlayerName+c.Card)
+		}
+		if !same("cards for the button", a, b) || !same("button", t.live.ButtonIdx, t.next.ButtonIdx) {
+			return
+		}
+	}
+	shoves := []float64{0.02, 0.1, 0.3}[r.Intn(3)]
+	for range 30 {
+		if r.Intn(2) == 0 {
+			for i := range n {
+				chips := 1 + r.Intn(2*stack)
+				if r.Intn(20) == 0 {
+					chips = 0
+				}
+				t.live.Players[i].Stack, t.next.Players[i].Stack = chips, chips
+			}
+		}
+		if !t.hand(shoves) {
+			return
+		}
+		if r.Intn(3) > 0 {
+			a, b := t.live.RebuyBrokePlayers(stack), t.next.RebuyBrokePlayers(stack)
+			rebuys.Add(int64(len(a)))
+			if !same("rebuys", a, b) {
+				return
+			}
+			if _, ok := t.states(); !ok {
+				return
+			}
+		}
+	}
+}
+
+func chances(r *rand.Rand) {
+	order := newgame.CardStrings(newgame.FullDeck())
+	r.Shuffle(len(order), func(i, j int) { order[i], order[j] = order[j], order[i] })
+	players, size := 2+r.Intn(4), []int{3, 3, 4, 4, 4, 5, 5, 0}[r.Intn(8)]
+	var liveCards []livegame.Card
+	var newCards []newgame.Card
+	for _, s := range order[:2*players+size] {
+		a, _ := livegame.ParseCard(s)
+		b, _ := newgame.ParseCard(s)
+		liveCards, newCards = append(liveCards, a), append(newCards, b)
+	}
+	liveBoard, newBoard := liveCards[2*players:], newCards[2*players:]
+	var liveHoles [][]livegame.Card
+	var newHoles [][]newgame.Card
+	put, live := map[int]int{}, []int{}
+	for i := range players {
+		liveHoles, newHoles = append(liveHoles, liveCards[2*i:2*i+2]), append(newHoles, newCards[2*i:2*i+2])
+		put[i] = 1 + r.Intn(500)
+		live = append(live, i)
+	}
+	put[players] = r.Intn(300)
+	livePots, liveBack := livegame.SplitPots(put, live)
+	newPots, newBack := newgame.SplitPots(put, live)
+	same("number of pots", len(livePots), len(newPots))
+	same("returned chips", len(liveBack), len(newBack))
+	same("expected winnings", livestats.TwiceExpected(liveHoles, liveBoard, livePots), newstats.TwiceExpected(newHoles, newBoard, newPots))
+	same("win chances", livestats.WinChances(liveHoles, liveBoard), newstats.WinChances(newHoles, newBoard))
+	spots.Add(1)
+}
+
+func ranks(r *rand.Rand) {
+	order := newgame.CardStrings(newgame.FullDeck())
+	r.Shuffle(len(order), func(i, j int) { order[i], order[j] = order[j], order[i] })
+	size := 5 + r.Intn(3)
+	read := func(cards []string) (a []livegame.Card, b []newgame.Card) {
+		for _, s := range cards {
+			x, _ := livegame.ParseCard(s)
+			y, _ := newgame.ParseCard(s)
+			a, b = append(a, x), append(b, y)
+		}
+		return a, b
+	}
+	liveOne, newOne := read(order[:size])
+	liveTwo, newTwo := read(order[size : 2*size])
+	a, b := livegame.EvaluateHand(liveOne), livegame.EvaluateHand(liveTwo)
+	x, y := newgame.EvaluateHand(newOne), newgame.EvaluateHand(newTwo)
+	sign := func(n int) int { return min(max(n, -1), 1) }
+	same("better hand", sign(livegame.CompareHands(a, b)), sign(x.HandRank-y.HandRank))
+	same("kind of hand", int(a.HandType), int(x.HandType))
+	ranked.Add(1)
+}
+
+func forSeconds(seconds int, seed int64, work func(*rand.Rand)) {
+	end := time.Now().Add(time.Duration(seconds) * time.Second)
+	var wg sync.WaitGroup
+	for w := range 4 {
+		wg.Go(func() {
+			r := rand.New(rand.NewSource(seed + int64(w)))
+			for time.Now().Before(end) && apart.Load() < 5 {
+				work(r)
+			}
+		})
+	}
+	wg.Wait()
+}
+
+func open(name string) (*os.File, *bufio.Writer) {
+	f, err := os.Create(name)
+	if err != nil {
+		panic(err)
+	}
+	return f, bufio.NewWriter(f)
+}
+
+func main() {
+	a, liveWriter := open("requests-live.jsonl")
+	b, newWriter := open("requests-new.jsonl")
+	liveFile, newFile = liveWriter, newWriter
+	seed := time.Now().UnixNano()
+	forSeconds(150, seed, play)
+	forSeconds(40, seed+100, chances)
+	forSeconds(10, seed+200, ranks)
+	liveFile.Flush()
+	newFile.Flush()
+	a.Close()
+	b.Close()
+	fmt.Println("seed", seed)
+	for _, c := range []struct {
+		name string
+		n    *atomic.Int64
+	}{
+		{"hands", &hands}, {"won by folds", &byFolds}, {"with side pots", &sidePots}, {"with returned chips", &returned}, {"with a shared pot", &shared},
+		{"moves", &moves}, {"states compared", &states}, {"refused moves compared", &refused}, {"requests compared", &asked}, {"rebuys", &rebuys},
+		{"all-in spots (expected winnings, chances)", &spots}, {"pairs of hands ranked", &ranked}, {"DIFFERENCES", &apart},
+	} {
+		fmt.Printf("%-44s %d\n", c.name, c.n.Load())
+	}
+	fmt.Println("requests written", written)
+	if !slices.Contains([]int64{0}, apart.Load()) {
+		os.Exit(1)
+	}
+}
