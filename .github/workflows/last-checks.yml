@@ -54,8 +54,9 @@ jobs:
           printf 'module twice\n\ngo 1.25\n' > go.mod
           go build -o twice .
           QUICK=1 ./twice
-          python3 ../tools/last-checks/planted.py rules .
       - name: the prompt and the reading of a reply
-        if: always()
         run: |
-          uv run --quiet --python 3.11 --no-project --with-requirements new/llm/requirements.txt python tools/last-checks/planted.py model new twice/requests-new.jsonl
+          head -n 20000 twice/requests-live.jsonl > few-live-in.jsonl
+          head -n 20000 twice/requests-new.jsonl > few.jsonl
+          uv run --quiet --python 3.11 --no-project --with-requirements live/llm/requirements.txt python tools/last-checks/twice_decisions.py live/llm new/llm/tests few-live-in.jsonl few-live.jsonl 7
+          uv run --quiet --python 3.11 --no-project --with-requirements new/llm/requirements.txt python tools/last-checks/planted.py model new

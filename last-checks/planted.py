@@ -59,14 +59,11 @@ def rules(root):
     return bad
 
 
-def model(root, requests, few):
+def model(root):
     bad = 0
-    lines = Path(requests).read_text(encoding="utf-8").splitlines()[:few]
-    Path("few.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
     here = Path(__file__).parent
     def run(llm, out):
         return subprocess.run([sys.executable, str(here / "twice_decisions.py"), str(llm), str(root / "llm/tests"), "few.jsonl", out, "7"], capture_output=True, text=True)
-    run(Path("live/llm"), "few-live.jsonl").check_returncode()
     for title, name, old, new in [("nothing planted", "prompts.py", "STREET_TITLES", "STREET_TITLES")] + MODEL:
         back = plant(root / "llm", name, old, new)
         done = run(root / "llm", "few-new.jsonl")
@@ -84,4 +81,4 @@ def model(root, requests, few):
     return bad
 
 
-sys.exit(1 if (rules(Path(sys.argv[2])) if sys.argv[1] == "rules" else model(Path(sys.argv[2]), sys.argv[3], 20000)) else 0)
+sys.exit(1 if (rules(Path(sys.argv[2])) if sys.argv[1] == "rules" else model(Path(sys.argv[2]))) else 0)
