@@ -26,8 +26,8 @@ const tables = [allTables(3000), click(12_000, 'a[data-overview-cell]', undefine
 const why = [about(3000), tab(6000, 'Why'), click(46_000, '[data-why-control="toggle"]'), click(49_000, '[data-why-scrubber] [data-why-tick]', undefined, { nth: 2 }),
   click(52_000, '[data-why-control="next"]'), click(55_000, '[data-why-pick]:not([disabled])', undefined, { nth: 2 }), click(75_000, '[data-why-pick]:not([disabled])', undefined, { nth: 1 }),
   click(75_300, '[data-why-pick]:not([disabled])', undefined, { nth: 3 })];
-const how = [about(3000), click(30_000, '[data-step="2"]'), click(33_000, '[data-detail-action="2"]'), key(38_000, 'Escape'), click(40_000, '[data-step="3"]'), click(44_000, '[data-more-link]'),
-  key(49_000, 'Escape'), click(51_000, '[data-step="1"]'), click(54_000, '[data-detail-action="1"]'), point(57_000, '[data-prompt-section="you"]'), point(59_000, '[data-prompt-section="blinds"]'),
+const how = [about(3000), click(30_000, '[data-step="2"]'), click(33_000, '[data-detail-action="2"]'), key(38_000, 'Escape'), click(40_000, '[data-step="3"]'),
+  click(51_000, '[data-step="1"]'), click(54_000, '[data-detail-action="1"]'), point(57_000, '[data-prompt-section="you"]'), point(59_000, '[data-prompt-section="blinds"]'),
   key(61_000, 'Escape'), click(63_000, '[data-region="steps"] [data-caveats]'), key(67_000, 'Escape'), click(69_000, '[data-step="4"]')];
 
 export const scenes = {

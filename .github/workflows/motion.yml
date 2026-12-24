@@ -12,8 +12,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  NEW: 5258301655494e3b4f7f5ebba70b9353e006fd5d
-  OLD: 556c40e
+  NEW: e72c6d77609089073abc6c19c5657ea7ca82c1be
+  OLD: 5258301655494e3b4f7f5ebba70b9353e006fd5d
   BASE: 73b76b2
   NEXT_TELEMETRY_DISABLED: "1"
 
