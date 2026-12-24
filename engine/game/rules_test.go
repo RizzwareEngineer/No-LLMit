@@ -1,6 +1,9 @@
 package game
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 func newTable(stacks ...int) *GameState {
 	names := []string{"A", "B", "C", "D", "E", "F"}[:len(stacks)]
@@ -20,12 +23,7 @@ func act(t *testing.T, gs *GameState, typ ActionType, amt int) {
 }
 
 func offers(gs *GameState, typ ActionType) bool {
-	for _, va := range gs.GetValidActions() {
-		if va.Type == typ {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(gs.LegalActions(), func(l LegalAction) bool { return typeOf(l) == typ })
 }
 
 func hand(s ...string) []Card {
@@ -59,8 +57,8 @@ func TestLoneStackWithNothingToCallIsNotAsked(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			gs := dealtAndPlayed(t, c.stacks, c.moves...)
-			if gs.IsWaitingForAction() || !gs.NeedToAdvanceStreet() {
-				t.Fatalf("nothing can be decided, yet player %d is offered %+v", gs.CurrentPlayerIdx, gs.GetValidActions())
+			if !gs.IsStreetDue() {
+				t.Fatalf("nothing can be decided, yet player %d is offered %+v", gs.CurrentPlayerIdx, gs.LegalActions())
 			}
 			playOut(t, gs)
 			short, other := gs.Players[c.short].Stack, gs.Players[c.other].Stack

@@ -1,9 +1,6 @@
 package game
 
-import (
-	"math/bits"
-	"sort"
-)
+import "math/bits"
 
 type HandType int
 
@@ -19,21 +16,6 @@ const (
 	StraightFlush
 	RoyalFlush
 )
-
-func (ht HandType) String() string {
-	return []string{
-		"High Card",
-		"One Pair",
-		"Two Pair",
-		"Three of a Kind",
-		"Straight",
-		"Flush",
-		"Full House",
-		"Four of a Kind",
-		"Straight Flush",
-		"Royal Flush",
-	}[ht]
-}
 
 type HandResult struct {
 	HandType HandType
@@ -179,59 +161,21 @@ func EvaluateHand(cards []Card) HandResult {
 	return decodeRank(HandRank(cards))
 }
 
-func CompareHands(a, b HandResult) int {
-	if a.HandRank > b.HandRank {
-		return 1
-	}
-	if a.HandRank < b.HandRank {
-		return -1
-	}
-	return 0
-}
-
-func findWinners(players []Player, communityCards []Card, eligibleIndices []int) []int {
-	if len(eligibleIndices) == 0 {
-		return nil
-	}
-
-	type playerHand struct {
-		idx    int
-		result HandResult
-	}
-
-	var hands []playerHand
-	for _, idx := range eligibleIndices {
-		if players[idx].Status == PlayerFolded {
+func BestAmong(seats, ranks, reuse []int) []int {
+	best := reuse[:0]
+	for _, seat := range seats {
+		if len(best) > 0 && ranks[seat] < ranks[best[0]] {
 			continue
 		}
-		allCards := append([]Card{}, players[idx].HoleCards...)
-		allCards = append(allCards, communityCards...)
-
-		result := EvaluateHand(allCards)
-		hands = append(hands, playerHand{idx: idx, result: result})
-	}
-
-	if len(hands) == 0 {
-		return nil
-	}
-
-	sort.Slice(hands, func(i, j int) bool {
-		return CompareHands(hands[i].result, hands[j].result) > 0
-	})
-
-	winners := []int{hands[0].idx}
-	for i := 1; i < len(hands); i++ {
-		if CompareHands(hands[i].result, hands[0].result) == 0 {
-			winners = append(winners, hands[i].idx)
-		} else {
-			break
+		if len(best) > 0 && ranks[seat] > ranks[best[0]] {
+			best = best[:0]
 		}
+		best = append(best, seat)
 	}
-
-	return winners
+	return best
 }
 
-func getHandDescription(result HandResult) string {
+func DescribeHand(result HandResult) string {
 	switch result.HandType {
 	case RoyalFlush:
 		return "Royal Flush"
@@ -260,18 +204,8 @@ func getHandDescription(result HandResult) string {
 }
 
 func rankName(r Rank) string {
-	switch r {
-	case Ace:
-		return "Ace"
-	case King:
-		return "King"
-	case Queen:
-		return "Queen"
-	case Jack:
-		return "Jack"
-	case Ten:
-		return "Ten"
-	default:
+	if r < Ten {
 		return r.String()
 	}
+	return []string{"Ten", "Jack", "Queen", "King", "Ace"}[r-Ten]
 }
