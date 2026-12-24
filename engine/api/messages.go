@@ -1,30 +1,52 @@
 package api
 
 import (
-	"time"
+	"encoding/json"
 
 	"github.com/rizzwareengineer/no-LLMit/engine/game"
+	"github.com/rizzwareengineer/no-LLMit/engine/history"
 	"github.com/rizzwareengineer/no-LLMit/engine/stats"
 )
 
-type MessageType string
+type streamFrame struct {
+	Now    int64                   `json:"now"`
+	All    bool                    `json:"all,omitempty"`
+	Tables map[string]TablePayload `json:"tables,omitempty"`
+	Stats  json.RawMessage         `json:"stats,omitempty"`
+}
 
-const (
-	MsgGameState    MessageType = "game_state"
-	MsgHandStart    MessageType = "hand_start"
-	MsgLLMThinking  MessageType = "llm_thinking"
-	MsgLLMAction    MessageType = "llm_action"
-	MsgButtonCard   MessageType = "button_card"
-	MsgButtonWinner MessageType = "button_winner"
-	MsgTableNotice  MessageType = "table_notice"
-	MsgSnapshot     MessageType = "snapshot"
-	MsgStats        MessageType = "stats"
-	MsgTableStats   MessageType = "table_stats"
-)
+type TablePayload struct {
+	Off           bool                 `json:"off,omitempty"`
+	StartingStack int                  `json:"startingStack"`
+	State         GameStatePayload     `json:"state"`
+	Turn          *TurnPayload         `json:"turn"`
+	Notice        *TableNoticePayload  `json:"notice"`
+	ButtonCards   []ButtonCardPayload  `json:"buttonCards"`
+	ButtonWinner  *ButtonWinnerPayload `json:"buttonWinner"`
+}
 
-type ServerMessage struct {
-	Type    MessageType `json:"type"`
-	Payload interface{} `json:"payload,omitempty"`
+type TurnPayload struct {
+	Turn         int                `json:"turn"`
+	PlayerIdx    int                `json:"playerIdx"`
+	PlayerName   string             `json:"playerName"`
+	BudgetMs     int                `json:"budgetMs"`
+	StartedAt    int64              `json:"startedAt"`
+	LegalActions []game.LegalAction `json:"legalActions,omitempty"`
+	ToCall       *int               `json:"toCall,omitempty"`
+	Prompt       string             `json:"prompt,omitempty"`
+	Move         *MovePayload       `json:"move,omitempty"`
+	Applied      bool               `json:"applied,omitempty"`
+}
+
+type MovePayload struct {
+	At      int64                 `json:"at"`
+	Action  string                `json:"action"`
+	Amount  int                   `json:"amount"`
+	Reason  string                `json:"reason"`
+	Replies []string              `json:"replies,omitempty"`
+	Parsed  *history.ParsedAction `json:"parsed,omitempty"`
+	Status  string                `json:"status,omitempty"`
+	Retried bool                  `json:"retried,omitempty"`
 }
 
 type GameStatePayload struct {
@@ -33,12 +55,11 @@ type GameStatePayload struct {
 	Pot              int                  `json:"pot"`
 	CommunityCards   []string             `json:"communityCards"`
 	CurrentPlayerIdx int                  `json:"currentPlayerIdx"`
-	ButtonIdx        int                  `json:"buttonIdx"`
 	Players          []PlayerStatePayload `json:"players"`
 	Winners          []WinnerPayload      `json:"winners,omitempty"`
 	Stakes           StakesPayload        `json:"stakes"`
 	GameStartTime    string               `json:"gameStartTime"`
-	NextHandInMs     int                  `json:"nextHandInMs,omitempty"`
+	NextHandAt       int64                `json:"nextHandAt,omitempty"`
 	Pace             float64              `json:"pace,omitempty"`
 	RunOut           bool                 `json:"runOut,omitempty"`
 }
@@ -61,12 +82,9 @@ type PlayerStatePayload struct {
 }
 
 type WinnerPayload struct {
-	PlayerIdx       int    `json:"playerIdx"`
-	Amount          int    `json:"amount"`
-	HandType        string `json:"handType"`
-	HandDesc        string `json:"handDesc"`
-	EligiblePlayers []int  `json:"eligiblePlayers"`
-	PotNumber       int    `json:"potNumber"`
+	PlayerIdx int    `json:"playerIdx"`
+	Amount    int    `json:"amount"`
+	HandDesc  string `json:"handDesc"`
 }
 
 type StakesPayload struct {
@@ -77,11 +95,10 @@ type StakesPayload struct {
 type NoticeKind string
 
 const (
-	NoticeClosed  NoticeKind = "closed"
-	NoticeCap     NoticeKind = "cap"
-	NoticeOutage  NoticeKind = "outage"
-	NoticeSaving  NoticeKind = "saving"
-	NoticeCleared NoticeKind = ""
+	NoticeClosed NoticeKind = "closed"
+	NoticeCap    NoticeKind = "cap"
+	NoticeOutage NoticeKind = "outage"
+	NoticeSaving NoticeKind = "saving"
 )
 
 type TableNoticePayload struct {
@@ -90,50 +107,18 @@ type TableNoticePayload struct {
 	ReopensAt string     `json:"reopensAt,omitempty"`
 }
 
-type LLMThinkingPayload struct {
-	Turn       int    `json:"turn"`
-	PlayerIdx  int    `json:"playerIdx"`
-	PlayerName string `json:"playerName"`
-	BudgetMs   int    `json:"budgetMs"`
-	ElapsedMs  int    `json:"elapsedMs"`
-	Prompt     string `json:"prompt,omitempty"`
-	startedAt  time.Time
-}
-
-type LLMActionPayload struct {
-	Turn       int    `json:"turn"`
-	PlayerIdx  int    `json:"playerIdx"`
-	PlayerName string `json:"playerName"`
-	Action     string `json:"action"`
-	Amount     int    `json:"amount"`
-	Reason     string `json:"reason"`
-	Prompt     string `json:"prompt,omitempty"`
-	Reply      string `json:"reply,omitempty"`
-	Status     string `json:"status,omitempty"`
-	Retried    bool   `json:"retried,omitempty"`
-}
-
 type ButtonCardPayload struct {
-	PlayerIdx  int    `json:"playerIdx"`
 	PlayerName string `json:"playerName"`
 	Card       string `json:"card"`
 }
 
 type ButtonWinnerPayload struct {
-	PlayerIdx  int    `json:"playerIdx"`
 	PlayerName string `json:"playerName"`
 }
 
 func ConvertGameState(gs *game.GameState) GameStatePayload {
 	players := make([]PlayerStatePayload, len(gs.Players))
 	for i, p := range gs.Players {
-		var lastAction string
-		var lastAmount int
-		if p.LastAction != nil {
-			lastAction = p.LastAction.Name()
-			lastAmount = p.LastAction.Amount
-		}
-
 		players[i] = PlayerStatePayload{
 			ID:         p.ID,
 			Name:       p.Name,
@@ -141,9 +126,9 @@ func ConvertGameState(gs *game.GameState) GameStatePayload {
 			HoleCards:  game.CardStrings(p.HoleCards),
 			Status:     p.Status.String(),
 			CurrentBet: p.CurrentBet,
-			LastAction: lastAction,
-			LastAmount: lastAmount,
-			Acted:      p.LastAction != nil && p.LastAction.Street == gs.Street,
+			LastAction: p.LastMove.Name,
+			LastAmount: p.LastMove.Amount,
+			Acted:      p.LastMove.Name != "" && p.LastMove.Street == gs.Street,
 			IsButton:   i == gs.ButtonIdx,
 			Position:   gs.PositionName(i),
 			Winnings:   p.Winnings,
@@ -158,12 +143,11 @@ func ConvertGameState(gs *game.GameState) GameStatePayload {
 	return GameStatePayload{
 		HandNumber:       gs.HandNumber,
 		Street:           gs.Street.String(),
-		Pot:              gs.SimplifiedPotCalculation(),
+		Pot:              gs.PotTotal(),
 		CommunityCards:   game.CardStrings(gs.CommunityCards),
 		CurrentPlayerIdx: gs.CurrentPlayerIdx,
-		ButtonIdx:        gs.ButtonIdx,
 		Players:          players,
-		Winners:          convertWinners(gs.Winners),
+		Winners:          winnersOf(gs.Pots),
 		Stakes: StakesPayload{
 			SmallBlind: gs.Stakes.SmallBlind,
 			BigBlind:   gs.Stakes.BigBlind,
@@ -174,84 +158,46 @@ func ConvertGameState(gs *game.GameState) GameStatePayload {
 }
 
 func RunningOut(gs *game.GameState) bool {
-	return !gs.IsHandComplete() && !gs.IsWaitingForAction() &&
-		gs.CountActivePlayers() >= 2 && gs.CountActiveNonAllInPlayers() <= 1
+	return gs.IsStreetDue() && gs.CountInHand() >= 2 && gs.CountAbleToAct() <= 1
 }
 
-func chanceInputs(gs *game.GameState) (holes [][]game.Card, seats []int, ok bool) {
+func winChances(gs *game.GameState) []*int {
 	if !RunningOut(gs) {
-		return nil, nil, false
+		return nil
 	}
+	var holes [][]game.Card
+	var seats []int
 	for i, p := range gs.Players {
-		if p.Status != game.PlayerActive && p.Status != game.PlayerAllIn {
+		if !p.InHand() {
 			continue
 		}
 		if len(p.HoleCards) != 2 {
-			return nil, nil, false
+			return nil
 		}
 		holes = append(holes, p.HoleCards)
 		seats = append(seats, i)
 	}
-	return holes, seats, true
-}
-
-func WarmWinChances(gs *game.GameState) bool {
-	holes, _, ok := chanceInputs(gs)
-	if !ok || stats.CachedWinChances(holes, gs.CommunityCards) != nil {
-		return false
-	}
-	stats.WinChances(holes, gs.CommunityCards)
-	return true
-}
-
-func winChances(gs *game.GameState) []*int {
-	holes, seats, ok := chanceInputs(gs)
-	if !ok {
-		return nil
-	}
 	out := make([]*int, len(gs.Players))
-	for k, c := range stats.CachedWinChances(holes, gs.CommunityCards) {
+	for k, c := range stats.WinChances(holes, gs.CommunityCards) {
 		out[seats[k]] = &c
 	}
 	return out
 }
 
 func handNet(gs *game.GameState, idx int) *int {
-	if !gs.IsHandComplete() || len(gs.Winners) == 0 {
+	if !gs.IsHandComplete() || len(gs.Pots) == 0 {
 		return nil
 	}
 	net := gs.Players[idx].Stack - gs.Players[idx].HandStartStack
 	return &net
 }
 
-func convertWinners(winners []game.Winner) []WinnerPayload {
-	var result []WinnerPayload
-	for _, w := range winners {
-		result = append(result, WinnerPayload{
-			PlayerIdx:       w.PlayerIdx,
-			Amount:          w.Amount,
-			HandType:        w.HandType.String(),
-			HandDesc:        w.HandDesc,
-			EligiblePlayers: w.EligiblePlayers,
-			PotNumber:       w.PotNumber,
-		})
+func winnersOf(pots []game.Pot) []WinnerPayload {
+	var winners []WinnerPayload
+	for _, pot := range pots {
+		for _, w := range pot.Winners {
+			winners = append(winners, WinnerPayload(w))
+		}
 	}
-	return result
-}
-
-func ParseActionType(s string) (game.ActionType, bool) {
-	switch s {
-	case "FOLD":
-		return game.ActionFold, true
-	case "CHECK":
-		return game.ActionCheck, true
-	case "CALL":
-		return game.ActionCall, true
-	case "RAISE":
-		return game.ActionRaise, true
-	case "ALL_IN":
-		return game.ActionAllIn, true
-	default:
-		return game.ActionFold, false
-	}
+	return winners
 }

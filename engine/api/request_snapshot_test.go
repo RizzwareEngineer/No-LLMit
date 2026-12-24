@@ -13,7 +13,7 @@ import (
 	"github.com/rizzwareengineer/no-LLMit/engine/game"
 )
 
-var updateSaved = flag.Bool("update", false, "rewrite the saved requests and hand records under testdata from the engine's code instead of comparing with them")
+var updateSaved = flag.Bool("update", false, "rewrite the saved requests, hand records and web contract from the engine's code instead of comparing with them")
 
 func matchesSaved(t *testing.T, path string, v any) {
 	t.Helper()
@@ -73,8 +73,13 @@ func lineDiff(saved, built []byte) string {
 
 func seededDeal(t *testing.T, seed int64, button int, stacks ...int) *game.GameState {
 	t.Helper()
+	return seededDealAt(t, game.Stakes{SmallBlind: 5, BigBlind: 10}, seed, button, stacks...)
+}
+
+func seededDealAt(t *testing.T, stakes game.Stakes, seed int64, button int, stacks ...int) *game.GameState {
+	t.Helper()
 	names := []string{"A", "B", "C", "D", "E", "F", "G", "H", "I"}[:len(stacks)]
-	gs := game.NewGame(game.GameConfig{PlayerNames: names, StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}, Seed: seed})
+	gs := game.NewGame(game.GameConfig{PlayerNames: names, StartingStack: 1000, Stakes: stakes, Seed: seed})
 	for i, s := range stacks {
 		gs.Players[i].Stack = s
 	}
@@ -138,6 +143,24 @@ func TestTheRequestsTheEngineSendsTheModelServiceAreTheSavedOnes(t *testing.T) {
 		{"facing_an_all_in_raise_with_chips_behind", func(t *testing.T) *game.GameState {
 			return playOn(t, seededDeal(t, 707, 0, 400, 1000, 1000), act(t, allIn, 0))
 		}},
+		{"preflop_the_big_blind_may_check_or_raise_after_two_calls", func(t *testing.T) *game.GameState {
+			return playOn(t, seededDeal(t, 121, 0, 12000, 1000, 1000), act(t, call, 0), act(t, call, 0))
+		}},
+		{"flop_facing_a_bet_with_too_few_chips_for_a_full_raise", func(t *testing.T) *game.GameState {
+			return playOn(t, seededDeal(t, 808, 0, 1000, 180, 135),
+				act(t, raise, 30), act(t, call, 0), act(t, call, 0),
+				act(t, check, 0), act(t, raise, 100), act(t, fold, 0))
+		}},
+		{"flop_an_opening_all_in_is_raised_to_exactly_the_stack_of_the_third_player", func(t *testing.T) *game.GameState {
+			return playOn(t, seededDealAt(t, game.Stakes{SmallBlind: 100, BigBlind: 200}, 303, 0, 10200, 4200, 29750),
+				act(t, raise, 1200), act(t, call, 0), act(t, call, 0),
+				act(t, allIn, 0), act(t, raise, 9000))
+		}},
+		{"flop_the_bettor_faces_a_raise_of_thousands_of_chips", func(t *testing.T) *game.GameState {
+			return playOn(t, seededDealAt(t, game.Stakes{SmallBlind: 100, BigBlind: 200}, 111, 0, 40000, 38750, 41330),
+				act(t, raise, 600), act(t, call, 0), act(t, call, 0),
+				act(t, raise, 1200), act(t, raise, 3600), act(t, fold, 0))
+		}},
 	}
 	for _, s := range states {
 		t.Run(s.name, func(t *testing.T) {
@@ -145,7 +168,7 @@ func TestTheRequestsTheEngineSendsTheModelServiceAreTheSavedOnes(t *testing.T) {
 			if !gs.IsWaitingForAction() {
 				t.Fatalf("nobody is to act on %s", gs.Street)
 			}
-			matchesSaved(t, filepath.Join(savedRequests, s.name+".json"), buildDecisionRequest(gs, buildLLMValidActions(gs)))
+			matchesSaved(t, filepath.Join(savedRequests, s.name+".json"), buildDecisionRequest(gs))
 		})
 	}
 }

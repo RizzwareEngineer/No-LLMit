@@ -33,10 +33,8 @@ func act(t *testing.T, at game.ActionType, amount int) func(*game.GameState) {
 		if err := gs.ProcessAction(game.Action{Type: at, Amount: amount, PlayerIdx: gs.CurrentPlayerIdx}); err != nil {
 			t.Fatal(err)
 		}
-		if gs.NeedToAdvanceStreet() {
-			if err := gs.AdvanceStreet(); err != nil {
-				t.Fatal(err)
-			}
+		if gs.IsStreetDue() {
+			gs.AdvanceStreet()
 		}
 	}
 }
@@ -50,7 +48,7 @@ func TestDecisionRequestRetellsTheHandAsData(t *testing.T) {
 	if gs.Street != game.StreetRiver {
 		t.Fatalf("expected river, got %s", gs.Street)
 	}
-	req := buildDecisionRequest(gs, buildLLMValidActions(gs))
+	req := buildDecisionRequest(gs)
 
 	btn, sb, bb := gs.ButtonIdx, (gs.ButtonIdx+1)%3, (gs.ButtonIdx+2)%3
 	if req.Seat != bb || req.Position != "BB" || req.PlayerName != gs.Players[bb].Name || len(req.HoleCards) != 2 {
@@ -85,7 +83,7 @@ func TestDecisionRequestRetellsTheHandAsData(t *testing.T) {
 		t.Errorf("river: %+v", r)
 	}
 
-	wantLegal := []game.LLMValidAction{{Type: "FOLD"}, {Type: "CHECK"}, {Type: "BET", Min: 10, Max: 1930}, {Type: "ALL-IN", Amount: 1930}}
+	wantLegal := []game.LegalAction{{Type: "FOLD"}, {Type: "CHECK"}, {Type: "BET", Min: 10, Max: 1930}, {Type: "ALL_IN", Amount: 1930}}
 	if !reflect.DeepEqual(req.LegalActions, wantLegal) {
 		t.Errorf("legal actions: %+v", req.LegalActions)
 	}
@@ -95,7 +93,8 @@ func TestDecideLLMTurnFallsBackOnEveryBadStatus(t *testing.T) {
 	for _, status := range []string{"illegal", "unparseable", "timeout", "api_error"} {
 		gs := threeHanded(t)
 		turn := decideLLMTurn(gs, func() (*client.LLMDecisionResponse, error) {
-			return &client.LLMDecisionResponse{Action: "RAISE", Amount: 15, Status: status, Retried: true}, nil
+			r := missed(status, "RAISE", 15)
+			return &r, nil
 		})
 		if !turn.fallback || turn.applied.Type != "FOLD" || turn.decision.Status != status {
 			t.Errorf("%s: %+v", status, turn)
@@ -111,6 +110,7 @@ func TestDecideLLMTurnFallsBackOnEveryBadStatus(t *testing.T) {
 }
 
 func TestEveryToldMoveIsPlayedAndTheRetoldHandAddsUp(t *testing.T) {
+	t.Parallel()
 	allIns, checked := 0, 0
 	for _, h := range playRandomHands(t, 3, 40) {
 		for _, a := range h.Actions {
@@ -128,7 +128,7 @@ func TestEveryToldMoveIsPlayedAndTheRetoldHandAddsUp(t *testing.T) {
 func playRandomHands(t *testing.T, seed uint64, games int) []history.HandRecord {
 	t.Helper()
 	rng := rand.New(rand.NewPCG(seed, 4))
-	reply := map[string]string{"FOLD": "FOLD", "CHECK": "CHECK", "CALL": "CALL", "BET": "RAISE", "RAISE": "RAISE", "ALL-IN": "ALL_IN"}
+	reply := map[string]string{"FOLD": "FOLD", "CHECK": "CHECK", "CALL": "CALL", "BET": "RAISE", "RAISE": "RAISE", "ALL_IN": "ALL_IN"}
 	var records []history.HandRecord
 	for g := range games {
 		names := []string{"A", "B", "C", "D", "E", "F"}[:2+g%5]
@@ -138,26 +138,27 @@ func playRandomHands(t *testing.T, seed uint64, games int) []history.HandRecord 
 		}
 		for range 40 {
 			rebought := gs.RebuyBrokePlayers(400)
-			before := startOf(gs).stacks
+			before := make([]int, len(gs.Players))
+			for i, p := range gs.Players {
+				before[i] = p.Stack
+			}
 			if err := gs.StartHand(); err != nil {
 				t.Fatal(err)
 			}
-			rec := newHandRecorder(gs, fmt.Sprintf("tbl_rand%d_%d", seed, g), "", rebought)
+			rec := newHandRecorder(gs, fmt.Sprintf("tbl_rand%d_%d", seed, g), "", 0, "", rebought)
 			for !gs.IsHandComplete() {
 				if !gs.IsWaitingForAction() {
 					gs.AdvanceStreet()
 					continue
 				}
 				idx := gs.CurrentPlayerIdx
-				legal := buildLLMValidActions(gs)
-				req := buildDecisionRequest(gs, legal)
+				legal := gs.LegalActions()
+				req := buildDecisionRequest(gs)
 				checkRetold(t, gs, req)
-				rec.beginDecision(gs, legal)
-
 				l := legal[rng.IntN(len(legal))]
 				amount := l.Amount
 				switch {
-				case l.Type == "ALL-IN":
+				case l.Type == "ALL_IN":
 					amount = []int{0, 1, -1, l.Amount, l.Amount * 3, 1_000_000_000}[rng.IntN(6)]
 				case l.Max > 0 && rng.IntN(4) == 0:
 					amount = l.Max
@@ -172,20 +173,16 @@ func playRandomHands(t *testing.T, seed uint64, games int) []history.HandRecord 
 				if turn.fallback {
 					t.Fatalf("told %+v, replied %s %d: the engine fell back (%s)", l, reply[l.Type], amount, turn.fallbackReason)
 				}
-				if l.Type == "ALL-IN" && (turn.applied.Type != "ALL_IN" || turn.applied.Amount != l.Amount) {
-					t.Fatalf("ALL_IN %d with ALL-IN %d legal was played as %+v", amount, l.Amount, turn.applied)
+				if l.Type == "ALL_IN" && (turn.applied.Type != "ALL_IN" || turn.applied.Amount != l.Amount) {
+					t.Fatalf("ALL_IN %d with %d legal was played as %+v", amount, l.Amount, turn.applied)
 				}
+				rec.recordDecision(gs, turn)
 				*gs = *turn.next
-				rec.endDecision(turn)
-				done := *gs.Players[idx].LastAction
-				name := done.Name()
-				if done.Type == game.ActionAllIn {
-					name = "ALL_IN"
+				done := gs.Players[idx].LastMove
+				if turn.applied.Type != done.Name || turn.applied.Amount != done.Amount {
+					t.Fatalf("shown %+v, but the engine applied %s %d", turn.applied, done.Name, done.Amount)
 				}
-				if turn.applied.Type != name || turn.applied.Amount != done.Amount {
-					t.Fatalf("shown %+v, but the engine applied %s %d", turn.applied, name, done.Amount)
-				}
-				if gs.NeedToAdvanceStreet() {
+				if gs.IsStreetDue() {
 					gs.AdvanceStreet()
 				}
 			}
@@ -197,10 +194,10 @@ func playRandomHands(t *testing.T, seed uint64, games int) []history.HandRecord 
 			}
 			sum := 0
 			for _, s := range h.Seats {
-				if net := h.Result.Net[fmt.Sprint(s.Seat)]; net != gs.Players[s.Seat].Stack-before[s.Seat] {
+				if net := h.Result.Net[s.Seat]; net != gs.Players[s.Seat].Stack-before[s.Seat] {
 					t.Fatalf("%s: seat %d saved net %d, the engine moved its stack by %d", h.HandID, s.Seat, net, gs.Players[s.Seat].Stack-before[s.Seat])
 				}
-				sum += h.Result.Net[fmt.Sprint(s.Seat)]
+				sum += h.Result.Net[s.Seat]
 			}
 			if sum != 0 {
 				t.Fatalf("%s: saved nets add up to %d", h.HandID, sum)

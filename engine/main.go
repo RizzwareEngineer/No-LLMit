@@ -9,6 +9,7 @@ import (
 	_ "time/tzdata"
 
 	"github.com/rizzwareengineer/no-LLMit/engine/api"
+	"github.com/rizzwareengineer/no-LLMit/engine/store"
 )
 
 func main() {
@@ -22,7 +23,11 @@ func main() {
 		<-ctx.Done()
 		stop()
 	}()
-	if err := (&api.Server{}).Start(ctx, cfg); err != nil {
+	if err := newServer(cfg).Start(ctx); err != nil {
 		log.Fatalf("Server error: %v", err)
 	}
+}
+
+func newServer(cfg api.Config) *api.Server {
+	return api.NewServer(cfg, cfg.LLM, store.Open(cfg.Storage))
 }

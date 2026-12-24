@@ -4,20 +4,18 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"log"
-	"os"
-	"path/filepath"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/rizzwareengineer/no-LLMit/engine/client"
 	"github.com/rizzwareengineer/no-LLMit/engine/game"
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
+	"github.com/rizzwareengineer/no-LLMit/engine/store"
 )
 
 const (
@@ -89,99 +87,78 @@ func parseTables(v string) ([]tableConfig, error) {
 
 const defaultDailyCallCap = 5000
 
+type modelService interface {
+	Lineup() (client.Lineup, error)
+	RenderPrompt(client.DecisionRequest) (string, error)
+	Decide(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error)
+	Usage() (json.RawMessage, error)
+}
+
 type Table struct {
-	mu           sync.Mutex
 	gs           *game.GameState
-	hub          *hub
 	buttonCards  []ButtonCardPayload
 	buttonWinner *ButtonWinnerPayload
-	turn         *ServerMessage
+	turn         *TurnPayload
 	turns        int
-	turnApplied  bool
 	nextHandAt   time.Time
 	notice       TableNoticePayload
 
-	*floor
+	floor *floor
 	cfg   tableConfig
 	index int
 
-	id          string
-	saver       handSaver
-	waitToRetry func(context.Context, time.Duration) bool
-	onSaved     func(history.HandRecord)
-	recorder    *handRecorder
-	rebought    []int
-	promptVer   string
-	provider    string
-
-	now   func() time.Time
-	pause func(time.Duration)
+	id         string
+	recorder   *handRecorder
+	rebought   []int
+	promptInfo client.PromptInfo
 
 	seated []string
 }
 
-func NewTable(h *hub, f *floor, cfg tableConfig, index int, saver handSaver, onSaved func(history.HandRecord)) *Table {
+func NewTable(f *floor, cfg tableConfig, index int) *Table {
 	idBytes := make([]byte, 8)
 	rand.Read(idBytes)
 	if cfg.Off {
-		h.publish(cfg.key(), &tableSnap{
-			index:         index,
+		f.hub.publishTable(cfg.key(), index, TablePayload{
 			Off:           true,
 			StartingStack: cfg.startingStack(),
 			State:         GameStatePayload{Stakes: StakesPayload{cfg.SmallBlind, cfg.BigBlind}, Players: []PlayerStatePayload{}, CommunityCards: []string{}},
-		}, nil)
+			ButtonCards:   []ButtonCardPayload{},
+		})
 	}
 	return &Table{
-		id:          "tbl_" + hex.EncodeToString(idBytes),
-		hub:         h,
-		floor:       f,
-		cfg:         cfg,
-		index:       index,
-		saver:       saver,
-		waitToRetry: waitOrStop,
-		onSaved:     onSaved,
-		now:         time.Now,
-		pause:       time.Sleep,
+		id:    "tbl_" + hex.EncodeToString(idBytes),
+		floor: f,
+		cfg:   cfg,
+		index: index,
 	}
 }
 
 func (t *Table) setNotice(n TableNoticePayload) {
 	t.notice = n
-	t.publish(ServerMessage{Type: MsgTableNotice, Payload: n})
+	t.publish()
 }
 
-func (t *Table) publish(msgs ...ServerMessage) {
-	snap := &tableSnap{
-		index:         t.index,
+func (t *Table) publish() {
+	row := TablePayload{
 		StartingStack: t.cfg.startingStack(),
 		State:         ConvertGameState(t.gs),
 		Turn:          t.turn,
-		TurnApplied:   t.turnApplied,
 		ButtonCards:   append([]ButtonCardPayload{}, t.buttonCards...),
 		ButtonWinner:  t.buttonWinner,
 	}
-	snap.State.Pace = t.Pace()
+	row.State.Pace = t.floor.pace
 	if t.notice.Kind != "" {
-		n := t.notice
-		snap.Notice = &n
+		row.Notice = &t.notice
 	}
-	if t.gs.IsHandComplete() {
-		snap.nextHandAt = t.nextHandAt
+	if t.gs.IsHandComplete() && time.Now().Before(t.nextHandAt) {
+		row.State.NextHandAt = t.nextHandAt.UnixMilli()
 	}
-	for i := range msgs {
-		if msgs[i].Type == MsgGameState {
-			state := snap.State
-			state.NextHandInMs = nextHandMs(snap.nextHandAt)
-			msgs[i].Payload = state
-		}
-	}
-	t.hub.publish(t.cfg.key(), snap, nil, msgs...)
+	t.floor.hub.publishTable(t.cfg.key(), t.index, row)
 }
 
-func nextHandMs(at time.Time) int { return max(int(time.Until(at).Milliseconds()), 0) }
-
 func (t *Table) sleep(d time.Duration) {
-	t.pause(t.paced(d))
+	time.Sleep(t.floor.paced(d))
 }
 
 func (t *Table) Run(ctx context.Context) {
@@ -195,67 +172,50 @@ func (t *Table) Run(ctx context.Context) {
 }
 
 func (t *Table) startGame() {
-	t.mu.Lock()
 	t.gs = game.NewGame(game.GameConfig{
 		PlayerNames:   t.seated,
 		StartingStack: t.cfg.startingStack(),
 		Stakes:        game.Stakes{SmallBlind: t.cfg.SmallBlind, BigBlind: t.cfg.BigBlind},
-		Seed:          fixtureSeed(),
+		Seed:          t.floor.seed,
 	})
 	cards := t.gs.DetermineButton()
-	log.Printf("Shared table %s created: %s", t.cfg.key(), t.gs.ID)
-	t.publish(ServerMessage{Type: MsgGameState})
-	t.mu.Unlock()
+	log.Printf("Shared table %s created: %s", t.cfg.key(), t.id)
+	t.publish()
 
 	for _, bc := range cards {
-		t.mu.Lock()
-		payload := ButtonCardPayload{PlayerIdx: bc.PlayerIdx, PlayerName: bc.PlayerName, Card: bc.Card}
-		t.buttonCards = append(t.buttonCards, payload)
-		t.publish(ServerMessage{Type: MsgButtonCard, Payload: payload})
-		t.mu.Unlock()
+		t.buttonCards = append(t.buttonCards, ButtonCardPayload{PlayerName: bc.PlayerName, Card: bc.Card})
+		t.publish()
 		t.sleep(buttonCardDelay)
 	}
 
-	t.mu.Lock()
-	t.buttonWinner = &ButtonWinnerPayload{PlayerIdx: t.gs.ButtonIdx, PlayerName: t.gs.Players[t.gs.ButtonIdx].Name}
+	t.buttonWinner = &ButtonWinnerPayload{PlayerName: t.gs.Players[t.gs.ButtonIdx].Name}
 	log.Printf("%s: button goes to %s", t.cfg.key(), t.buttonWinner.PlayerName)
-	t.publish(ServerMessage{Type: MsgButtonWinner, Payload: *t.buttonWinner})
-	t.mu.Unlock()
+	t.publish()
 	t.sleep(buttonWinnerDelay)
-}
-
-func fixtureSeed() int64 {
-	seed, _ := strconv.ParseInt(os.Getenv("FIXTURE_SEED"), 10, 64)
-	return seed
-}
-
-func lineup(saver handSaver) ([]string, time.Duration) {
-	session := 0
-	if fs, ok := saver.(*fileSaver); ok {
-		hands, err := loadHandFile(filepath.Join(fs.dir, "hands.jsonl"))
-		if err != nil {
-			log.Printf("Lineup: reading local hands: %v", err)
-		}
-		ids := map[string]bool{}
-		for _, h := range hands {
-			ids[h.TableID] = true
-		}
-		session = len(ids)
-	}
-	budget := client.DefaultTurnBudget
-	seated := seatedPlayers(func() ([]string, error) {
-		names, b, err := client.GetSeated(session)
-		budget = b
-		return names, err
-	}, lineupWait)
-	return seated, budget
 }
 
 const lineupWait = 5 * time.Second
 
-func (t *Table) seatLineup(lineup []string) {
+func lineup(models modelService) client.Lineup {
+	for i := 1; ; i++ {
+		l, err := models.Lineup()
+		if err == nil && len(l.Seated) < 2 {
+			err = fmt.Errorf("only %d seated", len(l.Seated))
+		}
+		if err == nil {
+			log.Printf("Lineup: %v, %d calls and %v per turn", l.Seated, l.CallsPerTurn, l.TurnBudget)
+			return l
+		}
+		if i%12 == 0 {
+			log.Printf("!!! Lineup unavailable after %d tries (%v); waiting for the LLM service", i, err)
+		}
+		time.Sleep(lineupWait)
+	}
+}
+
+func (t *Table) seatLineup(seated []string) {
 	if !t.cfg.Off {
-		t.seated = rotated(lineup, t.index)
+		t.seated = rotated(seated, t.index)
 	}
 }
 
@@ -264,134 +224,76 @@ func rotated(seated []string, n int) []string {
 	return append(append([]string{}, seated[n:]...), seated[:n]...)
 }
 
-func seatedPlayers(fetch func() ([]string, error), wait time.Duration) []string {
-	for i := 1; ; i++ {
-		names, err := fetch()
-		if err == nil && len(names) < 2 {
-			err = fmt.Errorf("only %d seated", len(names))
-		}
-		if err == nil {
-			log.Printf("Lineup: %v", names)
-			return names
-		}
-		if i%12 == 0 {
-			log.Printf("!!! Lineup unavailable after %d tries (%v); waiting for the LLM service", i, err)
-		}
-		time.Sleep(wait)
-	}
-}
-
-func (t *Table) dealHand() (handStart, error) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
+func (t *Table) dealHand() error {
 	t.rebought = append(t.rebought, t.gs.RebuyBrokePlayers(t.cfg.startingStack())...)
-	start := startOf(t.gs)
 	if err := t.gs.StartHand(); err != nil {
-		return start, err
+		return err
 	}
-	t.recorder = newHandRecorder(t.gs, t.id, t.cfg.key(), t.rebought)
-	t.recorder.record.Config.StartingStack = t.cfg.startingStack()
+	t.recorder = newHandRecorder(t.gs, t.id, t.cfg.key(), t.cfg.startingStack(), t.floor.engineCommit, t.rebought)
 	t.buttonCards = nil
 	t.buttonWinner = nil
-	t.turn, t.turnApplied, t.turns = nil, false, 0
+	t.turn, t.turns = nil, 0
 	if t.notice.Kind == NoticeOutage {
-		t.setNotice(TableNoticePayload{})
+		t.notice = TableNoticePayload{}
 	}
 	log.Printf("%s: started hand #%d", t.cfg.key(), t.gs.HandNumber)
-	t.publish(ServerMessage{Type: MsgHandStart}, ServerMessage{Type: MsgGameState})
-	return start, nil
+	t.publish()
+	return nil
 }
 
 func (t *Table) playHand(ctx context.Context) {
 	t.waitForOpenHours()
 
-	start, err := t.dealHand()
-	if err != nil {
+	if err := t.dealHand(); err != nil {
 		log.Printf("Could not start hand: %v", err)
 		time.Sleep(5 * time.Second)
 		return
 	}
 
 	t.playStreets()
-	t.endHand(ctx, start)
+	t.endHand(ctx)
 }
 
 func (t *Table) playStreets() {
-	for settled := 0; ; {
-		t.mu.Lock()
-		dealt := settled < 5 && t.settleStreet()
-		complete := t.gs.IsHandComplete()
-		done := complete || !t.gs.IsWaitingForAction()
-		t.mu.Unlock()
-		if dealt && !complete {
-			settled++
-			t.showWinChances()
-			t.sleep(postActionDelay)
-			continue
-		}
-		if done {
-			return
-		}
-		t.playTurn(t.waitForBudget())
+	if t.gs.IsStreetDue() {
+		t.sleep(postActionDelay)
 	}
+	playOut(t.gs, t.settleStreet, func() error {
+		t.playTurn(t.waitForBudget())
+		return nil
+	})
 }
 
-func (t *Table) endHand(ctx context.Context, start handStart) {
-	if !t.gs.IsHandComplete() {
-		log.Printf("Hand #%d stalled on %s with nobody to act; its chips go back and a new hand is dealt", t.gs.HandNumber, t.gs.Street)
-		t.mu.Lock()
-		t.recorder = nil
-		start.restore(t.gs)
-		t.publish(ServerMessage{Type: MsgGameState})
-		t.mu.Unlock()
-		t.sleep(nextHandDelay)
-		return
+func playOut(gs *game.GameState, settleStreet func(), takeTurn func() error) error {
+	for !gs.IsHandComplete() {
+		if gs.IsStreetDue() {
+			settleStreet()
+		} else if err := takeTurn(); err != nil {
+			return err
+		}
 	}
+	return nil
+}
+
+func (t *Table) endHand(ctx context.Context) {
 	if t.saveHand(ctx) {
-		wait := t.paced(outagePause)
-		t.mu.Lock()
-		start.restore(t.gs)
+		wait := t.floor.paced(outagePause)
+		t.gs.TakeBackHand()
 		t.nextHandAt = time.Now().Add(wait)
 		t.notice = TableNoticePayload{
 			Kind:      NoticeOutage,
 			Message:   "The models can't be reached, so that hand doesn't count.",
 			ReopensAt: t.nextHandAt.UTC().Format(time.RFC3339),
 		}
-		t.publish(ServerMessage{Type: MsgTableNotice, Payload: t.notice}, ServerMessage{Type: MsgGameState})
-		t.mu.Unlock()
+		t.publish()
 		time.Sleep(wait)
 		return
 	}
 	t.rebought = nil
-	if wait := time.Until(t.nextHandAt); wait > 0 {
-		time.Sleep(wait)
-	}
+	time.Sleep(time.Until(t.nextHandAt))
 }
 
 const outagePause = 5 * time.Minute
-
-type handStart struct {
-	stacks, winnings []int
-	button           int
-}
-
-func startOf(gs *game.GameState) handStart {
-	s := handStart{button: gs.ButtonIdx}
-	for _, p := range gs.Players {
-		s.stacks = append(s.stacks, p.Stack)
-		s.winnings = append(s.winnings, p.Winnings)
-	}
-	return s
-}
-
-func (s handStart) restore(gs *game.GameState) {
-	for i := range gs.Players {
-		gs.Players[i].Stack = s.stacks[i]
-		gs.Players[i].Winnings = s.winnings[i]
-	}
-	gs.ButtonIdx = s.button
-	gs.ClearHand()
-}
 
 func outage(r history.HandRecord) bool {
 	failed := false
@@ -407,66 +309,40 @@ func outage(r history.HandRecord) bool {
 }
 
 func (t *Table) saveHand(ctx context.Context) (voided bool) {
+	if t.recorder.promptInfo.PromptVersion == "" {
+		t.recorder.promptInfo = t.promptInfo
+	}
+	info := t.recorder.promptInfo
 	record, prompts := t.recorder.finish(t.gs)
 	t.recorder = nil
 	if outage(record) {
-		log.Printf("Hand #%d voided: no model call succeeded", t.gs.HandNumber)
+		log.Printf("Hand #%d voided: no playable reply, and a call failed or timed out", t.gs.HandNumber)
 		return true
 	}
 	if !t.floor.beginSave(ctx) {
 		log.Printf("!!! Hand #%d not saved: the engine is stopping", t.gs.HandNumber)
 		return false
 	}
-	defer t.floor.saves.Done()
-	if record.Config.PromptVersion == "" {
-		record.Config.PromptVersion = t.promptVer
-	}
-	if record.Config.Provider == "" {
-		record.Config.Provider = t.provider
-	}
-	h := savedHand{Record: record, Prompts: prompts}
-	t.saveWithRetry(ctx, h)
+	defer t.floor.endSave()
+	t.saveWithRetry(ctx, store.Hand{Record: record, Prompts: prompts, SystemPrompt: info.SystemPrompt, Settings: info.Settings})
 	return false
 }
 
-func (t *Table) settleStreet() bool {
-	if !streetDue(t.gs) {
-		return false
-	}
+func (t *Table) settleStreet() {
 	t.advanceStreet()
-	t.publish(ServerMessage{Type: MsgGameState})
-	return true
-}
-
-func (t *Table) showWinChances() {
-	t.mu.Lock()
-	snap := *t.gs
-	snap.Players = slices.Clone(t.gs.Players)
-	snap.CommunityCards = slices.Clone(t.gs.CommunityCards)
-	t.mu.Unlock()
-	if !WarmWinChances(&snap) {
-		return
-	}
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if t.gs.HandNumber == snap.HandNumber && t.gs.Street == snap.Street && len(t.gs.CommunityCards) == len(snap.CommunityCards) {
-		t.publish(ServerMessage{Type: MsgGameState})
+	t.publish()
+	if !t.gs.IsHandComplete() {
+		t.sleep(postActionDelay)
 	}
 }
 
-func streetDue(gs *game.GameState) bool {
-	return !gs.IsHandComplete() && !gs.IsWaitingForAction() && gs.NeedToAdvanceStreet()
-}
-
-func streetDueAfterAction(gs *game.GameState) bool {
-	return gs.NeedToAdvanceStreet() && !(RunningOut(gs) && gs.Street != game.StreetRiver)
+func streetFollowsAtOnce(gs *game.GameState) bool {
+	return gs.IsStreetDue() && (gs.Street == game.StreetRiver || !RunningOut(gs))
 }
 
 func (t *Table) advanceStreet() {
-	if err := t.gs.AdvanceStreet(); err != nil {
-		log.Printf("Error advancing street: %v", err)
-	}
+	t.gs.AdvanceStreet()
 	if t.gs.IsHandComplete() {
-		t.nextHandAt = time.Now().Add(t.paced(postActionDelay + nextHandDelay))
+		t.nextHandAt = time.Now().Add(t.floor.paced(postActionDelay + nextHandDelay))
 	}
 }

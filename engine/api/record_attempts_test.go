@@ -32,18 +32,17 @@ func withAttempts(r client.LLMDecisionResponse, attempts ...client.Attempt) clie
 }
 
 func retriedCall() client.LLMDecisionResponse {
-	r := withAttempts(reply("CALL", 0),
+	return withAttempts(reply("CALL", 0),
 		attempt(1, "ACTION: check", "check_facing_bet", "there is 10 to call, so check is not legal", &history.AttemptMove{Action: "CHECK", Amount: ptr(0)}),
-		attempt(2, "ACTION: call", "", "", &history.AttemptMove{Action: "CALL", Amount: ptr(0), Reason: "because"}))
-	r.Retried, r.RetryPrompt, r.Raw = true, "Your reply was invalid: there is 10 to call", "ACTION: check\n\n--- retry ---\nACTION: call"
-	return r
+		askedAgain("Your reply was invalid: there is 10 to call",
+			attempt(2, "ACTION: call", "", "", &history.AttemptMove{Action: "CALL", Amount: ptr(0), Reason: "because"})))
 }
 
-func TestSchema2RecordsEachAttemptAndKeepsTheTextsInThePromptRows(t *testing.T) {
+func TestTheRecordHoldsEachAttemptAndThePromptRowsHoldTheTexts(t *testing.T) {
 	first := withAttempts(reply("RAISE", 30), attempt(1, "ACTION: RAISE", "", "", &history.AttemptMove{Action: "RAISE", Amount: ptr(30), Reason: "because"}))
 	record, prompts := playTable(t, abc, nil, nil, nil, []client.LLMDecisionResponse{first, retriedCall(), reply("FOLD", 0), reply("FOLD", 0)})
 
-	if record.Schema != history.SchemaV3 {
+	if record.Schema != history.Schema {
 		t.Errorf("schema %d", record.Schema)
 	}
 	a := record.Actions[1]
@@ -75,8 +74,24 @@ func TestSchema2RecordsEachAttemptAndKeepsTheTextsInThePromptRows(t *testing.T) 
 			t.Errorf("seat %+v", s)
 		}
 	}
-	if prompts[2].RawReply != "ACTION: FOLD" {
-		t.Errorf("a reply with no attempts keeps its raw text: %q", prompts[2].RawReply)
+}
+
+func TestASeatKeepsTheLastModelThatAnsweredWhenALaterTurnNamesNone(t *testing.T) {
+	gs := threeHanded(t)
+	rec := newHandRecorder(gs, "tbl_test", "", 0, "", nil)
+	for _, model := range []*string{ptr("first"), ptr("second"), nil} {
+		turn := decideLLMTurn(gs, func() (*client.LLMDecisionResponse, error) {
+			answer := withAttempts(reply("CALL", 0), attempt(1, "ACTION: call", "", "", nil))
+			answer.Attempts[0].Model = model
+			return &answer, nil
+		})
+		rec.recordDecision(gs, turn)
+	}
+	if got := rec.record.Seats[gs.CurrentPlayerIdx].Model; got != "second" {
+		t.Errorf("the seat names %q, want the last model that answered", got)
+	}
+	if got := rec.record.Actions[2].Model; got != "" {
+		t.Errorf("the turn without a model names %q", got)
 	}
 }
 
@@ -92,7 +107,7 @@ func TestAMoveTheServiceAcceptedAndTheEngineRefusedIsEngineRejected(t *testing.T
 }
 
 func TestNothingParsedIsANullParsedAndTheFallbackSaysWhy(t *testing.T) {
-	miss := withAttempts(client.LLMDecisionResponse{Status: "unparseable", Retried: true},
+	miss := withAttempts(client.LLMDecisionResponse{Status: "unparseable"},
 		attempt(1, "hmm", "no_action", "no ACTION line was found", nil),
 		attempt(2, "still hmm", "no_action", "no ACTION line was found", nil))
 	record, prompts := playTable(t, abc, nil, nil, nil, []client.LLMDecisionResponse{miss, reply("FOLD", 0)})
@@ -114,12 +129,11 @@ func TestNothingParsedIsANullParsedAndTheFallbackSaysWhy(t *testing.T) {
 
 func TestAServiceErrorKeepsTheRenderedPromptAndHasNoLatency(t *testing.T) {
 	gs := threeHanded(t)
-	rec := newHandRecorder(gs, "tbl_test", "", nil)
-	rec.beginDecision(gs, buildLLMValidActions(gs))
+	rec := newHandRecorder(gs, "tbl_test", "", 0, "", nil)
 	turn := decideLLMTurn(gs, func() (*client.LLMDecisionResponse, error) { return nil, errors.New("connection refused") })
 	turn.prompt = "Blinds 5/10 ..."
+	rec.recordDecision(gs, turn)
 	*gs = *turn.next
-	rec.endDecision(turn)
 	a := rec.record.Actions[0]
 	if a.Status != "service_error" || a.Parsed != nil || a.LatencyMs != nil || a.Error == nil || *a.Error != "connection refused" {
 		t.Errorf("%+v", a)

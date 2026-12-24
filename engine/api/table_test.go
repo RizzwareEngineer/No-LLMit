@@ -1,7 +1,6 @@
 package api
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -9,25 +8,40 @@ import (
 	"github.com/rizzwareengineer/no-LLMit/engine/client"
 	"github.com/rizzwareengineer/no-LLMit/engine/game"
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
+	"io"
+	"log"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"runtime"
+	"slices"
 
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
+	_ "time/tzdata"
 )
+
+func TestThePaceSetAtStartStretchesEveryPause(t *testing.T) {
+	if got := newFloor(Config{Pace: 0.2}, nil, nil).paced(time.Second); got != 200*time.Millisecond {
+		t.Errorf("a second at pace 0.2 takes %s", got)
+	}
+}
 
 func TestNextOpen(t *testing.T) {
 	ny, err := time.LoadLocation("America/New_York")
 	if err != nil {
-		t.Skip("no tzdata")
+		t.Fatal(err)
 	}
 	tbl := &floor{openHour: 9, closeHour: 21, hoursZone: ny}
 	cases := []struct{ now, want time.Time }{
 		{time.Date(2026, 11, 3, 22, 0, 0, 0, ny), time.Date(2026, 11, 4, 9, 0, 0, 0, ny)},
 		{time.Date(2026, 11, 3, 6, 30, 0, 0, ny), time.Date(2026, 11, 3, 9, 0, 0, 0, ny)},
 		{time.Date(2026, 11, 3, 9, 0, 0, 0, ny), time.Date(2026, 11, 4, 9, 0, 0, 0, ny)},
+		{time.Date(2027, 3, 13, 22, 0, 0, 0, ny), time.Date(2027, 3, 14, 9, 0, 0, 0, ny)},
+		{time.Date(2027, 11, 6, 22, 0, 0, 0, ny), time.Date(2027, 11, 7, 9, 0, 0, 0, ny)},
 	}
 	for _, c := range cases {
 		if got := tbl.nextOpen(c.now); !got.Equal(c.want) {
@@ -36,26 +50,140 @@ func TestNextOpen(t *testing.T) {
 	}
 }
 
-func TestSeatedPlayersWaitsForAStartingService(t *testing.T) {
-	want, calls := []string{"A", "B", "C"}, 0
-	late := func() ([]string, error) {
-		switch calls++; {
-		case calls <= 10:
-			return nil, errors.New("LLM service not reachable")
-		case calls <= 20:
-			return nil, nil
+func TestUsageSendsTheMomentsTheTableOpensAndClosesToday(t *testing.T) {
+	load := func(name string) *time.Location {
+		zone, err := time.LoadLocation(name)
+		if err != nil {
+			t.Fatal(err)
 		}
-		return want, nil
+		return zone
 	}
-	if got := seatedPlayers(late, 0); !reflect.DeepEqual(got, want) || calls != 21 {
-		t.Errorf("got %v after %d calls", got, calls)
+	ny, kolkata := load("America/New_York"), load("Asia/Kolkata")
+	for _, c := range []struct {
+		name                string
+		zone                *time.Location
+		openHour, closeHour int
+		now, opens, closes  string
+	}{
+		{"New York in winter", ny, 9, 21, "2026-11-13T15:00:00Z", "2026-11-13T14:00:00Z", "2026-11-14T02:00:00Z"},
+		{"New York in summer", ny, 9, 21, "2027-07-01T12:00:00Z", "2027-07-01T13:00:00Z", "2027-07-02T01:00:00Z"},
+		{"clocks go forward, asked before", ny, 1, 21, "2027-03-14T05:30:00Z", "2027-03-14T06:00:00Z", "2027-03-15T01:00:00Z"},
+		{"clocks go forward, asked after", ny, 1, 21, "2027-03-14T08:00:00Z", "2027-03-14T06:00:00Z", "2027-03-15T01:00:00Z"},
+		{"clocks go back, asked before", ny, 1, 21, "2027-11-07T04:30:00Z", "2027-11-07T05:00:00Z", "2027-11-08T02:00:00Z"},
+		{"clocks go back, asked after", ny, 1, 21, "2027-11-07T12:00:00Z", "2027-11-07T05:00:00Z", "2027-11-08T02:00:00Z"},
+		{"closing at 24", ny, 9, 24, "2026-11-13T15:00:00Z", "2026-11-13T14:00:00Z", "2026-11-14T05:00:00Z"},
+		{"closing at 24, clocks go forward, asked before", ny, 0, 24, "2027-03-14T05:30:00Z", "2027-03-14T05:00:00Z", "2027-03-15T04:00:00Z"},
+		{"closing at 24, clocks go forward, asked after", ny, 0, 24, "2027-03-14T08:00:00Z", "2027-03-14T05:00:00Z", "2027-03-15T04:00:00Z"},
+		{"closing at 24, clocks go back, asked before", ny, 0, 24, "2027-11-07T04:30:00Z", "2027-11-07T04:00:00Z", "2027-11-08T05:00:00Z"},
+		{"closing at 24, clocks go back, asked after", ny, 0, 24, "2027-11-07T12:00:00Z", "2027-11-07T04:00:00Z", "2027-11-08T05:00:00Z"},
+		{"Kolkata, the day after the UTC date", kolkata, 9, 21, "2026-11-13T20:00:00Z", "2026-11-14T03:30:00Z", "2026-11-14T15:30:00Z"},
+		{"just before midnight", ny, 9, 21, "2026-11-14T04:59:59Z", "2026-11-13T14:00:00Z", "2026-11-14T02:00:00Z"},
+		{"just after midnight", ny, 9, 21, "2026-11-14T05:00:00Z", "2026-11-14T14:00:00Z", "2026-11-15T02:00:00Z"},
+		{"the moment it opens", ny, 9, 21, "2026-11-13T14:00:00Z", "2026-11-13T14:00:00Z", "2026-11-14T02:00:00Z"},
+		{"the moment it closes", ny, 9, 21, "2026-11-14T02:00:00Z", "2026-11-13T14:00:00Z", "2026-11-14T02:00:00Z"},
+		{"no zone", nil, 9, 21, "2026-11-13T15:00:00Z", "", ""},
+	} {
+		at := func(s string) time.Time {
+			moment, err := time.Parse(time.RFC3339, s)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return moment
+		}
+		tbl := testTable(t)
+		tbl.floor.openHour, tbl.floor.closeHour, tbl.floor.hoursZone = c.openHour, c.closeHour, c.zone
+		body, err := json.Marshal(tbl.floor.usage(at(c.now)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got map[string]any
+		if err := json.Unmarshal(body, &got); err != nil {
+			t.Fatal(err)
+		}
+		want, open := map[string]any{"opensAt": nil, "closesAt": nil}, true
+		if c.opens != "" {
+			open = !at(c.now).Before(at(c.opens)) && at(c.now).Before(at(c.closes))
+			want["opensAt"], want["closesAt"] = float64(at(c.opens).UnixMilli()), float64(at(c.closes).UnixMilli())
+		}
+		for field, moment := range want {
+			if value, sent := got[field]; value != moment || sent != (moment != nil) {
+				t.Errorf("%s: %s is %.0f, want %.0f", c.name, field, value, moment)
+			}
+		}
+		if got["open"] != open {
+			t.Errorf("%s: open is %v, want %v", c.name, got["open"], open)
+		}
+	}
+}
+
+func TestTheLineupWaitsForAStartingService(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		want, calls := client.Lineup{Seated: abc, TurnBudget: 7 * time.Second, CallsPerTurn: 2}, 0
+		late := func() (client.Lineup, error) {
+			switch calls++; {
+			case calls <= 10:
+				return client.Lineup{}, errors.New("LLM service not reachable")
+			case calls <= 20:
+				return client.Lineup{}, nil
+			}
+			return want, nil
+		}
+		began := time.Now()
+		if got := lineup(fakeModels{seated: late}); !reflect.DeepEqual(got, want) || calls != 21 {
+			t.Errorf("got %+v after %d calls", got, calls)
+		}
+		if took := time.Since(began); took != 20*5*time.Second {
+			t.Errorf("21 calls took %v, want 5 s between two", took)
+		}
+	})
+}
+
+type answeredHere struct{ handler http.Handler }
+
+func (a answeredHere) RoundTrip(r *http.Request) (*http.Response, error) {
+	w := httptest.NewRecorder()
+	a.handler.ServeHTTP(w, r)
+	return w.Result(), nil
+}
+
+func TestAServiceThatDoesNotSayHowManyCallsATurnTakesSeatsNobodyAndIsAskedAgain(t *testing.T) {
+	for _, old := range []string{`"turn_budget_s":45`, `"turn_budget_s":45,"calls_per_turn":0`, `"turn_budget_s":45,"calls_per_turn":-2`, `"calls_per_turn":2`} {
+		missing := "calls_per_turn"
+		if !strings.Contains(old, "turn_budget_s") {
+			missing = "turn_budget_s"
+		}
+		func() {
+			defer func(network http.RoundTripper, out io.Writer) {
+				http.DefaultTransport = network
+				log.SetOutput(out)
+			}(http.DefaultTransport, log.Writer())
+			calls, rules := 0, old
+			http.DefaultTransport = answeredHere{http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				if calls++; calls > 12 {
+					rules = `"turn_budget_s":45,"calls_per_turn":2`
+				}
+				io.WriteString(w, `{"seated":["A","B","C"],`+rules+`}`)
+			})}
+			var said strings.Builder
+			log.SetOutput(&said)
+			synctest.Test(t, func(t *testing.T) {
+				began := time.Now()
+				got := lineup(client.Client{URL: "http://localhost:5001"})
+				if took := time.Since(began); got.CallsPerTurn != 2 || calls != 13 || took != time.Minute {
+					t.Errorf("%s: %+v after %d calls in %v, want the lineup of the 13th call after a minute", old, got, calls, took)
+				}
+			})
+			if !strings.Contains(said.String(), "Lineup unavailable after 12 tries") || !strings.Contains(said.String(), missing) {
+				t.Errorf("%s: the log says %q, want it to name %s", old, said.String(), missing)
+			}
+		}()
 	}
 }
 
 func TestOutage(t *testing.T) {
 	failed := client.LLMDecisionResponse{Action: "FOLD", Status: "api_error", Error: "401 Unauthorized"}
 	unreachable := client.LLMDecisionResponse{Action: "FOLD", Status: "service_error"}
-	miss := client.LLMDecisionResponse{Action: "FOLD", Status: "unparseable", Raw: "dunno"}
+	miss := client.LLMDecisionResponse{Action: "FOLD", Status: "unparseable", Attempts: []client.Attempt{attempt(1, "dunno", "no_action", "no ACTION line was found", nil)}}
 	for _, c := range []struct {
 		name   string
 		script replies
@@ -86,7 +214,7 @@ func TestVoidedHandRestoresStacksAndButton(t *testing.T) {
 	gs := game.NewGame(game.GameConfig{PlayerNames: []string{"A", "B", "C", "D"}, StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}})
 	gs.ButtonIdx = 0
 	gs.Players[3].Stack = 7
-	start := startOf(gs)
+	start := []int{1000, 1000, 1000, 7}
 	if err := gs.StartHand(); err != nil {
 		t.Fatal(err)
 	}
@@ -98,24 +226,24 @@ func TestVoidedHandRestoresStacksAndButton(t *testing.T) {
 		if err := gs.ProcessAction(game.Action{Type: typ, PlayerIdx: gs.CurrentPlayerIdx}); err != nil {
 			t.Fatal(err)
 		}
-		if gs.NeedToAdvanceStreet() {
+		if gs.IsStreetDue() {
 			gs.AdvanceStreet()
 		}
 	}
-	for gs.NeedToAdvanceStreet() {
+	for gs.IsStreetDue() {
 		gs.AdvanceStreet()
 	}
-	start.restore(gs)
+	gs.TakeBackHand()
 	for i, p := range gs.Players {
-		if p.Stack != start.stacks[i] || p.Winnings != 0 {
-			t.Errorf("%s has %d and winnings %d, want %d and 0 back", p.Name, p.Stack, p.Winnings, start.stacks[i])
+		if p.Stack != start[i] || p.Winnings != 0 {
+			t.Errorf("%s has %d and winnings %d, want %d and 0 back", p.Name, p.Stack, p.Winnings, start[i])
 		}
 	}
 	if gs.ButtonIdx != 0 {
 		t.Errorf("button %d, want 0 back", gs.ButtonIdx)
 	}
-	if len(gs.Winners) != 0 {
-		t.Errorf("winners %+v kept, so seats would show chips the hand no longer gave", gs.Winners)
+	if len(gs.Pots) != 0 {
+		t.Errorf("pots %+v kept, so seats would show chips the hand no longer gave", gs.Pots)
 	}
 	shown := ConvertGameState(gs)
 	if shown.Pot != 0 || len(shown.CommunityCards) != 0 || shown.Street != "complete" {
@@ -129,134 +257,104 @@ func TestVoidedHandRestoresStacksAndButton(t *testing.T) {
 }
 
 func TestRebuyInAVoidedHandIsFlaggedOnTheNextHand(t *testing.T) {
-	defer func(old func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error)) {
-		askLLM = old
-	}(askLLM)
 	status := "api_error"
-	askLLM = func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
+	decide := func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
 		r := reply("FOLD", 0)
 		r.Status = status
 		return &r, nil
 	}
 	tbl := testTable(t)
-	tbl.saver, tbl.dailyCallCap = &fakeSaver{}, 100
-	tbl.setPace(1e-6)
+	tbl.floor.models = fakeModels{decide: decide}
+	tbl.floor.saver, tbl.floor.dailyCallCap = &fakeSaver{}, 100
+	tbl.floor.pace = 1e-6
 	var saved []history.HandRecord
-	tbl.onSaved = func(h history.HandRecord) { saved = append(saved, h) }
+	tbl.floor.onSaved = func(h history.HandRecord) { saved = append(saved, h) }
 	tbl.gs.Players[1].Stack = 0
+	button, number := tbl.gs.ButtonIdx, tbl.gs.HandNumber
 
 	tbl.playHand(context.Background())
 	if len(saved) != 0 || tbl.gs.Players[1].Stack != tbl.cfg.startingStack() {
 		t.Fatalf("voided hand: %d saved, B has %d", len(saved), tbl.gs.Players[1].Stack)
 	}
-	var last string
-	for _, f := range tbl.hub.since(0, false).frames {
-		for _, m := range parseFrames(t, f) {
-			if m.Type == MsgGameState {
-				last = string(m.Payload)
-			}
-		}
-	}
-	if strings.Contains(last, `"winners"`) {
-		t.Errorf("the voided hand's last game_state still names winners: %s", last)
+	if row := shownRow(t, tbl.floor.hub, tbl.cfg.key()); row.State.Winners != nil || row.Notice == nil || row.Notice.Kind != NoticeOutage {
+		t.Errorf("the voided hand shows the winners %+v and the notice %+v, want no winner and the outage", row.State.Winners, row.Notice)
 	}
 	status = "ok"
 	tbl.playHand(context.Background())
-	if len(saved) != 1 || !saved[0].Seats[1].Rebought {
-		t.Errorf("next hand: %d saved, seats %+v", len(saved), saved)
+	if len(saved) != 1 || !saved[0].Seats[1].Rebought || saved[0].ButtonSeat != button || saved[0].HandNumber != number+2 {
+		t.Errorf("next hand: saved %+v, want hand %d with B rebought and the button still on seat %d", saved, number+2, button)
 	}
-}
-
-func fakeClock(tbl *Table, at time.Time) *time.Time {
-	now := at
-	tbl.now = func() time.Time { return now }
-	tbl.pause = func(d time.Duration) { now = now.Add(d) }
-	return &now
+	tbl.playHand(context.Background())
+	if len(saved) != 2 || saved[1].Seats[1].Rebought {
+		t.Errorf("the hand after it: saved %+v, want B no longer marked as rebought", saved)
+	}
 }
 
 func TestClosedTableWaitsForOpenHours(t *testing.T) {
-	ny, err := time.LoadLocation("America/New_York")
-	if err != nil {
-		t.Skip("no tzdata")
-	}
-	tbl := testTable(t)
-	tbl.openHour, tbl.closeHour, tbl.hoursZone = 9, 21, ny
-	now := fakeClock(tbl, time.Date(2026, 11, 13, 22, 30, 0, 0, ny))
-	var seen TableNoticePayload
-	var open bool
-	pause := tbl.pause
-	tbl.pause = func(d time.Duration) {
-		if seen.Kind == "" {
-			seen, open = tbl.notice, tbl.Usage().Open
+	synctest.Test(t, func(t *testing.T) {
+		ny, err := time.LoadLocation("America/New_York")
+		if err != nil {
+			t.Fatal(err)
 		}
-		pause(d)
-	}
+		tbl := testTable(t)
+		tbl.floor.openHour, tbl.floor.closeHour, tbl.floor.hoursZone = 9, 21, ny
+		time.Sleep(time.Until(time.Date(2026, 11, 13, 22, 30, 0, 0, ny)))
+		rows := watchRows(t, tbl.floor.hub)
 
-	tbl.waitForOpenHours()
-	if want := "2026-11-14T09:00:00-05:00"; seen.Kind != "closed" || seen.ReopensAt != want || open {
-		t.Errorf("while closed: notice %+v, usage open %v; want closed, reopening %s", seen, open, want)
-	}
-	if opened := time.Date(2026, 11, 14, 9, 0, 0, 0, ny); now.Before(opened) || now.Sub(opened) >= 10*time.Second {
-		t.Errorf("waited until %v, want within 10 s after %v", *now, opened)
-	}
-	if got := noticeKinds(tbl.hub); !reflect.DeepEqual(got, []string{"closed", ""}) || tbl.notice.Kind != "" {
-		t.Errorf("notices %q, left %+v; want closed then cleared", got, tbl.notice)
-	}
+		tbl.waitForOpenHours()
+		now := time.Now()
+		closed := rows(tbl)[0]
+		seen, open := *closed.Notice, tbl.floor.usage(closed.at).Open
+		if want := "2026-11-14T09:00:00-05:00"; seen.Kind != "closed" || seen.ReopensAt != want || open {
+			t.Errorf("while closed: notice %+v, usage open %v; want closed, reopening %s", seen, open, want)
+		}
+		if opened := time.Date(2026, 11, 14, 9, 0, 0, 0, ny); now.Before(opened) || now.Sub(opened) >= 10*time.Second {
+			t.Errorf("waited until %v, want within 10 s after %v", now, opened)
+		}
+		if got := noticeKinds(rows(tbl)); got != "closed," || tbl.notice.Kind != "" {
+			t.Errorf("notices %q, left %+v; want closed then cleared", got, tbl.notice)
+		}
+	})
 }
 
-func TestAllInRunOutDealsAStreetPerPause(t *testing.T) {
-	defer func(old func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error)) {
-		askLLM = old
-	}(askLLM)
-	askLLM = func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
-		r := reply("ALL_IN", 0)
-		return &r, nil
-	}
-	tbl := testTable(t)
-	tbl.saver, tbl.dailyCallCap = &fakeSaver{}, 100
-	tbl.setPace(1e-6)
+func TestAllInRunOutDealsAStreetPerPauseAndEndsWithoutAnother(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		decide := func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
+			r := reply("ALL_IN", 0)
+			return &r, nil
+		}
+		tbl := testTable(t)
+		tbl.floor.models = fakeModels{decide: decide}
+		tbl.floor.saver, tbl.floor.dailyCallCap = &fakeSaver{}, 100
+		tbl.floor.pace = 1e-6
 
-	tbl.playHand(context.Background())
-	var streets []string
-	chances := map[string][]int{}
-	for _, f := range tbl.hub.since(0, false).frames {
-		for _, m := range parseFrames(t, f) {
-			var s struct {
-				Street         string
-				CommunityCards []string
-				Players        []struct{ WinChance *int }
-			}
-			if m.Type != MsgGameState || json.Unmarshal(m.Payload, &s) != nil {
+		rows := watchRows(t, tbl.floor.hub)
+		tbl.playHand(context.Background())
+		var streets []string
+		for _, r := range rows(tbl) {
+			s := r.State
+			if !s.RunOut && s.Street != "complete" {
 				continue
 			}
 			street := fmt.Sprintf("%s %d", s.Street, len(s.CommunityCards))
-			var shown []int
-			for _, p := range s.Players {
+			streets = append(streets, street)
+			total := 0
+			for i, p := range s.Players {
+				if stillIn := s.RunOut && p.Status != "folded"; stillIn != (p.WinChance != nil) {
+					t.Errorf("%s: seat %d is %s and shows a chance: %t, want %t", street, i, p.Status, p.WinChance != nil, stillIn)
+				}
 				if p.WinChance != nil {
-					shown = append(shown, *p.WinChance)
+					total += *p.WinChance
 				}
 			}
-			if shown != nil {
-				street += " chances"
-				chances[street] = shown
-			}
-			if len(streets) == 0 || streets[len(streets)-1] != street {
-				streets = append(streets, street)
+			if s.RunOut && total != 100 {
+				t.Errorf("%s: the chances sum to %d, want 100", street, total)
 			}
 		}
-	}
-	if want := []string{"preflop 0", "preflop 0 chances", "flop 3", "flop 3 chances", "turn 4", "turn 4 chances", "river 5", "river 5 chances", "complete 5"}; !reflect.DeepEqual(streets, want) {
-		t.Errorf("game_states went %q, want %q", streets, want)
-	}
-	for street, c := range chances {
-		total := 0
-		for _, n := range c {
-			total += n
+		if want := []string{"preflop 0", "flop 3", "turn 4", "river 5", "complete 5"}; !reflect.DeepEqual(streets, want) {
+			t.Errorf("at each pause and at the end the table showed %q, want %q", streets, want)
 		}
-		if len(c) < 2 || total != 100 {
-			t.Errorf("%s: chances %v, want the seats still in summing to 100", street, c)
-		}
-	}
+	})
 }
 
 func TestParseTables(t *testing.T) {
@@ -297,24 +395,21 @@ func allRunning(cfgs []tableConfig) []tableConfig {
 }
 
 func testTables(cfgs ...tableConfig) ([]*Table, *hub) {
-	h, f := newHubFor(len(cfgs)), &floor{dailyCallCap: 1000}
-	f.setPace(1e-6)
+	f := newFloor(Config{DailyCallCap: 1000, Pace: 1e-6}, fakeModels{}, &fakeSaver{})
+	f.lineup = client.Lineup{CallsPerTurn: 2}
+	f.onSaved = func(history.HandRecord) {}
 	var out []*Table
 	for i, cfg := range cfgs {
-		tbl := NewTable(h, f, cfg, i, &fakeSaver{}, nil)
+		tbl := NewTable(f, cfg, i)
 		tbl.seatLineup([]string{"A", "B", "C"})
-		fakeClock(tbl, time.Date(2026, 11, 13, 12, 0, 0, 0, time.UTC))
 		out = append(out, tbl)
 	}
-	return out, h
+	return out, f.hub
 }
 
 func TestTablesDealAtOnceAndNeverWaitOnEachOther(t *testing.T) {
-	defer func(old func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error)) {
-		askLLM = old
-	}(askLLM)
 	release := make(chan struct{})
-	askLLM = func(req client.DecisionRequest, _ time.Duration) (*client.LLMDecisionResponse, error) {
+	decide := func(req client.DecisionRequest, _ time.Duration) (*client.LLMDecisionResponse, error) {
 		if req.BigBlind == 100 {
 			<-release
 		}
@@ -322,17 +417,17 @@ func TestTablesDealAtOnceAndNeverWaitOnEachOther(t *testing.T) {
 		return &r, nil
 	}
 	tables, h := testTables(tableConfig{1, 2, 100, false}, tableConfig{50, 100, 100, false})
-	saved := make([]chan history.HandRecord, 2)
+	tables[0].floor.models = fakeModels{decide: decide}
+	saved := []chan history.HandRecord{make(chan history.HandRecord, 10), make(chan history.HandRecord, 10)}
+	tables[0].floor.onSaved = func(r history.HandRecord) {
+		select {
+		case saved[slices.IndexFunc(tables, func(tbl *Table) bool { return tbl.id == r.TableID })] <- r:
+		default:
+		}
+	}
 	done := make(chan struct{})
 	var wg sync.WaitGroup
-	for i, tbl := range tables {
-		saved[i] = make(chan history.HandRecord, 10)
-		tbl.onSaved = func(r history.HandRecord) {
-			select {
-			case saved[i] <- r:
-			default:
-			}
-		}
+	for _, tbl := range tables {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -367,22 +462,18 @@ func TestTablesDealAtOnceAndNeverWaitOnEachOther(t *testing.T) {
 	if r.TableKey != "50-100-100bb" || r.Config.BigBlind != 100 || r.TableID == tables[0].id {
 		t.Errorf("50/100 hand: key %q, big blind %d, session %s", r.TableKey, r.Config.BigBlind, r.TableID)
 	}
-	snap := h.since(0, true)
 	for _, tbl := range tables {
-		s := snap.tables[tbl.cfg.key()]
-		if s == nil || s.State.Stakes.BigBlind != tbl.cfg.BigBlind || s.State.HandNumber < 1 {
-			t.Errorf("%s: snapshot %+v", tbl.cfg.key(), s)
+		s := shownRow(t, h, tbl.cfg.key())
+		if s.State.Stakes.BigBlind != tbl.cfg.BigBlind || s.State.HandNumber < 1 {
+			t.Errorf("%s: row %+v", tbl.cfg.key(), s)
 		}
 	}
 }
 
 func TestWithTheDefaultTablesOnlyFiveTenDealsCallsTheModelsAndSaves(t *testing.T) {
-	defer func(old func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error)) {
-		askLLM = old
-	}(askLLM)
 	var mu sync.Mutex
 	asked := map[int]int{}
-	askLLM = func(req client.DecisionRequest, _ time.Duration) (*client.LLMDecisionResponse, error) {
+	decide := func(req client.DecisionRequest, _ time.Duration) (*client.LLMDecisionResponse, error) {
 		mu.Lock()
 		asked[req.BigBlind]++
 		mu.Unlock()
@@ -390,13 +481,12 @@ func TestWithTheDefaultTablesOnlyFiveTenDealsCallsTheModelsAndSaves(t *testing.T
 		return &r, nil
 	}
 	tables, h := testTables(defaultTables...)
+	tables[0].floor.models = fakeModels{decide: decide}
 	saved := make(chan string, 64)
-	for _, tbl := range tables {
-		tbl.onSaved = func(r history.HandRecord) {
-			select {
-			case saved <- r.TableKey:
-			default:
-			}
+	tables[0].floor.onSaved = func(r history.HandRecord) {
+		select {
+		case saved <- r.TableKey:
+		default:
 		}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -424,11 +514,8 @@ func TestWithTheDefaultTablesOnlyFiveTenDealsCallsTheModelsAndSaves(t *testing.T
 	if len(asked) != 1 || asked[10] == 0 {
 		t.Errorf("model calls by big blind %v, want only 5/10's", asked)
 	}
-	b, err := h.since(0, true).snapshotFrame()
-	if err != nil {
-		t.Fatal(err)
-	}
-	raw := string(b)
+	first := h.since(0, true, false)
+	raw := plainOf(first)
 	at := -1
 	for _, c := range defaultTables {
 		i := strings.Index(raw, `"`+c.key()+`":{`)
@@ -437,104 +524,31 @@ func TestWithTheDefaultTablesOnlyFiveTenDealsCallsTheModelsAndSaves(t *testing.T
 		}
 		at = i
 	}
-	var snap struct {
-		Tables map[string]struct {
-			Off           bool `json:"off"`
-			StartingStack int  `json:"startingStack"`
-			State         struct {
-				HandNumber int               `json:"handNumber"`
-				Players    []json.RawMessage `json:"players"`
-				Stakes     StakesPayload     `json:"stakes"`
-			} `json:"state"`
-		}
-	}
-	if err := json.Unmarshal(parseFrames(t, b)[0].Payload, &snap); err != nil {
-		t.Fatal(err)
-	}
+	shown := received(t, first)[0].Tables
 	for i, c := range defaultTables {
-		s, ok := snap.Tables[c.key()]
-		hands := len(tables[i].saver.(*fakeSaver).saved)
+		s, ok := shown[c.key()]
+		hands := 0
+		for _, hand := range tables[0].floor.saver.(*fakeSaver).saved {
+			if strings.HasPrefix(hand, tables[i].id+"-") {
+				hands++
+			}
+		}
 		if c.key() == live {
 			if !ok || s.Off || s.State.HandNumber < 1 || len(s.State.Players) != 3 || hands == 0 {
-				t.Errorf("%s: in the snapshot %v, off %v, hand #%d, %d seated, %d hands saved; want running, dealing, saving", c.key(), ok, s.Off, s.State.HandNumber, len(s.State.Players), hands)
+				t.Errorf("%s: in the first update %v, off %v, hand #%d, %d seated, %d hands saved; want running, dealing, saving", c.key(), ok, s.Off, s.State.HandNumber, len(s.State.Players), hands)
 			}
 			continue
 		}
 		if !ok || !s.Off || s.State.HandNumber != 0 || len(s.State.Players) != 0 || len(tables[i].seated) != 0 || hands != 0 || s.State.Stakes != (StakesPayload{c.SmallBlind, c.BigBlind}) || s.StartingStack != c.startingStack() {
-			t.Errorf("%s: in the snapshot %v, off %v, hand #%d, %d seated, lineup %v, %d hands saved, stakes %+v, starting stack %d; want not running, its stakes, no hand, nobody seated, nothing saved", c.key(), ok, s.Off, s.State.HandNumber, len(s.State.Players), tables[i].seated, hands, s.State.Stakes, s.StartingStack)
+			t.Errorf("%s: in the first update %v, off %v, hand #%d, %d seated, lineup %v, %d hands saved, stakes %+v, starting stack %d; want not running, its stakes, no hand, nobody seated, nothing saved", c.key(), ok, s.Off, s.State.HandNumber, len(s.State.Players), tables[i].seated, hands, s.State.Stakes, s.StartingStack)
 		}
 	}
-}
-
-type sharedClock struct {
-	mu      sync.Mutex
-	turned  *sync.Cond
-	at      time.Time
-	active  int
-	paused  int
-	step    time.Duration
-	moments int
-}
-
-func (c *sharedClock) now() time.Time {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.at
-}
-
-func (c *sharedClock) pause(d time.Duration) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	moment := c.moments
-	c.paused++
-	c.step = max(c.step, d)
-	c.moveIfAllPaused()
-	for moment == c.moments {
-		c.turned.Wait()
-	}
-}
-
-func (c *sharedClock) leave() {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.active--
-	c.moveIfAllPaused()
-}
-
-func (c *sharedClock) moveIfAllPaused() {
-	if c.paused > 0 && c.paused == c.active {
-		c.at, c.paused, c.step = c.at.Add(c.step), 0, 0
-		c.moments++
-		c.turned.Broadcast()
-	}
-}
-
-func onClock(tables []*Table, at time.Time) *sharedClock {
-	c := &sharedClock{at: at, active: len(tables)}
-	c.turned = sync.NewCond(&c.mu)
-	for _, tbl := range tables {
-		tbl.now, tbl.pause = c.now, c.pause
-	}
-	return c
-}
-
-func tableNotices(t *testing.T, h *hub, key string) []TableNoticePayload {
-	var notices []TableNoticePayload
-	for _, f := range h.since(0, false).frames {
-		for _, m := range parseFrames(t, f) {
-			var n TableNoticePayload
-			if m.Table == key && m.Type == MsgTableNotice && json.Unmarshal(m.Payload, &n) == nil {
-				notices = append(notices, n)
-			}
-		}
-	}
-	return notices
 }
 
 func TestTablesNeverGoPastTheSharedCap(t *testing.T) {
-	for _, retried := range []bool{true, false} {
+	for _, made := range []int{2, 1} {
 		tables, _ := testTables(defaultTables...)
-		tables[0].dailyCallCap = 9
+		tables[0].floor.dailyCallCap = 9
 		f := tables[0].floor
 		var wg sync.WaitGroup
 		var mu sync.Mutex
@@ -544,18 +558,18 @@ func TestTablesNeverGoPastTheSharedCap(t *testing.T) {
 			go func() {
 				defer wg.Done()
 				for {
-					if tbl.reserve("2026-11-13") {
+					if day, ok := f.reserve(tbl.cfg.key()); ok {
 						mu.Lock()
 						turns[tbl.cfg.key()]++
 						mu.Unlock()
-						tbl.settle("2026-11-13", retried)
+						f.settle(day, tbl.cfg.key(), made)
 					}
-					f.mu.Lock()
+					f.countsMu.Lock()
 					if f.calls > f.dailyCallCap || f.calls+f.held > f.dailyCallCap {
 						over++
 					}
-					spent := f.held == 0 && f.calls+callsPerTurn > f.dailyCallCap
-					f.mu.Unlock()
+					spent := f.held == 0 && f.calls+f.lineup.CallsPerTurn > f.dailyCallCap
+					f.countsMu.Unlock()
 					if spent {
 						return
 					}
@@ -568,68 +582,72 @@ func TestTablesNeverGoPastTheSharedCap(t *testing.T) {
 		for _, c := range turns {
 			n += c
 		}
-		want := map[bool]int{true: 4, false: 8}[retried]
+		want := map[int]int{2: 4, 1: 8}[made]
 		if over > 0 || n != want || f.calls != 8 || f.held != 0 {
-			t.Errorf("retried %v: %d turns, %d calls, %d held, past the cap %d times; want %d turns, 8 calls", retried, n, f.calls, f.held, over, want)
+			t.Errorf("%d calls a turn: %d turns, %d calls, %d held, past the cap %d times; want %d turns, 8 calls", made, n, f.calls, f.held, over, want)
 		}
 	}
 }
 
 func TestCapStopsAndResumesEveryTable(t *testing.T) {
-	tables, h := testTables(allRunning(defaultTables)...)
-	for _, tbl := range tables {
-		seat(tbl)
-	}
-	clock := onClock(tables, time.Date(2026, 11, 13, 23, 59, 0, 0, time.UTC))
-	f := tables[0].floor
-	f.dailyCallCap, f.calls, f.callsDay = 8, 7, "2026-11-13"
+	for _, day := range []string{"2026-11-14", "2027-03-14", "2027-03-15", "2027-11-07", "2027-11-08"} {
+		midnight, err := time.Parse(time.DateOnly, day)
+		if err != nil {
+			t.Fatal(err)
+		}
+		synctest.Test(t, func(t *testing.T) {
+			tables, _ := testTables(allRunning(defaultTables)...)
+			for _, tbl := range tables {
+				seat(tbl)
+			}
+			time.Sleep(time.Until(midnight.Add(-5 * time.Second)))
+			f := tables[0].floor
+			f.dailyCallCap, f.calls, f.callsDay = 8, 7, utcDay(time.Now())
 
-	var wg sync.WaitGroup
-	resumed := make([]time.Time, len(tables))
-	days := make([]string, len(tables))
-	for i, tbl := range tables {
-		wg.Add(1)
-		go func() { defer wg.Done(); days[i] = tbl.waitForBudget(); resumed[i] = tbl.now(); clock.leave() }()
-	}
-	wg.Wait()
-	midnight := time.Date(2026, 11, 14, 0, 0, 0, 0, time.UTC)
-	for i, tbl := range tables {
-		key := tbl.cfg.key()
-		if got := tableNotices(t, h, key); len(got) != 2 || got[0].Kind != "cap" || got[0].ReopensAt != "2026-11-14T00:00:00Z" || got[1].Kind != "" {
-			t.Errorf("%s: notices %+v, want cap reopening at midnight UTC, then cleared", key, got)
-		}
-		if snap := h.since(0, true).tables[key]; snap == nil || snap.Notice != nil || days[i] != "2026-11-14" {
-			t.Errorf("%s: snapshot notice %+v, budget day %q", key, snap.Notice, days[i])
-		}
-		if !resumed[i].Equal(midnight) {
-			t.Errorf("%s resumed at %v, want at the first poll after midnight, %v, with every other table", key, resumed[i], midnight)
-		}
-	}
-	if f.calls != 4 || f.held != 4 || f.callsDay != "2026-11-14" {
-		t.Errorf("%d calls and %d held on %s, want the four turns' 4 and 4 on 2026-11-14", f.calls, f.held, f.callsDay)
-	}
-	for i, tbl := range tables {
-		tbl.settle(days[i], true)
-	}
-	if f.calls != 8 || f.reserve("2026-11-14", "") {
-		t.Errorf("%d calls after four retried turns; another turn could start past the cap of 8", f.calls)
+			seen := watchRows(t, f.hub)
+			var wg sync.WaitGroup
+			resumed := make([]time.Time, len(tables))
+			days := make([]string, len(tables))
+			for i, tbl := range tables {
+				wg.Add(1)
+				go func() { defer wg.Done(); days[i] = tbl.waitForBudget(); resumed[i] = time.Now() }()
+			}
+			wg.Wait()
+			for i, tbl := range tables {
+				key := tbl.cfg.key()
+				if rows := seen(tbl); noticeKinds(rows) != "cap," || rows[0].Notice.ReopensAt != day+"T00:00:00Z" || days[i] != day {
+					t.Errorf("%s: notices %q, the first %+v, budget day %q; want cap reopening at midnight UTC, then cleared", key, noticeKinds(rows), rows[0].Notice, days[i])
+				}
+				if !resumed[i].Equal(midnight.Add(5 * time.Second)) {
+					t.Errorf("%s resumed at %v, want 10 s after it stopped, 5 s into %s, with every other table", key, resumed[i], day)
+				}
+			}
+			if f.calls != 4 || f.held != 4 || f.callsDay != day {
+				t.Errorf("%d calls and %d held on %s, want the four turns' 4 and 4 on %s", f.calls, f.held, f.callsDay, day)
+			}
+			if _, ok := f.reserve(""); ok {
+				t.Error("a fifth turn started")
+			}
+			for i, tbl := range tables {
+				f.settle(days[i], tbl.cfg.key(), 2)
+			}
+			if _, ok := f.reserve(""); f.calls != 8 || ok {
+				t.Errorf("%d calls after four retried turns; another turn could start past the cap of 8", f.calls)
+			}
+		})
 	}
 }
 
-func TestSnapshotHasEveryTable(t *testing.T) {
+func TestTheFirstUpdateHasEveryTable(t *testing.T) {
 	tables, h := testTables(allRunning(defaultTables)...)
 	for _, tbl := range tables {
 		tbl.startGame()
 	}
-	for n := 1; n <= 3; n++ {
-		b := []byte(fmt.Sprintf(`{"hands":%d,"models":[]}`, n))
-		h.publish("5-10-200bb", nil, b, ServerMessage{Type: MsgTableStats, Payload: json.RawMessage(b)})
+	for _, kind := range []NoticeKind{NoticeCap, NoticeOutage, NoticeSaving} {
+		tables[1].setNotice(TableNoticePayload{Kind: kind})
 	}
-	b, err := h.since(0, true).snapshotFrame()
-	if err != nil {
-		t.Fatal(err)
-	}
-	raw := string(b)
+	first := h.since(0, true, false)
+	raw := plainOf(first)
 	at := -1
 	for _, c := range defaultTables {
 		i := strings.Index(raw, `"`+c.key()+`":{`)
@@ -638,25 +656,24 @@ func TestSnapshotHasEveryTable(t *testing.T) {
 		}
 		at = i
 	}
-	var snap struct{ Tables map[string]tableSnap }
-	json.Unmarshal(parseFrames(t, b)[0].Payload, &snap)
+	shown := received(t, first)[0].Tables
 	for _, c := range defaultTables {
-		s := snap.Tables[c.key()]
+		s := shown[c.key()]
 		if s.StartingStack != c.startingStack() || s.State.Stakes != (StakesPayload{c.SmallBlind, c.BigBlind}) || s.State.Players[0].Stack != c.startingStack() {
 			t.Errorf("%s: %+v", c.key(), s)
 		}
 	}
-	if got := string(snap.Tables["5-10-200bb"].Stats); got != `{"hands":3,"models":[]}` {
-		t.Errorf("5/10 table_stats in the snapshot: %s, want the latest of three", got)
+	if got := shown["5-10-200bb"].Notice; got == nil || got.Kind != NoticeSaving {
+		t.Errorf("5/10 notice in the first update: %+v, want the latest of three", got)
 	}
-	if s := snap.Tables["1-2-200bb"]; s.Stats != nil || s.State.Players[0].Name != "A" || snap.Tables["5-10-200bb"].State.Players[0].Name != "B" {
-		t.Errorf("1/2: stats %s, seats rotated per table: %s then %s", s.Stats, s.State.Players[0].Name, snap.Tables["5-10-200bb"].State.Players[0].Name)
+	if s := shown["1-2-200bb"]; s.Notice != nil || s.State.Players[0].Name != "A" || shown["5-10-200bb"].State.Players[0].Name != "B" {
+		t.Errorf("1/2: notice %+v, seats rotated per table: %s then %s", s.Notice, s.State.Players[0].Name, shown["5-10-200bb"].State.Players[0].Name)
 	}
-	if _, err := tables[3].dealHand(); err != nil {
+	if err := tables[3].dealHand(); err != nil {
 		t.Fatal(err)
 	}
-	if b, _ := h.since(0, true).snapshotFrame(); !strings.Contains(string(b), `"buttonCards":[]`) {
-		t.Errorf("a table dealing its hand sends no empty button cards list: %s", b)
+	if raw := plainOf(h.since(0, true, false)); !strings.Contains(raw, `"buttonCards":[]`) {
+		t.Errorf("a table dealing its hand sends no empty button cards list: %s", raw)
 	}
 }
 
@@ -668,50 +685,38 @@ func seat(tbl *Table) {
 	})
 }
 
-func TestStreamAwayForOneTablesRingResumesByReplayWithEveryTablePublishing(t *testing.T) {
-	tables, h := testTables(allRunning(defaultTables)...)
-	for _, tbl := range tables {
-		tbl.startGame()
-	}
-	last := h.since(0, true).seq
-	for range ringSize {
-		for _, tbl := range tables {
-			tbl.mu.Lock()
-			tbl.publish(ServerMessage{Type: MsgGameState})
-			tbl.mu.Unlock()
+func TestAFinishedHandSaysWhenTheNextOneIsDealt(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		decide := func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
+			r := reply("FOLD", 0)
+			return &r, nil
 		}
-	}
-	v := h.since(last, false)
-	if v.snap {
-		t.Fatalf("%d frames behind (%d tables x %d): a snapshot, want the frames replayed", v.seq-last, len(tables), ringSize)
-	}
-	if want := int(v.seq - last); len(v.frames) != want || want != len(tables)*ringSize {
-		t.Fatalf("replayed %d frames, want %d (%d tables x %d)", len(v.frames), want, len(tables), ringSize)
-	}
-	next, perTable := last+1, map[string]int{}
-	for _, f := range v.frames {
-		var m struct {
-			Seq   uint64 `json:"seq"`
-			Table string `json:"table"`
-		}
-		if err := json.Unmarshal(bytes.TrimSuffix(bytes.TrimPrefix(f, []byte("data: ")), []byte("\n\n")), &m); err != nil {
+		tbl := testTable(t)
+		tbl.floor.models = fakeModels{decide: decide}
+		tbl.floor.pace = 0.1
+		tbl.gs = game.NewGame(game.GameConfig{PlayerNames: []string{"A", "B", "C"}, StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}})
+		if err := tbl.dealHand(); err != nil {
 			t.Fatal(err)
 		}
-		if m.Seq != next {
-			t.Fatalf("frame seq %d, want %d: a frame lost or out of order", m.Seq, next)
+		rows := watchRows(t, tbl.floor.hub)
+		tbl.playStreets()
+		end := time.Now()
+		for _, r := range rows(tbl) {
+			want := int64(0)
+			if r.State.Street == "complete" {
+				want = tbl.nextHandAt.UnixMilli()
+			}
+			if r.State.NextHandAt != want {
+				t.Errorf("%s: the next hand is dealt at %d, want %d", r.State.Street, r.State.NextHandAt, want)
+			}
 		}
-		next++
-		perTable[m.Table]++
-	}
-	for _, tbl := range tables {
-		if n := perTable[tbl.cfg.key()]; n != ringSize {
-			t.Errorf("%s: %d frames replayed, want %d", tbl.cfg.key(), n, ringSize)
+		if left := tbl.nextHandAt.Sub(end); left < nextHandDelay/10 || left > (postActionDelay+nextHandDelay)/10 {
+			t.Errorf("the next hand is %v away", left)
 		}
-	}
-	tables[0].mu.Lock()
-	tables[0].publish(ServerMessage{Type: MsgGameState})
-	tables[0].mu.Unlock()
-	if v := h.since(last, false); !v.snap {
-		t.Fatalf("%d frames behind a ring of %d: no snapshot", v.seq-last, len(h.ring))
-	}
+		tbl.nextHandAt = time.Now()
+		tbl.publish()
+		if at := shownRow(t, tbl.floor.hub, tbl.cfg.key()).State.NextHandAt; at != 0 {
+			t.Errorf("a moment that has passed is sent: %d", at)
+		}
+	})
 }
