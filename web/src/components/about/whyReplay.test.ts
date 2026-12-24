@@ -93,7 +93,7 @@ describe('the lines beside the table', () => {
     expect(at.display).toMatchObject({ phase: 'reasoning', action: 'ALL_IN', amount: 0 });
     const after = whyFrames(h, beats[stop + 1]).reduce<Tables>((t, m) => applyTables(t, m, 0), {})[h.table];
     const p = after.gameState!.players[d.playerIdx], was = at.gameState!.players[d.playerIdx];
-    expect(p.lastAction).toBe('ALL-IN');
+    expect(p.lastAction).toBe('ALL_IN');
     expect(p.lastAmount ?? 0).toBe(0);
     expect(p.acted).toBe(true);
     expect(was.stack - p.stack).toBe(1205);

@@ -1,9 +1,11 @@
+import ast
+
 import pyarrow.parquet as pq
 import pytest
 
 import export
-from checks import check_seats
-from conftest import run_export, saved_record, scripted
+from checks import NO_ANSWER, check_seats
+from conftest import HERE, run_export, saved_record, scripted
 from replay import replay
 from rows import Refused
 
@@ -206,3 +208,10 @@ def test_a_bad_day_stops_the_whole_export_and_names_the_day(tmp_path, capsys):
     hand(hands, LAST_DAY)["actions"][2]["to_call"] = 11
     err = refused(tmp_path, capsys, hands, prompts, systems)
     assert f"day 2026-12-03: {LAST_DAY}-03: the replay has 30 to call, the record 11" in err
+
+
+def test_the_model_service_and_the_exporter_name_the_same_calls_without_an_answer():
+    service = ast.parse((HERE.parent.parent / "llm" / "decide.py").read_text())
+    named = {node.targets[0].id: node.value for node in service.body
+             if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name)}
+    assert ast.literal_eval(named["NO_ANSWER"]) == NO_ANSWER

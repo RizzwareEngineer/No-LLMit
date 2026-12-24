@@ -1,12 +1,12 @@
 package stats
 
 import (
-	"maps"
 	"math"
 	"slices"
 	"time"
 	"unique"
 
+	"github.com/rizzwareengineer/no-LLMit/engine/game"
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
 )
 
@@ -14,15 +14,13 @@ type Hand struct {
 	ID        string
 	StartedAt time.Time
 	TableKey  unique.Handle[string]
-	BigBlind  int
+	blind     int
 	totalPot  int
 	totalWon  float64
 	seats     []seatFacts
 }
 
-func (h *Hand) blind() int { return max(h.BigBlind, 1) }
-
-func (h *Hand) inBlinds(chips float64) float64 { return chips / float64(h.blind()) }
+func (h *Hand) inBlinds(chips float64) float64 { return chips / float64(h.blind) }
 
 func (h *Hand) wonFrom(s, other *seatFacts) float64 {
 	if s.net > 0 == (other.net > 0) || s.net == 0 || other.net == 0 {
@@ -74,7 +72,7 @@ func (f *facts) set(x facts, on bool) {
 }
 
 func Project(h history.HandRecord) Hand {
-	out := Hand{ID: h.HandID, StartedAt: h.StartedAt, TableKey: unique.Make(h.TableKey), BigBlind: h.Config.BigBlind}
+	out := Hand{ID: h.HandID, StartedAt: h.StartedAt, TableKey: unique.Make(h.TableKey), blind: max(h.Config.BigBlind, 1)}
 	out.seats = make([]seatFacts, len(h.Seats))
 	bySeat := make(map[int]*seatFacts, len(h.Seats))
 	for i, s := range h.Seats {
@@ -103,6 +101,7 @@ func (h *Hand) settle(rec history.HandRecord, bySeat map[int]*seatFacts) {
 		}
 	}
 	for _, p := range rec.Result.Pots {
+		h.totalPot += p.Amount
 		for _, winner := range p.WinnerSeats {
 			if s := bySeat[winner]; s != nil {
 				s.set(factWonPot, true)
@@ -112,18 +111,6 @@ func (h *Hand) settle(rec history.HandRecord, bySeat map[int]*seatFacts) {
 	for _, n := range rec.Result.Net {
 		h.totalWon += float64(max(n, 0))
 	}
-	h.totalPot = calledPot(slices.Sorted(maps.Values(contributions(rec))))
-}
-
-func calledPot(put []int) int {
-	total := 0
-	for _, c := range put {
-		total += c
-	}
-	if n := len(put); n > 1 {
-		total -= put[n-1] - put[n-2]
-	}
-	return total
 }
 
 type reader struct {
@@ -231,10 +218,5 @@ func putsChipsIn(a *history.ActionRecord) bool {
 }
 
 func checkLegal(a *history.ActionRecord) bool {
-	for _, l := range a.LegalActions {
-		if l.Type == "CHECK" {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(a.LegalActions, func(l game.LegalAction) bool { return l.Type == "CHECK" })
 }

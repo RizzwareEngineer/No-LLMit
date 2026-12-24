@@ -16,22 +16,22 @@ func WinChances(holes [][]game.Card, board []game.Card) []int {
 	for i := range all {
 		all[i] = i
 	}
-	return Percents(expectedWinnings(holes, board, []game.Pot{{Amount: 1, EligiblePlayers: all}}))
+	return percents(expectedWinnings(holes, board, []game.Pot{{Amount: 1, EligiblePlayers: all}}))
 }
 
-func Percents(shares []float64) []int {
+func percents(shares []float64) []int {
 	out := make([]int, len(shares))
 	total := 0.0
 	for _, s := range shares {
-		total += max(s, 0)
+		total += s
 	}
-	if total <= 0 {
+	if total == 0 {
 		return out
 	}
 	rest := make([]float64, len(shares))
 	sum := 0
 	for i, s := range shares {
-		exact := 100 * max(s, 0) / total
+		exact := 100 * s / total
 		out[i] = int(math.Floor(exact))
 		if exact > 0 && out[i] == 0 {
 			out[i] = 1

@@ -85,7 +85,7 @@ const EASING = [
 
 const WIN_LOSS = "15,\\s*123,\\s*108|200,\\s*50,\\s*50|224,\\s*62,\\s*62|#0f7b6c|#c83232|#e03e3e|\\b(text|border)-(green|emerald)-[0-9]|\\bbg-(green|emerald)-(50|100)\\b";
 const INK_SHADE = "rgba?\\((55,\\s*53,\\s*47|15,\\s*15,\\s*15)\\b|var\\(--(color-)?(win|loss)\\)";
-const ANY_COLOUR = "\\b(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\\(|#([0-9a-f]{3,4}){1,2}(?![\\w-])";
+const ANY_COLOUR = "\\b(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\\(|#([0-9a-f]{3,4}){1,2}(?![a-z0-9-])";
 const COLOUR_MESSAGE = "No typed colour: the names stand in the @theme of app/globals.css (text-ink, bg-accent/6, shadow-panel), and in lib/tokens.ts for code that reads a value (INK, WIN, netColor).";
 const noColour = (...kinds) => [
   { selector: `Literal[value=/${kinds.join("|")}/i]`, message: COLOUR_MESSAGE },

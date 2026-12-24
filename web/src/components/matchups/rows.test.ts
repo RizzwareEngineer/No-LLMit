@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { type ModelStats, noHandsRow } from '@/lib/stats';
 import { INK, LOSS, MUTED, WIN } from '@/lib/tokens';
-import { bestOpponent, matchupsOf, nextPlace } from './rows';
+import { bestOpponent, matchupOrder, matchupsOf, nextPlace } from './rows';
 
 const BB = 10;
 type Vs = Record<string, [hands: number, chips: number, pots?: number | null]>;
@@ -83,5 +83,25 @@ describe('the arrow keys in Matchups', () => {
     expect(nextPlace('ArrowUp', 1, 0, 4)).toBeNull();
     expect(nextPlace('ArrowRight', 2, 3, 4)).toBeNull();
     expect(nextPlace('Enter', 0, 1, 4)).toBeNull();
+  });
+});
+
+describe('the Matchups grid', () => {
+  const row = (name: string, figures: Partial<ModelStats>) => ({ ...noHandsRow(name), ...figures, name });
+  const names = (ms: ModelStats[]) => ms.map(m => m.name);
+  const ROWS = [row('A', { hands: 900, bb100: 12.5 }), row('B', { hands: 300, bb100: -40 }), row('C', { hands: 1200, bb100: 30 }), row('D', { hands: 40, bb100: 300 })];
+
+  it('orders its rows and columns by bb/100, highest first, keeps ties and models with no hands in the order they came without seats, and leaves its input as it was', () => {
+    expect(names(matchupOrder(ROWS))).toEqual(['D', 'C', 'A', 'B']);
+    expect(names(ROWS)).toEqual(['A', 'B', 'C', 'D']);
+    expect(names(matchupOrder([row('X', { hands: 5, bb100: 1 }), row('Y', { hands: 5, bb100: 1 }), row('Z', { hands: 5, bb100: 2 })]))).toEqual(['Z', 'X', 'Y']);
+    expect(names(matchupOrder([row('N', { bb100: 9 }), row('M', {}), row('C', ROWS[2])]))).toEqual(['C', 'N', 'M']);
+  });
+
+  it('puts models with no hands after every model with hands, in seat order whatever their bb/100, and the unseated after them in the order they came', () => {
+    const seats = ['Q', 'D', 'P', 'A', 'R', 'B'];
+    const field = [row('R', { bb100: 50 }), row('A', ROWS[0]), row('P', { bb100: 0 }), row('B', ROWS[1]), row('Q', { bb100: -5 }), row('D', ROWS[3])];
+    expect(names(matchupOrder(field, seats))).toEqual(['D', 'A', 'B', 'Q', 'P', 'R']);
+    expect(names(matchupOrder([row('Z', {}), row('Y', {}), row('X', {}), row('W', { hands: 1, bb100: -9 })], ['X']))).toEqual(['W', 'X', 'Z', 'Y']);
   });
 });

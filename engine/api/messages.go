@@ -26,16 +26,16 @@ type TablePayload struct {
 }
 
 type TurnPayload struct {
-	Turn         int                   `json:"turn"`
-	PlayerIdx    int                   `json:"playerIdx"`
-	PlayerName   string                `json:"playerName"`
-	BudgetMs     int                   `json:"budgetMs"`
-	StartedAt    int64                 `json:"startedAt"`
-	LegalActions []game.LLMValidAction `json:"legalActions,omitempty"`
-	ToCall       *int                  `json:"toCall,omitempty"`
-	Prompt       string                `json:"prompt,omitempty"`
-	Move         *MovePayload          `json:"move,omitempty"`
-	Applied      bool                  `json:"applied,omitempty"`
+	Turn         int                `json:"turn"`
+	PlayerIdx    int                `json:"playerIdx"`
+	PlayerName   string             `json:"playerName"`
+	BudgetMs     int                `json:"budgetMs"`
+	StartedAt    int64              `json:"startedAt"`
+	LegalActions []game.LegalAction `json:"legalActions,omitempty"`
+	ToCall       *int               `json:"toCall,omitempty"`
+	Prompt       string             `json:"prompt,omitempty"`
+	Move         *MovePayload       `json:"move,omitempty"`
+	Applied      bool               `json:"applied,omitempty"`
 }
 
 type MovePayload struct {
@@ -119,13 +119,6 @@ type ButtonWinnerPayload struct {
 func ConvertGameState(gs *game.GameState) GameStatePayload {
 	players := make([]PlayerStatePayload, len(gs.Players))
 	for i, p := range gs.Players {
-		var lastAction string
-		var lastAmount int
-		if p.LastAction != nil {
-			lastAction = p.LastAction.Name()
-			lastAmount = p.LastAction.Amount
-		}
-
 		players[i] = PlayerStatePayload{
 			ID:         p.ID,
 			Name:       p.Name,
@@ -133,9 +126,9 @@ func ConvertGameState(gs *game.GameState) GameStatePayload {
 			HoleCards:  game.CardStrings(p.HoleCards),
 			Status:     p.Status.String(),
 			CurrentBet: p.CurrentBet,
-			LastAction: lastAction,
-			LastAmount: lastAmount,
-			Acted:      p.LastAction != nil && p.LastAction.Street == gs.Street,
+			LastAction: p.LastMove.Name,
+			LastAmount: p.LastMove.Amount,
+			Acted:      p.LastMove.Name != "" && p.LastMove.Street == gs.Street,
 			IsButton:   i == gs.ButtonIdx,
 			Position:   gs.PositionName(i),
 			Winnings:   p.Winnings,
@@ -154,7 +147,7 @@ func ConvertGameState(gs *game.GameState) GameStatePayload {
 		CommunityCards:   game.CardStrings(gs.CommunityCards),
 		CurrentPlayerIdx: gs.CurrentPlayerIdx,
 		Players:          players,
-		Winners:          convertWinners(gs.Winners),
+		Winners:          winnersOf(gs.Pots),
 		Stakes: StakesPayload{
 			SmallBlind: gs.Stakes.SmallBlind,
 			BigBlind:   gs.Stakes.BigBlind,
@@ -165,8 +158,7 @@ func ConvertGameState(gs *game.GameState) GameStatePayload {
 }
 
 func RunningOut(gs *game.GameState) bool {
-	return !gs.IsHandComplete() && !gs.IsWaitingForAction() &&
-		gs.CountInHand() >= 2 && gs.CountAbleToAct() <= 1
+	return gs.IsStreetDue() && gs.CountInHand() >= 2 && gs.CountAbleToAct() <= 1
 }
 
 func winChances(gs *game.GameState) []*int {
@@ -176,7 +168,7 @@ func winChances(gs *game.GameState) []*int {
 	var holes [][]game.Card
 	var seats []int
 	for i, p := range gs.Players {
-		if p.Status != game.PlayerActive && p.Status != game.PlayerAllIn {
+		if !p.InHand() {
 			continue
 		}
 		if len(p.HoleCards) != 2 {
@@ -193,23 +185,21 @@ func winChances(gs *game.GameState) []*int {
 }
 
 func handNet(gs *game.GameState, idx int) *int {
-	if !gs.IsHandComplete() || len(gs.Winners) == 0 {
+	if !gs.IsHandComplete() || len(gs.Pots) == 0 {
 		return nil
 	}
 	net := gs.Players[idx].Stack - gs.Players[idx].HandStartStack
 	return &net
 }
 
-func convertWinners(winners []game.Winner) []WinnerPayload {
-	var result []WinnerPayload
-	for _, w := range winners {
-		result = append(result, WinnerPayload{
-			PlayerIdx: w.PlayerIdx,
-			Amount:    w.Amount,
-			HandDesc:  w.HandDesc,
-		})
+func winnersOf(pots []game.Pot) []WinnerPayload {
+	var winners []WinnerPayload
+	for _, pot := range pots {
+		for _, w := range pot.Winners {
+			winners = append(winners, WinnerPayload(w))
+		}
 	}
-	return result
+	return winners
 }
 
 func ParseActionType(s string) (game.ActionType, bool) {

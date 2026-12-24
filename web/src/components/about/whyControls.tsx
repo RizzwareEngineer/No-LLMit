@@ -63,7 +63,7 @@ function Scrubber({ hand, beats, beat, onEvent }: { hand: WhyHand; beats: readon
     <div role="slider" tabIndex={0} data-why-scrubber aria-label="Decisions in this hand" aria-valuemin={0} aria-valuemax={ticks.length} aria-valuenow={i + 1}
       aria-valuetext={now ? `Decision ${i + 1} of ${ticks.length}, ${now.player}${now.featured ? ', the bad move' : ''}` : `Dealing, ${ticks.length} decisions`}
       onKeyDown={onKey} className="relative flex-1 min-w-0 h-ctl-sm rounded-full outline-none focus-visible:[outline:2px_solid_var(--color-accent)] focus-visible:outline-offset-2">
-      <span aria-hidden className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-grid" />
+      <span aria-hidden className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-ink/12" />
       <span aria-hidden className="absolute left-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-link" style={{ width: `${at * 100}%` }} />
       {ticks.map((t, k) => {
         const played = t.beat <= beat;

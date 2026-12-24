@@ -10,6 +10,6 @@ test('the bar counts only the tables the engine runs, with one table in the sing
 });
 
 test('the bar marks Stats on Stats and on every tile of it, and the table or About on theirs', () => {
-  assert.deepEqual(['stats', ...TILES].map(barPlace), ['stats', 'stats', 'stats', 'stats']);
+  assert.deepEqual(['stats', ...Object.keys(TILES)].map(barPlace), ['stats', 'stats', 'stats', 'stats']);
   assert.deepEqual(['table', 'about'].map(barPlace), ['table', 'about']);
 });

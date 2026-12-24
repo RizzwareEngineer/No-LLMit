@@ -1,8 +1,8 @@
-import { DEFAULT_PROFILE_SORT, type ProfileSort, nextProfileSort } from '@/lib/sorting';
-import type { ProfileKey } from '@/lib/stats';
+import type { StatKey } from './columns';
+import { DEFAULT_PROFILE_SORT, type ProfileSort, nextProfileSort } from './sort';
 
 export type ProfilesView = { sort: ProfileSort; everyone: boolean; picked: ReadonlySet<string> };
-export type ViewChange = { type: 'sort'; key: ProfileKey } | { type: 'everyone' } | { type: 'pick'; name: string } | { type: 'unpick' };
+export type ViewChange = { type: 'sort'; key: StatKey } | { type: 'everyone' } | { type: 'pick'; name: string } | { type: 'unpick' };
 
 export const FIRST_VIEW: ProfilesView = { sort: DEFAULT_PROFILE_SORT, everyone: false, picked: new Set() };
 

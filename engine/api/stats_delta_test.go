@@ -15,17 +15,13 @@ type heldStats struct {
 	tables map[string]stats.Table
 }
 
-func (h *heldStats) apply(t *testing.T, raw json.RawMessage) (ev statsChange, rows []rowChange) {
+func (h *heldStats) apply(t *testing.T, raw json.RawMessage) statsChange {
 	t.Helper()
+	var ev statsChange
 	if err := json.Unmarshal(raw, &ev); err != nil {
 		t.Fatal(err)
 	}
-	for _, b := range ev.Changed {
-		var r rowChange
-		if err := json.Unmarshal(b, &r); err != nil {
-			t.Fatal(err)
-		}
-		rows = append(rows, r)
+	for _, r := range ev.Changed {
 		was := h.models[r.Name]
 		m := r.Model
 		if r.BBFrom != nil {
@@ -39,7 +35,7 @@ func (h *heldStats) apply(t *testing.T, raw json.RawMessage) (ev statsChange, ro
 	for _, tb := range ev.Tables {
 		h.tables[tb.Key] = tb
 	}
-	return ev, rows
+	return ev
 }
 
 func TestTheHandEndStatsMessageCarriesChangesThatRebuildTheRoundedFullStats(t *testing.T) {
@@ -48,9 +44,6 @@ func TestTheHandEndStatsMessageCarriesChangesThatRebuildTheRoundedFullStats(t *t
 	c := scaleCache(hands[:150])
 	held := &heldStats{models: map[string]stats.Model{}, tables: map[string]stats.Table{}}
 	_, s := fullStats(t, c)
-	if !reflect.DeepEqual(s, s.Rounded()) {
-		t.Fatal("the first message holds more digits than a change carries")
-	}
 	for _, m := range s.Models {
 		held.models[m.Name] = m
 	}
@@ -64,7 +57,7 @@ func TestTheHandEndStatsMessageCarriesChangesThatRebuildTheRoundedFullStats(t *t
 		c.add(h)
 		c.recompute()
 		raw := received(t, c.hub.since(seq, false, true))[0].Stats
-		ev, rows := held.apply(t, raw)
+		ev := held.apply(t, raw)
 		_, now := fullStats(t, c)
 		for _, m := range now.Models {
 			if !reflect.DeepEqual(held.models[m.Name], m) {
@@ -85,7 +78,7 @@ func TestTheHandEndStatsMessageCarriesChangesThatRebuildTheRoundedFullStats(t *t
 		for _, p := range h.Seats {
 			seated[p.Name] = true
 		}
-		for _, r := range rows {
+		for _, r := range ev.Changed {
 			if sameBlind && !seated[r.Name] {
 				t.Fatalf("hand %d sent %s, who did not play it", k, r.Name)
 			}
@@ -108,5 +101,28 @@ func TestTheHandEndStatsMessageCarriesChangesThatRebuildTheRoundedFullStats(t *t
 	}
 	if tails == 0 || wholes == 0 {
 		t.Errorf("%d curve tails and %d whole curves; want both, the stride changes at 200 hands", tails, wholes)
+	}
+}
+
+func TestAChangeHoldsTheNewEndOfEachCurveAndTheWholeCurveWhenItsStepChanged(t *testing.T) {
+	model := func(name string, step, hands int) stats.Model {
+		m := stats.Model{Name: name, Hands: hands}
+		for hand := 0; hand <= hands; hand += step {
+			m.CumulativeBB = append(m.CumulativeBB, [2]float64{float64(hand), float64(hand)})
+			m.CumulativeAIEVBB = append(m.CumulativeAIEVBB, [2]float64{float64(hand), float64(2 * hand)})
+		}
+		return m
+	}
+	was := stats.Stats{Models: []stats.Model{model("played", 1, 5), model("sat out", 1, 5), model("at a new step", 1, 5)}}
+	now := stats.Stats{Models: []stats.Model{model("at a new step", 2, 6), model("played", 1, 6), model("sat out", 1, 5), model("new", 1, 2)}}
+	change := changeBetween(was, now)
+	if want := []string{"at a new step", "played", "sat out", "new"}; !reflect.DeepEqual(change.ModelNames, want) {
+		t.Errorf("model names %v, want %v", change.ModelNames, want)
+	}
+	from := 6
+	end := model("played", 1, 6)
+	end.CumulativeBB, end.CumulativeAIEVBB = end.CumulativeBB[from:], end.CumulativeAIEVBB[from:]
+	if want := []rowChange{{Model: now.Models[0]}, {end, &from, &from}, {Model: now.Models[3]}}; !reflect.DeepEqual(change.Changed, want) {
+		t.Errorf("changed %+v, want %+v", change.Changed, want)
 	}
 }

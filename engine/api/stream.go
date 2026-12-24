@@ -161,32 +161,54 @@ func (h *hub) streamLife() time.Duration {
 	return streamLifetime + rand.N(4*time.Minute)
 }
 
-func (h *hub) handleStream(w http.ResponseWriter, r *http.Request) {
-	if addr := clientAddr(r); addr != "" {
-		h.addrMu.Lock()
-		n := h.addrs[addr]
-		if n < maxStreamsPerAddr {
-			h.addrs[addr] = n + 1
-		}
-		h.addrMu.Unlock()
-		if n >= maxStreamsPerAddr {
-			http.Error(w, "Too many streams from your address.", http.StatusTooManyRequests)
-			return
-		}
-		defer func() {
-			h.addrMu.Lock()
-			if h.addrs[addr]--; h.addrs[addr] <= 0 {
-				delete(h.addrs, addr)
-			}
-			h.addrMu.Unlock()
-		}()
+func (h *hub) letIn(w http.ResponseWriter, r *http.Request) (leave func(), ok bool) {
+	addr := r.RemoteAddr
+	if !h.enterFrom(addr) {
+		http.Error(w, "Too many streams from your address.", http.StatusTooManyRequests)
+		return nil, false
+	}
+	leave = func() {
+		h.open.Add(-1)
+		h.leaveFrom(addr)
 	}
 	if h.open.Add(1) > maxStreams {
-		h.open.Add(-1)
+		leave()
 		http.Error(w, "Too many viewers right now.", http.StatusServiceUnavailable)
+		return nil, false
+	}
+	return leave, true
+}
+
+func (h *hub) enterFrom(addr string) bool {
+	if addr == "" {
+		return true
+	}
+	h.addrMu.Lock()
+	defer h.addrMu.Unlock()
+	if h.addrs[addr] >= maxStreamsPerAddr {
+		return false
+	}
+	h.addrs[addr]++
+	return true
+}
+
+func (h *hub) leaveFrom(addr string) {
+	if addr == "" {
 		return
 	}
-	defer h.open.Add(-1)
+	h.addrMu.Lock()
+	defer h.addrMu.Unlock()
+	if h.addrs[addr]--; h.addrs[addr] <= 0 {
+		delete(h.addrs, addr)
+	}
+}
+
+func (h *hub) handleStream(w http.ResponseWriter, r *http.Request) {
+	leave, ok := h.letIn(w, r)
+	if !ok {
+		return
+	}
+	defer leave()
 
 	o := &out{w: w, rc: http.NewResponseController(w), gz: acceptsGzip(r)}
 	w.Header().Set("Content-Type", "text/event-stream")

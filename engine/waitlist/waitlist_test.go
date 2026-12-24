@@ -1,23 +1,30 @@
-package api
+package waitlist
 
 import (
 	"bufio"
 	"encoding/json"
 	"fmt"
+	"log"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
+
+	"github.com/rizzwareengineer/no-LLMit/engine/store"
 )
+
+func emptyWaitlist() store.Waitlist { return store.Open(store.Config{}).Waitlist }
 
 func waitlistCall(t *testing.T, h http.Handler, method, body string) (int, map[string]any) {
 	t.Helper()
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(method, "/api/waitlist", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
+	req.RemoteAddr = ""
 	h.ServeHTTP(rec, req)
 	var out map[string]any
 	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
@@ -27,7 +34,7 @@ func waitlistCall(t *testing.T, h http.Handler, method, body string) (int, map[s
 }
 
 func TestWaitlistInMemory(t *testing.T) {
-	h := waitlistHandler(&memoryWaitlist{emails: map[string]bool{}}, defaultWaitlistDailyMax)
+	h := New(emptyWaitlist(), 5000, "https://no-llmit.com")
 	if code, out := waitlistCall(t, h, "GET", ""); code != 200 || out["count"] != 0.0 {
 		t.Errorf("GET empty: %d %v", code, out)
 	}
@@ -48,7 +55,7 @@ func TestWaitlistInMemory(t *testing.T) {
 }
 
 func TestWaitlistRejectsBadInput(t *testing.T) {
-	h := waitlistHandler(&memoryWaitlist{emails: map[string]bool{}}, defaultWaitlistDailyMax)
+	h := New(emptyWaitlist(), 5000, "https://no-llmit.com")
 	bad := []string{"ada", strings.Repeat("a", 243) + "@example.com"}
 	for _, email := range bad {
 		body, _ := json.Marshal(map[string]string{"email": email})
@@ -124,12 +131,24 @@ func (f *fakePostgREST) state() (gets int, last http.Header) {
 	return f.gets, f.last
 }
 
+type answeredHere struct{ handler http.Handler }
+
+func (a answeredHere) RoundTrip(r *http.Request) (*http.Response, error) {
+	w := httptest.NewRecorder()
+	a.handler.ServeHTTP(w, r)
+	return w.Result(), nil
+}
+
 func TestWaitlistSupabase(t *testing.T) {
+	defer func(network http.RoundTripper) { http.DefaultTransport = network }(http.DefaultTransport)
 	fake := &fakePostgREST{emails: map[string]bool{}}
-	srv := httptest.NewServer(fake)
-	defer srv.Close()
-	store := &supabaseWaitlist{url: srv.URL, key: "k", http: srv.Client()}
-	h := waitlistHandler(store, defaultWaitlistDailyMax)
+	http.DefaultTransport = answeredHere{fake}
+	synctest.Test(t, func(t *testing.T) { waitlistThroughTheCountsLife(t, fake) })
+}
+
+func waitlistThroughTheCountsLife(t *testing.T, fake *fakePostgREST) {
+	const remembered = 30 * time.Second
+	h := New(store.Open(store.Config{SupabaseURL: "https://x.supabase.co", SupabaseKey: "k"}).Waitlist, 5000, "https://no-llmit.com")
 
 	if code, out := waitlistCall(t, h, "GET", ""); code != 200 || out["count"] != 0.0 {
 		t.Errorf(`GET empty ("*/0"): %d %v`, code, out)
@@ -147,7 +166,7 @@ func TestWaitlistSupabase(t *testing.T) {
 		t.Errorf("the table was counted %d times, want 2", gets)
 	}
 
-	store.cachedAt = time.Time{}
+	time.Sleep(remembered)
 	if code, out := waitlistCall(t, h, "GET", ""); code != 200 || out["count"] != 1.0 {
 		t.Errorf("GET after expiry: %d %v", code, out)
 	}
@@ -158,7 +177,7 @@ func TestWaitlistSupabase(t *testing.T) {
 	fake.mu.Lock()
 	fake.down = true
 	fake.mu.Unlock()
-	store.cachedAt = time.Time{}
+	time.Sleep(remembered)
 	defer func() {
 		if gets, _ := fake.state(); gets != 4 {
 			t.Errorf("counted %d times by the end, want 4", gets)
@@ -181,7 +200,7 @@ func TestWaitlistSupabaseDownFromTheStart(t *testing.T) {
 	fake := &fakePostgREST{emails: map[string]bool{}, down: true}
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
-	h := waitlistHandler(&supabaseWaitlist{url: srv.URL, key: "k", http: srv.Client()}, defaultWaitlistDailyMax)
+	h := New(store.Open(store.Config{SupabaseURL: srv.URL, SupabaseKey: "k"}).Waitlist, 5000, "https://no-llmit.com")
 	for range 3 {
 		if code, out := waitlistCall(t, h, "GET", ""); code != 503 || out["error"] != "unavailable" {
 			t.Errorf("GET: %d %v", code, out)
@@ -192,11 +211,41 @@ func TestWaitlistSupabaseDownFromTheStart(t *testing.T) {
 	}
 }
 
+func TestASignUpThatIsNotStoredGivesItsPlaceBack(t *testing.T) {
+	srv := httptest.NewServer(&fakePostgREST{down: true})
+	defer srv.Close()
+	h := New(store.Open(store.Config{SupabaseURL: srv.URL, SupabaseKey: "k"}).Waitlist, 1, "https://no-llmit.com")
+	for i := range 2 {
+		if code := waitlistFrom(h, "203.0.113.7", "ada@example.com"); code != 503 {
+			t.Errorf("sign-up %d while the storage is down: %d, want 503", i+1, code)
+		}
+	}
+}
+
+func TestTheLogNamesNoAddress(t *testing.T) {
+	defer log.SetOutput(log.Writer())
+	var said strings.Builder
+	log.SetOutput(&said)
+	gone := httptest.NewServer(http.NotFoundHandler())
+	gone.Close()
+	refusing := httptest.NewServer(&fakePostgREST{down: true})
+	defer refusing.Close()
+	uncounted := httptest.NewServer(&fakePostgREST{emails: map[string]bool{}, countDown: true})
+	defer uncounted.Close()
+	for _, url := range []string{gone.URL, refusing.URL, uncounted.URL} {
+		before := said.Len()
+		waitlistFrom(New(store.Open(store.Config{SupabaseURL: url, SupabaseKey: "k"}).Waitlist, 5000, "https://no-llmit.com"), "203.0.113.7", "ada@example.com")
+		if line := said.String()[before:]; !strings.Contains(line, "Waitlist: ") || strings.Contains(line, "ada") || strings.Contains(line, "203.0.113.7") {
+			t.Errorf("the log says %q, want a line on the waitlist without the address of a person", line)
+		}
+	}
+}
+
 func TestWaitlistStoredSignUpWithoutCount(t *testing.T) {
 	fake := &fakePostgREST{emails: map[string]bool{}, countDown: true}
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
-	h := waitlistHandler(&supabaseWaitlist{url: srv.URL, key: "k", http: srv.Client()}, defaultWaitlistDailyMax)
+	h := New(store.Open(store.Config{SupabaseURL: srv.URL, SupabaseKey: "k"}).Waitlist, 5000, "https://no-llmit.com")
 	if code, out := waitlistCall(t, h, "POST", `{"email": "ada@example.com"}`); code != 201 || out["count"] != nil || out["error"] != nil {
 		t.Errorf("POST new, count failing: %d %v", code, out)
 	}
@@ -212,7 +261,7 @@ func TestWaitlistCountsOnceUnderABurst(t *testing.T) {
 	fake := &fakePostgREST{emails: map[string]bool{"ada@example.com": true}}
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
-	h := waitlistHandler(&supabaseWaitlist{url: srv.URL, key: "k", http: srv.Client()}, defaultWaitlistDailyMax)
+	h := New(store.Open(store.Config{SupabaseURL: srv.URL, SupabaseKey: "k"}).Waitlist, 5000, "https://no-llmit.com")
 	var wg sync.WaitGroup
 	for range 50 {
 		wg.Add(1)
@@ -234,17 +283,15 @@ func TestWaitlistCountsOnceUnderABurst(t *testing.T) {
 func waitlistFrom(h http.Handler, addr, email string) int {
 	req := httptest.NewRequest("POST", "/api/waitlist", strings.NewReader(`{"email": "`+email+`"}`))
 	req.Header.Set("Content-Type", "application/json")
-	if addr != "" {
-		req.Header.Set("X-Real-IP", addr)
-	}
+	req.RemoteAddr = addr
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	return rec.Code
 }
 
 func TestWaitlistLimitsEachSenderTo5(t *testing.T) {
-	list := &memoryWaitlist{emails: map[string]bool{}}
-	h := waitlistHandler(list, defaultWaitlistDailyMax)
+	list := emptyWaitlist()
+	h := New(list, 5000, "https://no-llmit.com")
 	for i := range 5 {
 		if code := waitlistFrom(h, "203.0.113.7", fmt.Sprintf("a%d@example.com", i)); code != 201 {
 			t.Errorf("attempt %d: %d", i+1, code)
@@ -259,12 +306,12 @@ func TestWaitlistLimitsEachSenderTo5(t *testing.T) {
 		t.Errorf("another sender: %d", code)
 	}
 	for i := range 5 {
-		waitlistFrom(h, fmt.Sprintf("2001:db8:1:2::%x", i+1), fmt.Sprintf("v6-%d@example.com", i))
+		waitlistFrom(h, "2001:db8:1:2::/64", fmt.Sprintf("v6-%d@example.com", i))
 	}
-	if code := waitlistFrom(h, "2001:db8:1:2:ffff::9", "v6-more@example.com"); code != 429 {
+	if code := waitlistFrom(h, "2001:db8:1:2::/64", "v6-more@example.com"); code != 429 {
 		t.Errorf("same /64 past the limit: %d, want 429", code)
 	}
-	if code := waitlistFrom(h, "2001:db8:1:3::1", "v6-next@example.com"); code != 201 {
+	if code := waitlistFrom(h, "2001:db8:1:3::/64", "v6-next@example.com"); code != 201 {
 		t.Errorf("the next /64: %d", code)
 	}
 	for i := range 5 + 3 {
@@ -272,7 +319,7 @@ func TestWaitlistLimitsEachSenderTo5(t *testing.T) {
 			t.Errorf("local attempt %d: %d", i+1, code)
 		}
 	}
-	if n, _ := list.count(); n != 2*5+2+5+3 {
+	if n, _ := list.Count(); n != 2*5+2+5+3 {
 		t.Errorf("%d addresses stored", n)
 	}
 	if code, out := waitlistCall(t, h, "GET", ""); code != 200 || out["count"] == nil {
@@ -281,14 +328,14 @@ func TestWaitlistLimitsEachSenderTo5(t *testing.T) {
 }
 
 func TestWaitlistDailyLimit(t *testing.T) {
-	h := waitlistHandler(&memoryWaitlist{emails: map[string]bool{}}, 2)
-	for i, want := range []int{201, 201, 201, 429, 429} {
-		email := []string{"a@example.com", "a@example.com", "b@example.com", "c@example.com", "a@example.com"}[i]
+	h := New(emptyWaitlist(), 2, "https://no-llmit.com")
+	for i, want := range []int{201, 201, 400, 201, 429, 429} {
+		email := []string{"a@example.com", "a@example.com", "junk", "b@example.com", "c@example.com", "a@example.com"}[i]
 		if code := waitlistFrom(h, fmt.Sprintf("203.0.113.%d", i), email); code != want {
 			t.Errorf("request %d (%s): %d, want %d", i+1, email, code, want)
 		}
 	}
-	l := newWaitlistLimiter(2)
+	l := newLimiter(2)
 	now := time.Date(2026, 11, 9, 23, 59, 0, 0, time.UTC)
 	type attempt struct {
 		at   time.Time
@@ -308,16 +355,16 @@ func TestWaitlistDailyLimit(t *testing.T) {
 		attempt{now, true}, attempt{now, false}, attempt{now.Add(2 * time.Minute), true})
 }
 
-type slowList struct{ *memoryWaitlist }
+type slowList struct{ store.Waitlist }
 
-func (s slowList) add(email string) (bool, error) {
+func (s slowList) Add(email string) (bool, error) {
 	time.Sleep(5 * time.Millisecond)
-	return s.memoryWaitlist.add(email)
+	return s.Waitlist.Add(email)
 }
 
 func TestWaitlistDailyLimitHoldsUnderABurst(t *testing.T) {
-	list := &memoryWaitlist{emails: map[string]bool{}}
-	h := waitlistHandler(slowList{list}, 50)
+	list := emptyWaitlist()
+	h := New(slowList{list}, 50, "https://no-llmit.com")
 	var wg sync.WaitGroup
 	for i := range 400 {
 		wg.Add(1)
@@ -327,15 +374,14 @@ func TestWaitlistDailyLimitHoldsUnderABurst(t *testing.T) {
 		}()
 	}
 	wg.Wait()
-	if n, _ := list.count(); n != 50 {
+	if n, _ := list.Count(); n != 50 {
 		t.Errorf("400 sign-ups at once stored %d rows, want exactly the day's 50", n)
 	}
 }
 
 func TestWaitlistRefusesOtherSites(t *testing.T) {
-	t.Setenv("SITE_URL", "https://site.example/")
-	list := &memoryWaitlist{emails: map[string]bool{}}
-	h := waitlistHandler(list, 1)
+	list := emptyWaitlist()
+	h := New(list, 1, "https://site.example")
 	post := func(ct, origin, email string) int {
 		req := httptest.NewRequest("POST", "/api/waitlist", strings.NewReader(`{"email": "`+email+`"}`))
 		if ct != "" {
@@ -362,7 +408,7 @@ func TestWaitlistRefusesOtherSites(t *testing.T) {
 			t.Errorf("%q from %q: %d, want %d", c.ct, c.origin, code, c.want)
 		}
 	}
-	if n, _ := list.count(); n != 0 {
+	if n, _ := list.Count(); n != 0 {
 		t.Errorf("%d junk rows stored", n)
 	}
 	for i, origin := range []string{"https://site.example", "http://localhost:3000", "http://127.0.0.1:3230", ""} {
@@ -370,15 +416,18 @@ func TestWaitlistRefusesOtherSites(t *testing.T) {
 			t.Errorf("from %q: %d", origin, code)
 		}
 	}
-	if n, _ := list.count(); n != 1 {
+	if n, _ := list.Count(); n != 1 {
 		t.Errorf("the site's sign-up was not stored first: %d rows", n)
 	}
 }
 
 func TestWaitlistSlowBodyHoldsNoRow(t *testing.T) {
-	defer func(d time.Duration) { waitlistBodyWait = d }(waitlistBodyWait)
-	waitlistBodyWait = 300 * time.Millisecond
-	srv := httptest.NewServer(waitlistHandler(&memoryWaitlist{emails: map[string]bool{}}, 1))
+	h := New(emptyWaitlist(), 1, "https://no-llmit.com").(*waitlist)
+	if h.bodyWait != 5*time.Second {
+		t.Errorf("a body has %v to arrive, want 5s", h.bodyWait)
+	}
+	h.bodyWait = 300 * time.Millisecond
+	srv := httptest.NewServer(h)
 	defer srv.Close()
 	conn, err := net.Dial("tcp", srv.Listener.Addr().String())
 	if err != nil {
@@ -406,7 +455,7 @@ func TestWaitlistSlowBodyHoldsNoRow(t *testing.T) {
 }
 
 func TestWaitlistLimiterStaysBounded(t *testing.T) {
-	l := newWaitlistLimiter(1000000)
+	l := newLimiter(1000000)
 	now := time.Now()
 	for i := range 25000 {
 		l.allow(fmt.Sprintf("198.51.%d.%d", i/256, i%256), now)
@@ -414,7 +463,7 @@ func TestWaitlistLimiterStaysBounded(t *testing.T) {
 	if len(l.tries) > 10000 {
 		t.Errorf("%d senders remembered, want at most 10000", len(l.tries))
 	}
-	for range waitlistPerAddress {
+	for range triesPerAddress {
 		l.allow("203.0.113.7", now)
 	}
 	if l.allow("203.0.113.7", now.Add(59*time.Minute)) || !l.allow("203.0.113.7", now.Add(61*time.Minute)) {
