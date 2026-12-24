@@ -10,6 +10,7 @@ const FLAGS = [
   '--disable-threaded-animation', '--disable-threaded-scrolling', '--disable-checker-imaging', '--disable-image-animation-resync', '--enable-surface-synchronization',
   '--no-sandbox', '--disable-gpu', '--force-color-profile=srgb', '--disable-lcd-text', '--hide-scrollbars', '--no-first-run', '--mute-audio',
   '--disable-features=BackForwardCache,ProactivelySwapBrowsingInstance', '--autoplay-policy=no-user-gesture-required',
+  '--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4',
 ];
 const PATIENCE = 60_000;
 
@@ -17,9 +18,9 @@ class Pipe {
   count = 0;
   waiting = new Map();
   listeners = new Map();
-  constructor(scale) {
+  constructor(scale, phone) {
     const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'motion-'));
-    this.proc = spawn(process.env.SHELL_BIN, [...FLAGS, `--force-device-scale-factor=${scale}`, `--user-data-dir=${profile}`, '--remote-debugging-pipe'], { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] });
+    this.proc = spawn(process.env.SHELL_BIN, [...FLAGS.filter(f => !phone || !f.startsWith('--blink-settings')), `--force-device-scale-factor=${scale}`, `--user-data-dir=${profile}`, '--remote-debugging-pipe'], { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] });
     this.log = '';
     this.proc.stderr.on('data', d => { this.log = (this.log + d).slice(-4000); });
     let parts = [];
@@ -57,7 +58,7 @@ export class Page {
   inputs = [];
   errors = [];
   static async open(url, { width, height, scale = 1, phone = false }, rec) {
-    const page = new Page(), pipe = page.pipe = new Pipe(scale);
+    const page = new Page(), pipe = page.pipe = new Pipe(scale, phone);
     const { targetId } = await pipe.send('Target.createTarget', { url: 'about:blank', width, height, enableBeginFrameControl: true });
     const { sessionId } = await pipe.send('Target.attachToTarget', { targetId, flatten: true });
     page.send = (name, params) => pipe.send(name, params, sessionId);

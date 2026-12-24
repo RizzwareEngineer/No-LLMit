@@ -4,7 +4,7 @@ import path from 'node:path';
 
 const [name, out, webDir, pair] = process.argv.slice(2), [a, b] = pair.split('-');
 const { PNG } = createRequire(path.resolve(webDir, 'package.json'))(path.resolve(webDir, 'node_modules/playwright-core/lib/utilsBundle.js'));
-const OFF = 16, SPOT = 30, REACH = 6, STEP = 3, CELL = 32, KEEP = 10, WAY = 14, SAMPLE = 1500;
+const OFF = 16, SPOT = 30, REACH = 6, STEP = 3, CELL = 32, KEEP = 24, WAY = 14, SAMPLE = 1500;
 const side = label => JSON.parse(fs.readFileSync(path.join(out, `${label}.json`), 'utf8')).frames.filter(f => f.at > 0);
 const file = hash => path.join(out, 'pictures', `${hash}.png`);
 const open = new Map();

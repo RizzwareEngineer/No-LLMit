@@ -62,9 +62,9 @@ export const scenes = {
   },
   models: {
     size: desk, stream: 2, length: 56_000, acts: [
-      toStats(3000), open(6000, 'stats'), click(10_000, '#stats-panel [data-model]', undefined, { nth: 2 }), key(17_000, 'Escape'), point(20_000, '#stats-panel tbody tr', undefined, { nth: 3 }), key(23_000, 'Escape'),
-      open(26_000, 'pairwise'), point(30_000, '#pairwise-panel [data-cell]', undefined, { nth: 5 }), point(33_000, '#pairwise-panel [data-cell]', undefined, { nth: 14 }),
-      click(36_000, '#pairwise-panel [data-row-name][data-model]', undefined, { nth: 1 }), click(44_000, 'dialog[open] button', '^Close'), key(50_000, 'Escape'),
+      toStats(3000), open(6000, 'stats'), click(10_000, '#stats-panel [data-model], #stats-card [data-model]', undefined, { nth: 2 }), key(17_000, 'Escape'), point(20_000, '#stats-panel tbody tr, #stats-card tbody tr', undefined, { nth: 3 }), key(23_000, 'Escape'),
+      open(26_000, 'pairwise'), point(30_000, '#pairwise-panel [data-cell], #pairwise-card [data-cell]', undefined, { nth: 5 }), point(33_000, '#pairwise-panel [data-cell], #pairwise-card [data-cell]', undefined, { nth: 14 }),
+      click(36_000, '#pairwise-panel [data-row-name][data-model], #pairwise-card [data-row-name][data-model]', undefined, { nth: 1 }), click(44_000, 'dialog[open] button', '^Close'), key(50_000, 'Escape'),
     ],
   },
   'about-how': { size: desk, stream: 2, length: 78_000, acts: how },
