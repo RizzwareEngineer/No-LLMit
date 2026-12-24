@@ -84,7 +84,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scene: [table-start, try-stats, try-phone]
+        scene: [table-start, table-late, table-switches, table-small, table-wide, tables, tables-small, stats, stats-small, trends, replay, models, about-how, about-why, about-why-small, about-next, phone-table, phone-switches, phone-stats, phone-about, tablet-table, tablet-stats]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -116,7 +116,11 @@ jobs:
           SHELL_BIN=$(find ~/.cache/ms-playwright -type f \( -name chrome-headless-shell -o -name headless_shell \) | head -1)
           export SHELL_BIN
           echo "$SHELL_BIN"
-          node motion/play.mjs "${{ matrix.scene }}" /tmp/recording.json /tmp/out new=http://localhost:3401 again=http://localhost:3401 old=http://localhost:3402 base=http://localhost:3403
+          node motion/play.mjs "${{ matrix.scene }}" /tmp/recording.json /tmp/out new=http://localhost:3401 again=http://localhost:3401 late=http://localhost:3401@16 old=http://localhost:3402 base=http://localhost:3403
+      - name: compare
+        run: |
+          node motion/compare.mjs "${{ matrix.scene }}" /tmp/out web new-again new-late new-old new-base
+          rm -rf /tmp/out/pictures
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

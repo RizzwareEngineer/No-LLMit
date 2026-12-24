@@ -7,18 +7,18 @@ import { scenes } from './scenes.mjs';
 const [name, recording, out, ...sides] = process.argv.slice(2);
 const scene = scenes[name], every = +(process.env.SHOT_EVERY ?? 3);
 const all = JSON.parse(fs.readFileSync(recording, 'utf8'));
-const rec = { messages: all.streams[scene.stream], answers: all.answers };
-rec.messages = rec.messages.filter(m => m.at < rec.messages[0].at + scene.length + 5000);
+const stream = all.streams[scene.stream], start = stream[0].at - 200;
+const played = late => ({ start, answers: all.answers, messages: stream.filter(m => m.at < start + scene.length + 5000).map(m => ({ ...m, at: m.at + late })) });
 const pictures = path.join(out, 'pictures');
 fs.mkdirSync(pictures, { recursive: true });
 
 const mouse = (page, type, x, y, more) => page.input('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: type === 'mouseMoved' ? 0 : 1, ...more });
 const KEYS = { Escape: 27, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40 };
 
-async function place(page, { css, text, nth }) {
+async function place(page, { css, text, nth, pos }) {
   const box = await page.evaluate(`window.__at(${JSON.stringify(css)}, ${JSON.stringify(text)}, ${JSON.stringify(nth)})`);
   if (!box) throw new Error(`nothing to see at ${page.elapsed} ms for ${css} ${text ?? ''}`);
-  return [box[0] + box[2] / 2, box[1] + box[3] / 2];
+  return pos ? [box[0] + pos[0], box[1] + pos[1]] : [box[0] + box[2] / 2, box[1] + box[3] / 2];
 }
 
 async function act(page, a, later) {
@@ -30,17 +30,34 @@ async function act(page, a, later) {
       later(FRAME * 5, () => mouse(page, 'mouseReleased', x, y));
     }
   } else if (a.kind === 'key') {
-    const code = { key: a.key, code: a.key, windowsVirtualKeyCode: KEYS[a.key] };
+    const code = { key: a.name, code: a.name, windowsVirtualKeyCode: KEYS[a.name] };
     page.input('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...code });
     later(FRAME * 3, () => page.input('Input.dispatchKeyEvent', { type: 'keyUp', ...code }));
+  } else if (a.kind === 'wheel') {
+    const [x, y] = await place(page, a);
+    mouse(page, 'mouseMoved', x, y);
+    page.input('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY: a.dy, modifiers: a.ctrl ? 2 : 0 });
+  } else if (a.kind === 'drag') {
+    const from = await place(page, { ...a, pos: a.from }), to = await place(page, { ...a, pos: a.to }), steps = 12;
+    mouse(page, 'mouseMoved', ...from);
+    later(FRAME * 2, () => mouse(page, 'mousePressed', ...from));
+    for (let i = 1; i <= steps; i++) later(FRAME * (2 + i * 2), () => mouse(page, 'mouseMoved', from[0] + (to[0] - from[0]) * i / steps, from[1] + (to[1] - from[1]) * i / steps, { button: 'left', buttons: 1 }));
+    later(FRAME * (steps * 2 + 6), () => mouse(page, 'mouseReleased', ...to));
+  } else if (a.kind === 'slide') {
+    await place(page, a);
+    await page.evaluate(`(() => {
+      const el = [...document.querySelectorAll(${JSON.stringify(a.css)})].find(e => e.getClientRects().length);
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, String(Math.round(el.max * ${a.value})));
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
   } else if (a.kind === 'js') {
     await page.evaluate(a.code);
   }
 }
 
 async function play(side) {
-  const [label, url] = side.split('=');
-  const page = await Page.open(url, scene.size, rec), frames = [], started = Date.now();
+  const [label, where] = side.split('='), [url, late = 0] = where.split('@');
+  const page = await Page.open(url, scene.size, played(+late)), frames = [], started = Date.now();
   let queue = scene.acts.map(a => ({ at: a.at, run: () => act(page, a, (wait, run) => queue.push({ at: page.elapsed + wait, run })) }));
   try {
     for (let n = 0; page.elapsed < scene.length; n++) {

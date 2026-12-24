@@ -17,9 +17,9 @@ class Pipe {
   count = 0;
   waiting = new Map();
   listeners = new Map();
-  constructor() {
+  constructor(scale) {
     const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'motion-'));
-    this.proc = spawn(process.env.SHELL_BIN, [...FLAGS, `--user-data-dir=${profile}`, '--remote-debugging-pipe'], { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] });
+    this.proc = spawn(process.env.SHELL_BIN, [...FLAGS, `--force-device-scale-factor=${scale}`, `--user-data-dir=${profile}`, '--remote-debugging-pipe'], { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] });
     this.log = '';
     this.proc.stderr.on('data', d => { this.log = (this.log + d).slice(-4000); });
     let parts = [];
@@ -57,7 +57,7 @@ export class Page {
   inputs = [];
   errors = [];
   static async open(url, { width, height, scale = 1, phone = false }, rec) {
-    const page = new Page(), pipe = page.pipe = new Pipe();
+    const page = new Page(), pipe = page.pipe = new Pipe(scale);
     const { targetId } = await pipe.send('Target.createTarget', { url: 'about:blank', width, height, enableBeginFrameControl: true });
     const { sessionId } = await pipe.send('Target.attachToTarget', { targetId, flatten: true });
     page.send = (name, params) => pipe.send(name, params, sessionId);
@@ -72,7 +72,7 @@ export class Page {
     await page.send('Page.navigate', { url: `${url}/why-hands.json` });
     await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `(${standIns})(${JSON.stringify(rec)})` });
     page.wall = Date.now();
-    page.base = (await page.send('Emulation.setVirtualTimePolicy', { policy: 'pause', initialVirtualTime: (rec.messages[0].at - 200) / 1000 })).virtualTimeTicksBase;
+    page.base = (await page.send('Emulation.setVirtualTimePolicy', { policy: 'pause', initialVirtualTime: rec.start / 1000 })).virtualTimeTicksBase;
     await page.send('HeadlessExperimental.beginFrame', { frameTimeTicks: page.base });
     page.arrived = page.send('Page.navigate', { url });
     return page;
