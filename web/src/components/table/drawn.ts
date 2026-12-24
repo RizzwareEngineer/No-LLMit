@@ -1,5 +1,4 @@
 import type { Win } from './felt';
-import type { PokerTableProps } from './PokerTable';
 import type { GameStatePayload } from '@/lib/contract';
 import type { TableView } from '@/lib/stream';
 
@@ -20,12 +19,12 @@ function winsBySeat(game: GameStatePayload): Wins {
 
 export const actorOf = ({ display, gameState }: TableView) => display?.playerIdx ?? gameState?.currentPlayerIdx ?? -1;
 
-export function tableProps(t: TableView) {
+export function drawnOf(t: TableView, quiet = false) {
   const g = t.gameState, d = t.display, complete = g?.street === 'complete';
-  const onClock = d?.phase === 'thinking' || d?.phase === 'reasoning';
+  const onClock = !quiet && (d?.phase === 'thinking' || d?.phase === 'reasoning');
   return {
     players: g?.players ?? NO_PLAYERS,
-    currentPlayerIdx: actorOf(t),
+    currentPlayerIdx: quiet ? -1 : actorOf(t),
     communityCards: g?.communityCards ?? NO_CARDS,
     pot: g?.pot ?? 0,
     winnersByIdx: complete ? winsBySeat(g) : NO_WINS,
@@ -38,5 +37,5 @@ export function tableProps(t: TableView) {
     display: d,
     clock: onClock ? t.clock : null,
     runOut: !!g?.runOut,
-  } satisfies PokerTableProps;
+  };
 }

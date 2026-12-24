@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { DESK } from "./layout";
 
-export type View = { t: string | null; tables: boolean };
+type View = { t: string | null; tables: boolean };
 export function resolveView(search: string, nav: string, state: unknown): { view: View; legacy: boolean } {
   const ok = (v: unknown): v is View => !!v && typeof v === 'object' && typeof (v as View).tables === 'boolean' && ((v as View).t === null || typeof (v as View).t === 'string');
   const q = new URLSearchParams(search), t = q.get('t'), tables = q.get('tables') === '1';

@@ -1,7 +1,9 @@
 import { expect, test } from '@playwright/test';
 import type { UsagePayload } from '../src/lib/contract';
+import { STAGE } from '../src/lib/stageFit';
+import { CARD, SEAT } from '../src/lib/tableSizes';
 import { ENGINE_URL } from './fixture/ports';
-import { handNumber, statusRow } from './fixture/table';
+import { handNumber, routeToFrozenEngine, sizesOf, statusRow } from './fixture/table';
 
 test('a hand plays to its end, its win is shown, and the next hand begins', async ({ page }) => {
   await page.addInitScript(() => {
@@ -26,6 +28,15 @@ test('a hand plays to its end, its win is shown, and the next hand begins', asyn
   const watching = Number(/(\d+) watching/.exec(await statusRow(page).innerText())?.[1] ?? -1);
   expect(watching).toBeGreaterThanOrEqual(1);
   expect(hands.map(s => s.hand).every((h, i, all) => i === 0 || h >= all[i - 1])).toBe(true);
+});
+
+test('the seats, the cards and the stage are drawn at the sizes that fit the stage into the window', async ({ page }) => {
+  await routeToFrozenEngine(page);
+  await page.goto('/');
+  const table = 'section[data-screen] [data-desk-table]';
+  await expect.poll(() => sizesOf(page, `${table} [data-hole] [role=img]`)).toEqual([`${CARD.desk.w}x${CARD.desk.h}`]);
+  expect(await sizesOf(page, `${table} td:not([colspan])`)).toEqual([`${SEAT.w}x${SEAT.h}`]);
+  expect(await sizesOf(page, 'section[data-screen] .stage-zoom')).toEqual([`${STAGE.w}x${STAGE.h}`]);
 });
 
 test('the status row shows exactly the watcher count the engine reports, zero included, and a new count after the page fetches usage again', async ({ page }) => {

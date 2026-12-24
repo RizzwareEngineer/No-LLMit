@@ -1,5 +1,5 @@
 import type { Connection } from '@/lib/useGameState';
-import type { UsagePayload } from '@/lib/contract';
+import type { TableNoticePayload, UsagePayload } from '@/lib/contract';
 import { grouped, stakesText } from '@/lib/format';
 import type { LiveTable } from '@/lib/stats';
 import type { TableView } from '@/lib/stream';
@@ -8,11 +8,8 @@ import { byStakesThenDepth } from '@/lib/tables';
 export type Usage = { usage: UsagePayload | null; error: boolean };
 export type Status = { lost: boolean; known: boolean; handKnown: boolean; noHand: boolean; live: boolean; label: string; watching: number | undefined };
 
-const labelOf = (lost: boolean, { notice }: TableView) => {
-  if (lost) return 'Offline';
-  if (!notice) return 'Live';
-  return notice.kind === 'closed' ? 'Closed' : 'Paused';
-};
+export const noticeLabel = ({ kind }: TableNoticePayload) => (kind === 'closed' ? 'Closed' : 'Paused');
+const labelOf = (lost: boolean, { notice }: TableView) => (lost ? 'Offline' : notice ? noticeLabel(notice) : 'Live');
 
 export function statusOf(connection: Connection, table: TableView, { usage, error }: Usage): Status {
   const lost = connection === 'down' || connection === 'gave_up';

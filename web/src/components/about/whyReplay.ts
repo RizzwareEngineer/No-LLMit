@@ -20,7 +20,7 @@ export type WhyHand = {
   net: number;
 };
 
-export type WhyExample = { player: string; hand: string; n: number } | { player: string; hand?: undefined };
+type WhyExample = { player: string; hand: string; n: number } | { player: string; hand?: undefined };
 export type WhyExamples = { picks: WhyExample[]; hands: Record<string, TablePayload[]> };
 export type WhyPick = { player: string; hand: number | null };
 
@@ -72,7 +72,7 @@ export function quoteFeatured(display: DisplayState | null, featured: WhyDecisio
   return { ...display, reason: `\u201c${display.reason}\u201d` };
 }
 
-export type BeatKind = 'deal' | 'street' | 'act' | 'think' | 'stop' | 'result';
+type BeatKind = 'deal' | 'street' | 'act' | 'think' | 'stop' | 'result';
 export type Beat = { upto: number; ms: number; kind: BeatKind };
 
 export function whyBeats(h: WhyHand): Beat[] {

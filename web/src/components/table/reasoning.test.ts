@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { DisplayState } from '@/lib/stream';
-import { type ViewReason, reasonWholeOf, spokenMove, viewReasonOf } from './reasoning';
+import { rowOf, stateOf, turnOf, frameOf } from '../../../tests/fixture/rows';
+import { type DisplayState, EMPTY_TABLE, applyTables } from '@/lib/stream';
+import { type ViewReason, reasonWholeOf, spokenMove, turnKeyOf, viewReasonOf } from './reasoning';
 
 const said = (more: Partial<DisplayState>): DisplayState => ({ phase: 'reasoning', turn: 3, playerIdx: 1, playerName: 'Kimi', reason: 'Good odds.', action: 'RAISE', amount: 1200, ...more });
 
@@ -19,6 +20,15 @@ describe('the sentence of the reasoning', () => {
   it('is not there while the player thinks or nobody is on', () => {
     expect(spokenMove(null, null)).toBeNull();
     expect(spokenMove(said({ phase: 'thinking', action: null, reason: null }), null)).toBeNull();
+  });
+});
+
+describe('the key of a turn', () => {
+  it('differs for the same turn of another hand, and is empty while nobody is on', () => {
+    const keyOf = (handNumber: number) => turnKeyOf(applyTables({}, frameOf({ t: rowOf(stateOf({ handNumber }), { turn: turnOf(4, 1, 'M1') }) }), 0).t);
+    expect(keyOf(7)).toBe('7:4');
+    expect(keyOf(8)).toBe('8:4');
+    expect(turnKeyOf(EMPTY_TABLE)).toBe('');
   });
 });
 

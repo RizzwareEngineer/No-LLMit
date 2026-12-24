@@ -3,9 +3,7 @@ import type { Overview } from '@/components/overview/useWay';
 import ReasoningPanel, { Caption } from '@/components/table/ReasoningPanel';
 import { hasOverview } from '@/components/overview/overviewMachine';
 import type { TableView } from '@/lib/stream';
-import { type ViewReason, reasonWholeOf, viewReasonOf } from '@/components/table/reasoning';
-
-const turnKeyOf = ({ gameState, display }: TableView) => (display ? `${gameState?.handNumber ?? 0}:${display.turn}` : '');
+import { type ViewReason, reasonWholeOf, turnKeyOf, viewReasonOf } from '@/components/table/reasoning';
 
 function useWrittenOut({ way, stageKey }: Overview, reasonKey: string) {
   const on = hasOverview(way);

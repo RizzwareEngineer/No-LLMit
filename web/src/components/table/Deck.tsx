@@ -3,16 +3,14 @@
 import { memo } from "react";
 import { motion } from "motion/react";
 import { RIFFLE } from "@/lib/sound";
-import { HOLE_CARD, PHONE_CARD } from "@/lib/tableSizes";
+import { CARD, boxStyle } from "@/lib/tableSizes";
 import type { DeckPhase } from "./flights";
 
-const SIZE = { phone: PHONE_CARD, desk: HOLE_CARD } as const;
-
 export default function Deck({ phase, size }: { phase: DeckPhase; size: 'phone' | 'desk' }) {
-  const { w, h } = SIZE[size];
+  const spread = Math.round((34 * CARD[size].w) / 44);
   return (
-    <motion.div data-deck={phase} className="relative" style={{ width: w, height: h }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2 }}>
-      {Array.from({ length: RIFFLE.cards }, (_, k) => <RiffleCard key={k} k={k} spread={Math.round((34 * w) / 44)} />)}
+    <motion.div data-deck={phase} className={`relative ${size === 'phone' ? 'top-s1' : ''}`} style={boxStyle(CARD[size])} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2 }}>
+      {Array.from({ length: RIFFLE.cards }, (_, k) => <RiffleCard key={k} k={k} spread={spread} />)}
     </motion.div>
   );
 }

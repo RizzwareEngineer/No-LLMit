@@ -11,8 +11,8 @@ export type WheelState = {
   accDir: number;
 };
 
-export type ScreenRoom = { room: number; ahead: number | null };
-export type WheelInput = {
+type ScreenRoom = { room: number; ahead: number | null };
+type WheelInput = {
   t: number;
   dx: number;
   dy: number;
@@ -28,7 +28,7 @@ export type WheelAction =
   | { kind: 'snap'; by: number }
   | { kind: 'page'; dir: 1 | -1 };
 
-export const WHEEL = { lockMs: 700, tailMs: 200, pauseMs: 120, accMs: 300, pageAt: 12, freshRises: 3, freshAbs: 8, reverseAbs: 10, sideways: 3 } as const;
+const WHEEL = { lockMs: 700, tailMs: 200, pauseMs: 120, accMs: 300, pageAt: 12, freshRises: 3, freshAbs: 8, reverseAbs: 10, sideways: 3 } as const;
 
 export const wheelStart = (): WheelState => ({ lockUntil: 0, lockDir: 0, insideUntil: 0, lastAbs: 0, lastT: 0, rises: 0, riseAt: -1, armedAt: 0, acc: 0, accDir: 0 });
 

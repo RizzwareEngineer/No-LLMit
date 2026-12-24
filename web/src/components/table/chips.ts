@@ -14,10 +14,10 @@ const DENOMS: readonly Denom[] = [
   { value: 1, base: '#2463c9', pattern: '#0f2f6e', diameter: 39 },
 ];
 
-export const CAP = 10;
-export const MAX_DRAWN = CAP * DENOMS[0].value + DENOMS[0].value - 1;
+const CAP = 10;
+const MAX_DRAWN = CAP * DENOMS[0].value + DENOMS[0].value - 1;
 
-export type Column = { denom: Denom; n: number };
+type Column = { denom: Denom; n: number };
 export function chipColumns(amount: number): { cols: Column[]; capped: boolean } {
   const capped = amount > MAX_DRAWN;
   let left = Math.max(0, Math.floor(capped ? MAX_DRAWN : amount));
@@ -30,7 +30,8 @@ export function chipColumns(amount: number): { cols: Column[]; capped: boolean }
   return { cols, capped };
 }
 
-export const R0 = 7, T = 3, PITCH = 10, SW = 0.8, MAX_W = 74;
+export const R0 = 7, T = 3, SW = 0.8;
+const PITCH = 10, MAX_W = 74;
 export const radius = (d: Denom) => (R0 * d.diameter) / 39;
 export function columnsLayout(cols: Column[], tall: number) {
   const rs = cols.length ? cols.map(c => radius(c.denom)) : [R0];
@@ -41,7 +42,7 @@ export function columnsLayout(cols: Column[], tall: number) {
   return { cx, w, h, base: h - T - ry - 1 };
 }
 
-export function splitTall(cols: Column[], maxTall: number): Column[] {
+function splitTall(cols: Column[], maxTall: number): Column[] {
   const most = Math.max(1, Math.floor(maxTall));
   return cols.flatMap(c => {
     const parts = Math.ceil(c.n / most), each = Math.floor(c.n / parts), extra = c.n % parts;
@@ -49,7 +50,7 @@ export function splitTall(cols: Column[], maxTall: number): Column[] {
   });
 }
 
-export const tallIn = (room: number) => Math.floor((room - 2 - Math.max(...DENOMS.map(radius))) / T);
+const tallIn = (room: number) => Math.floor((room - 2 - Math.max(...DENOMS.map(radius))) / T);
 
 export const SEAT_GLYPH = { room: 30, gap: 6 } as const;
 

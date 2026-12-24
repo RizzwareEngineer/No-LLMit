@@ -27,7 +27,7 @@ export type Moment = {
 };
 export type Place = { on: 'deck' | 'pot' } | { on: 'seat' | 'bet' | 'sweptBet'; seat: number } | { on: 'holeCard'; seat: number; round: number };
 export type Flight = { kind: 'card' | 'chip' | 'stack'; from: Place; to: Place; delay: number };
-export type Moves = { clear: boolean; flights: Flight[]; sounds: { kind: SoundKind; at: number }[] };
+type Moves = { clear: boolean; flights: Flight[]; sounds: { kind: SoundKind; at: number }[] };
 
 const POT: Place = { on: 'pot' };
 

@@ -13,7 +13,7 @@ type BadgeProps = { size?: number; className?: string; style?: React.CSSProperti
 
 export function BlunderBadge({ size = SEAT_BADGE, className = '', style, ...rest }: BadgeProps) {
   return (
-    <span {...rest} role="img" aria-label="Blunder" className={`inline-grid place-items-center shrink-0 rounded-full font-mono font-bold tabular-nums leading-none text-white bg-loss ring-2 ring-white shadow-[0_1px_3px_--alpha(var(--color-shade)/30%)] ${className}`}
+    <span {...rest} role="img" aria-label="Blunder" className={`inline-grid place-items-center shrink-0 rounded-full font-bold tabular-nums leading-none text-white bg-loss ring-2 ring-white shadow-[0_1px_3px_--alpha(var(--color-shade)/30%)] ${className}`}
       style={{ width: size, height: size, fontSize: stepAtMost(size * 0.6), letterSpacing: '-0.04em', ...style }}>
       ??
     </span>

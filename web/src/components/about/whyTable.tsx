@@ -12,7 +12,7 @@ import { TableBigBlind, inBB } from '@/lib/amounts';
 import { useLayout } from '@/lib/layout';
 import { useMeasured } from './useMeasured';
 import { useStore } from '@/lib/store';
-import { actorOf } from '@/components/table/tableProps';
+import { actorOf } from '@/components/table/drawn';
 import { quoteFeatured, pillLabel, sourceLine, type WhyHand } from './whyReplay';
 
 const REPLY_BADGE = 32;

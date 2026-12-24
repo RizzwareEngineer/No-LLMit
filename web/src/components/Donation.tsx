@@ -1,12 +1,12 @@
 import { Heart } from '@phosphor-icons/react';
-import { ICON, PILL } from '@/lib/controls';
+import { CONTROL, PILL } from '@/lib/controls';
 import { DONATE, DONATION, OWNER, OWNER_HANDLE, SPONSORS } from '@/lib/copy';
 
 export function DonateButton() {
   return (
     <a href={SPONSORS} target="_blank" rel="noopener noreferrer" data-donate
       className={`${PILL.md} shrink-0 border-edge bg-white text-ink hover:bg-wash`}>
-      <Heart size={ICON.md} weight="fill" aria-hidden className="text-loss" />
+      <Heart size={CONTROL.md.icon} weight="fill" aria-hidden className="text-loss" />
       {DONATE}
     </a>
   );

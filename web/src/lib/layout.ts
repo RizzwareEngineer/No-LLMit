@@ -3,7 +3,7 @@ import { useStore } from './store';
 
 const DESK_MIN_W = 992;
 const SHORT_H = 500;
-export const FINE = '(hover: hover) and (pointer: fine)';
+const FINE = '(hover: hover) and (pointer: fine)';
 export const DESK = `((${FINE}) or ((min-width: ${DESK_MIN_W}px) and (min-height: ${SHORT_H + 1}px)))`;
 export const PHONE = `not all and ${DESK}`;
 export const isPhone = () => window.matchMedia(PHONE).matches;
@@ -14,13 +14,13 @@ const layout = {
   subscribe: (cb: () => void) => { const m = window.matchMedia(PHONE); m.addEventListener('change', cb); return () => m.removeEventListener('change', cb); },
 };
 export const useLayout = () => useStore<'phone' | 'desk' | null>(layout, null);
-export const PICTURE_W = 1440, PICTURE_H = 790;
-export const COLUMN = { max: 1328, gutter: 16 } as const;
+const PICTURE_W = 1440, PICTURE_H = 790;
+const COLUMN = { max: 1328, gutter: 16 } as const;
 export function pageColumn(viewW: number, k: number, max: number, gutter: number) {
   const width = Math.max(0, Math.min(viewW - 2 * gutter * k, max * k)), left = (viewW - width) / 2;
   return { left, right: left + width, width };
 }
-export type Fit = { max: number; gutter: number; sw: number; sh: number; chrome: number };
+type Fit = { max: number; gutter: number; sw: number; sh: number; chrome: number };
 export const FIT: Fit = { max: COLUMN.max, gutter: COLUMN.gutter, sw: STAGE.w, sh: STAGE.h, chrome: CHROME };
 export function stageBox(viewW: number, viewH: number, kp: number, bar: number, f: Fit, scale: typeof stageScale, column: typeof pageColumn) {
   const half = (v: number) => Math.round(v * 2) / 2, cap = column(viewW, kp, f.max, f.gutter);

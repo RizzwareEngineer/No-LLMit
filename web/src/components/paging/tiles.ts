@@ -56,7 +56,7 @@ export function tileStep(s: TileState, step: TileStep): TileState {
   }
 }
 
-export const isBare = ({ phase }: TileState) => phase === 'opening' || phase === 'fading' || phase === 'closing';
+const isBare = ({ phase }: TileState) => phase === 'opening' || phase === 'fading' || phase === 'closing';
 export const clickCounts = (s: TileState, at: number) => !isBare(s) && at >= s.clicksFrom;
 export const placeOf = ({ tile }: TileState, of: Tile) => (tile === null ? 'small' : tile === of ? 'open' : 'covered');
 export const scrollsIn = ({ tile, phase }: TileState, of: Tile) => tile === of && phase !== 'opening';

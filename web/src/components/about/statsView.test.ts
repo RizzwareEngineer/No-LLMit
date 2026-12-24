@@ -1,5 +1,5 @@
 import { assert, test } from 'vitest';
-import { rankScale } from './rankScale';
+import { rankScale } from './statsView';
 
 const model = (bb100: number, ci: [number, number] | null) => ({ bb100, bb100_ci: ci });
 

@@ -17,7 +17,7 @@ export type DrawnTable = {
   bets: Record<string, string>;
 };
 
-export async function routeEngineTo(page: Page, target: string) {
+async function routeEngineTo(page: Page, target: string) {
   await page.route(`${ENGINE_URL}/**`, route => route.continue({ url: route.request().url().replace(ENGINE_URL, target) }));
 }
 
@@ -113,6 +113,9 @@ export function readPnl(page: Page): Promise<{ names: string[]; amounts: string[
     };
   });
 }
+
+export const sizesOf = (page: Page, selector: string) => page.locator(selector).filter({ visible: true })
+  .evaluateAll(all => [...new Set((all as HTMLElement[]).map(e => `${e.offsetWidth}x${e.offsetHeight}`))]);
 
 export const settled = (page: Page) => expect(page.locator('.stats-room[data-glide]')).toHaveCount(0);
 export const overview = (page: Page) => page.getByRole('link', { name: /^Table / });
