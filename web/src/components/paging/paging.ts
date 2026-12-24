@@ -47,6 +47,7 @@ export function scrollToScreen(id: string, top: number, instant = false) {
 }
 
 export function pageToTop(behavior: ScrollBehavior) {
+  stopPaging();
   approach(0);
   window.scrollTo({ top: 0, behavior });
 }
