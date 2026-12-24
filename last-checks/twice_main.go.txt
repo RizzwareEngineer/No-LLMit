@@ -477,9 +477,13 @@ func main() {
 	b, newWriter := open("requests-new.jsonl")
 	liveFile, newFile = liveWriter, newWriter
 	seed := time.Now().UnixNano()
-	forSeconds(150, seed, play)
-	forSeconds(40, seed+100, chances)
-	forSeconds(10, seed+200, ranks)
+	long := []int{150, 40, 10}
+	if os.Getenv("QUICK") != "" {
+		long = []int{15, 6, 3}
+	}
+	forSeconds(long[0], seed, play)
+	forSeconds(long[1], seed+100, chances)
+	forSeconds(long[2], seed+200, ranks)
 	liveFile.Flush()
 	newFile.Flush()
 	a.Close()
