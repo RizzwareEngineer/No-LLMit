@@ -1,10 +1,10 @@
-"use client";
+'use client';
 
-import { useEffect, useEffectEvent, useRef } from "react";
-import { RIFFLE, playSound } from "@/lib/sound";
-import { type DeckChange, type Moment, type Pause, type WatchedFrom, shuffleOf, shuffleWait } from "./flights";
-import { onScreen, rootOf } from "./onScreen";
-import { useOnScreenChange } from "./useOnScreenChange";
+import { useEffect, useEffectEvent, useRef } from 'react';
+import { RIFFLE, playSound } from '@/lib/sound';
+import { type DeckChange, type Moment, type Pause, type WatchedFrom, shuffleOf, shuffleWait } from './flights';
+import { onScreen, rootOf } from './onScreen';
+import { useOnScreenChange } from './useOnScreenChange';
 
 type Due = { at: string; timer: ReturnType<typeof setTimeout> } | null;
 const cancel = (due: { current: Due }) => {

@@ -5,7 +5,7 @@ import { type Usage, stakesOf, statsTablesOf, statusOf } from './status';
 
 const stateOf = (handNumber: number, smallBlind = 5, bigBlind = 10) => ({ handNumber, stakes: { smallBlind, bigBlind } }) as TableView['gameState'];
 const table = (more: Partial<TableView> = {}): TableView => ({ ...EMPTY_TABLE, gameState: stateOf(12), ...more });
-const closed = { kind: 'closed', message: '' } as TableNoticePayload, paused = { kind: 'paused', message: '' } as unknown as TableNoticePayload;
+const closed: TableNoticePayload = { kind: 'closed', message: '' }, outage: TableNoticePayload = { kind: 'outage', message: '' };
 const usage: Usage = { usage: { table: { spectators: 3 } } as UsagePayload, error: false };
 const loading: Usage = { usage: null, error: false }, failed: Usage = { ...usage, error: true };
 
@@ -18,7 +18,7 @@ test('a running table is live with its hand and its watchers, and nothing is kno
 
 test('a closed or paused table says so, and shows no hand before its first one', () => {
   expect(statusOf('open', table({ notice: closed }), usage)).toMatchObject({ live: false, label: 'Closed', handKnown: true, noHand: false });
-  expect(statusOf('open', table({ notice: paused, gameState: stateOf(0) }), usage)).toMatchObject({ label: 'Paused', handKnown: false, noHand: true });
+  expect(statusOf('open', table({ notice: outage, gameState: stateOf(0) }), usage)).toMatchObject({ label: 'Paused', handKnown: false, noHand: true });
 });
 
 test('a lost connection is offline whatever the table says, also before anything has arrived', () => {

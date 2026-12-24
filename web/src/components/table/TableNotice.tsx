@@ -1,9 +1,9 @@
-"use client";
+'use client';
 
-import { useEffect, useState } from "react";
-import { Moon } from "@phosphor-icons/react";
-import type { TableNoticePayload } from "@/lib/contract";
-import { noticeWords } from "./felt";
+import { useEffect, useState } from 'react';
+import { Moon } from '@phosphor-icons/react';
+import type { TableNoticePayload } from '@/lib/contract';
+import { noticeWords } from './felt';
 
 function useNow(everyMs: number) {
   const [now, setNow] = useState(() => Date.now());

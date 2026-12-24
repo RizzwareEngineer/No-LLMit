@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { frameOf, moveOf, rowOf, turnOf } from '../../tests/fixture/rows';
 import { GameStream } from './api';
-import type { TablePayload, TurnPayload } from './contract';
+import type { GameStatePayload, TablePayload, TurnPayload } from './contract';
 import type { StatsResponse } from './stats';
 import { EMPTY_TABLE, type Clock, type Tables, applyStats, applyTables, arrive, arrivedClock, arrivedDealAt, clockMs } from './stream';
 
@@ -108,7 +108,7 @@ describe("the stream client's reconnect loop", () => {
 });
 
 const T = 'tbl_0000000000000001';
-const state = (handNumber: number, more: Record<string, unknown> = {}) => ({ handNumber, players: [], ...more });
+const state = (handNumber: number, more: Partial<GameStatePayload> = {}) => ({ handNumber, players: [], ...more });
 const thinking = (turn: number, playerIdx = 2, startedAt = 0, budgetMs = 45_000) => turnOf(turn, playerIdx, 'B', { startedAt, budgetMs });
 const moved = (turn: TurnPayload, at: number, applied = false): TurnPayload => ({ ...turn, move: moveOf('RAISE', 60, 'strong', { at }), applied });
 const go = (t: Tables, row: TablePayload, now = 0, receivedAt = now, key = T) => applyTables(t, frameOf({ [key]: row }, now), receivedAt);
@@ -152,11 +152,11 @@ describe('the rows of the stream as the tables on screen', () => {
     expect(go(revealed, rowOf(state(4), { turn: moved(thinking(7, 2, 8000), 9000, true) }), 9000)[T].display!.turn, 'a different turn replaces it').toBe(7);
   });
 
-  it("carries a row's peeked seats into the table view, and the next row replaces them", () => {
-    let t = go({}, rowOf(state(4, { peeked: [3, 5] })));
-    expect((t[T].gameState as unknown as { peeked: number[] }).peeked).toEqual([3, 5]);
-    t = go(t, rowOf(state(4, { peeked: [3, 5, 6] })));
-    expect((t[T].gameState as unknown as { peeked: number[] }).peeked).toEqual([3, 5, 6]);
+  it("carries a row's board into the table view, and the next row replaces it", () => {
+    let t = go({}, rowOf(state(4, { communityCards: ['Ah', 'Kd', '2c'] })));
+    expect(t[T].gameState!.communityCards).toEqual(['Ah', 'Kd', '2c']);
+    t = go(t, rowOf(state(4, { communityCards: ['Ah', 'Kd', '2c', '9s'] })));
+    expect(t[T].gameState!.communityCards).toEqual(['Ah', 'Kd', '2c', '9s']);
   });
 
   it('never carries a turn, its clock or a notice into the next hand when turn numbers start over', () => {
@@ -196,7 +196,7 @@ describe('the rows of the stream as the tables on screen', () => {
 
   it('keeps the last hand and its turn under a notice, and drops the notice and the deal time with the next hand', () => {
     const closed = { kind: 'closed', message: 'The table is closed.', reopensAt: '2026-12-08T09:00:00Z' } as const;
-    const done = state(7, { street: 'complete', winners: [{ playerIdx: 2, amount: 120 }] }), turn = moved(thinking(5), 3000, true);
+    const done = state(7, { street: 'complete', winners: [{ playerIdx: 2, amount: 120, handDesc: '' }] }), turn = moved(thinking(5), 3000, true);
     const live = go({}, rowOf(done, { turn }), 3000), noticed = go(live, rowOf(done, { turn, notice: closed }), 4000);
     expect(noticed[T].notice).toEqual(closed);
     expect([noticed[T].gameState, noticed[T].display, noticed[T].clock].map((x, i) => x === [live[T].gameState, live[T].display, live[T].clock][i])).toEqual([true, true, true]);

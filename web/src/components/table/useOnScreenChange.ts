@@ -1,7 +1,7 @@
-"use client";
+'use client';
 
-import { useEffect, useEffectEvent } from "react";
-import { onScreen, rootOf } from "./onScreen";
+import { useEffect, useEffectEvent } from 'react';
+import { onScreen, rootOf } from './onScreen';
 
 export function useOnScreenChange(anchor: React.RefObject<HTMLElement | null>, onChange: (here: boolean) => void) {
   const change = useEffectEvent((here: boolean) => {

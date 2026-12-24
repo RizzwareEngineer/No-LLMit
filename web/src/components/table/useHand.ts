@@ -1,11 +1,11 @@
-"use client";
+'use client';
 
-import { useMemo, useState } from "react";
-import { useReducedMotion } from "motion/react";
-import type { PlayerStatePayload } from "@/lib/contract";
-import { useLayout } from "@/lib/layout";
-import { broughtIn, cardsLandAt, isDealt, shownAfter } from "./flights";
-import type { Hand } from "./seats";
+import { useMemo, useState } from 'react';
+import { useReducedMotion } from 'motion/react';
+import type { PlayerStatePayload } from '@/lib/contract';
+import { useLayout } from '@/lib/layout';
+import { broughtIn, cardsLandAt, isDealt, shownAfter } from './flights';
+import type { Hand } from './seats';
 
 export function useHand({ view, epoch, number, players, still }: { view: string | null | undefined; epoch: number; number: number; players: PlayerStatePayload[]; still: boolean }): Hand {
   const reduce = useReducedMotion(), layout = useLayout();

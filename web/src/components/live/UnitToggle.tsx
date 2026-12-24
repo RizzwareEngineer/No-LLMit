@@ -1,7 +1,7 @@
-"use client";
+'use client';
 
-import { inBB } from "@/lib/amounts";
-import { useStore } from "@/lib/store";
+import { inBB } from '@/lib/amounts';
+import { useStore } from '@/lib/store';
 
 export default function UnitToggle() {
   const bb = useStore(inBB, false);

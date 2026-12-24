@@ -1,13 +1,13 @@
-"use client";
+'use client';
 
-import type { ReactNode } from "react";
-import Board from "./Board";
-import ButtonDraw from "./ButtonDraw";
-import Deck from "./Deck";
-import TableNotice from "./TableNotice";
-import type { Felt } from "./felt";
-import { useFirstFillIn } from "./useFirstFillIn";
-import { useNewCards } from "./useNewCards";
+import type { ReactNode } from 'react';
+import Board from './Board';
+import ButtonDraw from './ButtonDraw';
+import Deck from './Deck';
+import TableNotice from './TableNotice';
+import type { Felt } from './felt';
+import { useFirstFillIn } from './useFirstFillIn';
+import { useNewCards } from './useNewCards';
 
 const LOOK = {
   phone: { felt: 'justify-start', cards: 'relative z-10 mt-s1 h-[42px] gap-s1' },

@@ -1,6 +1,6 @@
-"use client";
+'use client';
 
-import { useState } from "react";
+import { useState } from 'react';
 
 export function useNewCards(view: string | null | undefined, blank: boolean, cards: string[]) {
   const [there, setThere] = useState({ view, blank, cards: new Set(cards) });

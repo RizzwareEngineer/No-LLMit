@@ -2,7 +2,7 @@ import { type Page, expect, test } from '@playwright/test';
 import { applyTables, clockMs, type Tables } from '../src/lib/stream';
 import type { StreamFrame, TablePayload, UsagePayload } from '../src/lib/contract';
 import { ENGINE_URL } from './fixture/ports';
-import { DEFAULT_TABLE, type FrozenClient, chips, expectedTable, finishedHand, frozenAction, frozenSnapshot, liveFrames, readTable, routeToFrozenEngine, statusRow } from './fixture/table';
+import { DEFAULT_TABLE, type FrozenClient, chips, expectedTable, finishedHand, frozenAction, frozenSnapshot, liveFrames, readTable, routeToFrozenEngine, statusRow, shotClock } from './fixture/table';
 
 async function comesBackTo(page: Page, client: FrozenClient, first: StreamFrame) {
   await client.offline(true);
@@ -30,7 +30,7 @@ test('with the stream down the page says Offline and that it is connecting, and 
 
 test('a viewer who drops and comes back in the middle of a turn sees the time that is really left, and then the real countdown to the next hand', async ({ page }) => {
   const snapshot = await frozenSnapshot(), { now, tables } = snapshot, row = tables[DEFAULT_TABLE];
-  const seconds = page.locator('.stage-zoom [data-reasoning]').getByText(/^\d+s$/);
+  const seconds = shotClock(page);
   const countdown = page.locator('section[data-screen]').getByText(/Next hand in/).first();
   const number = async (text: Promise<string>) => Number(/(\d+)\s*s?$/.exec(await text)?.[1]);
   const client = await routeToFrozenEngine(page);

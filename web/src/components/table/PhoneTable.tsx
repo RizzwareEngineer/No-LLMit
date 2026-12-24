@@ -1,15 +1,15 @@
-"use client";
+'use client';
 
-import PhoneFelt from "./PhoneFelt";
-import PhoneSeat, { LOGO_RIM } from "./PhoneSeat";
-import SeatStats from "./SeatStats";
-import Bet from "./Bet";
-import type { Felt } from "./felt";
-import type { Said, Seat } from "./seats";
-import { useSeatCard } from "./useSeatCard";
-import { FELT, LOGO, MIDDLE, POT_TOP, SEAT_SPOTS, type Spot, css, seatPlace } from "./phonePlaces";
-import type { StatsResponse } from "@/lib/stats";
-import type { Clock } from "@/lib/stream";
+import PhoneFelt from './PhoneFelt';
+import PhoneSeat, { LOGO_RIM } from './PhoneSeat';
+import SeatStats from './SeatStats';
+import Bet from './Bet';
+import type { Felt } from './felt';
+import type { Said, Seat } from './seats';
+import { useSeatCard } from './useSeatCard';
+import { FELT, LOGO, MIDDLE, POT_TOP, SEAT_SPOTS, type Spot, css, seatPlace } from './phonePlaces';
+import type { StatsResponse } from '@/lib/stats';
+import type { Clock } from '@/lib/stream';
 
 const OVAL = { left: FELT.side, right: FELT.side, top: FELT.top, bottom: FELT.bottom };
 const FELT_TOP = { top: css([MIDDLE[0], MIDDLE[1] + POT_TOP]) };

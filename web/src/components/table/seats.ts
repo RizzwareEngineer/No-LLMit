@@ -1,8 +1,9 @@
-import type { PlayerStatePayload } from "@/lib/contract";
-import type { ButtonDetermination, DisplayState } from "@/lib/stream";
-import { SAY, carriesAmount } from "@/lib/actions";
-import { formatAmount } from "@/lib/format";
-import type { Win } from "./felt";
+import type { PlayerStatePayload } from '@/lib/contract';
+import type { ButtonDetermination, DisplayState } from '@/lib/stream';
+import { SAY, carriesAmount } from '@/lib/actions';
+import { formatAmount } from '@/lib/format';
+import type { Win } from './felt';
+import { turnKey } from './reasoning';
 
 export type Hand = { number: number; fillIn: boolean; cardsLandAt: number[][] | undefined };
 export type Seat = { seat: number; player: PlayerStatePayload; position: string; active: boolean; allIn: boolean; chance: number | null | undefined; win: Win | undefined; hand: Hand };
@@ -40,7 +41,7 @@ export type Said = { turn: string; phase: string; bubble: { seat: number; text: 
 export const NOTHING_SAID: Said = { turn: '', phase: '', bubble: null };
 
 export function saidAfter(was: Said, display: DisplayState | null, hand: number, bb: number | null): Said {
-  const turn = display ? `${hand}:${display.turn}` : '', phase = display?.phase ?? '';
+  const turn = turnKey(hand, display), phase = display?.phase ?? '';
   if (turn === was.turn && phase === was.phase) return was;
   if (!display?.action || phase !== 'revealed' || was.turn !== turn || was.phase !== 'reasoning') return { ...was, turn, phase };
   const { action, amount, playerIdx } = display;

@@ -1,19 +1,19 @@
-"use client";
+'use client';
 
-import { memo } from "react";
-import FitName from "@/components/FitName";
-import LLMLogo from "@/components/LLMLogo";
-import { SeatChips, SeatStack } from "./StackGlyph";
-import AllInPlate from "./AllInPlate";
-import HoleCards from "./HoleCards";
-import { type Seat, chanceText, statusWord } from "./seats";
-import { useFirstFillIn } from "./useFirstFillIn";
-import type { PlayerStatePayload } from "@/lib/contract";
-import { actionLabel } from "@/lib/actions";
-import { useBigBlind } from "@/lib/amounts";
-import { formatAmount } from "@/lib/format";
-import { positionOf } from "@/lib/positions";
-import { SEAT_GAP, SEAT_LOGO } from "@/lib/tableSizes";
+import { memo } from 'react';
+import FitName from '@/components/FitName';
+import LLMLogo from '@/components/LLMLogo';
+import { SeatChips, SeatStack } from './StackGlyph';
+import AllInPlate from './AllInPlate';
+import HoleCards from './HoleCards';
+import { type Seat, chanceText, statusWord } from './seats';
+import { useFirstFillIn } from './useFirstFillIn';
+import type { PlayerStatePayload } from '@/lib/contract';
+import { actionLabel } from '@/lib/actions';
+import { useBigBlind } from '@/lib/amounts';
+import { formatAmount } from '@/lib/format';
+import { positionOf } from '@/lib/positions';
+import { SEAT_GAP, SEAT_LOGO } from '@/lib/tableSizes';
 
 const BLIND: Record<string, string> = { SB: 'SMALL BLIND', BB: 'BIG BLIND' };
 

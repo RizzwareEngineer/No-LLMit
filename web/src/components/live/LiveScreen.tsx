@@ -20,7 +20,7 @@ import { pageBy } from '@/components/paging/pageBy';
 import { unitBoxAttr } from '@/components/overview/stageUnit';
 import { SIDE_W } from '@/lib/stageFit';
 import type { TableView } from '@/lib/stream';
-import { pushFocus } from '@/lib/tableSwitches';
+import { openTable } from '@/lib/openTable';
 
 type Game = ReturnType<typeof useGameState> & { table: TableView };
 type Props = { layout: ReturnType<typeof useLayout>; game: Game; overview: Overview; status: Status; usage: Usage };
@@ -55,7 +55,7 @@ export default function LiveScreen({ layout, game, overview, status, usage }: Pr
     if (!key || e.button !== 0 || !e.detail) return;
     e.preventDefault();
     e.stopPropagation();
-    pushFocus(key);
+    openTable(key);
   };
   return (
     <section data-screen aria-label="Live table" suppressHydrationWarning className="relative w-full min-h-svh snap-start snap-always max-md:snap-normal md:overflow-clip md:[overflow-clip-margin:var(--spacing-s3)] lg:[overflow-clip-margin:var(--spacing-s4)] max-md:overflow-x-clip flex flex-col items-center-safe justify-center-safe max-md:justify-start pt-s3 max-md:pt-[calc(var(--spacing-s12)+env(safe-area-inset-top))] pb-[calc(var(--spacing-s3)+var(--bar-h))]">

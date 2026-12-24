@@ -11,7 +11,7 @@ import type { Place } from './useRoom';
 import { TABLE_H, TABLE_W } from '@/lib/tableSizes';
 import type { TableView } from '@/lib/stream';
 import { GY, LABEL_H, tableLabel } from './tableGrid';
-import { pushFocus } from '@/lib/tableSwitches';
+import { openTable } from '@/lib/openTable';
 
 const SmallTable = memo(function SmallTable({ t, width, far }: { t: TableView; width: number; far: boolean }) {
   const scale = width / TABLE_W;
@@ -48,7 +48,7 @@ function Cell({ t, tw, th, far }: { t: TableView; tw: number; th: number; far: b
       prefetch={false}
       data-overview-cell={t.key}
       aria-label={name}
-      onClick={e => { if (e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) { e.preventDefault(); pushFocus(t.key); } }}
+      onClick={e => { if (e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) { e.preventDefault(); openTable(t.key); } }}
       className="group block rounded outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-link"
       style={{ width: tw }}
     >

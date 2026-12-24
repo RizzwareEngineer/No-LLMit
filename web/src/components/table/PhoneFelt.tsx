@@ -1,10 +1,10 @@
-"use client";
+'use client';
 
-import FeltFrame from "./FeltFrame";
-import NextHand from "./NextHand";
-import Pot from "./Pot";
-import { PhoneWinnerBox } from "./WinnerBox";
-import type { Felt } from "./felt";
+import FeltFrame from './FeltFrame';
+import NextHand from './NextHand';
+import Pot from './Pot';
+import { PhoneWinnerBox } from './WinnerBox';
+import type { Felt } from './felt';
 
 export default function PhoneFelt({ felt }: { felt: Felt }) {
   const { view, winners, nextDealAt, runOut } = felt;

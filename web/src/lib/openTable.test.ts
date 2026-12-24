@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveView } from './tableSwitches';
+import { resolveView } from './openTable';
 
 const held = (t: string | null, tables: boolean) => ({ view: { t, tables } });
 

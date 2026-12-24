@@ -1,14 +1,14 @@
-"use client";
+'use client';
 
-import Bet from "./Bet";
-import ChipAmount from "./ChipAmount";
-import FeltFrame from "./FeltFrame";
-import NextHand from "./NextHand";
-import Pot from "./Pot";
-import TableNotice from "./TableNotice";
-import { DeskWinnerBox } from "./WinnerBox";
-import { BETS_AT } from "./deskPlaces";
-import type { Felt } from "./felt";
+import Bet from './Bet';
+import ChipAmount from './ChipAmount';
+import FeltFrame from './FeltFrame';
+import NextHand from './NextHand';
+import Pot from './Pot';
+import TableNotice from './TableNotice';
+import { DeskWinnerBox } from './WinnerBox';
+import { BETS_AT } from './deskPlaces';
+import type { Felt } from './felt';
 
 function RunOutPill() {
   return (

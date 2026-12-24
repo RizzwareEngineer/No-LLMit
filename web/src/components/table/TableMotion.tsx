@@ -1,15 +1,15 @@
-"use client";
+'use client';
 
-import { useEffect, useEffectEvent, useRef, useSyncExternalStore } from "react";
-import { createPortal } from "react-dom";
-import { animate, useReducedMotion } from "motion/react";
-import { playSound } from "@/lib/sound";
-import { CARD } from "@/lib/tableSizes";
-import { isPhone, noSub } from "@/lib/layout";
-import { CARD_FLIGHT, CHIP_FLIGHT, type DeckChange, type Flight, type Moment, type Pause, type Place, movesBetween, winnersKey } from "./flights";
-import { type Point, type Root, middleIn, onScreen, rootOf, visibleRect } from "./onScreen";
-import { useOnScreenChange } from "./useOnScreenChange";
-import { useShuffle } from "./useShuffle";
+import { useEffect, useEffectEvent, useRef, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
+import { animate, useReducedMotion } from 'motion/react';
+import { playSound } from '@/lib/sound';
+import { CARD } from '@/lib/tableSizes';
+import { isPhone, noSub } from '@/lib/layout';
+import { CARD_FLIGHT, CHIP_FLIGHT, type DeckChange, type Flight, type Moment, type Pause, type Place, movesBetween, winnersKey } from './flights';
+import { type Point, type Root, middleIn, onScreen, rootOf, visibleRect } from './onScreen';
+import { useOnScreenChange } from './useOnScreenChange';
+import { useShuffle } from './useShuffle';
 
 type Route = { from: Point; to: Point; delay: number; zoom: number };
 

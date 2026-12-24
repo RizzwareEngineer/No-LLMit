@@ -36,13 +36,14 @@ export function familyChoices(filters: Filters, field: Field) {
 
 export const toggled = (names: string[], name: string) => (names.includes(name) ? names.filter(n => n !== name) : [...names, name]);
 
-export const choiceText = ({ lineup, license, families, top, hands }: Filters) => [
-  lineup === 'all' && 'All models',
-  license !== 'all' && (license === 'open' ? 'Open weights' : 'Proprietary'),
-  families.join(', '),
-  top > 0 && `Top ${top}`,
-  hands > 0 && RANGES.find(r => r.value === hands)?.label,
-].filter(Boolean).join(' · ');
+const WORDS: Record<Exclude<keyof Filters, 'metric' | 'allInEv'>, (filters: Filters) => string | false | undefined> = {
+  lineup: f => f.lineup === 'all' && 'All models',
+  license: f => f.license !== 'all' && (f.license === 'open' ? 'Open weights' : 'Proprietary'),
+  families: f => f.families.join(', '),
+  top: f => f.top > 0 && `Top ${f.top}`,
+  hands: f => f.hands > 0 && RANGES.find(r => r.value === f.hands)?.label,
+};
+export const choiceText = (filters: Filters) => Object.values(WORDS).map(words => words(filters)).filter(Boolean).join(' · ');
 
 export const wholeText = (filters: Filters) =>
   [filters.metric === 'bb100' ? 'bb/100' : 'Chips', choiceText(filters) || 'Seated now, every hand', filters.allInEv && 'All-in EV'].filter(Boolean).join(' · ');

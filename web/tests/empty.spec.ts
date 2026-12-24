@@ -1,22 +1,22 @@
 import { expect, test, type Page } from '@playwright/test';
 import { EMPTY_ENGINE_URL, STATS_ENGINE_URL } from './fixture/ports';
-import { engineSnapshot, engineStats, DEFAULT_TABLE, routeToEmptyEngine, routeToStatsEngine, settled } from './fixture/table';
+import { engineSnapshot, engineStats, DEFAULT_TABLE, routeToEmptyEngine, routeToStatsEngine, settled, clickStats, clickTile } from './fixture/table';
 
 const NO_HANDS = 'No hands played yet.';
 const dialog = (page: Page) => page.locator('dialog[open]');
 const trends = (page: Page) => page.locator('#race-panel');
 const seatedAt = async (engine: string) => (await engineSnapshot(engine)).tables[DEFAULT_TABLE].state.players.map(p => p.name);
 const openTrends = async (page: Page) => {
-  await trends(page).click({ position: { x: 30, y: 20 } });
+  await clickTile(page, '#race-panel');
   await settled(page);
   await expect(trends(page)).toBeFocused();
 };
 const showStats = async (page: Page) => {
-  await page.getByRole('button', { name: 'Stats', exact: true }).click();
+  await clickStats(page);
   await expect.poll(() => page.locator('#stats').evaluate(e => Math.abs(e.getBoundingClientRect().top))).toBeLessThan(1);
 };
 const openFromMatchups = async (page: Page, name: string) => {
-  await page.locator('#pairwise-panel').click({ position: { x: 30, y: 20 } });
+  await clickTile(page, '#pairwise-panel');
   await settled(page);
   await page.locator(`#pairwise-panel [data-row-name][data-model="${name}"]`).click();
 };
