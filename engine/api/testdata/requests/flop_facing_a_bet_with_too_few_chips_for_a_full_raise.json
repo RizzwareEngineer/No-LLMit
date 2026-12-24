@@ -1,0 +1,102 @@
+{
+  "player_name": "B",
+  "small_blind": 5,
+  "big_blind": 10,
+  "seats": [
+    {
+      "seat": 1,
+      "position": "SB",
+      "stack": 150
+    },
+    {
+      "seat": 2,
+      "position": "BB",
+      "stack": 5
+    },
+    {
+      "seat": 0,
+      "position": "BTN",
+      "stack": 970
+    }
+  ],
+  "streets": [
+    {
+      "street": "preflop",
+      "board": [],
+      "pot": 0,
+      "actions": [
+        {
+          "seat": 1,
+          "action": "post",
+          "amount": 5
+        },
+        {
+          "seat": 2,
+          "action": "post",
+          "amount": 10
+        },
+        {
+          "seat": 0,
+          "action": "raise",
+          "amount": 30
+        },
+        {
+          "seat": 1,
+          "action": "call",
+          "amount": 25
+        },
+        {
+          "seat": 2,
+          "action": "call",
+          "amount": 20
+        }
+      ]
+    },
+    {
+      "street": "flop",
+      "board": [
+        "Kc",
+        "3c",
+        "8c"
+      ],
+      "pot": 90,
+      "actions": [
+        {
+          "seat": 1,
+          "action": "check"
+        },
+        {
+          "seat": 2,
+          "action": "raise",
+          "amount": 100
+        },
+        {
+          "seat": 0,
+          "action": "fold"
+        }
+      ]
+    }
+  ],
+  "seat": 1,
+  "position": "SB",
+  "hole_cards": [
+    "7s",
+    "5d"
+  ],
+  "pot": 190,
+  "to_call": 100,
+  "stack": 150,
+  "legal_actions": [
+    {
+      "type": "FOLD"
+    },
+    {
+      "type": "CALL",
+      "amount": 100
+    },
+    {
+      "type": "ALL_IN",
+      "amount": 150
+    }
+  ]
+}

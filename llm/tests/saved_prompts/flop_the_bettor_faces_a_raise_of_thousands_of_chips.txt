@@ -1,0 +1,12 @@
+Blinds 100/200.
+
+Opponents:
+Player 3 (BB): 37,130 (185.7 BB)
+Player 1 (BTN): 39,400 (197 BB)
+
+You are Player 2 (SB), 36,950 (184.8 BB), holding Jd Ts.
+
+Preflop: Player 2 (SB) posts 100, Player 3 (BB) posts 200, Player 1 (BTN) raises to 600, Player 2 (SB) calls 500, Player 3 (BB) calls 400. Pot 1,800.
+Flop [9s Js 2s]: Player 2 (SB) bets 1,200, Player 3 (BB) raises to 3,600, Player 1 (BTN) folds. Pot 6,600.
+
+Legal actions: fold, call 2,400, raise to 6,000–38,150, raise all-in 38,150.
