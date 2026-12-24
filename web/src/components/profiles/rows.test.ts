@@ -54,9 +54,9 @@ describe("Profiles' figures", () => {
 
   it('are shaded from the first to the last that counts, name the highest and the lowest, and leave a missing one plain', () => {
     expect(figures([0.6, 0.4, 0.2, null])).toEqual([
-      ['60%', 'rgba(35, 131, 226, 0.200)', 'highest'],
-      ['40%', 'rgba(35, 131, 226, 0.115)', undefined],
-      ['20%', 'rgba(35, 131, 226, 0.030)', 'lowest'],
+      ['60%', 'color-mix(in srgb, var(--color-accent) 20.0%, transparent)', 'highest'],
+      ['40%', 'color-mix(in srgb, var(--color-accent) 11.5%, transparent)', undefined],
+      ['20%', 'color-mix(in srgb, var(--color-accent) 3.0%, transparent)', 'lowest'],
       ['—', undefined, undefined],
     ]);
   });

@@ -3,7 +3,7 @@
 import { Eye } from '@phosphor-icons/react';
 import { AnimatePresence } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
-import { DETAIL_ROOM, RULE, afterSlide, fade, hold, tabPanel } from './look';
+import { DETAIL_ROOM, afterSlide, fade, hold, tabPanel } from './look';
 import { DatasetView } from './dataset';
 import { partOnTable, tableMarks, useHighlight, type Highlight } from './highlight';
 import { LiveTable, useLive, type LiveValue } from './live';
@@ -21,19 +21,17 @@ import { stakesText } from '@/lib/format';
 import { pageTo } from '@/components/paging/paging';
 import type { TableView } from '@/lib/stream';
 import { actorOf } from '@/components/table/tableProps';
-import { BLUE, MUTED, TEXT } from '@/lib/tokens';
 
 const HANDS_A_DAY = 250;
-const LOOP = 'rgba(55, 53, 47, 0.45)';
 function LoopRail() {
   return (
     <>
-      <span aria-hidden className="absolute left-s1 w-[calc(var(--spacing-s3)+13px)] -top-0.5 -bottom-0.5 md:top-[calc(12.5%-34px)] md:bottom-[calc(12.5%-34px)] rounded-[10px] border-2" style={{ borderColor: LOOP }} />
+      <span aria-hidden className="absolute left-s1 w-[calc(var(--spacing-s3)+13px)] -top-0.5 -bottom-0.5 md:top-[calc(12.5%-34px)] md:bottom-[calc(12.5%-34px)] rounded-[10px] border-2 border-ink/45" />
       <svg aria-hidden viewBox="0 0 14 10" width={14} height={10} className="absolute left-[calc(var(--spacing-s3)+9px)] top-s2 md:top-[calc(12.5%-24px)]">
-        <path d="M0 0H14L7 10Z" fill={LOOP} />
+        <path d="M0 0H14L7 10Z" className="fill-ink/45" />
       </svg>
       <svg aria-hidden viewBox="0 0 14 10" width={14} height={10} className="absolute left-[-1px] top-[calc(50%-5px)]">
-        <path d="M0 10H14L7 0Z" fill={LOOP} />
+        <path d="M0 10H14L7 0Z" className="fill-ink/45" />
       </svg>
     </>
   );
@@ -42,10 +40,8 @@ function LoopRail() {
 function StepButton({ info: { n, title }, shown, held, onClick }: { info: StepInfo; shown: boolean; held: boolean; onClick: () => void }) {
   return (
     <button type="button" data-step={n} aria-pressed={held} aria-current={shown ? 'step' : undefined} onClick={onClick}
-      className={`relative flex items-center gap-s3 w-full h-full rounded-xl px-s3 text-left motion-safe:transition-colors ${shown ? '' : 'hover:bg-[rgba(55,53,47,0.04)]'}`}
-      style={shown ? { background: 'rgba(35, 131, 226, 0.07)' } : undefined}>
-      <span aria-hidden className="relative z-10 grid place-items-center size-8 shrink-0 rounded-full text-body font-bold tabular-nums motion-safe:transition-colors"
-        style={shown ? { background: BLUE, color: 'white' } : { background: 'var(--page)', boxShadow: `inset 0 0 0 1.5px ${RULE}`, color: MUTED }}>
+      className={`relative flex items-center gap-s3 w-full h-full rounded-xl px-s3 text-left motion-safe:transition-colors ${shown ? 'bg-step' : 'hover:bg-wash'}`}>
+      <span aria-hidden className={`relative z-10 grid place-items-center size-8 shrink-0 rounded-full text-body font-bold tabular-nums motion-safe:transition-colors ${shown ? 'bg-link text-white' : 'bg-page text-muted inset-ring-[1.5px] inset-ring-rule'}`}>
         {n}
       </span>
       <span className={`text-title leading-7 font-bold md:tracking-tight md:whitespace-nowrap motion-safe:transition-opacity ${shown ? '' : 'opacity-55'}`}>{title}</span>
@@ -65,10 +61,10 @@ function StepList({ loop: { step, held }, className, onStep, caveatsOpen, onCave
         ))}
       </ol>
       <p id="about-loop" className="sr-only">The four steps repeat for every decision.</p>
-      <p className="flex flex-wrap items-center gap-x-s2 mt-s3 min-h-8 shrink-0 px-s3 text-body md:flex-nowrap md:whitespace-nowrap" style={{ color: MUTED }}>
+      <p className="flex flex-wrap items-center gap-x-s2 mt-s3 min-h-8 shrink-0 px-s3 text-body md:flex-nowrap md:whitespace-nowrap text-muted">
         <span>About {HANDS_A_DAY} hands a day.</span>
         <button type="button" data-caveats aria-expanded={caveatsOpen} aria-controls="about-detail-caveats" onClick={onCaveats}
-          className="font-semibold rounded-sm hover:underline outline-none focus-visible:[outline:2px_solid_rgb(35,131,226)]" style={{ color: BLUE }}>
+          className="font-semibold rounded-sm hover:underline outline-none focus-visible:[outline:2px_solid_var(--color-accent)] text-link">
           Caveats
         </button>
       </p>
@@ -78,8 +74,8 @@ function StepList({ loop: { step, held }, className, onStep, caveatsOpen, onCave
 
 function StatusLine({ gameState: gs }: Pick<TableView, 'gameState'>) {
   return (
-    <div data-status-row className={`mb-s1 flex items-center gap-s2 h-8 ${DETAIL_ROOM} text-body tabular-nums whitespace-nowrap shrink-0 ${gs ? '' : 'invisible'}`} style={{ color: MUTED }}>
-      <span className="font-semibold" style={{ color: TEXT }}>Hand {gs?.handNumber ?? 0}</span>
+    <div data-status-row className={`mb-s1 flex items-center gap-s2 h-8 ${DETAIL_ROOM} text-body tabular-nums whitespace-nowrap shrink-0 ${gs ? '' : 'invisible'} text-muted`}>
+      <span className="font-semibold text-ink">Hand {gs?.handNumber ?? 0}</span>
       <span aria-hidden>·</span>
       <span data-blinds>Blinds {stakesText(gs?.stakes.smallBlind ?? 0, gs?.stakes.bigBlind ?? 0)}</span>
       <span aria-hidden>·</span>
@@ -91,7 +87,7 @@ function StatusLine({ gameState: gs }: Pick<TableView, 'gameState'>) {
 function DetailButton({ step, label, open, onClick }: { step: Step; label: string; open: boolean; onClick: () => void }) {
   return (
     <button type="button" data-detail-action={step} aria-expanded={open} aria-controls={`about-detail-${step}`} onClick={onClick}
-      className={`${PILL.md} gap-s2 bg-white hover:bg-[rgba(35,131,226,0.08)]`} style={{ color: BLUE, borderColor: BLUE }}>
+      className={`${PILL.md} gap-s2 bg-white hover:bg-picked text-link border-link`}>
       <Eye size={15} weight="bold" aria-hidden />
       {label}
     </button>

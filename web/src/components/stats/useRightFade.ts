@@ -11,7 +11,7 @@ function measure(el: HTMLElement): Scrolled {
 
 function fade(el: HTMLElement) {
   const width = fadeWidth(measure(el));
-  el.style.maskImage = width ? `linear-gradient(to right, #000 calc(100% - ${width}px), transparent)` : '';
+  el.style.maskImage = width ? `linear-gradient(to right, black calc(100% - ${width}px), transparent)` : '';
 }
 
 export function useRightFade(room: React.RefObject<HTMLElement | null>, stats: unknown, table: string) {

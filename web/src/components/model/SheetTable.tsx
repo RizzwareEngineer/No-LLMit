@@ -1,14 +1,13 @@
-import { MUTED } from '@/lib/tokens';
 
 export type SheetRow = { key: string; name: React.ReactNode; figures: string[]; result: string; color: string };
 
 export default function SheetTable({ caption, columns, rows, empty }: { caption: string; columns: string[]; rows: SheetRow[]; empty: string }) {
-  if (!rows.length) return <p className="text-body" style={{ color: MUTED }}>{empty}</p>;
+  if (!rows.length) return <p className="text-body text-muted">{empty}</p>;
   return (
     <table className="w-full text-body tabular-nums">
       <caption className="sr-only">{caption}</caption>
       <thead>
-        <tr className="border-b border-notion" style={{ color: MUTED }}>
+        <tr className="border-b border-line text-muted">
           {columns.map((column, i) => <th key={column} scope="col" className={`${i ? 'text-right' : 'text-left'} font-semibold p-s2`}>{column}</th>)}
         </tr>
       </thead>

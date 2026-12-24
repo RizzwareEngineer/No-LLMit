@@ -6,16 +6,15 @@ import ProfilesTable from './ProfilesTable';
 import { profileRows } from './rows';
 import { FIRST_VIEW, type ProfilesView, type ViewChange, viewAfter } from './view';
 import type { ModelStats } from '@/lib/stats';
-import { BLUE } from '@/lib/tokens';
 
 export const MINI_CHROME = 24 + 16 + 244 + 32;
 
 function CardButtons({ view, change, more }: { view: ProfilesView; change: (c: ViewChange) => void; more: number }) {
-  const button = { className: 'text-body font-semibold hover:underline', style: { color: BLUE } };
+  const button = 'text-body font-semibold hover:underline text-link';
   return (
     <div className="add-in mt-s2 flex flex-wrap gap-x-s4 gap-y-s1">
-      {more > 0 && <button {...button} onClick={() => change({ type: 'everyone' })} aria-expanded={view.everyone}>{view.everyone ? 'Seated models only' : `All models (${more} more)`}</button>}
-      {view.picked.size > 0 && <button {...button} onClick={() => change({ type: 'unpick' })}>Show all rows</button>}
+      {more > 0 && <button className={button} onClick={() => change({ type: 'everyone' })} aria-expanded={view.everyone}>{view.everyone ? 'Seated models only' : `All models (${more} more)`}</button>}
+      {view.picked.size > 0 && <button className={button} onClick={() => change({ type: 'unpick' })}>Show all rows</button>}
     </div>
   );
 }

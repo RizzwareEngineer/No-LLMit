@@ -5,7 +5,6 @@ import { StatsMessage } from '@/components/stats/messages';
 import ModelFigures from './ModelFigures';
 import SheetHead from './SheetHead';
 import { type ModelStats, NO_HANDS } from '@/lib/stats';
-import { MUTED } from '@/lib/tokens';
 
 function useOpenDialog(dialog: RefObject<HTMLDialogElement | null>, open: boolean) {
   useEffect(() => {
@@ -31,7 +30,7 @@ export default function ModelSheet({ models, error, name, onClose }: { models: M
         <SheetHead name={name} model={m?.model} onClose={onClose} />
         {m ? <ModelFigures m={m} /> : (
           <div className="mt-s6">
-            {models ? <p className="text-body" style={{ color: MUTED }}>{NO_HANDS}</p> : <StatsMessage error={error} />}
+            {models ? <p className="text-body text-muted">{NO_HANDS}</p> : <StatsMessage error={error} />}
           </div>
         )}
       </div>

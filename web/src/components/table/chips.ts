@@ -1,6 +1,7 @@
 
 export type Denom = { value: number; base: string; pattern: string; diameter: number };
 export const INLAY = '#161f25';
+export const rimOf = (d: Denom) => (d.value === 100 ? '#b9b9b9' : 'var(--color-ink)');
 export const ARMS = 6;
 const DENOMS: readonly Denom[] = [
   { value: 25000, base: '#f08a24', pattern: '#b85a0c', diameter: 43 },

@@ -1,7 +1,6 @@
 import { useRef } from 'react';
 import { motion } from 'motion/react';
 import { Segmented } from '@/components/ui';
-import { MUTED, SHADOW, TEXT } from '@/lib/tokens';
 import { DEFAULTS, type Filters, RANGES, choiceCount, type familyChoices, toggled, wholeText } from './filters';
 import { LAYOUT_GLIDE } from './glide';
 
@@ -32,8 +31,7 @@ function Toggles({ label, items, title, children }: { label: string; items: { na
           aria-pressed={o.on}
           title={title}
           data-chip
-          className="rounded px-s2 py-s1 font-semibold disabled:opacity-40"
-          style={o.on ? { background: 'white', color: TEXT, boxShadow: SHADOW } : { background: 'rgba(55, 53, 47, 0.06)', color: MUTED }}
+          className={`rounded px-s2 py-s1 font-semibold disabled:opacity-40 ${o.on ? 'bg-white text-ink shadow-panel!' : 'bg-ink/6 text-muted'}`}
         >
           {o.name}
         </button>
@@ -74,7 +72,7 @@ function Controls({ choices: { filters, change, families, lastHand, everyoneKnow
 export function FilterRow({ choices }: { choices: Choices }) {
   const { filters: { allInEv }, change } = choices;
   return (
-    <motion.div layout="position" transition={LAYOUT_GLIDE} className="added mb-s2 flex flex-wrap items-start gap-x-s4 gap-y-s2 md:gap-x-s6 md:gap-y-s3 text-body" style={{ color: MUTED }}>
+    <motion.div layout="position" transition={LAYOUT_GLIDE} className="added mb-s2 flex flex-wrap items-start gap-x-s4 gap-y-s2 md:gap-x-s6 md:gap-y-s3 text-body text-muted">
       <Controls choices={choices} Row={FieldRow} allInEv={<Toggles label="All-in EV" title={ALL_IN_EV} items={[{ name: 'All-in EV', on: allInEv, toggle: () => change({ allInEv: !allInEv }) }]} />} />
     </motion.div>
   );
@@ -90,9 +88,9 @@ export function FilterSheet({ choices }: { choices: Choices }) {
     if (e.target === e.currentTarget && (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom)) close();
   };
   return (
-    <div className="mb-s2 flex items-center gap-s3 text-body" style={{ color: MUTED }}>
+    <div className="mb-s2 flex items-center gap-s3 text-body text-muted">
       <span className="min-w-0 flex-1 truncate">{wholeText(filters)}</span>
-      <button type="button" onClick={open} aria-haspopup="dialog" className="shrink-0 h-11 min-w-11 rounded-full border px-s4 font-semibold bg-white" style={{ color: TEXT, borderColor: 'rgba(55, 53, 47, 0.2)' }}>
+      <button type="button" onClick={open} aria-haspopup="dialog" className="shrink-0 h-11 min-w-11 rounded-full border px-s4 font-semibold bg-white text-ink border-edge">
         Filters{count ? ` · ${count}` : ''}
       </button>
       <dialog
@@ -100,15 +98,14 @@ export function FilterSheet({ choices }: { choices: Choices }) {
         tabIndex={-1}
         aria-label="Trends filters"
         onClick={closeOutside}
-        className="phone-sheet outline-none fixed inset-x-0 bottom-0 top-auto m-0 w-full max-w-none max-h-[85svh] overflow-auto rounded-t-xl bg-white px-s4 pt-s3 pb-[calc(var(--spacing-s4)+env(safe-area-inset-bottom))] text-body backdrop:bg-[rgba(15,15,15,0.35)]"
-        style={{ color: MUTED }}
+        className="phone-sheet outline-none fixed inset-x-0 bottom-0 top-auto m-0 w-full max-w-none max-h-[85svh] overflow-auto rounded-t-xl bg-white px-s4 pt-s3 pb-[calc(var(--spacing-s4)+env(safe-area-inset-bottom))] text-body backdrop:bg-shade/35 text-muted"
       >
-        <div aria-hidden className="mx-auto mb-s2 h-1 w-10 rounded-full" style={{ background: 'rgba(55, 53, 47, 0.2)' }} />
+        <div aria-hidden className="mx-auto mb-s2 h-1 w-10 rounded-full bg-edge" />
         <div className="mb-s2 flex items-center justify-between">
-          <h3 className="text-lead font-bold" style={{ color: TEXT }}>Filters</h3>
+          <h3 className="text-lead font-bold text-ink">Filters</h3>
           <div className="flex items-center gap-s1">
-            <button type="button" onClick={() => change(DEFAULTS)} className="h-11 px-s3 font-semibold" style={{ color: MUTED }}>Reset</button>
-            <button type="button" onClick={close} className="h-11 px-s3 font-semibold" style={{ color: 'rgb(35, 131, 226)' }}>Done</button>
+            <button type="button" onClick={() => change(DEFAULTS)} className="h-11 px-s3 font-semibold text-muted">Reset</button>
+            <button type="button" onClick={close} className="h-11 px-s3 font-semibold text-accent">Done</button>
           </div>
         </div>
         <div className="flex flex-col gap-s3 [&_[role=group]_button]:min-h-10 [&_[role=group]_button]:px-s3 [&_[role=group]]:flex-wrap [&_[data-seg]]:h-auto">

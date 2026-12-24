@@ -8,7 +8,6 @@ import { pageTo } from '@/components/paging/paging';
 import { Caps } from '@/components/ui';
 import { DASH, ModelStats, chips, ciHalf, netColor } from '@/lib/stats';
 import { grouped, signed } from '@/lib/format';
-import { BLUE, MUTED, TEXT } from '@/lib/tokens';
 
 type Point = { x: number; y: number };
 type Size = { width: number; height: number };
@@ -46,11 +45,11 @@ function useCentredAt(ref: React.RefObject<HTMLElement | null>, at: Point) {
   }, [ref, at]);
 }
 
-function Fact({ label, color = TEXT, children }: { label: string; color?: string; children: React.ReactNode }) {
+function Fact({ label, color, children }: { label: string; color?: string; children: React.ReactNode }) {
   return (
     <div>
       <dt className="caps"><Caps text={label} /></dt>
-      <dd className="text-body leading-5 font-bold tabular-nums" style={{ color }}>{children}</dd>
+      <dd className="text-body leading-5 font-bold tabular-nums text-ink" style={{ color }}>{children}</dd>
     </div>
   );
 }
@@ -62,38 +61,37 @@ export default function SeatStats({ name, stats: m, at, onClose }: { name: strin
   useCentredAt(ref, at);
   return createPortal(
     <>
-      <button type="button" aria-label="Close stats" tabIndex={-1} className="fixed inset-0 z-50 cursor-default bg-[rgba(15,15,15,0.3)] motion-safe:animate-[fade-in_200ms_ease-out]" onClick={onClose} />
+      <button type="button" aria-label="Close stats" tabIndex={-1} className="fixed inset-0 z-50 cursor-default bg-shade/30 motion-safe:animate-[fade-in_200ms_ease-out]" onClick={onClose} />
       <div
         ref={ref}
         data-seat-stats
         role="dialog"
         aria-labelledby="seat-stats-title"
         tabIndex={-1}
-        className="fixed z-50 w-[min(300px,calc(100vw-48px))] max-h-[calc(100dvh-16px)] overflow-y-auto overscroll-contain rounded bg-white p-s3 outline-none motion-safe:animate-[pop_160ms_ease-out]"
-        style={{ left: at.x - 150, top: at.y - 100, boxShadow: 'rgba(15, 15, 15, 0.1) 0px 0px 0px 1px, rgba(15, 15, 15, 0.12) 0px 6px 20px' }}
+        className="fixed z-50 w-[min(300px,calc(100vw-48px))] max-h-[calc(100dvh-16px)] overflow-y-auto overscroll-contain rounded bg-white p-s3 outline-none motion-safe:animate-[pop_160ms_ease-out] shadow-popup"
+        style={{ left: at.x - 150, top: at.y - 100 }}
       >
         <div className="flex items-center gap-s2">
           <LLMLogo model={name} size={24} />
-          <h2 id="seat-stats-title" className="flex-1 min-w-0 truncate text-body font-bold" style={{ color: TEXT }}>{name}</h2>
-          <button type="button" onClick={onClose} aria-label="Close" className="-mr-s2 -my-s2 w-11 h-11 flex items-center justify-center rounded" style={{ color: MUTED }}>
+          <h2 id="seat-stats-title" className="flex-1 min-w-0 truncate text-body font-bold text-ink">{name}</h2>
+          <button type="button" onClick={onClose} aria-label="Close" className="-mr-s2 -my-s2 w-11 h-11 flex items-center justify-center rounded text-muted">
             <X size={18} weight="bold" aria-hidden />
           </button>
         </div>
         {m ? (
           <dl className="mt-s2 grid grid-cols-2 max-[260px]:grid-cols-1 gap-x-s4 gap-y-s2">
-            <Fact label="bb/100" color={netColor(m.bb100)}>{signed(m.bb100)}{ciHalf(m) !== null && <span className="font-normal text-small" style={{ color: MUTED }}> ±{grouped(ciHalf(m)!, 1)}</span>}</Fact>
+            <Fact label="bb/100" color={netColor(m.bb100)}>{signed(m.bb100)}{ciHalf(m) !== null && <span className="font-normal text-small text-muted"> ±{grouped(ciHalf(m)!, 1)}</span>}</Fact>
             <Fact label="Hands">{grouped(m.hands)}</Fact>
             <Fact label="Net" color={netColor(m.net_chips)}>{chips(m.net_chips)}</Fact>
             <Fact label="All-in EV bb/100">{m.aiev_bb100 === null ? DASH : signed(m.aiev_bb100)}</Fact>
           </dl>
         ) : (
-          <p className="mt-s2 text-body" style={{ color: MUTED }}>No stats yet.</p>
+          <p className="mt-s2 text-body text-muted">No stats yet.</p>
         )}
         <button
           type="button"
           onClick={() => { onClose(); pageTo('phone-stats'); }}
-          className="sticky bottom-0 mt-s3 w-full h-11 flex items-center justify-center gap-s2 rounded bg-white text-body font-bold"
-          style={{ color: BLUE, boxShadow: 'rgba(15, 15, 15, 0.1) 0px 0px 0px 1px inset' }}
+          className="sticky bottom-0 mt-s3 w-full h-11 flex items-center justify-center gap-s2 rounded bg-white text-body font-bold text-link inset-ring-1! inset-ring-shade/10"
         >
           More stats <ArrowRight size={14} weight="bold" aria-hidden />
         </button>

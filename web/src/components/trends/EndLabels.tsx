@@ -1,7 +1,6 @@
 import LLMLogo from '@/components/LLMLogo';
 import { modelColor } from '@/lib/families';
 import { netColor } from '@/lib/stats';
-import { MUTED } from '@/lib/tokens';
 import { type Frame, type PlacedEnd, logoSize } from './frame';
 
 const HALO = '0 0 1px white, 0 0 2px white, 0 0 2px white, 0 0 3px white, 0 0 4px white';
@@ -34,7 +33,7 @@ export function EndLabels({ ends, frame, focus, light, mini, onEnter }: {
         style={{ left: labelX, top: labelY - label.height / 2, height: label.height, maxWidth: label.most, fontSize: text, textShadow: HALO, color: modelColor(name), opacity: light(name) * opacity }}
       >
         <span className="flex min-w-0 items-center gap-s1">
-          <span className="font-semibold" style={{ color: MUTED }}>{i + 1}</span>
+          <span className="font-semibold text-muted">{i + 1}</span>
           <LLMLogo model={name} size={logoSize(unit)} />
           <span className={`min-w-0 truncate font-semibold ${selected ? 'underline underline-offset-2' : ''} ${nameFits(frame, i + 1, valueText) ? '' : 'sr-only'}`}>{name}</span>
           <span className="ml-s1 shrink-0 font-semibold" style={{ color: netColor(value) }}>{valueText}</span>

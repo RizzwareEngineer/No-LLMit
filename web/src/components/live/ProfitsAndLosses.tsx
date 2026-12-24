@@ -12,7 +12,6 @@ import { useRememberedBox } from "@/lib/boxes";
 import { netColor } from "@/lib/stats";
 import FitName from "@/components/FitName";
 import { rankByWinnings } from '@/lib/sorting';
-import { MUTED, SHADOW, TEXT } from '@/lib/tokens';
 
 export default memo(ProfitsAndLosses);
 
@@ -24,12 +23,12 @@ function ProfitsAndLosses({ players }: { players: PlayerStatePayload[] }) {
       ref={box}
       {...attrs}
       data-pnl={players.length ? 'table' : 'placeholder'}
-      className="flex flex-col relative w-full bg-white flex-1 rounded overflow-hidden"
-      style={{ boxShadow: SHADOW, ...size }}
+      className="flex flex-col relative w-full bg-white flex-1 rounded overflow-hidden shadow-panel"
+      style={size}
     >
-      <div className="flex items-start justify-between px-s4 py-s3 border-b border-notion">
+      <div className="flex items-start justify-between px-s4 py-s3 border-b border-line">
         <div className="flex flex-col">
-          <h2 className="caps leading-4 max-md:text-title max-md:leading-8 max-md:font-bold max-md:normal-case max-md:tracking-normal max-md:text-(color:--ink)">Profits & Losses</h2>
+          <h2 className="caps leading-4 max-md:text-title max-md:leading-8 max-md:font-bold max-md:normal-case max-md:tracking-normal max-md:text-ink">Profits & Losses</h2>
         </div>
         {bb && <span className="caps leading-4">BB</span>}
       </div>
@@ -49,10 +48,10 @@ function RankingItem({ player, rank }: { player: PlayerStatePayload; rank: numbe
 
   return (
     <div className="flex flex-row items-center gap-s1 px-s4 py-s2">
-      <span className="text-body min-w-3.5 font-bold tabular-nums shrink-0" style={{ color: MUTED }}>{rank}.</span>
+      <span className="text-body min-w-3.5 font-bold tabular-nums shrink-0 text-muted">{rank}.</span>
       <LLMLogo model={player.name} size={18} />
       <div className="relative flex-1 min-w-0">
-        <div className="truncate max-w-full text-body font-bold" style={{ color: TEXT }} title={player.name}><FitName name={player.name} /></div>
+        <div className="truncate max-w-full text-body font-bold text-ink" title={player.name}><FitName name={player.name} /></div>
       </div>
       <div className="flex flex-row items-center gap-s1 shrink-0 text-body font-bold tabular-nums" style={{ color }}>
         {winnings > 0 && <CaretUp size={10} weight="bold" aria-hidden />}
@@ -68,10 +67,10 @@ function Placeholder() {
     <ol aria-hidden className="flex flex-col divide-y divide-black/10">
       {Array.from({ length: 9 }, (_, i) => (
         <li key={i} className="flex flex-row items-center gap-s1 px-s4 py-s2">
-          <span className="text-body min-w-3.5 font-bold tabular-nums shrink-0" style={{ color: MUTED }}>{i + 1}.</span>
+          <span className="text-body min-w-3.5 font-bold tabular-nums shrink-0 text-muted">{i + 1}.</span>
           <span className="size-[18px] shrink-0 rounded bg-black/5" />
           <span className="flex-1 min-w-0 text-body font-bold"><span className="inline-block w-24 h-3 align-middle rounded bg-black/5" /></span>
-          <span className="text-body font-bold tabular-nums" style={{ color: MUTED }}>–</span>
+          <span className="text-body font-bold tabular-nums text-muted">–</span>
         </li>
       ))}
     </ol>

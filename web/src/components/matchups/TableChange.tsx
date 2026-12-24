@@ -19,7 +19,7 @@ function glideFrom(el: HTMLElement & { currentCSSZoom?: number }, was: DOMRect) 
 
 function fadeFrom(el: HTMLElement, background: string) {
   const now = getComputedStyle(el);
-  el.animate([{ backgroundColor: background, color: 'rgba(0, 0, 0, 0)' }, { backgroundColor: now.backgroundColor, color: now.color }], TIMING);
+  el.animate([{ backgroundColor: background, color: 'transparent' }, { backgroundColor: now.backgroundColor, color: now.color }], TIMING);
 }
 
 export default class TableChange extends Component<Props, object, Shots | null> {

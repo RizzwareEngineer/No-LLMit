@@ -22,9 +22,9 @@ describe('the stats figures', () => {
   });
 
   it('draws a net win in the win colour, a net loss in the loss colour, and break-even muted', () => {
-    expect(netColor(250)).toBe('var(--win)');
-    expect(netColor(-250)).toBe('var(--loss)');
-    expect(netColor(0)).toBe('rgba(55, 53, 47, 0.72)');
+    expect(netColor(250)).toBe('var(--color-win)');
+    expect(netColor(-250)).toBe('var(--color-loss)');
+    expect(netColor(0)).toBe('var(--color-muted)');
   });
 
   it('shows chip figures as whole numbers with a sign', () => {

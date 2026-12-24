@@ -5,20 +5,15 @@ import { ArrowCounterClockwise, CaretLeft, CaretRight, Pause, Play } from '@phos
 import LLMLogo from '@/components/LLMLogo';
 import { beatAt, scrubKey, tickAt, whyTicks, type WhyEvent } from './whyPlay';
 import type { WhyReplay } from './useWhyReplay';
-import { BLUNDER_RED } from './whyBadge';
 import { CONTROL } from '@/lib/controls';
 import { NO_HAND } from '@/lib/copy';
 import type { Box } from './useMeasured';
 import { WHY_SWITCH_MS, stepTo, type Beat, type WhyHand, type WhyPick } from './whyReplay';
-import { BLUE, MUTED, TEXT } from '@/lib/tokens';
 
-const CHIP = 'flex items-center justify-center gap-s1 rounded-full border h-ctl-sm px-s2 text-body leading-5 font-semibold whitespace-nowrap bg-white';
-const ICON_BUTTON = 'flex items-center justify-center shrink-0 size-ctl rounded-full border bg-white hover:bg-[rgba(55,53,47,0.04)]';
+const CHIP = 'flex items-center justify-center gap-s1 rounded-full border h-ctl-sm px-s2 text-body leading-5 font-semibold whitespace-nowrap border-edge text-ink';
+const ICON_BUTTON = 'flex items-center justify-center shrink-0 size-ctl rounded-full border border-edge text-ink bg-white hover:bg-wash';
 
-const BUTTON_STYLE = { color: TEXT, borderColor: 'rgba(55, 53, 47, 0.2)' };
-const TRACK = 'rgba(55, 53, 47, 0.12)';
-const PRESSED = { ...BUTTON_STYLE, background: 'transparent' };
-const SLIDE = { '--slide-ms': `${WHY_SWITCH_MS.out + WHY_SWITCH_MS.in}ms`, boxShadow: `inset 0 0 0 1px ${TEXT}`, background: 'rgba(55, 53, 47, 0.06)' } as React.CSSProperties;
+const SLIDE = { '--slide-ms': `${WHY_SWITCH_MS.out + WHY_SWITCH_MS.in}ms` } as React.CSSProperties;
 
 export function HandPicks({ picks, at, onPick }: { picks: readonly WhyPick[]; at: number; onPick: (hand: number) => void }) {
   const group = useRef<HTMLDivElement>(null);
@@ -40,20 +35,19 @@ export function HandPicks({ picks, at, onPick }: { picks: readonly WhyPick[]; at
     <div ref={group} role="group" aria-label="Models" className="relative flex flex-wrap gap-s2 md:w-fit md:flex-col md:flex-nowrap md:items-stretch">
       {picks.map(p => p.hand === null ? (
         <button key={p.player} type="button" disabled data-why-pick={p.player} aria-label={`${p.player}, ${NO_HAND}`}
-          className={`${CHIP} cursor-not-allowed opacity-40 grayscale`} style={BUTTON_STYLE}>
+          className={`${CHIP} bg-white cursor-not-allowed opacity-40 grayscale`}>
           <LLMLogo model={p.player} size={CONTROL.sm.icon} />
           {p.player}
         </button>
       ) : (
         <button key={p.player} type="button" data-why-pick={p.player} aria-pressed={at === p.hand}
-          onClick={() => onPick(p.hand!)} className={CHIP}
-          style={at === p.hand ? PRESSED : BUTTON_STYLE}>
+          onClick={() => onPick(p.hand!)} className={`${CHIP} ${at === p.hand ? 'bg-transparent' : 'bg-white'}`}>
           <LLMLogo model={p.player} size={CONTROL.sm.icon} />
           {p.player}
         </button>
       ))}
       {mark && (
-        <span aria-hidden className="pointer-events-none absolute left-0 top-0 rounded-full motion-safe:transition-[translate,width,height] motion-safe:duration-(--slide-ms) motion-safe:ease-out"
+        <span aria-hidden className="pointer-events-none absolute left-0 top-0 rounded-full bg-ink/6 inset-ring-1 inset-ring-ink motion-safe:transition-[translate,width,height] motion-safe:duration-(--slide-ms) motion-safe:ease-out"
           style={{ ...SLIDE, translate: `${mark.x}px ${mark.y}px`, width: mark.w, height: mark.h }} />
       )}
     </div>
@@ -74,9 +68,9 @@ function Scrubber({ hand, beats, beat, onEvent }: { hand: WhyHand; beats: readon
   return (
     <div role="slider" tabIndex={0} data-why-scrubber aria-label="Decisions in this hand" aria-valuemin={0} aria-valuemax={ticks.length} aria-valuenow={i + 1}
       aria-valuetext={now ? `Decision ${i + 1} of ${ticks.length}, ${now.player}${now.featured ? ', the bad move' : ''}` : `Dealing, ${ticks.length} decisions`}
-      onKeyDown={onKey} className="relative flex-1 min-w-0 h-ctl-sm rounded-full outline-none focus-visible:[outline:2px_solid_rgb(35,131,226)] focus-visible:outline-offset-2">
-      <span aria-hidden className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full" style={{ background: TRACK }} />
-      <span aria-hidden className="absolute left-0 top-1/2 h-1 -translate-y-1/2 rounded-full" style={{ width: `${at * 100}%`, background: BLUE }} />
+      onKeyDown={onKey} className="relative flex-1 min-w-0 h-ctl-sm rounded-full outline-none focus-visible:[outline:2px_solid_var(--color-accent)] focus-visible:outline-offset-2">
+      <span aria-hidden className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-ink/12" />
+      <span aria-hidden className="absolute left-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-link" style={{ width: `${at * 100}%` }} />
       {ticks.map((t, k) => {
         const played = t.beat <= beat;
         const size = t.featured ? 12 : 8;
@@ -84,8 +78,8 @@ function Scrubber({ hand, beats, beat, onEvent }: { hand: WhyHand; beats: readon
           <button key={t.n} type="button" tabIndex={-1} data-why-tick={t.n} data-featured={t.featured || undefined}
             aria-label={`Decision ${k + 1}, ${t.player}${t.featured ? ', the bad move' : ''}`} title={`${t.player} · ${t.street}`} onClick={() => onEvent({ kind: 'seek', beat: t.beat })}
             className="absolute top-0 h-ctl-sm w-ctl-sm -translate-x-1/2 grid place-items-center cursor-pointer group" style={{ left: `${t.at * 100}%` }}>
-            <span aria-hidden className="block rounded-full group-hover:scale-125 motion-safe:transition-transform"
-              style={{ width: size, height: size, background: t.featured ? BLUNDER_RED : played ? BLUE : 'white', boxShadow: t.featured ? '0 0 0 2px white' : played ? '0 0 0 2px white' : `inset 0 0 0 1.5px ${MUTED}` }} />
+            <span aria-hidden className={`block rounded-full group-hover:scale-125 motion-safe:transition-transform ${t.featured ? 'bg-loss ring-2 ring-white' : played ? 'bg-link ring-2 ring-white' : 'bg-white inset-ring-[1.5px] inset-ring-muted'}`}
+              style={{ width: size, height: size }} />
           </button>
         );
       })}
@@ -96,7 +90,7 @@ function Scrubber({ hand, beats, beat, onEvent }: { hand: WhyHand; beats: readon
 function IconButton({ label, kind, onClick, Glyph, off = false }: { label: string; kind: string; onClick: () => void; Glyph: typeof Play; off?: boolean }) {
   return (
     <button type="button" data-why-control={kind} aria-label={label} title={label} onClick={onClick} disabled={off}
-      className={`${ICON_BUTTON} disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white`} style={BUTTON_STYLE}>
+      className={`${ICON_BUTTON} disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white`}>
       <Glyph size={CONTROL.md.icon} weight="bold" aria-hidden />
     </button>
   );

@@ -20,7 +20,7 @@ import { useMatchupsTable } from './useMatchupsTable';
 import { useNameWidths } from './useNameWidths';
 import { type StatsProps, type StatsView, useStatsView } from './useStatsView';
 import { dropEarlyClick, useEscapeCloses, useSmallOutOfSight, useTileMarks, useTilePointer } from './useTileRoom';
-import { CONTROL, NEXT_BUTTON, NEXT_STYLE, PILL_MIN } from '@/lib/controls';
+import { CONTROL, NEXT_BUTTON, PILL_MIN } from '@/lib/controls';
 import { useGate } from '@/components/paging/screenGate';
 import { ALL_TABLES, type LiveTable, matchupField } from '@/lib/stats';
 import { END_SCREEN, type Tile } from '@/components/paging/screenOrder';
@@ -120,7 +120,7 @@ function MatchupsTile({ view, tables }: { view: StatsView; tables?: LiveTable[] 
 function AboutCue() {
   return (
     <div className="shrink-0 flex justify-center mt-[calc(var(--cue-gap)*var(--k,1)/var(--sz,1))]">
-      <button onClick={() => pageBy(1)} data-pill data-about-next className={`${NEXT_BUTTON} ${PILL_MIN} md:[zoom:calc(var(--k,1)/var(--sz,1))]`} style={NEXT_STYLE}>
+      <button onClick={() => pageBy(1)} data-pill data-about-next className={`${NEXT_BUTTON} ${PILL_MIN} md:[zoom:calc(var(--k,1)/var(--sz,1))]`}>
         About <ArrowDown size={CONTROL.lg.icon} weight="bold" aria-hidden />
       </button>
     </div>

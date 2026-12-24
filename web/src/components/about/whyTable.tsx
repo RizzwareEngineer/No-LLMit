@@ -13,10 +13,8 @@ import { useLayout } from '@/lib/layout';
 import { useMeasured } from './useMeasured';
 import { useStore } from '@/lib/store';
 import { actorOf } from '@/components/table/tableProps';
-import { BLUE, MUTED, TEXT } from '@/lib/tokens';
 import { quoteFeatured, pillLabel, sourceLine, type WhyHand } from './whyReplay';
 
-const RAISED = `0 0 0 1px ${TEXT}, rgba(15, 15, 15, 0.12) 0px 0px 0px 1px, rgba(15, 15, 15, 0.12) 0px 6px 20px`;
 const REPLY_BADGE = 32;
 
 type Frame = React.RefObject<HTMLDivElement | null>;
@@ -29,7 +27,7 @@ function Raised({ frame, seat }: { frame: Frame; seat: number }) {
   if (at?.seat !== seat) return null;
   return (
     <div aria-hidden className="pointer-events-none absolute inset-0 z-20">
-      <div className="absolute rounded" style={{ ...at.box, boxShadow: RAISED }} />
+      <div className="absolute rounded shadow-[0_0_0_1px_var(--color-ink),0_0_0_1px_--alpha(var(--color-shade)/12%),0_6px_20px_--alpha(var(--color-shade)/12%)]" style={at.box} />
     </div>
   );
 }
@@ -37,8 +35,8 @@ function Raised({ frame, seat }: { frame: Frame; seat: number }) {
 function SourceLine({ hand }: { hand: WhyHand }) {
   const [first, ...rest] = sourceLine(hand).split(' · ');
   return (
-    <p data-why-source className="min-w-0 md:truncate text-lead leading-6 tabular-nums" style={{ color: MUTED }}>
-      <span className="font-semibold" style={{ color: TEXT }}>{first}</span>
+    <p data-why-source className="min-w-0 md:truncate text-lead leading-6 tabular-nums text-muted">
+      <span className="font-semibold text-ink">{first}</span>
       {rest.map(x => <span key={x}> · {x}</span>)}
     </p>
   );
@@ -46,8 +44,8 @@ function SourceLine({ hand }: { hand: WhyHand }) {
 
 function ReplayTag({ hidden }: { hidden: boolean }) {
   return (
-    <span className={`inline-flex items-center gap-s2 shrink-0 text-body whitespace-nowrap ${hidden ? 'opacity-0' : 'motion-safe:transition-opacity motion-safe:duration-(--fade-ms)'}`} style={{ color: MUTED }}>
-      <span aria-hidden className="size-1.5 rounded-full" style={{ background: BLUE }} />
+    <span className={`inline-flex items-center gap-s2 shrink-0 text-body whitespace-nowrap ${hidden ? 'opacity-0' : 'motion-safe:transition-opacity motion-safe:duration-(--fade-ms)'} text-muted`}>
+      <span aria-hidden className="size-1.5 rounded-full bg-link" />
       <span className="font-semibold uppercase tracking-wider">Replay</span>
     </span>
   );
