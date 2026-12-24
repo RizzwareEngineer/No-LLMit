@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: last-checks
+  group: last-checks-mac
   cancel-in-progress: true
 
 env:
@@ -18,14 +18,18 @@ env:
   ENGINE: webkit
 
 jobs:
-  patient:
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
+  safari:
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
+        on: [macos-latest]
         state: [new, main]
-        part: [1, 2, 3, 4]
+        part: [1, 2]
+        include:
+          - { on: ubuntu-latest, state: new, part: 0 }
+          - { on: ubuntu-latest, state: main, part: 0 }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -48,24 +52,35 @@ jobs:
         working-directory: app/web
         run: |
           npm ci
-          npx playwright install --with-deps webkit chromium > /dev/null
+          npx playwright install ${{ matrix.part == 0 && '--with-deps' || '' }} webkit chromium > /dev/null
           NEXT_DIST_DIR=.next-e2e NEXT_PUBLIC_API_URL=http://localhost:8190 npx next build > /dev/null
           cp ../../tools/last-checks/other.config.ts ../../tools/last-checks/failed.mjs .
-          cp ../../tools/last-checks/probe.spec.ts tests/
-          sed -i "s/defaultBrowserType === 'webkit' ? 'chromium' : defaultBrowserType/'webkit'/" tests/phone.spec.ts
-          sed -i -E "s/timeout: (2000|2_000|3000|5000|10_000|15_000|20_000|25_000)\b/timeout: 40_000/; s/toPass\(\{ timeout: 30_000/toPass({ timeout: 150_000/; s/setTimeout\(90_000\)/setTimeout(300_000)/" tests/*.spec.ts tests/fixture/table.ts
+          cp ../../tools/last-checks/probe.spec.ts ../../tools/last-checks/where.spec.ts tests/
+          perl -pi -e "s/defaultBrowserType === 'webkit' \? 'chromium' : defaultBrowserType/'webkit'/" tests/phone.spec.ts
+          perl -pi -e 's/timeout: (2000|2_000|3000|5000|10_000|15_000|20_000|25_000)\b/timeout: 40_000/; s/toPass\(\{ timeout: 30_000/toPass({ timeout: 150_000/; s/setTimeout\(90_000\)/setTimeout(300_000)/' tests/*.spec.ts tests/fixture/table.ts
           grep -rn "timeout: 40_000\|150_000\|300_000" tests | wc -l
+          uname -a
       - name: how the page runs in this browser
-        if: matrix.part == 1
+        if: matrix.part != 2
         working-directory: app/web
         run: |
-          npx playwright test -c other.config.ts probe.spec.ts > probe.log 2>&1 || true
-          grep PROBE probe.log || tail -40 probe.log
+          npx playwright test -c other.config.ts probe.spec.ts where.spec.ts > probe.log 2>&1 || true
+          grep -E 'PROBE|WHERE' probe.log || tail -40 probe.log
+          tail -5 probe.log
       - name: browser tests
+        if: matrix.part != 0
         working-directory: app/web
         run: |
-          rm tests/probe.spec.ts
-          npx playwright test -c other.config.ts --shard=${{ matrix.part }}/4 > run.log 2>&1 || true
+          rm tests/probe.spec.ts tests/where.spec.ts
+          npx playwright test -c other.config.ts --shard=${{ matrix.part }}/2 > run.log 2>&1 || true
       - name: what failed
+        if: matrix.part != 0
         working-directory: app/web
         run: node failed.mjs || tail -60 run.log
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: matrix.part != 0
+        with:
+          name: failed-${{ matrix.state }}-${{ matrix.part }}
+          path: app/web/test-results/**/*.png
+          retention-days: 3
+          if-no-files-found: ignore
