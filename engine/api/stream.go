@@ -162,7 +162,7 @@ func (h *hub) streamLife() time.Duration {
 }
 
 func (h *hub) letIn(w http.ResponseWriter, r *http.Request) (leave func(), ok bool) {
-	addr := clientAddr(r)
+	addr := r.RemoteAddr
 	if !h.enterFrom(addr) {
 		http.Error(w, "Too many streams from your address.", http.StatusTooManyRequests)
 		return nil, false

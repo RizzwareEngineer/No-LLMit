@@ -1,4 +1,4 @@
-package api
+package waitlist
 
 import (
 	"encoding/json"
@@ -6,7 +6,6 @@ import (
 	"mime"
 	"net/http"
 	"net/mail"
-	"net/netip"
 	"net/url"
 	"strings"
 	"sync"
@@ -16,88 +15,83 @@ import (
 )
 
 const (
-	waitlistPerAddress   = 5
-	waitlistMaxAddresses = 10000
-	waitlistBodyWait     = 5 * time.Second
+	triesPerAddress = 5
+	maxAddresses    = 10000
+	longestBodyWait = 5 * time.Second
 )
 
 type waitlist struct {
 	rows     store.Waitlist
-	limit    *waitlistLimiter
+	limit    *limiter
 	site     string
 	bodyWait time.Duration
 }
 
-func newWaitlist(rows store.Waitlist, dailyMax int, site string) *waitlist {
-	return &waitlist{rows: rows, limit: newWaitlistLimiter(dailyMax), site: site, bodyWait: waitlistBodyWait}
+func New(rows store.Waitlist, dailyMax int, site string) http.Handler {
+	return &waitlist{rows: rows, limit: newLimiter(dailyMax), site: site, bodyWait: longestBodyWait}
 }
 
 func (l *waitlist) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	status, out := http.StatusOK, map[string]any{}
+	status, answer := l.answer(w, r)
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(answer)
+}
+
+func (l *waitlist) answer(w http.ResponseWriter, r *http.Request) (int, map[string]any) {
+	status := http.StatusOK
 	switch r.Method {
 	case http.MethodGet:
 	case http.MethodPost:
-		if l.post(w, r) {
-			return
+		if refusal, why := l.signUp(w, r); why != "" {
+			return refusal, map[string]any{"error": why}
 		}
 		status = http.StatusCreated
 	default:
 		w.Header().Set("Allow", "GET, POST")
-		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
-		return
+		return http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"}
 	}
 	n, err := l.rows.Count()
 	switch {
 	case err == nil:
-		out["count"] = n
+		return status, map[string]any{"count": n}
 	case r.Method == http.MethodGet:
 		log.Printf("Waitlist: %v", err)
-		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "unavailable"})
-		return
-	default:
-		log.Printf("Waitlist: stored, but %v", err)
+		return http.StatusServiceUnavailable, map[string]any{"error": "unavailable"}
 	}
-	writeJSON(w, status, out)
+	log.Printf("Waitlist: stored, but %v", err)
+	return status, map[string]any{}
 }
 
-func (l *waitlist) post(w http.ResponseWriter, r *http.Request) bool {
+func (l *waitlist) signUp(w http.ResponseWriter, r *http.Request) (refusal int, why string) {
 	if ct, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); ct != "application/json" {
-		writeJSON(w, http.StatusUnsupportedMediaType, map[string]any{"error": "send application/json"})
-		return true
+		return http.StatusUnsupportedMediaType, "send application/json"
 	}
 	if o := r.Header.Get("Origin"); o != "" && o != l.site && !isLocalOrigin(o) {
-		writeJSON(w, http.StatusForbidden, map[string]any{"error": "forbidden"})
-		return true
+		return http.StatusForbidden, "forbidden"
 	}
 	var in struct {
 		Email string `json:"email"`
 	}
 	http.NewResponseController(w).SetReadDeadline(time.Now().Add(l.bodyWait))
 	decoded := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&in) == nil
-	if !l.limit.allow(clientAddr(r), time.Now()) {
-		writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": "too many requests"})
-		return true
+	if !l.limit.allow(r.RemoteAddr, time.Now()) {
+		return http.StatusTooManyRequests, "too many requests"
 	}
-	email, ok := "", false
-	if decoded {
-		email, ok = cleanEmail(in.Email)
-	}
-	if !ok {
+	email, ok := cleanEmail(in.Email)
+	if !decoded || !ok {
 		l.limit.release()
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid email"})
-		return true
+		return http.StatusBadRequest, "invalid email"
 	}
 	added, err := l.rows.Add(email)
-	if err != nil {
-		l.limit.release()
-		log.Printf("Waitlist: %v", err)
-		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "unavailable"})
-		return true
-	}
 	if !added {
 		l.limit.release()
 	}
-	return false
+	if err != nil {
+		log.Printf("Waitlist: %v", err)
+		return http.StatusServiceUnavailable, "unavailable"
+	}
+	return 0, ""
 }
 
 func isLocalOrigin(o string) bool {
@@ -105,24 +99,24 @@ func isLocalOrigin(o string) bool {
 	return err == nil && u.Scheme == "http" && (u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1")
 }
 
-type waitlistLimiter struct {
+type limiter struct {
 	mu       sync.Mutex
-	tries    map[string]*waitlistTries
+	tries    map[string]*sender
 	dailyMax int
 	day      string
 	rows     int
 }
 
-type waitlistTries struct {
+type sender struct {
 	since time.Time
 	n     int
 }
 
-func newWaitlistLimiter(dailyMax int) *waitlistLimiter {
-	return &waitlistLimiter{tries: map[string]*waitlistTries{}, dailyMax: dailyMax}
+func newLimiter(dailyMax int) *limiter {
+	return &limiter{tries: map[string]*sender{}, dailyMax: dailyMax}
 }
 
-func (l *waitlistLimiter) allow(addr string, now time.Time) bool {
+func (l *limiter) allow(addr string, now time.Time) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if day := now.UTC().Format(time.DateOnly); day != l.day {
@@ -132,22 +126,22 @@ func (l *waitlistLimiter) allow(addr string, now time.Time) bool {
 		return false
 	}
 	if addr != "" {
-		if len(l.tries) >= waitlistMaxAddresses {
+		if len(l.tries) >= maxAddresses {
 			for a, t := range l.tries {
 				if now.Sub(t.since) >= time.Hour {
 					delete(l.tries, a)
 				}
 			}
-			if len(l.tries) >= waitlistMaxAddresses {
+			if len(l.tries) >= maxAddresses {
 				clear(l.tries)
 			}
 		}
 		t := l.tries[addr]
 		if t == nil || now.Sub(t.since) >= time.Hour {
-			t = &waitlistTries{since: now}
+			t = &sender{since: now}
 			l.tries[addr] = t
 		}
-		if t.n++; t.n > waitlistPerAddress {
+		if t.n++; t.n > triesPerAddress {
 			return false
 		}
 	}
@@ -155,26 +149,12 @@ func (l *waitlistLimiter) allow(addr string, now time.Time) bool {
 	return true
 }
 
-func (l *waitlistLimiter) release() {
+func (l *limiter) release() {
 	l.mu.Lock()
 	if l.rows > 0 {
 		l.rows--
 	}
 	l.mu.Unlock()
-}
-
-func clientAddr(r *http.Request) string {
-	s := strings.TrimSpace(r.Header.Get("X-Real-IP"))
-	if ip, err := netip.ParseAddr(s); err == nil && ip.Is6() && !ip.Is4In6() {
-		return netip.PrefixFrom(ip, 64).Masked().String()
-	}
-	return s
-}
-
-func writeJSON(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	json.NewEncoder(w).Encode(v)
 }
 
 func cleanEmail(s string) (string, bool) {

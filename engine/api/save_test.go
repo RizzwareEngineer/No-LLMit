@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/rizzwareengineer/no-LLMit/engine/client"
@@ -22,13 +23,19 @@ type fakeSaver struct {
 	mu    sync.Mutex
 	fails int
 	tries int
+	asked []time.Time
+	stop  func()
 	saved []string
 }
 
 func (f *fakeSaver) Save(h *store.Hand) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.asked = append(f.asked, time.Now())
 	if f.tries++; f.tries <= f.fails {
+		if f.stop != nil {
+			f.stop()
+		}
 		return errors.New("database unavailable")
 	}
 	f.saved = append(f.saved, h.Record.HandID+"|"+h.SystemPrompt)
@@ -40,10 +47,10 @@ func testTable(t *testing.T) *Table {
 	if err := gs.StartHand(); err != nil {
 		t.Fatal(err)
 	}
-	return &Table{id: "tbl_test", floor: &floor{hub: newHub(), models: fakeModels{}, onSaved: func(history.HandRecord) {}, dailyCallCap: 1000}, cfg: tableConfig{5, 10, 100, false}, gs: gs, now: time.Now, pause: time.Sleep, waitToRetry: func(context.Context, time.Duration) {}}
+	return &Table{id: "tbl_test", floor: &floor{lineup: client.Lineup{CallsPerTurn: 2}, hub: newHub(), models: fakeModels{}, onSaved: func(history.HandRecord) {}, dailyCallCap: 1000, tableCalls: map[string]int{}}, cfg: tableConfig{5, 10, 100, false}, gs: gs}
 }
 
-func noticeKinds(rows []TablePayload) string {
+func noticeKinds(rows []seenRow) string {
 	var kinds []string
 	for _, r := range rows {
 		kind := ""
@@ -58,48 +65,53 @@ func noticeKinds(rows []TablePayload) string {
 }
 
 func TestFailingSavePausesUntilItSucceedsWaitingTwiceAsLongEachTryUpToAMinute(t *testing.T) {
-	tbl := testTable(t)
-	saver := &fakeSaver{fails: 3}
-	var notified []string
-	tbl.floor.saver = saver
-	tbl.floor.onSaved = func(h history.HandRecord) { notified = append(notified, h.HandID) }
+	synctest.Test(t, func(t *testing.T) {
+		tbl := testTable(t)
+		saver := &fakeSaver{fails: 3}
+		var notified []string
+		tbl.floor.saver = saver
+		tbl.floor.onSaved = func(h history.HandRecord) { notified = append(notified, h.HandID) }
 
-	rows := watchRows(t, tbl)
-	tbl.saveWithRetry(context.Background(), store.Hand{Record: history.HandRecord{HandID: "h1"}, SystemPrompt: "sys"})
-	if saver.tries != 4 || strings.Join(saver.saved, ",") != "h1|sys" {
-		t.Errorf("%d tries, saved %v", saver.tries, saver.saved)
-	}
-	if strings.Join(notified, ",") != "h1" {
-		t.Errorf("onSaved saw %v", notified)
-	}
-	if got := noticeKinds(rows()); got != "saving," {
-		t.Errorf("notices %q, want saving then cleared", got)
-	}
-	if tbl.notice.Kind != "" {
-		t.Errorf("notice left as %q", tbl.notice.Kind)
-	}
+		rows := watchRows(t, tbl.floor.hub)
+		tbl.saveWithRetry(context.Background(), store.Hand{Record: history.HandRecord{HandID: "h1"}, SystemPrompt: "sys"})
+		if saver.tries != 4 || strings.Join(saver.saved, ",") != "h1|sys" {
+			t.Errorf("%d tries, saved %v", saver.tries, saver.saved)
+		}
+		if strings.Join(notified, ",") != "h1" {
+			t.Errorf("onSaved saw %v", notified)
+		}
+		if got := noticeKinds(rows(tbl)); got != "saving," {
+			t.Errorf("notices %q, want saving then cleared", got)
+		}
+		if tbl.notice.Kind != "" {
+			t.Errorf("notice left as %q", tbl.notice.Kind)
+		}
 
-	tbl.saveWithRetry(context.Background(), store.Hand{Record: history.HandRecord{HandID: "h2"}})
-	if got := noticeKinds(rows()); got != "saving," || len(notified) != 2 {
-		t.Errorf("notices %q, onSaved %v", got, notified)
-	}
+		tbl.saveWithRetry(context.Background(), store.Hand{Record: history.HandRecord{HandID: "h2"}})
+		if got := noticeKinds(rows(tbl)); got != "saving," || len(notified) != 2 {
+			t.Errorf("notices %q, onSaved %v", got, notified)
+		}
 
-	stopped, cancel := context.WithCancel(context.Background())
-	cancel()
-	down := &fakeSaver{fails: 1000}
-	tbl.floor.saver = down
-	tbl.saveWithRetry(stopped, store.Hand{Record: history.HandRecord{HandID: "h3"}})
-	if down.tries != 1 || len(notified) != 2 {
-		t.Errorf("once the engine stops: %d tries, onSaved %v; want one try and no onSaved", down.tries, notified)
-	}
+		stopped, cancel := context.WithCancel(context.Background())
+		cancel()
+		down := &fakeSaver{fails: 1000}
+		tbl.floor.saver = down
+		tbl.saveWithRetry(stopped, store.Hand{Record: history.HandRecord{HandID: "h3"}})
+		if down.tries != 1 || len(notified) != 2 {
+			t.Errorf("once the engine stops: %d tries, onSaved %v; want one try and no onSaved", down.tries, notified)
+		}
 
-	var waits []string
-	tbl.waitToRetry = func(_ context.Context, wait time.Duration) { waits = append(waits, wait.String()) }
-	tbl.floor.saver = &fakeSaver{fails: 8}
-	tbl.saveWithRetry(context.Background(), store.Hand{Record: history.HandRecord{HandID: "h4"}})
-	if got, want := strings.Join(waits, ","), "2s,4s,8s,16s,32s,1m0s,1m0s,1m0s"; got != want {
-		t.Errorf("waits between tries %s, want %s", got, want)
-	}
+		slow := &fakeSaver{fails: 8}
+		tbl.floor.saver = slow
+		tbl.saveWithRetry(context.Background(), store.Hand{Record: history.HandRecord{HandID: "h4"}})
+		var waits []string
+		for i, asked := range slow.asked[1:] {
+			waits = append(waits, asked.Sub(slow.asked[i]).String())
+		}
+		if got, want := strings.Join(waits, ","), "2s,4s,8s,16s,32s,1m0s,1m0s,1m0s"; got != want {
+			t.Errorf("waits between tries %s, want %s", got, want)
+		}
+	})
 }
 
 type scriptedSaver struct {
@@ -140,25 +152,24 @@ func TestATryThatBeginsAfterTheStopSignalIsTheLastAndNothingWaitsForIt(t *testin
 		{"while the save waits, and the next try fails", false, true, func(func()) []func() error { return []func() error{fails, fails} }, 0},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			ctx, stop := context.WithCancel(context.Background())
-			defer stop()
-			if c.stopBefore {
-				stop()
-			}
-			tbl := testTable(t)
-			tbl.waitToRetry = func(ctx context.Context, wait time.Duration) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx, stop := context.WithCancel(context.Background())
+				defer stop()
+				if c.stopBefore {
+					stop()
+				}
 				if c.stopWhileWaiting {
 					time.AfterFunc(20*time.Millisecond, stop)
 				}
-				waitOrStop(ctx, wait)
-			}
-			saver, notified := &scriptedSaver{during: c.during(stop)}, 0
-			tbl.floor.saver, tbl.floor.onSaved = saver, func(history.HandRecord) { notified++ }
-			start := time.Now()
-			tbl.saveWithRetry(ctx, store.Hand{Record: history.HandRecord{HandID: "h1"}})
-			if took := time.Since(start); saver.tries != len(saver.during) || notified != c.saved || took > firstSaveWait/2 {
-				t.Errorf("%d tries, onSaved %d times, took %v; want %d tries, %d and no wait", saver.tries, notified, took, len(saver.during), c.saved)
-			}
+				tbl := testTable(t)
+				saver, notified := &scriptedSaver{during: c.during(stop)}, 0
+				tbl.floor.saver, tbl.floor.onSaved = saver, func(history.HandRecord) { notified++ }
+				start := time.Now()
+				tbl.saveWithRetry(ctx, store.Hand{Record: history.HandRecord{HandID: "h1"}})
+				if took := time.Since(start); saver.tries != len(saver.during) || notified != c.saved || took > firstSaveWait/2 {
+					t.Errorf("%d tries, onSaved %d times, took %v; want %d tries, %d and no wait", saver.tries, notified, took, len(saver.during), c.saved)
+				}
+			})
 		})
 	}
 }

@@ -9,7 +9,7 @@ import (
 func TestTheDoorCountsAViewerInAndOut(t *testing.T) {
 	enter := func(h *hub, addr string) (func(), int) {
 		r := httptest.NewRequest("GET", "/api/stream", nil)
-		r.Header.Set("X-Real-IP", addr)
+		r.RemoteAddr = addr
 		w := httptest.NewRecorder()
 		leave, ok := h.letIn(w, r)
 		if ok != (leave != nil) {

@@ -88,7 +88,7 @@ func parseTables(v string) ([]tableConfig, error) {
 const defaultDailyCallCap = 5000
 
 type modelService interface {
-	Seated() ([]string, time.Duration, error)
+	Lineup() (client.Lineup, error)
 	RenderPrompt(client.DecisionRequest) (string, error)
 	Decide(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error)
 	Usage() (json.RawMessage, error)
@@ -107,14 +107,10 @@ type Table struct {
 	cfg   tableConfig
 	index int
 
-	id          string
-	waitToRetry func(context.Context, time.Duration)
-	recorder    *handRecorder
-	rebought    []int
-	promptInfo  client.PromptInfo
-
-	now   func() time.Time
-	pause func(time.Duration)
+	id         string
+	recorder   *handRecorder
+	rebought   []int
+	promptInfo client.PromptInfo
 
 	seated []string
 }
@@ -131,13 +127,10 @@ func NewTable(f *floor, cfg tableConfig, index int) *Table {
 		})
 	}
 	return &Table{
-		id:          "tbl_" + hex.EncodeToString(idBytes),
-		floor:       f,
-		cfg:         cfg,
-		index:       index,
-		waitToRetry: waitOrStop,
-		now:         time.Now,
-		pause:       time.Sleep,
+		id:    "tbl_" + hex.EncodeToString(idBytes),
+		floor: f,
+		cfg:   cfg,
+		index: index,
 	}
 }
 
@@ -165,7 +158,7 @@ func (t *Table) publish() {
 }
 
 func (t *Table) sleep(d time.Duration) {
-	t.pause(t.floor.paced(d))
+	time.Sleep(t.floor.paced(d))
 }
 
 func (t *Table) Run(ctx context.Context) {
@@ -203,26 +196,26 @@ func (t *Table) startGame() {
 
 const lineupWait = 5 * time.Second
 
-func lineup(models modelService, wait time.Duration) ([]string, time.Duration) {
+func lineup(models modelService) client.Lineup {
 	for i := 1; ; i++ {
-		names, turnBudget, err := models.Seated()
-		if err == nil && len(names) < 2 {
-			err = fmt.Errorf("only %d seated", len(names))
+		l, err := models.Lineup()
+		if err == nil && len(l.Seated) < 2 {
+			err = fmt.Errorf("only %d seated", len(l.Seated))
 		}
 		if err == nil {
-			log.Printf("Lineup: %v", names)
-			return names, turnBudget
+			log.Printf("Lineup: %v, %d calls and %v per turn", l.Seated, l.CallsPerTurn, l.TurnBudget)
+			return l
 		}
 		if i%12 == 0 {
 			log.Printf("!!! Lineup unavailable after %d tries (%v); waiting for the LLM service", i, err)
 		}
-		time.Sleep(wait)
+		time.Sleep(lineupWait)
 	}
 }
 
-func (t *Table) seatLineup(lineup []string) {
+func (t *Table) seatLineup(seated []string) {
 	if !t.cfg.Off {
-		t.seated = rotated(lineup, t.index)
+		t.seated = rotated(seated, t.index)
 	}
 }
 
@@ -297,9 +290,7 @@ func (t *Table) endHand(ctx context.Context) {
 		return
 	}
 	t.rebought = nil
-	if wait := time.Until(t.nextHandAt); wait > 0 {
-		time.Sleep(wait)
-	}
+	time.Sleep(time.Until(t.nextHandAt))
 }
 
 const outagePause = 5 * time.Minute

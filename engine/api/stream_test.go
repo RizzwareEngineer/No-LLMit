@@ -2,14 +2,15 @@ package api
 
 import (
 	"bufio"
-	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/rizzwareengineer/no-LLMit/engine/client"
@@ -75,13 +76,59 @@ func shownRow(t *testing.T, h *hub, key string) TablePayload {
 	return row
 }
 
-func watchRows(t *testing.T, tbl *Table) func() []TablePayload {
-	var rows []TablePayload
-	look := func() { rows = append(rows, shownRow(t, tbl.floor.hub, tbl.cfg.key())) }
-	pause, waitToRetry := tbl.pause, tbl.waitToRetry
-	tbl.pause = func(d time.Duration) { look(); pause(d) }
-	tbl.waitToRetry = func(ctx context.Context, d time.Duration) { look(); waitToRetry(ctx, d) }
-	return func() []TablePayload { look(); return rows }
+func atEveryWait(t *testing.T, h *hub, look func()) {
+	go func() {
+		for {
+			wake := h.since(0, false, true).wake
+			synctest.Wait()
+			look()
+			select {
+			case <-wake:
+			case <-t.Context().Done():
+				return
+			}
+		}
+	}()
+}
+
+type seenRow struct {
+	at time.Time
+	TablePayload
+}
+
+func watchRows(t *testing.T, h *hub) func(*Table) []seenRow {
+	var mu sync.Mutex
+	rows := map[string][]seenRow{}
+	last, known := uint64(0), false
+	atEveryWait(t, h, func() {
+		mu.Lock()
+		defer mu.Unlock()
+		u := h.since(last, false, known)
+		for _, b := range received(t, u) {
+			for key, row := range b.Tables {
+				rows[key] = append(rows[key], seenRow{time.Now(), row})
+			}
+		}
+		last, known = u.seq, true
+	})
+	return func(tbl *Table) []seenRow {
+		time.Sleep(time.Nanosecond)
+		mu.Lock()
+		defer mu.Unlock()
+		return rows[tbl.cfg.key()]
+	}
+}
+
+func waitsAfter(rows []seenRow, end time.Time) []time.Duration {
+	var waits []time.Duration
+	for i, row := range rows {
+		next := end
+		if i+1 < len(rows) {
+			next = rows[i+1].at
+		}
+		waits = append(waits, next.Sub(row.at))
+	}
+	return waits
 }
 
 func readBlock(r *bufio.Reader) (string, error) {
@@ -269,7 +316,7 @@ func TestStreamCapIs50PerAddress(t *testing.T) {
 	h := newHub()
 	h.addrs["1.2.3.4"] = 50
 	h.addrs["9.9.9.9"] = 49
-	srv := httptest.NewServer(http.HandlerFunc(h.handleStream))
+	srv := httptest.NewServer(fromVisitor(http.HandlerFunc(h.handleStream)))
 	defer srv.Close()
 	for _, c := range []struct {
 		addr string

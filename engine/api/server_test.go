@@ -61,12 +61,12 @@ func TestUsageRequestsDoNotQueueBehindAFetch(t *testing.T) {
 func TestUsageReportsEveryTableBesideTheSharedCount(t *testing.T) {
 	usage := func() (json.RawMessage, error) { return nil, nil }
 	tables, _ := testTables(defaultTables[:3]...)
-	today := tables[0].now().UTC().Format("2006-01-02")
-	tables[1].reserve(today)
-	tables[1].settle(today, true)
-	tables[2].reserve(today)
-	tables[0].floor.models = fakeModels{usage: usage}
-	s := &Server{floor: tables[0].floor, tables: tables, now: tables[0].now}
+	f := tables[0].floor
+	today, _ := f.reserve(tables[1].cfg.key())
+	f.settle(today, tables[1].cfg.key(), 2)
+	f.reserve(tables[2].cfg.key())
+	f.models = fakeModels{usage: usage}
+	s := &Server{floor: f, tables: tables}
 	rec := httptest.NewRecorder()
 	s.handleUsage(rec, httptest.NewRequest(http.MethodGet, "/api/usage", nil))
 	var got struct {
@@ -108,7 +108,7 @@ func (w watchedModels) Decide(_ client.DecisionRequest, budget time.Duration) (*
 func TestTheTurnBudgetTheModelServiceNamesReachesEveryDecideCall(t *testing.T) {
 	service := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/models" {
-			w.Write([]byte(`{"provider":"mock","seated":["A","B","C"],"models":[],"turn_budget_s":7}`))
+			w.Write([]byte(`{"provider":"mock","seated":["A","B","C"],"models":[],"turn_budget_s":7,"calls_per_turn":2}`))
 			return
 		}
 		w.Write([]byte(`{}`))
@@ -248,69 +248,114 @@ func foldingModels() fakeModels {
 			r := reply("FOLD", 0)
 			return &r, nil
 		},
-		usage:  func() (json.RawMessage, error) { return json.RawMessage(`{}`), nil },
-		seated: func() ([]string, time.Duration, error) { return []string{"A", "B", "C"}, 7 * time.Second, nil },
+		usage: func() (json.RawMessage, error) { return json.RawMessage(`{}`), nil },
+		seated: func() (client.Lineup, error) {
+			return client.Lineup{Seated: abc, TurnBudget: 7 * time.Second, CallsPerTurn: 2}, nil
+		},
 	}
 }
 
 func TestTheSettingsReachTheServer(t *testing.T) {
 	c, err := LoadConfig(from(map[string]string{
 		"DAILY_CALL_CAP": "7", "TABLE_OPEN_HOUR": "9", "TABLE_CLOSE_HOUR": "21", "TABLE_TIMEZONE": "America/New_York",
-		"FIXTURE_SEED": "11", "WAITLIST_DAILY_MAX": "1", "SITE_URL": "https://site.example",
+		"FIXTURE_SEED": "11", "WAITLIST_DAILY_MAX": "1", "SITE_URL": "https://site.example/",
 	}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := NewServer(c, foldingModels(), store.Open(store.Config{}))
-	s.now = func() time.Time { return time.Date(2026, 11, 13, 15, 0, 0, 0, time.UTC) }
-	if s.floor.seed != 11 {
-		t.Errorf("seed %d, want 11", s.floor.seed)
-	}
-	site := httptest.NewServer(s.routes())
-	defer site.Close()
-	viewer, err := http.Get(site.URL + "/live")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer viewer.Body.Close()
+	synctest.Test(t, func(t *testing.T) {
+		time.Sleep(time.Until(time.Date(2026, 11, 13, 15, 0, 0, 0, time.UTC)))
+		s := NewServer(c, foldingModels(), store.Open(store.Config{}))
+		if s.floor.seed != 11 {
+			t.Errorf("seed %d, want 11", s.floor.seed)
+		}
+		site := s.routes()
+		go site.ServeHTTP(deadlineWriter{httptest.NewRecorder()}, httptest.NewRequest("GET", "/live", nil).WithContext(t.Context()))
+		synctest.Wait()
 
-	resp, err := http.Get(site.URL + "/api/usage")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close()
-	var got struct{ Table TableUsage }
-	if err := json.NewDecoder(resp.Body).Decode(&got); err != nil {
-		t.Fatal(err)
-	}
-	want := TableUsage{
-		DailyCallCap: 7,
-		Open:         true,
-		OpensAt:      time.Date(2026, 11, 13, 14, 0, 0, 0, time.UTC).UnixMilli(),
-		ClosesAt:     time.Date(2026, 11, 14, 2, 0, 0, 0, time.UTC).UnixMilli(),
-		Spectators:   1,
-	}
-	if got.Table != want {
-		t.Errorf("usage %+v, want %+v", got.Table, want)
-	}
-
-	for _, signUp := range []struct {
-		email string
-		want  int
-	}{{"ada@example.com", http.StatusCreated}, {"bob@example.com", http.StatusTooManyRequests}} {
-		req, err := http.NewRequest("POST", site.URL+"/api/waitlist", strings.NewReader(`{"email":"`+signUp.email+`"}`))
-		if err != nil {
+		answer := httptest.NewRecorder()
+		site.ServeHTTP(answer, httptest.NewRequest("GET", "/api/usage", nil))
+		var got struct{ Table TableUsage }
+		if err := json.NewDecoder(answer.Body).Decode(&got); err != nil {
 			t.Fatal(err)
 		}
-		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("Origin", "https://site.example")
-		resp, err := http.DefaultClient.Do(req)
-		if err != nil {
-			t.Fatal(err)
+		want := TableUsage{
+			DailyCallCap: 7,
+			Open:         true,
+			OpensAt:      time.Date(2026, 11, 13, 14, 0, 0, 0, time.UTC).UnixMilli(),
+			ClosesAt:     time.Date(2026, 11, 14, 2, 0, 0, 0, time.UTC).UnixMilli(),
+			Spectators:   1,
 		}
-		resp.Body.Close()
-		if resp.StatusCode != signUp.want {
-			t.Errorf("%s signs up from the site: %d, want %d", signUp.email, resp.StatusCode, signUp.want)
+		if got.Table != want {
+			t.Errorf("usage %+v, want %+v", got.Table, want)
+		}
+
+		for _, signUp := range []struct {
+			email string
+			want  int
+		}{{"ada@example.com", http.StatusCreated}, {"bob@example.com", http.StatusTooManyRequests}} {
+			req := httptest.NewRequest("POST", "/api/waitlist", strings.NewReader(`{"email":"`+signUp.email+`"}`))
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Origin", "https://site.example")
+			answer := httptest.NewRecorder()
+			site.ServeHTTP(answer, req)
+			if answer.Code != signUp.want {
+				t.Errorf("%s signs up from the site: %d, want %d", signUp.email, answer.Code, signUp.want)
+			}
+		}
+	})
+}
+
+func TestAVisitorIsCountedByTheAddressTheHostNamesAndNotCountedWithoutOne(t *testing.T) {
+	s := NewServer(Config{WaitlistDailyMax: 1000}, foldingModels(), store.Open(store.Config{}))
+	site := s.routes()
+	visit := func(method, path, body string, header http.Header) int {
+		ctx, leave := context.WithCancel(context.Background())
+		leave()
+		r := httptest.NewRequest(method, path, strings.NewReader(body)).WithContext(ctx)
+		r.Header = header
+		r.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		site.ServeHTTP(deadlineWriter{w}, r)
+		return w.Code
+	}
+	people := 0
+	signUp := func(header http.Header) int {
+		people++
+		return visit("POST", "/api/waitlist", fmt.Sprintf(`{"email":"p%d@example.com"}`, people), header)
+	}
+	realIP := func(addr string) http.Header { return http.Header{"X-Real-Ip": {addr}} }
+	s.floor.hub.addrs = map[string]int{"203.0.113.7": maxStreamsPerAddr, "2001:db8:1:2::/64": maxStreamsPerAddr}
+	for _, c := range []struct {
+		name         string
+		from         func(i int) http.Header
+		sixth, watch int
+	}{
+		{"one address", func(int) http.Header { return realIP("203.0.113.7") }, 429, 429},
+		{"one address with spaces around it", func(int) http.Header { return realIP(" 203.0.113.8 ") }, 429, 200},
+		{"one /64", func(i int) http.Header { return realIP(fmt.Sprintf("2001:db8:1:2::%x", i+1)) }, 429, 429},
+		{"a new /64 each time", func(i int) http.Header { return realIP(fmt.Sprintf("2001:db8:1:%x::1", i+3)) }, 201, 200},
+		{"IPv4 written as IPv6", func(i int) http.Header { return realIP(fmt.Sprintf("::ffff:198.51.100.%d", i)) }, 201, 200},
+		{"no proxy in front", func(int) http.Header { return http.Header{} }, 201, 200},
+		{"headers a visitor can write", func(int) http.Header {
+			return http.Header{"X-Forwarded-For": {"203.0.113.7"}, "Forwarded": {"for=203.0.113.7"}, "True-Client-Ip": {"203.0.113.7"}}
+		}, 201, 200},
+		{"one address behind changing headers", func(i int) http.Header {
+			h := realIP("203.0.113.9")
+			h.Set("X-Forwarded-For", fmt.Sprintf("198.51.100.%d", i))
+			return h
+		}, 429, 200},
+	} {
+		for i := range 5 {
+			if code := signUp(c.from(i)); code != http.StatusCreated {
+				t.Errorf("%s: sign-up %d gives %d, want 201", c.name, i+1, code)
+			}
+		}
+		if code := signUp(c.from(5)); code != c.sixth {
+			t.Errorf("%s: the sixth sign-up gives %d, want %d", c.name, code, c.sixth)
+		}
+		if code := visit("GET", "/live", "", c.from(6)); code != c.watch {
+			t.Errorf("%s: the stream gives %d, want %d", c.name, code, c.watch)
 		}
 	}
 }

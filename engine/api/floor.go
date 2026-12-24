@@ -6,11 +6,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/rizzwareengineer/no-LLMit/engine/client"
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
 	"github.com/rizzwareengineer/no-LLMit/engine/store"
 )
-
-const callsPerTurn = 2
 
 type floor struct {
 	hub     *hub
@@ -25,7 +24,7 @@ type floor struct {
 	callsDay     string
 	tableCalls   map[string]int
 	pace         float64
-	turnBudget   time.Duration
+	lineup       client.Lineup
 	seed         int64
 	engineCommit string
 
@@ -52,44 +51,35 @@ func newFloor(c Config, models modelService, saver store.HandSaver) *floor {
 	return f
 }
 
-func (f *floor) reserve(day, key string) bool {
+func (f *floor) reserve(key string) (day string, ok bool) {
+	f.countsMu.Lock()
+	defer f.countsMu.Unlock()
+	day = utcDay(time.Now())
+	if f.callsDay != day {
+		f.callsDay, f.calls, f.held, f.tableCalls = day, 0, 0, map[string]int{}
+	}
+	if f.lineup.CallsPerTurn > f.dailyCallCap-f.calls-f.held {
+		return day, false
+	}
+	f.count(key, 1)
+	f.held += f.lineup.CallsPerTurn - 1
+	return day, true
+}
+
+func (f *floor) settle(day, key string, made int) {
 	f.countsMu.Lock()
 	defer f.countsMu.Unlock()
 	if f.callsDay != day {
-		f.callsDay, f.calls, f.held, f.tableCalls = day, 0, 0, nil
-	}
-	if f.calls+f.held+callsPerTurn > f.dailyCallCap {
-		return false
-	}
-	f.calls++
-	f.countTable(key)
-	f.held += callsPerTurn - 1
-	return true
-}
-
-func (f *floor) settle(day, key string, retried bool) {
-	f.countsMu.Lock()
-	defer f.countsMu.Unlock()
-	if f.callsDay != day || f.held < callsPerTurn-1 {
 		return
 	}
-	f.held -= callsPerTurn - 1
-	if retried {
-		f.calls++
-		f.countTable(key)
-	}
+	f.held -= f.lineup.CallsPerTurn - 1
+	f.count(key, made-1)
 }
 
-func (f *floor) countTable(key string) {
-	if f.tableCalls == nil {
-		f.tableCalls = map[string]int{}
-	}
-	f.tableCalls[key]++
+func (f *floor) count(key string, calls int) {
+	f.calls += calls
+	f.tableCalls[key] += calls
 }
-
-func (t *Table) reserve(day string) bool { return t.floor.reserve(day, t.cfg.key()) }
-
-func (t *Table) settle(day string, retried bool) { t.floor.settle(day, t.cfg.key(), retried) }
 
 func (f *floor) isOpen(now time.Time) bool {
 	if f.hoursZone == nil {
@@ -114,17 +104,17 @@ func (f *floor) nextOpen(now time.Time) time.Time {
 
 func (t *Table) waitForOpenHours() {
 	closed := false
-	for !t.floor.isOpen(t.now()) {
+	for !t.floor.isOpen(time.Now()) {
 		if !closed {
 			closed = true
 			log.Printf("Table %s closed for the day (open %d to %d %s)", t.cfg.key(), t.floor.openHour, t.floor.closeHour, t.floor.hoursZone)
 			t.setNotice(TableNoticePayload{
 				Kind:      NoticeClosed,
 				Message:   "The table is closed.",
-				ReopensAt: t.floor.nextOpen(t.now()).Format(time.RFC3339),
+				ReopensAt: t.floor.nextOpen(time.Now()).Format(time.RFC3339),
 			})
 		}
-		t.pause(10 * time.Second)
+		time.Sleep(10 * time.Second)
 	}
 	if closed {
 		log.Printf("Table %s open", t.cfg.key())
@@ -183,30 +173,27 @@ func (f *floor) usage(now time.Time) TableUsage {
 }
 
 func (t *Table) Calls() TableCalls {
-	return TableCalls{CallsToday: t.floor.tableCallsOn(utcDay(t.now()), t.cfg.key()), Off: t.cfg.Off}
+	return TableCalls{CallsToday: t.floor.tableCallsOn(utcDay(time.Now()), t.cfg.key()), Off: t.cfg.Off}
 }
 
 func (f *floor) paced(d time.Duration) time.Duration { return time.Duration(float64(d) * f.pace) }
 
 func (t *Table) waitForBudget() string {
-	for {
-		day := utcDay(t.now())
-		spent := t.reserve(day)
-		if spent {
-			if t.notice.Kind == NoticeCap {
-				t.setNotice(TableNoticePayload{})
-				log.Printf("Daily call cap reset, table %s resumed", t.cfg.key())
-			}
-			return day
-		}
+	day, ok := t.floor.reserve(t.cfg.key())
+	for ; !ok; day, ok = t.floor.reserve(t.cfg.key()) {
 		if t.notice.Kind != NoticeCap {
 			log.Printf("Daily call cap reached (%d), table %s stopped", t.floor.dailyCallCap, t.cfg.key())
 			t.setNotice(TableNoticePayload{
 				Kind:      NoticeCap,
 				Message:   "Daily LLM call limit reached.",
-				ReopensAt: t.now().UTC().Truncate(24 * time.Hour).Add(24 * time.Hour).Format(time.RFC3339),
+				ReopensAt: time.Now().UTC().Truncate(24 * time.Hour).Add(24 * time.Hour).Format(time.RFC3339),
 			})
 		}
-		t.pause(10 * time.Second)
+		time.Sleep(10 * time.Second)
 	}
+	if t.notice.Kind == NoticeCap {
+		t.setNotice(TableNoticePayload{})
+		log.Printf("Daily call cap reset, table %s resumed", t.cfg.key())
+	}
+	return day
 }

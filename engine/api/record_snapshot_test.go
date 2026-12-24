@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/rizzwareengineer/no-LLMit/engine/client"
@@ -84,14 +85,16 @@ func savedHandOf(t *testing.T, s scriptedHand) rpcBody {
 	kept := &keptSaver{}
 	tbl.id, tbl.floor.saver, tbl.floor.dailyCallCap = "tbl_5c4e2a7f91d03b68", kept, 100
 	tbl.floor.pace, tbl.floor.engineCommit = 1e-6, "0123abcd"
-	fakeClock(tbl, s.startedAt)
 	tbl.gs = game.NewGame(game.GameConfig{PlayerNames: []string{"A", "B", "C", "D", "E", "F", "G"}[:len(s.stacks)], StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}, Seed: s.seed})
 	for i, stack := range s.stacks {
 		tbl.gs.Players[i].Stack = stack
 	}
 	tbl.gs.HandNumber, tbl.gs.ButtonIdx = s.number-1, s.button
 
-	tbl.playHand(context.Background())
+	synctest.Test(t, func(t *testing.T) {
+		time.Sleep(time.Until(s.startedAt))
+		tbl.playHand(context.Background())
+	})
 	if len(script) != 0 || len(kept.hands) != 1 {
 		t.Fatalf("%d replies left, %d hands saved", len(script), len(kept.hands))
 	}
