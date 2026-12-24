@@ -17,7 +17,7 @@ A FastAPI service. The engine calls it for every move. It builds the prompt, ask
 
 - `POST /decide`: one move.
 - `POST /prompt`: the user prompt for one game state, and its version.
-- `GET /models`: the seated names and the turn budget. The engine reads it at boot.
+- `GET /models`: the seated names, the turn budget and the calls one turn may take. The engine reads it at boot.
 - `GET /usage`: the provider and what it has spent.
 - `GET /health`: liveness; 503 when the provider is `openrouter` and no key is set.
 

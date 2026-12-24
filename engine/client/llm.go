@@ -3,47 +3,37 @@ package client
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
-	"os"
 	"time"
 
 	"github.com/rizzwareengineer/no-LLMit/engine/game"
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
 )
 
-var llmServiceURL = getEnv("LLM_SERVICE_URL", "http://localhost:5001")
+type Client struct{ URL, Token string }
 
-const (
-	DefaultTurnBudget = 50 * time.Second
-	infoTimeout       = 5 * time.Second
-)
+const infoTimeout = 5 * time.Second
 
 func decideTimeout(budget time.Duration) time.Duration {
 	return budget + 5*time.Second
 }
 
-func getEnv(key, fallback string) string {
-	if val := os.Getenv(key); val != "" {
-		return val
-	}
-	return fallback
-}
-
 type DecisionRequest struct {
-	PlayerName   string                `json:"player_name"`
-	SmallBlind   int                   `json:"small_blind"`
-	BigBlind     int                   `json:"big_blind"`
-	Seats        []Seat                `json:"seats"`
-	Streets      []Street              `json:"streets"`
-	Seat         int                   `json:"seat"`
-	Position     string                `json:"position"`
-	HoleCards    []string              `json:"hole_cards"`
-	Pot          int                   `json:"pot"`
-	ToCall       int                   `json:"to_call"`
-	Stack        int                   `json:"stack"`
-	LegalActions []game.LLMValidAction `json:"legal_actions"`
+	PlayerName   string             `json:"player_name"`
+	SmallBlind   int                `json:"small_blind"`
+	BigBlind     int                `json:"big_blind"`
+	Seats        []Seat             `json:"seats"`
+	Streets      []Street           `json:"streets"`
+	Seat         int                `json:"seat"`
+	Position     string             `json:"position"`
+	HoleCards    []string           `json:"hole_cards"`
+	Pot          int                `json:"pot"`
+	ToCall       int                `json:"to_call"`
+	Stack        int                `json:"stack"`
+	LegalActions []game.LegalAction `json:"legal_actions"`
 }
 
 type Seat struct {
@@ -71,10 +61,9 @@ type LLMDecisionResponse struct {
 	Reason    string `json:"reason"`
 	LatencyMs int    `json:"latency_ms"`
 
-	Status      string `json:"status"`
-	Error       string `json:"error"`
-	Prompt      string `json:"prompt"`
-	RetryPrompt string `json:"retry_prompt"`
+	Status string `json:"status"`
+	Error  string `json:"error"`
+	Prompt string `json:"prompt"`
 
 	PromptInfo
 	ModelRequested string `json:"model_requested"`
@@ -96,9 +85,7 @@ type Attempt struct {
 	Reasoning   *string `json:"reasoning"`
 }
 
-var llmServiceToken = os.Getenv("LLM_SERVICE_TOKEN")
-
-func call[T any](timeout time.Duration, method, path string, in any) (out T, err error) {
+func call[T any](c Client, timeout time.Duration, method, path string, in any) (out T, err error) {
 	var body io.Reader
 	if in != nil {
 		sent, err := json.Marshal(in)
@@ -107,15 +94,15 @@ func call[T any](timeout time.Duration, method, path string, in any) (out T, err
 		}
 		body = bytes.NewReader(sent)
 	}
-	req, err := http.NewRequest(method, llmServiceURL+path, body)
+	req, err := http.NewRequest(method, c.URL+path, body)
 	if err != nil {
 		return out, err
 	}
 	if in != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	if llmServiceToken != "" {
-		req.Header.Set("Authorization", "Bearer "+llmServiceToken)
+	if c.Token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.Token)
 	}
 	resp, err := (&http.Client{Timeout: timeout}).Do(req)
 	if err != nil {
@@ -131,31 +118,44 @@ func call[T any](timeout time.Duration, method, path string, in any) (out T, err
 	return out, nil
 }
 
-func GetLLMDecision(req DecisionRequest, budget time.Duration) (*LLMDecisionResponse, error) {
-	decision, err := call[LLMDecisionResponse](decideTimeout(budget), http.MethodPost, "/decide", req)
+func (c Client) Decide(req DecisionRequest, budget time.Duration) (*LLMDecisionResponse, error) {
+	decision, err := call[LLMDecisionResponse](c, decideTimeout(budget), http.MethodPost, "/decide", req)
 	if err != nil {
 		return nil, err
 	}
 	return &decision, nil
 }
 
-func GetLLMUsage() (json.RawMessage, error) {
-	return call[json.RawMessage](infoTimeout, http.MethodGet, "/usage", nil)
+func (c Client) Usage() (json.RawMessage, error) {
+	return call[json.RawMessage](c, infoTimeout, http.MethodGet, "/usage", nil)
 }
 
-func RenderPrompt(req DecisionRequest) (string, error) {
-	body, err := call[struct{ Prompt string }](infoTimeout, http.MethodPost, "/prompt", req)
+func (c Client) RenderPrompt(req DecisionRequest) (string, error) {
+	body, err := call[struct{ Prompt string }](c, infoTimeout, http.MethodPost, "/prompt", req)
 	return body.Prompt, err
 }
 
-func GetSeated() ([]string, time.Duration, error) {
+type Lineup struct {
+	Seated       []string
+	TurnBudget   time.Duration
+	CallsPerTurn int
+}
+
+func (c Client) Lineup() (Lineup, error) {
 	body, err := call[struct {
-		Seated      []string `json:"seated"`
-		TurnBudgetS float64  `json:"turn_budget_s"`
-	}](infoTimeout, http.MethodGet, "/models", nil)
-	budget := DefaultTurnBudget
-	if err == nil && body.TurnBudgetS > 0 {
-		budget = time.Duration(body.TurnBudgetS * float64(time.Second))
+		Seated       []string `json:"seated"`
+		TurnBudgetS  float64  `json:"turn_budget_s"`
+		CallsPerTurn int      `json:"calls_per_turn"`
+	}](c, infoTimeout, http.MethodGet, "/models", nil)
+	if err != nil {
+		return Lineup{}, err
 	}
-	return body.Seated, budget, err
+	l := Lineup{body.Seated, time.Duration(body.TurnBudgetS * float64(time.Second)), body.CallsPerTurn}
+	switch {
+	case l.TurnBudget <= 0:
+		return Lineup{}, errors.New("the LLM service names no turn_budget_s above 0")
+	case l.CallsPerTurn <= 0:
+		return Lineup{}, errors.New("the LLM service names no calls_per_turn above 0")
+	}
+	return l, nil
 }

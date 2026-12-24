@@ -14,7 +14,7 @@ import (
 
 var abc = []string{"A", "B", "C"}
 
-func playTable(t *testing.T, names []string, stacks []int, holes [][]string, board []string, script []client.LLMDecisionResponse) (history.HandRecord, []HandPrompt) {
+func playTable(t *testing.T, names []string, stacks []int, holes [][]string, board []string, script []client.LLMDecisionResponse) (history.HandRecord, []history.HandPrompt) {
 	t.Helper()
 	gs := game.NewGame(game.GameConfig{
 		PlayerNames:   names,
@@ -35,7 +35,7 @@ func playTable(t *testing.T, names []string, stacks []int, holes [][]string, boa
 			gs.CommunityCards = append(mustCards(t, board[:n]), gs.CommunityCards[n:]...)
 		}
 	}
-	rec := newHandRecorder(gs, "tbl_test", "", nil)
+	rec := newHandRecorder(gs, "tbl_test", "", 0, "", nil)
 
 	ask := func() (*client.LLMDecisionResponse, error) {
 		if len(script) == 0 {
@@ -53,14 +53,13 @@ func playTable(t *testing.T, names []string, stacks []int, holes [][]string, boa
 		if gs.IsHandComplete() {
 			t.Fatal("script is longer than the hand")
 		}
-		legal := buildLLMValidActions(gs)
-		rec.beginDecision(gs, legal)
+		rec.beginDecision(gs)
 
 		turn := decideLLMTurn(gs, ask)
 		*gs = *turn.next
 		rec.endDecision(turn)
 
-		for gs.NeedToAdvanceStreet() {
+		for gs.IsStreetDue() {
 			gs.AdvanceStreet()
 			setBoard(len(gs.CommunityCards))
 		}

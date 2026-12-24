@@ -2,16 +2,20 @@ package api
 
 import (
 	"fmt"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/rizzwareengineer/no-LLMit/engine/client"
+	"github.com/rizzwareengineer/no-LLMit/engine/store"
 )
 
-func TestLoadConfig(t *testing.T) {
-	from := func(env map[string]string) func(string) string { return func(k string) string { return env[k] } }
+func from(env map[string]string) func(string) string { return func(k string) string { return env[k] } }
 
+func TestLoadConfig(t *testing.T) {
 	c, err := LoadConfig(from(nil))
-	want := Config{Port: 8080, Tables: defaultTables, DailyCallCap: 5000, Pace: 0.6, OpenHour: 0, CloseHour: 24, WaitlistDailyMax: 5000}
+	want := Config{LLM: client.Client{URL: "http://localhost:5001"}, Storage: store.Config{Dir: "data"}, SiteURL: "https://no-llmit.com", EngineCommit: vcsRevision(), Port: 8080, Tables: defaultTables, DailyCallCap: 5000, Pace: 0.6, OpenHour: 0, CloseHour: 24, WaitlistDailyMax: 5000}
 	if err != nil || !reflect.DeepEqual(c, want) {
 		t.Errorf("unset: %+v, %v; want %+v", c, err, want)
 	}
@@ -45,6 +49,7 @@ func TestLoadConfig(t *testing.T) {
 		{"TABLE_OPEN_HOUR", "9am"}, {"TABLE_OPEN_HOUR", "24"},
 		{"TABLE_CLOSE_HOUR", "0"}, {"TABLE_CLOSE_HOUR", "25"},
 		{"TABLE_PACE", "0"}, {"TABLE_PACE", "fast"}, {"TABLE_PACE", "Inf"}, {"TABLE_PACE", "NaN"},
+		{"FIXTURE_SEED", "seven"}, {"FIXTURE_SEED", "7.5"}, {"FIXTURE_SEED", "9223372036854775808"},
 		{"TABLES", "5/10:abc"}, {"TABLES", " "},
 		{"TABLE_TIMEZONE", "Mars/Olympus"},
 	} {
@@ -54,5 +59,57 @@ func TestLoadConfig(t *testing.T) {
 		if _, err := LoadConfig(from(c.env)); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%v: error %v, want it to name %s", c.env, err, c.want)
 		}
+	}
+}
+
+func TestAnAddressOrAFolderIsReadAsItIsSetOrTakesItsDefault(t *testing.T) {
+	for _, c := range []struct {
+		key  string
+		read func(Config) string
+		want map[string]string
+	}{
+		{"LLM_SERVICE_URL", func(c Config) string { return c.LLM.URL }, map[string]string{"": "http://localhost:5001", "http://llm:5001": "http://llm:5001"}},
+		{"LLM_SERVICE_TOKEN", func(c Config) string { return c.LLM.Token }, map[string]string{"": "", "s3cret": "s3cret"}},
+		{"HAND_LOG_DIR", func(c Config) string { return c.Storage.Dir }, map[string]string{"": "data", "/var/hands": "/var/hands"}},
+		{"SITE_URL", func(c Config) string { return c.SiteURL }, map[string]string{"": "https://no-llmit.com", "https://site.example": "https://site.example", "https://site.example/": "https://site.example"}},
+		{"FIXTURE_SEED", func(c Config) string { return fmt.Sprint(c.Seed) }, map[string]string{"": "0", "7": "7", "-7": "-7", "9223372036854775807": "9223372036854775807"}},
+	} {
+		for set, want := range c.want {
+			got, err := LoadConfig(from(map[string]string{c.key: set}))
+			if err != nil || c.read(got) != want {
+				t.Errorf("%s=%q reads as %q, %v; want %q", c.key, set, c.read(got), err, want)
+			}
+		}
+	}
+}
+
+func TestTheTwoSupabaseSettingsLoseOnlyTheSlashesAtTheEndOfTheAddress(t *testing.T) {
+	for set, want := range map[[2]string][2]string{
+		{"", ""}: {"", ""}, {"/", ""}: {"", ""},
+		{"https://x.supabase.co", "k"}:    {"https://x.supabase.co", "k"},
+		{"https://x.supabase.co/", "k/"}:  {"https://x.supabase.co", "k/"},
+		{"https://x.supabase.co//", "k/"}: {"https://x.supabase.co", "k/"},
+	} {
+		c, err := LoadConfig(from(map[string]string{"SUPABASE_URL": set[0], "SUPABASE_SERVICE_KEY": set[1]}))
+		if got := [2]string{c.Storage.SupabaseURL, c.Storage.SupabaseKey}; err != nil || got != want {
+			t.Errorf("%q reads as %q, %v; want %q", set, got, err, want)
+		}
+	}
+}
+
+func TestTheREADMEListsEveryVariableThatIsRead(t *testing.T) {
+	readme, err := os.ReadFile("../README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := 0
+	if _, err := LoadConfig(func(key string) string {
+		read++
+		if !strings.Contains(string(readme), "`"+key+"`") {
+			t.Errorf("the README does not name %s", key)
+		}
+		return ""
+	}); err != nil || read == 0 {
+		t.Errorf("%d variables read, %v", read, err)
 	}
 }

@@ -9,6 +9,7 @@ import HoleCards from "./HoleCards";
 import { type Seat, chanceText, statusWord } from "./seats";
 import { useFirstFillIn } from "./useFirstFillIn";
 import type { PlayerStatePayload } from "@/lib/contract";
+import { actionLabel } from "@/lib/actions";
 import { useBigBlind } from "@/lib/amounts";
 import { formatAmount } from "@/lib/format";
 import { positionOf } from "@/lib/positions";
@@ -30,7 +31,7 @@ function LastMove({ player: { status, currentBet, lastAction, lastAmount = 0, ac
   const bb = useBigBlind();
   if (lastAction && acted) return (
     <div className="flex flex-row items-center gap-s1 min-w-0 overflow-hidden">
-      <div data-action className="text-small uppercase font-bold tracking-wider shrink-0 text-ink">{lastAction}</div>
+      <div data-action className="text-small uppercase font-bold tracking-wider shrink-0 text-ink">{actionLabel(lastAction)}</div>
       {lastAmount > 0 && <div data-chips={lastAmount} className="text-small shrink-0 tabular-nums text-muted">{formatAmount(lastAmount, bb)}</div>}
     </div>
   );

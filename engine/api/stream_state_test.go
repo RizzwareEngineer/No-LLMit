@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/rizzwareengineer/no-LLMit/engine/game"
@@ -77,13 +78,14 @@ func TestStreamedStateIsTheEngineAfterEveryAction(t *testing.T) {
 				if !gs.IsWaitingForAction() {
 					gs.AdvanceStreet()
 				} else {
-					valid := gs.GetValidActions()
-					va := valid[rng.IntN(len(valid))]
-					amount := va.MinAmount
-					if va.MaxAmount > va.MinAmount {
-						amount += rng.IntN(va.MaxAmount - va.MinAmount + 1)
+					legal := gs.LegalActions()
+					l := legal[rng.IntN(len(legal))]
+					amount := l.Amount
+					if l.Max > 0 {
+						amount = l.Min + rng.IntN(l.Max-l.Min+1)
 					}
-					if err := gs.ProcessAction(game.Action{Type: va.Type, Amount: amount, PlayerIdx: gs.CurrentPlayerIdx}); err != nil {
+					typ, _ := ParseActionType(strings.Replace(l.Type, "BET", "RAISE", 1))
+					if err := gs.ProcessAction(game.Action{Type: typ, Amount: amount, PlayerIdx: gs.CurrentPlayerIdx}); err != nil {
 						t.Fatal(err)
 					}
 				}
@@ -145,11 +147,8 @@ func compareStream(gs *game.GameState, c *streamCheck) {
 			c.fail(streamRulePositions, "seat %d streamed %s, engine %s", i, got.Position, gs.PositionName(i))
 		}
 		wantName, wantAmount, wantActed := "", 0, false
-		if a := p.LastAction; a != nil {
-			wantName, wantAmount, wantActed = a.Type.String(), a.Amount, a.Street == gs.Street
-			if a.Bet {
-				wantName = "BET"
-			}
+		if m := p.LastMove; m.Name != "" {
+			wantName, wantAmount, wantActed = m.Name, m.Amount, m.Street == gs.Street
 		}
 		if got.LastAction != wantName || got.LastAmount != wantAmount {
 			c.fail(streamRuleLastAction, "seat %d streamed %s %d, engine %s %d", i, got.LastAction, got.LastAmount, wantName, wantAmount)
@@ -172,14 +171,13 @@ func compareStream(gs *game.GameState, c *streamCheck) {
 	if nets != 0 {
 		c.fail(streamRuleHandNet, "hand nets add up to %d", nets)
 	}
-	if len(s.Winners) != len(gs.Winners) {
-		c.fail(streamRuleWinners, "%d winners streamed, engine %d", len(s.Winners), len(gs.Winners))
-		return
-	}
-	for i, w := range gs.Winners {
-		want := WinnerPayload{PlayerIdx: w.PlayerIdx, Amount: w.Amount, HandDesc: w.HandDesc}
-		if !reflect.DeepEqual(s.Winners[i], want) {
-			c.fail(streamRuleWinners, "winner %d streamed %+v, engine %+v", i, s.Winners[i], want)
+	var won []WinnerPayload
+	for _, pot := range gs.Pots {
+		for _, w := range pot.Winners {
+			won = append(won, WinnerPayload{PlayerIdx: w.PlayerIdx, Amount: w.Amount, HandDesc: w.HandDesc})
 		}
+	}
+	if !reflect.DeepEqual(s.Winners, won) {
+		c.fail(streamRuleWinners, "streamed winners %+v, engine %+v", s.Winners, won)
 	}
 }

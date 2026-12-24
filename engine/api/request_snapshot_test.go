@@ -168,7 +168,7 @@ func TestTheRequestsTheEngineSendsTheModelServiceAreTheSavedOnes(t *testing.T) {
 			if !gs.IsWaitingForAction() {
 				t.Fatalf("nobody is to act on %s", gs.Street)
 			}
-			matchesSaved(t, filepath.Join(savedRequests, s.name+".json"), buildDecisionRequest(gs, buildLLMValidActions(gs)))
+			matchesSaved(t, filepath.Join(savedRequests, s.name+".json"), buildDecisionRequest(gs))
 		})
 	}
 }

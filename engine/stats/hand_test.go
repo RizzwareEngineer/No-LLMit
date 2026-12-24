@@ -63,3 +63,13 @@ func TestTheReaderOfAHandNotesWhatEachSeatDid(t *testing.T) {
 		})
 	}
 }
+
+func TestTheSizeOfAHandIsItsMainPotAndSidePotsWithoutTheUncalledChips(t *testing.T) {
+	h := Project(history.HandRecord{Result: history.HandResult{
+		Pots:     []history.PotRecord{{Amount: 90}, {Amount: 340}, {Amount: 60}},
+		Uncalled: []history.UncalledRecord{{Seat: 0, Amount: 700}},
+	}})
+	if h.totalPot != 490 {
+		t.Errorf("the hand counts as a pot of %d, want 490", h.totalPot)
+	}
+}

@@ -62,6 +62,25 @@ def test_an_attempt_itself_holds_no_odd_model_and_no_cost_that_is_not_finite(fie
     assert getattr(Attempt.model_validate({"attempt": 1, field: odd}), field) is None
 
 
+def calls_named_to_the_engine():
+    return TestClient(app.app).get("/models").json()["calls_per_turn"]
+
+
+def test_a_model_that_only_answers_nonsense_is_asked_as_often_as_the_engine_is_told(monkeypatch):
+    out, provider = run(monkeypatch, preflop_request(), *["hmm"] * 20)
+    assert provider.count == len(out.attempts) == calls_named_to_the_engine()
+
+
+@pytest.mark.parametrize("outcomes", [
+    pytest.param([TimeoutError("slow")] * 20, id="never an answer"),
+    pytest.param([ProviderError("502")] * 20, id="always a failure"),
+    pytest.param([ProviderError("502"), ProviderError("502"), "hmm"] * 10, id="nonsense after two failures"),
+])
+def test_a_provider_that_fails_never_brings_more_attempts_than_the_engine_is_told(monkeypatch, outcomes):
+    out, _ = run(monkeypatch, preflop_request(), *outcomes)
+    assert 1 <= len(out.attempts) <= calls_named_to_the_engine()
+
+
 def test_a_retried_turn_has_two_attempts_and_the_first_says_why(monkeypatch):
     out, provider = run(monkeypatch, preflop_request(), full_reply(ILLEGAL), full_reply(GOOD))
     first, second = out.attempts

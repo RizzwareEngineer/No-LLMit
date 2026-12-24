@@ -23,22 +23,21 @@ const (
 )
 
 func (at ActionType) String() string {
-	return []string{"FOLD", "CHECK", "CALL", "RAISE", "ALL-IN"}[at]
+	return []string{"FOLD", "CHECK", "CALL", "RAISE", "ALL_IN"}[at]
 }
 
 type Action struct {
 	Type      ActionType
 	Amount    int
 	PlayerIdx int
-	Bet       bool
-	Street    Street
 }
 
-func (a Action) Name() string {
-	if a.Bet {
-		return "BET"
-	}
-	return a.Type.String()
+type Move struct {
+	Seat   int
+	Name   string
+	Amount int
+	Street Street
+	Pot    int
 }
 
 type Player struct {
@@ -51,12 +50,12 @@ type Player struct {
 	TotalBetThisHand  int
 	HasActedThisRound bool
 	RaiseClosed       bool
-	LastAction        *Action
+	LastMove          Move
 	Winnings          int
 	HandStartStack    int
 }
 
-func (p Player) inHand() bool { return p.Status != PlayerFolded }
+func (p Player) InHand() bool { return p.Status != PlayerFolded }
 
 func (p Player) canAct() bool { return p.Status == PlayerActive }
 

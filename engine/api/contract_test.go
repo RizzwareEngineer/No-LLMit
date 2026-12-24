@@ -51,7 +51,7 @@ var contractRoots = []contractType{
 	{"TablePayload", reflect.TypeOf(TablePayload{})},
 	{"TurnPayload", reflect.TypeOf(TurnPayload{})},
 	{"MovePayload", reflect.TypeOf(MovePayload{})},
-	{"LegalAction", reflect.TypeOf(game.LLMValidAction{})},
+	{"LegalAction", reflect.TypeOf(game.LegalAction{})},
 	{"ParsedAction", reflect.TypeOf(history.ParsedAction{})},
 	{"GameStatePayload", reflect.TypeOf(GameStatePayload{})},
 	{"PlayerStatePayload", reflect.TypeOf(PlayerStatePayload{})},
@@ -79,10 +79,9 @@ var contractRoots = []contractType{
 }
 
 var contractFieldTypes = map[string]string{
-	"StreamFrame.stats":          "StatsPayload | StatsChangePayload",
-	"StatsChangePayload.changed": "StatsRowChange[]",
-	"UsagePayload.llm":           "{ provider: string; spend: { used_usd: number | null; limit_usd: number | null } | null }",
-	"ProfileRows.rows":           "(number | null)[][]",
+	"StreamFrame.stats": "StatsPayload | StatsChangePayload",
+	"UsagePayload.llm":  "{ provider: string; spend: { used_usd: number | null; limit_usd: number | null } | null }",
+	"ProfileRows.rows":  "(number | null)[][]",
 }
 
 var contractStringUnions = map[reflect.Type]string{

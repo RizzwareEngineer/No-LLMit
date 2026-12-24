@@ -2,65 +2,39 @@ package stats
 
 import (
 	"fmt"
+	"maps"
 	"reflect"
+	"slices"
 	"testing"
-)
 
-func fillWithDecimals(v reflect.Value) {
-	const decimals = 1234.56789012345678
-	switch v.Kind() {
-	case reflect.Float64:
-		v.SetFloat(decimals)
-	case reflect.Pointer:
-		v.Set(reflect.New(v.Type().Elem()))
-		fillWithDecimals(v.Elem())
-	case reflect.Array:
-		for i := range v.Len() {
-			fillWithDecimals(v.Index(i))
-		}
-	case reflect.Slice:
-		v.Set(reflect.MakeSlice(v.Type(), 3, 3))
-		for i := range v.Len() {
-			if v.Type() == reflect.TypeFor[[][2]float64]() {
-				v.Index(i).Set(reflect.ValueOf([2]float64{float64(i), decimals}))
-			} else {
-				fillWithDecimals(v.Index(i))
-			}
-		}
-	case reflect.Map:
-		value := reflect.New(v.Type().Elem()).Elem()
-		fillWithDecimals(value)
-		v.Set(reflect.MakeMap(v.Type()))
-		v.SetMapIndex(reflect.ValueOf("key"), value)
-	case reflect.Struct:
-		for i := range v.NumField() {
-			if v.Type().Field(i).IsExported() {
-				fillWithDecimals(v.Field(i))
-			}
-		}
-	}
-}
+	"github.com/rizzwareengineer/no-LLMit/engine/history"
+)
 
 func eachFloat(v reflect.Value, at string, places int, visit func(at string, x float64, places int)) {
 	switch v.Kind() {
 	case reflect.Float64:
 		visit(at, v.Float(), places)
+	case reflect.Interface:
+		eachFloat(v.Elem(), at, places, visit)
 	case reflect.Pointer:
 		if v.Type() == reflect.TypeFor[*float64]() {
-			places = 4
+			places = ratePlaces
 		}
 		eachFloat(v.Elem(), at, places, visit)
 	case reflect.Array, reflect.Slice:
+		curve := v.Type() == reflect.TypeFor[[][2]float64]()
 		for i := range v.Len() {
-			inner := places
-			if v.Type() == reflect.TypeFor[[][2]float64]() && i < v.Len()-1 {
-				inner = 2
+			if curve && i < v.Len()-1 {
+				eachFloat(v.Index(i), at+" before its end", curvePlaces, visit)
+			} else if v.Type() == reflect.TypeFor[[]any]() {
+				eachFloat(v.Index(i), fmt.Sprintf("%s[%d]", at, i), places, visit)
+			} else {
+				eachFloat(v.Index(i), at, places, visit)
 			}
-			eachFloat(v.Index(i), fmt.Sprintf("%s[%d]", at, i), inner, visit)
 		}
 	case reflect.Map:
 		for _, key := range v.MapKeys() {
-			eachFloat(v.MapIndex(key), at+"."+key.String(), places, visit)
+			eachFloat(v.MapIndex(key), at, places, visit)
 		}
 	case reflect.Struct:
 		for i := range v.NumField() {
@@ -71,42 +45,52 @@ func eachFloat(v reflect.Value, at string, places int, visit func(at string, x f
 	}
 }
 
-func TestEveryNumberWithDecimalsLeavesRounded(t *testing.T) {
-	var raw Stats
-	fillWithDecimals(reflect.ValueOf(&raw).Elem())
-	floats := func(s Stats) map[string]float64 {
-		out := map[string]float64{}
-		eachFloat(reflect.ValueOf(s), "Stats", ExactPlaces, func(at string, x float64, _ int) { out[at] = x })
-		return out
-	}
-	before := floats(raw)
-	rounded := raw.Rounded()
-	seen := 0
-	eachFloat(reflect.ValueOf(rounded), "Stats", ExactPlaces, func(at string, x float64, places int) {
-		seen++
-		if want := Round(before[at], places); x != want {
-			t.Errorf("%s = %v, want %v with %d decimals", at, x, want, places)
+func TestNoNumberIsSentWithMoreDecimalsThanItsKindAllows(t *testing.T) {
+	b := NewBuilder()
+	for i, h := range generatedHands(t, 1100, 4) {
+		h.Config.BigBlind = []int{10, 7}[i%2]
+		h.Actions = slices.Clone(h.Actions)
+		for k := range h.Actions {
+			switch act := &h.Actions[k]; {
+			case i%5 == 0:
+				act.Status = history.StatusIllegal
+			case i%3 == 0 && checkLegal(act):
+				act.Applied.Type = "FOLD"
+			}
 		}
-	})
-	if seen == 0 || seen != len(before) {
-		t.Errorf("%d numbers went in, %d came out", len(before), seen)
+		b.Add(Project(h))
 	}
-	if !reflect.DeepEqual(floats(raw), before) {
-		t.Error("rounding changed the statistics it was given")
+	usesAllPlaces := map[string]bool{}
+	for _, answer := range []any{b.Stats(), b.Timeline()} {
+		eachFloat(reflect.ValueOf(answer), reflect.TypeOf(answer).Name(), exactPlaces, func(at string, x float64, places int) {
+			if x != round(x, places) {
+				t.Errorf("%s is sent as %v, which has more than %d decimals", at, x, places)
+			}
+			usesAllPlaces[at] = usesAllPlaces[at] || x != round(x, places-1)
+		})
+	}
+	for at, uses := range usesAllPlaces {
+		if !uses {
+			t.Errorf("no hand here gives %s a number that has to be rounded, so this test can't tell whether it is", at)
+		}
+	}
+	if len(usesAllPlaces) < 20 {
+		t.Errorf("only %d kinds of numbers with decimals: %v", len(usesAllPlaces), slices.Collect(maps.Keys(usesAllPlaces)))
 	}
 }
 
 func TestAModelsSentFiguresPrintTheTenthOfTheExactSum(t *testing.T) {
+	const hands = 775
 	for _, bbs := range []float64{8177.399999999999, 1152.7748032791285, -8177.399999999999} {
-		exact := 100 * (bbs / 775)
-		curve := [][2]float64{{0, 0}, {775, bbs}}
-		s := Stats{Tables: []Table{{Models: []TableModel{{BB100: exact}}}}, Models: []Model{{Hands: 775, BB100: exact, AIEVBB100: exact, BB100CI: &[2]float64{exact, exact}, CumulativeBB: curve, CumulativeAIEVBB: curve,
-			ByPosition: map[string]Position{"BTN": {BB100: exact}}}}}.Rounded()
-		sent, table := s.Models[0], s.Tables[0]
-		end, aiev := sent.CumulativeBB[1], sent.CumulativeAIEVBB[1]
-		want := fmt.Sprintf("%.1f", exact)
+		want := fmt.Sprintf("%.1f", 100*(bbs/hands))
+		total := make([]float64, hands)
+		total[hands-1] = bbs
+		b := NewBuilder()
+		sent := b.result("", &acc{bbCum: total, aievCum: total, spread: running{n: hands}, pos: map[string]*posAcc{"BTN": {hands: hands, bbs: bbs}}})
+		table := b.tableModels(&tableAccs{models: map[string]*tableAcc{"": {hands: hands, bbs: bbs}}})[0]
+		end, aiev := sent.CumulativeBB[len(sent.CumulativeBB)-1], sent.CumulativeAIEVBB[len(sent.CumulativeAIEVBB)-1]
 		for where, got := range map[string]float64{"bb/100": sent.BB100, "all-in EV bb/100": sent.AIEVBB100, "chart": end[1] / end[0] * 100, "all-in EV chart": aiev[1] / aiev[0] * 100,
-			"by position": sent.ByPosition["BTN"].BB100, "per table": table.Models[0].BB100, "interval low": sent.BB100CI[0], "interval high": sent.BB100CI[1]} {
+			"by position": sent.ByPosition["BTN"].BB100, "per table": table.BB100, "interval low": sent.BB100CI[0], "interval high": sent.BB100CI[1]} {
 			if fmt.Sprintf("%.1f", got) != want {
 				t.Errorf("%v big blinds: %s prints %.1f, want %s", bbs, where, got, want)
 			}

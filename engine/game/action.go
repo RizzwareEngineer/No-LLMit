@@ -6,35 +6,33 @@ import (
 	"slices"
 )
 
-type ValidAction struct {
-	Type      ActionType
-	MinAmount int
-	MaxAmount int
+type LegalAction struct {
+	Type   string `json:"type"`
+	Amount int    `json:"amount,omitempty"`
+	Min    int    `json:"min,omitempty"`
+	Max    int    `json:"max,omitempty"`
 }
 
-func (gs *GameState) GetValidActions() []ValidAction {
+func (gs *GameState) LegalActions() []LegalAction {
 	if !gs.IsWaitingForAction() {
 		return nil
 	}
 	player := &gs.Players[gs.CurrentPlayerIdx]
-	actions := []ValidAction{{Type: ActionFold}}
-	toCall := gs.CurrentBet - player.CurrentBet
+	toCall, allIn := gs.ToCall(*player), player.CurrentBet+player.Stack
+	legal := []LegalAction{{Type: ActionFold.String()}}
 	if toCall == 0 {
-		actions = append(actions, ValidAction{Type: ActionCheck})
-	} else if toCall < player.Stack {
-		actions = append(actions, ValidAction{Type: ActionCall, MinAmount: toCall})
+		legal = append(legal, LegalAction{Type: ActionCheck.String()})
+	} else {
+		legal = append(legal, LegalAction{Type: ActionCall.String(), Amount: min(toCall, player.Stack)})
 	}
 	mayRaise := gs.raiseRefusal(player) == nil
-	allIn := player.Stack + player.CurrentBet
-	minRaiseTotal := gs.CurrentBet + gs.MinRaise
-	if mayRaise && allIn >= minRaiseTotal {
-		actions = append(actions, ValidAction{Type: ActionRaise, MinAmount: minRaiseTotal, MaxAmount: allIn})
+	if smallest := gs.CurrentBet + gs.MinRaise; mayRaise && allIn >= smallest {
+		legal = append(legal, LegalAction{Type: gs.RaiseName(), Min: smallest, Max: allIn})
 	}
 	if mayRaise || player.Stack <= toCall {
-		actions = append(actions, ValidAction{Type: ActionAllIn, MinAmount: allIn, MaxAmount: allIn})
+		legal = append(legal, LegalAction{Type: ActionAllIn.String(), Amount: allIn})
 	}
-
-	return actions
+	return legal
 }
 
 func (gs *GameState) ProcessAction(action Action) error {
@@ -47,77 +45,80 @@ func (gs *GameState) ProcessAction(action Action) error {
 		return fmt.Errorf("player %d cannot act (status: %s)", action.PlayerIdx, player.Status)
 	}
 
-	applied, err := gs.play(player, action)
+	name, amount, err := gs.play(player, action)
 	if err != nil {
 		return err
 	}
-	applied.PlayerIdx, applied.Street = action.PlayerIdx, gs.Street
-	player.LastAction = &applied
-	player.HasActedThisRound = applied.Type != ActionFold
-	gs.recordActionForLLMs(action.PlayerIdx, applied.Type.String(), applied.Amount)
+	player.LastMove = gs.record(action.PlayerIdx, name, amount)
+	player.HasActedThisRound = action.Type != ActionFold
 	gs.askNextAfter(action.PlayerIdx)
 	return nil
 }
 
-func (gs *GameState) play(player *Player, action Action) (Action, error) {
-	toCall := gs.CurrentBet - player.CurrentBet
+func (gs *GameState) record(seat int, name string, amount int) Move {
+	gs.Moves = append(gs.Moves, Move{Seat: seat, Name: name, Amount: amount, Street: gs.Street, Pot: gs.PotTotal()})
+	return gs.Moves[len(gs.Moves)-1]
+}
+
+func (gs *GameState) play(player *Player, action Action) (name string, amount int, err error) {
+	toCall := gs.ToCall(*player)
 	switch action.Type {
 	case ActionFold:
 		player.Status = PlayerFolded
-		return Action{Type: ActionFold}, nil
+		return action.Type.String(), 0, nil
 	case ActionCheck:
 		if toCall > 0 {
-			return Action{}, fmt.Errorf("cannot check, must call %d", toCall)
+			return "", 0, fmt.Errorf("cannot check, must call %d", toCall)
 		}
-		return Action{Type: ActionCheck}, nil
+		return action.Type.String(), 0, nil
 	case ActionCall:
 		if toCall <= 0 {
-			return Action{}, errors.New("nothing to call, use check")
+			return "", 0, errors.New("nothing to call, use check")
 		}
 		if toCall >= player.Stack {
 			return gs.playAllIn(player)
 		}
 		player.putIn(toCall)
-		return Action{Type: ActionCall, Amount: toCall}, nil
+		return action.Type.String(), toCall, nil
 	case ActionRaise:
 		return gs.playRaise(player, action.Amount)
 	case ActionAllIn:
 		return gs.playAllIn(player)
 	}
-	return Action{}, fmt.Errorf("unknown action type: %d", action.Type)
+	return "", 0, fmt.Errorf("unknown action type: %d", action.Type)
 }
 
-func (gs *GameState) playRaise(player *Player, total int) (Action, error) {
+func (gs *GameState) playRaise(player *Player, total int) (name string, amount int, err error) {
 	if err := gs.raiseRefusal(player); err != nil {
-		return Action{}, err
+		return "", 0, err
 	}
 	raise, needed := total-gs.CurrentBet, total-player.CurrentBet
 	switch {
 	case raise < gs.MinRaise && needed < player.Stack:
-		return Action{}, fmt.Errorf("raise must be at least %d (minimum raise), you raised %d", gs.MinRaise, raise)
+		return "", 0, fmt.Errorf("raise must be at least %d (minimum raise), you raised %d", gs.MinRaise, raise)
 	case needed > player.Stack:
-		return Action{}, fmt.Errorf("not enough chips: need %d, have %d", needed, player.Stack)
+		return "", 0, fmt.Errorf("not enough chips: need %d, have %d", needed, player.Stack)
 	case needed == player.Stack:
 		return gs.playAllIn(player)
 	}
-	applied := Action{Type: ActionRaise, Amount: total, Bet: gs.CurrentBet == 0}
+	name = gs.RaiseName()
 	player.putIn(needed)
 	gs.raiseBetTo(total)
-	return applied, nil
+	return name, total, nil
 }
 
-func (gs *GameState) playAllIn(player *Player) (Action, error) {
+func (gs *GameState) playAllIn(player *Player) (name string, amount int, err error) {
 	total := player.CurrentBet + player.Stack
 	if total > gs.CurrentBet {
 		if err := gs.raiseRefusal(player); err != nil {
-			return Action{}, err
+			return "", 0, err
 		}
 	}
 	player.putIn(player.Stack)
 	if total > gs.CurrentBet {
 		gs.raiseBetTo(total)
 	}
-	return Action{Type: ActionAllIn, Amount: total}, nil
+	return ActionAllIn.String(), total, nil
 }
 
 func (gs *GameState) raiseBetTo(total int) {
@@ -149,7 +150,7 @@ func (gs *GameState) raiseRefusal(player *Player) error {
 func (gs *GameState) TryAction(action Action) (*GameState, error) {
 	next := *gs
 	next.Players = slices.Clone(gs.Players)
-	next.LLMActionsThisHand = slices.Clone(gs.LLMActionsThisHand)
+	next.Moves = slices.Clone(gs.Moves)
 	if err := next.ProcessAction(action); err != nil {
 		return nil, err
 	}
@@ -179,11 +180,11 @@ func (gs *GameState) isBettingRoundComplete() bool {
 		return false
 	}
 	return !slices.ContainsFunc(gs.Players, func(p Player) bool {
-		return p.inHand() && p.CurrentBet > gs.Players[next].CurrentBet
+		return p.InHand() && p.CurrentBet > gs.Players[next].CurrentBet
 	})
 }
 
-func (gs *GameState) CountInHand() int { return gs.count(Player.inHand) }
+func (gs *GameState) CountInHand() int { return gs.count(Player.InHand) }
 
 func (gs *GameState) CountAbleToAct() int { return gs.count(Player.canAct) }
 
