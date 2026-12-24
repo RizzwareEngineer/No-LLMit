@@ -5,10 +5,10 @@ import { prefersReducedMotion } from './layout';
 
 const KEY = 'nollmit:boxes:2';
 
-export function holdBoxes(apply = false): Record<string, [number, number]> {
+function holdBoxes(key: string, apply = false): Record<string, [number, number]> {
   let boxes: Record<string, [number, number]> = {};
   try {
-    const s = JSON.parse(localStorage.getItem('nollmit:boxes:2') || 'null');
+    const s = JSON.parse(localStorage.getItem(key) || 'null');
     if (s && s.size === innerWidth + 'x' + innerHeight) boxes = s.boxes;
   } catch {}
   if (apply) {
@@ -23,9 +23,10 @@ export function holdBoxes(apply = false): Record<string, [number, number]> {
   }
   return boxes;
 }
-export const remembered = (name: string) => holdBoxes()[name];
+export const BOXES_BEFORE_PAINT = `(${holdBoxes})('${KEY}',true)`;
+export const remembered = (name: string) => holdBoxes(KEY)[name];
 export function remember(name: string, w: number, h: number) {
-  const boxes = { ...holdBoxes(), [name]: [w, h] };
+  const boxes = { ...holdBoxes(KEY), [name]: [w, h] };
   try { localStorage.setItem(KEY, JSON.stringify({ size: `${innerWidth}x${innerHeight}`, boxes })); } catch {}
 }
 

@@ -1,17 +1,8 @@
-import type {
-  ButtonCardPayload,
-  ButtonWinnerPayload,
-  GameStatePayload,
-  LLMActionPayload,
-  LLMThinkingPayload,
-  PlayerStatePayload,
-  StreamFrame,
-  TableNoticePayload,
-} from './contract';
+import type { StreamFrame } from './contract';
 
 export const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080';
 export const SITE_URL = new URL(process.env.NEXT_PUBLIC_SITE_URL || 'https://no-llmit.com');
-const STREAM_URL = `${API_URL}/stream`;
+const STREAM_URL = `${API_URL}/live`;
 
 type Early = { es: EventSource; q: [MessageEvent, number][]; sink: ((e: MessageEvent, at: number) => void) | null };
 export const EARLY_STREAM = `(function(){try{var es=new EventSource(${JSON.stringify(STREAM_URL)}),s={es:es,q:[],sink:null};es.onmessage=function(e){var t=Date.now();s.sink?s.sink(e,t):s.q.push([e,t])};window.__earlyStream=s}catch(e){}})()`;
@@ -24,12 +15,6 @@ const adoptEarly = (): Early | null => {
   return s;
 };
 
-
-export type { ButtonCardPayload, ButtonWinnerPayload, LLMActionPayload, LLMThinkingPayload, TableNoticePayload };
-export type ServerMessage = StreamFrame;
-export type PlayerState = PlayerStatePayload;
-export type GameState = GameStatePayload;
-
 type ConnectionStatus = 'open' | 'reconnecting' | 'gave_up';
 
 export class GameStream {
@@ -38,85 +23,59 @@ export class GameStream {
   private maxReconnectAttempts = 10;
   private reconnectDelay = 2000;
   private reconnectTimeout: ReturnType<typeof setTimeout> | null = null;
-  private base: number | null = null;
-  private top: number | null = null;
+  private lastEventId = '';
   onStatus?: (status: ConnectionStatus) => void;
-  onMessage?: (message: ServerMessage, receivedAt: number) => void;
+  onMessage?: (message: StreamFrame, receivedAt: number, first: boolean) => void;
 
-  connect(): Promise<void> {
+  connect() {
     this.es?.close();
     const early = adoptEarly();
-    const es = (this.es = early?.es ?? new EventSource(this.resumeUrl()));
-    let seen = '', prev: number | null = null;
-    return new Promise((resolve, reject) => {
-      es.onopen = () => {
-        this.onStatus?.('open');
-        resolve();
-      };
-      if (early && es.readyState === 1) es.onopen(new Event('open'));
-      es.onerror = () => {
-        es.close();
-        reject(new Error('stream error'));
-        if (this.es !== es) return;
-        this.es = null;
-        this.handleReconnect();
-      };
-      const onMessage = (event: MessageEvent, at = Date.now()) => {
-        this.reconnectAttempts = 0;
-        const id = event.lastEventId ?? '';
-        if (id !== seen) {
-          seen = id;
-          const base = /^\d+$/.test(id) && prev !== null ? Number(id) - prev : NaN;
-          this.base = Number.isSafeInteger(base) && base >= 0 ? base : null;
-        }
-        prev = null;
-        try {
-          const m = JSON.parse(event.data) as ServerMessage;
-          const seq = Number.isSafeInteger(m.seq) ? m.seq : null;
-          if (m.type === 'snapshot') { this.base = null; this.top = seq; }
-          else if (seq !== null && this.top !== null) this.top = Math.max(this.top, seq);
-          prev = seq;
-          this.onMessage?.(m, at);
-        } catch (e) {
-          console.error('Failed to parse message:', e);
-        }
-      };
-      if (early) {
-        early.sink = onMessage;
-        early.q.splice(0).forEach(([e, at]) => onMessage(e, at));
-      } else es.onmessage = e => onMessage(e);
-    });
-  }
-
-  private resumeUrl() {
-    const id = this.base === null || this.top === null ? NaN : this.base + this.top;
-    return Number.isSafeInteger(id) ? `${STREAM_URL}?lastEventId=${id}` : STREAM_URL;
+    const es = (this.es = early?.es ?? new EventSource(this.lastEventId ? `${STREAM_URL}?lastEventId=${this.lastEventId}` : STREAM_URL));
+    let first = true;
+    es.onopen = () => this.onStatus?.('open');
+    if (early && es.readyState === 1) es.onopen(new Event('open'));
+    es.onerror = () => {
+      es.close();
+      if (this.es !== es) return;
+      this.es = null;
+      this.handleReconnect();
+    };
+    const onMessage = (event: MessageEvent, at = Date.now()) => {
+      this.reconnectAttempts = 0;
+      try {
+        this.onMessage?.(JSON.parse(event.data) as StreamFrame, at, first);
+        first = false;
+        this.lastEventId = event.lastEventId || this.lastEventId;
+      } catch (e) {
+        console.error('Failed to parse message:', e);
+      }
+    };
+    if (early) {
+      early.sink = onMessage;
+      early.q.splice(0).forEach(([e, at]) => onMessage(e, at));
+    } else es.onmessage = e => onMessage(e);
   }
 
   private handleReconnect() {
     if (this.reconnectTimeout) {
       return;
     }
-    if (this.reconnectAttempts >= this.maxReconnectAttempts) {
-      console.error('Max reconnection attempts reached');
-      this.onStatus?.('gave_up');
-      return;
-    }
-    this.reconnectAttempts++;
+    const gaveUp = this.reconnectAttempts >= this.maxReconnectAttempts;
+    if (!gaveUp) this.reconnectAttempts++;
     const delay = this.reconnectAttempts === 1
       ? Math.random() * 1000
       : this.reconnectDelay * this.reconnectAttempts * (0.5 + Math.random());
     this.reconnectTimeout = setTimeout(() => {
       this.reconnectTimeout = null;
-      this.connect().catch(() => {});
+      this.connect();
     }, delay);
-    this.onStatus?.('reconnecting');
+    this.onStatus?.(gaveUp ? 'gave_up' : 'reconnecting');
   }
 
   retry() {
     this.disconnect();
     this.onStatus?.('reconnecting');
-    this.connect().catch(() => {});
+    this.connect();
   }
 
   disconnect() {

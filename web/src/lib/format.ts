@@ -10,6 +10,8 @@ export const grouped = (n: number, digits = 0) =>
 export const signed = (n: number, digits = 1) =>
   `${n > 0 ? '+' : n < 0 ? '−' : ''}${grouped(n, digits)}`;
 
+export const roundAway = (n: number) => Math.sign(n) * Math.round(Math.abs(n));
+
 export const signedBrief = (n: number) => signed(n, Math.abs(n) < 99.95 ? 1 : 0);
 
 export const signedCompact = (n: number, digits = 1) =>
@@ -28,11 +30,9 @@ export function unitValue(chips: number, bigBlind: number | null) {
   return { value, digits: bigBlind && Math.abs(value) < 100 ? 1 : 0 };
 }
 
-export function unitText(chips: number, bigBlind: number | null, unit = true) {
+export function formatAmount(chips: number, bigBlind: number | null, unit = true) {
   const { value, digits } = unitValue(chips, bigBlind);
   return format(`u${digits}`, { maximumFractionDigits: digits }).format(value) + (unit && bigBlind ? ' BB' : '');
 }
-
-export const unitTexts = (chips: number, bigBlind: number, unit = true) => [unitText(chips, null, unit), unitText(chips, bigBlind, unit)] as const;
 
 export const stakesText = (smallBlind: number, bigBlind: number) => `${smallBlind}/${bigBlind}`;
