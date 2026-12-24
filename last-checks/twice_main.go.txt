@@ -59,6 +59,8 @@ type view struct {
 	Over, Waiting, Due                bool
 }
 
+func wonByFolds(wins []win) bool { return len(wins) == 1 && wins[0].Desc == "others folded" }
+
 func plain(s string) string { return strings.ReplaceAll(s, "-", "_") }
 
 func ofLive(gs *livegame.GameState) view {
@@ -89,7 +91,7 @@ func ofLive(gs *livegame.GameState) view {
 	for _, w := range gs.Winners {
 		v.Wins = append(v.Wins, win{w.PotNumber, w.PlayerIdx, w.Amount, w.HandDesc})
 	}
-	if v.InHand > 1 {
+	if !wonByFolds(v.Wins) {
 		for _, p := range gs.Pots {
 			v.Pots = append(v.Pots, pot{p.Amount, p.EligiblePlayers})
 		}
@@ -97,6 +99,7 @@ func ofLive(gs *livegame.GameState) view {
 	for _, u := range gs.Uncalled {
 		v.Back = append(v.Back, [2]int{u.PlayerIdx, u.Amount})
 	}
+	v.Due = v.Due || v.Hand == 0
 	return v
 }
 
@@ -131,7 +134,9 @@ func ofNew(gs *newgame.GameState) view {
 		for _, w := range p.Winners {
 			v.Wins = append(v.Wins, win{i + 1, w.PlayerIdx, w.Amount, w.HandDesc})
 		}
-		if v.InHand > 1 {
+	}
+	if !wonByFolds(v.Wins) {
+		for _, p := range gs.Pots {
 			v.Pots = append(v.Pots, pot{p.Amount, p.EligiblePlayers})
 		}
 	}
