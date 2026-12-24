@@ -1,0 +1,125 @@
+name: motion
+
+on:
+  push:
+    branches: [swarm/site-shapes]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: motion
+  cancel-in-progress: true
+
+env:
+  NEW: 5258301655494e3b4f7f5ebba70b9353e006fd5d
+  OLD: 556c40e
+  BASE: 73b76b2
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        id: kept
+        with:
+          path: /tmp/recording.json
+          key: motion-recording-${{ hashFiles('motion/record.*') }}
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        if: steps.kept.outputs.cache-hit != 'true'
+        with:
+          go-version-file: engine/go.mod
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86
+        if: steps.kept.outputs.cache-hit != 'true'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+      - if: steps.kept.outputs.cache-hit != 'true'
+        run: bash motion/record.sh "$PWD" /tmp/recording.json 240 30
+      - run: ls -la /tmp/recording.json
+
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        id: kept
+        with:
+          path: /tmp/sites
+          key: motion-sites-1-${{ env.NEW }}-${{ env.OLD }}-${{ env.BASE }}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        if: steps.kept.outputs.cache-hit != 'true'
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - if: steps.kept.outputs.cache-hit != 'true'
+        run: |
+          (cd web && npm ci)
+          build() {
+            git worktree add --detach "/tmp/trees/$1" "$2"
+            cp -al web/node_modules "/tmp/trees/$1/web/node_modules"
+            (cd "/tmp/trees/$1/web" && NEXT_PUBLIC_API_URL=http://localhost:8190 npx next build > build.log 2>&1) || { cat "/tmp/trees/$1/web/build.log"; return 1; }
+            mkdir -p "/tmp/sites/$1"
+            rm -rf "/tmp/trees/$1/web/.next/cache"
+            cp -r "/tmp/trees/$1/web/"{.next,public,package.json,next.config.ts,tsconfig.json} "/tmp/sites/$1/"
+          }
+          mkdir -p /tmp/trees
+          build new "$NEW" & a=$!
+          build old "$OLD" & b=$!
+          build base "$BASE" & c=$!
+          wait $a; wait $b; wait $c
+          du -sh /tmp/sites/*
+
+  play:
+    needs: [record, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        scene: [table-start, try-stats, try-phone]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci && npx playwright install --with-deps --only-shell chromium
+        working-directory: web
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: /tmp/recording.json
+          key: motion-recording-${{ hashFiles('motion/record.*') }}
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: /tmp/sites
+          key: motion-sites-1-${{ env.NEW }}-${{ env.OLD }}-${{ env.BASE }}
+          fail-on-cache-miss: true
+      - name: play
+        run: |
+          port=3400
+          for side in new old base; do
+            port=$((port + 1))
+            ln -s "$PWD/web/node_modules" "/tmp/sites/$side/node_modules"
+            (cd "/tmp/sites/$side" && exec npx next start -p "$port") > "/tmp/$side.log" 2>&1 &
+          done
+          for p in 3401 3402 3403; do curl -fsS --retry 30 --retry-delay 1 --retry-connrefused -o /dev/null "http://localhost:$p/"; done
+          SHELL_BIN=$(find ~/.cache/ms-playwright -type f \( -name chrome-headless-shell -o -name headless_shell \) | head -1)
+          export SHELL_BIN
+          echo "$SHELL_BIN"
+          node motion/play.mjs "${{ matrix.scene }}" /tmp/recording.json /tmp/out new=http://localhost:3401 again=http://localhost:3401 old=http://localhost:3402 base=http://localhost:3403
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: motion-${{ matrix.scene }}
+          path: /tmp/out
+          retention-days: 3
