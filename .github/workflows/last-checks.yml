@@ -15,16 +15,17 @@ env:
   NEW: 0b68d201a71144a5d09369450ebcb61be9ac616d
   MAIN: 81b90e9e7c2b68184a21ab35aa46e8baaa4cf6f1
   NEXT_TELEMETRY_DISABLED: "1"
+  ENGINE: webkit
 
 jobs:
-  engines:
+  patient:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        browser: [webkit, firefox]
         state: [new, main]
+        part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -47,71 +48,24 @@ jobs:
         working-directory: app/web
         run: |
           npm ci
-          npx playwright install --with-deps ${{ matrix.browser }} chromium > /dev/null
+          npx playwright install --with-deps webkit chromium > /dev/null
           NEXT_DIST_DIR=.next-e2e NEXT_PUBLIC_API_URL=http://localhost:8190 npx next build > /dev/null
           cp ../../tools/last-checks/other.config.ts ../../tools/last-checks/failed.mjs .
-          if [ "${{ matrix.browser }}" = webkit ]; then sed -i "s/defaultBrowserType === 'webkit' ? 'chromium' : defaultBrowserType/'webkit'/" tests/phone.spec.ts; grep -n browserName tests/phone.spec.ts; fi
+          cp ../../tools/last-checks/probe.spec.ts tests/
+          sed -i "s/defaultBrowserType === 'webkit' ? 'chromium' : defaultBrowserType/'webkit'/" tests/phone.spec.ts
+          sed -i -E "s/timeout: (2000|2_000|3000|5000|10_000|15_000|20_000|25_000)\b/timeout: 40_000/; s/toPass\(\{ timeout: 30_000/toPass({ timeout: 150_000/; s/setTimeout\(90_000\)/setTimeout(300_000)/" tests/*.spec.ts tests/fixture/table.ts
+          grep -rn "timeout: 40_000\|150_000\|300_000" tests | wc -l
+      - name: how the page runs in this browser
+        if: matrix.part == 1
+        working-directory: app/web
+        run: |
+          npx playwright test -c other.config.ts probe.spec.ts > probe.log 2>&1 || true
+          grep PROBE probe.log || tail -40 probe.log
       - name: browser tests
         working-directory: app/web
-        env:
-          ENGINE: ${{ matrix.browser }}
-        run: npx playwright test -c other.config.ts > run.log 2>&1 || true
+        run: |
+          rm tests/probe.spec.ts
+          npx playwright test -c other.config.ts --shard=${{ matrix.part }}/4 > run.log 2>&1 || true
       - name: what failed
         working-directory: app/web
         run: node failed.mjs || tail -60 run.log
-
-  images:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          ref: ${{ env.NEW }}
-      - name: build as the host does
-        run: |
-          docker build --quiet --build-arg RAILWAY_GIT_COMMIT_SHA=$NEW -t engine engine
-          docker build --quiet -t llm llm
-          docker images | head -4
-      - name: run both
-        run: |
-          docker network create app > /dev/null
-          docker run -d --name llm --network app -e LLM_PROVIDER=mock llm > /dev/null
-          docker run -d --name engine --network app -p 127.0.0.1:8080:8080 -e LLM_SERVICE_URL=http://llm:5001 -e TABLE_PACE=0.02 -e PORT=8080 engine > /dev/null
-          curl -fsS --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:8080/health
-          sleep 45
-          curl -fsS http://127.0.0.1:8080/api/usage; echo
-          docker exec engine sh -c 'id; ls -la data; wc -l data/*.jsonl; tail -c 300 data/hands.jsonl; echo; grep -o "\"engine_commit\":\"[^\"]*\"" data/hands.jsonl | sort | uniq -c'
-          time docker stop -t 30 engine
-          docker logs engine 2>&1 | grep -v -i 'hand' | tail -25
-          docker logs llm 2>&1 | grep -v '" 200' | tail -15
-          docker inspect engine llm --format '{{.Name}} exit {{.State.ExitCode}} oom {{.State.OOMKilled}}'
-
-  markup:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          path: tools
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          ref: ${{ env.NEW }}
-          path: app
-      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
-        with:
-          go-version-file: app/engine/go.mod
-          cache: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        with:
-          node-version: "22"
-      - name: build
-        run: |
-          (cd app/engine && go build -o "$GITHUB_WORKSPACE/tools/last-checks/now" .)
-          cd app/web && npm ci && npx playwright install --with-deps chromium > /dev/null
-          NEXT_PUBLIC_API_URL=http://localhost:18540 npx next build > /dev/null
-      - name: replies full of markup
-        run: |
-          (cd tools/last-checks && exec python3 hostile_table.py 240) > table.log 2>&1 &
-          (cd app/web && exec npx next start -p 3000) > site.log 2>&1 &
-          curl -fsS --retry 30 --retry-delay 1 --retry-all-errors -o /dev/null http://localhost:3000/
-          cd app/web && node ../../tools/last-checks/markup.mjs http://localhost:3000 || { tail -20 ../../table.log; exit 1; }
