@@ -4,11 +4,12 @@ import path from 'node:path';
 import { FRAME, Page } from './browser.mjs';
 import { scenes } from './scenes.mjs';
 
-const [name, recording, out, ...sides] = process.argv.slice(2);
+const [name, out, ...sides] = process.argv.slice(2);
 const scene = scenes[name], every = +(process.env.SHOT_EVERY ?? 3);
-const all = JSON.parse(fs.readFileSync(recording, 'utf8'));
-const stream = all.streams[scene.stream], start = stream[0].at - 200;
-const played = late => ({ start, answers: all.answers, messages: stream.filter(m => m.at < start + scene.length + 5000).map(m => ({ ...m, at: m.at + late })) });
+const played = (recording, late) => {
+  const all = JSON.parse(fs.readFileSync(recording, 'utf8')), stream = all.streams[scene.stream], start = stream[0].at - 200;
+  return { start, answers: all.answers, messages: stream.filter(m => m.at < start + scene.length + 5000).map(m => ({ ...m, at: m.at + late })) };
+};
 const pictures = path.join(out, 'pictures');
 fs.mkdirSync(pictures, { recursive: true });
 
@@ -56,8 +57,8 @@ async function act(page, a, later) {
 }
 
 async function play(side) {
-  const [label, where] = side.split('='), [url, late = 0] = where.split('@');
-  const page = await Page.open(url, scene.size, played(+late)), frames = [], started = Date.now();
+  const [label, where] = side.split('='), [place, recording] = where.split('#'), [url, late = 0] = place.split('@');
+  const page = await Page.open(url, scene.size, played(recording, +late)), frames = [], started = Date.now();
   let queue = scene.acts.map(a => ({ at: a.at, run: () => act(page, a, (wait, run) => queue.push({ at: page.elapsed + wait, run })) }));
   try {
     for (let n = 0; page.elapsed < scene.length; n++) {

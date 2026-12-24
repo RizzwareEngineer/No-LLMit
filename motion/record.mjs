@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 
-const [engine, out, seconds, gap] = [process.argv[2], process.argv[3], +process.argv[4], +process.argv[5]];
+const [engine, out, seconds, gap, where] = [process.argv[2], process.argv[3], +process.argv[4], +process.argv[5], process.argv[6]];
 const sleep = ms => new Promise(done => setTimeout(done, ms));
 
 for (;;) {
@@ -10,7 +10,7 @@ for (;;) {
 const start = Date.now(), end = start + seconds * 1000;
 
 async function listen() {
-  const messages = [], res = await fetch(`${engine}/live`, { signal: AbortSignal.timeout(end - Date.now()) });
+  const messages = [], res = await fetch(engine + where, { signal: AbortSignal.timeout(end - Date.now()) });
   const decoder = new TextDecoder();
   let rest = '';
   try {
