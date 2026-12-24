@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { SLIDE } from '@/components/profiles/look';
-import { FIRST_VIEW } from '@/components/profiles/view';
 import Profiles from '@/components/profiles/Profiles';
 import type { StatsView } from './useStatsView';
 import { useReplaySnap } from '@/components/replay/replayPlayer';
@@ -28,7 +27,6 @@ function useProfilesAt(tl: Timeline | null, models: ModelStats[]) {
 }
 
 export function SyncedProfiles({ view: { timeline, models, seated }, mini = false }: { view: StatsView; mini?: boolean }) {
-  const table = useState(FIRST_VIEW);
   const { shown, pending, hand } = useProfilesAt(timeline, models);
-  return <div {...syncAttrs(timeline, hand)} className="contents"><Profiles models={shown} seated={seated} pending={pending} mini={mini} view={table} /></div>;
+  return <div {...syncAttrs(timeline, hand)} className="contents"><Profiles models={shown} seated={seated} pending={pending} mini={mini} /></div>;
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { memo } from 'react';
+import { memo, useState } from 'react';
 import { CARD, TILE } from './look';
 import ProfilesTable from './ProfilesTable';
 import { profileRows } from './rows';
@@ -19,7 +19,8 @@ function CardButtons({ view, change, more }: { view: ProfilesView; change: (c: V
   );
 }
 
-export default memo(function Profiles({ models, seated, pending, mini = false, view: [cardView, setView] }: { models: ModelStats[]; seated?: string[]; pending: string[]; mini?: boolean; view: [ProfilesView, React.Dispatch<React.SetStateAction<ProfilesView>>] }) {
+export default memo(function Profiles({ models, seated, pending, mini = false }: { models: ModelStats[]; seated?: string[]; pending: string[]; mini?: boolean }) {
+  const [cardView, setView] = useState(FIRST_VIEW);
   const view = mini ? FIRST_VIEW : cardView;
   const change = (c: ViewChange) => setView(v => viewAfter(v, c));
   const rows = profileRows(models, seated, pending, view);

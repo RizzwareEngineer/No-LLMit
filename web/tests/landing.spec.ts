@@ -126,6 +126,35 @@ test('a Stats click made after Stats is drawn and before the first size change, 
 });
 
 const STATS_CODE = 'Stats replay';
+const screensOf = (page: Page) => page.locator('.stats-room [data-screen], .stats-room #stats').evaluateAll(all => all.map(el => {
+  const { top, height } = el.getBoundingClientRect();
+  return { id: el.id, name: el.getAttribute('aria-label'), top: Math.round(top + scrollY), height: Math.round(height) };
+}));
+
+for (const [device, use, ids] of [
+  ['computer', {}, ['stats', 'about']],
+  ['phone', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }, ['race', 'stats', 'stats-table', 'pairwise', 'about']],
+] as const) test.describe(`on the ${device}`, () => {
+  test.use(use);
+
+  test('Stats has the same screens in the same order, with the same names and places, while it loads and once it is there', async ({ page }) => {
+    await routeToFrozenEngine(page);
+    let release!: () => void;
+    const held = new Promise<void>(r => { release = r; });
+    await page.route(/\/_next\/static\/chunks\/[^?]+\.js(\?|$)/, async route => {
+      const response = await route.fetch(), body = await response.text();
+      if (body.includes(STATS_CODE)) await held;
+      await route.fulfill({ response, body });
+    });
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await expect.poll(async () => (await screensOf(page)).map(s => s.id)).toEqual(ids);
+    await expect(page.locator('#race-panel')).toHaveCount(0);
+    const loading = await screensOf(page);
+    release();
+    await expect(page.locator('#race-panel')).toHaveCount(1);
+    expect(await screensOf(page)).toEqual(loading);
+  });
+});
 
 test('with Stats not built yet, the first key acts even when it is the gesture that builds Stats: Escape on 5/10 opened by a ?t= link goes to All tables', async ({ page }) => {
   const snapshot = await frozenSnapshot();

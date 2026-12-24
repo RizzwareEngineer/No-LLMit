@@ -9,28 +9,28 @@ import { placeOf, scrollsIn } from '@/components/paging/tiles';
 import type { StatsView } from './useStatsView';
 import { useRememberedBox } from '@/lib/boxes';
 import { GLIDE } from '@/lib/glide';
-import { isPhone, prefersReducedMotion } from '@/lib/layout';
+import { prefersReducedMotion } from '@/lib/layout';
 import { CARD, HEADER, TITLE } from '@/components/ui';
-import type { Tile } from '@/components/paging/screenOrder';
+import { TILES, type Tile } from '@/components/paging/screenOrder';
 
-const statsZoom = () => (typeof window === 'undefined' || isPhone() ? 1 : parseFloat(document.documentElement.style.getPropertyValue('--sz')) || 1);
+const statsZoom = () => parseFloat(document.documentElement.style.getPropertyValue('--sz')) || 1;
 const toLayout = (p: { x: number; y: number }) => { const z = statsZoom(); return z === 1 ? p : { x: p.x / z, y: p.y / z }; };
 export function StatsZoom({ children }: { children: React.ReactNode }) {
   return <MotionConfig transformPagePoint={toLayout}>{children}</MotionConfig>;
 }
 
 const HOME = { x: 0, y: 0 };
-const TILES: Record<Tile, { title: string; cell: string; away: { x: number; y: number }; asideWhenOpen: boolean }> = {
-  race: { title: 'Trends', cell: 'row-start-1 md:col-span-2', away: { x: 0, y: -1 }, asideWhenOpen: false },
-  'stats-table': { title: 'Profiles', cell: 'row-start-2 md:col-start-1', away: { x: -1, y: 0 }, asideWhenOpen: true },
-  pairwise: { title: 'Matchups', cell: 'row-start-2 md:col-start-2', away: { x: 1, y: 0 }, asideWhenOpen: true },
+const PLACES: Record<Tile, { cell: string; away: { x: number; y: number }; asideWhenOpen: boolean }> = {
+  race: { cell: 'row-start-1 col-span-2', away: { x: 0, y: -1 }, asideWhenOpen: false },
+  'stats-table': { cell: 'row-start-2 col-start-1', away: { x: -1, y: 0 }, asideWhenOpen: true },
+  pairwise: { cell: 'row-start-2 col-start-2', away: { x: 1, y: 0 }, asideWhenOpen: true },
 };
 
 type TileFrameProps = { tile: Tile; view: StatsView; aside: React.ReactNode; children: React.ReactNode };
 
 export default function TileFrame({ tile, view, aside, children }: TileFrameProps) {
-  const place = useTiles(s => placeOf(s, tile));
-  const { cell, away, asideWhenOpen } = TILES[tile];
+  const place = useTiles(s => placeOf(s, tile)), landed = useTiles(s => scrollsIn(s, tile));
+  const { cell, away, asideWhenOpen } = PLACES[tile];
   const blank = !view.stats && !view.error;
   const [ref, size, attrs] = useRememberedBox<HTMLDivElement>(TILE_ID[tile], !blank);
   const smallHeight = useSmallHeight(ref, asideWhenOpen && place === 'small');
@@ -48,7 +48,7 @@ export default function TileFrame({ tile, view, aside, children }: TileFrameProp
     >
       <Card tile={tile} blank={blank}>
         <Header tile={tile} aside={view.stats && aside} />
-        <Body tile={tile}>{view.stats ? children : <StatsMessage error={view.error} />}</Body>
+        <Body tile={tile} landed={landed}>{view.stats ? children : <StatsMessage error={view.error} />}</Body>
       </Card>
     </motion.div>
   );
@@ -89,7 +89,7 @@ function Card({ tile, blank, children }: { tile: Tile; blank: boolean; children:
       aria-labelledby={`${id}-title`}
       inert={place === 'covered'}
       {...(place === 'small' ? opensOn(tile) : { tabIndex: -1 })}
-      className={`${CARD} overflow-hidden ${open ? 'absolute inset-0' : 'relative flex-1'} ${open && TILES[tile].asideWhenOpen ? 'outline-none' : ''} ${front ? 'z-20' : 'z-0'} ${place === 'small' ? 'cursor-pointer' : ''} ${blank ? '[&>*]:invisible' : ''}`}
+      className={`${CARD} overflow-hidden ${open ? 'absolute inset-0' : 'relative flex-1'} ${open && PLACES[tile].asideWhenOpen ? 'outline-none' : ''} ${front ? 'z-20' : 'z-0'} ${place === 'small' ? 'cursor-pointer' : ''} ${blank ? '[&>*]:invisible' : ''}`}
     >
       {children}
     </motion.section>
@@ -98,11 +98,11 @@ function Card({ tile, blank, children }: { tile: Tile; blank: boolean; children:
 
 function Header({ tile, aside }: { tile: Tile; aside: React.ReactNode }) {
   const place = useTiles(s => placeOf(s, tile));
-  const { title, asideWhenOpen } = TILES[tile];
+  const { asideWhenOpen } = PLACES[tile];
   return (
     <motion.div layout="position" layoutDependency={place} transition={GLIDE} className={HEADER}>
       <h2 id={`${TILE_ID[tile]}-title`} className={`${TITLE} text-ink`}>
-        <span className={place === 'open' && asideWhenOpen ? '' : 'hover:underline'}>{title}</span>
+        <span className={place === 'open' && asideWhenOpen ? '' : 'hover:underline'}>{TILES[tile]}</span>
       </h2>
       <div className="relative flex items-center gap-s4 min-w-0">
         {!asideWhenOpen && aside}
@@ -116,12 +116,12 @@ function Header({ tile, aside }: { tile: Tile; aside: React.ReactNode }) {
   );
 }
 
-function Body({ tile, children }: { tile: Tile; children: React.ReactNode }) {
+function Body({ tile, landed, children }: { tile: Tile; landed: boolean; children: React.ReactNode }) {
   const scroller = useRef<HTMLDivElement>(null);
-  const place = useTiles(s => placeOf(s, tile)), landed = useTiles(s => scrollsIn(s, tile));
-  const open = place === 'open', whole = !TILES[tile].asideWhenOpen;
+  const place = useTiles(s => placeOf(s, tile));
+  const open = place === 'open', whole = !PLACES[tile].asideWhenOpen;
   useLayoutEffect(() => { if (!open && scroller.current) scroller.current.scrollTop = 0; }, [open]);
-  const overflow = open && whole ? 'overflow-auto md:overflow-clip' : landed ? 'overflow-auto' : 'overflow-hidden';
+  const overflow = open && whole ? 'overflow-clip' : landed ? 'overflow-auto' : 'overflow-hidden';
   return (
     <motion.div ref={scroller} layout layoutDependency={place} layoutScroll transition={GLIDE} className={`panel-scroll flex-1 min-h-0 min-w-0 flex flex-col [&>*]:shrink-0 ${overflow}`}>
       {children}

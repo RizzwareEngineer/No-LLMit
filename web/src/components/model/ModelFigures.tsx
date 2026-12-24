@@ -1,9 +1,9 @@
+import { Warning } from '@phosphor-icons/react';
 import ModelChart from './ModelChart';
-import { SmallSampleNote } from '@/components/stats/messages';
-import { missPct } from '@/components/profiles/columns';
+import { MISTAKES } from '@/components/profiles/columns';
 import { Caps } from '@/components/ui';
 import { grouped, signed } from '@/lib/format';
-import { DASH, MIN_HANDS, type ModelStats, chips, ciHalf, netColor, pct } from '@/lib/stats';
+import { DASH, MIN_HANDS, type ModelStats, chips, ciHalf, netColor } from '@/lib/stats';
 import SheetTable from './SheetTable';
 import { opponentRows, positionRows } from './rows';
 
@@ -50,7 +50,10 @@ export default function ModelFigures({ m }: { m: ModelStats }) {
       <KeyFacts m={m} />
       {m.hands < MIN_HANDS && (
         <div className="mt-s4">
-          <SmallSampleNote>Fewer than {MIN_HANDS} hands, so this win rate is mostly luck so far.</SmallSampleNote>
+          <p className="mb-s4 flex items-start gap-s2 rounded p-s2 text-body bg-warning/12 text-ink">
+            <Warning size={16} weight="bold" className="relative top-0.5 shrink-0 text-warning-text" aria-hidden />
+            Fewer than {MIN_HANDS} hands, so this win rate is mostly luck so far.
+          </p>
         </div>
       )}
       <Block title="Results"><ModelChart m={m} /></Block>
@@ -66,10 +69,9 @@ export default function ModelFigures({ m }: { m: ModelStats }) {
           <Fact label="Lost" value={grouped(m.biggest_pot_lost)} color={netColor(-1)} />
         </dl>
       </Block>
-      <Block title="Mistakes">
+      <Block title={MISTAKES.label}>
         <dl className="grid grid-cols-2 gap-s4">
-          <Fact label="Fold when check free" value={pct(m.fold_when_check_free)} />
-          <Fact label="Misses" value={missPct(m)} />
+          {MISTAKES.columns.map(({ key, label, text }) => <Fact key={key} label={label} value={text(m)} />)}
         </dl>
       </Block>
     </>

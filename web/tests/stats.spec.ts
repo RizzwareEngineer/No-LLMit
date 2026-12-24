@@ -9,7 +9,7 @@ import { CROWD_ENGINE_URL, STATS_ENGINE_URL } from './fixture/ports';
 import { GLIDE_MS } from '../src/lib/glide';
 import { signed } from '../src/lib/format';
 import { ALL_LLMS } from '../src/lib/families';
-import { STAT_DEFINITIONS, type ProfileKey } from '../src/lib/stats';
+import { CARD_COLUMNS, type StatKey } from '../src/components/profiles/columns';
 import { defaultTableOf } from '../src/lib/tableSwitches';
 
 const PROFILES_BY_HAND = [
@@ -55,7 +55,7 @@ const showStats = async (page: Page) => {
 };
 
 const headers = (page: Page, id: string) => page.locator(`#${id} table thead th`).evaluateAll(ths => ths.map(th => (th.textContent ?? '').trim()));
-const PROFILE_COLUMNS: [string, ProfileKey][] = [
+const PROFILE_COLUMNS: [string, StatKey][] = [
   ['Hands', 'hands'], ['bb/100', 'bb100'], ['All-in EV', 'aiev_bb100'], ['VPIP', 'vpip'], ['PFR', 'pfr'], ['3-bet', 'three_bet'], ['AF', 'af'],
   ['C-bet', 'cbet'], ['Fold to c-bet', 'fold_to_cbet'], ['WTSD', 'wtsd'], ['W$SD', 'wsd'], ['Fold when check free', 'fold_when_check_free'], ['Misses', 'miss_rate'],
 ];
@@ -84,7 +84,7 @@ test('the right and left arrow keys move between the two tables, Stats shows the
   await closeTile(page);
   await openTile(page, '#stats-panel');
   await expect.poll(async () => (await headers(page, 'stats-panel')).filter(h => !['Results', 'Preflop', 'Postflop', 'Mistakes'].includes(h)))
-    .toEqual(['Model', ...PROFILE_COLUMNS.map(([label, key]) => `${label} ${STAT_DEFINITIONS[key]}`)]);
+    .toEqual(['Model', ...PROFILE_COLUMNS.map(([label, key]) => `${label} ${CARD_COLUMNS.find(c => c.key === key)!.means}`)]);
   await expect.poll(async () => (await tableRows(page, 'stats-panel')).filter(r => r[1] !== '—').map(r => r.map(cellText))).toEqual(PROFILES_BY_HAND);
   const expected = Object.fromEntries(played.map(row => [row, Object.fromEntries(played.filter(col => col !== row).map(col => [col, MATCHUPS_BY_HAND[row]?.[col] ?? NEVER]))]));
   await closeTile(page);

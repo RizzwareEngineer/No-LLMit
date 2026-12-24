@@ -4,7 +4,7 @@ import { type ModelStats, ciHalf } from '@/lib/stats';
 import { niceTicks, tickText } from '@/components/trends/ticks';
 import { TYPE } from '@/lib/type';
 
-export type Point = [hand: number, value: number, half: number];
+type Point = [hand: number, value: number, half: number];
 type Mark = { at: number; text: string; place: string };
 
 const widthOf = (text: string) => figureEms(text) * TYPE.body;

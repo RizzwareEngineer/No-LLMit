@@ -1,6 +1,6 @@
 import type { Column } from './columns';
+import { type ProfileSort, sortProfiles } from './sort';
 import type { ProfilesView } from './view';
-import { type ProfileSort, sortProfiles } from '@/lib/sorting';
 import { type ModelStats, rosterGroups } from '@/lib/stats';
 
 export function dashRows(noHands: string[], pending: string[], seated: string[] | undefined, all: boolean): string[] {

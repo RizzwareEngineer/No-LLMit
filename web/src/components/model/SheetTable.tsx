@@ -1,4 +1,3 @@
-
 export type SheetRow = { key: string; name: React.ReactNode; figures: string[]; result: string; color: string };
 
 export default function SheetTable({ caption, columns, rows, empty }: { caption: string; columns: string[]; rows: SheetRow[]; empty: string }) {
