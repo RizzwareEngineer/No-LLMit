@@ -1,0 +1,20 @@
+import { createRequire } from 'node:module';
+const { chromium } = createRequire(`${process.cwd()}/package.json`)('@playwright/test');
+const site = process.argv[2], browser = await chromium.launch(), page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+let alerts = 0, foreign = 0, bad = 0;
+page.on('dialog', d => { alerts++; d.dismiss(); });
+page.on('request', r => { if (r.url().includes('evil.example')) foreign++; });
+const look = async where => {
+  const [injected, shown] = await page.evaluate(() => [document.querySelectorAll('[onerror], iframe, img[src="x"]').length, document.body.innerText.split('onerror=').length - 1]);
+  bad += alerts + injected + foreign;
+  console.log(`${where}: the text stands there ${shown} times, alerts ${alerts}, injected ${injected}, foreign requests ${foreign}`);
+};
+const step = async (where, run) => { try { await run(); await page.waitForTimeout(1500); await look(where); } catch (e) { console.log(`${where}: not reached, ${e.message.split('\n')[0]}`); bad++; } };
+await page.goto(site);
+await step('the table', async () => { await page.waitForFunction(() => document.body.innerText.includes('onerror='), null, { timeout: 60000 }); await page.waitForTimeout(5000); });
+await step('About', () => page.click('[data-about-pill]'));
+await step('the prompts', async () => { await page.click('[data-step="1"]'); await page.click('[data-detail-action="1"]'); });
+await step('the reply', async () => { await page.keyboard.press('Escape'); await page.click('[data-step="2"]'); await page.click('[data-detail-action="2"]'); });
+await step('one row', async () => { await page.keyboard.press('Escape'); await page.click('[data-step="3"]'); await page.locator('[data-more]:visible, [data-more-link]:visible').first().click(); });
+await browser.close();
+process.exit(bad ? 1 : 0);
