@@ -3,6 +3,7 @@
 import { SPACE } from '@/lib/spacing';
 import { memo, useLayoutEffect, useRef } from 'react';
 import Link from 'next/link';
+import { noticeLabel } from '@/components/live/status';
 import PokerTable from '@/components/table/PokerTable';
 import { DonateButton, DonationLines } from '@/components/Donation';
 import { TableBigBlind } from '@/lib/amounts';
@@ -10,8 +11,7 @@ import type { Place } from './useRoom';
 import { TABLE_H, TABLE_W } from '@/lib/tableSizes';
 import type { TableView } from '@/lib/stream';
 import { GY, LABEL_H, tableLabel } from './tableGrid';
-import { tableProps } from '@/components/table/tableProps';
-import { pushFocus } from '@/lib/tableSwitches';
+import { openTable } from '@/lib/openTable';
 
 const SmallTable = memo(function SmallTable({ t, width, far }: { t: TableView; width: number; far: boolean }) {
   const scale = width / TABLE_W;
@@ -19,7 +19,7 @@ const SmallTable = memo(function SmallTable({ t, width, far }: { t: TableView; w
     <TableBigBlind.Provider value={t.gameState?.stakes.bigBlind || null}>
       <div data-small-table className="pointer-events-none" style={{ width, height: TABLE_H * scale }}>
         <div style={{ width: TABLE_W, transform: `scale(${scale})`, transformOrigin: '0 0', WebkitTextSizeAdjust: '100%', textSizeAdjust: '100%' }}>
-          <PokerTable {...tableProps(t)} still surface="small" lod={far ? 'far' : undefined} />
+          <PokerTable table={t} still surface="small" lod={far ? 'far' : undefined} />
         </div>
       </div>
     </TableBigBlind.Provider>
@@ -31,7 +31,7 @@ function Cell({ t, tw, th, far }: { t: TableView; tw: number; th: number; far: b
   const head = (
     <div className="flex items-center gap-s2 whitespace-nowrap overflow-hidden" style={{ height: LABEL_H - SPACE.s1, marginBottom: SPACE.s1 }}>
       <span className="text-body leading-5 font-bold tabular-nums text-ink">{label}</span>
-      {t.notice && <span className="text-body leading-5 font-semibold text-loss">{t.notice.kind === 'closed' ? 'Closed' : 'Paused'}</span>}
+      {t.notice && <span className="text-body leading-5 font-semibold text-loss">{noticeLabel(t.notice)}</span>}
     </div>
   );
   if (t.off) return (
@@ -48,7 +48,7 @@ function Cell({ t, tw, th, far }: { t: TableView; tw: number; th: number; far: b
       prefetch={false}
       data-overview-cell={t.key}
       aria-label={name}
-      onClick={e => { if (e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) { e.preventDefault(); pushFocus(t.key); } }}
+      onClick={e => { if (e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) { e.preventDefault(); openTable(t.key); } }}
       className="group block rounded outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-link"
       style={{ width: tw }}
     >

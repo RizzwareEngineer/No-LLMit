@@ -9,12 +9,12 @@ export type DataRow = {
   legalActions: LegalAction[]; replies: string[]; parsed: ParsedAction | null; status: string; retried: boolean;
   saw: Saw; net: number | null;
 };
-export type LogTable = { key: string; gameState: GameStatePayload | null; display: DisplayState | null; startingStack?: number };
+type LogTable = { key: string; gameState: GameStatePayload | null; display: DisplayState | null; startingStack?: number };
 export type DataLog = { rows: DataRow[]; seen: string[] };
 export const EMPTY_LOG: DataLog = { rows: [], seen: [] };
 export const LOG_MAX = 16;
 
-export type TableShape = { sb: number; bb: number; depth: number | null };
+type TableShape = { sb: number; bb: number; depth: number | null };
 export function tableShape(key: string | null, gs?: Pick<GameStatePayload, 'stakes'> | null, startingStack?: number): TableShape {
   const spec = key && specOfKey(key);
   if (spec) return { sb: spec.smallBlind, bb: spec.bigBlind, depth: spec.depth };
@@ -30,7 +30,7 @@ function tableSaw(gs: GameStatePayload, seat: number): Saw {
   };
 }
 
-export function rowOf(t: LogTable, first: boolean): DataRow | null {
+function rowOf(t: LogTable, first: boolean): DataRow | null {
   const gs = t.gameState, d = t.display;
   if (!gs || !d || !d.action || d.phase === 'thinking') return null;
   if (d.phase === 'revealed' && !d.prompt && (!first || gs.street === 'complete')) return null;

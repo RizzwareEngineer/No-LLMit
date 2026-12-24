@@ -13,20 +13,20 @@ const sections = late(() => import('./Stats').then(m => m.default));
 export default memo(function LateStats(props: { stats: StatsResponse | null; error: string | null; tables?: LiveTable[] }) {
   const phone = useLayout() === 'phone';
   const hold = useRef<HTMLDivElement>(null);
-  const [on, failed] = useStatsMount(hold);
-  return on && sections.View ? <sections.View {...props} /> : <StatsHold ref={hold} phone={phone} failed={failed} />;
+  const [View, failed] = useStatsMount(hold);
+  return View ? <View {...props} /> : <StatsHold ref={hold} phone={phone} failed={failed} />;
 });
 
 const EARLY_MS = 3000;
 const NAV = '[data-stats-button], [data-about-pill], [data-pill], [data-tab-bar], header';
-function useStatsMount(hold: React.RefObject<HTMLDivElement | null>): [boolean, boolean] {
+function useStatsMount(hold: React.RefObject<HTMLDivElement | null>): [ReturnType<typeof sections.get>, boolean] {
   const [on, setOn] = useState(false);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     if (on) return;
     let done = false, live = true;
     const go = (now = false) => {
-      if (now && sections.View && live) { done = true; flushSync(() => setOn(true)); return; }
+      if (now && sections.get() && live) { done = true; flushSync(() => setOn(true)); return; }
       if (done) return;
       done = true;
       sections.load().then(() => { if (live) setOn(true); }, () => { done = false; if (live) setFailed(true); });
@@ -51,7 +51,7 @@ function useStatsMount(hold: React.RefObject<HTMLDivElement | null>): [boolean, 
       listeners.abort();
     };
   }, [on, hold]);
-  return [on, failed];
+  return [on ? sections.get() : null, failed];
 }
 
 function StatsHold({ phone, failed, ref }: { phone: boolean; failed: boolean; ref: React.Ref<HTMLDivElement> }) {

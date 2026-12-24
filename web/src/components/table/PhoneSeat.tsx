@@ -1,17 +1,19 @@
-"use client";
+'use client';
 
-import { memo } from "react";
-import AllInPlate from "./AllInPlate";
-import ClockRing from "./ClockRing";
-import HoleCards from "./HoleCards";
-import { type Seat, chanceText } from "./seats";
-import { useFirstFillIn } from "./useFirstFillIn";
-import { useBigBlind } from "@/lib/amounts";
-import { formatAmount } from "@/lib/format";
-import { logoFile, seatTag } from "@/lib/families";
-import { CHIP, CHIP_TOP, LOGO, SEAT_SPOTS, TEXT_BOX, bubbleAt, seatPlace } from "./phonePlaces";
-import { positionOf } from "@/lib/positions";
-import type { Clock } from "@/lib/stream";
+import { memo } from 'react';
+import AllInPlate from './AllInPlate';
+import ClockRing from './ClockRing';
+import HoleCards from './HoleCards';
+import { type Seat, chanceText } from './seats';
+import { useFirstFillIn } from './useFirstFillIn';
+import { useBigBlind } from '@/lib/amounts';
+import { formatAmount } from '@/lib/format';
+import { logoFile, seatTag } from '@/lib/families';
+import { CHIP, CHIP_TOP, LOGO, SEAT_SPOTS, TEXT_BOX, bubbleAt, seatPlace } from './phonePlaces';
+import { positionOf } from '@/lib/positions';
+import { SPACE } from '@/lib/spacing';
+import type { Clock } from '@/lib/stream';
+import { CARD } from '@/lib/tableSizes';
 
 export const LOGO_RIM = 'border-2 border-ink shadow-logo!';
 
@@ -58,7 +60,7 @@ function PhoneSeat({ seat, player, position, active, allIn, chance, win, hand, c
         <Logo name={name} />
       </button>
       {position && (
-        <div data-position title={positionOf(position)?.name ?? position} onClick={open} className={`absolute pointer-events-auto rounded text-small leading-4 font-bold whitespace-nowrap text-center ${positionOf(position)?.tone ?? 'bg-gray-600 text-white'} ring-[1.5px] ring-white`}
+        <div data-position title={positionOf(position).name} onClick={open} className={`absolute pointer-events-auto rounded text-small leading-4 font-bold whitespace-nowrap text-center ${positionOf(position).tone} ring-[1.5px] ring-white`}
           style={{ left: x - CHIP.w / 2, top: y + CHIP_TOP, width: CHIP.w, height: CHIP.h }}>
           {position}
         </div>
@@ -67,7 +69,7 @@ function PhoneSeat({ seat, player, position, active, allIn, chance, win, hand, c
         <div data-lcp="seat-stack" data-chips={stack} className="text-small leading-[14px] font-bold text-ink">{formatAmount(stack, bb)}</div>
         <Standing name={name} win={win} allIn={allIn} chance={chance} />
       </div>
-      <div className="absolute pointer-events-auto" style={{ left: x + spot.cards[0] - 30, top: y + spot.cards[1] - 20 }}>
+      <div className="absolute pointer-events-auto" style={{ left: x + spot.cards[0] - CARD.phone.w - SPACE.s1 / 2, top: y + spot.cards[1] - CARD.phone.h / 2 }}>
         <HoleCards cards={player.holeCards} hand={hand.number} landAt={hand.cardsLandAt?.[seat]} size="phone" />
       </div>
       {said && <Bubble text={said} x={x + bubble.x} top={y + bubble.top} align={bubble.align} />}

@@ -1,11 +1,11 @@
-"use client";
+'use client';
 
-import { ChipColumns, useFar } from "./StackGlyph";
-import { Held } from "@/components/ui";
-import { useAmountTexts, useBigBlind } from "@/lib/amounts";
-import { formatAmount } from "@/lib/format";
-import { FELT_ROOM } from "./chips";
-import { SPACE } from "@/lib/spacing";
+import { ChipColumns, useFar } from './StackGlyph';
+import { Held } from '@/components/ui';
+import { useAmountTexts, useBigBlind } from '@/lib/amounts';
+import { formatAmount } from '@/lib/format';
+import { FELT_ROOM } from './chips';
+import { SPACE } from '@/lib/spacing';
 
 const FAR_TEXT = { maxWidth: 'calc(var(--lod-o) * 8em)', marginLeft: 'calc(var(--lod-o) * var(--spacing-s2))', overflow: 'hidden' } as const;
 

@@ -1,7 +1,7 @@
-"use client";
+'use client';
 
-import { useEffect, useReducer } from "react";
-import { type DeckTable, NO_DECK, deckAfter, deckNext, deckOf } from "./flights";
+import { useEffect, useReducer } from 'react';
+import { type DeckTable, NO_DECK, deckAfter, deckNext, deckOf } from './flights';
 
 export function useDeck(table: DeckTable) {
   const [deck, change] = useReducer(deckAfter, NO_DECK);

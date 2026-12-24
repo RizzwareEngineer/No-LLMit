@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef } from 'react';
 import { motion } from 'motion/react';
+import { GLIDE } from '@/lib/glide';
 import { modelColor } from '@/lib/families';
 import { LEGEND_HEIGHT } from './frame';
-import { LAYOUT_GLIDE } from './glide';
 
 const GAP = 4;
 
@@ -21,7 +21,7 @@ export function Legend({ lines, onToggle, onPoint, onHeight }: {
     return () => observer.disconnect();
   }, [onHeight]);
   return (
-    <motion.div layout="position" transition={LAYOUT_GLIDE} ref={ref} role="group" aria-label="Lines shown" className="added mt-s1 flex shrink-0 flex-wrap content-center items-center gap-x-s3 gap-y-s1 text-body" style={{ minHeight: LEGEND_HEIGHT - GAP }}>
+    <motion.div layout="position" transition={GLIDE} ref={ref} role="group" aria-label="Lines shown" className="added mt-s1 flex shrink-0 flex-wrap content-center items-center gap-x-s3 gap-y-s1 text-body" style={{ minHeight: LEGEND_HEIGHT - GAP }}>
       {lines.map(({ name, on, inView }) => (
         <button
           key={name}

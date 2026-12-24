@@ -1,12 +1,12 @@
 'use client'
 
 import { Club, Diamond, Heart, Spade } from '@phosphor-icons/react';
-import { motion } from "motion/react"
-
+import { motion } from 'motion/react'
+import { CARD, boxStyle } from '@/lib/tableSizes';
 
 interface CardProps {
   value: string;
-  className?: string;
+  size: 'phone' | 'desk';
   rise?: boolean;
 }
 
@@ -20,20 +20,21 @@ const SUITS: Record<string, [typeof Heart, string, string]> = {
   s: [Spade, 'text-neutral-700', 'spades'],
 };
 
-const Card = ({ value, className = "", rise = false }: CardProps) => {
+const Card = ({ value, size, rise = false }: CardProps) => {
   const rank = value.slice(0, -1);
   const [Suit, suitColor, suitName] = SUITS[value.slice(-1)] ?? [null, 'text-neutral-200', undefined];
   const rankName = RANK_NAMES[rank] ?? rank;
   const label = !suitName ? 'hidden card' : `${rankName} of ${suitName}`;
 
   return (
-    <motion.div 
+    <motion.div
       initial={rise ? { opacity: 0, y: 20 } : false}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2 }}
       role="img"
       aria-label={label}
-      className={`relative bg-white flex items-center justify-center rounded ${className} ring-1 ring-shade/10`}
+      className="relative bg-white flex items-center justify-center rounded ring-1 ring-shade/10"
+      style={boxStyle(CARD[size])}
     >
       <div aria-hidden className="flex flex-row gap-s1 items-center justify-center w-full h-full text-ink">
         <span className="font-bold text-small leading-4 sm:text-body">{rank}</span>
@@ -44,4 +45,3 @@ const Card = ({ value, className = "", rise = false }: CardProps) => {
 };
 
 export default Card;
-

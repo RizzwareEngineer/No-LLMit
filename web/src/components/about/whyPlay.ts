@@ -1,6 +1,6 @@
 import { stepTo, stopOf, type Beat, type WhyHand } from './whyReplay';
 
-export type WhyBeats = readonly (readonly Beat[])[];
+type WhyBeats = readonly (readonly Beat[])[];
 export type WhyPlay = { hand: number; beat: number; playing: boolean; auto: boolean };
 export type WhyEvent = { kind: 'elapsed' } | { kind: 'pick'; hand: number } | { kind: 'step'; by: 1 | -1 } | { kind: 'toggle' } | { kind: 'replay' } | { kind: 'seek'; beat: number };
 
@@ -48,7 +48,7 @@ export const whyJump = (from: WhyPlay, to: WhyPlay, e?: WhyEvent) => to.hand !==
 export const whyLoads = (from: WhyPlay, to: WhyPlay, e: WhyEvent) => to.beat === 0 && to.playing
   && (to.hand !== from.hand || e.kind === 'pick' || e.kind === 'replay' || (e.kind === 'toggle' && from.beat !== 0));
 
-export type WhyTick = { n: number; beat: number; at: number; featured: boolean; player: string; street: string };
+type WhyTick = { n: number; beat: number; at: number; featured: boolean; player: string; street: string };
 export const beatAt = (beat: number, beats: readonly Beat[]) => (beats.length > 1 ? Math.max(0, Math.min(1, beat / (beats.length - 1))) : 0);
 
 export function whyTicks(h: WhyHand, beats: readonly Beat[]): WhyTick[] {

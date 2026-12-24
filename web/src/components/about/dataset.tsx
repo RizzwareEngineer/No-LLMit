@@ -4,6 +4,7 @@ import { ArrowRight } from '@phosphor-icons/react';
 import { motion, useReducedMotion } from 'motion/react';
 import { useRef, useState } from 'react';
 import LLMLogo from '@/components/LLMLogo';
+import { grouped } from '@/lib/format';
 import { netColor } from '@/lib/stats';
 import { useSize } from '@/lib/useSize';
 import { FrameHead } from './look';
@@ -17,6 +18,7 @@ const COL_W: Record<ColKey | 'more', string> = {
 };
 const SHRINK: Partial<Record<ColKey, true>> = { saw: true, why: true };
 const PHONE_ROWS = 9;
+const NO_ROWS_YET = 'No decisions yet; each one arrives here as a model acts.';
 const MORE_FADE = 'linear-gradient(to right, black, transparent 92%)';
 const LINK = 'inline-flex items-center gap-s1 font-semibold whitespace-nowrap rounded-sm hover:underline outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-link';
 
@@ -92,14 +94,14 @@ function MoreLink({ onOpen, phone = false }: { onOpen: () => void; phone?: boole
 export function DatasetView({ log, lit, hands, names, onRow }: { log: DataLog; lit: string | null; hands: number | null; names: string[]; onRow: (r: DataRow | null) => void }) {
   const litRow = log.rows.find(r => r.key === lit);
   const room = useRef<HTMLDivElement>(null), roomSize = useSize(room);
-  const foot = useRef<HTMLDivElement>(null), footSize = useSize(foot);
+  const foot = useRef<HTMLParagraphElement>(null), footSize = useSize(foot);
   const { count, rowH } = rowsThatFit(roomSize.height, footSize.height, log.rows.length), rows = log.rows.slice(0, count);
   return (
     <div className="relative h-full flex flex-col min-h-0">
       <FrameHead clear={false}>
         <h3 className="caps">The dataset</h3>
         <span data-lit-label className="text-body font-semibold tabular-nums truncate text-link">{litRow ? rowLabel(litRow.hand, litRow.turn) : ''}</span>
-        <span className="ml-auto shrink-0 text-body tabular-nums text-muted">{hands !== null ? `${hands.toLocaleString('en-US')} hands recorded` : ''}</span>
+        <span className="ml-auto shrink-0 text-body tabular-nums text-muted">{hands !== null ? `${grouped(hands)} hands recorded` : ''}</span>
       </FrameHead>
       <div ref={room} className="min-h-0 flex-1 flex flex-col gap-s2">
         <div className="min-h-0 max-md:hidden">
@@ -133,7 +135,7 @@ export function DatasetView({ log, lit, hands, names, onRow }: { log: DataLog; l
                 })}
               </tbody>
             </table>
-            {!log.rows.length && <p className="px-s2 py-s3 text-body text-muted">No decisions yet; each one arrives here as a model acts.</p>}
+            {!log.rows.length && <p className="px-s2 py-s3 text-body text-muted">{NO_ROWS_YET}</p>}
           </div>
         </div>
         <ol aria-label="The dataset" data-dataset-cards className="md:hidden flex flex-col rounded-lg inset-ring-1 inset-ring-rule">
@@ -145,14 +147,10 @@ export function DatasetView({ log, lit, hands, names, onRow }: { log: DataLog; l
               <Why r={r} />
             </li>
           ))}
-          {!log.rows.length && <li className="px-s3 py-s3 text-body text-muted">No decisions yet; each one arrives here as a model acts.</li>}
+          {!log.rows.length && <li className="px-s3 py-s3 text-body text-muted">{NO_ROWS_YET}</li>}
         </ol>
         <MoreLink phone onOpen={() => onRow(null)} />
-        <div ref={foot}>
-        <p className="text-body text-muted">
-          <span>Each row also keeps the exact prompt, the raw reply and reasoning, the legal moves, tokens, cost and time.</span>
-        </p>
-        </div>
+        <p ref={foot} className="text-body text-muted">Each row also keeps the exact prompt, the raw reply and reasoning, the legal moves, tokens, cost and time.</p>
       </div>
     </div>
   );

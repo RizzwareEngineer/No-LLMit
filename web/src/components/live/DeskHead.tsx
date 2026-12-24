@@ -15,7 +15,7 @@ function AboutPill() {
   return (
     <button type="button" data-about-pill data-pill
       onClick={() => pageTo('about', false)}
-      className={`relative z-20 cursor-pointer max-md:hidden outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-link ${NEXT_BUTTON} ${PILL_MIN}`}>
+      className={`relative z-20 cursor-pointer max-md:hidden ${NEXT_BUTTON} ${PILL_MIN}`}>
       <Info size={16} weight="bold" aria-hidden className="text-link" /> About
     </button>
   );

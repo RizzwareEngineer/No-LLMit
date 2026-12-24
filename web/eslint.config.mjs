@@ -101,6 +101,7 @@ const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
   { linterOptions: { reportUnusedDisableDirectives: "error" } },
+  { files: ["src/**", "tests/**"], rules: { quotes: ["error", "single", { avoidEscape: true }] } },
   { files: ["src/**/*.ts"], ignores: ["src/**/*.test.*"], rules: { "no-restricted-syntax": restrict(TYPE_SCALE, NO_ITALIC, SPACING, SITE) } },
   { files: ["src/**/*.tsx"], ignores: ["src/**/*.test.*"], rules: { "no-restricted-syntax": restrict(TYPE_SCALE, NO_ITALIC, SPACING, INLINE_SPACING, SITE) } },
   { files: ["src/components/table/ReasoningPanel.tsx"], rules: { "no-restricted-syntax": restrict(TYPE_SCALE, SPACING, INLINE_SPACING, SITE) } },

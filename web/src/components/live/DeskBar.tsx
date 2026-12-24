@@ -4,16 +4,14 @@ import { useLayoutEffect, useRef } from 'react';
 import { AnimatePresence, animate, motion } from 'motion/react';
 import { DonateButton } from '@/components/Donation';
 import LiveDot from './LiveDot';
-import { type Status, watchingText } from './status';
-import SoundToggle, { SoundButton, UnitToggle } from './SoundToggle';
+import type { Status } from './status';
+import SoundToggle from './SoundToggle';
 import { BAR_ITEMS, barPlace, barStatus, type BarPlace } from './barStatus';
 import { useFillIn } from '@/lib/boxes';
 import { PILL } from '@/lib/controls';
-import { grouped } from '@/lib/format';
 import { prefersReducedMotion } from '@/lib/layout';
 import { closeTile } from '@/components/paging/tileMoves';
-import { pageTo, useScreen } from '@/components/paging/paging';
-import { approach } from '@/components/paging/screenGate';
+import { pageTo, pageToTop, useScreen } from '@/components/paging/paging';
 import { EASE_CURVE } from '@/lib/tokens';
 
 const NAV_LABEL: Record<BarPlace, string> = { table: 'Tables', stats: 'Stats', about: 'About' };
@@ -24,7 +22,7 @@ function wordmarkFrom(home: DOMRect, bar: DOMRect, zoom: number, scrollY: number
 }
 
 function goTo(item: BarPlace, screen: string) {
-  if (item === 'table') { approach(0); window.scrollTo({ top: 0 }); }
+  if (item === 'table') pageToTop('auto');
   else if (item === 'about' || barPlace(screen) !== 'stats') pageTo(item);
   else if (screen !== 'stats') closeTile();
 }
@@ -63,9 +61,7 @@ function BarNav({ screen }: { screen: string }) {
   );
 }
 
-type BarProps = { show: boolean; slide: boolean; blank: boolean; status: Status; tables: readonly { off?: boolean }[] };
-
-export default function TopBar({ show, slide, blank, status, tables }: BarProps) {
+export default function DeskBar({ show, slide, blank, status, tables }: { show: boolean; slide: boolean; blank: boolean; status: Status; tables: readonly { off?: boolean }[] }) {
   const screen = useScreen(), said = barStatus(status.label, tables, status.watching);
   const row = useRef<HTMLDivElement>(null), brand = useWordmarkFlight(show);
   useFillIn(row, !blank);
@@ -94,29 +90,5 @@ export default function TopBar({ show, slide, blank, status, tables }: BarProps)
         </motion.div>
       )}
     </AnimatePresence>
-  );
-}
-
-const TAP = "[&_button]:relative [&_button]:after:absolute [&_button]:after:-inset-x-1 [&_button]:after:-inset-y-[11px] [&_button]:after:content-['']";
-
-export function PhoneBar({ blank, status: { live, watching }, handNumber }: { blank: boolean; status: Status; handNumber: number }) {
-  const row = useRef<HTMLDivElement>(null);
-  useFillIn(row, !blank);
-  const seen = watching === undefined ? undefined : watchingText(watching);
-  return (
-    <div data-phone-bar className="md:hidden fixed top-0 inset-x-0 z-40 border-b border-line bg-white pt-[env(safe-area-inset-top)]">
-      <div ref={row} className={`h-11 px-s3 flex items-center gap-s3 text-body whitespace-nowrap ${blank ? '[&>*]:invisible' : ''} text-ink`}>
-        <span data-brand className="font-bold">No-LLMit</span>
-        <span data-watching className="flex items-center gap-s2 tabular-nums" title={seen} aria-label={[live ? 'Live' : 'Not live', seen].filter(Boolean).join(', ')} role="status">
-          <LiveDot live={live} className="w-2 h-2" />
-          {watching !== undefined && <span aria-hidden>{grouped(watching)}<span className="max-[374px]:hidden"> watching</span></span>}
-        </span>
-        {handNumber > 0 && <span className="tabular-nums max-[359px]:hidden text-muted"><span className="max-[429px]:hidden">Hand </span>#{handNumber}</span>}
-        <div className="ml-auto shrink-0 flex items-center gap-s1">
-          <span className={TAP}><UnitToggle /></span>
-          <SoundButton size={18} aria-label="Sound" className="flex items-center justify-center w-11 h-11 -mr-s2" />
-        </div>
-      </div>
-    </div>
   );
 }

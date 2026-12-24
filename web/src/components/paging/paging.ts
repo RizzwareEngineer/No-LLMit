@@ -46,6 +46,11 @@ export function scrollToScreen(id: string, top: number, instant = false) {
   window.scrollTo(instant ? { top, behavior: 'instant' } : { top });
 }
 
+export function pageToTop(behavior: ScrollBehavior) {
+  approach(0);
+  window.scrollTo({ top: 0, behavior });
+}
+
 export function pageTo(id: string, instant = false) {
   const el = document.getElementById(id);
   if (el) scrollToScreen(id, topOf(el), instant);

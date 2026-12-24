@@ -3,7 +3,6 @@ import { skipReplay, useReplay } from '@/components/replay/replayPlayer';
 import { type Span, lerp } from './lines';
 import { useSinceLast } from './useSinceLast';
 import { moveWindow, zoomAround } from './window';
-import { type ZoomTail, zoomTail, zoomed } from './zoomTail';
 
 export type Zoom = { hands: Span; window: Span | null; set: React.Dispatch<React.SetStateAction<Span | null>> };
 
@@ -11,6 +10,18 @@ export function useZoom(hands: Span, allowed: boolean): Zoom {
   const inside = (window: Span | null) => (allowed && window ? moveWindow(hands, window, 0) : null);
   const [asked, set] = useSinceLast<Span | null>(null, was => (inside(was) ? was : null));
   return { hands, window: inside(asked), set };
+}
+
+type ZoomTail = { last: number; abs: number };
+
+const ZOOM_TAIL_MS = 150;
+
+export const zoomed = (t: number): ZoomTail => ({ last: t, abs: Infinity });
+
+export function zoomTail(z: ZoomTail, t: number, dy: number): [ZoomTail, boolean] {
+  const abs = Math.abs(dy);
+  if (t - z.last >= ZOOM_TAIL_MS || abs > z.abs) return [{ last: -Infinity, abs: 0 }, false];
+  return [{ last: t, abs }, true];
 }
 
 type SafariGesture = Event & { scale: number; clientX: number };

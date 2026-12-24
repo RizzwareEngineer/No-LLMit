@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ALL_TABLES, type LiveTable, type ModelStats, tableMatchups } from '@/lib/stats';
 import { runningTables } from '@/lib/stream';
-import { defaultTableOf } from '@/lib/tableSwitches';
+import { defaultTableOf } from '@/lib/openTable';
 import type { AtTable } from '@/components/replay/timeline';
 import type { StatsView } from './useStatsView';
 

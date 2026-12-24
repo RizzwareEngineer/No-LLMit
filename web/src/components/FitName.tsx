@@ -1,8 +1,8 @@
-"use client";
+'use client';
 
-import { createContext, useContext, useLayoutEffect, useRef, useState } from "react";
-import { shortName } from "@/lib/families";
-import { createStore, usePick } from "@/lib/store";
+import { createContext, useContext, useLayoutEffect, useRef, useState } from 'react';
+import { shortName } from '@/lib/families';
+import { createStore, usePick } from '@/lib/store';
 
 export const SameFormEverywhere = createContext(false);
 const NO_NAMES: readonly string[] = [];

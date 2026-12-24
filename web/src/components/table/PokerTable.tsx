@@ -1,51 +1,42 @@
-"use client";
+'use client';
 
-import { memo, useRef } from "react";
-import { useReducedMotion } from "motion/react";
-import TableMotion from "./TableMotion";
-import DeskTable from "./DeskTable";
-import PhoneTable from "./PhoneTable";
-import { type Felt, type Win, collectedOf, winnersOf } from "./felt";
-import { seatsOf } from "./seats";
-import { useBoardDeal } from "./useBoardDeal";
-import { useDeck } from "./useDeck";
-import { useHand } from "./useHand";
-import { useSaid } from "./useSaid";
-import type { PlayerStatePayload, TableNoticePayload } from "@/lib/contract";
-import { useLayout } from "@/lib/layout";
-import type { ModelStats } from "@/lib/stats";
-import type { ButtonDetermination, Clock, DisplayState } from "@/lib/stream";
-import type { Surface } from "./flights";
+import { memo, useRef } from 'react';
+import { useReducedMotion } from 'motion/react';
+import TableMotion from './TableMotion';
+import DeskTable from './DeskTable';
+import PhoneTable from './PhoneTable';
+import { drawnOf } from './drawn';
+import { type Felt, collectedOf, winnersOf } from './felt';
+import { seatsOf } from './seats';
+import { useBoardDeal } from './useBoardDeal';
+import { useDeck } from './useDeck';
+import { useHand } from './useHand';
+import { useSaid } from './useSaid';
+import { sameFields } from '@/lib/kept';
+import { useLayout } from '@/lib/layout';
+import type { StatsResponse } from '@/lib/stats';
+import type { TableView } from '@/lib/stream';
+import type { Surface } from './flights';
 
-export interface PokerTableProps {
-  players: PlayerStatePayload[];
-  currentPlayerIdx: number;
-  communityCards: string[];
-  pot: number;
-  winnersByIdx: Record<number, Win>;
-  nextDealAt: number | null;
-  thinkingPlayerIdx: number | undefined;
-  buttonDetermination: ButtonDetermination | null;
-  notice: TableNoticePayload | null;
-  street: string;
-  handNumber: number;
-  stats?: Record<string, ModelStats>;
-  display: DisplayState | null;
-  clock: Clock | null;
-  lod?: 'far' | 'morph';
-  still?: boolean;
+type PokerTableProps = {
+  table: TableView;
+  stats?: StatsResponse | null;
   view?: string | null;
-  surface?: Surface;
   epoch?: number;
-  runOut: boolean;
-}
+  still?: boolean;
+  lod?: 'far' | 'morph';
+  surface?: Surface;
+  quiet?: boolean;
+};
 
-export default memo(PokerTable);
+const drawsTheSame = ({ table: was, ...before }: PokerTableProps, { table: is, ...after }: PokerTableProps) => sameFields(was, is) && sameFields(before, after);
 
-function PokerTable({
-  players, currentPlayerIdx, communityCards: cards, pot, winnersByIdx, nextDealAt, thinkingPlayerIdx, buttonDetermination, notice, street, handNumber, display, clock, runOut: noMoreBets,
-  stats, lod, view, still = false, surface = 'table', epoch = 0,
-}: PokerTableProps) {
+export default memo(PokerTable, drawsTheSame);
+
+function PokerTable({ table, stats, view, epoch = 0, still = false, lod, surface = 'table', quiet = false }: PokerTableProps) {
+  const {
+    players, currentPlayerIdx, communityCards: cards, pot, winnersByIdx, nextDealAt, thinkingPlayerIdx, buttonDetermination, notice, street, handNumber, display, clock, runOut: noMoreBets,
+  } = drawnOf(table, quiet);
   const anchor = useRef<HTMLSpanElement>(null);
   const layout = useLayout(), reduce = !!useReducedMotion();
   const blank = players.length === 0, moves = !blank && !still, ended = street === 'complete', runOut = noMoreBets && !ended;

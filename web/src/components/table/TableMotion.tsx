@@ -1,25 +1,22 @@
-"use client";
+'use client';
 
-import { useEffect, useEffectEvent, useRef, useSyncExternalStore } from "react";
-import { createPortal } from "react-dom";
-import { animate, useReducedMotion } from "motion/react";
-import { playSound } from "@/lib/sound";
-import { HOLE_CARD, PHONE_CARD } from "@/lib/tableSizes";
-import { isPhone, noSub } from "@/lib/layout";
-import { CARD_FLIGHT, CHIP_FLIGHT, type DeckChange, type Flight, type Moment, type Pause, type Place, movesBetween, winnersKey } from "./flights";
-import { type Root, onScreen, rootOf, visibleRect } from "./onScreen";
-import { useOnScreenChange } from "./useOnScreenChange";
-import { useShuffle } from "./useShuffle";
+import { useEffect, useEffectEvent, useRef, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
+import { animate, useReducedMotion } from 'motion/react';
+import { playSound } from '@/lib/sound';
+import { CARD } from '@/lib/tableSizes';
+import { isPhone, noSub } from '@/lib/layout';
+import { CARD_FLIGHT, CHIP_FLIGHT, type DeckChange, type Flight, type Moment, type Pause, type Place, movesBetween, winnersKey } from './flights';
+import { type Point, type Root, middleIn, onScreen, rootOf, visibleRect } from './onScreen';
+import { useOnScreenChange } from './useOnScreenChange';
+import { useShuffle } from './useShuffle';
 
-type Point = { x: number; y: number };
 type Route = { from: Point; to: Point; delay: number; zoom: number };
 
 const CARD_CLASS = 'absolute left-0 top-0 opacity-0 will-change-transform card-back';
 const CHIP_CLASS = 'absolute -left-[7px] -top-[4px] w-3.5 h-[7px] rounded-[50%] bg-white opacity-0 will-change-transform shadow-[0_0_0_0.6px_var(--color-ink),0_2px_0_var(--color-ink)]';
 const STACK = { duration: 0.75, chips: 6, rise: 2.5 } as const;
 const STACK_EASE = [0.45, 0, 0.2, 1] as const;
-
-const middleOf = (r: DOMRect | null): Point | null => r && { x: r.left + r.width / 2, y: r.top + r.height / 2 };
 
 function launch(layer: HTMLElement, name: string, className: string) {
   const el = document.createElement('div');
@@ -30,7 +27,7 @@ function launch(layer: HTMLElement, name: string, className: string) {
 }
 
 function flyCard(layer: HTMLElement, { from, to, delay, zoom }: Route) {
-  const el = launch(layer, 'card', CARD_CLASS), card = isPhone() ? PHONE_CARD : HOLE_CARD;
+  const el = launch(layer, 'card', CARD_CLASS), card = CARD[isPhone() ? 'phone' : 'desk'];
   Object.assign(el.style, { width: `${card.w}px`, height: `${card.h}px`, marginLeft: `${-card.w / 2}px`, marginTop: `${-card.h / 2}px` });
   animate(el, { x: [from.x, to.x], y: [from.y, to.y], scale: [zoom, zoom], opacity: [1, 1] }, { duration: CARD_FLIGHT, delay, ease: 'easeOut' }).then(() => el.remove());
 }
@@ -69,13 +66,13 @@ function feltZoom(root: Root) {
 function betsOnFelt(root: Root, seats: number): (Point | null)[] {
   const felt = visibleRect(root, '[data-felt]');
   return Array.from({ length: seats }, (_, seat) => {
-    const bet = felt && middleOf(visibleRect(root, `[data-bet="${seat}"]`));
+    const bet = felt && middleIn(root, `[data-bet="${seat}"]`);
     return bet && { x: bet.x - felt.left, y: bet.y - felt.top };
   });
 }
 
 function pointOf(root: Root, place: Place, bets: (Point | null)[]): Point | null {
-  const middle = (selector: string) => middleOf(visibleRect(root, selector));
+  const middle = (selector: string) => middleIn(root, selector);
   switch (place.on) {
     case 'deck': return middle('[data-deck]') ?? middle('[data-felt-cards]');
     case 'pot': return middle('[data-pot]');

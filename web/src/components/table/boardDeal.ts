@@ -2,7 +2,7 @@ export const BOARD_MS = { settle: 80, flight: 240, stagger: 160, hold: 260, flip
 export const BOARD_DROP = 16;
 
 export type SlotPhase = 'hidden' | 'flying' | 'down' | 'up';
-export type DealStep = { at: number; kind: 'card' | 'flip'; slots: number[]; land: number };
+type DealStep = { at: number; kind: 'card' | 'flip'; slots: number[]; land: number };
 export type BoardFrame = { slots: SlotPhase[]; flipping: boolean; turning: number[] };
 
 export function streetsBetween(from: number, to: number): [number, number][] {
@@ -59,10 +59,10 @@ export const nextChange = (steps: readonly DealStep[], now: number) => {
   return next;
 };
 
-export const stepTo = (from: number, wall: number, at: number, unseen = false) => Math.max(from, unseen ? wall : Math.min(wall, at));
+export const stepTo = (next: number, wall: number, unseen: boolean) => (unseen ? Math.max(next, wall) : next);
 
 export type BoardRun = { hand: string; cards: string[]; settled: number; steps: DealStep[]; queued: [from: number, to: number] | null; now: number; instantDeals: number };
-export type BoardChange =
+type BoardChange =
   | { kind: 'cards'; hand: string; cards: string[]; animate: boolean; ended: boolean }
   | { kind: 'start'; at: number }
   | { kind: 'tick'; at: number };

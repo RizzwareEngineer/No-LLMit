@@ -1,7 +1,7 @@
-import { useSyncExternalStore } from "react";
-import { DESK } from "./layout";
+import { useSyncExternalStore } from 'react';
+import { DESK } from './layout';
 
-export type View = { t: string | null; tables: boolean };
+type View = { t: string | null; tables: boolean };
 export function resolveView(search: string, nav: string, state: unknown): { view: View; legacy: boolean } {
   const ok = (v: unknown): v is View => !!v && typeof v === 'object' && typeof (v as View).tables === 'boolean' && ((v as View).t === null || typeof (v as View).t === 'string');
   const q = new URLSearchParams(search), t = q.get('t'), tables = q.get('tables') === '1';
@@ -22,20 +22,20 @@ function bootView(resolve: typeof resolveView, desk: string | null) {
 }
 export const OVERVIEW_FIRST = `try{(${bootView})(${resolveView},${JSON.stringify(DESK)})}catch(e){}`;
 const current = () => resolveView('', 'reload', history.state).view;
-if (typeof window !== 'undefined') addEventListener('popstate', () => dispatchEvent(new Event('focuschange')));
-const onView = (cb: () => void) => { addEventListener('focuschange', cb); return () => removeEventListener('focuschange', cb); };
+if (typeof window !== 'undefined') addEventListener('popstate', () => dispatchEvent(new Event('viewchange')));
+const onView = (cb: () => void) => { addEventListener('viewchange', cb); return () => removeEventListener('viewchange', cb); };
 export const DEFAULT_TABLE = '5-10-200bb';
 export const defaultTableOf = (keys: readonly string[]) => (keys.includes(DEFAULT_TABLE) ? DEFAULT_TABLE : keys[0] ?? null);
-const urlIsLanding = () => { const v = current(); return !v.t && !v.tables; };
+const onLanding = () => { const v = current(); return !v.t && !v.tables; };
 export const useTablesOverview = () => useSyncExternalStore(onView, () => current().tables, () => false);
-export const useFocusParam = () => useSyncExternalStore(onView, () => current().t, () => null);
+export const useOpenTable = () => useSyncExternalStore(onView, () => current().t, () => null);
 const depth = () => (history.state as { tablesDepth?: number } | null)?.tablesDepth ?? 0;
 const go = (next: View, push: boolean, extra: object) => {
   const state = { ...history.state, ...extra, view: next, model: null };
   if (push) history.pushState(state, ''); else history.replaceState(state, '');
-  dispatchEvent(new Event('focuschange'));
+  dispatchEvent(new Event('viewchange'));
 };
-const setFocus = (key: string | null, push: boolean) => go({ ...current(), t: key }, push, push ? { tablesDepth: depth() + 1, fromLanding: false } : {});
+const setTable = (key: string | null, push: boolean) => go({ ...current(), t: key }, push, push ? { tablesDepth: depth() + 1, fromLanding: false } : {});
 let traversing: { key: string | null; timer: ReturnType<typeof setTimeout> } | null = null;
 const landed = () => {
   if (!traversing) return;
@@ -43,17 +43,17 @@ const landed = () => {
   clearTimeout(timer);
   traversing = null;
   removeEventListener('popstate', landed);
-  if (key) setFocus(key, true);
+  if (key) setTable(key, true);
   else if (current().t) setView(true, false, {});
 };
-export const pushFocus = (key: string) => { if (traversing) traversing.key = key; else if (current().t !== key) setFocus(key, true); };
-export const clearFocus = () => setFocus(null, false);
+export const openTable = (key: string) => { if (traversing) traversing.key = key; else if (current().t !== key) setTable(key, true); };
+export const closeTable = () => setTable(null, false);
 const setView = (overview: boolean, push: boolean, extra: object) => go({ t: null, tables: overview }, push, extra);
-export const openAllTables = () => { if (!traversing && urlIsLanding()) setView(true, true, { tablesDepth: 0, fromLanding: true }); };
-export const stepTo = (key: string) => {
-  if (traversing || !urlIsLanding()) { pushFocus(key); return; }
+export const openAllTables = () => { if (!traversing && onLanding()) setView(true, true, { tablesDepth: 0, fromLanding: true }); };
+export const stepToTable = (key: string) => {
+  if (traversing || !onLanding()) { openTable(key); return; }
   setView(true, true, { tablesDepth: 0, fromLanding: true });
-  setFocus(key, true);
+  setTable(key, true);
 };
 export const backToTables = () => {
   const d = depth();

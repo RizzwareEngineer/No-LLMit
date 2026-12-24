@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { zoomTail, zoomed } from './zoomTail';
+import { zoomTail, zoomed } from './useZoom';
 
 describe('the tail of a zoom', () => {
   it('holds the decaying tail of a zoom, lets a new scroll through as soon as it grows, and never holds a plain scroll after a pause', () => {

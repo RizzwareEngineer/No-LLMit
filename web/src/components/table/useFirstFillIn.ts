@@ -1,7 +1,7 @@
-"use client";
+'use client';
 
-import { useRef, useState } from "react";
-import { useFillIn } from "@/lib/boxes";
+import { useRef, useState } from 'react';
+import { useFillIn } from '@/lib/boxes';
 
 export function useFirstFillIn<T extends HTMLElement>(fillIn: boolean, filled = true) {
   const ref = useRef<T>(null);

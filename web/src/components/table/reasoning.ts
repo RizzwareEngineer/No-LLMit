@@ -1,6 +1,9 @@
-import { actionLabel, actionWord, carriesAmount } from "@/lib/actions";
-import { formatAmount } from "@/lib/format";
-import type { DisplayState } from "@/lib/stream";
+import { actionLabel, actionWord, carriesAmount } from '@/lib/actions';
+import { formatAmount } from '@/lib/format';
+import type { DisplayState, TableView } from '@/lib/stream';
+
+export const turnKey = (hand: number, display: DisplayState | null) => (display ? `${hand}:${display.turn}` : '');
+export const turnKeyOf = ({ gameState, display }: TableView) => turnKey(gameState?.handNumber ?? 0, display);
 
 export type SpokenMove = { label: string; amount: number | null; reason: string; sentence: string };
 

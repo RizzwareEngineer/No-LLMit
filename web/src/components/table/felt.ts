@@ -1,8 +1,8 @@
-import type { PlayerStatePayload, TableNoticePayload } from "@/lib/contract";
-import type { BoardFrame } from "./boardDeal";
-import type { ButtonDetermination } from "@/lib/stream";
-import type { DeckPhase } from "./flights";
-import { formatDuration, formatLocalTime } from "@/lib/time";
+import type { PlayerStatePayload, TableNoticePayload } from '@/lib/contract';
+import type { BoardFrame } from './boardDeal';
+import type { ButtonDetermination } from '@/lib/stream';
+import type { DeckPhase } from './flights';
+import { formatDuration, formatLocalTime } from '@/lib/time';
 
 export type Win = { amount: number; handDesc: string };
 export type Winner = Win & { name: string };

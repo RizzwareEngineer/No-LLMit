@@ -1,10 +1,8 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import type { TableUsage, UsagePayload } from '../src/lib/contract';
 import { ENGINE_URL } from './fixture/ports';
 import { frameOf, moveOf } from './fixture/rows';
-import { DEFAULT_TABLE, type Snapshot, frozenSnapshot, routeToFrozenEngine, statusRow } from './fixture/table';
-
-const seconds = (page: Page) => page.locator('.stage-zoom [data-reasoning]').getByText(/^\d+s$/);
+import { DEFAULT_TABLE, type Snapshot, frozenSnapshot, routeToFrozenEngine, statusRow, shotClock } from './fixture/table';
 
 function thinking({ tables }: Snapshot, turn: number, budgetMs: number, movedAt?: number) {
   const row = tables[DEFAULT_TABLE], { playerIdx, playerName } = row.turn!;
@@ -33,13 +31,13 @@ for (const [name, scheduler] of [['with scheduler.postTask', postTaskOnPageClock
     await expect(statusRow(page)).toContainText('Live');
     await page.clock.pauseAt(Date.now() + 60_000);
     await client.push(thinking(await frozenSnapshot(), 100000, 3000));
-    await expect.poll(async () => { await page.clock.runFor(16); return seconds(page).innerText(); }).toBe('3s');
+    await expect.poll(async () => { await page.clock.runFor(16); return shotClock(page).innerText(); }).toBe('3s');
     for (const left of ['2s', '1s', '0s']) {
       await page.clock.runFor(1000);
-      await expect(seconds(page)).toHaveText(left);
+      await expect(shotClock(page)).toHaveText(left);
     }
     await page.clock.runFor(5000);
-    await expect(seconds(page)).toHaveText('0s');
+    await expect(shotClock(page)).toHaveText('0s');
   });
 }
 
@@ -51,14 +49,14 @@ test('a stopped shot clock keeps its number, and a new turn starts a new one', a
   await expect(statusRow(page)).toContainText('Live');
   const snapshot = await frozenSnapshot();
   await client.push(thinking(snapshot, 100000, 500_000));
-  await expect(seconds(page)).toHaveText(/^4\d\ds$/);
+  await expect(shotClock(page)).toHaveText(/^4\d\ds$/);
   await client.push(thinking(snapshot, 100000, 500_000, 3000));
   await expect(page.locator('.stage-zoom [data-reasoning]').getByText('Reasoning', { exact: true })).toBeVisible();
-  const held = await seconds(page).innerText();
+  const held = await shotClock(page).innerText();
   await page.waitForTimeout(2100);
-  await expect(seconds(page)).toHaveText(held);
+  await expect(shotClock(page)).toHaveText(held);
   await client.push(thinking(snapshot, 100002, 900_000));
-  await expect(seconds(page)).toHaveText(/^8\d\ds$/);
+  await expect(shotClock(page)).toHaveText(/^8\d\ds$/);
   expect(errors).toEqual([]);
 });
 

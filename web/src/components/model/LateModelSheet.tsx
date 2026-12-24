@@ -7,11 +7,10 @@ import type { StatsResponse } from '@/lib/stats';
 import { useStore } from '@/lib/store';
 
 const sheet = late(() => import('./ModelSheet').then(m => m.default));
-const loaded = { get: () => sheet.View, subscribe: sheet.subscribe };
 const NOTICE_MS = 6000;
 
 function useModelSheet() {
-  const name = useModelView(), View = useStore(loaded, null);
+  const name = useModelView(), View = useStore(sheet, null);
   const [opened, setOpened] = useState(false), [failed, setFailed] = useState(false);
   if (name && View && !opened) setOpened(true);
   useEffect(() => { forgetModel(); }, []);

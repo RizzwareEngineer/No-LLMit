@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BOARD_MS, type BoardRun, boardAfter, boardAt, boardFrame, boardSounds, dealSteps, settledBoard, stepsEnd, streetSteps, streetsBetween } from './boardDeal';
+import { BOARD_MS, type BoardRun, boardAfter, boardAt, boardFrame, boardSounds, dealSteps, settledBoard, stepTo, stepsEnd, streetSteps, streetsBetween } from './boardDeal';
 
 describe('board deal', () => {
   it('lands the flop as three cards turned together, then one card for the turn and one for the river', () => {
@@ -41,6 +41,11 @@ describe('the deal of the board through a hand', () => {
     expect(boardFrame(over)).toMatchObject({ dealing: false, flipping: false });
     expect(tick(over, 9999)).toMatchObject({ steps: [], settled: 3 });
     expect(arrive(over, over.cards), 'nothing new').toBe(over);
+  });
+
+  it('takes every step on a page that is seen, also when its timer rings early or late, and skips to now on one that is not', () => {
+    expect([99.6, 100, 5000].map(wall => stepTo(100, wall, false))).toEqual([100, 100, 100]);
+    expect([99.6, 100, 5000].map(wall => stepTo(100, wall, true))).toEqual([100, 100, 5000]);
   });
 
   it('deals a street that comes during a deal after it, and both when they come at once', () => {

@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 import type { GameStatePayload, TablePayload } from '../src/lib/contract';
 import { ENGINE_URL } from './fixture/ports';
 import { frameOf, rowOf } from './fixture/rows';
-import { DEFAULT_TABLE, expectedTable, frozenSnapshot, readPnl, readTable, routeToFrozenEngine, statusRow } from './fixture/table';
+import { DEFAULT_TABLE, expectedTable, frozenSnapshot, readPnl, readTable, routeToFrozenEngine, statusRow, clickStats } from './fixture/table';
 
 const RUN_OUT = JSON.parse(readFileSync(path.join(__dirname, '..', 'public', 'why-hands.json'), 'utf8')).hands['71'] as TablePayload[];
 const states = RUN_OUT.map(r => r.state);
@@ -97,7 +97,7 @@ test('a Stats click made before the page has finished loading is not undone when
   await page.goto('/', { waitUntil: 'domcontentloaded' });
   await expect.poll(() => readTable(page)).toEqual(expectedTable(snapshot.tables[DEFAULT_TABLE]));
   expect(await page.evaluate(() => document.readyState), 'the held logo keeps the load event back').not.toBe('complete');
-  await page.getByRole('region', { name: 'Live table' }).getByRole('button', { name: 'Stats', exact: true }).click();
+  await clickStats(page);
   await expect.poll(() => restsOnStats(page)).toBe(true);
   release();
   await page.waitForLoadState('load');
@@ -126,6 +126,16 @@ test('a Stats click made after Stats is drawn and before the first size change, 
 });
 
 const STATS_CODE = 'Stats replay';
+async function holdStatsCode(page: Page) {
+  let release!: () => void, ask!: (url: string) => void;
+  const held = new Promise<void>(r => { release = r; }), asked = new Promise<string>(r => { ask = r; });
+  await page.route(/\/_next\/static\/chunks\/[^?]+\.js(\?|$)/, async route => {
+    const response = await route.fetch(), body = await response.text();
+    if (body.includes(STATS_CODE)) { ask(route.request().url()); await held; }
+    await route.fulfill({ response, body });
+  });
+  return { release, asked };
+}
 const screensOf = (page: Page) => page.locator('.stats-room [data-screen], .stats-room #stats').evaluateAll(all => all.map(el => {
   const { top, height } = el.getBoundingClientRect();
   return { id: el.id, name: el.getAttribute('aria-label'), top: Math.round(top + scrollY), height: Math.round(height) };
@@ -139,13 +149,7 @@ for (const [device, use, ids] of [
 
   test('Stats has the same screens in the same order, with the same names and places, while it loads and once it is there', async ({ page }) => {
     await routeToFrozenEngine(page);
-    let release!: () => void;
-    const held = new Promise<void>(r => { release = r; });
-    await page.route(/\/_next\/static\/chunks\/[^?]+\.js(\?|$)/, async route => {
-      const response = await route.fetch(), body = await response.text();
-      if (body.includes(STATS_CODE)) await held;
-      await route.fulfill({ response, body });
-    });
+    const { release } = await holdStatsCode(page);
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     await expect.poll(async () => (await screensOf(page)).map(s => s.id)).toEqual(ids);
     await expect(page.locator('#race-panel')).toHaveCount(0);
@@ -160,16 +164,7 @@ test('with Stats not built yet, the first key acts even when it is the gesture t
   const snapshot = await frozenSnapshot();
   await routeToFrozenEngine(page);
   await page.addInitScript(() => { window.requestIdleCallback = () => 0; });
-  let releaseStats!: () => void;
-  const statsHeld = new Promise<void>(r => { releaseStats = r; });
-  let statsAsked!: (url: string) => void;
-  const statsUrl = new Promise<string>(r => { statsAsked = r; });
-  await page.route(/\/_next\/static\/chunks\/[^?]+\.js(\?|$)/, async route => {
-    const response = await route.fetch();
-    const body = await response.text();
-    if (body.includes(STATS_CODE)) { statsAsked(route.request().url()); await statsHeld; }
-    await route.fulfill({ response, body });
-  });
+  const { release: releaseStats, asked: statsUrl } = await holdStatsCode(page);
   let releaseUsage!: () => void;
   const usageHeld = new Promise<void>(r => { releaseUsage = r; });
   await page.route(`${ENGINE_URL}/api/usage`, async route => { await usageHeld; await route.fallback(); });

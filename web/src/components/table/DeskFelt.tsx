@@ -1,18 +1,14 @@
-"use client";
+'use client';
 
-import Board from "./Board";
-import { DeskBet } from "./Bet";
-import ButtonDraw from "./ButtonDraw";
-import ChipAmount from "./ChipAmount";
-import Deck from "./Deck";
-import NextHand from "./NextHand";
-import Pot from "./Pot";
-import { DeskNotice } from "./TableNotice";
-import { DeskWinnerBox } from "./WinnerBox";
-import { BETS_AT } from "./deskPlaces";
-import type { Felt } from "./felt";
-import { useFirstFillIn } from "./useFirstFillIn";
-import { useNewCards } from "./useNewCards";
+import Bet from './Bet';
+import ChipAmount from './ChipAmount';
+import FeltFrame from './FeltFrame';
+import NextHand from './NextHand';
+import Pot from './Pot';
+import TableNotice from './TableNotice';
+import { DeskWinnerBox } from './WinnerBox';
+import { BETS_AT } from './deskPlaces';
+import type { Felt } from './felt';
 
 function RunOutPill() {
   return (
@@ -35,26 +31,20 @@ function PotAndCollected({ pot, collected, view }: Pick<Felt, 'pot' | 'collected
 }
 
 export default function DeskFelt({ felt }: { felt: Felt }) {
-  const { view, blank, winners, cards, draw, deck, notice, nextDealAt, runOut } = felt;
-  const ref = useFirstFillIn<HTMLDivElement>(felt.fillIn, !blank);
-  const drawn = draw?.cards.map(c => c.card) ?? [];
-  const rises = useNewCards(view, blank, [...cards, ...drawn]);
+  const { view, winners, notice, nextDealAt, runOut } = felt;
   return (
-    <div ref={ref} data-felt className={`felt-grid relative flex flex-col items-center w-full h-full justify-center gap-s3 pt-[calc(var(--spacing-s8)+var(--spacing-s3))] pb-s3 ${blank ? '[&>*]:invisible' : ''}`}>
-      {BETS_AT.map(({ seat, style }) => <DeskBet key={seat} seat={seat} amount={felt.bets[seat] ?? 0} style={style} />)}
-      <div className="h-[74px] w-full flex items-start justify-center">
-        {winners.length ? <DeskWinnerBox winners={winners} /> : <PotAndCollected pot={felt.pot} collected={felt.collected} view={view} />}
-      </div>
-      <div data-felt-cards className="flex items-center gap-s2 min-h-[70px]">
-        {draw && drawn.length ? <ButtonDraw draw={draw} rises={rises} size="desk" />
-          : deck ? <Deck phase={deck} size="desk" />
-          : <Board cards={cards} deal={felt.deal} rises={rises} size="desk" />}
-      </div>
-      <div className="h-[32px] flex items-center">
-        {notice && <DeskNotice notice={notice} />}
+    <FeltFrame felt={felt}
+      above={<>
+        {BETS_AT.map(({ seat, style }) => <Bet key={seat} seat={seat} amount={felt.bets[seat] ?? 0} style={style} />)}
+        <div className="h-[74px] w-full flex items-start justify-center">
+          {winners.length ? <DeskWinnerBox winners={winners} /> : <PotAndCollected pot={felt.pot} collected={felt.collected} view={view} />}
+        </div>
+      </>}
+      below={<div className="h-[32px] flex items-center">
+        {notice && <TableNotice notice={notice} />}
         {!notice && nextDealAt === null && runOut && <RunOutPill />}
         {nextDealAt !== null && <NextHand dealAt={nextDealAt} boxed />}
-      </div>
-    </div>
+      </div>}
+    />
   );
 }

@@ -1,19 +1,13 @@
 import { TYPE } from './type';
 
-export const CONTROL_BASE = 32;
-export const CONTROL_STEP = { sm: 0.75, md: 1, lg: 1.25 } as const;
-export type ControlSize = keyof typeof CONTROL_STEP;
-export const DPAD_STEP = 0.875;
-
-export const controlHeight = (size: ControlSize) => CONTROL_BASE * CONTROL_STEP[size];
 export const CONTROL = {
-  sm: { h: controlHeight('sm'), icon: TYPE.body },
-  md: { h: controlHeight('md'), icon: TYPE.lead },
-  lg: { h: controlHeight('lg'), icon: TYPE.lead },
+  sm: { h: 24, icon: TYPE.body },
+  md: { h: 32, icon: TYPE.lead },
+  lg: { h: 40, icon: TYPE.lead },
 } as const;
 export const CONTROL_BORDER = 1;
-export const DPAD_CELL = CONTROL_BASE * DPAD_STEP;
-export const DPAD_RADIUS = controlHeight('sm');
+export const DPAD_CELL = 28;
+export const DPAD_RADIUS = CONTROL.sm.h;
 
 const RING = 'outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-link';
 export const PILL = {
@@ -23,6 +17,5 @@ export const PILL = {
 } as const;
 export const SEG_BOX = 'flex shrink-0 w-fit max-w-full h-ctl rounded-ctl p-s1 text-body bg-ink/6';
 export const SEG_ITEM = 'h-ctl-sm rounded-ctl px-s3 font-semibold';
-export const ICON = { sm: CONTROL.sm.icon, md: CONTROL.md.icon, lg: CONTROL.lg.icon } as const;
 export const NEXT_BUTTON = `${PILL.lg} border-edge bg-white text-ink hover:bg-wash`;
 export const PILL_MIN = 'min-w-28';

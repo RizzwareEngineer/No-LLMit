@@ -1,15 +1,15 @@
-"use client";
+'use client';
 
-import type { CSSProperties } from "react";
-import DeskSeat from "./DeskSeat";
-import DeskFelt from "./DeskFelt";
-import { FarContext } from "./StackGlyph";
-import { SEATS_AT } from "./deskPlaces";
-import type { Felt } from "./felt";
-import type { Seat } from "./seats";
-import { FAR_LOGO, SEAT_CELL_CLASS, SEAT_LOGO, SEAT_ROW_CLASS, TABLE_W } from "@/lib/tableSizes";
+import type { CSSProperties } from 'react';
+import DeskSeat from './DeskSeat';
+import DeskFelt from './DeskFelt';
+import { FarContext } from './StackGlyph';
+import { SEATS_AT } from './deskPlaces';
+import type { Felt } from './felt';
+import type { Seat } from './seats';
+import { FAR_LOGO, SEAT, SEAT_LOGO, TABLE_W, boxStyle } from '@/lib/tableSizes';
 
-const CELL = `${SEAT_CELL_CLASS} border-line`;
+const cell = (edges: string) => ({ className: `border-line ${edges}`, style: boxStyle(SEAT) });
 const FAR_SIZES = { '--lod-g': FAR_LOGO.near / SEAT_LOGO, '--lod-f': 1.3, '--lod-b': 1.3, '--lod-bd': '8px', '--lod-pu': '6px' } as CSSProperties;
 
 export default function DeskTable({ seats, felt, thinking, lod }: { seats: Seat[]; felt: Felt; thinking: number | undefined; lod: 'far' | 'morph' | undefined }) {
@@ -21,15 +21,15 @@ export default function DeskTable({ seats, felt, thinking, lod }: { seats: Seat[
         <table role="presentation" className="table-fixed w-full h-full" style={{ borderCollapse: 'collapse', borderSpacing: 0 }}>
           <tbody>
             <tr>
-              <td className={`${CELL} border-r border-b`} />
+              <td {...cell('border-r border-b')} />
               {SEATS_AT.top.map((seat, i) => (
-                <td key={seat} className={`${CELL} border-b ${i < SEATS_AT.top.length - 1 ? 'border-r' : ''}`}>{seatAt(seat)}</td>
+                <td key={seat} {...cell(`border-b ${i < SEATS_AT.top.length - 1 ? 'border-r' : ''}`)}>{seatAt(seat)}</td>
               ))}
-              <td className={`${CELL} border-l border-b`} />
+              <td {...cell('border-l border-b')} />
             </tr>
             {SEATS_AT.left.map((seat, row) => (
               <tr key={seat}>
-                <td className={`${CELL} border-r border-b`}>
+                <td {...cell('border-r border-b')}>
                   <div className="flex justify-end h-full">{seatAt(seat)}</div>
                 </td>
                 {row === 0 && (
@@ -37,21 +37,21 @@ export default function DeskTable({ seats, felt, thinking, lod }: { seats: Seat[
                     <div className="flex items-center justify-center h-full"><DeskFelt felt={felt} /></div>
                   </td>
                 )}
-                <td className={`${CELL} border-l border-b`}>
+                <td {...cell('border-l border-b')}>
                   <div className="flex justify-start h-full">{seatAt(SEATS_AT.right[row])}</div>
                 </td>
               </tr>
             ))}
             <tr>
-              <td className={`${CELL} border-r`} />
-              <td colSpan={SEATS_AT.top.length} className={`${SEAT_ROW_CLASS} p-0`}>
+              <td {...cell('border-r')} />
+              <td colSpan={SEATS_AT.top.length} className="p-0" style={{ height: SEAT.h }}>
                 <div className="flex h-full">
                   {SEATS_AT.bottom.map((seat, i) => (
                     <div key={seat} className={`flex-1 border-line ${i < SEATS_AT.bottom.length - 1 ? 'border-r' : ''}`}>{seatAt(seat)}</div>
                   ))}
                 </div>
               </td>
-              <td className={`${CELL} border-l`} />
+              <td {...cell('border-l')} />
             </tr>
           </tbody>
         </table>

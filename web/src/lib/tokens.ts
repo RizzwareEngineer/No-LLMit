@@ -1,5 +1,5 @@
 export const EASE_CURVE = [0.22, 1, 0.36, 1] as const;
-export const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
+export const EASE = `cubic-bezier(${EASE_CURVE.join(', ')})`;
 export const INK = 'var(--color-ink)';
 export const MUTED = 'var(--color-muted)';
 export const LINK = 'var(--color-link)';

@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useRef } from 'react';
 import { dpadOf } from './dpad';
 import { type Way, hasOverview, onlyOverview, tableOfArrows } from './overviewMachine';
 import type { Dir } from './tableGrid';
-import { backToTables, openAllTables, stepTo } from '@/lib/tableSwitches';
+import { backToTables, openAllTables, stepToTable } from '@/lib/openTable';
 import type { TableView } from '@/lib/stream';
 import type { Overview } from './useWay';
 
@@ -40,7 +40,7 @@ export function useSteps({ way, change, target }: Overview, tables: TableView[],
   const key = tableOfArrows(way), arrows = dpadOf(rows, key, tables), still = !way.move;
   const onGo = (dir: Dir) => {
     const to = arrows.find(a => a.dir === dir)?.to;
-    if (still && to) stepTo(to);
+    if (still && to) stepToTable(to);
   };
   const back = () => { if (target !== null) backToTables(); };
   useTableKeys(hasOverview(way) && !onlyOverview(way), pressed => {

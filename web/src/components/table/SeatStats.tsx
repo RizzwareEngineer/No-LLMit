@@ -3,13 +3,13 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowRight, X } from '@phosphor-icons/react';
+import type { Point } from './onScreen';
 import LLMLogo from '@/components/LLMLogo';
 import { pageTo } from '@/components/paging/paging';
 import { Caps } from '@/components/ui';
 import { DASH, ModelStats, chips, ciHalf, netColor } from '@/lib/stats';
 import { grouped, signed } from '@/lib/format';
 
-type Point = { x: number; y: number };
 type Size = { width: number; height: number };
 const EDGE = 8;
 

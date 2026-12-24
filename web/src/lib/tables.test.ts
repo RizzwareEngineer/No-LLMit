@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { frameOf, rowOf } from '../../tests/fixture/rows';
 import type { GameStatePayload, StreamFrame } from './contract';
 import { applyTables, listed, tableFor } from './stream';
-import { DEFAULT_TABLE, defaultTableOf } from './tableSwitches';
+import { DEFAULT_TABLE, defaultTableOf } from './openTable';
 import { byStakesThenDepth, sortKeys, specOfKey } from './tables';
 
 const stateOf = (smallBlind: number, bigBlind: number, more: Partial<GameStatePayload> = {}) => ({ handNumber: 1, players: [], stakes: { smallBlind, bigBlind }, ...more }) as unknown as GameStatePayload;

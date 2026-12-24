@@ -1,6 +1,5 @@
-import Card from "./Card";
-import { CARD_CLASS } from "@/lib/tableSizes";
-import type { ButtonDetermination } from "@/lib/stream";
+import Card from './Card';
+import type { ButtonDetermination } from '@/lib/stream';
 
 export default function ButtonDraw({ draw, rises, size }: { draw: ButtonDetermination; rises: (card: string) => boolean; size: 'phone' | 'desk' }) {
   return (
@@ -8,7 +7,7 @@ export default function ButtonDraw({ draw, rises, size }: { draw: ButtonDetermin
       <div className="flex gap-s1 justify-center">
         {draw.cards.map(({ card, playerName }, i) => (
           <div key={i} className="flex flex-col items-center gap-s1">
-            <Card value={card} className={CARD_CLASS[size]} rise={rises(card)} />
+            <Card value={card} size={size} rise={rises(card)} />
             <span data-lod-text className="text-small text-gray-600 truncate max-w-[40px]">{playerName.split(' ')[0]}</span>
           </div>
         ))}

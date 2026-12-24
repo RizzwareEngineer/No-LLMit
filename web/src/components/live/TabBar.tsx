@@ -1,14 +1,13 @@
 'use client';
 
 import { Cards, ChartLine, Info } from '@phosphor-icons/react';
-import { pageTo, stopPaging, useScreen } from '@/components/paging/paging';
-import { approach } from '@/components/paging/screenGate';
+import { pageTo, pageToTop, useScreen } from '@/components/paging/paging';
 
 const TABS = [['table', 'Table', Cards], ['stats', 'Stats', ChartLine], ['about', 'About', Info]] as const;
 type Tab = (typeof TABS)[number][0];
 
 function goTo(tab: Tab) {
-  if (tab === 'table') { stopPaging(); approach(0); window.scrollTo({ top: 0, behavior: 'instant' }); }
+  if (tab === 'table') pageToTop('instant');
   else pageTo(tab === 'about' ? 'about' : 'phone-stats', true);
 }
 

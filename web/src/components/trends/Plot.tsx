@@ -1,9 +1,10 @@
 import { useId, useRef } from 'react';
 import { motion } from 'motion/react';
+import { GLIDE } from '@/lib/glide';
 import { Axes } from './Axes';
 import { EndLabels, type Focus } from './EndLabels';
 import { type Frame, type Size, frameOf, lineEnd, placeLabels } from './frame';
-import { type Drawn, LAYOUT_GLIDE } from './glide';
+import type { Drawn } from './glide';
 import { useFont, widestLabel } from './labelWidth';
 import { Lines, Tips } from './LinesAndTips';
 import { Crosshair, Tooltip, spokenHand } from './PointedHand';
@@ -80,7 +81,7 @@ export function Plot({ picture, size, words, zoom, focus, mini }: {
         ref={plot}
         layout
         layoutDependency={`${mini}:${scale}:${box.width}:${box.height}`}
-        transition={LAYOUT_GLIDE}
+        transition={GLIDE}
         className={`absolute outline-offset-2 ${zoom.window ? 'cursor-grab active:cursor-grabbing select-none' : ''}`}
         style={{ left: (box.width - width * scale) / 2, top: 0, width: width * scale, height: height * scale, touchAction: mini ? undefined : 'pan-y' }}
         role="group"
