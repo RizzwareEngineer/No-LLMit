@@ -74,7 +74,7 @@ for (const [k, run] of runs.slice(0, 40).entries()) {
   if (b === 'late' || k >= KEEP) continue;
   const folder = path.join(out, 'nearby', `${pair}-${String(run[0].at).padStart(6, '0')}`);
   fs.mkdirSync(folder, { recursive: true });
-  for (const d of new Set([run[0], worst, run[run.length >> 1], run.at(-1)])) for (const [label, S] of [[a, A], [b, B]]) fs.copyFileSync(file(S[d.i].hash), path.join(folder, `${String(d.at).padStart(6, '0')}-${label}.png`));
+  for (const d of new Set([run[0], worst, run.at(-1)])) for (const [label, S] of [[a, A], [b, B]]) fs.copyFileSync(file(S[d.i].hash), path.join(folder, `${String(d.at).padStart(6, '0')}-${label}.png`));
 }
 if (runs.length > 40) lines.push(`  and ${runs.length - 40} more stretches`);
 console.log(lines.join('\n'));

@@ -56,9 +56,15 @@ async function act(page, a, later) {
   }
 }
 
+const labelsOf = css => `JSON.stringify([document.querySelector('[data-stats-replay-bar] input[type="range"]')?.value ?? null, [...document.querySelectorAll(${JSON.stringify(css)})].filter(e => /^[−\\d,.]+$/.test(e.textContent) && e.getClientRects().length).map(e => {
+  let seen = 1;
+  for (let n = e; n && n.tagName !== 'svg'; n = n.parentElement) seen *= +getComputedStyle(n).opacity;
+  return [e.textContent, +seen.toFixed(3), +e.getBoundingClientRect().y.toFixed(2)];
+})])`;
+
 async function play(side) {
   const [label, where] = side.split('='), [place, recording] = where.split('#'), [url, late = 0] = place.split('@');
-  const page = await Page.open(url, scene.size, played(recording, +late)), frames = [], started = Date.now();
+  const page = await Page.open(url, scene.size, played(recording, +late)), frames = [], labels = [], started = Date.now();
   let queue = scene.acts.map(a => ({ at: a.at, run: () => act(page, a, (wait, run) => queue.push({ at: page.elapsed + wait, run })) }));
   try {
     for (let n = 0; page.elapsed < scene.length; n++) {
@@ -66,6 +72,7 @@ async function play(side) {
       queue = queue.filter(q => q.at > page.elapsed);
       for (const q of due) await q.run();
       const at = page.elapsed, data = await page.frame(n % every === 0);
+      if (scene.labels && at > 5000) labels.push([at, ...JSON.parse(await page.evaluate(labelsOf(scene.labels)))]);
       const stuck = page.inputs.find(i => i.failed || page.elapsed - i.at > 1000);
       if (stuck) throw new Error(`${stuck.name} of ${stuck.at} ms ${stuck.failed ?? 'was not taken'}`);
       if (n % every) continue;
@@ -81,7 +88,7 @@ async function play(side) {
   }
   if (page.errors.length) console.log(`${name} ${label}: ${page.errors.length} errors in the page, first: ${page.errors[0].slice(0, 600)}`);
   page.close();
-  fs.writeFileSync(path.join(out, `${label}.json`), JSON.stringify({ errors: page.errors, frames }));
+  fs.writeFileSync(path.join(out, `${label}.json`), JSON.stringify({ errors: page.errors, frames, labels }));
 }
 
 await Promise.all(sides.map(play));

@@ -60,6 +60,7 @@ export const scenes = {
       open(42_000, 'race'), key(50_000, 'Escape'), open(53_000, 'pairwise'), key(60_000, 'Escape'), click(66_000, '[data-stats-live]'),
     ],
   },
+  axis: { size: desk, stream: 1, length: 29_500, labels: 'svg text[text-anchor="end"]', acts: [toStats(3000), click(6000, '[data-stats-replay]')] },
   models: {
     size: desk, stream: 2, length: 56_000, acts: [
       toStats(3000), open(6000, 'stats'), click(10_000, '#stats-panel [data-model], #stats-card [data-model]', undefined, { nth: 2 }), key(17_000, 'Escape'), point(20_000, '#stats-panel tbody tr, #stats-card tbody tr', undefined, { nth: 3 }), key(23_000, 'Escape'),
