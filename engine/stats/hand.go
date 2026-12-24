@@ -2,70 +2,52 @@ package stats
 
 import (
 	"math"
-	"sync"
+	"slices"
 	"time"
+	"unique"
 
+	"github.com/rizzwareengineer/no-LLMit/engine/game"
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
 )
 
 type Hand struct {
-	ID         string
-	StartedAt  time.Time
-	TableKey   string
-	SmallBlind int
-	BigBlind   int
-	totalPot   int
-	totalWon   float64
-	flop       bool
-	needsEV    bool
-	ev         []float64
-	seats      []seatFacts
+	ID        string
+	StartedAt time.Time
+	TableKey  unique.Handle[string]
+	blind     int
+	totalPot  int
+	totalWon  float64
+	seats     []seatFacts
+}
+
+func (h *Hand) inBlinds(chips float64) float64 { return chips / float64(h.blind) }
+
+func (h *Hand) wonFrom(s, other *seatFacts) float64 {
+	if s.net > 0 == (other.net > 0) || s.net == 0 || other.net == 0 {
+		return 0
+	}
+	moved := float64(-s.net) * float64(other.net) / h.totalWon
+	return h.inBlinds(math.Copysign(moved, float64(s.net)))
 }
 
 type seatFacts struct {
-	name, model, position word
-	seat                  int32
+	name, model, position unique.Handle[string]
 	net                   int
-	facts                 uint16
+	ev                    float64
+	play
 	decisions, missed     uint16
 	freeChecks, freeFolds uint16
-	aggr, calls           uint16
 }
 
-type word uint32
-
-var (
-	wordMu  sync.RWMutex
-	wordIDs = map[string]word{"": 0}
-	words   = []string{""}
-)
-
-func wordOf(s string) word {
-	wordMu.RLock()
-	w, ok := wordIDs[s]
-	wordMu.RUnlock()
-	if ok {
-		return w
-	}
-	wordMu.Lock()
-	defer wordMu.Unlock()
-	if w, ok := wordIDs[s]; ok {
-		return w
-	}
-	w = word(len(words))
-	wordIDs[s] = w
-	words = append(words, s)
-	return w
+type play struct {
+	facts
+	aggr, calls uint16
 }
 
-func (w word) String() string {
-	wordMu.RLock()
-	defer wordMu.RUnlock()
-	return words[w]
-}
+type facts uint16
 
 const (
-	factOKPre uint16 = 1 << iota
+	factOKPre facts = 1 << iota
 	factVPIP
 	factPFR
 	factThreeOpp
@@ -75,180 +57,143 @@ const (
 	factFTCOpp
 	factFTC
 	factFoldedPre
+	factSawFlop
 	factInPot
 	factShowdown
 	factWonPot
 )
 
-func (s *seatFacts) has(f uint16) bool { return s.facts&f != 0 }
+func (f facts) has(x facts) bool { return f&x != 0 }
 
-func (s *seatFacts) set(f uint16, on bool) {
+func (f *facts) set(x facts, on bool) {
 	if on {
-		s.facts |= f
+		*f |= x
 	}
 }
-
-func (h Hand) NeedsEV() bool { return h.needsEV && h.ev == nil }
-
-func (h Hand) aievNet() ([]float64, bool) {
-	if h.needsEV && h.ev != nil {
-		return h.ev, true
-	}
-	out := make([]float64, len(h.seats))
-	for j, s := range h.seats {
-		out[j] = float64(s.net)
-	}
-	return out, !h.needsEV
-}
-
-func (h Hand) aligned(nets map[int]float64) []float64 {
-	out := make([]float64, len(h.seats))
-	for j, s := range h.seats {
-		out[j] = nets[int(s.seat)]
-	}
-	return out
-}
-
-func (h *Hand) SetEV(stored map[string]float64) {
-	if h.needsEV && stored != nil {
-		h.ev = h.aligned(seatNets(stored))
-	}
-}
-
-func clamp16(n int) uint16 { return uint16(min(n, 1<<16-1)) }
 
 func Project(h history.HandRecord) Hand {
-	out := Hand{
-		ID: h.HandID, StartedAt: h.StartedAt, TableKey: wordOf(h.TableKey).String(), SmallBlind: h.Config.SmallBlind, BigBlind: h.Config.BigBlind,
-		flop: len(h.Board) >= 3, needsEV: needsEV(h),
-	}
+	out := Hand{ID: h.HandID, StartedAt: h.StartedAt, TableKey: unique.Make(h.TableKey), blind: max(h.Config.BigBlind, 1)}
 	out.seats = make([]seatFacts, len(h.Seats))
-	sh := make(map[int]int, len(h.Seats))
-	type counts struct{ decisions, missed, freeChecks, freeFolds, aggr, calls int }
-	cn := make([]counts, len(h.Seats))
+	bySeat := make(map[int]*seatFacts, len(h.Seats))
 	for i, s := range h.Seats {
-		out.seats[i] = seatFacts{name: wordOf(s.Name), model: wordOf(s.Model), position: wordOf(s.Position), seat: int32(s.Seat), net: netOf(&h, s.Seat)}
-		sh[s.Seat] = i
+		out.seats[i] = seatFacts{name: unique.Make(s.Name), model: unique.Make(s.Model), position: unique.Make(s.Position), net: h.Result.Net[s.Seat], ev: h.AIEV[s.Seat]}
+		bySeat[s.Seat] = &out.seats[i]
 	}
-
-	raises, pfa := 0, -1
-	flopBet, cbetMade, raisedAfterCbet, pfaActed := false, false, false, false
-	ftcSeen := map[int]bool{}
-	for _, act := range h.Actions {
-		i, seated := sh[act.Seat]
-		if !seated {
-			continue
-		}
-		s, c := &out.seats[i], &cn[i]
-		ok := statusOK(act)
-		aggr := aggressive(act)
-
-		c.decisions++
-		if missed(act) {
-			c.missed++
-		}
-		if putsChipsIn(act) {
-			s.set(factInPot, true)
-		}
-		if ok && checkLegal(act) {
-			c.freeChecks++
-			if act.Applied.Type == "FOLD" {
-				c.freeFolds++
-			}
-		}
-
-		switch act.Street {
-		case "preflop":
-			if act.Applied.Type == "FOLD" {
-				s.set(factFoldedPre, true)
-			}
-			if ok {
-				s.set(factOKPre, true)
-				s.set(factVPIP, putsChipsIn(act))
-				s.set(factPFR, aggr)
-				if raises == 1 && !s.has(factThreeOpp) {
-					s.set(factThreeOpp, true)
-					s.set(factThree, aggr)
-				}
-			}
-			if aggr {
-				raises++
-				pfa = act.Seat
-			}
-		case "flop":
-			if act.Seat == pfa && !pfaActed && !flopBet {
-				pfaActed = true
-				if ok {
-					s.set(factCBetOpp, true)
-					s.set(factCBet, aggr)
-				}
-				cbetMade = aggr
-			} else if cbetMade && !raisedAfterCbet && act.Seat != pfa && act.ToCall > 0 && !ftcSeen[act.Seat] {
-				ftcSeen[act.Seat] = true
-				if ok {
-					s.set(factFTCOpp, true)
-					s.set(factFTC, act.Applied.Type == "FOLD")
-				}
-			}
-			if act.Seat == pfa {
-				pfaActed = true
-			}
-			if aggr {
-				raisedAfterCbet = cbetMade && flopBet
-				flopBet = true
-			}
-		}
-
-		if act.Street != "preflop" && ok {
-			if aggr {
-				c.aggr++
-			} else if putsChipsIn(act) {
-				c.calls++
-			}
+	var r reader
+	for i := range h.Actions {
+		act := &h.Actions[i]
+		if s := bySeat[act.Seat]; s != nil {
+			r.read(s, act)
 		}
 	}
-	for i, c := range cn {
-		s := &out.seats[i]
-		s.decisions, s.missed = clamp16(c.decisions), clamp16(c.missed)
-		s.freeChecks, s.freeFolds, s.aggr, s.calls = clamp16(c.freeChecks), clamp16(c.freeFolds), clamp16(c.aggr), clamp16(c.calls)
-	}
-
-	for _, sd := range h.Result.Showdown {
-		if i, ok := sh[sd.Seat]; ok {
-			out.seats[i].set(factShowdown, true)
-			out.seats[i].set(factInPot, true)
-		}
-	}
-	put := contributions(h)
-	first, second := math.MinInt, math.MinInt
-	for _, c := range put {
-		out.totalPot += c
-		if c > first {
-			first, second = c, first
-		} else if c > second {
-			second = c
-		}
-	}
-	if len(put) > 1 {
-		out.totalPot -= first - second
-	}
-	for _, p := range h.Result.Pots {
-		if i, ok := sh[p.WinnerSeat]; ok {
-			out.seats[i].set(factWonPot, true)
-		}
-	}
-	for _, n := range h.Result.Net {
-		if n > 0 {
-			out.totalWon += float64(n)
-		}
-	}
-	if out.needsEV && h.AIEV != nil {
-		out.ev = out.aligned(seatNets(h.AIEV))
-	}
+	out.settle(h, bySeat)
 	return out
 }
 
-func aggressive(a history.ActionRecord) bool {
+func (h *Hand) settle(rec history.HandRecord, bySeat map[int]*seatFacts) {
+	for i := range h.seats {
+		s := &h.seats[i]
+		s.set(factSawFlop, len(rec.Board) >= 3 && !s.has(factFoldedPre))
+	}
+	for _, sd := range rec.Result.Showdown {
+		if s := bySeat[sd.Seat]; s != nil {
+			s.set(factShowdown|factInPot, true)
+		}
+	}
+	for _, p := range rec.Result.Pots {
+		h.totalPot += p.Amount
+		for _, winner := range p.WinnerSeats {
+			if s := bySeat[winner]; s != nil {
+				s.set(factWonPot, true)
+			}
+		}
+	}
+	for _, n := range rec.Result.Net {
+		h.totalWon += float64(max(n, 0))
+	}
+}
+
+type reader struct {
+	raises      int
+	raiser      *seatFacts
+	raiserActed bool
+	flopBets    int
+	cbet        bool
+	facedCBet   []*seatFacts
+}
+
+func (r *reader) read(s *seatFacts, act *history.ActionRecord) {
+	s.decisions++
+	if missed(act) {
+		s.missed++
+	}
+	s.set(factInPot, putsChipsIn(act))
+	if statusOK(act) && checkLegal(act) {
+		s.freeChecks++
+		if folds(act) {
+			s.freeFolds++
+		}
+	}
+	if act.Street == "preflop" {
+		r.preflop(s, act)
+		return
+	}
+	if act.Street == "flop" {
+		r.flop(s, act)
+	}
+	if statusOK(act) {
+		s.countPostflop(act)
+	}
+}
+
+func (r *reader) preflop(s *seatFacts, act *history.ActionRecord) {
+	aggr := aggressive(act)
+	s.set(factFoldedPre, folds(act))
+	if statusOK(act) {
+		s.set(factOKPre, true)
+		s.set(factVPIP, putsChipsIn(act))
+		s.set(factPFR, aggr)
+		if r.raises == 1 && !s.has(factThreeOpp) {
+			s.set(factThreeOpp, true)
+			s.set(factThree, aggr)
+		}
+	}
+	if aggr {
+		r.raises++
+		r.raiser = s
+	}
+}
+
+func (r *reader) flop(s *seatFacts, act *history.ActionRecord) {
+	aggr, ok := aggressive(act), statusOK(act)
+	if s == r.raiser {
+		if !r.raiserActed && r.flopBets == 0 {
+			s.set(factCBetOpp, ok)
+			s.set(factCBet, ok && aggr)
+			r.cbet = aggr
+		}
+		r.raiserActed = true
+	} else if r.cbet && r.flopBets == 1 && act.ToCall > 0 && !slices.Contains(r.facedCBet, s) {
+		r.facedCBet = append(r.facedCBet, s)
+		s.set(factFTCOpp, ok)
+		s.set(factFTC, ok && folds(act))
+	}
+	if aggr {
+		r.flopBets++
+	}
+}
+
+func (p *play) countPostflop(act *history.ActionRecord) {
+	if aggressive(act) {
+		p.aggr++
+	} else if putsChipsIn(act) {
+		p.calls++
+	}
+}
+
+func folds(a *history.ActionRecord) bool { return a.Applied.Type == "FOLD" }
+
+func aggressive(a *history.ActionRecord) bool {
 	switch a.Applied.Type {
 	case "BET", "RAISE":
 		return true
@@ -258,13 +203,13 @@ func aggressive(a history.ActionRecord) bool {
 	return false
 }
 
-func statusOK(a history.ActionRecord) bool { return a.Status == history.StatusOK }
+func statusOK(a *history.ActionRecord) bool { return a.Status == history.StatusOK }
 
-func missed(a history.ActionRecord) bool {
+func missed(a *history.ActionRecord) bool {
 	return a.Status == history.StatusIllegal || a.Status == history.StatusUnparseable
 }
 
-func putsChipsIn(a history.ActionRecord) bool {
+func putsChipsIn(a *history.ActionRecord) bool {
 	switch a.Applied.Type {
 	case "CALL", "BET", "RAISE", "ALL_IN":
 		return true
@@ -272,11 +217,6 @@ func putsChipsIn(a history.ActionRecord) bool {
 	return false
 }
 
-func checkLegal(a history.ActionRecord) bool {
-	for _, l := range a.LegalActions {
-		if l.Type == "CHECK" {
-			return true
-		}
-	}
-	return false
+func checkLegal(a *history.ActionRecord) bool {
+	return slices.ContainsFunc(a.LegalActions, func(l game.LegalAction) bool { return l.Type == "CHECK" })
 }

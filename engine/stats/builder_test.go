@@ -6,6 +6,7 @@ import (
 	"math"
 	"math/rand"
 	"os"
+	"reflect"
 	"testing"
 	"time"
 
@@ -14,9 +15,9 @@ import (
 
 func generatedHands(tb testing.TB, n int, seed int64) []history.HandRecord {
 	tb.Helper()
-	f, err := os.Open("../../dataset/tests/fixtures/generated/hands.jsonl")
+	f, err := os.Open("../../dataset/tests/fixtures/mock/hands.jsonl")
 	if err != nil {
-		tb.Skip(err)
+		tb.Fatal(err)
 	}
 	base, err := history.ReadHands(f)
 	f.Close()
@@ -43,38 +44,69 @@ func generatedHands(tb testing.TB, n int, seed int64) []history.HandRecord {
 	return out
 }
 
-func TestABuilderFedHandByHandWithLateEVMatchesOneBuiltAtOnce(t *testing.T) {
-	hands := generatedHands(t, 900, 3)
-	projected := make([]Hand, len(hands))
-	for i, h := range hands {
-		projected[i] = Project(h)
+func compute(hands []history.HandRecord) Stats {
+	s, _ := computeWithTimeline(hands)
+	return s
+}
+
+func computeWithTimeline(hands []history.HandRecord) (Stats, Timeline) {
+	b := NewBuilder()
+	for _, h := range hands {
+		b.Add(Project(h))
 	}
-	b := NewBuilder(Blinds(projected)...)
-	var late []int
-	rng := rand.New(rand.NewSource(5))
-	for i, h := range projected {
-		if h.needsEV && rng.Intn(2) == 0 {
-			h.ev = nil
-			late = append(late, i)
-		}
-		b.Add(h)
-		if len(late) > 0 && rng.Intn(4) == 0 {
-			k := rng.Intn(len(late))
-			b.SetEV(late[k], projected[late[k]])
-			late = append(late[:k], late[k+1:]...)
-		}
+	return b.Stats(), b.Timeline()
+}
+
+func TestABuilderFedHandByHandMatchesOneBuiltAtOnce(t *testing.T) {
+	hands := generatedHands(t, 900, 3)
+	b := NewBuilder()
+	for i, h := range hands {
+		b.Add(Project(h))
 		if i%97 == 0 {
 			b.Stats()
 		}
 	}
-	for _, i := range late {
-		b.SetEV(i, projected[i])
-	}
-	s1, t1 := ComputeHands(projected)
+	s1, t1 := computeWithTimeline(hands)
 	got, _ := json.Marshal([]any{b.Stats(), b.Timeline()})
 	want, _ := json.Marshal([]any{s1, t1})
 	if string(got) != string(want) {
 		t.Error("the builder fed hand by hand differs from one built at once")
+	}
+}
+
+func TestChipsFollowTheMostPlayedBlindAsHandsArrive(t *testing.T) {
+	hands := fixtureHands(t)
+	b := NewBuilder()
+	for _, c := range []struct {
+		hand             history.HandRecord
+		blind, net, lost int
+		matchups         [][4]int
+	}{
+		{hands[0], 10, 35, 0, [][4]int{{1, 0, 2, 30}}},
+		{hands[2], 20, 150, 0, [][4]int{{1, 0, 2, 60}, {2, 0, 1, 60}}},
+		{hands[1], 10, 65, 0, [][4]int{{1, 0, 2, 30}, {2, 0, 1, 30}, {3, 1, 2, 390}}},
+		{hands[4], 20, -870, 2010, [][4]int{{1, 0, 2, 60}, {2, 0, 1, 60}, {3, 1, 2, 780}, {4, 0, 1, -1000}}},
+	} {
+		b.Add(Project(c.hand))
+		s := b.Stats()
+		m := modelsByName(s)[claude]
+		if s.Scope.BigBlind != c.blind || m.NetChips != c.net || m.BiggestPotLost != c.lost {
+			t.Errorf("after %d hands: blind %d, Claude nets %d and lost at most %d, want %d, %d and %d", b.n, s.Scope.BigBlind, m.NetChips, m.BiggestPotLost, c.blind, c.net, c.lost)
+		}
+		if got := b.Timeline().Matchups.Rows; !reflect.DeepEqual(got, c.matchups) {
+			t.Errorf("after %d hands: matchups %v, want %v", b.n, got, c.matchups)
+		}
+	}
+}
+
+func TestABigBlindOfZeroOrLessCountsAsOne(t *testing.T) {
+	for _, bb := range []int{0, -10} {
+		h := fixtureHands(t)[0]
+		h.Config.BigBlind = bb
+		s := compute([]history.HandRecord{h})
+		if m := modelsByName(s)[claude]; s.Scope.BigBlind != 1 || m.NetChips != 35 || m.BB100 != 3500 {
+			t.Errorf("big blind %d: counted at %d, Claude nets %d chips and %v bb/100, want 1, 35 and 3500", bb, s.Scope.BigBlind, m.NetChips, m.BB100)
+		}
 	}
 }
 
@@ -94,18 +126,19 @@ func twoPassCI(bbs []float64, m float64) *[2]float64 {
 
 func TestTheRunningCIAgreesWithTheTwoPassCIToSixSignificantDigits(t *testing.T) {
 	hands := generatedHands(t, 50000, 5)
-	projected := make([]Hand, len(hands))
-	for i, h := range hands {
-		projected[i] = Project(h)
-		projected[i].needsEV = false
-	}
-	b := NewBuilder(Blinds(projected)...)
-	for _, h := range projected {
+	b := NewBuilder()
+	bbs := map[string][]float64{}
+	for _, record := range hands {
+		h := Project(record)
 		b.Add(h)
+		for _, s := range h.seats {
+			name := s.name.Value()
+			bbs[name] = append(bbs[name], float64(s.net)/float64(h.blind))
+		}
 	}
 	models := 0
 	for name, a := range b.accs {
-		got, want := b.result(a).BB100CI, twoPassCI(a.bbs, cumMean(a.bbCum))
+		got, want := b.result(name, a).BB100CI, twoPassCI(bbs[name], cumMean(a.bbCum))
 		if (got == nil) != (want == nil) {
 			t.Fatalf("%s: running %v, two-pass %v", name, got, want)
 		}

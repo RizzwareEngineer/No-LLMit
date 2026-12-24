@@ -58,21 +58,6 @@ func TestWinChancesThreeWaySumTo100AndRepeat(t *testing.T) {
 	}
 }
 
-func TestAWinChanceWorkedOutStaysCachedAfterTheNextOne(t *testing.T) {
-	queens := [][]game.Card{cards(t, "Ah", "Kh"), cards(t, "Qs", "Qd")}
-	queensBoard := cards(t, "2c", "7d", "9h", "Js", "3s")
-	aces := [][]game.Card{cards(t, "Ac", "Ad"), cards(t, "Kc", "Kd")}
-	acesBoard := cards(t, "2h", "7c", "9d", "Jh", "3d")
-	WinChances(queens, queensBoard)
-	WinChances(aces, acesBoard)
-	if got := CachedWinChances(queens, queensBoard); !reflect.DeepEqual(got, []int{0, 100}) {
-		t.Errorf("cached queens over ace-king %v, want [0 100]", got)
-	}
-	if got := CachedWinChances(aces, acesBoard); !reflect.DeepEqual(got, []int{100, 0}) {
-		t.Errorf("cached aces over kings %v, want [100 0]", got)
-	}
-}
-
 func TestPercentsSumTo100AndKeepALiveDrawAboveZero(t *testing.T) {
 	cases := []struct {
 		in   []float64
@@ -87,8 +72,8 @@ func TestPercentsSumTo100AndKeepALiveDrawAboveZero(t *testing.T) {
 		{[]float64{1, 1, 1, 1, 1, 1}, []int{17, 17, 17, 17, 16, 16}},
 	}
 	for _, c := range cases {
-		if got := Percents(c.in); !reflect.DeepEqual(got, c.want) {
-			t.Errorf("Percents(%v) = %v, want %v", c.in, got, c.want)
+		if got := percents(c.in); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("percents(%v) = %v, want %v", c.in, got, c.want)
 		}
 	}
 }

@@ -2,10 +2,7 @@ package stats
 
 import (
 	"math/rand"
-	"runtime"
 	"slices"
-	"strconv"
-	"sync"
 
 	"github.com/rizzwareengineer/no-LLMit/engine/game"
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
@@ -13,93 +10,17 @@ import (
 
 const preflopSamples = 10000
 
-var boardAt = map[string]int{"preflop": 0, "flop": 3, "turn": 4}
-
-func needsEV(h history.HandRecord) bool {
-	if len(h.Actions) == 0 || len(h.Result.Showdown) < 2 || len(h.Board) != 5 {
-		return false
-	}
-	_, ok := boardAt[h.Actions[len(h.Actions)-1].Street]
-	return ok
-}
-
-func actualNets(h history.HandRecord) map[int]float64 {
+func AIEV(h history.HandRecord) map[int]float64 {
 	out := make(map[int]float64, len(h.Seats))
 	for _, s := range h.Seats {
-		out[s.Seat] = float64(netOf(&h, s.Seat))
+		out[s.Seat] = float64(h.Result.Net[s.Seat])
 	}
-	return out
-}
-
-func AIEV(h history.HandRecord) map[string]float64 {
-	if !needsEV(h) {
-		return nil
-	}
-	return seatKeys(workAIEV(h))
-}
-
-func seatKeys(nets map[int]float64) map[string]float64 {
-	out := make(map[string]float64, len(nets))
-	for seat, v := range nets {
-		out[strconv.Itoa(seat)] = v
-	}
-	return out
-}
-
-func seatNets(stored map[string]float64) map[int]float64 {
-	out := make(map[int]float64, len(stored))
-	for k, v := range stored {
-		if seat, err := strconv.Atoi(k); err == nil {
-			out[seat] = v
-		}
-	}
-	return out
-}
-
-func WarmAIEV(hands []history.HandRecord, limit int) (warmed []int, remaining int) {
-	for i, h := range hands {
-		if !needsEV(h) {
-			continue
-		}
-		if h.AIEV != nil {
-			continue
-		}
-		if limit >= 0 && len(warmed) >= limit {
-			remaining++
-			continue
-		}
-		warmed = append(warmed, i)
-	}
-	var wg sync.WaitGroup
-	sem := make(chan struct{}, max(1, runtime.NumCPU()/2))
-	for _, i := range warmed {
-		wg.Add(1)
-		sem <- struct{}{}
-		go func(h *history.HandRecord) {
-			defer func() { <-sem; wg.Done() }()
-			h.AIEV = seatKeys(workAIEV(*h))
-		}(&hands[i])
-	}
-	wg.Wait()
-	return warmed, remaining
-}
-
-func workAIEV(h history.HandRecord) map[int]float64 {
-	out := actualNets(h)
-	if !needsEV(h) {
+	if len(h.Actions) == 0 || len(h.Result.Showdown) < 2 || len(h.Board) != 5 {
 		return out
 	}
-	known := boardAt[h.Actions[len(h.Actions)-1].Street]
-
-	contrib := contributions(h)
-	inShowdown := map[int]bool{}
-	for _, sd := range h.Result.Showdown {
-		inShowdown[sd.Seat] = true
-	}
-	for seat, c := range contrib {
-		if !inShowdown[seat] && netOf(&h, seat) != -c {
-			return out
-		}
+	known, ok := game.BoardCards[h.Actions[len(h.Actions)-1].Street]
+	if !ok || known == len(h.Board) {
+		return out
 	}
 
 	var holes [][]game.Card
@@ -115,6 +36,12 @@ func workAIEV(h history.HandRecord) map[int]float64 {
 	board, err := parseCards(h.Board[:known])
 	if err != nil {
 		return out
+	}
+	contrib := contributions(h)
+	for seat, c := range contrib {
+		if !slices.Contains(seats, seat) && h.Result.Net[seat] != -c {
+			return out
+		}
 	}
 
 	pots, uncalled := game.SplitPots(contrib, seats)
@@ -161,86 +88,81 @@ func contributions(h history.HandRecord) map[int]int {
 }
 
 func expectedWinnings(holes [][]game.Card, board []game.Card, pots []game.Pot) []float64 {
-	used := map[game.Card]bool{}
-	for _, c := range board {
-		used[c] = true
+	s := newShowdown(holes, board, pots)
+	boards := 0
+	forEachRunOut(unseenCards(holes, board), 5-len(board), func(runOut []game.Card) {
+		boards++
+		s.score(runOut)
+	})
+	for i := range s.won {
+		s.won[i] /= float64(boards)
 	}
-	for _, h := range holes {
-		for _, c := range h {
-			used[c] = true
-		}
-	}
-	var deck []game.Card
-	for s := game.Hearts; s <= game.Spades; s++ {
-		for r := game.Two; r <= game.Ace; r++ {
-			if c := (game.Card{Rank: r, Suit: s}); !used[c] {
-				deck = append(deck, c)
-			}
-		}
-	}
+	return s.won
+}
 
-	won := make([]float64, len(holes))
-	ranks := make([]int, len(holes))
-	best := make([]int, 0, len(holes))
-	cards := make([][7]game.Card, len(holes))
-	for i, h := range holes {
-		copy(cards[i][:], h)
-		copy(cards[i][2:], board)
-	}
-	known := 2 + len(board)
-	runs := 0
-	score := func(extra ...game.Card) {
-		runs++
-		for i := range holes {
-			copy(cards[i][known:], extra)
-			ranks[i] = game.HandRank(cards[i][:])
-		}
-		for _, p := range pots {
-			best = best[:0]
-			for _, i := range p.EligiblePlayers {
-				if len(best) == 0 || ranks[i] > ranks[best[0]] {
-					best = append(best[:0], i)
-				} else if ranks[i] == ranks[best[0]] {
-					best = append(best, i)
-				}
-			}
-			for _, i := range best {
-				won[i] += float64(p.Amount) / float64(len(best))
-			}
-		}
-	}
+func unseenCards(holes [][]game.Card, board []game.Card) []game.Card {
+	seen := slices.Concat(slices.Concat(holes...), board)
+	return slices.DeleteFunc(game.FullDeck(), func(c game.Card) bool { return slices.Contains(seen, c) })
+}
 
-	need := 5 - len(board)
-	var two [2]game.Card
-	switch need {
+func forEachRunOut(deck []game.Card, size int, visit func([]game.Card)) {
+	switch size {
 	case 0:
-		score()
+		visit(nil)
 	case 1:
-		for _, c := range deck {
-			two[0] = c
-			score(two[:1]...)
+		for i := range deck {
+			visit(deck[i : i+1])
 		}
 	case 2:
-		for i := range deck {
-			for j := i + 1; j < len(deck); j++ {
-				two[0], two[1] = deck[i], deck[j]
-				score(two[:]...)
+		pair := make([]game.Card, 2)
+		for i, first := range deck {
+			for _, second := range deck[i+1:] {
+				pair[0], pair[1] = first, second
+				visit(pair)
 			}
 		}
 	default:
 		rng := rand.New(rand.NewSource(1))
-		for n := 0; n < preflopSamples; n++ {
-			for k := 0; k < need; k++ {
+		for range preflopSamples {
+			for k := range size {
 				j := k + rng.Intn(len(deck)-k)
 				deck[k], deck[j] = deck[j], deck[k]
 			}
-			score(deck[:need]...)
+			visit(deck[:size])
 		}
 	}
-	for i := range won {
-		won[i] /= float64(runs)
+}
+
+type showdown struct {
+	pots  []game.Pot
+	hands [][7]game.Card
+	ranks []int
+	best  []int
+	won   []float64
+}
+
+func newShowdown(holes [][]game.Card, board []game.Card, pots []game.Pot) *showdown {
+	n := len(holes)
+	s := &showdown{pots: pots, hands: make([][7]game.Card, n), ranks: make([]int, n), best: make([]int, 0, n), won: make([]float64, n)}
+	for i, h := range holes {
+		copy(s.hands[i][:], h)
+		copy(s.hands[i][2:], board)
 	}
-	return won
+	return s
+}
+
+func (s *showdown) score(runOut []game.Card) {
+	for i := range s.hands {
+		hand := s.hands[i][:]
+		copy(hand[len(hand)-len(runOut):], runOut)
+		s.ranks[i] = game.HandRank(hand)
+	}
+	for _, p := range s.pots {
+		s.best = game.BestAmong(p.EligiblePlayers, s.ranks, s.best)
+		for _, i := range s.best {
+			s.won[i] += float64(p.Amount) / float64(len(s.best))
+		}
+	}
 }
 
 func parseCards(ss []string) ([]game.Card, error) {
@@ -253,8 +175,4 @@ func parseCards(ss []string) ([]game.Card, error) {
 		out = append(out, c)
 	}
 	return out, nil
-}
-
-func netOf(h *history.HandRecord, seat int) int {
-	return h.Result.Net[strconv.Itoa(seat)]
 }
