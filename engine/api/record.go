@@ -15,7 +15,6 @@ import (
 type handRecorder struct {
 	record     history.HandRecord
 	prompts    []history.HandPrompt
-	pending    *history.ActionRecord
 	promptInfo client.PromptInfo
 }
 
@@ -53,55 +52,38 @@ func newHandRecorder(gs *game.GameState, tableID, tableKey string, startingStack
 	return r
 }
 
-func (r *handRecorder) beginDecision(gs *game.GameState) {
-	idx := gs.CurrentPlayerIdx
-	p := gs.Players[idx]
-	n := len(r.record.Actions) + 1
-	r.pending = &history.ActionRecord{
-		N:            n,
-		Street:       gs.Street.String(),
-		Seat:         idx,
-		Player:       p.Name,
-		PotBefore:    gs.PotTotal(),
-		ToCall:       gs.ToCall(p),
-		StackBefore:  p.Stack,
-		LegalActions: gs.LegalActions(),
-		PromptID:     fmt.Sprintf("%s-%02d", r.record.HandID, n),
-	}
-	r.prompts = append(r.prompts, history.HandPrompt{PromptID: r.pending.PromptID, N: n, Attempts: []history.PromptAttempt{}})
-}
-
-func appliedAction(next *game.GameState, idx int) history.AppliedAction {
-	applied := next.Players[idx].LastMove
-	return history.AppliedAction{Type: applied.Name, Amount: applied.Amount}
-}
-
-func (r *handRecorder) endDecision(turn llmTurn) {
+func (r *handRecorder) recordDecision(gs *game.GameState, turn llmTurn) {
 	d := turn.decision
-	a := r.pending
-	if a == nil {
-		return
+	idx := gs.CurrentPlayerIdx
+	player := gs.Players[idx]
+	n := len(r.record.Actions) + 1
+	decidedAt := turn.decidedAt.UTC()
+	a := history.ActionRecord{
+		N:              n,
+		Street:         gs.Street.String(),
+		Seat:           idx,
+		Player:         player.Name,
+		PotBefore:      gs.PotTotal(),
+		ToCall:         gs.ToCall(player),
+		StackBefore:    player.Stack,
+		LegalActions:   gs.LegalActions(),
+		PromptID:       fmt.Sprintf("%s-%02d", r.record.HandID, n),
+		PromptVersion:  d.PromptVersion,
+		ModelRequested: nonEmpty(d.ModelRequested),
+		Parsed:         turn.parsed(),
+		Applied:        turn.applied,
+		Status:         turn.status(),
+		Retried:        turn.retried(),
+		Error:          nonEmpty(cmp.Or(turn.err, d.Error)),
+		FallbackReason: nonEmpty(turn.fallbackReason),
+		DecidedAt:      &decidedAt,
+		Attempts:       []history.AttemptRecord{},
 	}
-	r.pending = nil
-
-	a.Parsed = turn.parsed()
 	if !turn.serviceErr {
 		latency := d.LatencyMs
 		a.LatencyMs = &latency
 	}
-	a.Retried = turn.retried()
-	a.Status = turn.status()
-	a.PromptVersion = d.PromptVersion
-	a.Applied = turn.applied
-	decidedAt := turn.decidedAt.UTC()
-	a.DecidedAt = &decidedAt
-	a.ModelRequested = nonEmpty(d.ModelRequested)
-	a.Error = nonEmpty(cmp.Or(turn.err, d.Error))
-	a.FallbackReason = nonEmpty(turn.fallbackReason)
-	a.Attempts = []history.AttemptRecord{}
-
-	p := &r.prompts[len(r.prompts)-1]
-	p.Prompt = cmp.Or(d.Prompt, turn.prompt)
+	p := history.HandPrompt{PromptID: a.PromptID, N: n, Prompt: cmp.Or(d.Prompt, turn.prompt), Attempts: []history.PromptAttempt{}}
 	for _, at := range d.Attempts {
 		a.Attempts = append(a.Attempts, at.AttemptRecord)
 		pa := history.PromptAttempt{Attempt: at.Attempt, Raw: at.Raw, Reasoning: at.Reasoning}
@@ -118,18 +100,16 @@ func (r *handRecorder) endDecision(turn llmTurn) {
 			p.RawReply = *at.Raw
 		}
 	}
-	r.record.Actions = append(r.record.Actions, *a)
+	r.record.Actions = append(r.record.Actions, a)
+	r.prompts = append(r.prompts, p)
 
 	if r.promptInfo.PromptVersion == "" {
 		r.promptInfo = d.PromptInfo
 	}
 	for i := range r.record.Seats {
-		if r.record.Seats[i].Seat != a.Seat {
-			continue
-		}
-		r.record.Seats[i].Model = cmp.Or(a.Model, r.record.Seats[i].Model)
-		if a.ModelRequested != nil {
-			r.record.Seats[i].ModelRequested = a.ModelRequested
+		if s := &r.record.Seats[i]; s.Seat == a.Seat {
+			s.Model = cmp.Or(a.Model, s.Model)
+			s.ModelRequested = cmp.Or(a.ModelRequested, s.ModelRequested)
 		}
 	}
 }
@@ -187,4 +167,9 @@ func (r *handRecorder) finish(gs *game.GameState) (history.HandRecord, []history
 	}
 	r.record.AIEV = stats.AIEV(r.record)
 	return r.record, r.prompts
+}
+
+func appliedAction(next *game.GameState, idx int) history.AppliedAction {
+	applied := next.Players[idx].LastMove
+	return history.AppliedAction{Type: applied.Name, Amount: applied.Amount}
 }

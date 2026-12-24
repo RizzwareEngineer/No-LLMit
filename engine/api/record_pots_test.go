@@ -199,10 +199,9 @@ func playRandomHand(t *testing.T, rng *rand.Rand, gs *game.GameState, rec *handR
 			continue
 		}
 		legal := gs.LegalActions()
-		rec.beginDecision(gs)
 		turn := decideLLMTurn(gs, randomReply(rng, legal))
+		rec.recordDecision(gs, turn)
 		*gs = *turn.next
-		rec.endDecision(turn)
 	}
 }
 

@@ -53,11 +53,9 @@ func playTable(t *testing.T, names []string, stacks []int, holes [][]string, boa
 		if gs.IsHandComplete() {
 			t.Fatal("script is longer than the hand")
 		}
-		rec.beginDecision(gs)
-
 		turn := decideLLMTurn(gs, ask)
+		rec.recordDecision(gs, turn)
 		*gs = *turn.next
-		rec.endDecision(turn)
 
 		for gs.IsStreetDue() {
 			gs.AdvanceStreet()

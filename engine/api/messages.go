@@ -201,20 +201,3 @@ func winnersOf(pots []game.Pot) []WinnerPayload {
 	}
 	return winners
 }
-
-func ParseActionType(s string) (game.ActionType, bool) {
-	switch s {
-	case "FOLD":
-		return game.ActionFold, true
-	case "CHECK":
-		return game.ActionCheck, true
-	case "CALL":
-		return game.ActionCall, true
-	case "RAISE":
-		return game.ActionRaise, true
-	case "ALL_IN":
-		return game.ActionAllIn, true
-	default:
-		return game.ActionFold, false
-	}
-}

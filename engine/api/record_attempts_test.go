@@ -80,13 +80,12 @@ func TestASeatKeepsTheLastModelThatAnsweredWhenALaterTurnNamesNone(t *testing.T)
 	gs := threeHanded(t)
 	rec := newHandRecorder(gs, "tbl_test", "", 0, "", nil)
 	for _, model := range []*string{ptr("first"), ptr("second"), nil} {
-		rec.beginDecision(gs)
 		turn := decideLLMTurn(gs, func() (*client.LLMDecisionResponse, error) {
 			answer := withAttempts(reply("CALL", 0), attempt(1, "ACTION: call", "", "", nil))
 			answer.Attempts[0].Model = model
 			return &answer, nil
 		})
-		rec.endDecision(turn)
+		rec.recordDecision(gs, turn)
 	}
 	if got := rec.record.Seats[gs.CurrentPlayerIdx].Model; got != "second" {
 		t.Errorf("the seat names %q, want the last model that answered", got)
@@ -131,11 +130,10 @@ func TestNothingParsedIsANullParsedAndTheFallbackSaysWhy(t *testing.T) {
 func TestAServiceErrorKeepsTheRenderedPromptAndHasNoLatency(t *testing.T) {
 	gs := threeHanded(t)
 	rec := newHandRecorder(gs, "tbl_test", "", 0, "", nil)
-	rec.beginDecision(gs)
 	turn := decideLLMTurn(gs, func() (*client.LLMDecisionResponse, error) { return nil, errors.New("connection refused") })
 	turn.prompt = "Blinds 5/10 ..."
+	rec.recordDecision(gs, turn)
 	*gs = *turn.next
-	rec.endDecision(turn)
 	a := rec.record.Actions[0]
 	if a.Status != "service_error" || a.Parsed != nil || a.LatencyMs != nil || a.Error == nil || *a.Error != "connection refused" {
 		t.Errorf("%+v", a)
