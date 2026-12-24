@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const [newTree, liveTree, work, out] = process.argv.slice(2).map(p => path.resolve(p));
-const [SECONDS, GAP] = [90, 30], HANDS = 10, SESSIONS = [0];
+const [SECONDS, GAP] = [60, 30], HANDS = 110, SESSIONS = [0, 5, 10, 12, 3];
 const here = import.meta.dirname, wait = ms => new Promise(done => setTimeout(done, ms));
 const sides = { new: { tree: newTree, llm: 5295, engine: 8190, stream: '/live' }, live: { tree: liveTree, llm: 5296, engine: 8191, stream: '/stream' } };
 const names = [...fs.readFileSync(path.join(liveTree, 'llm/registry.py'), 'utf8').matchAll(/^ {4}"([^"]+)": "[^"]+",$/gm)].map(m => m[1]);
