@@ -4,7 +4,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { brotliDecompressSync } from 'node:zlib';
 import { expect, test, type Page } from '@playwright/test';
-import { DEFAULT_TABLE, addressTrail, engineSnapshot, engineStats, expectedTable, frozenSnapshot, readTable, routeToCrowdEngine, routeToFrozenEngine, routeToStatsEngine, sortedKeys, tableName, settled, clickStats, clickTile } from './fixture/table';
+import { DEFAULT_TABLE, addressTrail, engineSnapshot, engineStats, expectedTable, frozenSnapshot, readTable, routeToCrowdEngine, routeToFrozenEngine, routeToStatsEngine, sortedKeys, tableName, settled, clickStats, clickTile, openTile } from './fixture/table';
 import { CROWD_ENGINE_URL, STATS_ENGINE_URL } from './fixture/ports';
 import { GLIDE_MS } from '../src/lib/glide';
 import { signed } from '../src/lib/format';
@@ -38,11 +38,6 @@ const cellText = (raw: string) => raw.replace(/[▲▼]/g, '').replace(/95% rang
 const tableRows = (page: Page, id: string) => page.locator(`#${id} table tbody tr`).evaluateAll(rows =>
   rows.map(r => [...r.children].map(c => (c.textContent ?? '').trim())));
 
-const openTile = async (page: Page, panel: string) => {
-  await clickTile(page, panel);
-  await settled(page);
-  await expect(page.locator(panel)).toBeFocused();
-};
 const closeTile = async (page: Page) => {
   await page.keyboard.press('Escape');
   await settled(page);
@@ -77,9 +72,7 @@ test('the right and left arrow keys move between the two tables, Stats shows the
   await arrowTo(page, 'ArrowLeft', DEFAULT_TABLE, HIGHER_TABLE);
   await clickStats(page);
   await expect(page.locator('#race-panel [data-pill]').first()).toBeVisible({ timeout: 20_000 });
-  await page.locator('#race-panel').click();
-  await settled(page);
-  await expect(page.locator('#race-panel')).toBeFocused();
+  await openTile(page, '#race-panel');
   await expect.poll(() => headers(page, 'stats-panel')).toEqual(['Model', 'Hands', 'VPIP', 'PFR', 'AF']);
   await closeTile(page);
   await openTile(page, '#stats-panel');
@@ -97,9 +90,8 @@ test('the right and left arrow keys move between the two tables, Stats shows the
   }).toEqual(expected);
   await page.keyboard.press('Escape');
   await settled(page);
-  await clickTile(page, '#stats-panel');
+  await openTile(page, '#stats-panel');
   await expect(page.locator('#stats-panel')).toBeInViewport();
-  await settled(page);
   const dialog = page.locator('dialog[open]');
   const name = page.locator('#stats-panel [data-model]').first();
   await name.click();
@@ -131,8 +123,7 @@ test('the details sheet of a model draws its line, its 95% band, every hand mark
   await clickStats(page);
   await expect(page.locator('#race-panel [data-pill]').first()).toBeVisible({ timeout: 20_000 });
   await settled(page);
-  await clickTile(page, '#stats-panel');
-  await settled(page);
+  await openTile(page, '#stats-panel');
   for (const [name, hands] of [['GPT-OSS 20B', 8], ['Llama 3.1 8B', 3]] as const) {
     const m = models.find(x => x.name === name)!;
     const won = signed((m.bb100 * m.hands) / 100);
@@ -155,9 +146,8 @@ test('a click on a column header of the opened Profiles table sorts it best firs
   await clickStats(page);
   await expect(page.locator('#race-panel [data-pill]').first()).toBeVisible({ timeout: 20_000 });
   await settled(page);
-  await clickTile(page, '#stats-panel');
+  await openTile(page, '#stats-panel');
   await expect(page.locator('#stats-panel')).toBeInViewport();
-  await settled(page);
   const card = page.locator('#stats-panel');
   const marked = () => card.locator('thead th[aria-sort]:not([aria-sort="none"])').evaluateAll(ths => ths.map(th => [th.querySelector('button')?.textContent, th.getAttribute('aria-sort')]));
   const column = async (label: string) => (await tableRows(page, 'stats-panel')).filter(r => r[1] !== '—').map(r => cellText(r[1 + PROFILE_COLUMNS.findIndex(([l]) => l === label)]));
@@ -187,8 +177,7 @@ test('with only 5/10 running, the Matchups table picker lists every table in ord
   await expect(current(page)).toHaveAttribute('data-bar-item', 'stats');
   await expect(page.locator('#race-panel svg').first()).toBeVisible();
   await settled(page);
-  await clickTile(page, '#pairwise-panel');
-  await settled(page);
+  await openTile(page, '#pairwise-panel');
   const group = page.locator('#pairwise-panel').getByRole('group', { name: 'Table' });
   await expect(group.getByRole('button')).toHaveText([...keys.map(stakesOf), 'All tables']);
   await expect(group.getByRole('button', { disabled: false })).toHaveText([stakesOf(DEFAULT_TABLE), 'All tables']);
@@ -249,8 +238,7 @@ test('with many models the opened Matchups card ranks each table\'s seated model
   await expect(current(page)).toHaveAttribute('data-bar-item', 'stats');
   await expect(page.locator('#race-panel svg').first()).toBeVisible();
   await settled(page);
-  await clickTile(page, '#pairwise-panel');
-  await settled(page);
+  await openTile(page, '#pairwise-panel');
   const card = page.locator('#pairwise-panel');
   const group = card.getByRole('group', { name: 'Table' });
   await expect(group.getByRole('button')).toHaveText([...byStakes.map(t => stakesOf(t.key)), 'All tables']);
@@ -290,17 +278,14 @@ test('with many models the opened Matchups card ranks each table\'s seated model
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.keyboard.press('Escape');
   await settled(page);
-  await clickTile(page, '#stats-panel');
-  await settled(page);
+  await openTile(page, '#stats-panel');
   const profileNames = () => page.locator('#stats-panel tbody tr.card-row th[scope=row] [title]').evaluateAll(es => es.map(e => e.getAttribute('title') ?? ''));
   await expect.poll(async () => (await profileNames()).sort()).toEqual([...seated].sort());
   await page.locator('#stats-panel').getByRole('button', { name: /^All models/ }).click();
   await expect.poll(async () => (await profileNames()).sort()).toEqual([...everyName].sort());
   await page.keyboard.press('Escape');
   await settled(page);
-  await clickTile(page, '#stats-panel');
-  await settled(page);
-  await expect(page.locator('#stats-panel')).toBeFocused();
+  await openTile(page, '#stats-panel');
   await wheelOver(page, '#stats-panel');
   await expect(current(page)).toHaveAttribute('data-bar-item', 'about');
   const about = page.getByRole('tablist', { name: 'About' });
