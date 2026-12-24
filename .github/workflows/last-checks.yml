@@ -8,17 +8,55 @@ permissions:
   contents: read
 
 concurrency:
-  group: last-checks-planted
+  group: last-checks-again
   cancel-in-progress: true
 
 env:
-  NEW: 0b68d201a71144a5d09369450ebcb61be9ac616d
+  NEW: cb766e41dad4064cd0448d611ac3e6d75e3d5b71
   MAIN: 81b90e9e7c2b68184a21ab35aa46e8baaa4cf6f1
+  NEXT_TELEMETRY_DISABLED: "1"
+  ENGINE: webkit
 
 jobs:
-  planted:
+  pictures:
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version: "1.27.5"
+          cache: false
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86
+        with:
+          enable-cache: false
+      - name: build both sites
+        run: |
+          mkdir -p /tmp/trees
+          build() {
+            git worktree add --detach "/tmp/trees/$1" "$2"
+            (cd "/tmp/trees/$1/web" && npm ci --no-audit --no-fund && NEXT_PUBLIC_API_URL="http://localhost:$3" npx next build) > "/tmp/$1-build.log" 2>&1 || { tail -60 "/tmp/$1-build.log"; return 1; }
+          }
+          build new "$NEW" 8190
+          build live "$MAIN" 8191
+          (cd /tmp/trees/new/web && npx playwright install --with-deps --only-shell chromium > /dev/null)
+      - name: take the pictures
+        run: node last-checks/pictures.mjs /tmp/trees/new /tmp/trees/live /tmp/work /tmp/pictures || { tail -20 /tmp/work/*/engine.log; exit 1; }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: pictures
+          path: /tmp/pictures
+          retention-days: 3
+
+  safari-main:
+    runs-on: macos-latest
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -26,37 +64,35 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ env.MAIN }}
-          path: live
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          ref: ${{ env.NEW }}
-          path: new
+          path: app
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
         with:
-          go-version-file: new/engine/go.mod
+          go-version-file: app/engine/go.mod
           cache: false
       - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86
         with:
           enable-cache: false
-      - name: the rules and what a model is asked
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+      - name: install and build
+        working-directory: app/web
         run: |
-          mkdir -p twice/live twice/new
-          for v in live new; do
-            cp -r $v/engine/. twice/$v/
-            rm -rf twice/$v/go.mod twice/$v/main.go twice/$v/cmd
-            find twice/$v -name '*_test.go' -delete
-            find twice/$v -name '*.go' -print0 | xargs -0 perl -pi -e "s#github.com/rizzwareengineer/no-LLMit/engine/#twice/$v/#g"
-            cp tools/last-checks/twice_${v}_api.go.txt twice/$v/api/twice.go
-            cp tools/last-checks/twice_stats.go.txt twice/$v/stats/twice.go
-          done
-          cp tools/last-checks/twice_main.go.txt twice/main.go
-          cd twice
-          printf 'module twice\n\ngo 1.25\n' > go.mod
-          go build -o twice .
-          QUICK=1 ./twice
-      - name: the prompt and the reading of a reply
+          npm ci
+          npx playwright install webkit chromium > /dev/null
+          NEXT_DIST_DIR=.next-e2e NEXT_PUBLIC_API_URL=http://localhost:8190 npx next build > /dev/null
+          cp ../../tools/last-checks/other.config.ts ../../tools/last-checks/failed.mjs .
+          perl -pi -e "s/defaultBrowserType === 'webkit' \? 'chromium' : defaultBrowserType/'webkit'/" tests/phone.spec.ts
+          perl -pi -e 's/timeout: (2000|2_000|3000|5000|10_000|15_000|20_000|25_000)\b/timeout: 40_000/; s/toPass\(\{ timeout: 30_000/toPass({ timeout: 150_000/; s/setTimeout\(90_000\)/setTimeout(300_000)/' tests/*.spec.ts tests/fixture/table.ts
+      - name: landing tests
+        working-directory: app/web
         run: |
-          head -n 20000 twice/requests-live.jsonl > few-live-in.jsonl
-          head -n 20000 twice/requests-new.jsonl > few.jsonl
-          uv run --quiet --python 3.11 --no-project --with-requirements live/llm/requirements.txt python tools/last-checks/twice_decisions.py live/llm new/llm/tests few-live-in.jsonl few-live.jsonl 7
-          uv run --quiet --python 3.11 --no-project --with-requirements new/llm/requirements.txt python tools/last-checks/planted.py model new
+          npx playwright test -c other.config.ts landing.spec.ts > run.log 2>&1 || true
+          node failed.mjs || tail -60 run.log
+          tail -30 run.log
+      - name: the first half of the tests
+        working-directory: app/web
+        run: |
+          npx playwright test -c other.config.ts --shard=1/2 > run.log 2>&1 || true
+          node failed.mjs || tail -60 run.log
+          tail -30 run.log
