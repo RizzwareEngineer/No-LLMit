@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { TimelinePayload } from '../src/lib/contract';
-import { engineSnapshot, engineStats, routeToFrozenEngine, routeToStatsEngine, settled, clickStats, clickTile } from './fixture/table';
+import { engineSnapshot, engineStats, routeToFrozenEngine, routeToStatsEngine, clickStats, clickTile, openTile } from './fixture/table';
 import { FROZEN_URL, STATS_ENGINE_URL } from './fixture/ports';
 import { CARD_COLUMNS } from '../src/components/profiles/columns';
 import { PLAY_MS } from '../src/components/replay/replay';
@@ -23,8 +23,8 @@ test('Replay plays Trends, Profiles and Matchups together over PLAY_MS, pauses, 
   await clickStats(page);
   await expect(bar(page).getByRole('button', { name: 'Replay', exact: true })).toBeEnabled({ timeout: 20_000 });
   await clickTile(page, '#stats-panel');
-  await expect.poll(async () => { await page.clock.runFor(100); return page.locator('.stats-room[data-glide]').count(); }).toBe(0);
   await expect(page.locator('#stats-panel')).toBeFocused();
+  await expect.poll(async () => { await page.clock.runFor(100); return page.locator('.stats-room[data-glide]').count(); }).toBe(0);
   await bar(page).getByRole('button', { name: 'Replay', exact: true }).click();
   await expect(bar(page)).toContainText(`of ${hands.toLocaleString('en-US')}`);
   await expect(bar(page).locator('[data-stats-live]')).toHaveText('Exit replay');
@@ -97,8 +97,7 @@ test('with a timeline older than the statistics, Replay asks for it again, and p
   await expect(slider).toHaveAttribute('aria-valuetext', `Hand ${hands} of ${hands}`);
   expect(await count(page)).toBe(hands);
   const matchups = page.locator('#pairwise-panel');
-  await clickTile(page, '#pairwise-panel');
-  await settled(page);
+  await openTile(page, '#pairwise-panel');
   await matchups.getByRole('button', { name: 'All tables' }).click();
   await expect(matchups).toContainText(`over ${hands} hands together`);
   await expect.poll(() => page.locator('#stats-panel table tbody tr').evaluateAll(rows => Math.max(...rows.map(r => Number(r.children[1]?.textContent) || 0)))).toBe(hands);

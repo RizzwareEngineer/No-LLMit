@@ -120,6 +120,11 @@ export const sizesOf = (page: Page, selector: string) => page.locator(selector).
 export const clickStats = (page: Page) => page.getByRole('button', { name: 'Stats', exact: true }).first().click();
 export const clickTile = (page: Page, panel: string) => page.locator(panel).click({ position: { x: 30, y: 20 }, scroll: 'none' });
 export const settled = (page: Page) => expect(page.locator('.stats-room[data-glide]')).toHaveCount(0);
+export async function openTile(page: Page, panel: string) {
+  await clickTile(page, panel);
+  await expect(page.locator(panel)).toBeFocused();
+  await settled(page);
+}
 export const overview = (page: Page) => page.getByRole('link', { name: /^Table / });
 export const dpad = (page: Page) => page.getByRole('group', { name: 'Neighbour tables' });
 export const allTables = (page: Page) => dpad(page).getByRole('button', { name: 'All tables' });

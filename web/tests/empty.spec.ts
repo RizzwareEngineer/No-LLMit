@@ -1,23 +1,17 @@
 import { expect, test, type Page } from '@playwright/test';
 import { EMPTY_ENGINE_URL, STATS_ENGINE_URL } from './fixture/ports';
-import { engineSnapshot, engineStats, DEFAULT_TABLE, routeToEmptyEngine, routeToStatsEngine, settled, clickStats, clickTile } from './fixture/table';
+import { engineSnapshot, engineStats, DEFAULT_TABLE, routeToEmptyEngine, routeToStatsEngine, settled, clickStats, openTile } from './fixture/table';
 
 const NO_HANDS = 'No hands played yet.';
 const dialog = (page: Page) => page.locator('dialog[open]');
 const trends = (page: Page) => page.locator('#race-panel');
 const seatedAt = async (engine: string) => (await engineSnapshot(engine)).tables[DEFAULT_TABLE].state.players.map(p => p.name);
-const openTrends = async (page: Page) => {
-  await clickTile(page, '#race-panel');
-  await settled(page);
-  await expect(trends(page)).toBeFocused();
-};
 const showStats = async (page: Page) => {
   await clickStats(page);
   await expect.poll(() => page.locator('#stats').evaluate(e => Math.abs(e.getBoundingClientRect().top))).toBeLessThan(1);
 };
 const openFromMatchups = async (page: Page, name: string) => {
-  await clickTile(page, '#pairwise-panel');
-  await settled(page);
+  await openTile(page, '#pairwise-panel');
   await page.locator(`#pairwise-panel [data-row-name][data-model="${name}"]`).click();
 };
 const names = async (page: Page, name: string) => {
@@ -32,7 +26,7 @@ test('before the first hand, Trends says that no hand has been played, small and
   await page.goto('/');
   await showStats(page);
   await expect(trends(page).getByText(NO_HANDS)).toBeVisible();
-  await openTrends(page);
+  await openTile(page, '#race-panel');
   await expect(trends(page).getByText(NO_HANDS)).toBeVisible();
   await page.keyboard.press('Escape');
   await settled(page);
@@ -57,7 +51,7 @@ test('with hands played, filters that leave no model say so', async ({ page }) =
   await page.goto('/');
   await showStats(page);
   await expect(page.locator('#race-panel [data-pill]').first()).toBeVisible({ timeout: 20_000 });
-  await openTrends(page);
+  await openTile(page, '#race-panel');
   await trends(page).getByRole('button', { name: 'Proprietary', exact: true }).click();
   await trends(page).getByRole('button', { name: 'Meta', exact: true }).click();
   await expect(trends(page).getByText('No model matches these filters.')).toBeVisible();
