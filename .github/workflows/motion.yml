@@ -80,9 +80,10 @@ jobs:
   play:
     needs: [record, build]
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     strategy:
       fail-fast: false
+      max-parallel: 14
       matrix:
         scene: [table-start, table-late, table-switches, table-small, table-wide, tables, tables-small, stats, stats-small, trends, replay, models, about-how, about-why, about-why-small, about-next, phone-table, phone-switches, phone-stats, phone-about, tablet-table, tablet-stats]
     steps:
@@ -116,11 +117,16 @@ jobs:
           SHELL_BIN=$(find ~/.cache/ms-playwright -type f \( -name chrome-headless-shell -o -name headless_shell \) | head -1)
           export SHELL_BIN
           echo "$SHELL_BIN"
-          node motion/play.mjs "${{ matrix.scene }}" /tmp/recording.json /tmp/out new=http://localhost:3401 again=http://localhost:3401 late=http://localhost:3401@16 old=http://localhost:3402 base=http://localhost:3403
+          export SHOT_EVERY=1
+          node motion/play.mjs "${{ matrix.scene }}" /tmp/recording.json /tmp/out new=http://localhost:3401 again=http://localhost:3401 late=http://localhost:3401@160 old=http://localhost:3402 base=http://localhost:3403
       - name: compare
         run: |
-          node motion/compare.mjs "${{ matrix.scene }}" /tmp/out web new-again new-late new-old new-base
+          df -h /tmp | tail -1
+          mkdir -p /tmp/said
+          printf '%s\n' new-again new-late new-old old-new new-base base-new | xargs -P 4 -I{} sh -c 'node motion/nearby.mjs "${{ matrix.scene }}" /tmp/out web {} > /tmp/said/{}.txt 2>&1 || echo "{} broke off" >> /tmp/said/{}.txt'
+          for p in new-again new-late new-old old-new new-base base-new; do cat "/tmp/said/$p.txt"; done
           rm -rf /tmp/out/pictures
+          if grep 'broke off' /tmp/said/*.txt; then exit 1; fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
