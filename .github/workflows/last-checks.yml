@@ -8,58 +8,62 @@ permissions:
   contents: read
 
 concurrency:
-  group: last-checks-rules
+  group: last-checks-phone
   cancel-in-progress: true
 
 env:
   NEW: 0b68d201a71144a5d09369450ebcb61be9ac616d
   MAIN: 81b90e9e7c2b68184a21ab35aa46e8baaa4cf6f1
+  NEXT_TELEMETRY_DISABLED: "1"
 
 jobs:
-  twice:
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
+  phone:
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        on: [ubuntu-latest, macos-latest]
+        state: [new, main]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           path: tools
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: ${{ env.MAIN }}
-          path: live
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          ref: ${{ env.NEW }}
-          path: new
+          ref: ${{ matrix.state == 'new' && env.NEW || env.MAIN }}
+          path: app
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
         with:
-          go-version-file: new/engine/go.mod
+          go-version-file: app/engine/go.mod
           cache: false
       - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86
         with:
           enable-cache: false
-      - name: the rules and what a model is asked
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+      - name: install and build
+        working-directory: app/web
         run: |
-          mkdir -p twice/live twice/new
-          for v in live new; do
-            cp -r $v/engine/. twice/$v/
-            rm -rf twice/$v/go.mod twice/$v/main.go twice/$v/cmd
-            find twice/$v -name '*_test.go' -delete
-            find twice/$v -name '*.go' -print0 | xargs -0 perl -pi -e "s#github.com/rizzwareengineer/no-LLMit/engine/#twice/$v/#g"
-            cp tools/last-checks/twice_${v}_api.go.txt twice/$v/api/twice.go
-            cp tools/last-checks/twice_stats.go.txt twice/$v/stats/twice.go
-          done
-          cp tools/last-checks/twice_main.go.txt twice/main.go
-          cd twice
-          printf 'module twice\n\ngo 1.25\n' > go.mod
-          go build -o twice .
-          ./twice
-      - name: the prompt and the reading of a reply
-        if: always()
+          npm ci
+          npx playwright install ${{ matrix.on == 'ubuntu-latest' && '--with-deps' || '' }} webkit chromium > /dev/null
+          NEXT_DIST_DIR=.next-e2e NEXT_PUBLIC_API_URL=http://localhost:8190 npx next build > /dev/null
+          cp ../../tools/last-checks/phone.config.ts .
+          cp ../../tools/last-checks/phone-where.spec.ts tests/
+      - name: where the phone page rests
+        working-directory: app/web
         run: |
-          for v in live new; do
-            uv run --quiet --python 3.11 --no-project --with-requirements $v/llm/requirements.txt python tools/last-checks/twice_decisions.py $v/llm new/llm/tests twice/requests-$v.jsonl decisions-$v.jsonl 7 &
+          for engine in webkit chromium; do
+            ENGINE=$engine npx playwright test -c phone.config.ts phone-where.spec.ts > phone.log 2>&1 || true
+            mv phone "phone-$engine" || true
+            echo "== $engine"
+            grep PHONE phone.log || tail -40 phone.log
+            tail -4 phone.log
           done
-          wait
-          python3 tools/last-checks/twice_compare.py decisions-live.jsonl decisions-new.jsonl
-          for f in prompts.py; do diff <(cd live/llm && uv run --quiet --python 3.11 --no-project --with-requirements requirements.txt python -c 'import prompts; print(prompts.system_prompt)') <(cd new/llm && uv run --quiet --python 3.11 --no-project --with-requirements requirements.txt python -c 'import prompts; print(prompts.system_prompt)') && echo "the system prompt is the same"; done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: phone-${{ matrix.state }}-${{ matrix.on }}
+          path: app/web/phone-*/*.png
+          retention-days: 3
+          if-no-files-found: ignore
