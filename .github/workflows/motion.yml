@@ -1,4 +1,4 @@
-name: motion
+name: drift
 
 on:
   push:
@@ -8,136 +8,41 @@ permissions:
   contents: read
 
 concurrency:
-  group: motion
+  group: drift
   cancel-in-progress: true
 
 env:
   NEW: cb766e41dad4064cd0448d611ac3e6d75e3d5b71
   LIVE: 81b90e9e7c2b68184a21ab35aa46e8baaa4cf6f1
-  NEXT_TELEMETRY_DISABLED: "1"
 
 jobs:
-  record:
+  drift:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           fetch-depth: 0
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
-        id: kept
-        with:
-          path: /tmp/recordings
-          key: motion-pair-${{ hashFiles('motion/record.mjs', 'motion/pair.mjs', 'motion/service.py', 'motion/align.mjs') }}-${{ env.NEW }}
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        if: steps.kept.outputs.cache-hit != 'true'
         with:
           node-version: "22"
-      - if: steps.kept.outputs.cache-hit != 'true'
-        run: |
-          mkdir -p /tmp/trees
-          git worktree add --detach /tmp/trees/new "$NEW"
-          git worktree add --detach /tmp/trees/live "$LIVE"
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
-        if: steps.kept.outputs.cache-hit != 'true'
         with:
           go-version: "1.27.5"
           cache: false
       - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86
-        if: steps.kept.outputs.cache-hit != 'true'
-      - if: steps.kept.outputs.cache-hit != 'true'
-        run: |
-          mkdir -p /tmp/work /tmp/recordings
-          node motion/pair.mjs /tmp/trees/new /tmp/trees/live /tmp/work /tmp/recordings || { tail -20 /tmp/work/*/engine.log; exit 1; }
-          node --experimental-strip-types --no-warnings motion/align.mjs /tmp/trees/new /tmp/trees/live /tmp/recordings
-          rm /tmp/recordings/*.raw.json
-      - run: ls -la /tmp/recordings
-
-  build:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          fetch-depth: 0
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
-        id: kept
-        with:
-          path: /tmp/sites
-          key: motion-pair-sites-1-${{ env.NEW }}-${{ env.LIVE }}
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        if: steps.kept.outputs.cache-hit != 'true'
-        with:
-          node-version: "22"
-      - if: steps.kept.outputs.cache-hit != 'true'
-        run: |
-          build() {
-            git worktree add --detach "/tmp/trees/$1" "$2"
-            (cd "/tmp/trees/$1/web" && npm ci --no-audit --no-fund && NEXT_PUBLIC_API_URL=http://localhost:8190 npx next build) > "/tmp/$1-build.log" 2>&1 || { tail -60 "/tmp/$1-build.log"; return 1; }
-            mkdir -p "/tmp/sites/$1"
-            rm -rf "/tmp/trees/$1/web/.next/cache"
-            cp -r "/tmp/trees/$1/web/"{.next,public,package.json,package-lock.json,next.config.ts,tsconfig.json} "/tmp/sites/$1/"
-          }
-          mkdir -p /tmp/trees
-          build new "$NEW"
-          build live "$LIVE"
-          du -sh /tmp/sites/*
-
-  play:
-    needs: [record, build]
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      max-parallel: 14
-      matrix:
-        scene: [frames, table-start, table-late, table-switches, table-small, table-wide, tables, tables-small, stats, stats-small, trends, replay, models, about-how, about-why, about-why-small, about-next, phone-table, phone-switches, phone-stats, phone-about, tablet-table, tablet-stats]
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - run: npm ci && npx playwright install --with-deps --only-shell chromium
-        working-directory: web
-      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
-        with:
-          path: /tmp/recordings
-          key: motion-pair-${{ hashFiles('motion/record.mjs', 'motion/pair.mjs', 'motion/service.py', 'motion/align.mjs') }}-${{ env.NEW }}
-          fail-on-cache-miss: true
-      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
-        with:
-          path: /tmp/sites
-          key: motion-pair-sites-1-${{ env.NEW }}-${{ env.LIVE }}
-          fail-on-cache-miss: true
-      - name: serve
-        run: |
-          for side in new live; do (cd "/tmp/sites/$side" && npm ci --no-audit --no-fund > /dev/null); done
-          (cd /tmp/sites/new && exec npx next start -p 3401) > /tmp/new.log 2>&1 &
-          (cd /tmp/sites/live && exec npx next start -p 3402) > /tmp/live.log 2>&1 &
-          for p in 3401 3402; do curl -fsS --retry 30 --retry-delay 1 --retry-connrefused -o /dev/null "http://localhost:$p/"; done
-      - name: frames
-        if: matrix.scene == 'frames'
-        run: node motion/frames.mjs web 5 new=http://localhost:3401#/tmp/recordings/new.json live=http://localhost:3402#/tmp/recordings/live.json | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: play
-        if: matrix.scene != 'frames'
-        run: |
-          SHELL_BIN=$(find ~/.cache/ms-playwright -type f \( -name chrome-headless-shell -o -name headless_shell \) | head -1)
-          export SHELL_BIN SHOT_EVERY=1
-          R=/tmp/recordings
-          node motion/play.mjs "${{ matrix.scene }}" /tmp/out "new=http://localhost:3401#$R/new.json" "again=http://localhost:3401#$R/new.json" "late=http://localhost:3401@160#$R/new.json" "live=http://localhost:3402#$R/live.json"
-      - name: compare
-        if: matrix.scene != 'frames'
-        run: |
-          mkdir -p /tmp/said
-          printf '%s\n' new-again new-late new-live live-new | xargs -P 4 -I{} sh -c 'node motion/nearby.mjs "${{ matrix.scene }}" /tmp/out web {} > /tmp/said/{}.txt 2>&1 || echo "{} broke off" >> /tmp/said/{}.txt'
-          for p in new-again new-late new-live live-new; do cat "/tmp/said/$p.txt"; done
-          rm -rf /tmp/out/pictures
-          if grep 'broke off' /tmp/said/*.txt; then exit 1; fi
+          enable-cache: false
+      - run: |
+          mkdir -p /tmp/trees /tmp/work /tmp/recordings
+          git worktree add --detach /tmp/trees/new "$NEW"
+          git worktree add --detach /tmp/trees/live "$LIVE"
+          node motion/pair.mjs /tmp/trees/new /tmp/trees/live /tmp/work /tmp/recordings > /tmp/pair.log 2>&1 || { tail -40 /tmp/pair.log; exit 1; }
+          cp /tmp/work/new/engine.log /tmp/recordings/new-engine.log
+          cp /tmp/work/live/engine.log /tmp/recordings/live-engine.log
+          grep -v INFO /tmp/pair.log | tail -20
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always() && matrix.scene != 'frames'
         with:
-          name: motion-${{ matrix.scene }}
-          path: /tmp/out
+          name: raw
+          path: /tmp/recordings
           retention-days: 3
