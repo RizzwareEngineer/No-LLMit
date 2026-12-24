@@ -22,7 +22,7 @@ test('the phone layout shows the same engine state of the default table, and a s
 test('on a phone, the seats and the cards are drawn at the sizes that place them on the oval', async ({ page }) => {
   await routeToFrozenEngine(page);
   await page.goto('/');
-  const seats = 'section[data-screen] [data-oval] [data-seat]';
+  const seats = 'section[aria-label="Live table"] [data-oval] [data-seat]';
   await expect.poll(() => sizesOf(page, `${seats} [data-hole] [role=img]`)).toEqual([`${CARD.phone.w}x${CARD.phone.h}`]);
   await expect(page.locator(`${seats} [data-model]`)).toHaveCount(SEAT_SPOTS.length);
   expect(await sizesOf(page, `${seats} [data-model]`)).toEqual([`${LOGO}x${LOGO}`]);

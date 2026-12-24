@@ -1,15 +1,15 @@
-"use client";
+'use client';
 
-import { useRef, useState } from "react";
-import LLMLogo from "@/components/LLMLogo";
-import TypewriterText from "./TypewriterText";
-import { type SpokenMove, spokenMove } from "./reasoning";
-import { clockColor, useClockDraw } from "./useSecondsDraw";
-import { useBigBlind } from "@/lib/amounts";
-import { formatAmount } from "@/lib/format";
-import { useFillIn } from "@/lib/boxes";
-import { CAPTION_H, REASON_H } from "@/lib/stageFit";
-import type { Clock, DisplayState } from "@/lib/stream";
+import { useRef, useState } from 'react';
+import LLMLogo from '@/components/LLMLogo';
+import TypewriterText from './TypewriterText';
+import { type SpokenMove, spokenMove } from './reasoning';
+import { clockColor, useClockDraw } from './useSecondsDraw';
+import { useBigBlind } from '@/lib/amounts';
+import { formatAmount } from '@/lib/format';
+import { useFillIn } from '@/lib/boxes';
+import { CAPTION_H, REASON_H } from '@/lib/stageFit';
+import type { Clock, DisplayState } from '@/lib/stream';
 
 interface ReasoningPanelProps {
   displayState: DisplayState | null;

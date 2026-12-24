@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useReducer, useState } from 'react';
 import { NO_OVERVIEW, hasOverview, tableOnStage, targetOf, wayAfter } from './overviewMachine';
 import { type TableView, runningTables } from '@/lib/stream';
-import { clearFocus, defaultTableOf, useFocusParam, useTablesOverview } from '@/lib/tableSwitches';
+import { closeTable, defaultTableOf, useOpenTable, useTablesOverview } from '@/lib/openTable';
 
 function useLastKey(key: string | null) {
   const [last, setLast] = useState(key);
@@ -10,7 +10,7 @@ function useLastKey(key: string | null) {
 }
 
 export function useWay(tables: TableView[], desk: boolean) {
-  const param = useFocusParam(), wantsOverview = useTablesOverview();
+  const param = useOpenTable(), wantsOverview = useTablesOverview();
   const running = useMemo(() => runningTables(tables).map(t => t.key), [tables]);
   const first = defaultTableOf(running), target = targetOf(param, running) ?? (wantsOverview ? null : first);
   const wanted = desk && tables.length > 1, landing = !param && !wantsOverview;
@@ -21,7 +21,7 @@ export function useWay(tables: TableView[], desk: boolean) {
   useLayoutEffect(() => change(wish), [way, wish]);
   const on = hasOverview(way), stageKey = useLastKey(on ? tableOnStage(way) : param);
   useEffect(() => {
-    if (on && param && running.length && !running.includes(param)) clearFocus();
+    if (on && param && running.length && !running.includes(param)) closeTable();
   }, [on, param, running]);
   return { way, change, target, stageKey, tableKey: stageKey ?? first };
 }

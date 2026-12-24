@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { DEFAULT_TABLE, expectedTable, frozenSnapshot, readTable, routeToFrozenEngine } from './fixture/table';
+import { DEFAULT_TABLE, expectedTable, frozenSnapshot, readTable, routeToFrozenEngine, clickStats } from './fixture/table';
 
 const KNOWN = ['color-contrast'];
 
@@ -26,7 +26,7 @@ test('the landing, Stats and About have no serious or critical accessibility vio
   await expect(sound).toHaveAccessibleName(name);
   await sound.click();
   await expect(sound).toHaveAttribute('aria-pressed', String(pressed));
-  await page.getByRole('button', { name: 'Stats', exact: true }).click();
+  await clickStats(page);
   await expect(page.getByRole('heading', { name: 'Trends' }).first()).toBeInViewport();
   expect(await seriousViolations(page, '#stats'), 'Stats').toEqual([]);
   await page.locator('[data-about-pill]').first().click();

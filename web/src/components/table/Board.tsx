@@ -1,9 +1,9 @@
-"use client";
+'use client';
 
-import { motion } from "motion/react";
-import Card from "./Card";
-import { BOARD_DROP, BOARD_MS, type BoardFrame, type SlotPhase } from "./boardDeal";
-import { CARD, boxStyle } from "@/lib/tableSizes";
+import { motion } from 'motion/react';
+import Card from './Card';
+import { BOARD_DROP, BOARD_MS, type BoardFrame, type SlotPhase } from './boardDeal';
+import { CARD, boxStyle } from '@/lib/tableSizes';
 
 const HALF = BOARD_MS.flip / 2000;
 

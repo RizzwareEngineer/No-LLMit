@@ -1,6 +1,7 @@
-"use client";
+'use client';
 
-import { useState, useEffect, useLayoutEffect, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import { prefersReducedMotion } from '@/lib/layout';
 
 export const typingMs = (chars: number, pace?: number) => (pace && pace > 0 ? pace : 1) * Math.min(25, 15000 / Math.max(chars, 1));
 
@@ -21,8 +22,8 @@ let began: { key: string; at: number } | null = null;
 export default function TypewriterText({ text, turn, whole = false, pace }: TypewriterTextProps) {
   const full = text.trim();
   const [start] = useState(() => {
-    if (typeof window === "undefined") return 0;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return full.length + 1;
+    if (typeof window === 'undefined') return 0;
+    if (prefersReducedMotion()) return full.length + 1;
     if (whole) { began = { key: turn, at: -1e9 }; return full.length + 1; }
     const now = performance.now(), at = typedSoFar(full, turn, began, now, pace);
     if (at === 0) began = { key: turn, at: now };

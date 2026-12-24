@@ -32,7 +32,7 @@ describe('the key of a turn', () => {
   });
 });
 
-describe("the reason a view change lands on", () => {
+describe('the reason a view change lands on', () => {
   it('draws the reason already on screen whole after a view change, types one that arrives later or after a load of ?t, and keeps the note while the stage stays', () => {
     let seen: ViewReason = { key: 'a', reason: null };
     seen = viewReasonOf(seen, true, 'b', true, '4:2|fold');

@@ -1,9 +1,9 @@
-"use client";
+'use client';
 
-import { useEffect, useLayoutEffect, useReducer } from "react";
-import { boardAfter, boardFrame, boardSounds, nextChange, settledBoard, stepTo } from "./boardDeal";
-import { playSound } from "@/lib/sound";
-import { onScreen, rootOf } from "./onScreen";
+import { useEffect, useLayoutEffect, useReducer } from 'react';
+import { boardAfter, boardFrame, boardSounds, nextChange, settledBoard, stepTo } from './boardDeal';
+import { playSound } from '@/lib/sound';
+import { onScreen, rootOf } from './onScreen';
 
 export function useBoardDeal(cards: string[], hand: string, { animate, ended }: { animate: boolean; ended: boolean }, anchor: React.RefObject<HTMLElement | null>) {
   const [last, change] = useReducer(boardAfter, null, () => settledBoard(hand, cards));
@@ -21,7 +21,7 @@ export function useBoardDeal(cards: string[], hand: string, { animate, ended }: 
     if (!steps.length) return;
     const next = nextChange(steps, now), wait = next === Infinity ? 0 : Math.max(0, next - performance.now());
     const timer = setTimeout(() => {
-      const at = stepTo(now, performance.now(), next, document.hidden);
+      const at = stepTo(next, performance.now(), document.hidden);
       if (onScreen(rootOf(anchor))) boardSounds(steps, now, at).forEach(playSound);
       change({ kind: 'tick', at });
     }, wait);

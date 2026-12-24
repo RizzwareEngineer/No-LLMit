@@ -1,8 +1,8 @@
 'use client'
 
 import { Club, Diamond, Heart, Spade } from '@phosphor-icons/react';
-import { motion } from "motion/react"
-import { CARD, boxStyle } from "@/lib/tableSizes";
+import { motion } from 'motion/react'
+import { CARD, boxStyle } from '@/lib/tableSizes';
 
 interface CardProps {
   value: string;

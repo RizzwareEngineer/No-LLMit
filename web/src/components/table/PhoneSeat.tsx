@@ -1,19 +1,19 @@
-"use client";
+'use client';
 
-import { memo } from "react";
-import AllInPlate from "./AllInPlate";
-import ClockRing from "./ClockRing";
-import HoleCards from "./HoleCards";
-import { type Seat, chanceText } from "./seats";
-import { useFirstFillIn } from "./useFirstFillIn";
-import { useBigBlind } from "@/lib/amounts";
-import { formatAmount } from "@/lib/format";
-import { logoFile, seatTag } from "@/lib/families";
-import { CHIP, CHIP_TOP, LOGO, SEAT_SPOTS, TEXT_BOX, bubbleAt, seatPlace } from "./phonePlaces";
-import { positionOf } from "@/lib/positions";
-import { SPACE } from "@/lib/spacing";
-import type { Clock } from "@/lib/stream";
-import { CARD } from "@/lib/tableSizes";
+import { memo } from 'react';
+import AllInPlate from './AllInPlate';
+import ClockRing from './ClockRing';
+import HoleCards from './HoleCards';
+import { type Seat, chanceText } from './seats';
+import { useFirstFillIn } from './useFirstFillIn';
+import { useBigBlind } from '@/lib/amounts';
+import { formatAmount } from '@/lib/format';
+import { logoFile, seatTag } from '@/lib/families';
+import { CHIP, CHIP_TOP, LOGO, SEAT_SPOTS, TEXT_BOX, bubbleAt, seatPlace } from './phonePlaces';
+import { positionOf } from '@/lib/positions';
+import { SPACE } from '@/lib/spacing';
+import type { Clock } from '@/lib/stream';
+import { CARD } from '@/lib/tableSizes';
 
 export const LOGO_RIM = 'border-2 border-ink shadow-logo!';
 

@@ -4,7 +4,7 @@ import { devices, expect, test, type BrowserContextOptions, type Page } from '@p
 import { stopOf, whyBeats, whyHands } from '../../src/components/about/whyReplay';
 import { ENGINE_URL, STATS_ENGINE_URL } from '../fixture/ports';
 import { frameOf } from '../fixture/rows';
-import { DEFAULT_TABLE, type Snapshot, cardName, expectedTable, finishedHand, frozenAction, frozenSnapshot, openAbout, openAboutTab, readPnl, readTable, routeToFrozenEngine, routeToStatsEngine, tableName, allTables, overview, settled } from '../fixture/table';
+import { DEFAULT_TABLE, type Snapshot, cardName, expectedTable, finishedHand, frozenAction, frozenSnapshot, openAbout, openAboutTab, readPnl, readTable, routeToFrozenEngine, routeToStatsEngine, tableName, allTables, overview, settled, clickStats } from '../fixture/table';
 
 const OUT = path.resolve(process.env.PROOF_OUT ?? path.join(__dirname, '..', '..', 'proof-out'));
 const FIXED_TIME = '2026-01-01T12:00:00.000Z';
@@ -111,7 +111,7 @@ async function openStats(page: Page) {
   await routeToStatsEngine(page);
   await page.goto('/');
   await expect(page.locator('#race-panel')).toBeAttached();
-  await page.getByRole('region', { name: 'Live table' }).getByRole('button', { name: 'Stats', exact: true }).click();
+  await clickStats(page);
   await expect(page.locator('[data-desk-bar] [aria-current="page"]')).toHaveAttribute('data-bar-item', 'stats');
   await expect(page.locator('#race-panel [data-pill]').first()).toBeInViewport();
   await settled(page);

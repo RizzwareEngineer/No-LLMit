@@ -1,10 +1,10 @@
-"use client";
+'use client';
 
-import { memo } from "react";
-import { motion } from "motion/react";
-import { RIFFLE } from "@/lib/sound";
-import { CARD, boxStyle } from "@/lib/tableSizes";
-import type { DeckPhase } from "./flights";
+import { memo } from 'react';
+import { motion } from 'motion/react';
+import { RIFFLE } from '@/lib/sound';
+import { CARD, boxStyle } from '@/lib/tableSizes';
+import type { DeckPhase } from './flights';
 
 export default function Deck({ phase, size }: { phase: DeckPhase; size: 'phone' | 'desk' }) {
   const spread = Math.round((34 * CARD[size].w) / 44);

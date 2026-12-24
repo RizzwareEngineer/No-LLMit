@@ -1,16 +1,17 @@
-"use client";
+'use client';
 
-import { memo } from "react";
-import { motion } from "motion/react";
-import { CaretDown, CaretUp } from "@phosphor-icons/react";
-import LLMLogo from "@/components/LLMLogo";
-import type { PlayerStatePayload } from "@/lib/contract";
-import { useAmountTexts, useBigBlind } from "@/lib/amounts";
-import { formatAmount } from "@/lib/format";
-import { Held } from "@/components/ui";
-import { useRememberedBox } from "@/lib/boxes";
-import { netColor } from "@/lib/stats";
-import FitName from "@/components/FitName";
+import { memo } from 'react';
+import { motion } from 'motion/react';
+import { CaretDown, CaretUp } from '@phosphor-icons/react';
+import LLMLogo from '@/components/LLMLogo';
+import type { PlayerStatePayload } from '@/lib/contract';
+import { useAmountTexts, useBigBlind } from '@/lib/amounts';
+import { formatAmount } from '@/lib/format';
+import { Held } from '@/components/ui';
+import { useRememberedBox } from '@/lib/boxes';
+import { netColor } from '@/lib/stats';
+import { SEATS } from '@/lib/tables';
+import FitName from '@/components/FitName';
 import { rankByWinnings } from '@/lib/sorting';
 
 export default memo(ProfitsAndLosses);
@@ -67,7 +68,7 @@ function RankingItem({ player, rank }: { player: PlayerStatePayload; rank: numbe
 function Placeholder() {
   return (
     <ol aria-hidden className="flex flex-col divide-y divide-black/10">
-      {Array.from({ length: 9 }, (_, i) => (
+      {Array.from({ length: SEATS }, (_, i) => (
         <li key={i} className="flex flex-row items-center gap-s1 px-s4 py-s2">
           <span className="text-body min-w-3.5 font-bold tabular-nums shrink-0 text-muted">{i + 1}.</span>
           <span className="size-[18px] shrink-0 rounded bg-black/5" />

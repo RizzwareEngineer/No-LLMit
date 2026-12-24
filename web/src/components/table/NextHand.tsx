@@ -1,9 +1,9 @@
-"use client";
+'use client';
 
-import { useRef } from "react";
-import { CircleNotch } from "@phosphor-icons/react";
-import { useSecondsDraw } from "./useSecondsDraw";
-import { arrivedDealAt } from "@/lib/stream";
+import { useRef } from 'react';
+import { CircleNotch } from '@phosphor-icons/react';
+import { useSecondsDraw } from './useSecondsDraw';
+import { arrivedDealAt } from '@/lib/stream';
 
 export default function NextHand({ dealAt, boxed = false }: { dealAt: number; boxed?: boolean }) {
   const line = useRef<HTMLElement>(null), left = useRef<HTMLSpanElement>(null);

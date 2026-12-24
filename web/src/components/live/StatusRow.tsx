@@ -1,20 +1,20 @@
-"use client";
+'use client';
 
-import { useLayoutEffect, useRef, useState } from "react";
-import { flushSync } from "react-dom";
-import LiveDot from "./LiveDot";
-import { type Status, stakesOf, watchingText } from "./status";
-import SoundToggle from "./SoundToggle";
-import UnitToggle from "./UnitToggle";
-import { Held } from "@/components/ui";
-import { useFillIn, useRememberedBox } from "@/lib/boxes";
-import { stakesText } from "@/lib/format";
-import { prefersReducedMotion } from "@/lib/layout";
-import { type Way, hasOverview, textSeen, zoomOf } from "@/components/overview/overviewMachine";
-import { TEXT_IN_MS, TEXT_OUT_MS, unitBoxAttr } from "@/components/overview/stageUnit";
-import type { TableView } from "@/lib/stream";
-import { elapsedClock } from "@/lib/time";
-import { EASE } from "@/lib/tokens";
+import { useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import LiveDot from './LiveDot';
+import { type Status, stakesOf, watchingText } from './status';
+import SoundToggle from './SoundToggle';
+import UnitToggle from './UnitToggle';
+import { Held } from '@/components/ui';
+import { useFillIn, useRememberedBox } from '@/lib/boxes';
+import { stakesText } from '@/lib/format';
+import { prefersReducedMotion } from '@/lib/layout';
+import { type Way, hasOverview, textSeen, zoomOf } from '@/components/overview/overviewMachine';
+import { TEXT_IN_MS, TEXT_OUT_MS, unitBoxAttr } from '@/components/overview/stageUnit';
+import type { TableView } from '@/lib/stream';
+import { elapsedClock } from '@/lib/time';
+import { EASE } from '@/lib/tokens';
 
 const RULE = 'h-4 w-px bg-line';
 const handText = ({ gameState }: TableView) => `Hand ${gameState?.handNumber || '0'}`;
@@ -100,7 +100,7 @@ export default function StatusRow({ status, table, tables, way }: { status: Stat
     </div>
   );
   return (
-    <div data-status-row className={`flex-nowrap whitespace-nowrap flex items-center justify-center gap-x-s4 gap-y-s1 [&_button]:relative [&_button]:after:absolute [&_button]:after:inset-x-0 [&_button]:after:-inset-y-1.5 [&_button]:after:content-['']`}>
+    <div data-status-row className={'flex-nowrap whitespace-nowrap flex items-center justify-center gap-x-s4 gap-y-s1 [&_button]:relative [&_button]:after:absolute [&_button]:after:inset-x-0 [&_button]:after:-inset-y-1.5 [&_button]:after:content-[\'\']'}>
       <LiveLabel status={status} />
       {folds ? <Folding way={way}>{handItems}</Folding> : handItems}
     </div>

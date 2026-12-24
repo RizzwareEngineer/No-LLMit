@@ -6,7 +6,7 @@ import { signed } from '../src/lib/format';
 import type { ModelStats } from '../src/lib/stats';
 import { onTable, parse, sampleAt } from '../src/components/replay/timeline';
 import { CROWD_ENGINE_URL, STATS_ENGINE_URL } from './fixture/ports';
-import { engineStats, expectAtRest, routeToCrowdEngine, routeToStatsEngine, settled } from './fixture/table';
+import { engineStats, expectAtRest, routeToCrowdEngine, routeToStatsEngine, settled, clickStats } from './fixture/table';
 
 const chart = (page: Page) => page.getByRole('group', { name: /^bb\/100 over hands played/ });
 const lines = (page: Page) => chart(page).locator('path[fill="none"]:not([stroke-dasharray])');
@@ -41,7 +41,7 @@ async function crowd() {
 async function openTrends(page: Page, routeToEngine = routeToCrowdEngine) {
   await routeToEngine(page);
   await page.goto('/');
-  await page.getByRole('button', { name: 'Stats', exact: true }).click();
+  await clickStats(page);
   await expect(page.getByRole('button', { name: 'Replay', exact: true }).first()).toBeEnabled({ timeout: 20_000 });
   await expect(chart(page).locator('button').first()).toBeVisible();
 }

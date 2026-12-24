@@ -1,9 +1,9 @@
-"use client";
+'use client';
 
-import { useEffect } from "react";
-import { SpeakerHigh, SpeakerSlash } from "@phosphor-icons/react";
-import { isSoundOn, setSoundOn, unlockOnFirstGesture, useSoundOn } from "@/lib/sound";
-import { CONTROL, PILL } from "@/lib/controls";
+import { useEffect } from 'react';
+import { SpeakerHigh, SpeakerSlash } from '@phosphor-icons/react';
+import { isSoundOn, setSoundOn, unlockOnFirstGesture, useSoundOn } from '@/lib/sound';
+import { CONTROL, PILL } from '@/lib/controls';
 
 type Props = Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'title'> & { size: number; title?: (on: boolean) => string };
 

@@ -1,13 +1,13 @@
-"use client";
+'use client';
 
-import type { CSSProperties } from "react";
-import DeskSeat from "./DeskSeat";
-import DeskFelt from "./DeskFelt";
-import { FarContext } from "./StackGlyph";
-import { SEATS_AT } from "./deskPlaces";
-import type { Felt } from "./felt";
-import type { Seat } from "./seats";
-import { FAR_LOGO, SEAT, SEAT_LOGO, TABLE_W, boxStyle } from "@/lib/tableSizes";
+import type { CSSProperties } from 'react';
+import DeskSeat from './DeskSeat';
+import DeskFelt from './DeskFelt';
+import { FarContext } from './StackGlyph';
+import { SEATS_AT } from './deskPlaces';
+import type { Felt } from './felt';
+import type { Seat } from './seats';
+import { FAR_LOGO, SEAT, SEAT_LOGO, TABLE_W, boxStyle } from '@/lib/tableSizes';
 
 const cell = (edges: string) => ({ className: `border-line ${edges}`, style: boxStyle(SEAT) });
 const FAR_SIZES = { '--lod-g': FAR_LOGO.near / SEAT_LOGO, '--lod-f': 1.3, '--lod-b': 1.3, '--lod-bd': '8px', '--lod-pu': '6px' } as CSSProperties;

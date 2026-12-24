@@ -1,9 +1,9 @@
-import { useEffect } from "react";
-import { isSideways, pageKey } from "./keys";
-import { pageBy } from "./pageBy";
-import { isPaging, resnap, scrollsInside } from "./paging";
-import { isPhone } from "@/lib/layout";
-import { screenRoom, wheelPaged, wheelPx, wheelStart, wheelStep } from "./wheel";
+import { useEffect } from 'react';
+import { isSideways, pageKey } from './keys';
+import { pageBy } from './pageBy';
+import { isPaging, resnap, scrollsInside } from './paging';
+import { isPhone } from '@/lib/layout';
+import { screenRoom, wheelPaged, wheelPx, wheelStart, wheelStep } from './wheel';
 
 const TYPED_IN = 'input, select, textarea, [contenteditable], dialog';
 const PRESSED_BY_SPACE = 'button, a, summary, [role=button], [role=checkbox], [role=switch]';

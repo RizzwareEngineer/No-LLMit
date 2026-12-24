@@ -1,5 +1,5 @@
-import Card from "./Card";
-import type { ButtonDetermination } from "@/lib/stream";
+import Card from './Card';
+import type { ButtonDetermination } from '@/lib/stream';
 
 export default function ButtonDraw({ draw, rises, size }: { draw: ButtonDetermination; rises: (card: string) => boolean; size: 'phone' | 'desk' }) {
   return (

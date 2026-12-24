@@ -11,8 +11,7 @@ import { useFillIn } from '@/lib/boxes';
 import { PILL } from '@/lib/controls';
 import { prefersReducedMotion } from '@/lib/layout';
 import { closeTile } from '@/components/paging/tileMoves';
-import { pageTo, useScreen } from '@/components/paging/paging';
-import { approach } from '@/components/paging/screenGate';
+import { pageTo, pageToTop, useScreen } from '@/components/paging/paging';
 import { EASE_CURVE } from '@/lib/tokens';
 
 const NAV_LABEL: Record<BarPlace, string> = { table: 'Tables', stats: 'Stats', about: 'About' };
@@ -23,7 +22,7 @@ function wordmarkFrom(home: DOMRect, bar: DOMRect, zoom: number, scrollY: number
 }
 
 function goTo(item: BarPlace, screen: string) {
-  if (item === 'table') { approach(0); window.scrollTo({ top: 0 }); }
+  if (item === 'table') pageToTop('auto');
   else if (item === 'about' || barPlace(screen) !== 'stats') pageTo(item);
   else if (screen !== 'stats') closeTile();
 }

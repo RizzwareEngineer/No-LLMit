@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { DONATION } from '../src/lib/copy';
-import { DEFAULT_TABLE, addressTrail, expectedTable, frozenSnapshot, readPnl, readTable, routeToFrozenEngine, sortedKeys, tableName, allTables, dpad, overview } from './fixture/table';
+import { DEFAULT_TABLE, addressTrail, expectedTable, frozenSnapshot, readPnl, readTable, routeToFrozenEngine, sortedKeys, tableName, allTables, dpad, overview, clickStats } from './fixture/table';
 
 const address = (page: Page) => { const u = new URL(page.url()); return u.pathname + u.search + u.hash; };
 const escaped = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -70,7 +70,7 @@ test('with only 5/10 running, moving between tables keeps the address at /: the 
   await at(DEFAULT_TABLE);
   expect(address(page)).toBe('/');
   expect(await seen()).toEqual(['/']);
-  await page.getByRole('region', { name: 'Live table' }).getByRole('button', { name: 'Stats', exact: true }).click();
+  await clickStats(page);
   await expect(page.locator('#stats')).toBeInViewport({ ratio: 0.5 });
   await page.reload();
   await at(DEFAULT_TABLE);

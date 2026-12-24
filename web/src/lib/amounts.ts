@@ -1,7 +1,7 @@
-import { createContext, useContext } from "react";
-import { formatAmount, unitValue } from "./format";
-import { rememberedSwitch } from "./rememberedSwitch";
-import { useStore } from "./store";
+import { createContext, useContext } from 'react';
+import { formatAmount, unitValue } from './format';
+import { rememberedSwitch } from './rememberedSwitch';
+import { useStore } from './store';
 
 export const inBB = rememberedSwitch('nollmit:amounts', 'bb', 'chips');
 

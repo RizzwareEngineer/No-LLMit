@@ -1,4 +1,4 @@
-import { checkVisible } from "@/lib/visible";
+import { checkVisible } from '@/lib/visible';
 
 export type Point = { x: number; y: number };
 export type Root = Pick<ParentNode, 'querySelectorAll'>;

@@ -1,14 +1,14 @@
-"use client";
+'use client';
 
-import { useEffect, useId, useRef, useState } from "react";
-import { Info, Lightning, Warning } from "@phosphor-icons/react";
-import { API_URL } from "@/lib/api";
-import type { UsagePayload } from "@/lib/contract";
-import { useFillIn, useRememberedBox } from "@/lib/boxes";
-import { USAGE_HINT } from "@/lib/copy";
-import { grouped } from "@/lib/format";
-import { ERROR, MUTED, WARNING, WARNING_TEXT, WIN } from "@/lib/tokens";
-import { DonateButton, OwnerLine } from "@/components/Donation";
+import { useEffect, useId, useRef, useState } from 'react';
+import { Info, Lightning, Warning } from '@phosphor-icons/react';
+import { API_URL } from '@/lib/api';
+import type { UsagePayload } from '@/lib/contract';
+import { useFillIn, useRememberedBox } from '@/lib/boxes';
+import { USAGE_HINT } from '@/lib/copy';
+import { grouped } from '@/lib/format';
+import { ERROR, MUTED, WARNING, WARNING_TEXT, WIN } from '@/lib/tokens';
+import { DonateButton, OwnerLine } from '@/components/Donation';
 
 const USAGE_POLL_MS = 30_000;
 

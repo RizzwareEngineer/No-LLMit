@@ -1,11 +1,11 @@
-"use client";
+'use client';
 
-import type { CSSProperties } from "react";
-import ChipAmount from "./ChipAmount";
-import { useBigBlind } from "@/lib/amounts";
-import { formatAmount } from "@/lib/format";
-import { topChip } from "./chips";
-import { SPACE } from "@/lib/spacing";
+import type { CSSProperties } from 'react';
+import ChipAmount from './ChipAmount';
+import { useBigBlind } from '@/lib/amounts';
+import { formatAmount } from '@/lib/format';
+import { topChip } from './chips';
+import { SPACE } from '@/lib/spacing';
 
 export default function Bet({ seat, amount, style, phone = false }: { seat: number; amount: number; style: CSSProperties; phone?: boolean }) {
   const bb = useBigBlind();

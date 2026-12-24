@@ -59,7 +59,7 @@ export const nextChange = (steps: readonly DealStep[], now: number) => {
   return next;
 };
 
-export const stepTo = (from: number, wall: number, at: number, unseen = false) => Math.max(from, unseen ? wall : Math.min(wall, at));
+export const stepTo = (next: number, wall: number, unseen: boolean) => (unseen ? Math.max(next, wall) : next);
 
 export type BoardRun = { hand: string; cards: string[]; settled: number; steps: DealStep[]; queued: [from: number, to: number] | null; now: number; instantDeals: number };
 type BoardChange =

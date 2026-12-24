@@ -1,7 +1,7 @@
-"use client";
+'use client';
 
-import { motion } from "motion/react";
-import Card from "./Card";
+import { motion } from 'motion/react';
+import Card from './Card';
 
 const FACE_DOWN = ['', ''];
 

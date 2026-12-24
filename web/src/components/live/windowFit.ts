@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { holdBoxes } from '@/lib/boxes';
+import { BOXES_BEFORE_PAINT } from '@/lib/boxes';
 import { FIT, FIT_ARGS, PHONE, PICTURE_ARGS, fitPicture, pageColumn, stageBox } from '@/lib/layout';
 import { stageScale } from '@/lib/stageFit';
 
@@ -26,7 +26,7 @@ function fitStage(phone: string, box: typeof stageBox, scale: typeof stageScale,
   root.style.setProperty('--sz', String(Math.floor((k < 1 ? w / kp / 1480 : Math.max(0.85, w / kp / 1480)) * kp * 10000) / 10000));
 }
 
-export const BEFORE_PAINT = `(${fitPicture})(${PICTURE_ARGS});(${fitStage})(${FIT_ARGS});(${holdBoxes})(true)`;
+export const BEFORE_PAINT = `(${fitPicture})(${PICTURE_ARGS});(${fitStage})(${FIT_ARGS});${BOXES_BEFORE_PAINT}`;
 
 const fit = () => fitStage(PHONE, stageBox, stageScale, pageColumn, FIT);
 

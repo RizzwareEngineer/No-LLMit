@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import type { CSSProperties } from 'react';
 
 export const SEATS_AT = { top: [0, 1, 2], left: [8, 7], right: [3, 4], bottom: [6, 5] } as const;
 

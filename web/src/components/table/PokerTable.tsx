@@ -1,22 +1,22 @@
-"use client";
+'use client';
 
-import { memo, useRef } from "react";
-import { useReducedMotion } from "motion/react";
-import TableMotion from "./TableMotion";
-import DeskTable from "./DeskTable";
-import PhoneTable from "./PhoneTable";
-import { drawnOf } from "./drawn";
-import { type Felt, collectedOf, winnersOf } from "./felt";
-import { seatsOf } from "./seats";
-import { useBoardDeal } from "./useBoardDeal";
-import { useDeck } from "./useDeck";
-import { useHand } from "./useHand";
-import { useSaid } from "./useSaid";
-import { sameFields } from "@/lib/kept";
-import { useLayout } from "@/lib/layout";
-import type { StatsResponse } from "@/lib/stats";
-import type { TableView } from "@/lib/stream";
-import type { Surface } from "./flights";
+import { memo, useRef } from 'react';
+import { useReducedMotion } from 'motion/react';
+import TableMotion from './TableMotion';
+import DeskTable from './DeskTable';
+import PhoneTable from './PhoneTable';
+import { drawnOf } from './drawn';
+import { type Felt, collectedOf, winnersOf } from './felt';
+import { seatsOf } from './seats';
+import { useBoardDeal } from './useBoardDeal';
+import { useDeck } from './useDeck';
+import { useHand } from './useHand';
+import { useSaid } from './useSaid';
+import { sameFields } from '@/lib/kept';
+import { useLayout } from '@/lib/layout';
+import type { StatsResponse } from '@/lib/stats';
+import type { TableView } from '@/lib/stream';
+import type { Surface } from './flights';
 
 type PokerTableProps = {
   table: TableView;

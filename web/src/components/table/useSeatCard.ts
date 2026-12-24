@@ -1,7 +1,7 @@
-"use client";
+'use client';
 
-import { useCallback, useRef, useState } from "react";
-import { type Point, middleOf } from "./onScreen";
+import { useCallback, useRef, useState } from 'react';
+import { type Point, middleOf } from './onScreen';
 
 export function useSeatCard() {
   const table = useRef<HTMLDivElement>(null);
