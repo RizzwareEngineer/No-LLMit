@@ -5,11 +5,9 @@ import { Pause, Play } from '@phosphor-icons/react';
 import { checkVisible } from '@/lib/visible';
 import { pauseReplay, playReplay, resumeReplay, seekReplay, skipReplay, useReplayHand, useReplayHeld } from './replayPlayer';
 import { Timeline, replayable } from './timeline';
-import { BLUE, MUTED, TEXT } from '@/lib/tokens';
 
 const ROW = 'flex items-center justify-between gap-s3 h-ctl-sm min-w-0 text-body whitespace-nowrap tabular-nums';
-const PILL = 'flex shrink-0 items-center gap-s2 h-ctl-sm rounded-full px-s3 font-semibold bg-white hover:bg-[rgba(55,53,47,0.04)] disabled:opacity-40';
-const PILL_STYLE = { color: TEXT, boxShadow: 'rgba(15, 15, 15, 0.12) 0px 0px 0px 1px, rgba(15, 15, 15, 0.06) 0px 1px 2px' };
+const PILL = 'flex shrink-0 items-center gap-s2 h-ctl-sm rounded-full px-s3 font-semibold bg-white text-ink shadow-pill! hover:bg-wash disabled:opacity-40';
 const fmt = (n: number) => n.toLocaleString('en-US');
 
 function useKeys(replaying: boolean, held: boolean) {
@@ -41,8 +39,7 @@ function PlayButton({ held }: { held: boolean }) {
       data-replay-play
       aria-label={held ? 'Play' : 'Pause'}
       onClick={() => (held ? resumeReplay() : pauseReplay())}
-      className="flex size-6 shrink-0 items-center justify-center rounded-full text-white hover:opacity-90"
-      style={{ background: BLUE }}
+      className="flex size-6 shrink-0 items-center justify-center rounded-full text-white hover:opacity-90 bg-link"
     >
       {held ? <Play size={14} weight="fill" aria-hidden /> : <Pause size={14} weight="fill" aria-hidden />}
     </button>
@@ -67,9 +64,9 @@ function Scrubber({ hand, total }: { hand: number; total: number }) {
 }
 
 function Count({ hand, total, short = false }: { hand: number; total: number; short?: boolean }) {
-  const text = (n: number) => <>{!short && 'Hand '}<b style={{ color: TEXT }}>{fmt(n)}</b>{short ? '/' : ' of '}{fmt(total)}</>;
+  const text = (n: number) => <>{!short && 'Hand '}<b className="text-ink">{fmt(n)}</b>{short ? '/' : ' of '}{fmt(total)}</>;
   return (
-    <span data-replay-count className="grid shrink-0 text-right" style={{ color: MUTED }}>
+    <span data-replay-count className="grid shrink-0 text-right text-muted">
       <span aria-hidden className="invisible col-start-1 row-start-1">{text(total)}</span>
       <span className="col-start-1 row-start-1">{text(hand)}</span>
     </span>
@@ -87,15 +84,15 @@ export function StatsReplayBar({ tl, phone = false }: { tl: Timeline | null; pho
     <div className={`shrink-0 ${phone ? 'mb-s2 px-s1' : '-mt-s1 mb-s2'}`}>
       <div ref={bar} data-stats-replay-bar role="group" aria-label="Stats replay" onKeyDown={keys} className={`${ROW} ${replaying ? '' : 'justify-end'}`}>
         {!replaying ? <>
-          <button type="button" data-stats-replay disabled={!replayable(tl)} onClick={playReplay} className={PILL} style={PILL_STYLE}>
-            <Play size={14} weight="fill" aria-hidden style={{ color: BLUE }} /> Replay
+          <button type="button" data-stats-replay disabled={!replayable(tl)} onClick={playReplay} className={PILL}>
+            <Play size={14} weight="fill" aria-hidden className="text-link" /> Replay
           </button>
         </> : <>
           <PlayButton held={held} />
-          {!phone && <span className="shrink-0 font-semibold" style={{ color: BLUE }}>Replay</span>}
+          {!phone && <span className="shrink-0 font-semibold text-link">Replay</span>}
           <Scrubber hand={hand} total={total} />
           <Count hand={hand} total={total} short={phone} />
-          <button type="button" data-stats-live onClick={skipReplay} className={PILL} style={PILL_STYLE}>
+          <button type="button" data-stats-live onClick={skipReplay} className={PILL}>
             Exit replay
           </button>
         </>}

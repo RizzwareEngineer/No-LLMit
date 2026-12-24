@@ -12,7 +12,6 @@ import type { TableView } from '@/lib/stream';
 import { GY, LABEL_H, tableLabel } from './tableGrid';
 import { tableProps } from '@/components/table/tableProps';
 import { pushFocus } from '@/lib/tableSwitches';
-import { LOSS, TEXT } from '@/lib/tokens';
 
 const SmallTable = memo(function SmallTable({ t, width, far }: { t: TableView; width: number; far: boolean }) {
   const scale = width / TABLE_W;
@@ -31,8 +30,8 @@ function Cell({ t, tw, th, far }: { t: TableView; tw: number; th: number; far: b
   const label = tableLabel(t), name = `Table ${label.replace(' · ', ', ')}`;
   const head = (
     <div className="flex items-center gap-s2 whitespace-nowrap overflow-hidden" style={{ height: LABEL_H - SPACE.s1, marginBottom: SPACE.s1 }}>
-      <span className="text-body leading-5 font-bold tabular-nums" style={{ color: TEXT }}>{label}</span>
-      {t.notice && <span className="text-body leading-5 font-semibold" style={{ color: LOSS }}>{t.notice.kind === 'closed' ? 'Closed' : 'Paused'}</span>}
+      <span className="text-body leading-5 font-bold tabular-nums text-ink">{label}</span>
+      {t.notice && <span className="text-body leading-5 font-semibold text-loss">{t.notice.kind === 'closed' ? 'Closed' : 'Paused'}</span>}
     </div>
   );
   if (t.off) return (
@@ -50,11 +49,11 @@ function Cell({ t, tw, th, far }: { t: TableView; tw: number; th: number; far: b
       data-overview-cell={t.key}
       aria-label={name}
       onClick={e => { if (e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) { e.preventDefault(); pushFocus(t.key); } }}
-      className="group block rounded outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[rgb(31,111,196)]"
+      className="group block rounded outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-link"
       style={{ width: tw }}
     >
       {head}
-      <div className="relative rounded transition-[transform,box-shadow] duration-150 ease-out group-hover:-translate-y-0.5 group-hover:shadow-[0_0_0_2px_rgba(31,111,196,0.6),0_8px_20px_rgba(15,15,15,0.14)] group-focus-visible:-translate-y-0.5 group-focus-visible:shadow-[0_0_0_2px_rgba(31,111,196,0.6),0_8px_20px_rgba(15,15,15,0.14)]" style={{ width: tw, height: th }}>
+      <div className="relative rounded transition-[transform,box-shadow] duration-150 ease-out group-hover:-translate-y-0.5 group-hover:shadow-table group-focus-visible:-translate-y-0.5 group-focus-visible:shadow-table" style={{ width: tw, height: th }}>
         <SmallTable t={t} width={tw} far={far} />
       </div>
     </Link>

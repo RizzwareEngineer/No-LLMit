@@ -2,7 +2,6 @@ import type { TableView } from '@/lib/stream';
 import { type Dir, neighbourKey, tableLabel } from './tableGrid';
 import { CONTROL_BORDER, DPAD_CELL } from '@/lib/controls';
 import { HEAD } from '@/lib/stageFit';
-import { TEXT } from '@/lib/tokens';
 
 const DPAD_DIRS: readonly Dir[] = ['up', 'left', 'right', 'down'];
 export type DpadArrow = { dir: Dir; label: string | null; to: string | null };
@@ -25,5 +24,3 @@ export const dpadLabels = (targets: readonly { label: string | null }[]) => [...
 
 export const DPAD_BOX = 3 * DPAD_CELL + 2 * CONTROL_BORDER;
 export const DPAD_TOP = (HEAD.title + HEAD.gap + HEAD.status - DPAD_BOX) / 2;
-
-export const DPAD_INK = { on: TEXT, off: 'rgba(55, 53, 47, 0.22)' } as const;

@@ -3,16 +3,12 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { Info } from '@phosphor-icons/react';
 import { SEG_BOX, SEG_ITEM } from '@/lib/controls';
-import { MUTED, SHADOW, TEXT, TIP_SHADOW } from '@/lib/tokens';
 
-export const CARD = 'card-chrome flex flex-col min-h-0 min-w-0 bg-white p-s4 rounded-lg';
-export const CARD_SHADOW = 'rgba(15, 15, 15, 0.08) 0px 0px 0px 1px, rgba(15, 15, 15, 0.06) 0px 4px 16px';
+export const CARD = 'card-chrome flex flex-col min-h-0 min-w-0 bg-white p-s4 rounded-lg shadow-card';
 export const HEADER = 'mb-s2 min-h-ctl flex flex-wrap items-center justify-between gap-x-s4 gap-y-s1';
 export const TITLE = 'card-title';
 
-const SEG_BG = { background: 'rgba(55, 53, 47, 0.06)' } as const;
-const SEG_ON = { background: 'white', color: TEXT, boxShadow: SHADOW } as const;
-const SEG_OFF = { color: MUTED } as const;
+const SEG_ON = 'bg-white text-ink shadow-panel!', SEG_OFF = 'text-muted';
 
 export function Segmented<T extends string | number>({ label, options, value, onChange }: {
   label: string;
@@ -21,15 +17,14 @@ export function Segmented<T extends string | number>({ label, options, value, on
   onChange: (v: T) => void;
 }) {
   return (
-    <div role="group" aria-label={label} data-seg className={SEG_BOX} style={SEG_BG}>
+    <div role="group" aria-label={label} data-seg className={SEG_BOX}>
       {options.map(o => (
         <button
           key={o.label}
           onClick={() => onChange(o.value)}
           disabled={o.disabled}
           aria-pressed={value === o.value}
-          className={`${SEG_ITEM} disabled:opacity-40`}
-          style={value === o.value ? SEG_ON : SEG_OFF}
+          className={`${SEG_ITEM} disabled:opacity-40 ${value === o.value ? SEG_ON : SEG_OFF}`}
         >
           {o.label}
         </button>
@@ -56,7 +51,7 @@ export function Tabs<T extends string>({ label, id, options, value, onChange, af
     e.currentTarget.querySelector<HTMLElement>(`#${id}-tab-${next}`)?.focus({ preventScroll: true });
   };
   return (
-    <div role="tablist" aria-label={label} onKeyDown={keyDown} className={`${SEG_BOX} ${className}`} style={SEG_BG}>
+    <div role="tablist" aria-label={label} onKeyDown={keyDown} className={`${SEG_BOX} ${className}`}>
       {options.map(o => (
         <button
           key={o.id}
@@ -67,8 +62,7 @@ export function Tabs<T extends string>({ label, id, options, value, onChange, af
           aria-controls={`${id}-view-${o.id}`}
           tabIndex={value === o.id ? 0 : -1}
           onClick={() => onChange(o.id)}
-          className={`${SEG_ITEM} flex-1 whitespace-nowrap outline-none focus-visible:[outline:2px_solid_rgb(35,131,226)] focus-visible:outline-offset-1 motion-safe:transition-[background-color,color,box-shadow]`}
-          style={value === o.id ? SEG_ON : SEG_OFF}
+          className={`${SEG_ITEM} flex-1 whitespace-nowrap outline-none focus-visible:[outline:2px_solid_var(--color-accent)] focus-visible:outline-offset-1 motion-safe:transition-[background-color,color,box-shadow] ${value === o.id ? SEG_ON : SEG_OFF}`}
         >
           {o.label}
         </button>
@@ -131,7 +125,7 @@ export function Tip({ tip, className, children, ...rest }: { tip: TipState; clas
   }, [open]);
   return (
     <span {...rest} ref={ref} id={tip.id} role="tooltip" hidden={!open}
-      className={`absolute z-20 rounded bg-white p-s2 text-left text-body font-normal ${className}`} style={{ color: TEXT, boxShadow: TIP_SHADOW }}>
+      className={`absolute z-20 rounded bg-white p-s2 text-left text-body font-normal ${className} text-ink shadow-tip`}>
       {children}
     </span>
   );

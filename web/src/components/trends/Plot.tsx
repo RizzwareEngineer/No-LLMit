@@ -1,6 +1,5 @@
 import { useId, useRef } from 'react';
 import { motion } from 'motion/react';
-import { MUTED, TEXT } from '@/lib/tokens';
 import { Axes } from './Axes';
 import { EndLabels, type Focus } from './EndLabels';
 import { type Frame, type Size, frameOf, lineEnd, placeLabels } from './frame';
@@ -21,7 +20,7 @@ const stop = (e: React.SyntheticEvent) => e.stopPropagation();
 
 function ResetZoom({ onClick }: { onClick: () => void }) {
   return (
-    <button onPointerMove={stop} onPointerDown={stop} onDoubleClick={stop} onClick={onClick} className="rounded border px-s2 py-px font-semibold hover:bg-[rgba(55,53,47,0.06)]" style={{ borderColor: 'rgba(55, 53, 47, 0.16)', color: TEXT, background: 'white' }}>
+    <button onPointerMove={stop} onPointerDown={stop} onDoubleClick={stop} onClick={onClick} className="rounded border px-s2 py-px font-semibold border-rule text-ink bg-white">
       Reset zoom
     </button>
   );
@@ -96,10 +95,10 @@ export function Plot({ picture, size, words, zoom, focus, mini }: {
             <Tips ends={ends} labelHeight={frame.label.height} hot={hot} />
             {pointed && <Crosshair frame={frame} pointed={pointed} hot={hot} />}
           </svg>
-          {!lines.length && <p className="absolute inset-0 flex items-center justify-center text-body" style={{ color: MUTED }}>{words.empty}</p>}
+          {!lines.length && <p className="absolute inset-0 flex items-center justify-center text-body text-muted">{words.empty}</p>}
           <EndLabels ends={ends} frame={frame} focus={focus} light={labelLight} mini={mini} onEnter={leave} />
           {zoom.window && (
-            <div className="absolute flex items-center gap-s2 tabular-nums" style={{ right: size.right, top: 0, height: frame.top - 4, fontSize: text, color: MUTED }}>
+            <div className="absolute flex items-center gap-s2 tabular-nums text-muted" style={{ right: size.right, top: 0, height: frame.top - 4, fontSize: text }}>
               <ResetZoom onClick={() => zoom.set(null)} />
             </div>
           )}

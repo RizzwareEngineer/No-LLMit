@@ -4,17 +4,16 @@ import { missPct } from '@/components/profiles/columns';
 import { Caps } from '@/components/ui';
 import { grouped, signed } from '@/lib/format';
 import { DASH, MIN_HANDS, type ModelStats, chips, ciHalf, netColor, pct } from '@/lib/stats';
-import { MUTED, TEXT } from '@/lib/tokens';
 import SheetTable from './SheetTable';
 import { opponentRows, positionRows } from './rows';
 
 const KPI = 'text-title font-semibold', PLAIN = 'text-body font-bold';
 
-function Fact({ label, value, color = TEXT, text = PLAIN }: { label: string; value: React.ReactNode; color?: string; text?: string }) {
+function Fact({ label, value, color, text = PLAIN }: { label: string; value: React.ReactNode; color?: string; text?: string }) {
   return (
     <div>
       <dt className="caps"><Caps text={label} /></dt>
-      <dd className={`${text} tabular-nums`} style={{ color }}>{value}</dd>
+      <dd className={`${text} tabular-nums text-ink`} style={{ color }}>{value}</dd>
     </div>
   );
 }
@@ -35,7 +34,7 @@ function KeyFacts({ m }: { m: ModelStats }) {
       <Fact
         text={KPI}
         label="bb/100"
-        value={<>{signed(m.bb100)} <span className="font-normal text-body" style={{ color: MUTED }}>±{half === null ? DASH : grouped(half, 1)}</span></>}
+        value={<>{signed(m.bb100)} <span className="font-normal text-body text-muted">±{half === null ? DASH : grouped(half, 1)}</span></>}
         color={netColor(m.bb100)}
       />
       <Fact text={KPI} label="Hands" value={grouped(m.hands)} />

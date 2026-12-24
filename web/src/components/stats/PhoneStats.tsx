@@ -14,10 +14,9 @@ import { SyncedProfiles } from './SyncedProfiles';
 import { type MatchupsTable, useMatchupsTable } from './useMatchupsTable';
 import { useRightFade } from './useRightFade';
 import { type StatsProps, type StatsView, useStatsView } from './useStatsView';
-import { CARD, CARD_SHADOW, HEADER, TITLE } from '@/components/ui';
+import { CARD, HEADER, TITLE } from '@/components/ui';
 import { useGate } from '@/components/paging/screenGate';
 import { WINDOW } from '@/components/paging/screenOrder';
-import { TEXT } from '@/lib/tokens';
 
 const LAZY = '[content-visibility:auto] [contain-intrinsic-size:auto_100svh]';
 const LAZY_BODY = '[content-visibility:auto] [contain-intrinsic-size:auto_0px]';
@@ -79,9 +78,9 @@ function PhoneCard({ id, title, view, aside, className = '', children }: { id: s
     <>
       <StatsReplayBar tl={view.timeline} phone />
       <div id={id} aria-labelledby={`${id}-title`} className="flex-1 min-h-0 flex flex-col">
-        <div className={`${CARD} relative flex-1 ${ready || view.error ? '' : '[&>*]:invisible'} ${className}`} style={{ boxShadow: CARD_SHADOW }}>
+        <div className={`${CARD} relative flex-1 ${ready || view.error ? '' : '[&>*]:invisible'} ${className}`}>
           <div className={HEADER}>
-            <h2 id={`${id}-title`} className={TITLE} style={{ color: TEXT }}>{title}</h2>
+            <h2 id={`${id}-title`} className={`${TITLE} text-ink`}>{title}</h2>
             {ready && <div className={ASIDE}>{aside}</div>}
           </div>
           <div className={`panel-scroll flex-1 min-h-0 min-w-0 flex flex-col [&>*]:shrink-0 overflow-auto ${LAZY_BODY}`}>{ready ? children : <StatsMessage error={view.error} />}</div>

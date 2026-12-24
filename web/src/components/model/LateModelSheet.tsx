@@ -5,7 +5,6 @@ import { late } from '@/lib/late';
 import { closeModel, forgetModel, useModelView } from '@/lib/modelView';
 import type { StatsResponse } from '@/lib/stats';
 import { useStore } from '@/lib/store';
-import { SHADOW, TEXT } from '@/lib/tokens';
 
 const sheet = late(() => import('./ModelSheet').then(m => m.default));
 const loaded = { get: () => sheet.View, subscribe: sheet.subscribe };
@@ -40,7 +39,7 @@ function LoadFailed({ onGone }: { onGone: () => void }) {
     return () => { clearTimeout(t); removeEventListener('pointerdown', onGone, { capture: true }); removeEventListener('keydown', onGone, { capture: true }); };
   }, [onGone]);
   return (
-    <p role="status" className="fixed left-1/2 -translate-x-1/2 z-50 rounded bg-white px-s3 py-s2 text-body leading-5 whitespace-nowrap" style={{ top: 'calc(var(--top-h, 0px) + var(--spacing-s2))', color: TEXT, boxShadow: SHADOW }}>
+    <p role="status" className="fixed left-1/2 -translate-x-1/2 z-50 rounded bg-white px-s3 py-s2 text-body leading-5 whitespace-nowrap text-ink shadow-panel" style={{ top: 'calc(var(--top-h, 0px) + var(--spacing-s2))' }}>
       Model page did not load. Reload the page.
     </p>
   );

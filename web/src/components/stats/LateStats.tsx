@@ -6,7 +6,6 @@ import type { LiveTable, StatsResponse } from '@/lib/stats';
 import { late } from '@/lib/late';
 import { useLayout } from '@/lib/layout';
 import { ABOUT_WINDOW, END_SCREEN, SCREENS, WINDOW } from '@/components/paging/screenOrder';
-import { TEXT } from '@/lib/tokens';
 
 const sections = late(() => import('./Stats').then(m => m.default));
 
@@ -55,7 +54,7 @@ function useStatsMount(hold: React.RefObject<HTMLDivElement | null>): [boolean, 
 }
 
 function StatsHold({ phone, failed, ref }: { phone: boolean; failed: boolean; ref: React.Ref<HTMLDivElement> }) {
-  const note = failed ? <p role="status" className="absolute inset-x-0 top-1/2 -translate-y-1/2 text-center text-body leading-5 whitespace-nowrap" style={{ color: TEXT }}>Stats did not load. Reload the page.</p> : null;
+  const note = failed ? <p role="status" className="absolute inset-x-0 top-1/2 -translate-y-1/2 text-center text-body leading-5 whitespace-nowrap text-ink">Stats did not load. Reload the page.</p> : null;
   if (phone) return (
     <div ref={ref} className="stats-room relative w-full">
       <section id="race" data-screen aria-label="Trends" className={WINDOW}><div id="stats" aria-hidden className="absolute top-0" />{note}</section>

@@ -5,11 +5,9 @@ import { afterSlide, fade, hold, tabPanel } from './look';
 import { TABLE_CHROME } from './sizes';
 import type { Slide, TableRoom } from './slide';
 import { useWhyReplay, type WhyReplay } from './useWhyReplay';
-import { BLUNDER_RED } from './whyBadge';
 import { HandPicks, ReplayControls } from './whyControls';
 import { WhyTable } from './whyTable';
 import { WHY } from '@/lib/copy';
-import { MUTED } from '@/lib/tokens';
 import { resultLine } from './whyReplay';
 
 const SIDE = { paddingTop: TABLE_CHROME.above, paddingBottom: TABLE_CHROME.below } as const;
@@ -52,12 +50,12 @@ function BesideTheTable({ replay, failed, className }: { replay: WhyReplay | nul
             <HandPicks picks={replay.picks} at={replay.chosen.play.hand} onPick={hand => replay.send({ kind: 'pick', hand })} />
           </div>
           <div className="max-md:order-3 flex flex-col gap-s1 min-w-0 shrink-0 md:absolute md:top-full md:inset-x-0 md:mt-s4 md:items-center">
-            <p data-why-result data-shown={ended ? '' : undefined} className={`text-lead leading-6 font-bold tabular-nums whitespace-nowrap ${ended ? '' : 'invisible'}`} style={{ color: BLUNDER_RED }}>
+            <p data-why-result data-shown={ended ? '' : undefined} className={`text-lead leading-6 font-bold tabular-nums whitespace-nowrap ${ended ? '' : 'invisible'} text-loss`}>
               {resultLine(replay.hand)}
             </p>
           </div>
         </>}
-        {failed && <p className="max-md:order-1 text-body" style={{ color: MUTED }}>The hands could not be loaded.</p>}
+        {failed && <p className="max-md:order-1 text-body text-muted">The hands could not be loaded.</p>}
       </div>
     </div>
   );
@@ -69,7 +67,7 @@ export default function WhyPoker({ shown, slide, room, near }: { shown: boolean;
   const size = room ? { '--why-tw': `${room.w}px`, '--why-th': `${room.h}px` } as React.CSSProperties : undefined;
   return (
     <section {...tabPanel('why', shown)} tabIndex={shown ? 0 : -1}
-      className={`[grid-area:1/1] flex flex-col items-start min-h-0 min-w-0 outline-none focus-visible:[outline:2px_solid_rgb(35,131,226)] ${hold(shown)}`}>
+      className={`[grid-area:1/1] flex flex-col items-start min-h-0 min-w-0 outline-none focus-visible:[outline:2px_solid_var(--color-accent)] ${hold(shown)}`}>
       <section data-why-replay aria-label="Real bad hands, replayed" data-hand={replay?.hand.handNumber} data-beat={replay?.play.beat}
         data-playing={replay?.play.playing ? '' : undefined} data-lift={replay?.lifting ? 'on' : 'done'}
         className="self-stretch min-w-0 flex flex-col gap-s4 md:grid md:items-start md:gap-x-0 md:grid-cols-[var(--why-tw,minmax(0,1fr))_minmax(0,1fr)]" style={size}>

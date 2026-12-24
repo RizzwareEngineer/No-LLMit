@@ -4,13 +4,12 @@ import { useReducedMotion } from 'motion/react';
 import type { TableMarks } from './highlight';
 import type { Mark } from './promptMarks';
 import { useMeasured, type Box } from './useMeasured';
-import { BLUE, EASE } from '@/lib/tokens';
+import { EASE } from '@/lib/tokens';
 
 const VEIL = 0.6;
-const SEAT_RING: React.CSSProperties = { boxShadow: `0 0 0 1.5px ${BLUE}, 0 0 0 3px rgba(35, 131, 226, 0.15)` };
-const LOOKS: Record<Mark['look'], (b: Box) => React.CSSProperties> = {
-  spot: b => ({ left: b.x - 3, top: b.y - 3, width: b.w + 6, height: b.h + 6, boxShadow: `0 0 0 2.5px ${BLUE}, 0 0 24px 8px rgba(35, 131, 226, 0.45)`, background: 'rgba(35, 131, 226, 0.1)' }),
-  part: b => ({ left: b.x - 3, top: b.y - 1, width: b.w + 6, height: b.h + 2, boxShadow: `0 0 0 2.5px ${BLUE}, 0 0 0 6px rgba(35, 131, 226, 0.25)`, background: 'rgba(35, 131, 226, 0.1)' }),
+const LOOKS: Record<Mark['look'], { glow: string; place: (b: Box) => React.CSSProperties }> = {
+  spot: { glow: 'shadow-[0_0_0_2.5px_var(--color-link),0_0_24px_8px_--alpha(var(--color-accent)/45%)]', place: b => ({ left: b.x - 3, top: b.y - 3, width: b.w + 6, height: b.h + 6 }) },
+  part: { glow: 'shadow-[0_0_0_2.5px_var(--color-link),0_0_0_6px_--alpha(var(--color-accent)/25%)]', place: b => ({ left: b.x - 3, top: b.y - 1, width: b.w + 6, height: b.h + 2 }) },
 };
 const seatSel = (i: number) => `[data-seat="${i}"] [data-lod-logo], [data-seat="${i}"] [data-seat-top] [data-lod-text] > :first-child`;
 const union = (rs: DOMRect[]): DOMRect | null => {
@@ -40,15 +39,15 @@ export function Marks({ box, marks, dim, seats }: { box: React.RefObject<HTMLDiv
             {parts.map((m, i) => <rect key={`m${i}`} x={m.x - 4} y={m.y - 4} width={m.w + 8} height={m.h + 8} rx={6} fill="black" />)}
             {rings.map(s => <rect key={`s${s.seat}`} x={s.x - 4} y={s.y - 3} width={s.w + 8} height={s.h + 6} rx={6} fill="black" />)}
           </mask>
-          <rect width={at.w} height={at.h} fill="var(--page)" fillOpacity={VEIL} mask="url(#about-veil)" />
+          <rect width={at.w} height={at.h} className="fill-page" fillOpacity={VEIL} mask="url(#about-veil)" />
         </svg>
       )}
       {rings.map(s => (
-        <div key={`s${s.seat}`} data-spot-seat={s.seat} className="absolute rounded-md" style={{ left: s.x - 3, top: s.y - 2, width: s.w + 6, height: s.h + 4, ...SEAT_RING }} />
+        <div key={`s${s.seat}`} data-spot-seat={s.seat} className="absolute rounded-md shadow-[0_0_0_1.5px_var(--color-link),0_0_0_3px_--alpha(var(--color-accent)/15%)]" style={{ left: s.x - 3, top: s.y - 2, width: s.w + 6, height: s.h + 4 }} />
       ))}
       {parts.map((m, i) => (
-        <div key={i} data-mark-part={m.part} className={`absolute rounded-md ${reduce ? '' : 'transition-[left,top,width,height,opacity] duration-300'}`}
-          style={{ ...LOOKS[m.look](m), transitionTimingFunction: EASE }} />
+        <div key={i} data-mark-part={m.part} className={`absolute rounded-md bg-accent/10 ${LOOKS[m.look].glow} ${reduce ? '' : 'transition-[left,top,width,height,opacity] duration-300'}`}
+          style={{ ...LOOKS[m.look].place(m), transitionTimingFunction: EASE }} />
       ))}
     </div>
   );

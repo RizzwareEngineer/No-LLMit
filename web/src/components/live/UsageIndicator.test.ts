@@ -34,20 +34,20 @@ test('the bars turn red past 80 percent of the daily cap, and are amber, not red
   const fills = (callsToday: number) => [...renderToStaticMarkup(createElement(UsageIndicator, {
     usage: usage({ table: { callsToday, dailyCallCap: 5000, open: true, spectators: 0 } }), error: false, tableKey: null,
   })).matchAll(/role="meter"[^>]*><div[^>]*background:([^;"]+)/g)].map(m => m[1]);
-  assert.deepEqual(fills(4050), ['rgb(235, 87, 87)', 'rgb(235, 87, 87)']);
-  assert.deepEqual(fills(4000), ['rgb(203, 145, 47)', 'rgb(203, 145, 47)']);
+  assert.deepEqual(fills(4050), ['var(--color-error)', 'var(--color-error)']);
+  assert.deepEqual(fills(4000), ['var(--color-warning)', 'var(--color-warning)']);
   assert.lengthOf(fills(3950), 2);
-  assert.notInclude(fills(3950), 'rgb(235, 87, 87)');
+  assert.notInclude(fills(3950), 'var(--color-error)');
 });
 
 test('the spend of the day shows with its limit and colours the bars too, and is left out for mock models', () => {
   const drawn = (llm: UsagePayload['llm']) => renderToStaticMarkup(createElement(UsageIndicator, { usage: usage({ llm }), error: false, tableKey: null }));
   const spent = drawn({ provider: 'openrouter', spend: { used_usd: 4.5, limit_usd: 5 } });
   assert.include(spent, '$4.50 / $5<');
-  assert.include(spent, 'background:rgb(235, 87, 87)');
+  assert.include(spent, 'background:var(--color-error)');
   assert.include(drawn({ provider: 'openrouter', spend: { used_usd: null, limit_usd: null } }), '$0.00<');
   const mock = drawn({ provider: 'mock', spend: { used_usd: 4.5, limit_usd: 5 } });
   assert.notInclude(mock, 'Spend today');
   assert.include(mock, 'Mock data');
-  assert.notInclude(mock, 'background:rgb(235, 87, 87)');
+  assert.notInclude(mock, 'background:var(--color-error)');
 });

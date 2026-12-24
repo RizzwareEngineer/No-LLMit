@@ -1,7 +1,7 @@
 import { signed } from '@/lib/format';
 import { matchupOrder } from '@/lib/sorting';
 import { MIN_HANDS, MIN_PAIR_HANDS, type ModelStats, bb100Among, bb100Of, netColor, plural } from '@/lib/stats';
-import { LOSS, MUTED_RGBA, TEXT_RGB, WIN } from '@/lib/tokens';
+import { INK, LOSS, MUTED, WIN } from '@/lib/tokens';
 
 export const NEVER_MET = 'never sat together';
 export const FAINT = 0.4;
@@ -16,7 +16,7 @@ function totalOf(m: ModelStats, shown: Set<string>, bigBlind: number): Total {
   const bb = Object.keys(m.vs).every(name => shown.has(name)) ? m.bb100 : bb100Of(net, bigBlind, m.hands) ?? 0;
   const none = m.hands === 0 || hands === 0;
   return {
-    key: `${m.name}|`, bb, hands, none, few: !none && m.hands < MIN_HANDS, color: none ? MUTED_RGBA : netColor(bb),
+    key: `${m.name}|`, bb, hands, none, few: !none && m.hands < MIN_HANDS, color: none ? MUTED : netColor(bb),
     spoken: `${m.name} ${signed(bb)} bb/100 against the models shown, over ${plural(m.hands, 'hand')} played`,
   };
 }
@@ -36,11 +36,11 @@ function tintOf(met: Meeting[]) {
 }
 
 function cellOf(row: string, col: string, met: Meeting | null, tint: (m: Meeting) => string): Cell {
-  const cell = { key: `${row}|${col}`, row, col, itself: false, met, color: MUTED_RGBA };
-  if (row === col) return { ...cell, itself: true, spoken: null, background: 'rgba(55, 53, 47, 0.16)' };
-  if (!met) return { ...cell, spoken: `${row} and ${col} ${NEVER_MET}`, background: 'rgba(55, 53, 47, 0.04)' };
+  const cell = { key: `${row}|${col}`, row, col, itself: false, met, color: MUTED };
+  if (row === col) return { ...cell, itself: true, spoken: null, background: 'var(--color-rule)' };
+  if (!met) return { ...cell, spoken: `${row} and ${col} ${NEVER_MET}`, background: 'var(--color-wash)' };
   const rate = `${signed(met.bb)} bb/100 vs ${col}`, hands = `${plural(met.hands, 'hand')} together`, pots = met.pots ? `, ${plural(met.pots, 'pot')}` : '';
-  return { ...cell, spoken: `${rate} over ${hands}${pots}`, title: `${row} ${rate}, ${hands}`, color: met.few ? MUTED_RGBA : TEXT_RGB, background: tint(met) };
+  return { ...cell, spoken: `${rate} over ${hands}${pots}`, title: `${row} ${rate}, ${hands}`, color: met.few ? MUTED : INK, background: tint(met) };
 }
 
 export function matchupsOf(models: ModelStats[], bigBlind: number, seats?: string[]): MatchupRow[] {

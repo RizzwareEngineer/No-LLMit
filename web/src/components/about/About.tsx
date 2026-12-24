@@ -10,7 +10,6 @@ import WhyPoker from './why';
 import { Tabs } from '@/components/ui';
 import { stepInfo } from './steps';
 import { VIEWS, viewAfterKey, type View } from './views';
-import { TEXT } from '@/lib/tokens';
 
 const HEIGHT: Record<View, string> = { how: 'md:h-(--about-h)', why: 'md:h-(--about-why-h)', next: 'md:h-(--about-room)' };
 
@@ -22,7 +21,7 @@ export default function About({ heading: Heading = 'h2', room = ABOUT_ROOM }: { 
   const tableRoom = useTableRoom(views);
   return (
     <article ref={article} data-about data-step-focus={loop.step}
-      className={`flex flex-col text-lead leading-normal w-full max-w-[calc(var(--col-w,1328px)/var(--k,1))] mx-auto ${HEIGHT[tab]}`} style={{ color: TEXT, ...aboutSizes(room) }}>
+      className={`flex flex-col text-lead leading-normal w-full max-w-[calc(var(--col-w,1328px)/var(--k,1))] mx-auto ${HEIGHT[tab]} text-ink`} style={aboutSizes(room)}>
       <header className="flex flex-col items-start gap-s3 shrink-0 md:flex-row md:items-center md:justify-between md:gap-x-s6 md:h-ctl">
         <Heading className="sr-only">About No-LLMit</Heading>
         <Tabs label="About" id="about" options={VIEWS} value={tab} onChange={to => choose(to, stepInfo(loop.step).picture === 'table')} after={viewAfterKey} className="max-md:w-full" />

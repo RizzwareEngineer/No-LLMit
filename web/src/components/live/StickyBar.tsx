@@ -14,7 +14,7 @@ import { prefersReducedMotion } from '@/lib/layout';
 import { closeTile } from '@/components/paging/tileMoves';
 import { pageTo, useScreen } from '@/components/paging/paging';
 import { approach } from '@/components/paging/screenGate';
-import { BLUE, EASE_CURVE, MUTED, TEXT } from '@/lib/tokens';
+import { EASE_CURVE } from '@/lib/tokens';
 
 const NAV_LABEL: Record<BarPlace, string> = { table: 'Tables', stats: 'Stats', about: 'About' };
 const TRAVEL = { duration: 0.3, ease: EASE_CURVE };
@@ -22,8 +22,6 @@ function wordmarkFrom(home: DOMRect, bar: DOMRect, zoom: number, scrollY: number
   const top = home.bottom < 0 ? home.top + scrollY : home.top;
   return { x: (home.left - bar.left) / zoom, y: (top - bar.top) / zoom, scale: home.width / bar.width };
 }
-const PILL_STYLE = { color: TEXT, borderColor: 'rgba(55, 53, 47, 0.2)' };
-const HERE_STYLE = { color: BLUE, borderColor: BLUE, background: 'rgba(35, 131, 226, 0.08)' };
 
 function goTo(item: BarPlace, screen: string) {
   if (item === 'table') { approach(0); window.scrollTo({ top: 0 }); }
@@ -55,7 +53,7 @@ function BarNav({ screen }: { screen: string }) {
         const here = k === place;
         return (
           <button key={k} type="button" data-bar-item={k} aria-current={here ? 'page' : undefined} onClick={() => goTo(k, screen)}
-            className={`${PILL.md} shrink-0 ${here ? '' : 'bg-white hover:bg-[rgba(55,53,47,0.04)]'}`} style={here ? HERE_STYLE : PILL_STYLE}>
+            className={`${PILL.md} shrink-0 ${here ? 'border-link bg-picked text-link' : 'border-edge bg-white text-ink hover:bg-wash'}`}>
             {NAV_LABEL[k]}
           </button>
         );
@@ -76,17 +74,17 @@ export default function TopBar({ show, slide, blank, status, tables }: BarProps)
       {show && (
         <motion.div
           data-desk-bar
-          className="fixed top-0 inset-x-0 z-40 pb-px shadow-[inset_0_-1px_0_rgba(55,53,47,0.09)] bg-white/85 backdrop-blur-md max-md:hidden md:[zoom:var(--k,1)]"
+          className="fixed top-0 inset-x-0 z-40 pb-px shadow-[inset_0_-1px_0_var(--color-line)] bg-white/85 backdrop-blur-md max-md:hidden md:[zoom:var(--k,1)]"
           initial={{ y: slide ? '-100%' : 0, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: '-100%', opacity: 0 }}
           transition={TRAVEL}
         >
-          <div className="page-gutter"><div ref={row} className={`max-w-[calc(var(--col-w,1328px)/var(--k,1))] mx-auto h-bar grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-s4 text-body whitespace-nowrap ${blank ? '[&>*]:invisible' : ''}`} style={{ color: TEXT }}>
+          <div className="page-gutter"><div ref={row} className={`max-w-[calc(var(--col-w,1328px)/var(--k,1))] mx-auto h-bar grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-s4 text-body whitespace-nowrap ${blank ? '[&>*]:invisible' : ''} text-ink`}>
             <div data-bar-left className="flex items-center gap-s3 min-w-0">
               <span data-bar-status role="status" className="flex items-center gap-s2 tabular-nums min-w-0">
                 <LiveDot live={said.live} className="size-2 shrink-0" />
-                <span className="truncate" style={{ color: said.live ? TEXT : MUTED }}>{said.text}</span>
+                <span className={`truncate ${said.live ? 'text-ink' : 'text-muted'}`}>{said.text}</span>
               </span>
               <SoundToggle />
             </div>
@@ -106,14 +104,14 @@ export function PhoneBar({ blank, status: { live, watching }, handNumber }: { bl
   useFillIn(row, !blank);
   const seen = watching === undefined ? undefined : watchingText(watching);
   return (
-    <div data-phone-bar className="md:hidden fixed top-0 inset-x-0 z-40 border-b border-notion bg-white pt-[env(safe-area-inset-top)]">
-      <div ref={row} className={`h-11 px-s3 flex items-center gap-s3 text-body whitespace-nowrap ${blank ? '[&>*]:invisible' : ''}`} style={{ color: TEXT }}>
+    <div data-phone-bar className="md:hidden fixed top-0 inset-x-0 z-40 border-b border-line bg-white pt-[env(safe-area-inset-top)]">
+      <div ref={row} className={`h-11 px-s3 flex items-center gap-s3 text-body whitespace-nowrap ${blank ? '[&>*]:invisible' : ''} text-ink`}>
         <span data-brand className="font-bold">No-LLMit</span>
         <span data-watching className="flex items-center gap-s2 tabular-nums" title={seen} aria-label={[live ? 'Live' : 'Not live', seen].filter(Boolean).join(', ')} role="status">
           <LiveDot live={live} className="w-2 h-2" />
           {watching !== undefined && <span aria-hidden>{grouped(watching)}<span className="max-[374px]:hidden"> watching</span></span>}
         </span>
-        {handNumber > 0 && <span className="tabular-nums max-[359px]:hidden" style={{ color: MUTED }}><span className="max-[429px]:hidden">Hand </span>#{handNumber}</span>}
+        {handNumber > 0 && <span className="tabular-nums max-[359px]:hidden text-muted"><span className="max-[429px]:hidden">Hand </span>#{handNumber}</span>}
         <div className="ml-auto shrink-0 flex items-center gap-s1">
           <span className={TAP}><UnitToggle /></span>
           <SoundButton size={18} aria-label="Sound" className="flex items-center justify-center w-11 h-11 -mr-s2" />

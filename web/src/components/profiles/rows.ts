@@ -40,7 +40,7 @@ export function rankedFigures(rows: ModelStats[], columns: Column[], sort: Profi
     return {
       column,
       text,
-      shade: column.key === sort.key ? `rgba(35, 131, 226, ${(0.2 - (0.17 * rank) / Math.max(1, counted - 1)).toFixed(3)})` : undefined,
+      shade: column.key === sort.key ? `color-mix(in srgb, var(--color-accent) ${(20 - (17 * rank) / Math.max(1, counted - 1)).toFixed(1)}%, transparent)` : undefined,
       extreme: text === ends?.highest ? 'highest' : text === ends?.lowest ? 'lowest' : undefined,
     };
   }));
