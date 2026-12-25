@@ -395,7 +395,7 @@ function guardProblems(text) {
   const problems = [];
   const lines = text.split('\n');
   const uses = [...text.matchAll(/uses:\s*(.*)/g)].map(m => m[1]);
-  if (!/^on:\n {2}pull_request_target:\n {4}types: \[opened, synchronize, reopened, labeled, unlabeled\]\n\n/m.test(text)) problems.push('event');
+  if (!/^on:\n {2}pull_request_target:\n {4}types: \[opened, synchronize, reopened, edited, labeled, unlabeled\]\n\n/m.test(text)) problems.push('event');
   if (uses.length !== 1 || !text.includes(`uses: ${CHECKOUT}`)) problems.push('checkout');
   if (text.match(/permissions/g).length !== 1 || !text.includes('\npermissions:\n  contents: read\n  issues: read\n  pull-requests: read\n\n')) problems.push('permissions');
   if (/secrets\b|\bwrite\b/.test(text)) problems.push('secret or write');
@@ -420,7 +420,7 @@ test('guard.yml reads the pull request as data: no checkout of it, no write perm
     command: [['node scripts/', 'git checkout "$HEAD_SHA"\n          node scripts/'], ['node scripts/', 'git show "$HEAD_SHA:x.mjs" | node -\n          node scripts/']],
     run: [['    steps:\n', '    steps:\n      - run: npm ci\n']],
     'secret or write': [['${{ github.token }}', '${{ secrets.TOKEN }}']],
-    event: [['  pull_request_target:', '  push:\n  pull_request_target:']],
+    event: [['  pull_request_target:', '  push:\n  pull_request_target:'], ['edited, ', '']],
   };
   for (const [problem, edits] of Object.entries(broken)) for (const [from, to] of edits) assert.ok(guardProblems(guard.replace(from, () => to)).includes(problem), `${problem}: ${to}`);
 });
@@ -429,6 +429,8 @@ test('both workflows run the same commands on the same values, and keep their jo
   const [guard, today] = [read(GUARD), read(LOCKED_VALUES)];
   const env = text => text.split('        env:\n')[1].split('        run:')[0].split('\n').filter(line => !line.includes('RULES_REV'));
   assert.deepEqual(env(guard), env(today));
+  const events = text => /types: .*/.exec(text)[0];
+  assert.equal(events(guard), events(today));
   assert.equal(stepOf(guard).split('\n').slice(1).join('\n'), stepOf(today));
   assert.match(today, /RULES_REV: refs\/remotes\/origin\/\$\{\{ github\.event\.repository\.default_branch \}\}/);
   assert.match(guard, /RULES_REV: HEAD\n/);
