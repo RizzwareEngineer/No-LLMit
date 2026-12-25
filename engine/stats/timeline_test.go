@@ -8,7 +8,6 @@ import (
 	"math/rand"
 	"reflect"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -29,7 +28,7 @@ func syntheticHands(n int) []history.HandRecord {
 	for i := range hands {
 		h := history.HandRecord{
 			HandID: fmt.Sprintf("syn-%06d", i), TableID: "syn", Config: history.HandConfig{BigBlind: 10},
-			StartedAt: start.Add(time.Duration(i) * time.Minute), Result: history.HandResult{Net: map[string]int{}},
+			StartedAt: start.Add(time.Duration(i) * time.Minute), Result: history.HandResult{Net: map[int]int{}},
 		}
 		for s, name := range names {
 			h.Seats = append(h.Seats, history.SeatRecord{Seat: s, Name: name, Position: positions[(s+i)%9]})
@@ -49,11 +48,12 @@ func syntheticHands(n int) []history.HandRecord {
 		for s := range names {
 			if !inPot[s] {
 				h.Actions = append(h.Actions, act("preflop", s, "FOLD", 0))
-				h.Result.Net[strconv.Itoa(s)] = -map[int]int{sb: 5, bb: 10}[s]
+				h.Result.Net[s] = -map[int]int{sb: 5, bb: 10}[s]
 			}
 		}
 		if len(in) == 1 {
-			h.Result.Net[strconv.Itoa(in[0])] = 15
+			h.Result.Net[in[0]] = 15
+			h.AIEV = AIEV(h)
 			hands[i] = h
 			continue
 		}
@@ -69,10 +69,10 @@ func syntheticHands(n int) []history.HandRecord {
 		}
 		pot := 0
 		for s := range names {
-			pot -= h.Result.Net[strconv.Itoa(s)]
+			pot -= h.Result.Net[s]
 		}
 		for _, s := range in[len(winners):] {
-			h.Result.Net[strconv.Itoa(s)] = -(30 + bet)
+			h.Result.Net[s] = -(30 + bet)
 			pot += 30 + bet
 		}
 		for _, s := range in {
@@ -80,12 +80,13 @@ func syntheticHands(n int) []history.HandRecord {
 		}
 		share := pot / len(winners)
 		for k, s := range winners {
-			h.Result.Net[strconv.Itoa(s)] = share
+			h.Result.Net[s] = share
 			if k == 0 {
-				h.Result.Net[strconv.Itoa(s)] += pot - share*len(winners)
+				h.Result.Net[s] += pot - share*len(winners)
 			}
-			h.Result.Pots = append(h.Result.Pots, history.PotRecord{Amount: share, WinnerSeat: s})
 		}
+		h.Result.Pots = []history.PotRecord{{Amount: pot, EligibleSeats: in, WinnerSeats: winners}}
+		h.AIEV = AIEV(h)
 		hands[i] = h
 	}
 	return hands
@@ -104,30 +105,18 @@ func profileRows(tl Timeline, hand int) map[string][]any {
 func TestTimelineEndsAtTheTotals(t *testing.T) {
 	for _, n := range []int{7, 900, 10000} {
 		hands := syntheticHands(n)
-		s, tl := ComputeWithTimeline(hands)
-		if !reflect.DeepEqual(s, Compute(hands)) {
-			t.Fatalf("n=%d: the shared pass changed Compute", n)
+		s, tl := computeWithTimeline(hands)
+		if !reflect.DeepEqual(s, compute(hands)) {
+			t.Fatalf("n=%d: the shared pass changed the statistics", n)
 		}
 		if tl.Hands != n || len(tl.Models) != 9 {
 			t.Fatalf("n=%d: hands %d models %v", n, tl.Hands, tl.Models)
 		}
 
 		last := profileRows(tl, n)
-		val := func(x any) *float64 {
-			if x == nil {
-				return nil
-			}
-			f := x.(float64)
-			return &f
-		}
-		closeTo := func(got any, want *float64, tol float64) bool {
-			g := val(got)
-			return (g == nil) == (want == nil) && (g == nil || math.Abs(*g-*want) <= tol)
-		}
 		for _, m := range s.Models {
 			r := last[m.Name]
-			if r == nil || r[2] != m.Hands || !closeTo(r[3], &m.BB100, 0.005) || !closeTo(r[4], m.VPIP, 5e-5) ||
-				!closeTo(r[5], m.PFR, 5e-5) || !closeTo(r[6], m.AF, 5e-4) {
+			if r == nil || !reflect.DeepEqual(r[2:], []any{m.Hands, m.BB100, m.VPIP, m.PFR, m.AF}) {
 				t.Errorf("n=%d %s: last snapshot %v, totals hands %d bb100 %v vpip %v pfr %v af %v",
 					n, m.Name, r, m.Hands, m.BB100, deref(m.VPIP), deref(m.PFR), deref(m.AF))
 			}
@@ -187,8 +176,16 @@ func TestTimelineEndsAtTheTotals(t *testing.T) {
 	}
 }
 
+func TestRoundingLeavesNoMinusZero(t *testing.T) {
+	for x, want := range map[float64]float64{-0.004: 0, 0.004: 0, -0.006: -0.01, 2.345678: 2.35, 0.125: 0.13, -0.125: -0.13} {
+		if got := round(x, 2); got != want || math.Signbit(got) != (want < 0) {
+			t.Errorf("Round(%v, 2) = %v, want %v", x, got, want)
+		}
+	}
+}
+
 func TestAnEmptyTimelineSendsEveryField(t *testing.T) {
-	_, tl := ComputeWithTimeline(nil)
+	_, tl := computeWithTimeline(nil)
 	requireEveryField(t, tl)
 }
 
@@ -239,19 +236,6 @@ func handsTogether(tl Timeline, a, b string, hand int) int {
 	return n
 }
 
-func handTable(tl Timeline, hand int) int {
-	w := tl.HandTableWidth
-	code := tl.HandTables[(hand-1)*w : hand*w]
-	if code[0] == '-' {
-		return -1
-	}
-	t := 0
-	for _, c := range []byte(code) {
-		t = t*len(tableDigits) + strings.IndexByte(tableDigits, c)
-	}
-	return t
-}
-
 func rowHands(tl Timeline, i, upTo int) int {
 	table, from, to := tl.LineupTables[i], tl.Lineups[i][0], upTo
 	for j := i + 1; j < len(tl.Lineups); j++ {
@@ -262,7 +246,7 @@ func rowHands(tl Timeline, i, upTo int) int {
 	}
 	n := 0
 	for h := from; h <= to; h++ {
-		if handTable(tl, h) == table {
+		if tl.HandTables[h-1] == table {
 			n++
 		}
 	}
@@ -274,9 +258,9 @@ func TestALineupRowIsWrittenOnlyWhenThatTablesSeatingChanges(t *testing.T) {
 	for i := range hands {
 		hands[i].TableKey = []string{"t-a", "t-b", "t-c"}[i%3]
 	}
-	_, tl := ComputeWithTimeline(hands)
-	if len(tl.Lineups) != 3 || len(tl.HandTables) != 300 || tl.HandTableWidth != 1 || tl.HandTables[:6] != "012012" {
-		t.Errorf("%d lineups, hand tables %q (width %d)", len(tl.Lineups), tl.HandTables[:min(12, len(tl.HandTables))], tl.HandTableWidth)
+	_, tl := computeWithTimeline(hands)
+	if len(tl.Lineups) != 3 || len(tl.HandTables) != 300 || !slices.Equal(tl.HandTables[:6], []int{0, 1, 2, 0, 1, 2}) {
+		t.Errorf("%d lineups, hand tables %v", len(tl.Lineups), tl.HandTables[:min(12, len(tl.HandTables))])
 	}
 	for i := range tl.Lineups {
 		if got := rowHands(tl, i, 300); got != 100 {
@@ -285,22 +269,41 @@ func TestALineupRowIsWrittenOnlyWhenThatTablesSeatingChanges(t *testing.T) {
 	}
 }
 
-func TestHandTablesTakeTwoDigitsPast62Tables(t *testing.T) {
+func TestHandsAtNoTableCountInAllTablesAndInNoSingleOne(t *testing.T) {
+	hands := syntheticHands(300)
+	for i := range hands {
+		hands[i].TableKey = []string{"t-b", "", "t-a"}[i%3]
+	}
+	s, tl := computeWithTimeline(hands)
+	if len(tl.HandTables) != 300 || !slices.Equal(tl.HandTables[:6], []int{1, -1, 0, 1, -1, 0}) {
+		t.Errorf("%d hand tables starting %v", len(tl.HandTables), tl.HandTables[:min(6, len(tl.HandTables))])
+	}
+	for i, table := range tl.LineupTables {
+		if got := rowHands(tl, i, 300); got != 100 {
+			t.Errorf("the lineup at table %d covers %d hands, want 100", table, got)
+		}
+	}
+	a, b := s.Models[0].Name, s.Models[1].Name
+	if got := handsTogether(tl, a, b, 300); got != 300 || s.Models[0].Vs[b].Hands != 300 {
+		t.Errorf("all tables: %d hands together in the timeline, %d in the statistics, want 300", got, s.Models[0].Vs[b].Hands)
+	}
+	for _, tb := range s.Tables {
+		if tb.Hands != 100 {
+			t.Errorf("%s: %d hands, want 100", tb.Key, tb.Hands)
+		}
+	}
+}
+
+func TestHandTablesIndexMoreThan62Tables(t *testing.T) {
 	first := syntheticHands(1)[0]
-	for _, c := range []struct {
-		tables, width int
-		last          string
-	}{{62, 1, "Z"}, {63, 2, "10"}} {
-		hands := make([]history.HandRecord, c.tables)
-		for i := range hands {
-			hands[i] = first
-			hands[i].HandID = fmt.Sprintf("table-%02d", i)
-			hands[i].TableKey = fmt.Sprintf("t%02d", i)
-		}
-		_, tl := ComputeWithTimeline(hands)
-		if tl.HandTableWidth != c.width || len(tl.HandTables) != c.tables*c.width || !strings.HasSuffix(tl.HandTables, c.last) {
-			t.Errorf("%d tables: width %d, hand tables ending %q, want width %d ending %q", c.tables, tl.HandTableWidth, tl.HandTables[max(0, len(tl.HandTables)-4):], c.width, c.last)
-		}
+	hands, want := make([]history.HandRecord, 70), make([]int, 70)
+	for i := range hands {
+		hands[i], want[i] = first, i
+		hands[i].HandID = fmt.Sprintf("table-%02d", i)
+		hands[i].TableKey = fmt.Sprintf("t%02d", i)
+	}
+	if _, tl := computeWithTimeline(hands); !slices.Equal(tl.HandTables, want) {
+		t.Errorf("hand tables %v, want 0 to 69", tl.HandTables)
 	}
 }
 
@@ -312,7 +315,7 @@ func TestTimelineLineupsFollowTheRotation(t *testing.T) {
 			hands[i].Seats = slices.DeleteFunc(slices.Clone(hands[i].Seats), func(s history.SeatRecord) bool { return s.Seat == out })
 		}
 	}
-	s, tl := ComputeWithTimeline(hands)
+	s, tl := computeWithTimeline(hands)
 	if len(tl.Lineups) < 100 {
 		t.Fatalf("%d lineups, want one per change (about 200)", len(tl.Lineups))
 	}
@@ -344,7 +347,7 @@ func fastestOf3(hands []history.HandRecord) time.Duration {
 	best := time.Hour
 	for range 3 {
 		t0 := time.Now()
-		ComputeWithTimeline(hands)
+		computeWithTimeline(hands)
 		best = min(best, time.Since(t0))
 	}
 	return best

@@ -1,0 +1,11 @@
+export const SEAT = { w: 200, h: 128 } as const;
+export const SEAT_LOGO = 28 as const;
+export const SEAT_GAP = { logo: 4, badge: 4 } as const;
+export const FAR_LOGO = { near: 56 } as const;
+const TABLE_COLUMNS = 5 as const;
+const TABLE_ROWS = 4 as const;
+export const TABLE_FRAME = 2 as const;
+export const TABLE_W = SEAT.w * TABLE_COLUMNS;
+export const TABLE_H = SEAT.h * TABLE_ROWS + TABLE_FRAME;
+export const CARD = { phone: { w: 28, h: 40 }, desk: { w: 40, h: 56 } } as const;
+export const boxStyle = ({ w, h }: { w: number; h: number }) => ({ width: w, height: h });

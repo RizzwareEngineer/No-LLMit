@@ -1,62 +1,128 @@
 package api
 
 import (
-	"bufio"
 	"encoding/json"
-	"fmt"
-	"io"
-	"net/http"
-	"net/http/httptest"
+	"maps"
+	"math"
 	"os"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
-	"sync"
 	"testing"
-	"time"
 
+	"github.com/rizzwareengineer/no-LLMit/engine/game"
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
 	"github.com/rizzwareengineer/no-LLMit/engine/stats"
+	"github.com/rizzwareengineer/no-LLMit/engine/store"
 )
 
-func TestAFinishedHandCarriesItsAllInEV(t *testing.T) {
+func blindsAllInHand(t *testing.T) history.HandRecord {
+	t.Helper()
+	gs := game.NewGame(game.GameConfig{PlayerNames: []string{"A", "B"}, StartingStack: 1000, Stakes: game.Stakes{SmallBlind: 5, BigBlind: 10}, Seed: 1})
+	gs.Players[0].Stack, gs.Players[1].Stack = 3, 7
+	if err := gs.StartHand(); err != nil {
+		t.Fatal(err)
+	}
+	rec := newHandRecorder(gs, "tbl_blinds", "", 0, "", nil)
+	for !gs.IsHandComplete() {
+		gs.AdvanceStreet()
+	}
+	h, _ := rec.finish(gs)
+	if len(h.Actions) != 0 || len(h.Board) != 5 {
+		t.Fatalf("%d decisions on board %v, want none on a full board", len(h.Actions), h.Board)
+	}
+	return h
+}
+
+func turnAllInHand(t *testing.T) history.HandRecord {
+	t.Helper()
+	h, _ := playTable(t, abc, nil, [][]string{{"As", "Ah"}, {"Ks", "Kh"}, {"4h", "5h"}}, []string{"Qc", "7d", "2c", "9s", "3d"},
+		replies{reply("RAISE", 30), reply("CALL", 0), reply("FOLD", 0), reply("CHECK", 0), reply("CHECK", 0), reply("ALL_IN", 0), reply("CALL", 0)})
+	return h
+}
+
+func preflopAllInHand(t *testing.T) history.HandRecord {
+	t.Helper()
+	h, _ := playTable(t, abc, nil, [][]string{{"As", "Ah"}, {"Ks", "Kh"}, {"4h", "5h"}}, []string{"Kd", "7d", "2c", "9s", "Qd"},
+		replies{reply("ALL_IN", 0), reply("CALL", 0), reply("FOLD", 0)})
+	return h
+}
+
+func TestAFinishedHandCarriesTheAllInEVOfEverySeat(t *testing.T) {
 	hands := statsHands(t)
-	for i, h := range hands {
-		if want := i >= 3; (h.AIEV != nil) != want {
-			t.Errorf("hand %d: aiev %v, want stored %v", i+1, h.AIEV, want)
-		}
+	for _, c := range []struct {
+		name     string
+		hand     history.HandRecord
+		adjusted bool
+	}{
+		{"won by folds", hands[0], false},
+		{"went to the river", hands[1], false},
+		{"all-in on the flop", hands[3], true},
+		{"all-in on the turn", turnAllInHand(t), true},
+		{"all-in before the flop", preflopAllInHand(t), true},
+		{"all-in from the blinds without a decision", blindsAllInHand(t), false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			sum, differs := 0.0, false
+			for _, s := range c.hand.Seats {
+				ev, ok := c.hand.AIEV[s.Seat]
+				if !ok {
+					t.Errorf("seat %d has no all-in EV in %v", s.Seat, c.hand.AIEV)
+				}
+				sum += ev
+				differs = differs || ev != float64(c.hand.Result.Net[s.Seat])
+			}
+			if len(c.hand.AIEV) != len(c.hand.Seats) || math.Abs(sum) > 1e-6 {
+				t.Errorf("all-in EV %v for %d seats adds up to %v", c.hand.AIEV, len(c.hand.Seats), sum)
+			}
+			if differs != c.adjusted {
+				t.Errorf("all-in EV %v against the net %v: differs %v, want %v", c.hand.AIEV, c.hand.Result.Net, differs, c.adjusted)
+			}
+		})
 	}
-	fresh := make([]history.HandRecord, len(hands))
-	for i, h := range hands {
-		h.HandID, h.AIEV = fmt.Sprintf("tbl_stats_fresh-%06d", i+1), nil
-		fresh[i] = h
-	}
-	stats.WarmAIEV(fresh, -1)
-	got, _ := json.Marshal(stats.Compute(hands))
-	want, _ := json.Marshal(stats.Compute(fresh))
-	if string(got) != string(want) {
-		t.Errorf("stats from stored all-in EV differ from stats worked out afresh")
+	if first, second := preflopAllInHand(t).AIEV, preflopAllInHand(t).AIEV; !maps.Equal(first, second) {
+		t.Errorf("sampled boards gave %v, then %v", first, second)
 	}
 }
 
-func coldHands(t *testing.T, prefix string, n int) []history.HandRecord {
-	t.Helper()
-	f, err := os.Open("../history/testdata/why_hands.jsonl")
-	if err != nil {
-		t.Fatal(err)
+func TestEveryShownHandCarriesItsName(t *testing.T) {
+	hands := statsHands(t)
+	names := func(h history.HandRecord) map[int]string {
+		out := map[int]string{}
+		for _, sd := range h.Result.Showdown {
+			out[sd.Seat] = sd.Hand
+		}
+		return out
 	}
-	defer f.Close()
-	base, err := history.ReadHands(f)
-	if err != nil {
-		t.Fatal(err)
+	for _, c := range []struct {
+		name string
+		hand history.HandRecord
+		want map[int]string
+	}{
+		{"won by folds", hands[0], map[int]string{}},
+		{"went to the river", hands[1], map[int]string{0: "Pair of Aces", 1: "K high"}},
+		{"all-in on the flop", hands[3], map[int]string{0: "Flush, A high", 2: "Straight, J high"}},
+		{"all-in before the flop", preflopAllInHand(t), map[int]string{0: "Pair of Aces", 1: "Three of a Kind, Kings"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if got := names(c.hand); !maps.Equal(got, c.want) {
+				t.Errorf("shown hands %v, want %v", got, c.want)
+			}
+		})
 	}
-	start := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
-	out := make([]history.HandRecord, n)
-	for i := range out {
-		h := base[i%len(base)]
-		h.HandID, h.StartedAt = fmt.Sprintf("%s-%06d", prefix, i), start.Add(time.Duration(i)*time.Minute)
-		out[i] = h
-	}
-	return out
+	t.Run("all-in from the blinds without a decision", func(t *testing.T) {
+		h := blindsAllInHand(t)
+		if len(h.Result.Showdown) != 2 {
+			t.Fatalf("%d hands shown, want 2", len(h.Result.Showdown))
+		}
+		for _, sd := range h.Result.Showdown {
+			want := game.DescribeHand(game.EvaluateHand(mustCards(t, slices.Concat(sd.HoleCards, h.Board))))
+			if sd.Hand != want {
+				t.Errorf("seat %d is named %q, its seven cards make %q", sd.Seat, sd.Hand, want)
+			}
+		}
+	})
 }
 
 func writeHands(t *testing.T, dir string, hands []history.HandRecord) {
@@ -74,138 +140,25 @@ func writeHands(t *testing.T, dir string, hands []history.HandRecord) {
 	}
 }
 
-func dirCache(dir string) *statsCache {
-	c := newTestCache(nil)
-	c.load = func(each eachHand) error { return loadHandDir(dir, each) }
-	c.warmed = make(chan struct{}, 1)
-	c.keep = func(rows []aievRow) error { return keepAIEVFile(filepath.Join(dir, aievFile), rows) }
-	c.hub = newHub()
-	return c
-}
-
-func TestStatsWarmUpWorksOutEachOldAllInOnceAndKeepsIt(t *testing.T) {
+func TestASavedHandWithoutAnAllInEVIsLeftOutOfTheStats(t *testing.T) {
+	hands := statsHands(t)
+	want := statsOf(projectAll(hands[:4]))
+	hands[4].AIEV = nil
 	dir := t.TempDir()
-	hands := coldHands(t, "cold", 44)
-	cold := 0
-	for _, h := range hands {
-		if stats.Project(h).NeedsEV() {
-			cold++
-		}
-	}
-	if cold != 24 {
-		t.Fatalf("%d of the hands need an all-in EV, want 24", cold)
-	}
 	writeHands(t, dir, hands)
-	c := dirCache(dir)
-	go c.run()
-	waitFor(t, "warm stats", func() bool {
-		code, s := c.get("/api/stats")
-		return code == http.StatusOK && !s.Partial
-	})
-	t.Run("each all-in worked out is kept once", func(t *testing.T) {
-		f, err := os.Open(filepath.Join(dir, aievFile))
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer f.Close()
-		seen := map[string]int{}
-		for sc := bufio.NewScanner(f); sc.Scan(); {
-			var r aievRow
-			if err := json.Unmarshal(sc.Bytes(), &r); err != nil || r.AIEV == nil {
-				t.Fatalf("row %q: %v", sc.Text(), err)
-			}
-			seen[r.HandID]++
-		}
-		for _, h := range hands {
-			if want := map[bool]int{true: 1}[stats.Project(h).NeedsEV()]; seen[h.HandID] != want {
-				t.Errorf("%s kept %d times, want %d", h.HandID, seen[h.HandID], want)
-			}
-		}
-	})
-	t.Run("a restart reads the kept values back and works nothing out", func(t *testing.T) {
-		loaded, err := collect(func(each eachHand) error { return loadHandDir(dir, each) })
-		if err != nil || len(loaded) != len(hands) {
-			t.Fatalf("%d hands, %v", len(loaded), err)
-		}
-		for _, h := range loaded {
-			if stats.Project(h).NeedsEV() {
-				t.Fatalf("%s still needs its all-in EV after a restart", h.HandID)
-			}
-		}
-		again := dirCache(dir)
-		again.replace(holdAll(loaded))
-		again.startWarm()
-		again.mu.Lock()
-		warming := again.warmerOn
-		again.mu.Unlock()
-		if warming {
-			t.Error("a restart started the warm-up again")
-		}
-		again.recompute()
-		_, s := again.get("/api/stats")
-		_, first := c.get("/api/stats")
-		s.GeneratedAt, first.GeneratedAt = time.Time{}, time.Time{}
-		a, _ := json.Marshal(s)
-		b, _ := json.Marshal(first)
-		if s.Partial || string(a) != string(b) {
-			t.Errorf("restarted stats partial %v or differ from the warmed ones", s.Partial)
-		}
-	})
-}
-
-func TestAHandAddedDuringWarmUpThatNeedsAnAllInEVIsStillWorkedOut(t *testing.T) {
-	hands := coldHands(t, "late", 22)
-	c := newTestCache(nil)
-	c.replace(holdAll(hands[:11]))
-	c.mu.Lock()
-	c.coldAt = len(c.hands)
-	c.mu.Unlock()
-	early := hands[11]
-	early.StartedAt = hands[0].StartedAt.Add(-time.Minute)
-	c.add(early)
-	c.warm()
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	for _, h := range c.hands {
-		if h.NeedsEV() {
-			t.Errorf("%s was not worked out", h.ID)
-		}
+	c := newStatsCache(newHub(), store.Open(store.Config{Dir: dir}).Loader, nil)
+	go c.run(t.Context(), nil)
+	waitFor(t, "the load", func() bool { raw, _ := fullStats(t, c); return raw != nil })
+	_, got := fullStats(t, c)
+	if got.Scope.Hands != 4 || !reflect.DeepEqual(modelNets(got), modelNets(want)) {
+		t.Errorf("%d hands with nets %v, want 4 with %v", got.Scope.Hands, modelNets(got), modelNets(want))
 	}
 }
 
-func TestSupabaseHandsReadStoredAllInEVAndKeepNewOnes(t *testing.T) {
-	var mu sync.Mutex
-	var kept []string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		mu.Lock()
-		defer mu.Unlock()
-		if r.Method == "POST" {
-			b, _ := io.ReadAll(r.Body)
-			kept = append(kept, r.URL.Path+" "+string(b))
-			w.Write([]byte("1"))
-			return
-		}
-		if r.URL.Query().Get("or") != "" {
-			w.Write([]byte("[]"))
-			return
-		}
-		w.Write([]byte(`[{"doc":{"hand_id":"a","aiev":{"0":1.5}},"aiev":null},{"doc":{"hand_id":"b"},"aiev":{"1":-2.25}},{"doc":{"hand_id":"c"},"aiev":null}]`))
-	}))
-	defer srv.Close()
-
-	db := &supabaseHands{base: srv.URL, key: "k"}
-	t.Run("a kept value fills a hand whose doc has none", func(t *testing.T) {
-		hands, err := collect(func(each eachHand) error { return db.load(time.Time{}, each) })
-		if err != nil || len(hands) != 3 || hands[0].AIEV["0"] != 1.5 || hands[1].AIEV["1"] != -2.25 || hands[2].AIEV != nil {
-			t.Fatalf("%+v, %v", hands, err)
-		}
-	})
-	t.Run("kept values go to the set_hands_aiev call", func(t *testing.T) {
-		if err := db.keep([]aievRow{{"c", map[string]float64{"2": 0.5}}}); err != nil {
-			t.Fatal(err)
-		}
-		if len(kept) != 1 || kept[0] != `/rest/v1/rpc/set_hands_aiev {"p_rows":[{"hand_id":"c","aiev":{"2":0.5}}]}` {
-			t.Errorf("kept %q", kept)
-		}
-	})
+func modelNets(s stats.Stats) map[string]int {
+	out := map[string]int{}
+	for _, m := range s.Models {
+		out[m.Name] = m.NetChips
+	}
+	return out
 }

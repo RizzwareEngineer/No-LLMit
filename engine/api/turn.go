@@ -12,93 +12,69 @@ import (
 	"github.com/rizzwareengineer/no-LLMit/engine/history"
 )
 
-var askLLM = client.GetLLMDecision
-var renderPrompt = client.RenderPrompt
-
 func (t *Table) playTurn(day string) {
-	t.mu.Lock()
 	playerIdx := t.gs.CurrentPlayerIdx
 	playerName := t.gs.Players[playerIdx].Name
-	validActions := buildLLMValidActions(t.gs)
-	req := buildDecisionRequest(t.gs, validActions)
-	t.mu.Unlock()
-	prompt, err := renderPrompt(req)
+	req := buildDecisionRequest(t.gs)
+	prompt, err := t.floor.models.RenderPrompt(req)
 	if err != nil {
 		log.Printf("%s: no prompt for the stream before the reply: %v", t.cfg.key(), err)
 	}
-	t.mu.Lock()
-	t.recorder.beginDecision(t.gs, validActions)
 	t.turns++
-	turnNum := t.turns
-	thinking := ServerMessage{Type: MsgLLMThinking, Payload: LLMThinkingPayload{
-		Turn: turnNum, PlayerIdx: playerIdx, PlayerName: playerName,
-		BudgetMs: int(t.turnBudget.Milliseconds()), startedAt: time.Now(), Prompt: prompt,
-	}}
-	t.turn, t.turnApplied = &thinking, false
-	t.publish(thinking)
-	t.mu.Unlock()
-
 	start := time.Now()
-	turn := decideLLMTurn(t.gs, func() (*client.LLMDecisionResponse, error) { return askLLM(req, t.turnBudget) })
+	t.turn = &TurnPayload{
+		Turn: t.turns, PlayerIdx: playerIdx, PlayerName: playerName,
+		BudgetMs: int(t.floor.lineup.TurnBudget.Milliseconds()), StartedAt: start.UnixMilli(),
+		LegalActions: req.LegalActions, ToCall: &req.ToCall, Prompt: prompt,
+	}
+	t.publish()
+
+	turn := decideLLMTurn(t.gs, func() (*client.LLMDecisionResponse, error) {
+		return t.floor.models.Decide(req, t.floor.lineup.TurnBudget)
+	})
 	turn.prompt = prompt
 	decision := turn.decision
 	if decision.PromptVersion != "" {
-		t.mu.Lock()
-		t.promptVer, t.provider = decision.PromptVersion, decision.Provider
-		t.mu.Unlock()
+		t.promptInfo = decision.PromptInfo
 	}
 	log.Printf("%s: %s: %s %d (%dms)", t.cfg.key(), playerName, decision.Action, decision.Amount, time.Since(start).Milliseconds())
-	if remaining := t.paced(thinkingDuration) - time.Since(start); remaining > 0 {
-		time.Sleep(remaining)
-	}
+	time.Sleep(t.floor.paced(thinkingDuration) - time.Since(start))
 
-	t.settle(day, decision.Retried)
-	reason := t.publishAction(turn, turnNum, playerIdx, playerName, prompt)
+	t.floor.settle(day, t.cfg.key(), turn.calls(t.floor.lineup.CallsPerTurn))
+	reason := t.publishMove(turn)
 
 	reasoning := time.Duration(len(reason))*25*time.Millisecond + 200*time.Millisecond
 	t.sleep(min(max(reasoning, minReasoning), maxReasoning))
 
-	t.mu.Lock()
+	t.recorder.recordDecision(t.gs, turn)
 	*t.gs = *turn.next
-	t.recorder.endDecision(turn)
-	if streetDueAfterAction(t.gs) {
+	if streetFollowsAtOnce(t.gs) {
 		t.advanceStreet()
 	}
-	t.turnApplied = true
-	t.publish(ServerMessage{Type: MsgGameState})
-	t.mu.Unlock()
+	t.turn.Applied = true
+	t.publish()
 
-	t.showWinChances()
 	t.sleep(postActionDelay)
 }
 
-func (t *Table) publishAction(turn llmTurn, turnNum, playerIdx int, playerName, prompt string) string {
+func (t *Table) publishMove(turn llmTurn) string {
 	decision := turn.decision
-	t.mu.Lock()
 	reason := decision.Reason
 	if turn.fallback {
 		reason = ""
 	}
-	whole := LLMActionPayload{
-		Turn:       turnNum,
-		PlayerIdx:  playerIdx,
-		PlayerName: playerName,
-		Action:     turn.applied.Type,
-		Amount:     turn.applied.Amount,
-		Reason:     reason,
-		Prompt:     cmp.Or(decision.Prompt, prompt),
-		Reply:      decision.Raw,
-		Status:     turn.status(),
-		Retried:    decision.Retried,
+	t.turn.Prompt = cmp.Or(decision.Prompt, t.turn.Prompt)
+	t.turn.Move = &MovePayload{
+		At:      time.Now().UnixMilli(),
+		Action:  turn.applied.Type,
+		Amount:  turn.applied.Amount,
+		Reason:  reason,
+		Replies: turn.replies(),
+		Parsed:  turn.readInLastAttempt(),
+		Status:  turn.status(),
+		Retried: turn.retried(),
 	}
-	live := whole
-	if live.Prompt == prompt {
-		live.Prompt = ""
-	}
-	acted := ServerMessage{Type: MsgLLMAction, Payload: live}
-	t.turn = &ServerMessage{Type: MsgLLMAction, Payload: whole}
-	t.publish(acted)
-	t.mu.Unlock()
+	t.publish()
 	return reason
 }
 
@@ -117,12 +93,52 @@ type llmTurn struct {
 
 func (t llmTurn) status() string {
 	switch {
-	case t.serviceErr || t.decision == nil || t.decision.Status == "":
+	case t.serviceErr || t.decision.Status == "":
 		return history.StatusServiceError
 	case t.rejected:
 		return history.StatusEngineRejected
 	}
 	return t.decision.Status
+}
+
+func (t llmTurn) parsed() *history.ParsedAction {
+	d := t.decision
+	if d.Action == "" {
+		return nil
+	}
+	return &history.ParsedAction{Action: d.Action, Amount: d.Amount, Reason: d.Reason}
+}
+
+func (t llmTurn) readInLastAttempt() *history.ParsedAction {
+	n := len(t.decision.Attempts)
+	if n == 0 || t.decision.Attempts[n-1].Parsed == nil {
+		return nil
+	}
+	move := t.decision.Attempts[n-1].Parsed
+	read := &history.ParsedAction{Action: move.Action, Reason: move.Reason}
+	if move.Amount != nil {
+		read.Amount = *move.Amount
+	}
+	return read
+}
+
+func (t llmTurn) retried() bool { return len(t.decision.Attempts) > 1 }
+
+func (t llmTurn) calls(most int) int {
+	if t.serviceErr {
+		return most
+	}
+	return max(len(t.decision.Attempts), 1)
+}
+
+func (t llmTurn) replies() []string {
+	var texts []string
+	for _, attempt := range t.decision.Attempts {
+		if attempt.Raw != nil {
+			texts = append(texts, *attempt.Raw)
+		}
+	}
+	return texts
 }
 
 func decideLLMTurn(gs *game.GameState, ask func() (*client.LLMDecisionResponse, error)) llmTurn {
@@ -177,7 +193,7 @@ func serviceFallbackReason(d *client.LLMDecisionResponse) string {
 }
 
 func checkLLMDecision(gs *game.GameState, idx int, d *client.LLMDecisionResponse) (*game.GameState, string) {
-	actionType, ok := ParseActionType(d.Action)
+	actionType, ok := game.ParseActionType(d.Action)
 	if !ok {
 		return nil, fmt.Sprintf("%q is not a legal action", d.Action)
 	}
@@ -200,45 +216,20 @@ func fallbackAction(gs *game.GameState, idx int) *game.GameState {
 	return next
 }
 
-func buildLLMValidActions(gs *game.GameState) []game.LLMValidAction {
-	validActions := gs.GetValidActions()
-	var llmActions []game.LLMValidAction
-	player := gs.Players[gs.CurrentPlayerIdx]
-
-	for _, va := range validActions {
-		llmAction := game.LLMValidAction{Type: va.Type.String()}
-		switch va.Type {
-		case game.ActionCall:
-			llmAction.Amount = va.MinAmount
-		case game.ActionRaise:
-			llmAction.Type = gs.RaiseName()
-			llmAction.Min = va.MinAmount
-			llmAction.Max = va.MaxAmount
-		case game.ActionAllIn:
-			if toCall := gs.CurrentBet - player.CurrentBet; toCall >= player.Stack {
-				llmActions = append(llmActions, game.LLMValidAction{Type: "CALL", Amount: player.Stack})
-			}
-			llmAction.Amount = va.MaxAmount
-		}
-		llmActions = append(llmActions, llmAction)
-	}
-
-	return llmActions
-}
-
-func buildDecisionRequest(gs *game.GameState, validActions []game.LLMValidAction) client.DecisionRequest {
+func buildDecisionRequest(gs *game.GameState) client.DecisionRequest {
 	idx := gs.CurrentPlayerIdx
 	you := gs.Players[idx]
 	req := client.DecisionRequest{
-		PlayerName: you.Name,
-		SmallBlind: gs.Stakes.SmallBlind,
-		BigBlind:   gs.Stakes.BigBlind,
-		Seat:       idx,
-		Position:   gs.PositionName(idx),
-		HoleCards:  game.CardStrings(you.HoleCards),
-		Pot:        gs.SimplifiedPotCalculation(),
-		ToCall:     max(gs.CurrentBet-you.CurrentBet, 0),
-		Stack:      you.Stack,
+		PlayerName:   you.Name,
+		SmallBlind:   gs.Stakes.SmallBlind,
+		BigBlind:     gs.Stakes.BigBlind,
+		Seat:         idx,
+		Position:     gs.PositionName(idx),
+		HoleCards:    game.CardStrings(you.HoleCards),
+		Pot:          gs.PotTotal(),
+		ToCall:       gs.ToCall(you),
+		Stack:        you.Stack,
+		LegalActions: gs.LegalActions(),
 	}
 
 	n := len(gs.Players)
@@ -250,26 +241,21 @@ func buildDecisionRequest(gs *game.GameState, validActions []game.LLMValidAction
 	}
 
 	board := game.CardStrings(gs.CommunityCards)
-	boardSize := map[game.Street]int{game.StreetFlop: 3, game.StreetTurn: 4, game.StreetRiver: 5}
 	pot, next := 0, 0
-	for _, street := range []game.Street{game.StreetPreflop, game.StreetFlop, game.StreetTurn, game.StreetRiver} {
-		if street > gs.Street {
-			break
-		}
-		st := client.Street{Street: street.String(), Board: board[:min(boardSize[street], len(board))], Pot: pot, Actions: []client.StreetAction{}}
-		for next < len(gs.LLMActionsThisHand) && gs.LLMActionsThisHand[next].Street == street {
-			a := gs.LLMActionsThisHand[next]
-			st.Actions = append(st.Actions, client.StreetAction{
-				Seat:   a.Seat,
-				Action: strings.ToLower(strings.ReplaceAll(a.Action, "-", "_")),
-				Amount: a.Amount,
-			})
-			pot = a.Pot
+	for street := range gs.Street + 1 {
+		st := client.Street{Street: street.String(), Board: board[:game.BoardCards[street.String()]], Pot: pot, Actions: []client.StreetAction{}}
+		for next < len(gs.Moves) && gs.Moves[next].Street == street {
+			m := gs.Moves[next]
+			action := strings.ToLower(m.Name)
+			if action == "bet" {
+				action = "raise"
+			}
+			st.Actions = append(st.Actions, client.StreetAction{Seat: m.Seat, Action: action, Amount: m.Amount})
+			pot = m.Pot
 			next++
 		}
 		req.Streets = append(req.Streets, st)
 	}
 
-	req.LegalActions = validActions
 	return req
 }

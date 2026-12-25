@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { grouped, signed, signedBrief, signedCompact } from './format';
+import { grouped, signed, signedBrief, signedCompact, roundAway } from './format';
 
 describe("the site's one number format", () => {
   it('picks signedBrief\'s decimals from the rounded figure: 99.96 is +100, never +100.0', () => {
@@ -27,5 +27,10 @@ describe("the site's one number format", () => {
     expect(signedCompact(999)).toBe('+999');
     expect(signedCompact(0)).toBe('0');
     expect(signedCompact(2_500_000)).toBe('+2.5m');
+  });
+
+  it('takes a whole number with halves away from zero, as the engine does, and leaves no minus zero', () => {
+    expect([587.5, -587.5, -587.4].map(roundAway)).toEqual([588, -588, -587]);
+    expect(signed(roundAway(-0.3), 0)).toBe('0');
   });
 });

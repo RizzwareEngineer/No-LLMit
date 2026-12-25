@@ -1,0 +1,35 @@
+'use client';
+
+import { memo, useState } from 'react';
+import { CARD, TILE } from './look';
+import ProfilesTable from './ProfilesTable';
+import { profileRows } from './rows';
+import { FIRST_VIEW, type ProfilesView, type ViewChange, viewAfter } from './view';
+import type { ModelStats } from '@/lib/stats';
+
+export const MINI_CHROME = 24 + 16 + 244 + 32;
+
+function CardButtons({ view, change, more }: { view: ProfilesView; change: (c: ViewChange) => void; more: number }) {
+  const button = 'text-body font-semibold hover:underline text-link';
+  return (
+    <div className="add-in mt-s2 flex flex-wrap gap-x-s4 gap-y-s1">
+      {more > 0 && <button className={button} onClick={() => change({ type: 'everyone' })} aria-expanded={view.everyone}>{view.everyone ? 'Seated models only' : `All models (${more} more)`}</button>}
+      {view.picked.size > 0 && <button className={button} onClick={() => change({ type: 'unpick' })}>Show all rows</button>}
+    </div>
+  );
+}
+
+export default memo(function Profiles({ models, seated, pending, mini = false }: { models: ModelStats[]; seated?: string[]; pending: string[]; mini?: boolean }) {
+  const [cardView, setView] = useState(FIRST_VIEW);
+  const view = mini ? FIRST_VIEW : cardView;
+  const change = (c: ViewChange) => setView(v => viewAfter(v, c));
+  const rows = profileRows(models, seated, pending, view);
+  return (
+    <div data-prof-body={mini ? undefined : ''} className={`flex-1 min-h-0 flex flex-col ${mini ? '' : 'adds md:justify-center-safe'}`}>
+      <div className={`@container relative min-w-0 ${mini ? '' : 'max-md:overflow-x-auto max-md:flex-1'}`}>
+        <ProfilesTable look={mini ? TILE : CARD} rows={rows} view={view} change={change} />
+      </div>
+      {!mini && <CardButtons view={view} change={change} more={rows.more} />}
+    </div>
+  );
+});

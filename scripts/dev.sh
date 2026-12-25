@@ -10,7 +10,7 @@ SEED=0
 case "${1-}" in '') ;; --seed) SEED="${2-}" ;; *) SEED=bad ;; esac
 case "$SEED" in ''|*[!0-9]*) echo "usage: scripts/dev.sh [--seed N]"; exit 2 ;; esac
 
-unset SUPABASE_URL SUPABASE_SERVICE_KEY TABLE_TIMEZONE
+unset SUPABASE_URL SUPABASE_SERVICE_KEY TABLE_OPEN_HOUR TABLE_CLOSE_HOUR TABLE_TIMEZONE
 export LLM_PROVIDER=mock LLM_SERVICE_URL="http://127.0.0.1:$LLM_PORT"
 
 for p in "$LLM_PORT" "$ENGINE_PORT" "$WEB_PORT"; do

@@ -1,12 +1,13 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import type { GameStatePayload, StreamFrame } from '../src/lib/contract';
+import type { GameStatePayload, TablePayload } from '../src/lib/contract';
 import { ENGINE_URL } from './fixture/ports';
-import { DEFAULT_TABLE, expectedTable, frozenSnapshot, readPnl, readTable, routeToFrozenEngine, statusRow } from './fixture/table';
+import { frameOf, rowOf } from './fixture/rows';
+import { DEFAULT_TABLE, expectedTable, frozenSnapshot, readPnl, readTable, routeToFrozenEngine, statusRow, clickStats } from './fixture/table';
 
-const RUN_OUT = JSON.parse(readFileSync(path.join(__dirname, '..', 'public', 'why', 'hand-71.json'), 'utf8')) as { frames: StreamFrame[] };
-const states = RUN_OUT.frames.filter(f => f.type === 'game_state').map(f => f.payload as GameStatePayload);
+const RUN_OUT = JSON.parse(readFileSync(path.join(__dirname, '..', 'public', 'why-hands.json'), 'utf8')).hands['71'] as TablePayload[];
+const states = RUN_OUT.map(r => r.state);
 const byBoard = (n: number) => states.find(s => s.communityCards.length === n && s.street !== 'complete')!;
 const shove = states.find(s => s.players.some(p => p.winChance != null))!;
 const before = states[states.indexOf(shove) - 1];
@@ -44,8 +45,7 @@ test('the landing is the 5/10 table at 200 BB drawn as the engine has it, each s
 
   const desk = page.locator('section[data-screen] [data-desk-table]');
   const hand = 900000;
-  let seq = 500000;
-  const push = (state: GameStatePayload) => client.push({ seq: seq++, table: DEFAULT_TABLE, type: 'game_state', payload: { ...state, handNumber: hand, nextHandInMs: state.street === 'complete' ? 8000 : 0 } });
+  const push = (state: GameStatePayload) => client.push(frameOf({ [DEFAULT_TABLE]: rowOf({ ...state, handNumber: hand, ...(state.street === 'complete' ? { nextHandAt: 8000 } : {}) }, { startingStack: table.startingStack }) }));
   const allIn = shove.players.flatMap((p, i) => (p.status === 'all-in' ? [i] : []));
   const inHand = shove.players.flatMap((p, i) => (p.winChance != null ? [i] : []));
   const want = (s: GameStatePayload) => Object.fromEntries(inHand.map(i => [String(i), `${s.players[i].winChance}%`]));
@@ -63,16 +63,12 @@ test('the landing is the 5/10 table at 200 BB drawn as the engine has it, each s
     Object.assign(window, { __frames: frames });
     requestAnimationFrame(tick);
   });
-  await client.push({ seq: seq++, table: DEFAULT_TABLE, type: 'hand_start', payload: { handNumber: hand } });
   await push(before);
-  await push({ ...shove, players: shove.players.map(p => ({ ...p, winChance: undefined })) });
-  for (const i of allIn) await expect(desk.locator(`[data-seat="${i}"] [data-all-in]`)).toBeVisible();
-  await expect(desk.locator('[data-run-out]')).toBeVisible();
-  await expect.poll(shown).toEqual(Object.fromEntries(inHand.map(i => [String(i), '—'])));
   for (const s of [shove, byBoard(3), byBoard(4), byBoard(5)]) {
     await push(s);
     await expect.poll(shown, { timeout: 5000 }).toEqual(want(s));
     for (const i of allIn) await expect(desk.locator(`[data-seat="${i}"] [data-all-in]`)).toBeVisible();
+    await expect(desk.locator('[data-run-out]')).toBeVisible();
   }
   const frames = await page.evaluate(() => (window as unknown as { __frames: { faces: (string | null)[]; chances: Record<string, string> }[] }).__frames.slice());
   for (const f of frames) if (f.faces.some(x => x === 'down')) expect(Object.values(f.chances).every(v => !v.endsWith('%'))).toBe(true);
@@ -101,29 +97,74 @@ test('a Stats click made before the page has finished loading is not undone when
   await page.goto('/', { waitUntil: 'domcontentloaded' });
   await expect.poll(() => readTable(page)).toEqual(expectedTable(snapshot.tables[DEFAULT_TABLE]));
   expect(await page.evaluate(() => document.readyState), 'the held logo keeps the load event back').not.toBe('complete');
-  await page.getByRole('region', { name: 'Live table' }).getByRole('button', { name: 'Stats', exact: true }).click();
+  await clickStats(page);
   await expect.poll(() => restsOnStats(page)).toBe(true);
   release();
   await page.waitForLoadState('load');
   await expect(page.locator('#stats'), 'the end of loading leaves the page on Stats').toBeInViewport({ ratio: 0.5 });
 });
 
-const STATS_CODE = 'Back to the stats';
+test('a Stats click made after Stats is drawn and before the first size change, with reduced motion requested, is not undone', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await routeToFrozenEngine(page);
+  await page.addInitScript(() => {
+    const order: string[] = [];
+    Object.assign(window, { order });
+    new MutationObserver((_, drawn) => {
+      const room = document.querySelector('#race-panel')?.closest('.stats-room');
+      if (!room) return;
+      drawn.disconnect();
+      new ResizeObserver((_, size) => { size.disconnect(); order.push('size change'); }).observe(room);
+      order.push('drawn');
+      document.querySelector<HTMLElement>('[data-stats-button]')!.click();
+      order.push(Math.abs(document.getElementById('stats')!.getBoundingClientRect().top) < 2 ? 'on Stats' : 'not on Stats');
+    }).observe(document, { subtree: true, childList: true });
+  });
+  await page.goto('/');
+  await expect.poll(() => page.evaluate(() => (window as unknown as { order: string[] }).order)).toEqual(['drawn', 'on Stats', 'size change']);
+  expect(await restsOnStats(page), 'the page rests on Stats').toBe(true);
+});
+
+const STATS_CODE = 'Stats replay';
+async function holdStatsCode(page: Page) {
+  let release!: () => void, ask!: (url: string) => void;
+  const held = new Promise<void>(r => { release = r; }), asked = new Promise<string>(r => { ask = r; });
+  await page.route(/\/_next\/static\/chunks\/[^?]+\.js(\?|$)/, async route => {
+    const response = await route.fetch(), body = await response.text();
+    if (body.includes(STATS_CODE)) { ask(route.request().url()); await held; }
+    await route.fulfill({ response, body });
+  });
+  return { release, asked };
+}
+const screensOf = (page: Page) => page.locator('.stats-room [data-screen], .stats-room #stats').evaluateAll(all => all.map(el => {
+  const { top, height } = el.getBoundingClientRect();
+  return { id: el.id, name: el.getAttribute('aria-label'), top: Math.round(top + scrollY), height: Math.round(height) };
+}));
+
+for (const [device, use, ids] of [
+  ['computer', {}, ['stats', 'about']],
+  ['phone', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }, ['race', 'stats', 'stats-table', 'pairwise', 'about']],
+] as const) test.describe(`on the ${device}`, () => {
+  test.use(use);
+
+  test('Stats has the same screens in the same order, with the same names and places, while it loads and once it is there', async ({ page }) => {
+    await routeToFrozenEngine(page);
+    const { release } = await holdStatsCode(page);
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await expect.poll(async () => (await screensOf(page)).map(s => s.id)).toEqual(ids);
+    await expect(page.locator('#race-panel')).toHaveCount(0);
+    const loading = await screensOf(page);
+    release();
+    await expect(page.locator('#race-panel')).toHaveCount(1);
+    expect(await screensOf(page)).toEqual(loading);
+  });
+});
 
 test('with Stats not built yet, the first key acts even when it is the gesture that builds Stats: Escape on 5/10 opened by a ?t= link goes to All tables', async ({ page }) => {
   const snapshot = await frozenSnapshot();
   await routeToFrozenEngine(page);
   await page.addInitScript(() => { window.requestIdleCallback = () => 0; });
-  let releaseStats!: () => void;
-  const statsHeld = new Promise<void>(r => { releaseStats = r; });
-  let statsAsked!: (url: string) => void;
-  const statsUrl = new Promise<string>(r => { statsAsked = r; });
-  await page.route(/\/_next\/static\/chunks\/[^?]+\.js(\?|$)/, async route => {
-    const response = await route.fetch();
-    const body = await response.text();
-    if (body.includes(STATS_CODE)) { statsAsked(route.request().url()); await statsHeld; }
-    await route.fulfill({ response, body });
-  });
+  const { release: releaseStats, asked: statsUrl } = await holdStatsCode(page);
   let releaseUsage!: () => void;
   const usageHeld = new Promise<void>(r => { releaseUsage = r; });
   await page.route(`${ENGINE_URL}/api/usage`, async route => { await usageHeld; await route.fallback(); });

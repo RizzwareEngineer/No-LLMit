@@ -2,14 +2,17 @@ package api
 
 import (
 	"bufio"
-	"bytes"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/rizzwareengineer/no-LLMit/engine/store"
 )
 
 type sseClient struct {
@@ -32,182 +35,182 @@ func dial(t *testing.T, url, lastID string) *sseClient {
 	return &sseClient{t, resp, bufio.NewReader(resp.Body)}
 }
 
-func (c *sseClient) next() (id string, m wireMsg) {
+func (c *sseClient) next() sseBlock {
 	c.t.Helper()
-	f, err := readBlock(c.r)
+	b, err := readBlock(c.r)
 	if err != nil {
 		c.t.Fatal(err)
 	}
-	m = parseFrames(c.t, []byte(f))[0]
-	if m.Type == MsgSnapshot || bytes.Equal(m.Payload, []byte(`{"models":[]}`)) || bytes.Equal(m.Payload, []byte(`{"models":[2]}`)) {
-		return "", m
-	}
-	b, err := readBlock(c.r)
-	if err != nil || !strings.HasPrefix(b, "id: ") {
-		c.t.Fatalf("frame %s followed by %q, %v", m.Type, b, err)
-	}
-	return strings.TrimSpace(strings.TrimPrefix(b, "id: ")), m
+	return parseBlock(c.t, b)
+}
+
+func statsBody(n int) []byte { return []byte(`{"models":[` + strconv.Itoa(n) + `]}`) }
+
+func statsChangeBody(n int) json.RawMessage {
+	return json.RawMessage(`{"changed":[` + strconv.Itoa(n) + `]}`)
 }
 
 func resumeHub(t *testing.T) (*hub, string) {
-	h := newHubFor(1)
-	h.publish("", nil, []byte(`{"models":[]}`), ServerMessage{Type: MsgStats, Payload: map[string]any{}})
-	h.publish("tbl_a", &tableSnap{State: GameStatePayload{HandNumber: 1}}, nil, handStartMsg(1))
+	h := newHub()
+	h.publishStats(statsBody(1), json.RawMessage(statsBody(1)))
+	h.publishTable("tbl_a", 0, handRow(1))
+	h.publishTable("tbl_b", 1, handRow(1))
 	srv := httptest.NewServer(http.HandlerFunc(h.handleStream))
 	t.Cleanup(srv.Close)
 	return h, srv.URL
 }
 
-func TestAStreamResumedOutsideTheRingGetsTheSnapshotAndStatsOnlyIfTheyChangedSinceTheLastFrameSeen(t *testing.T) {
+func handsIn(b sseBlock) map[string]int {
+	hands := map[string]int{}
+	for key, row := range b.Tables {
+		hands[key] = row.State.HandNumber
+	}
+	return hands
+}
+
+func TestAViewerWhoComesBackGetsTheNewestRowOfEachTableThatChangedAndOnlyTheStatisticsItMissed(t *testing.T) {
 	for _, c := range []struct {
-		name          string
-		statsLastSeen bool
-		changed       bool
-	}{{"stats unchanged while away", false, false}, {"stats changed while away", false, true}, {"stats were the last frame seen", true, false}} {
+		name         string
+		statsChanges int
+		want         string
+	}{
+		{"no statistics missed", 0, ""},
+		{"one change of the statistics missed", 1, string(statsChangeBody(2))},
+		{"two changes of the statistics missed", 2, string(statsBody(3))},
+	} {
 		h, url := resumeHub(t)
 		cl := dial(t, url, "")
-		cl.next()
-		cl.next()
-		h.publish("tbl_a", &tableSnap{}, nil, handStartMsg(2))
-		lastID, _ := cl.next()
-		if c.statsLastSeen {
-			h.publish("", nil, []byte(`{"models":[3]}`), ServerMessage{Type: MsgStats, Payload: map[string]any{"changed": []any{}}})
-			lastID, _ = cl.next()
+		if first := cl.next(); !first.All || first.id != "" || !reflect.DeepEqual(handsIn(first), map[string]int{"tbl_a": 1, "tbl_b": 1}) {
+			t.Fatalf("%s: first update %+v, want every table and no id before the statistics", c.name, first)
+		}
+		stats := cl.next()
+		if string(stats.Stats) != string(statsBody(1)) || stats.id != strconv.FormatUint(h.base+3, 10) {
+			t.Fatalf("%s: then %s with id %s, want the whole statistics with the id", c.name, stats.Stats, stats.id)
 		}
 		cl.resp.Body.Close()
-		if c.changed {
-			h.publish("", nil, []byte(`{"models":[2]}`), ServerMessage{Type: MsgStats, Payload: map[string]any{"changed": []any{}}})
+		for n := range 100 {
+			h.publishTable("tbl_a", 0, handRow(2+n))
 		}
-		for i := range len(h.ring) + 5 {
-			h.publish("tbl_a", &tableSnap{State: GameStatePayload{HandNumber: 10 + i}}, nil, handStartMsg(10+i))
+		for n := range c.statsChanges {
+			h.publishStats(statsBody(2+n), statsChangeBody(2+n))
 		}
-		again := dial(t, url, lastID)
-		id, snap := again.next()
-		if snap.Type != MsgSnapshot || id != "" {
-			t.Fatalf("%s: resumed outside the ring with %s (id %q)", c.name, snap.Type, id)
-		}
-		h.publish("tbl_a", &tableSnap{}, nil, handStartMsg(99))
-		h.publish("tbl_a", &tableSnap{}, nil, handStartMsg(100))
-		b, err := readBlock(again.r)
-		if err != nil {
-			t.Fatal(err)
-		}
-		m := parseFrames(t, []byte(b))[0]
-		if c.changed && (m.Type != MsgStats || string(m.Payload) != `{"models":[2]}`) {
-			t.Errorf("%s: then %s %s, want the full stats", c.name, m.Type, m.Payload)
-		}
-		if !c.changed && m.Type != MsgHandStart {
-			t.Errorf("%s: then %s %s, want the live frame without the full stats", c.name, m.Type, m.Payload)
-		}
-		if m.Type == MsgStats {
-			if b, err = readBlock(again.r); err == nil {
-				m = parseFrames(t, []byte(b))[0]
+
+		for how, again := range map[string]*sseClient{"the header": dial(t, url+"?lastEventId=7", stats.id), "the query": dial(t, url+"?lastEventId="+stats.id, "")} {
+			back := again.next()
+			if back.All || !reflect.DeepEqual(handsIn(back), map[string]int{"tbl_a": 101}) {
+				t.Errorf("%s, resumed by %s: %+v, want only the newest row of the changed table", c.name, how, back)
 			}
-		}
-		if id, err := readBlock(again.r); m.Type != MsgHandStart || err != nil || !strings.HasPrefix(id, "id: ") {
-			t.Errorf("%s: the live %s frame %s was followed by %q, %v; want its id", c.name, m.Type, m.Payload, id, err)
+			last := back
+			if c.want != "" {
+				if back.id != "" {
+					t.Errorf("%s: the tables carry the id %s though the statistics follow", c.name, back.id)
+				}
+				if last = again.next(); string(last.Stats) != c.want || last.Tables != nil {
+					t.Errorf("%s: then %s, want %s", c.name, last.Stats, c.want)
+				}
+			}
+			if want := strconv.FormatUint(h.base+h.seq, 10); last.id != want {
+				t.Errorf("%s: the last block has the id %q, want %s", c.name, last.id, want)
+			}
 		}
 	}
 }
 
-func TestNewConnectionsShareOneSnapshotEncodingWithTheirOwnClocks(t *testing.T) {
-	h := newHubFor(2)
-	thinking := ServerMessage{Type: MsgLLMThinking, Payload: LLMThinkingPayload{Turn: 2, BudgetMs: 45000, startedAt: time.Now().Add(-20 * time.Second)}}
-	h.publish("tbl_a", &tableSnap{index: 0, State: GameStatePayload{HandNumber: 4, Players: []PlayerStatePayload{{Name: "A"}}}, Turn: &thinking, nextHandAt: time.Now().Add(9 * time.Second)}, nil, handStartMsg(4))
-	h.publish("tbl_b", &tableSnap{index: 1, State: GameStatePayload{HandNumber: 7}, nextHandAt: time.Now().Add(-time.Second)}, []byte(`{"hands":3,"models":[]}`), handStartMsg(7))
-
-	read := func() map[string]tableSnap {
-		b, err := h.since(0, true).snapshotFrame()
-		if err != nil {
-			t.Fatal(err)
-		}
-		body := bytes.TrimPrefix(b, []byte("data: "))
-		var m struct {
-			Payload struct{ Tables map[string]json.RawMessage }
-		}
-		if err := json.Unmarshal(body, &m); err != nil {
-			t.Fatalf("%v in %s", err, body)
-		}
-		out := map[string]tableSnap{}
-		for k, raw := range m.Payload.Tables {
-			var s struct {
-				State GameStatePayload
-				Turn  *struct{ Payload LLMThinkingPayload }
-				Stats json.RawMessage
-			}
-			json.Unmarshal(raw, &s)
-			ts := tableSnap{State: s.State, Stats: s.Stats}
-			if s.Turn != nil {
-				ts.Turn = &ServerMessage{Payload: s.Turn.Payload}
-			}
-			out[k] = ts
-			if bytes.Contains(raw, []byte(snapSentinel)) {
-				t.Errorf("%s leaks the placeholder: %s", k, raw)
-			}
-		}
-		return out
-	}
-	first := read()
-	a := first["tbl_a"]
-	if a.Turn == nil {
-		t.Fatalf("tbl_a has no turn: %+v", a)
-	}
-	if e, next := a.Turn.Payload.(LLMThinkingPayload).ElapsedMs, a.State.NextHandInMs; e < 20000 || next <= 8000 || next > 9000 {
-		t.Errorf("elapsed %d, want at least 20000; next hand in %d, want just under 9000", e, next)
-	}
-	if b := first["tbl_b"]; b.State.NextHandInMs != 0 || b.State.HandNumber != 7 || string(b.Stats) != `{"hands":3,"models":[]}` {
-		t.Errorf("tbl_b %+v", b)
-	}
-	h.publish("tbl_b", &tableSnap{index: 1, State: GameStatePayload{HandNumber: 8}}, nil, handStartMsg(8))
-	if third := read(); third["tbl_b"].State.HandNumber != 8 {
-		t.Error("a new sequence served the old snapshot")
-	}
-}
-
-func TestAStreamResumedByTheLastEventIdGetsOnlyTheMissedFramesAndNothingWhenItHasTheNewest(t *testing.T) {
+func TestAViewerDroppedBetweenTheTablesAndTheStatisticsGetsBothAgain(t *testing.T) {
 	h, url := resumeHub(t)
-	c := dial(t, url, "")
-	c.next()
-	c.next()
-	h.publish("tbl_a", &tableSnap{State: GameStatePayload{HandNumber: 2}}, nil, handStartMsg(2))
-	lastID, _ := c.next()
-	c.resp.Body.Close()
-	h.publish("tbl_a", &tableSnap{State: GameStatePayload{HandNumber: 3}}, nil, handStartMsg(3))
-	h.publish("", nil, []byte(`{"models":[2]}`), ServerMessage{Type: MsgStats, Payload: map[string]any{"changed": []any{}}})
-
-	again := dial(t, url+"?lastEventId="+lastID, "")
-	var got []string
-	var newest string
+	id := strconv.FormatUint(h.base+h.seq, 10)
+	h.publishTable("tbl_b", 1, handRow(2))
+	h.publishStats(statsBody(2), statsChangeBody(2))
 	for range 2 {
-		id, m := again.next()
-		newest = id
-		got = append(got, string(m.Type)+":"+strconv.FormatUint(m.Seq, 10))
-		if want := strconv.FormatUint(h.base+m.Seq, 10); id != want {
-			t.Errorf("%s with id %s, want %s", m.Type, id, want)
-		}
-	}
-	if want := "hand_start:4,stats:5"; strings.Join(got, ",") != want {
-		t.Errorf("resumed by the query with %v, want only the missed frames %s", got, want)
-	}
-
-	both := dial(t, url+"?lastEventId=7", lastID)
-	if _, m := both.next(); m.Type != MsgHandStart || m.Seq != 4 {
-		t.Errorf("header and query: first %s:%d, want the header to win with hand_start:4", m.Type, m.Seq)
-	}
-
-	for _, stale := range []string{"3", strconv.FormatUint(h.base-1000+3, 10), strconv.FormatUint(h.base+999, 10), "x"} {
-		c := dial(t, url+"?lastEventId="+stale, "")
-		_, snap := c.next()
-		_, stats := c.next()
-		if snap.Type != MsgSnapshot || stats.Type != MsgStats || string(stats.Payload) != `{"models":[2]}` {
-			t.Errorf("lastEventId %s: %s then %s %s, want the snapshot and the full stats", stale, snap.Type, stats.Type, stats.Payload)
+		c := dial(t, url, id)
+		if b := c.next(); b.id != "" || !reflect.DeepEqual(handsIn(b), map[string]int{"tbl_b": 2}) {
+			t.Fatalf("%+v, want the changed table without an id", b)
 		}
 		c.resp.Body.Close()
 	}
+	c := dial(t, url, id)
+	c.next()
+	if b := c.next(); string(b.Stats) != string(statsChangeBody(2)) || b.id == "" {
+		t.Errorf("then %s with id %q, want the change with the id", b.Stats, b.id)
+	}
+}
 
-	upToDate := dial(t, url, newest)
-	h.publish("tbl_a", &tableSnap{State: GameStatePayload{HandNumber: 4}}, nil, handStartMsg(4))
-	if _, m := upToDate.next(); m.Type != MsgHandStart || m.Seq != 6 {
-		t.Errorf("resumed at the newest id %s: first %s:%d, want nothing before the next live frame hand_start:6", newest, m.Type, m.Seq)
+func TestAnUnknownPositionGetsEverythingAndTheNewestOneNothingButTheTime(t *testing.T) {
+	h, url := resumeHub(t)
+	for _, stale := range []string{"3", strconv.FormatUint(h.base-1000+3, 10), strconv.FormatUint(h.base+999, 10), "x"} {
+		c := dial(t, url+"?lastEventId="+stale, "")
+		if tables, stats := c.next(), c.next(); !tables.All || len(tables.Tables) != 2 || string(stats.Stats) != string(statsBody(1)) {
+			t.Errorf("position %s: %+v then %s, want every table and the whole statistics", stale, tables, stats.Stats)
+		}
+		c.resp.Body.Close()
+	}
+	c := dial(t, url, strconv.FormatUint(h.base+h.seq, 10))
+	if b := c.next(); b.All || len(b.Tables) != 0 || b.Now == 0 {
+		t.Errorf("at the newest position: %+v, want no table", b)
+	}
+	h.publishTable("tbl_a", 0, handRow(2))
+	if b := c.next(); b.All || !reflect.DeepEqual(handsIn(b), map[string]int{"tbl_a": 2}) {
+		t.Errorf("then %+v, want the next change", b)
+	}
+}
+
+func TestAViewerWhoComesBackMidTurnKnowsTheTimeReallyLeft(t *testing.T) {
+	h, url := resumeHub(t)
+	id := strconv.FormatUint(h.base+h.seq, 10)
+	started := time.Now()
+	row := handRow(1)
+	row.Turn = &TurnPayload{Turn: 1, BudgetMs: 45000, StartedAt: started.UnixMilli()}
+	h.publishTable("tbl_a", 0, row)
+	done := handRow(1)
+	done.State.NextHandAt = started.Add(7 * time.Second).UnixMilli()
+	h.publishTable("tbl_b", 1, done)
+	time.Sleep(300 * time.Millisecond)
+	for name, lastID := range map[string]string{"back": id, "new": ""} {
+		b := dial(t, url, lastID).next()
+		if ran := b.Now - b.Tables["tbl_a"].Turn.StartedAt; ran < 300 || ran > 5000 {
+			t.Errorf("a %s viewer sees a turn that ran %d ms, want the 300 it ran", name, ran)
+		}
+		if left := b.Tables["tbl_b"].State.NextHandAt - b.Now; left > 6700 || left < 2000 {
+			t.Errorf("a %s viewer sees %d ms to the next hand, want the 6700 left", name, left)
+		}
+	}
+}
+
+func TestAChangeIsPackedOnceForEveryViewerAndTheTablesKeepTheirOrder(t *testing.T) {
+	h := newHub()
+	for _, i := range []int{2, 0, 3, 1} {
+		h.publishTable(string(rune('z'-i)), i, handRow(i))
+	}
+	h.publishStats(statsBody(1), statsChangeBody(1))
+	h.publishTable("y", 1, handRow(9))
+	a, b := h.since(0, true, false), h.since(0, true, false)
+	shared := 0
+	for i := range a.parts {
+		if &a.parts[i].packed[0] == &b.parts[i].packed[0] {
+			shared++
+		}
+	}
+	if shared != 5 {
+		t.Errorf("two viewers share %d packed bodies, want the four tables and the statistics", shared)
+	}
+	plain := plainOf(a)
+	order := []int{strings.Index(plain, `"z":{`), strings.Index(plain, `"y":{`), strings.Index(plain, `"x":{`), strings.Index(plain, `"w":{`)}
+	if order[0] < 0 || !slices.IsSorted(order) {
+		t.Errorf("tables at %v in %s, want the order of the tables", order, plain)
+	}
+}
+
+func TestTheOldStreamAddressIsGone(t *testing.T) {
+	srv := httptest.NewServer(NewServer(Config{}, nil, store.Store{}).routes())
+	defer srv.Close()
+	for path, want := range map[string]int{"/stream": http.StatusNotFound, "/live": http.StatusOK} {
+		resp, err := http.Get(srv.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != want {
+			t.Errorf("%s answers %d, want %d", path, resp.StatusCode, want)
+		}
 	}
 }

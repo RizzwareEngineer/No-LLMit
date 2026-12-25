@@ -1,76 +1,26 @@
 import http from 'node:http';
+import { setTimeout as wait } from 'node:timers/promises';
+import type { StreamFrame, TablePayload, UsagePayload } from '../../src/lib/contract.ts';
 
-const [enginePort, ownPort] = process.argv.slice(2).map(Number);
+const { blockReader, frameIn }: typeof import('./stream') = await import(new URL('./stream.ts', import.meta.url).href);
+const [enginePort, modelPort, ownPort] = process.argv.slice(2).map(Number);
 const engine = { host: '127.0.0.1', port: enginePort };
 const DEFAULT_TABLE = '5-10-200bb';
 
-function frames(onFrame: (type: string, frame: string) => boolean): Promise<void> {
+type Block = { text: string; frame: StreamFrame };
+
+function blocks(onBlock: (block: Block) => boolean): Promise<void> {
   return new Promise((resolve, reject) => {
-    const req = http.get({ ...engine, path: '/stream' }, res => {
-      let buffer = '';
+    const req = http.get({ ...engine, path: '/live' }, res => {
+      const read = blockReader();
       res.setEncoding('utf8');
+      res.on('close', () => reject(new Error('the engine closed the stream')));
       res.on('data', chunk => {
-        buffer += chunk;
-        for (let end = buffer.indexOf('\n\n'); end >= 0; end = buffer.indexOf('\n\n')) {
-          const frame = buffer.slice(0, end + 2);
-          buffer = buffer.slice(end + 2);
-          if (frame.startsWith(':')) continue;
-          const type = /"type":"([a-z_]+)"/.exec(frame)?.[1] ?? '';
-          if (onFrame(type, frame)) { req.destroy(); resolve(); return; }
-        }
+        for (const block of read(chunk)) if (onBlock({ text: `${block}\n\n`, frame: frameIn(block) })) { req.destroy(); resolve(); return; }
       });
     });
     req.on('error', reject);
   });
-}
-
-const tableOf = (frame: string) => /"table":"([^"]+)"/.exec(frame)?.[1];
-
-async function everyTableDealt() {
-  const waiting = new Set<string>();
-  await frames((type, frame) => {
-    if (type === 'snapshot') {
-      const tables = (JSON.parse(frame.replace(/^data: /, '')) as { payload: { tables: Record<string, { off?: boolean; state: { handNumber: number } }> } }).payload.tables;
-      for (const [key, t] of Object.entries(tables)) if (!t.off && t.state.handNumber < 1) waiting.add(key);
-      return waiting.size === 0;
-    }
-    const table = tableOf(frame);
-    if (type === 'hand_start' && table) waiting.delete(table);
-    return waiting.size === 0;
-  });
-}
-
-type Recording = { snapshot: string; stats: string; action: string };
-
-async function recordOnce(): Promise<Recording | null> {
-  const got = { snapshot: '', stats: '', action: '' };
-  let turn: number | null = null;
-  await frames((type, frame) => {
-    if (type === 'snapshot' && !got.snapshot) {
-      const shown = (JSON.parse(frame.replace(/^data: /, '')) as { payload: { tables: Record<string, { turn: { type: string; payload: { turn: number } } | null }> } }).payload.tables[DEFAULT_TABLE]?.turn;
-      if (shown?.type !== 'llm_thinking') return true;
-      got.snapshot = frame;
-      turn = shown.payload.turn;
-    } else if (type === 'stats' && got.snapshot && !got.stats) got.stats = frame;
-    else if (type === 'llm_action' && got.snapshot && !got.action && tableOf(frame) === DEFAULT_TABLE && frame.includes(`"turn":${turn},`)) got.action = frame;
-    return !!got.action && !!got.stats;
-  });
-  return got.snapshot ? got : null;
-}
-
-async function record(): Promise<Recording> {
-  await everyTableDealt();
-  for (;;) {
-    const got = await recordOnce();
-    if (got) return got;
-  }
-}
-
-function onlyTables(snapshot: string, keys: string[] | null) {
-  if (!keys) return snapshot;
-  const frame = JSON.parse(snapshot.replace(/^data: /, '')) as { payload: { tables: Record<string, unknown> } };
-  frame.payload.tables = Object.fromEntries(Object.entries(frame.payload.tables).filter(([key]) => keys.includes(key)));
-  return `data: ${JSON.stringify(frame)}\n\n`;
 }
 
 type Body = { status: number; encoding: string | undefined; type: string | undefined; bytes: Buffer };
@@ -80,6 +30,7 @@ function getBody(path: string): Promise<Body> {
     http.get({ ...engine, path }, res => {
       const parts: Buffer[] = [];
       res.on('data', c => parts.push(c));
+      res.on('close', () => reject(new Error('the engine broke off its answer')));
       res.on('end', () => resolve({ status: res.statusCode ?? 502, encoding: res.headers['content-encoding'], type: res.headers['content-type'], bytes: Buffer.concat(parts) }));
     }).on('error', reject);
   });
@@ -91,15 +42,70 @@ const bodyOnce = (url: string) => {
   return bodies.get(url)!;
 };
 
-type Client = { streams: Set<http.ServerResponse>; offline: boolean; only: string[] | null };
+async function untilAnswered<T>(ask: () => Promise<T>): Promise<T> {
+  for (;;) {
+    try { return await ask(); } catch { await wait(50); }
+  }
+}
+
+const watch = (onBlock: (block: Block) => boolean) => untilAnswered(() => blocks(onBlock));
+
+let holdsAnswers = true;
+
+async function recordFirstTurns() {
+  const usage = await untilAnswered(() => getBody('/api/usage'));
+  const tablesOn = Object.entries((JSON.parse(usage.bytes.toString()) as UsagePayload).tables).flatMap(([key, { off }]) => (off ? [] : [key]));
+  const rows: Record<string, TablePayload> = {};
+  await watch(({ frame }) => {
+    Object.assign(rows, frame.tables);
+    return tablesOn.every(key => rows[key]?.turn);
+  });
+  const got = { snapshot: '', stats: '', row: rows[DEFAULT_TABLE] };
+  await watch(({ text, frame }) => {
+    if (frame.all) got.snapshot = text;
+    if (frame.stats) got.stats = text;
+    return !!got.snapshot && !!got.stats;
+  });
+  const timeline = await untilAnswered(() => getBody('/api/stats/timeline'));
+  bodies.set('/api/stats/timeline', Promise.resolve(timeline));
+  holdsAnswers = false;
+  return got;
+}
+
+async function recordMove({ snapshot, stats, row }: Awaited<ReturnType<typeof recordFirstTurns>>) {
+  let action = '';
+  await watch(({ frame }) => {
+    const turn = frame.tables?.[DEFAULT_TABLE]?.turn;
+    if (!turn?.move) return false;
+    if (turn.startedAt !== row.turn!.startedAt) throw new Error('the move of the recorded turn was missed');
+    action = `data: ${JSON.stringify({ now: frame.now, tables: { [DEFAULT_TABLE]: { ...row, turn: { ...turn, applied: undefined } } } })}\n\n`;
+    return true;
+  });
+  return { snapshot, stats, action };
+}
+
+const firstTurns = recordFirstTurns();
+const recorded = firstTurns.then(recordMove);
+
+async function askModel(req: http.IncomingMessage, res: http.ServerResponse, path: string) {
+  if (path === '/decide') await firstTurns;
+  if (path === '/prompt' && !holdsAnswers) await recorded;
+  const asked = http.request({ host: '127.0.0.1', port: modelPort, path, method: req.method, headers: req.headers, agent: false }, answer => {
+    res.writeHead(answer.statusCode ?? 502, answer.headers);
+    answer.pipe(res);
+  });
+  asked.on('error', () => res.destroy());
+  req.pipe(asked);
+}
+
+type Client = { streams: Set<http.ServerResponse>; offline: boolean; first: string | null };
 const clients = new Map<string, Client>();
 const clientOf = (id: string) => {
-  if (!clients.has(id)) clients.set(id, { streams: new Set(), offline: false, only: null });
+  if (!clients.has(id)) clients.set(id, { streams: new Set(), offline: false, first: null });
   return clients.get(id)!;
 };
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' };
-const recorded = record();
 
 const readBody = (req: http.IncomingMessage) => new Promise<string>(resolve => {
   let text = '';
@@ -121,9 +127,9 @@ async function control(req: http.IncomingMessage, res: http.ServerResponse, id: 
     if (client.offline) for (const stream of client.streams) stream.destroy();
     return json(res, { offline: client.offline, dropped });
   }
-  if (verb === 'only') {
-    client.only = url.searchParams.get('tables')?.split(',').filter(Boolean) ?? null;
-    return json(res, { only: client.only });
+  if (verb === 'first') {
+    client.first = `data: ${await readBody(req)}\n\n`;
+    return json(res, {});
   }
   if (verb === 'push') {
     const text = await readBody(req);
@@ -137,10 +143,10 @@ async function control(req: http.IncomingMessage, res: http.ServerResponse, id: 
 
 async function serveEngine(req: http.IncomingMessage, res: http.ServerResponse, client: Client | null, path: string, search: string) {
   const { snapshot, stats } = await recorded;
-  if (path === '/stream') {
+  if (path === '/live') {
     if (client?.offline) { res.writeHead(503, cors); res.end(); return; }
     res.writeHead(200, { ...cors, 'Content-Type': 'text/event-stream' });
-    res.write(onlyTables(snapshot, client?.only ?? null) + stats);
+    res.write((client?.first ?? snapshot) + stats);
     if (client) {
       client.streams.add(res);
       res.on('close', () => client.streams.delete(res));
@@ -160,7 +166,8 @@ async function serveEngine(req: http.IncomingMessage, res: http.ServerResponse, 
 http.createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', 'http://x');
   const path = url.pathname;
-  if (path === '/health') { await recorded; res.writeHead(200, cors); res.end('ok'); return; }
+  if (path === '/health') { res.writeHead(200, cors); res.end('ok'); return; }
+  if (path.startsWith('/model/')) { await askModel(req, res, path.slice('/model'.length)); return; }
   if (path === '/__frozen/snapshot') { const r = await recorded; res.writeHead(200, { ...cors, 'Content-Type': 'text/plain' }); res.end(r.snapshot + r.stats); return; }
   if (path === '/__frozen/action') { const r = await recorded; res.writeHead(200, { ...cors, 'Content-Type': 'text/plain' }); res.end(r.action); return; }
   const controlled = /^\/__frozen\/c\/([\w-]+)\/(\w+)$/.exec(path);

@@ -2,49 +2,41 @@ package api
 
 import (
 	"bufio"
-	"bytes"
 	"compress/gzip"
-	"hash/crc32"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 )
 
-func TestGzipSegmentsDecodeToThePlainFrames(t *testing.T) {
+func TestThePackedUpdatesDecodeToThePlainOnes(t *testing.T) {
 	h := newHub()
 	big := []byte(`{"models":[` + strings.Repeat(`{"name":"m","hands":1250,"pnl":-1234567},`, 3000) + `{}]}`)
-	h.publish("", nil, big, ServerMessage{Type: MsgStats, Payload: map[string]any{}})
-	h.publish("tbl_a", &tableSnap{State: GameStatePayload{HandNumber: 9, Players: []PlayerStatePayload{{Name: "A", Stack: 12345}}}}, nil, handStartMsg(9), ServerMessage{Type: MsgGameState})
-	v := h.since(0, true)
-	snap, err := v.snapshotFrame()
-	if err != nil {
-		t.Fatal(err)
-	}
-	o := &out{gz: true}
-	var plain, wire bytes.Buffer
-	wire.Write(gzipHeader)
-	add := func(p, z []byte) {
-		if z == nil {
-			z = deflateSeg(p)
-		}
-		plain.Write(p)
-		wire.Write(z)
-		o.crc, o.n = crc32.Update(o.crc, crc32.IEEETable, p), o.n+uint32(len(p))
-	}
-	add(snap, nil)
-	add(v.stats, v.statsZ)
-	live := h.since(0, false)
-	for i, f := range live.wire {
-		add(f, live.packed[i])
-	}
-	add(heartbeat, packedHeartbeat)
-	add(sseFrame(5, []byte(`{}`)), packBody([]byte(`{}`)).frame(5))
-	wire.Write(o.trailer())
+	h.publishStats(big, json.RawMessage(big))
+	h.publishTable("tbl_a", 0, TablePayload{State: GameStatePayload{HandNumber: 9, Players: []PlayerStatePayload{{Name: "A", Stack: 12345}}}})
+	h.publishTable("tbl_b", 1, handRow(4))
+	whole := h.since(0, true, false)
+	h.publishTable("tbl_a", 0, handRow(10))
+	h.publishStats(big, json.RawMessage(`{}`))
 
-	zr, err := gzip.NewReader(&wire)
+	w := httptest.NewRecorder()
+	o := &out{w: deadlineWriter{w}, rc: http.NewResponseController(deadlineWriter{w}), gz: true}
+	w.Write(gzipHeader)
+	want := ""
+	for _, parts := range [][]segment{whole.parts, h.since(whole.seq, false, true).parts, {heartbeat}} {
+		if err := o.send(time.Second, parts...); err != nil {
+			t.Fatal(err)
+		}
+		want += plainOf(update{parts: parts})
+	}
+	o.end()
+	packed := w.Body.Len()
+	zr, err := gzip.NewReader(w.Body)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,19 +44,23 @@ func TestGzipSegmentsDecodeToThePlainFrames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Equal(got, plain.Bytes()) {
-		t.Errorf("decoded %d bytes, want the plain %d", len(got), plain.Len())
+	if string(got) != want {
+		t.Errorf("decoded %d bytes, want the plain %d", len(got), len(want))
 	}
-	if len(v.statsZ)*5 > len(v.stats) {
-		t.Errorf("stats frame deflated to %d of %d bytes", len(v.statsZ), len(v.stats))
+	if packed*5 > len(big) {
+		t.Errorf("%d bytes on the wire for statistics of %d", packed, len(big))
 	}
 }
+
+type deadlineWriter struct{ *httptest.ResponseRecorder }
+
+func (deadlineWriter) SetWriteDeadline(time.Time) error { return nil }
 
 func TestAGzippedStreamCarriesThePlainFramesAndEndsWithAValidTrailer(t *testing.T) {
 	h := newHub()
 	h.life = 600 * time.Millisecond
-	h.publish("", nil, []byte(`{"models":[{"name":"m","pnl":-1250}]}`), ServerMessage{Type: MsgStats, Payload: map[string]any{}})
-	h.publish("tbl_a", &tableSnap{State: GameStatePayload{HandNumber: 4}}, nil, handStartMsg(4))
+	h.publishStats([]byte(`{"models":[{"name":"m","pnl":-1250}]}`), statsChangeBody(1))
+	h.publishTable("tbl_a", 0, handRow(4))
 	srv := httptest.NewServer(http.HandlerFunc(h.handleStream))
 	defer srv.Close()
 
@@ -95,7 +91,7 @@ func TestAGzippedStreamCarriesThePlainFramesAndEndsWithAValidTrailer(t *testing.
 		return stream{resp.Header.Get("Content-Encoding"), bufio.NewReader(body)}
 	}
 	next := func(s stream) string {
-		f, err := readFrame(s.r)
+		f, err := readBlock(s.r)
 		if err != nil {
 			t.Fatalf("%q: %v", s.enc, err)
 		}
@@ -107,13 +103,14 @@ func TestAGzippedStreamCarriesThePlainFramesAndEndsWithAValidTrailer(t *testing.
 	}
 	z := []string{next(zs), next(zs)}
 	p := []string{next(ps), next(ps)}
-	h.publish("tbl_a", &tableSnap{}, nil, handStartMsg(5))
+	h.publishTable("tbl_a", 0, handRow(5))
 	z, p = append(z, next(zs)), append(p, next(ps))
-	if !strings.Contains(z[0], `"type":"snapshot"`) || !strings.Contains(z[1], `"pnl":-1250`) || !strings.Contains(z[2], `"type":"hand_start"`) {
+	if !strings.Contains(z[0], `"handNumber":4`) || !strings.Contains(z[1], `"pnl":-1250`) || !strings.Contains(z[2], `"handNumber":5`) {
 		t.Errorf("gzipped frames %q", z)
 	}
+	now := regexp.MustCompile(`"now":\d+`)
 	for i := range z {
-		if z[i] != p[i] {
+		if now.ReplaceAllString(z[i], "") != now.ReplaceAllString(p[i], "") {
 			t.Errorf("gzipped frame %d %q differs from the plain %q", i, z[i], p[i])
 		}
 	}
@@ -136,6 +133,34 @@ func TestAcceptsGzipParsesQ(t *testing.T) {
 		r.Header.Set("Accept-Encoding", c.accept)
 		if acceptsGzip(r) != c.want {
 			t.Errorf("Accept-Encoding %q: gzip %v", c.accept, !c.want)
+		}
+	}
+}
+
+type keepingWriter struct {
+	deadlineWriter
+	kept [][]byte
+}
+
+func (k *keepingWriter) Write(b []byte) (int, error) {
+	k.kept = append(k.kept, b)
+	return len(b), nil
+}
+
+func TestALargePartIsWrittenFromTheSharedBytes(t *testing.T) {
+	large := []byte(strings.Repeat(`{"name":"m","pnl":-1250},`, 40000))
+	part := deflated(large)
+	for _, c := range []struct {
+		gz     bool
+		shared []byte
+	}{{false, part.plain}, {true, part.packed}} {
+		w := &keepingWriter{deadlineWriter: deadlineWriter{httptest.NewRecorder()}}
+		o := &out{w: w, rc: http.NewResponseController(w), gz: c.gz}
+		if err := o.send(time.Second, stored("data: "), part, stored("\n\n")); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.ContainsFunc(w.kept, func(b []byte) bool { return len(b) == len(c.shared) && &b[0] == &c.shared[0] }) {
+			t.Errorf("gzip %v: the large part reached the response as a copy", c.gz)
 		}
 	}
 }

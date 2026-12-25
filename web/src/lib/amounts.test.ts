@@ -1,13 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-
-const load = async () => {
-  vi.resetModules();
-  return import('./amounts');
-};
+import { describe, expect, it, vi } from 'vitest';
+import { amountParts, inBB } from './amounts';
+import { formatAmount } from './format';
 
 describe('an amount on the table', () => {
-  it('is whole chips grouped in chips, big blinds with one decimal under 100 BB, and whole grouped big blinds from 100 BB up', async () => {
-    const { formatAmount } = await load();
+  it('is whole chips grouped in chips, big blinds with one decimal under 100 BB, and whole grouped big blinds from 100 BB up', () => {
     expect(formatAmount(1234, null)).toBe('1,234');
     expect(formatAmount(1234.6, null)).toBe('1,235');
     expect(formatAmount(0, null)).toBe('0');
@@ -23,8 +19,7 @@ describe('an amount on the table', () => {
     expect(formatAmount(55, null, false)).toBe('55');
   });
 
-  it('hands NumberFlow the value, its decimals and its suffix', async () => {
-    const { amountParts } = await load();
+  it('hands NumberFlow the value, its decimals and its suffix', () => {
     expect(amountParts(55, 10)).toEqual({ value: 5.5, format: { maximumFractionDigits: 1 }, suffix: ' BB' });
     expect(amountParts(1000, 10)).toEqual({ value: 100, format: { maximumFractionDigits: 0 }, suffix: ' BB' });
     expect(amountParts(-995, 10)).toEqual({ value: -99.5, format: { maximumFractionDigits: 1 }, suffix: ' BB' });
@@ -32,38 +27,11 @@ describe('an amount on the table', () => {
   });
 });
 
-describe('the Chips/BB switch', () => {
-  let store: Record<string, string>;
-  beforeEach(() => {
-    store = {};
-    vi.stubGlobal('localStorage', { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; } });
-  });
-  afterEach(() => vi.unstubAllGlobals());
-
-  it('starts in chips, and in big blinds when the stored choice says bb', async () => {
-    expect((await load()).isBB()).toBe(false);
-    store['nollmit:amounts'] = 'bb';
-    expect((await load()).isBB()).toBe(true);
-  });
-
-  it('starts in chips where storage throws', async () => {
-    vi.stubGlobal('localStorage', { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); } });
-    const { isBB, setBB } = await load();
-    expect(isBB()).toBe(false);
-    setBB(true);
-    expect(isBB()).toBe(true);
-  });
-
-  it('stores the choice and tells every listener until it unsubscribes', async () => {
-    const { isBB, setBB, subscribeAmounts } = await load();
-    const heard = vi.fn();
-    const off = subscribeAmounts(heard);
-    setBB(true);
-    expect([isBB(), store['nollmit:amounts'], heard.mock.calls.length]).toEqual([true, 'bb', 1]);
-    setBB(false);
-    expect([isBB(), store['nollmit:amounts'], heard.mock.calls.length]).toEqual([false, 'chips', 2]);
-    off();
-    setBB(true);
-    expect(heard).toHaveBeenCalledTimes(2);
-  });
+it('the Chips/BB switch keeps its choice under the key and words that returning visitors have saved', () => {
+  const store: Record<string, string> = { 'nollmit:amounts': 'bb' };
+  vi.stubGlobal('localStorage', { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; } });
+  expect(inBB.get()).toBe(true);
+  inBB.set(false);
+  expect(store).toEqual({ 'nollmit:amounts': 'chips' });
+  vi.unstubAllGlobals();
 });

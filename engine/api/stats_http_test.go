@@ -1,88 +1,123 @@
 package api
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/rizzwareengineer/no-LLMit/engine/stats"
+	"github.com/rizzwareengineer/no-LLMit/engine/store"
 )
 
-func serveWith(c *statsCache, url string, header map[string]string) *httptest.ResponseRecorder {
+func serveTimeline(c *statsCache, header map[string]string) *httptest.ResponseRecorder {
 	w := httptest.NewRecorder()
-	r := httptest.NewRequest("GET", url, nil)
+	r := httptest.NewRequest("GET", "/api/stats/timeline", nil)
 	for k, v := range header {
 		r.Header.Set(k, v)
 	}
-	c.serve(w, r, strings.Contains(url, "timeline"))
+	c.handleTimeline(w, r)
 	return w
 }
 
-func TestStatsAnswerAMatchingETagWith304UntilTheGenerationChanges(t *testing.T) {
+func TestTheTimelineAnswersAMatchingETagWith304UntilTheGenerationChanges(t *testing.T) {
 	hands := mixedHands(t, 60)
 	c := scaleCache(hands[:50])
-	urls := []string{"/api/stats", "/api/stats/timeline", "/api/stats?table=" + defaultTables[0].key(), "/api/stats/timeline?table=" + defaultTables[0].key()}
-	tags := map[string]string{}
-	for _, url := range urls {
-		w := serveWith(c, url, map[string]string{"Accept-Encoding": "gzip"})
-		tag := w.Header().Get("ETag")
-		if w.Code != http.StatusOK || !strings.HasPrefix(tag, `W/"`) {
-			t.Fatalf("%s: %d, ETag %q", url, w.Code, tag)
-		}
-		if got := w.Header().Get("Cache-Control"); got != "public, max-age=5, stale-while-revalidate=30" {
-			t.Errorf("%s: Cache-Control %q", url, got)
-		}
-		if got := w.Header().Get("Vary"); got != "Accept-Encoding" {
-			t.Errorf("%s: Vary %q", url, got)
-		}
-		tags[url] = tag
-		for _, inm := range []string{tag, strings.TrimPrefix(tag, "W/"), `"x", ` + tag, "*"} {
-			if w := serveWith(c, url, map[string]string{"Accept-Encoding": "gzip", "If-None-Match": inm}); w.Code != http.StatusNotModified || w.Body.Len() != 0 || w.Header().Get("ETag") != tag {
-				t.Errorf("%s with If-None-Match %q: %d, %d bytes", url, inm, w.Code, w.Body.Len())
-			}
+	w := serveTimeline(c, map[string]string{"Accept-Encoding": "gzip"})
+	tag := w.Header().Get("ETag")
+	if w.Code != http.StatusOK || !strings.HasPrefix(tag, `W/"`) {
+		t.Fatalf("%d, ETag %q", w.Code, tag)
+	}
+	if got := w.Header().Get("Cache-Control"); got != "public, max-age=5, stale-while-revalidate=30" {
+		t.Errorf("Cache-Control %q", got)
+	}
+	if got := w.Header().Get("Vary"); got != "Accept-Encoding" {
+		t.Errorf("Vary %q", got)
+	}
+	for _, inm := range []string{tag, strings.TrimPrefix(tag, "W/"), `"x", ` + tag, "*"} {
+		if w := serveTimeline(c, map[string]string{"Accept-Encoding": "gzip", "If-None-Match": inm}); w.Code != http.StatusNotModified || w.Body.Len() != 0 || w.Header().Get("ETag") != tag {
+			t.Errorf("If-None-Match %q: %d, %d bytes", inm, w.Code, w.Body.Len())
 		}
 	}
 	c.recompute()
-	for _, url := range urls {
-		if w := serveWith(c, url, map[string]string{"If-None-Match": tags[url]}); w.Code != http.StatusNotModified {
-			t.Errorf("%s after an idle recompute: %d", url, w.Code)
-		}
+	if w := serveTimeline(c, map[string]string{"If-None-Match": tag}); w.Code != http.StatusNotModified {
+		t.Errorf("after an idle recompute: %d", w.Code)
 	}
 	h := hands[55]
 	h.StartedAt = h.StartedAt.Add(time.Hour)
 	c.add(h)
 	c.recompute()
-	for _, url := range urls {
-		w := serveWith(c, url, map[string]string{"Accept-Encoding": "gzip", "If-None-Match": tags[url]})
-		if w.Code != http.StatusOK || w.Header().Get("ETag") == tags[url] {
-			t.Errorf("%s after a new hand: %d, ETag %q", url, w.Code, w.Header().Get("ETag"))
-		}
+	if w := serveTimeline(c, map[string]string{"Accept-Encoding": "gzip", "If-None-Match": tag}); w.Code != http.StatusOK || w.Header().Get("ETag") == tag {
+		t.Errorf("after a new hand: %d, ETag %q", w.Code, w.Header().Get("ETag"))
 	}
 }
 
-func TestStatsSendThePlainBodyToAClientThatDoesNotAcceptGzip(t *testing.T) {
+func TestTheTimelineSendsThePlainBodyToAClientThatDoesNotAcceptGzip(t *testing.T) {
 	c := scaleCache(mixedHands(t, 40))
-	for _, url := range []string{"/api/stats", "/api/stats/timeline", "/api/stats?table=" + defaultTables[1].key()} {
-		for _, accept := range []string{"", "identity", "gzip;q=0", "br"} {
-			w := serveWith(c, url, map[string]string{"Accept-Encoding": accept})
-			if w.Code != http.StatusOK || w.Header().Get("Content-Encoding") != "" || !strings.HasPrefix(w.Body.String(), "{") {
-				t.Errorf("%s with %q: %d, Content-Encoding %q, body %.20q", url, accept, w.Code, w.Header().Get("Content-Encoding"), w.Body.String())
-			}
-			if w.Header().Get("Content-Length") != strings.TrimSpace(w.Header().Get("Content-Length")) || w.Header().Get("Content-Length") == "" {
-				t.Errorf("%s with %q: no Content-Length", url, accept)
-			}
+	for _, accept := range []string{"", "identity", "gzip;q=0", "br"} {
+		w := serveTimeline(c, map[string]string{"Accept-Encoding": accept})
+		if w.Code != http.StatusOK || w.Header().Get("Content-Encoding") != "" || !strings.HasPrefix(w.Body.String(), "{") {
+			t.Errorf("%q: %d, Content-Encoding %q, body %.20q", accept, w.Code, w.Header().Get("Content-Encoding"), w.Body.String())
 		}
-		w := serveWith(c, url, map[string]string{"Accept-Encoding": "gzip, br"})
-		if w.Header().Get("Content-Encoding") != "gzip" || w.Body.Bytes()[0] != 0x1f {
-			t.Errorf("%s with gzip: Content-Encoding %q", url, w.Header().Get("Content-Encoding"))
+		if w.Header().Get("Content-Length") != strings.TrimSpace(w.Header().Get("Content-Length")) || w.Header().Get("Content-Length") == "" {
+			t.Errorf("%q: no Content-Length", accept)
 		}
+	}
+	w := serveTimeline(c, map[string]string{"Accept-Encoding": "gzip, br"})
+	if w.Header().Get("Content-Encoding") != "gzip" || w.Body.Bytes()[0] != 0x1f {
+		t.Errorf("gzip: Content-Encoding %q", w.Header().Get("Content-Encoding"))
 	}
 }
 
-func TestStatsStillLoadingAreNotCached(t *testing.T) {
-	c := newTestCache(nil)
-	w := serveWith(c, "/api/stats", nil)
+func TestTheTimelineSaysWhenItsStatsWereMade(t *testing.T) {
+	before := time.Now()
+	c := scaleCache(mixedHands(t, 40))
+	made := func() time.Time {
+		var tl stats.Timeline
+		if err := json.Unmarshal(serveTimeline(c, nil).Body.Bytes(), &tl); err != nil {
+			t.Fatal(err)
+		}
+		return tl.GeneratedAt
+	}
+	first := made()
+	if first.Before(before) || first.After(time.Now()) {
+		t.Errorf("made at %v, the stats were made after %v", first, before)
+	}
+	if again := made(); !again.Equal(first) {
+		t.Errorf("a second request says %v, the first said %v", again, first)
+	}
+}
+
+func TestATimelineStillLoadingIsNotCached(t *testing.T) {
+	w := serveTimeline(newTestCache(nil), nil)
 	if w.Code != http.StatusServiceUnavailable || w.Header().Get("ETag") != "" || strings.Contains(w.Header().Get("Cache-Control"), "max-age=5") {
 		t.Errorf("%d, ETag %q, Cache-Control %q", w.Code, w.Header().Get("ETag"), w.Header().Get("Cache-Control"))
+	}
+}
+
+func TestOnlyTheTimelineIsServedAndItTakesNoTableOption(t *testing.T) {
+	s := NewServer(Config{}, nil, store.Store{})
+	s.stats = scaleCache(mixedHands(t, 40))
+	routes := s.routes()
+	get := func(url string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		routes.ServeHTTP(w, httptest.NewRequest("GET", url, nil))
+		return w
+	}
+	for _, url := range []string{"/api/stats", "/api/stats?table=" + defaultTables[0].key()} {
+		if w := get(url); w.Code != http.StatusNotFound {
+			t.Errorf("%s: %d, want 404", url, w.Code)
+		}
+	}
+	plain := get("/api/stats/timeline")
+	if plain.Code != http.StatusOK {
+		t.Fatalf("/api/stats/timeline: %d", plain.Code)
+	}
+	for _, key := range []string{defaultTables[0].key(), "no-such-table"} {
+		if w := get("/api/stats/timeline?table=" + key); w.Code != http.StatusOK || w.Body.String() != plain.Body.String() {
+			t.Errorf("/api/stats/timeline?table=%s: %d with %d bytes, want the plain timeline of %d bytes", key, w.Code, w.Body.Len(), plain.Body.Len())
+		}
 	}
 }

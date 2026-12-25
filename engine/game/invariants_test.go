@@ -19,8 +19,10 @@ const (
 	ruleOnlyTheSeatToAct    = "no seat but the one whose turn it is may act"
 	ruleAskedSeatCanAct     = "the seat asked to act is active, holds chips and may fold"
 	ruleRefusalLeavesTable  = "trying an action never changes the table"
+	ruleStreetDue           = "a street is due only when nobody has to act, and it moves the hand on"
 	ruleHandEnds            = "every hand ends within a bounded number of actions"
 	ruleWinningsZeroSum     = "the winnings of all seats add up to zero after every hand"
+	ruleWinningsFollowStack = "each seat's winnings change by exactly the change of its stack in the hand"
 	ruleCardsUnique         = "no card is dealt twice"
 	ruleBoardMatchesStreet  = "the board holds no cards preflop, three on the flop, four on the turn and five on the river"
 	ruleButtonMoves         = "the button moves to the nearest seat clockwise with chips"
@@ -137,6 +139,10 @@ func checkButtonAndBlinds(gs *GameState, before []int, oldButton int, run *invar
 
 func playCheckedHand(rng *rand.Rand, gs *GameState, chips int, before []int, run *invariantRun) {
 	checkTable(gs, chips, run)
+	winningsBefore := make([]int, len(gs.Players))
+	for i, p := range gs.Players {
+		winningsBefore[i] = p.Winnings
+	}
 	withChips := 0
 	for _, p := range gs.Players {
 		if p.Stack+p.TotalBetThisHand > 0 {
@@ -148,18 +154,21 @@ func playCheckedHand(rng *rand.Rand, gs *GameState, chips int, before []int, run
 	}
 	shortAllIn, runOut := false, false
 	for actions := 0; !gs.IsHandComplete(); {
-		if !gs.IsWaitingForAction() {
-			if gs.CountActivePlayers() > 1 && gs.Street < StreetRiver {
-				runOut = runOut || gs.CountActiveNonAllInPlayers() <= 1
+		if gs.IsStreetDue() {
+			if gs.CountInHand() > 1 && gs.Street < StreetRiver {
+				runOut = runOut || gs.CountAbleToAct() <= 1
 			}
-			if gs.Street == StreetRiver && gs.CountActivePlayers() > 1 {
+			if gs.Street == StreetRiver && gs.CountInHand() > 1 {
 				gs.calculatePots()
 				if len(gs.Pots) > 1 {
 					run.seen["side pots"]++
 				}
 			}
-			if err := gs.AdvanceStreet(); err != nil {
-				run.fail(ruleHandEnds, "advance: %v", err)
+			from := gs.Street
+			roundOver := gs.isBettingRoundComplete()
+			gs.AdvanceStreet()
+			if !roundOver || gs.Street <= from {
+				run.fail(ruleStreetDue, "the betting on the %s was over: %v; the hand went on to the %s", from, roundOver, gs.Street)
 				return
 			}
 			checkTable(gs, chips, run)
@@ -185,29 +194,25 @@ func playCheckedHand(rng *rand.Rand, gs *GameState, chips int, before []int, run
 	if runOut {
 		run.seen["run-out"]++
 	}
-	if len(gs.CommunityCards) == 5 && len(gs.Winners) > 0 && gs.Winners[0].HandDesc != "others folded" {
+	if winners := winnersOf(gs); len(gs.CommunityCards) == 5 && len(winners) > 0 && winners[0].HandDesc != "others folded" {
 		run.seen["showdown"]++
-		pots := map[int]int{}
-		for _, w := range gs.Winners {
-			pots[w.PotNumber]++
-		}
-		for _, n := range pots {
-			if n > 1 {
-				run.seen["split pot"]++
-				break
-			}
+		if slices.ContainsFunc(gs.Pots, func(p Pot) bool { return len(p.Winners) > 1 }) {
+			run.seen["split pot"]++
 		}
 	}
 	winnings := 0
-	for _, p := range gs.Players {
+	for i, p := range gs.Players {
 		winnings += p.Winnings
+		if won, moved := p.Winnings-winningsBefore[i], p.Stack-before[i]; won != moved {
+			run.fail(ruleWinningsFollowStack, "seat %d's winnings changed by %d, its stack by %d", i, won, moved)
+		}
 	}
 	if winnings != 0 {
 		run.fail(ruleWinningsZeroSum, "winnings add up to %d", winnings)
 	}
-	if len(gs.Winners) == 1 && gs.Winners[0].HandDesc == "others folded" {
+	if winners := winnersOf(gs); len(winners) == 1 && winners[0].HandDesc == "others folded" {
 		run.seen["win by folds"]++
-		won := gs.Winners[0].PlayerIdx
+		won := winners[0].PlayerIdx
 		for i, p := range gs.Players {
 			if lost := before[i] - p.Stack; i != won && lost > before[won] {
 				run.fail(ruleFoldWinCovered, "seat %d lost %d to seat %d, which started with %d", i, lost, won, before[won])
@@ -238,8 +243,8 @@ func checkTable(gs *GameState, chips int, run *invariantRun) {
 			live = append(live, i)
 		}
 	}
-	if gs.SimplifiedPotCalculation() != sum {
-		run.fail(rulePotIsContributions, "pot %d, contributions %d", gs.SimplifiedPotCalculation(), sum)
+	if gs.PotTotal() != sum {
+		run.fail(rulePotIsContributions, "pot %d, contributions %d", gs.PotTotal(), sum)
 	}
 	if !gs.IsHandComplete() && len(live) > 0 {
 		inPots := 0
@@ -285,8 +290,8 @@ func outcomeOf(gs *GameState) tableOutcome {
 func checkDecision(rng *rand.Rand, gs *GameState, run *invariantRun) {
 	idx := gs.CurrentPlayerIdx
 	me := gs.Players[idx]
-	valid := gs.GetValidActions()
-	if me.Status != PlayerActive || me.Stack <= 0 || len(valid) == 0 || valid[0].Type != ActionFold {
+	valid := gs.LegalActions()
+	if me.Status != PlayerActive || me.Stack <= 0 || len(valid) == 0 || typeOf(valid[0]) != ActionFold {
 		run.fail(ruleAskedSeatCanAct, "seat %d (%s, %d chips) is asked and offered %+v", idx, me.Status, me.Stack, valid)
 		return
 	}
@@ -294,20 +299,20 @@ func checkDecision(rng *rand.Rand, gs *GameState, run *invariantRun) {
 	try := func(typ ActionType, amount int) (*GameState, error) {
 		return gs.TryAction(Action{Type: typ, Amount: amount, PlayerIdx: idx})
 	}
-	for _, va := range valid {
-		amounts := []int{va.MinAmount}
-		if va.Type == ActionRaise {
-			amounts = append(amounts, va.MaxAmount, va.MinAmount+rng.IntN(va.MaxAmount-va.MinAmount+1))
-			if _, err := try(ActionRaise, va.MinAmount-1); err == nil {
-				run.fail(ruleRaiseBounds, "a raise to %d under the minimum %d was accepted", va.MinAmount-1, va.MinAmount)
+	for _, l := range valid {
+		amounts := []int{smallest(l)}
+		if typeOf(l) == ActionRaise {
+			amounts = append(amounts, l.Max, l.Min+rng.IntN(l.Max-l.Min+1))
+			if _, err := try(ActionRaise, l.Min-1); err == nil {
+				run.fail(ruleRaiseBounds, "a raise to %d under the minimum %d was accepted", l.Min-1, l.Min)
 			}
-			if _, err := try(ActionRaise, va.MaxAmount+1); err == nil {
-				run.fail(ruleRaiseBounds, "a raise to %d over the stack's %d was accepted", va.MaxAmount+1, va.MaxAmount)
+			if _, err := try(ActionRaise, l.Max+1); err == nil {
+				run.fail(ruleRaiseBounds, "a raise to %d over the stack's %d was accepted", l.Max+1, l.Max)
 			}
 		}
 		for _, a := range amounts {
-			if _, err := try(va.Type, a); err != nil {
-				run.fail(ruleListedAccepted, "listed %v %d was refused: %v", va.Type, a, err)
+			if _, err := try(typeOf(l), a); err != nil {
+				run.fail(ruleListedAccepted, "listed %s %d was refused: %v", l.Type, a, err)
 			}
 		}
 	}
@@ -337,28 +342,28 @@ func checkDecision(rng *rand.Rand, gs *GameState, run *invariantRun) {
 	}
 }
 
-func listedAs(valid []ValidAction, typ ActionType, amount int) bool {
-	for _, va := range valid {
-		if va.Type != typ {
+func listedAs(valid []LegalAction, typ ActionType, amount int) bool {
+	for _, l := range valid {
+		if typeOf(l) != typ {
 			continue
 		}
-		if typ != ActionRaise || (amount >= va.MinAmount && amount <= va.MaxAmount) {
+		if typ != ActionRaise || (amount >= l.Min && amount <= l.Max) {
 			return true
 		}
 	}
 	return false
 }
 
-func playsAsListed(gs *GameState, valid []ValidAction, amount int, got tableOutcome) bool {
-	for _, va := range valid {
-		a := va.MinAmount
-		if va.Type == ActionRaise {
-			if amount < va.MinAmount || amount > va.MaxAmount {
+func playsAsListed(gs *GameState, valid []LegalAction, amount int, got tableOutcome) bool {
+	for _, l := range valid {
+		a := l.Amount
+		if typeOf(l) == ActionRaise {
+			if amount < l.Min || amount > l.Max {
 				continue
 			}
 			a = amount
 		}
-		next, err := gs.TryAction(Action{Type: va.Type, Amount: a, PlayerIdx: gs.CurrentPlayerIdx})
+		next, err := gs.TryAction(Action{Type: typeOf(l), Amount: a, PlayerIdx: gs.CurrentPlayerIdx})
 		if err == nil && reflect.DeepEqual(outcomeOf(next), got) {
 			return true
 		}

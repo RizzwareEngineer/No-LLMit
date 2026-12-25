@@ -1,26 +1,23 @@
 package stats
 
 import (
-	"math"
 	"slices"
-	"sort"
 	"time"
 )
 
 type Timeline struct {
-	GeneratedAt    time.Time    `json:"generated_at"`
-	Hands          int          `json:"hands"`
-	Models         []string     `json:"models"`
-	ProfileStep    int          `json:"profile_step"`
-	Profiles       Rows[[]any]  `json:"profiles"`
-	Matchups       Rows[[4]int] `json:"matchups"`
-	Lineups        [][]int      `json:"lineups"`
-	Tables         []string     `json:"tables"`
-	LineupTables   []int        `json:"lineup_tables"`
-	HandTables     string       `json:"hand_tables"`
-	HandTableWidth int          `json:"hand_table_width"`
-	TableMatchups  Rows[[5]int] `json:"table_matchups"`
-	TableNets      Rows[[4]int] `json:"table_nets"`
+	GeneratedAt   time.Time    `json:"generated_at"`
+	Hands         int          `json:"hands"`
+	Models        []string     `json:"models"`
+	ProfileStep   int          `json:"profile_step"`
+	Profiles      Rows[[]any]  `json:"profiles"`
+	Matchups      Rows[[4]int] `json:"matchups"`
+	Lineups       [][]int      `json:"lineups"`
+	Tables        []string     `json:"tables"`
+	LineupTables  []int        `json:"lineup_tables"`
+	HandTables    []int        `json:"hand_tables"`
+	TableMatchups Rows[[5]int] `json:"table_matchups"`
+	TableNets     Rows[[4]int] `json:"table_nets"`
 }
 
 type Rows[R any] struct {
@@ -38,185 +35,137 @@ func ceilDiv(a, b int) int { return (a + b - 1) / b }
 
 func windowEnd(hand, step, n int) int { return min(ceilDiv(hand, step)*step, n) }
 
-func windowEnds(step, n int) []int {
-	var out []int
-	for e := step; e <= n; e += step {
-		out = append(out, e)
-	}
-	if n%step != 0 {
-		out = append(out, n)
-	}
-	return out
-}
-
 func (b *Builder) Timeline() Timeline {
-	b.settle()
-	n := b.n
-	var tl Timeline
-	tl.Models = append([]string{}, b.names...)
-	sort.Strings(tl.Models)
-	index := make(map[string]int, len(tl.Models))
-	for i, name := range tl.Models {
-		index[name] = i
+	models, modelAt := ranked(b.names)
+	tables, tableAt := ranked(b.tkeys)
+	step := profileStep
+	if b.n > profileStep*maxProfileSnaps {
+		step = ceilDiv(b.n, maxProfileSnaps)
 	}
-	tl.Tables = append([]string{}, b.tkeys...)
-	sort.Strings(tl.Tables)
-	tindex := make(map[string]int, len(tl.Tables))
-	for i, key := range tl.Tables {
-		tindex[key] = i
+	tl := Timeline{
+		Hands:         b.n,
+		Models:        models,
+		ProfileStep:   step,
+		Profiles:      Rows[[]any]{Fields: []string{"hand", "model", "hands", "bb100", "vpip", "pfr", "af"}, Rows: b.profileRows(models, step)},
+		Matchups:      Rows[[4]int]{Fields: []string{"hand", "a", "b", "chips"}, Rows: b.matchupRows(models)},
+		Lineups:       make([][]int, 0, len(b.lineups)),
+		Tables:        tables,
+		LineupTables:  make([]int, 0, len(b.lineups)),
+		HandTables:    make([]int, 0, len(b.byHand)),
+		TableMatchups: Rows[[5]int]{Fields: []string{"hand", "table", "a", "b", "chips"}, Rows: b.tableMatchupRows(models, tables)},
+		TableNets:     Rows[[4]int]{Fields: []string{"hand", "table", "model", "chips"}, Rows: b.tableNetRows(models, tables)},
 	}
-	tl.Hands = n
-	tl.ProfileStep = profileStep
-	if n > profileStep*maxProfileSnaps {
-		tl.ProfileStep = ceilDiv(n, maxProfileSnaps)
-	}
-	tl.Profiles = Rows[[]any]{Fields: []string{"hand", "model", "hands", "bb100", "vpip", "pfr", "af"}, Rows: b.profileRows(tl.Models, tl.ProfileStep)}
-	tl.Matchups = Rows[[4]int]{Fields: []string{"hand", "a", "b", "chips"}, Rows: [][4]int{}}
-	tl.TableMatchups = Rows[[5]int]{Fields: []string{"hand", "table", "a", "b", "chips"}, Rows: [][5]int{}}
-	tl.TableNets = Rows[[4]int]{Fields: []string{"hand", "table", "model", "chips"}, Rows: [][4]int{}}
-	bucket := max(1, ceilDiv(n, maxMatchupSteps))
-	for ma, name := range tl.Models {
-		a := b.accs[name]
-		for mb := ma + 1; mb < len(tl.Models); mb++ {
-			if v := a.vs[tl.Models[mb]]; v != nil {
-				b.seriesRows(v.events, bucket, b.ref, func(e, d int) { tl.Matchups.Rows = append(tl.Matchups.Rows, [4]int{e, ma, mb, d}) })
-			}
+	tableIndex := func(tid int) int {
+		if tid == noTable {
+			return noTable
 		}
+		return tableAt[tid]
 	}
-	slices.SortStableFunc(tl.Matchups.Rows, func(x, y [4]int) int { return x[0] - y[0] })
-	for t, key := range tl.Tables {
-		at := b.tables[key]
-		for ma, name := range tl.Models {
-			a := at.models[name]
-			if a == nil {
-				continue
-			}
-			b.seriesRows(a.events, bucket, b.ref, func(e, d int) { tl.TableNets.Rows = append(tl.TableNets.Rows, [4]int{e, t, ma, d}) })
-			for mb := ma + 1; mb < len(tl.Models); mb++ {
-				if v := a.vs[tl.Models[mb]]; v != nil {
-					b.seriesRows(v.events, bucket, b.ref, func(e, d int) { tl.TableMatchups.Rows = append(tl.TableMatchups.Rows, [5]int{e, t, ma, mb, d}) })
-				}
-			}
-		}
+	for _, tid := range b.byHand {
+		tl.HandTables = append(tl.HandTables, tableIndex(int(tid)))
 	}
-	slices.SortStableFunc(tl.TableNets.Rows, func(x, y [4]int) int { return x[0] - y[0] })
-	slices.SortStableFunc(tl.TableMatchups.Rows, func(x, y [5]int) int { return x[0] - y[0] })
-	tl.HandTables, tl.HandTableWidth = b.handTables(tindex)
-	tl.Lineups = make([][]int, 0, len(b.lineups))
-	tl.LineupTables = make([]int, 0, len(b.lineups))
 	for _, r := range b.lineups {
 		row := make([]int, 1, len(r.ids)+1)
 		row[0] = r.hand
 		for _, id := range r.ids {
-			row = append(row, index[b.names[id]])
+			row = append(row, modelAt[id])
 		}
 		slices.Sort(row[1:])
 		tl.Lineups = append(tl.Lineups, row)
-		table := -1
-		if r.table >= 0 {
-			table = tindex[b.tkeys[r.table]]
-		}
-		tl.LineupTables = append(tl.LineupTables, table)
+		tl.LineupTables = append(tl.LineupTables, tableIndex(r.table))
 	}
 	return tl
 }
 
-const tableDigits = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
-
-func (b *Builder) handTables(tindex map[string]int) (string, int) {
-	width := 1
-	for n := len(tableDigits); n < len(b.tkeys); n *= len(tableDigits) {
-		width++
+func ranked(names []string) (sorted []string, at []int) {
+	sorted = append([]string{}, names...)
+	slices.Sort(sorted)
+	at = make([]int, len(names))
+	for id, name := range names {
+		at[id], _ = slices.BinarySearch(sorted, name)
 	}
-	out := make([]byte, 0, width*len(b.byHand))
-	for _, tid := range b.byHand {
-		if tid < 0 {
-			for range width {
-				out = append(out, '-')
-			}
-			continue
-		}
-		code := make([]byte, width)
-		for i, t := width-1, tindex[b.tkeys[tid]]; i >= 0; i, t = i-1, t/len(tableDigits) {
-			code[i] = tableDigits[t%len(tableDigits)]
-		}
-		out = append(out, code...)
-	}
-	return string(out), width
+	return sorted, at
 }
 
-func (b *Builder) seriesRows(events []event, step, ref int, emit func(e, d int)) {
-	if len(events) == 0 {
-		return
+func (b *Builder) matchupRows(models []string) [][4]int {
+	rows := [][4]int{}
+	for x, name := range models {
+		b.eachPair(models, x, b.accs[name].vs, func(hand, y, chips int) { rows = append(rows, [4]int{hand, x, y, chips}) })
 	}
-	chips := b.chipsToBlind(ref)
-	total, sent, cur := 0.0, 0, -1
-	flush := func() {
-		if d := int(math.Round(total)) - sent; d != 0 {
-			sent += d
-			emit(cur, d)
+	return inHandOrder(rows)
+}
+
+func (b *Builder) tableMatchupRows(models, tables []string) [][5]int {
+	rows := [][5]int{}
+	for t, key := range tables {
+		for x, name := range models {
+			if a := b.tables[key].models[name]; a != nil {
+				b.eachPair(models, x, a.vs, func(hand, y, chips int) { rows = append(rows, [5]int{hand, t, x, y, chips}) })
+			}
 		}
 	}
-	for _, ev := range events {
-		e := windowEnd(int(ev.hand), step, b.n)
-		if cur >= 0 && e != cur {
-			flush()
+	return inHandOrder(rows)
+}
+
+func (b *Builder) tableNetRows(models, tables []string) [][4]int {
+	rows := [][4]int{}
+	for t, key := range tables {
+		for x, name := range models {
+			if a := b.tables[key].models[name]; a != nil {
+				b.eachChange(a.events, func(hand, chips int) { rows = append(rows, [4]int{hand, t, x, chips}) })
+			}
 		}
-		cur = e
-		total += ev.raw * chips[ev.bb]
 	}
-	flush()
+	return inHandOrder(rows)
+}
+
+func inHandOrder[R [4]int | [5]int](rows []R) []R {
+	slices.SortStableFunc(rows, func(x, y R) int { return x[0] - y[0] })
+	return rows
+}
+
+func (b *Builder) eachPair(models []string, x int, vs rivals, emit func(hand, y, chips int)) {
+	for y := x + 1; y < len(models); y++ {
+		if v := vs[models[y]]; v != nil {
+			b.eachChange(v.events, func(hand, chips int) { emit(hand, y, chips) })
+		}
+	}
+}
+
+func (b *Builder) eachChange(events []event, emit func(hand, chips int)) {
+	step := max(1, ceilDiv(b.n, maxMatchupSteps))
+	total, sent := 0.0, 0
+	for i, ev := range events {
+		total += ev.bbs
+		end := windowEnd(int(ev.hand), step, b.n)
+		if i+1 < len(events) && windowEnd(int(events[i+1].hand), step, b.n) == end {
+			continue
+		}
+		if chips := b.chips(total) - sent; chips != 0 {
+			sent += chips
+			emit(end, chips)
+		}
+	}
 }
 
 func (b *Builder) profileRows(models []string, step int) [][]any {
-	ends := windowEnds(step, b.n)
-	per := make([][][]any, len(models))
+	out := [][]any{}
 	for m, name := range models {
 		a := b.accs[name]
-		per[m] = make([][]any, len(ends))
-		var vpip, pfr count
-		var aggr, calls float64
+		var preflop preflopCounts
+		var af count
 		k := 0
-		for w, e := range ends {
-			for ; k < len(a.at) && int(a.at[k]) < e; k++ {
-				p := a.prof[k]
-				if p.flags&profOK != 0 {
-					vpip.add(p.flags&profVPIP != 0)
-					pfr.add(p.flags&profPFR != 0)
-				}
-				aggr += float64(p.aggr)
-				calls += float64(p.calls)
+		for start := 0; start < b.n; start += step {
+			end := min(start+step, b.n)
+			for ; k < len(a.at) && int(a.at[k]) < end; k++ {
+				preflop.add(a.plays[k].facts)
+				af.add(a.plays[k].aggr, a.plays[k].calls)
 			}
-			if k == 0 {
-				continue
-			}
-			var af *float64
-			if calls != 0 {
-				x := aggr / calls
-				af = &x
-			}
-			per[m][w] = []any{e, m, k, round(100*(a.bbCum[k-1]/float64(k)), 2), roundPtr(vpip.rate(), 4), roundPtr(pfr.rate(), 4), roundPtr(af, 3)}
-		}
-	}
-	out := [][]any{}
-	for w := range ends {
-		for m := range models {
-			if r := per[m][w]; r != nil {
-				out = append(out, r)
+			if k > 0 {
+				out = append(out, []any{end, m, k, per100(cumMean(a.bbCum[:k])), preflop.vpip.rate(), preflop.pfr.rate(), af.rate()})
 			}
 		}
 	}
+	slices.SortStableFunc(out, func(x, y []any) int { return x[0].(int) - y[0].(int) })
 	return out
-}
-
-func round(x float64, places int) float64 {
-	p := math.Pow10(places)
-	return math.Round(x*p) / p
-}
-
-func roundPtr(x *float64, places int) any {
-	if x == nil {
-		return nil
-	}
-	return round(*x, places)
 }

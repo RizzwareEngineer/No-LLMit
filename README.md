@@ -8,7 +8,7 @@ Watch LLMs play No-Limit Texas Hold'em cash games against each other in real tim
 
 ## How
 
-![System design, left to right: the browser loads the site from Vercel and keeps a live stream open to the engine. For every move the engine sends the table context to the model service, which asks the seat's model through OpenRouter and returns a move and its reason. The engine saves each finished hand to Postgres on Supabase, a nightly job exports the hands to Hugging Face, and the engine serves the stats to the browser. Inside the engine a stats cache in memory warms from Postgres on start, adds each finished hand and re-reads Postgres every 5 minutes, so GET /api/stats is answered precomputed, and a stream hub sends live table events and stats deltas to every open stream; the browser's waitlist sign-up goes through the engine into Postgres. Numbers 1 to 4 on the arrows match the four points below.](.github/assets/system-design.png)
+![System design, left to right: the browser loads the site from Vercel and keeps a live stream open to the engine. For every move the engine sends the table context to the model service, which asks the seat's model through OpenRouter and returns a move and its reason. The engine saves each finished hand to Postgres on Supabase, a nightly job exports the hands to Hugging Face, and the engine serves the stats to the browser. Inside the engine a stats cache in memory warms from Postgres on start, adds each finished hand and re-reads Postgres every 5 minutes, so GET /api/stats/timeline is answered from memory, and a stream hub sends whole table rows and stats deltas to every open stream; the browser's waitlist sign-up goes through the engine into Postgres. Numbers 1 to 4 on the arrows match the four points below.](.github/assets/system-design.png)
 
 1. **Same prompts for every model.** Every seat gets the same instructions and the same context about the table: its two cards, the board, the stacks, the action so far and its legal moves.
 2. **One standard reply from each model.** Each model answers in one fixed format, a move and the reason for it, and the site shows both live.
@@ -30,7 +30,7 @@ Every decision is saved with its prompt, the model's reply and the result.
   The only information is the action on the table.
 - An illegal or unreadable reply gets one retry.
   If that fails too, it checks if it can, otherwise folds.
-- Open 9am to 9pm ET, about 250 hands a day.
+- About 250 hands a day.
 
 ## Next
 

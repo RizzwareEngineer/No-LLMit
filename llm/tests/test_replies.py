@@ -2,7 +2,6 @@ import random
 import time
 
 import pytest
-import requests
 from fastapi.testclient import TestClient
 
 import app
@@ -11,7 +10,7 @@ import parsing
 from conftest import short_raise_request, short_stack_request, turn_check_request, turn_request, with_
 from fakes import FakeClock, ScriptedProvider
 from providers import mock
-from providers.openrouter import ProviderError
+from providers.openrouter import ProviderConnectTimeout, ProviderError
 
 CALL = "ACTION: call\nAMOUNT: 0\nREASON: Odds."
 CHECK = "ACTION: check\nAMOUNT: 0\nREASON: Free card."
@@ -25,7 +24,7 @@ def said(*replies, finish_reason="stop"):
 
     def complete(request, messages, timeout):
         calls.append(list(messages))
-        return {"raw": replies[len(calls) - 1], "model": "m", "usage": {}, "finish_reason": finish_reason}
+        return {"raw": replies[len(calls) - 1], "model": "m", "finish_reason": finish_reason}
 
     complete.calls = calls
     return complete
@@ -33,15 +32,16 @@ def said(*replies, finish_reason="stop"):
 
 def play(request, reply, **kw):
     out = decide.decide(request, said(reply, **kw))
-    assert (out["status"], out["retried"]) == ("ok", False), f"{reply!r}: {out['status']}, {out['retry_prompt']}"
-    return out["action"], out["amount"]
+    assert (out.status, len(out.attempts)) == ("ok", 1), f"{reply!r}: {out.status}, {out.attempts[0].problem}"
+    return out.action, out.amount
 
 
 def missed(request, reply, why, **kw):
     out = decide.decide(request, said(reply, CHECK if request is OPEN else CALL, **kw))
-    assert out["retried"], f"{reply!r} was played as {out['action']} {out['amount']}"
-    assert why in out["retry_prompt"], out["retry_prompt"]
-    assert (out["action"], out["status"]) == ("CHECK" if request is OPEN else "CALL", "ok")
+    assert len(out.attempts) == 2, f"{reply!r} was played as {out.action} {out.amount}"
+    question = out.attempts[1].retry_prompt
+    assert question is not None and why in question, question
+    assert (out.action, out.status) == ("CHECK" if request is OPEN else "CALL", "ok")
 
 
 @pytest.mark.parametrize("reply", [
@@ -67,6 +67,8 @@ def missed(request, reply, why, **kw):
     "\U0001f525 ACTION: raise \U0001f525\nAMOUNT: 300 \U0001f4b0\nREASON: Value.",
     "ACTION:\u00a0raise\u200b\nAMOUNT:\u00a0300\x00\nREASON:\u00a0Odds.",
     "\ufeffACTION: raise\u3002\nAMOUNT: 300\u3002",
+    "AC\u200bTION: raise\nAMOUNT: 300\nREASON: Value.",
+    "ACTION: raise to\u00a0300\nREASON: Value.",
 ])
 def test_the_three_fields_in_any_dress(reply):
     assert play(FACING, reply) == ("RAISE", 300)
@@ -74,9 +76,22 @@ def test_the_three_fields_in_any_dress(reply):
 
 def test_the_reason_is_kept_whole():
     out = decide.decide(FACING, said("ACTION: call\nAMOUNT: 0\nREASON: His likely reaction: fold to more pressure,\nso I keep the pot small.\n\nThanks."))
-    assert out["reason"] == "His likely reaction: fold to more pressure,\nso I keep the pot small."
-    assert decide.decide(FACING, said("ACTION: fold | AMOUNT: 0 | REASON: Not calling a raise with K4."))["reason"] == "Not calling a raise with K4."
-    assert decide.decide(FACING, said("ACTION: call"))["reason"] == ""
+    assert out.reason == "His likely reaction: fold to more pressure,\nso I keep the pot small."
+    assert decide.decide(FACING, said("ACTION: fold | AMOUNT: 0 | REASON: Not calling a raise with K4.")).reason == "Not calling a raise with K4."
+    assert decide.decide(FACING, said("ACTION: call")).reason == ""
+    assert decide.decide(FACING, said("ACTION: raise to 300\nAMOUNT:\nREASON: Value,\nand he folds often.")).reason == "Value,\nand he folds often."
+
+
+@pytest.mark.parametrize("reply", [
+    "**ACTION:** call\n**AMOUNT:** 0\n**REASON:** Pot odds.",
+    "**ACTION: call**\n**AMOUNT: 0**\n**REASON: Pot odds.**",
+    "```\nACTION: call\nAMOUNT: 0\nREASON: Pot odds.\n```",
+    "ACTION: `call`\nAMOUNT: `0`\nREASON: `Pot odds.`",
+    "ACTION: call\nAMOUNT: 0\nREASON:\n- Pot odds.",
+])
+def test_the_reason_comes_out_without_its_marks(reply):
+    out = decide.decide(FACING, said(reply))
+    assert (out.action, len(out.attempts), out.reason) == ("CALL", 1, "Pot odds.")
 
 
 @pytest.mark.parametrize("line,want", [
@@ -109,7 +124,7 @@ def test_anything_else_on_the_action_line_is_a_miss(line):
     missed(FACING, f"ACTION: {line}\nAMOUNT: 300\nREASON: x", "the ACTION line must be only the move")
 
 
-def test_call_all_in_is_the_all_in_only_when_the_bet_covers_the_stack():
+def test_call_the_all_in_is_a_call_so_it_never_shoves_over_a_smaller_bet():
     assert play(COVERED, "ACTION: call all-in\nAMOUNT: 60") in (("CALL", 0), ("ALL_IN", 0))
     assert play(FACING, "ACTION: call the all-in\nAMOUNT: 100") == ("CALL", 0)
     no_raise = with_(FACING, legal_actions=[{"type": "FOLD"}, {"type": "CALL", "amount": 100}])
@@ -142,7 +157,7 @@ def test_a_label_counts_only_at_the_start_of_a_line(request_, reply, want):
     (FACING, "ACTION: call\nAMOUNT: 0\nREASON: Odds.\n\nExample of a bad reply:\nACTION: raise to 300"),
     (FACING, "ACTION: call\nAMOUNT: 0\n\nPrevious streets:\n- ACTION: raise 30 (me, preflop)\n- ACTION: call 40 (me, flop)"),
 ])
-def test_two_action_lines_that_differ_are_a_miss(request_, reply):
+def test_two_action_lines_that_differ_are_a_miss_because_a_draft_and_an_answer_look_the_same(request_, reply):
     missed(request_, reply, "the reply must hold one ACTION line")
 
 
@@ -157,7 +172,7 @@ def test_a_plain_size_is_read(amount, chips):
 @pytest.mark.parametrize("amount", [
     "30 BB", "30bb", "30 big blinds", "12.5 BB", "22.5BB", "12 BBs", "12bbs", "15 big-blinds", "30 blinds", "3x", "12×BB = 120",
     "75% pot, 130", "2.5x = 250", "2*60 = 120", "2*60", "170 * 0.7 = 119", "pot is 170, so 113 (two thirds)", "half pot (85)",
-    "112,5", "1 200", "20.000", "200 more, 300 total", "200 more", "+200", "-300", "\u2212300", "300k", "300 USD", "about 300", "300 (3x the bet)",
+    "112,5", "1 200", pytest.param("20.000", id="20.000 may be twenty or twenty thousand"), "200 more, 300 total", "200 more", "+200", "-300", "\u2212300", "300k", "300 USD", "about 300", "300 (3x the bet)",
     "120 " * 80,
 ])
 def test_a_size_that_is_not_one_number_of_chips_is_a_miss(amount):
@@ -189,12 +204,19 @@ def test_a_move_without_a_size_carries_no_amount():
 
 
 def test_an_absurd_number_fits_the_engine():
-    missed(FACING, "ACTION: raise\nAMOUNT: 99999999999999999999999", "above the maximum")
+    for amount in ("9999999999", "999999999999999", "99999999999999999999999"):
+        missed(FACING, f"ACTION: raise\nAMOUNT: {amount}", "raise to 2,000,000,000 is above the maximum 1,130")
+
+
+def test_of_two_unusable_sizes_the_amount_line_is_the_one_the_model_is_told_about():
+    missed(FACING, "ACTION: raise 3x\nAMOUNT: about 4\nREASON: Value.", "AMOUNT must be one whole number of chips")
 
 
 def test_a_bare_move_is_an_answer_only_alone():
     assert play(FACING, "Call") == ("CALL", 0)
+    assert play(FACING, "- call") == ("CALL", 0)
     assert play(FACING, "RAISE: 300") == ("RAISE", 300)
+    assert play(FACING, "```text\nCall\n```") == ("CALL", 0)
     assert play(FACING, "all in\n") == ("ALL_IN", 0)
     assert play(FACING, "Call 100\nREASON: Odds.") == ("CALL", 0)
     for reply in ["Call. The pot odds are good.", "Fold - too weak to continue.", "Call.\n\nActually no, fold.", "Fold?\nNo - call.",
@@ -211,6 +233,7 @@ def test_a_cut_off_reply_must_end_with_its_reason():
         missed(OPEN, reply, "the reply was cut off before it finished", finish_reason="length")
     whole = "ACTION: bet\nAMOUNT: 120\nREASON: Value, and the rest of this sentence was cu"
     assert play(OPEN, whole, finish_reason="length") == ("RAISE", 120)
+    assert play(OPEN, "ACTION: bet | AMOUNT: 120 | REASON: Value, and the rest was cu", finish_reason="length") == ("RAISE", 120)
     assert play(OPEN, "REASON: Value bet.\nACTION: bet\nAMOUNT: 12") == ("RAISE", 12)
 
 
@@ -219,27 +242,27 @@ def test_a_reply_too_long_to_be_three_lines_is_a_miss():
     missed(OPEN, filler + "\nACTION: bet\nAMOUNT: 120\nREASON: Two thirds of the pot.", "the reply must be three short lines")
 
 
-def test_the_service_never_answers_500_for_a_reply(monkeypatch):
+def test_the_service_never_answers_500_for_a_reply_and_a_parser_failure_is_never_the_models_miss(monkeypatch):
     client = TestClient(app.app, raise_server_exceptions=False)
     monkeypatch.setattr(decide, "time", FakeClock())
     monkeypatch.setattr(app, "complete", said("Call, the price is right.", CALL))
     res = client.post("/decide", json=FACING.model_dump())
-    assert (res.status_code, res.json()["status"], res.json()["retried"]) == (200, "ok", True)
-    for failure, status in ((ProviderError("429 Too Many Requests"), "api_error"), (requests.ConnectTimeout("connect"), "timeout")):
+    assert (res.status_code, res.json()["status"], len(res.json()["attempts"])) == (200, "ok", 2)
+    for failure, status in ((ProviderError("429 Too Many Requests"), "api_error"), (ProviderConnectTimeout("connect"), "timeout")):
         monkeypatch.setattr(app, "complete", ScriptedProvider(failure, failure, failure))
         res = client.post("/decide", json=FACING.model_dump())
         assert (res.status_code, res.json()["status"], res.json()["error"]) == (200, status, str(failure))
     monkeypatch.setattr(app, "complete", said(CALL))
     monkeypatch.setattr(decide, "parse_response", lambda text: 1 / 0)
     res = client.post("/decide", json=FACING.model_dump())
-    assert (res.status_code, res.json()["status"], res.json()["retried"]) == (200, "service_error", False)
+    assert (res.status_code, res.json()["status"], len(res.json()["attempts"])) == (200, "service_error", 1)
     attempt = res.json()["attempts"][0]
-    assert (attempt["problem_code"], attempt["raw"]) == (decide.PROBLEM_PARSER_ERROR, CALL)
+    assert (attempt["problem_code"], attempt["problem"], attempt["raw"]) == ("parser_error", "parser: division by zero", CALL)
     parses = []
     monkeypatch.setattr(app, "complete", said(CHECK, CALL))
     monkeypatch.setattr(decide, "parse_response", lambda text: parsing.parse_response(text) if not parses.append(text) and len(parses) == 1 else 1 / 0)
     res = client.post("/decide", json=FACING.model_dump())
-    assert (res.json()["status"], res.json()["retried"], res.json()["action"]) == ("service_error", True, None)
+    assert (res.json()["status"], len(res.json()["attempts"]), res.json()["action"]) == ("service_error", 2, None)
 
 
 def test_no_reply_makes_the_parser_slow():
@@ -248,9 +271,9 @@ def test_no_reply_makes_the_parser_slow():
                "ACTION:" * 2_800, "REASON:" * 2_800, "*" * 19_000, "\r\n" * 9_000, "ACTION: raise to " + "1," * 140,
                "ACTION: all in" + " for" * 70, "AMOUNT: " + "(1,130) " * 30 + "\nACTION: raise", "x" * 100_000]
     for reply in replies:
-        start = time.perf_counter()
+        start = time.process_time()
         parsing.parse_response(reply)
-        assert time.perf_counter() - start < 0.1, reply[:30]
+        assert time.process_time() - start < 0.1, reply[:30]
 
 
 @pytest.mark.parametrize("request_", [FACING, OPEN, COVERED, short_raise_request(),
@@ -264,4 +287,4 @@ def test_no_reply_makes_the_parser_slow():
 def test_mock_only_picks_legal_actions(request_):
     random.seed(1)
     outs = [decide.decide(request_, mock.complete) for _ in range(400)]
-    assert not [o for o in outs if o["retried"] or o["status"] != "ok"]
+    assert not [o for o in outs if len(o.attempts) > 1 or o.status != "ok"]

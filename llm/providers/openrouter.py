@@ -1,41 +1,70 @@
-"""OpenRouter chat completions client. One key, every model in registry.py."""
-
+import asyncio
 import os
-import time
 
-import requests
-import urllib3
+import httpx
 
 from registry import MODELS
 from schemas import DecisionRequest
 
 API_URL = "https://openrouter.ai/api/v1/chat/completions"
-# Sent explicitly so every host samples the same way instead of using its own default.
 TEMPERATURE = 0.7
-# One budget for every model. Reasoning tokens count against max_tokens on most providers,
-# so the reply (three lines, ~60 tokens) keeps 512 tokens of room after a full think.
-# Anthropic needs reasoning.max_tokens >= 1024 and max_tokens above it; effort-only models
-# (OpenAI, xAI) get the effort OpenRouter derives from the budget (1024/1536 ~ medium-high);
-# models without reasoning ignore the parameter. https://openrouter.ai/docs/use-cases/reasoning-tokens
 MAX_TOKENS = 1536
 REASONING_TOKENS = 1024
+CONNECT_TIMEOUT = 10.0
+STORABLE = {0: None, **dict.fromkeys(range(0xD800, 0xE000), "\ufffd")}
 
 
 class ProviderError(Exception):
-    """The provider, not the model, failed: network, HTTP error, no reply in the body."""
+    pass
+
+
+class ProviderConnectTimeout(ProviderError, TimeoutError):
+    pass
+
+
+def _bearer() -> str:
+    return f"Bearer {os.environ['OPENROUTER_API_KEY'].strip()}"
+
+
+def _request(method: str, url: str, timeout: float, headers: dict, json: dict | None = None) -> httpx.Response:
+    async def send() -> httpx.Response:
+        steps = httpx.Timeout(None, connect=min(CONNECT_TIMEOUT, timeout))
+        async with asyncio.timeout(timeout), httpx.AsyncClient(timeout=steps) as client:
+            return await client.request(method, url, headers=headers, json=json)
+
+    loop = asyncio.new_event_loop()
+    try:
+        return loop.run_until_complete(send())
+    finally:
+        loop.run_until_complete(loop.shutdown_asyncgens())
+        loop.close()
+
+
+def _storable(fields: dict) -> dict:
+    return {key: value.translate(STORABLE) if isinstance(value, str) else value for key, value in fields.items()}
+
+
+def _integer(digits: str) -> int | float:
+    try:
+        return int(digits)
+    except ValueError:
+        return float(digits)
+
+
+def _object(value: object) -> dict:
+    return value if isinstance(value, dict) else {}
 
 
 def complete(request: DecisionRequest, messages: list[dict], timeout: float) -> dict:
-    """One chat completion for the seat's model. Raises ProviderError (or requests.Timeout)
-    when no reply came back; a reply in the body is returned, empty or not, whatever its
-    finish reason."""
     model_id = MODELS[request.player_name]
     try:
-        response = requests.post(
+        response = _request(
+            "POST",
             API_URL,
+            timeout,
             headers={
-                "Authorization": f"Bearer {os.environ['OPENROUTER_API_KEY']}",
-                "HTTP-Referer": "https://nollmit.vercel.app",
+                "Authorization": _bearer(),
+                "HTTP-Referer": "https://no-llmit.com",
                 "X-Title": "No-LLMit",
             },
             json={
@@ -46,10 +75,10 @@ def complete(request: DecisionRequest, messages: list[dict], timeout: float) -> 
                 "reasoning": {"max_tokens": REASONING_TOKENS},
                 "usage": {"include": True},
             },
-            timeout=timeout,
         )
-        response.raise_for_status()
-        body = response.json()
+        if not response.is_success:
+            raise ProviderError(f"{model_id}: HTTP {response.status_code} {response.reason_phrase}")
+        body = response.json(object_hook=_storable, parse_int=_integer)
         if "error" in body:
             raise ProviderError(f"{model_id}: {body['error'].get('message', body['error'])}")
 
@@ -60,58 +89,41 @@ def complete(request: DecisionRequest, messages: list[dict], timeout: float) -> 
         if not isinstance(raw, str):
             raise ProviderError(f"{model_id}: malformed reply: content is a {type(raw).__name__}")
 
-        usage = body.get("usage") or {}
-        reasoning = message.get("reasoning")
+        usage = _object(body.get("usage"))
+        reasoning, served = message.get("reasoning"), body.get("model")
         return {
             "raw": raw,
-            "model": body.get("model") or model_id,
-            "usage": usage,
-            "reasoning_tokens": (usage.get("completion_tokens_details") or {}).get("reasoning_tokens"),
-            "finish_reason": finish_reason,
-            "upstream_provider": body.get("provider"),
             "reasoning": reasoning if isinstance(reasoning, str) and reasoning else None,
+            "finish_reason": finish_reason,
+            "model": served if isinstance(served, str) and served else model_id,
+            "upstream_provider": body.get("provider"),
             "generation_id": body.get("id"),
-            "cached_tokens": (usage.get("prompt_tokens_details") or {}).get("cached_tokens"),
+            "tokens_in": usage.get("prompt_tokens"),
+            "tokens_out": usage.get("completion_tokens"),
+            "reasoning_tokens": _object(usage.get("completion_tokens_details")).get("reasoning_tokens"),
+            "cached_tokens": _object(usage.get("prompt_tokens_details")).get("cached_tokens"),
+            "cost_usd": usage.get("cost"),
         }
-    except requests.Timeout:
-        raise
-    except requests.ConnectionError as e:
-        # requests reports a stall while reading the body (the model is slow) as a ConnectionError.
-        if e.args and isinstance(e.args[0], urllib3.exceptions.ReadTimeoutError):
-            raise requests.ReadTimeout(e) from e
-        raise ProviderError(f"{model_id}: {e}") from e
-    except requests.RequestException as e:
-        raise ProviderError(f"{model_id}: {e}") from e
-    except (ValueError, AttributeError, TypeError, LookupError) as e:  # not JSON, or not OpenRouter's documented shape
+    except TimeoutError as e:
+        raise TimeoutError(f"{model_id}: no complete reply within {timeout:.1f} seconds") from e
+    except httpx.ConnectTimeout as e:
+        raise ProviderConnectTimeout(f"{model_id}: no connection in time") from e
+    except httpx.HTTPError as e:
+        raise ProviderError(f"{model_id}: {type(e).__name__}") from e
+    except (ValueError, AttributeError, TypeError, LookupError) as e:
         raise ProviderError(f"{model_id}: malformed reply: {e}") from e
 
 KEY_URL = "https://openrouter.ai/api/v1/key"
-_spend_cache = {"at": 0.0, "value": None}
 
 
 def get_spend() -> dict | None:
-    """
-    What this API key has spent against its credit limit, in USD. Cached for a minute.
-    Returns None if OpenRouter cannot be reached.
-    """
-    if time.time() - _spend_cache["at"] < 60:
-        return _spend_cache["value"]
-
-    value = None
     try:
-        response = requests.get(
-            KEY_URL,
-            headers={"Authorization": f"Bearer {os.environ['OPENROUTER_API_KEY']}"},
-            timeout=5,
-        )
+        response = _request("GET", KEY_URL, 5, headers={"Authorization": _bearer()})
         response.raise_for_status()
         data = response.json()["data"]
         limit = data.get("limit")
         remaining = data.get("limit_remaining")
         used = limit - remaining if limit is not None and remaining is not None else data.get("usage")
-        value = {"used_usd": used, "limit_usd": limit}
+        return {"used_usd": used, "limit_usd": limit}
     except Exception:
-        value = None
-
-    _spend_cache.update(at=time.time(), value=value)
-    return value
+        return None

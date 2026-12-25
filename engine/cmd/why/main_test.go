@@ -4,149 +4,103 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/rizzwareengineer/no-LLMit/engine/api"
+	"github.com/rizzwareengineer/no-LLMit/engine/history"
 )
 
-const shipped = "../../../web/public/why"
+const shipped = "../../../web/public/why-hands.json"
 
-func TestShippedFilesMatchTheGenerator(t *testing.T) {
+func generated(t *testing.T) []byte {
+	t.Helper()
 	records, err := readRecords("../../history/testdata/why_hands.jsonl")
 	if err != nil {
 		t.Fatal(err)
 	}
-	files, err := generate(records, picks)
+	b, err := generate(records, picks)
 	if err != nil {
 		t.Fatal(err)
 	}
-	entries, err := os.ReadDir(shipped)
+	return b
+}
+
+func TestShippedFilesMatchTheGenerator(t *testing.T) {
+	got, err := os.ReadFile(shipped)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var names []string
-	for _, e := range entries {
-		names = append(names, e.Name())
-	}
-	var want []string
-	for name := range files {
-		want = append(want, name)
-	}
-	slices.Sort(want)
-	if !slices.Equal(names, want) {
-		t.Fatalf("web/public/why holds %v, the generator writes %v", names, want)
-	}
-	for name, b := range files {
-		got, err := os.ReadFile(filepath.Join(shipped, name))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !bytes.Equal(got, b) {
-			t.Fatalf("web/public/why/%s differs from the generator: run `cd engine && go run ./cmd/why`", name)
-		}
+	if !bytes.Equal(got, generated(t)) {
+		t.Fatal("web/public/why-hands.json differs from the generator: run `cd engine && go run ./cmd/why`")
 	}
 }
 
-func TestIndexListsOneHandPerPickInOrder(t *testing.T) {
-	records, err := readRecords("../../history/testdata/why_hands.jsonl")
-	if err != nil {
-		t.Fatal(err)
+func TestEveryPickNamesADecisionOfItsPlayer(t *testing.T) {
+	var file struct {
+		Picks []example                     `json:"picks"`
+		Hands map[string][]api.TablePayload `json:"hands"`
 	}
-	files, err := generate(records, picks)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var index []indexEntry
-	if err := json.Unmarshal(files["index.json"], &index); err != nil {
+	if err := json.Unmarshal(generated(t), &file); err != nil {
 		t.Fatal(err)
 	}
 	var empty []string
-	for _, e := range index {
-		if e.File == "" {
+	used := map[string]bool{}
+	for _, e := range file.Picks {
+		if e.Hand == "" {
 			empty = append(empty, e.Player)
+			continue
+		}
+		used[e.Hand] = true
+		h := file.Hands[e.Hand]
+		var by []string
+		for _, row := range h {
+			if row.StartingStack != 2000 {
+				t.Errorf("hand %s: starting stack %d, the record says 2000", e.Hand, row.StartingStack)
+			}
+			if turn := row.Turn; turn != nil && turn.Turn == e.N && turn.Move != nil && !turn.Applied {
+				by = append(by, turn.PlayerName)
+			}
+		}
+		if !slices.Equal(by, []string{e.Player}) {
+			t.Errorf("hand %s decision %d is by %v, the pick says %s", e.Hand, e.N, by, e.Player)
 		}
 	}
 	if !slices.Equal(empty, []string{"DeepSeek V4 Flash", "Qwen 3.7 Flash"}) {
-		t.Fatalf("models without a hand %v", empty)
+		t.Errorf("models without a hand %v", empty)
 	}
-	if len(files) != len(picks)+1 {
-		t.Fatalf("%d files", len(files))
-	}
-	for _, e := range index {
-		if e.File == "" {
-			continue
-		}
-		var h struct {
-			Starting  int `json:"startingStack"`
-			Decisions []struct {
-				N        int    `json:"n"`
-				Player   string `json:"player"`
-				Featured bool   `json:"featured"`
-			} `json:"decisions"`
-		}
-		if err := json.Unmarshal(files[e.File], &h); err != nil {
-			t.Fatal(err)
-		}
-		if h.Starting != 2000 {
-			t.Fatalf("%s: starting stack %d, the rebought seats say 2000", e.File, h.Starting)
-		}
-		featured := 0
-		for _, d := range h.Decisions {
-			if d.Featured {
-				featured++
-				if d.N != e.N || d.Player != e.Player {
-					t.Fatalf("%s: featured decision %d by %s, the index says %d by %s", e.File, d.N, d.Player, e.N, e.Player)
-				}
-			}
-		}
-		if featured != 1 {
-			t.Fatalf("%s: %d featured decisions", e.File, featured)
-		}
+	if len(file.Picks)-len(empty) != len(picks) || len(used) != 6 || len(file.Hands) != len(used) {
+		t.Errorf("%d picks in %d hands, the file holds %d hands", len(file.Picks)-len(empty), len(used), len(file.Hands))
 	}
 }
 
 func TestGenerateFailsLoudly(t *testing.T) {
-	records, err := readRecords("../../history/testdata/why_hands.jsonl")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for name, list := range map[string][]pick{
-		"missing":         {{"tbl_nope", 1}},
-		"twice":           {picks[0], picks[0]},
-		"bad record":      {{"tbl_048a61-000004", 1}},
-		"no such n":       {{"tbl_048a61-000029", 99}},
-		"one model twice": {{"tbl_048a61-000029", 16}, {"tbl_048a61-000031", 5}},
+	const hand = "tbl_048a61-000029"
+	for name, c := range map[string]struct {
+		list   []pick
+		change func(*history.HandRecord)
+		want   string
+	}{
+		"missing":           {list: []pick{{"tbl_nope", 1}}, want: "no record for hand tbl_nope"},
+		"twice":             {list: []pick{{hand, 3}, {hand, 3}}, want: "already has a hand"},
+		"no such n":         {list: []pick{{hand, 99}}, want: "has no decision 99"},
+		"n is zero":         {list: []pick{{hand, 0}}, want: "has no decision 0"},
+		"one model twice":   {list: []pick{{hand, 16}, {"tbl_048a61-000031", 5}}, want: "already has a hand"},
+		"bad record":        {list: []pick{{hand, 3}}, change: func(r *history.HandRecord) { r.Result.Net[8]++ }, want: "the net per seat"},
+		"no starting stack": {list: []pick{{hand, 3}}, change: func(r *history.HandRecord) { r.Config.StartingStack = 0 }, want: "no starting stack"},
 	} {
-		if _, err := generate(records, list); err == nil {
+		records, err := readRecords("../../history/testdata/why_hands.jsonl")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.change != nil {
+			c.change(&records[slices.IndexFunc(records, func(r history.HandRecord) bool { return r.HandID == hand })])
+		}
+		if _, err := generate(records, c.list); err == nil {
 			t.Fatalf("%s: generated", name)
-		} else if !strings.Contains(err.Error(), "hand") {
+		} else if !strings.Contains(err.Error(), c.want) {
 			t.Fatalf("%s: %v", name, err)
 		}
 	}
-}
-
-func TestRebuyStackComesFromReboughtSeats(t *testing.T) {
-	records, err := readRecords("../../history/testdata/why_hands.jsonl")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := rebuyStack(records, "tbl_none"); got != 0 {
-		t.Fatalf("unknown table gives %d", got)
-	}
-	mixed := slices.Clone(records)
-	for i, r := range mixed {
-		for j, s := range r.Seats {
-			if s.Rebought {
-				seats := slices.Clone(r.Seats)
-				seats[j].StackStart = 1500
-				mixed[i].Seats = seats
-				if got := rebuyStack(mixed, "tbl_048a61"); got != 0 {
-					t.Fatalf("two rebuy sizes give %d", got)
-				}
-				return
-			}
-		}
-	}
-	t.Fatal("no rebought seat in the records")
 }

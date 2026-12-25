@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+GOTOOLCHAIN=$(awk '$1 == "toolchain" { print $2 }' "$ROOT/engine/go.mod")
+[ -n "$GOTOOLCHAIN" ] || { echo "GATE: FAIL: engine/go.mod has no toolchain line, which names the Go version the gate runs" >&2; exit 1; }
+export GOTOOLCHAIN
 LOGS="$(mktemp -d)"
 START=$(date +%s)
 NAMES=()
@@ -14,10 +17,10 @@ lane() {
 }
 
 engine_lane() { cd "$ROOT/engine" && go vet ./... && go test -count=1 -race ./api/... && go test -count=1 $(go list ./... | grep -v /api); }
-staticcheck_lane() { cd "$ROOT/engine" && go run honnef.co/go/tools/cmd/staticcheck@v0.7.0 ./...; }
+staticcheck_lane() { cd "$ROOT/engine" && GOTOOLCHAIN=go1.25.14 go run honnef.co/go/tools/cmd/staticcheck@v0.7.0 ./...; }
 python_lane() {
-  cd "$ROOT/llm" && uv run --quiet --python 3.11 --no-project --with-requirements requirements-dev.txt pytest -q -p no:cacheprovider -m "not network" &&
-  cd "$ROOT/dataset" && uv run --quiet --python 3.11 --no-project --with-requirements requirements-dev.txt pytest -q -p no:cacheprovider
+  cd "$ROOT/llm" && uv run --quiet --python 3.11 --no-project --with-requirements requirements-dev.txt pytest -q -p no:cacheprovider -rfEs -m "not network" &&
+  cd "$ROOT/dataset" && uv run --quiet --python 3.11 --no-project --with-requirements requirements-dev.txt pytest -q -p no:cacheprovider -rfEs
 }
 python_lint_lane() {
   cd "$ROOT" &&
@@ -47,7 +50,7 @@ for i in "${!NAMES[@]}"; do
   name=${NAMES[$i]}
   wait "${PIDS[$i]}" || failed=1
   read -r _ code secs < "$LOGS/$name.status"
-  if [ "$code" = 0 ]; then echo "PASS  $name (${secs}s)"; else echo "FAIL  $name (${secs}s)"; tail -40 "$LOGS/$name.log"; fi
+  if [ "$code" = 0 ]; then echo "PASS  $name (${secs}s)"; grep '^SKIPPED' "$LOGS/$name.log"; else echo "FAIL  $name (${secs}s)"; tail -40 "$LOGS/$name.log"; fi
 done
 
 if [ "$failed" = 0 ]; then

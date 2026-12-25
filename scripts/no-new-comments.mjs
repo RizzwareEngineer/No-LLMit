@@ -7,19 +7,26 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
-export const PROMPT_VERSION_INPUTS = ['llm/prompts.py', 'llm/parsing.py', 'llm/decide.py', 'llm/providers/openrouter.py'];
-
-const GO = /\.go$/;
-const SCRIPT = /\.(ts|tsx|js|jsx|mjs|cjs)$/;
-const PYTHON = /\.py$/;
-const CSS = /\.css$/;
-const SQL = /\.sql$/;
-const SHELL = /\.(sh|bash)$/;
-const HASH_LINES = /\.(ya?ml)$|(^|\/)(Makefile|Dockerfile|\.env\.example|\.dockerignore)$/;
-const IGNORED_PATHS = /(^|\/)(node_modules|vendor)\//;
+const LANGUAGES = [
+  [/(^|\/)(node_modules|vendor)\//, null],
+  [/\.go$/, 'go'],
+  [/\.([cm]?[jt]s|[jt]sx)$/, 'script'],
+  [/\.json$/, 'json'],
+  [/\.py$/, 'python'],
+  [/\.css$/, 'css'],
+  [/\.sql$/, 'sql'],
+  [/\.(sh|bash)$/, 'shell'],
+  [/\.(toml|conf)$/, 'toml'],
+  [/\.ini$/, 'ini'],
+  [/(^|\/)go\.mod$/, 'gomod'],
+  [/(^|\/)(\.gitignore|\.dockerignore|requirements[^/]*\.txt)$/, 'lines'],
+  [/\.ya?ml$|(^|\/)(Makefile|\.env\.example|([^/]+\.)?Dockerfile([.-][^/]*)?)$/, 'hash'],
+  [/\.(md|png|svg|ico|jsonl|jsonl\.br|excalidraw)$|(^|\/)(go\.sum|LICENSE(-\w+\.txt)?|saved_prompts\/[^/]+\.txt)$/i, null],
+];
 
 export const ALLOWED = {
   go: [/^\/\/go:[a-z]+\b/, /^\/\/ \+build\b/],
+  gomod: [/^\/\/ indirect$/],
   script: [
     /^\/\/ eslint-(disable|enable)(-next-line|-line)?( (?!.* -- )[@\w/,\- ]+)?$/,
     /^\/\* eslint-(disable|enable)(-next-line|-line)?( (?!.* -- )[@\w/,\- ]+)? \*\/$/,
@@ -29,77 +36,39 @@ export const ALLOWED = {
     /^\/\* [@#]__PURE__ \*\/$/,
     /^\/\* @vite-ignore \*\/$/,
   ],
-  python: [/^#!/, /^# noqa(: [A-Z0-9, ]+)?$/, /^# type: ignore(\[[\w, -]+\])?$/, /^# pragma: [\w ]+$/, /^# -\*- coding: [\w-]+ -\*-$/],
-  css: [],
-  sql: [],
-  hash: [/^#!/],
+  python: [/^# noqa(: [A-Z0-9, ]+)?$/, /^# type: ignore(\[[\w, -]+\])?$/, /^# pragma: [\w ]+$/, /^# -\*- coding: [\w-]+ -\*-$/],
 };
 const GENERATED_HEADER = /^\/\/ Code generated .* DO NOT EDIT\.$/;
 
-export function languageOf(path) {
-  if (IGNORED_PATHS.test(path)) return null;
-  if (GO.test(path)) return 'go';
-  if (SCRIPT.test(path)) return 'script';
-  if (PYTHON.test(path)) return 'python';
-  if (CSS.test(path)) return 'css';
-  if (SQL.test(path)) return 'sql';
-  if (SHELL.test(path)) return 'shell';
-  if (HASH_LINES.test(path)) return 'hash';
-  return null;
-}
+export const languageOf = path => (LANGUAGES.find(([pattern]) => pattern.test(path)) ?? [null, 'unknown'])[1];
 
 const lineAt = (text, offset) => text.slice(0, offset).split('\n').length;
 
-function quoted(text, i, quote, escapes = true) {
-  for (let j = i + 1; j < text.length; j++) {
-    if (escapes && text[j] === '\\') { j++; continue; }
-    if (text[j] === quote) return j + 1;
-    if (quote !== '`' && text[j] === '\n') return j;
-  }
-  return text.length;
+function parseError(at, reason) {
+  return Object.assign(new Error(reason), { at });
 }
 
-function cLike(text, { strings, lineComment = '//' }) {
+const GO_TOKENS = /`[^`]*`|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|\/\/.*|\/\*[^]*?\*\/|["'`]|\/\*/g;
+const TOKENS = {
+  go: GO_TOKENS,
+  gomod: GO_TOKENS,
+  css: /"(?:\\[^]|[^"\\\n])*"|'(?:\\[^]|[^'\\\n])*'|\/\*[^]*?\*\/|["']|\/\*/g,
+  sql: /'(?:''|[^'])*'|"[^"]*"|--.*|\/\*[^]*?\*\/|["']|\/\*/g,
+  shell: /\\[^]|\$'(?:\\[^]|[^'\\])*'|'[^']*'|"(?:\\[^]|[^"\\])*"|<<<|<<[ \t]*\d(?=(?:(?!\(\().)*?\)\))|<<|(?<=^|[\s;&|()`])#.*|["']/g,
+  toml: /"""(?:\\[^]|[^\\])*?"{3,5}|'''[^]*?'{3,5}|"(?:\\.|[^"\\\n])*"|'[^'\n]*'|#.*|["']/g,
+  hash: /(?<=^|[\s:[,(=])(?:"(?:\\.|[^"\\\n])*"|'[^'\n]*')|(?<=^|\s)#.*/g,
+  lines: /(?<=^|\s)#.*/g,
+  ini: /(?<=^|\s)#.*|;(?<=(?:^|\n)[ \t]*(?:\[[^\]\n]*\][ \t]*)?;).*/g,
+};
+
+function tokenComments(text, tokens) {
   const found = [];
-  for (let i = 0; i < text.length;) {
-    const c = text[i];
-    if (text.startsWith(lineComment, i)) {
-      const end = text.indexOf('\n', i);
-      const stop = end < 0 ? text.length : end;
-      found.push({ at: i, text: text.slice(i, stop) });
-      i = stop;
-    } else if (text.startsWith('/*', i)) {
-      const end = text.indexOf('*/', i + 2);
-      const stop = end < 0 ? text.length : end + 2;
-      found.push({ at: i, text: text.slice(i, stop) });
-      i = stop;
-    } else if (strings[c] !== undefined) {
-      i = c === "'" && lineComment === '--' ? sqlQuoted(text, i) : quoted(text, i, c, strings[c]);
-    } else i++;
+  for (const { 0: token, index: at } of text.matchAll(tokens)) {
+    if (token === '<<') throw parseError(at, 'here-document: not read, use printf or a file');
+    if (/^(["'`]|\/\*)$/.test(token)) throw parseError(at, `unclosed ${token}`);
+    if (/^(#|;|--|\/[/*])/.test(token)) found.push({ at, text: token });
   }
   return found;
-}
-
-function sqlQuoted(text, i) {
-  for (let j = i + 1; j < text.length; j++) {
-    if (text[j] === "'") {
-      if (text[j + 1] === "'") { j++; continue; }
-      return j + 1;
-    }
-  }
-  return text.length;
-}
-
-function goComments(text) {
-  return cLike(text, { strings: { '"': true, "'": true, '`': false } });
-}
-
-function cssComments(text) {
-  return cLike(text, { strings: { '"': true, "'": true }, lineComment: '\u0000' });
-}
-
-function sqlComments(text) {
-  return cLike(text, { strings: { "'": false, '"': false }, lineComment: '--' });
 }
 
 let typescript;
@@ -110,8 +79,8 @@ function loadTypeScript() {
 
 function scriptComments(text, path) {
   const ts = loadTypeScript();
-  const kind = path.endsWith('.tsx') ? ts.ScriptKind.TSX : path.endsWith('.jsx') ? ts.ScriptKind.JSX : path.endsWith('.ts') ? ts.ScriptKind.TS : ts.ScriptKind.JS;
-  const file = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, kind);
+  const file = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
+  for (const { start, messageText } of file.parseDiagnostics) throw parseError(start, ts.flattenDiagnosticMessageText(messageText, ' '));
   const scanner = ts.createScanner(ts.ScriptTarget.Latest, false, ts.LanguageVariant.Standard);
   const found = [];
   const seen = new Set();
@@ -139,130 +108,64 @@ function scriptComments(text, path) {
   return found.sort((a, b) => a.at - b.at);
 }
 
-const PY_PREFIX = /^[rRbBuUfF]{1,2}(?=["'])/;
+const PYTHON_COMMENTS = `
+import ast, io, json, sys, tokenize
 
-function pythonComments(text) {
-  const found = [];
-  let depth = 0;
-  let lineHasCode = false;
-  let lastSignificant = null;
-  let previousLineEnd = null;
-  let prefixAt = -1;
-  for (let i = 0; i < text.length;) {
-    const c = text[i];
-    if (c === '#') {
-      const end = text.indexOf('\n', i);
-      const stop = end < 0 ? text.length : end;
-      found.push({ at: i, text: text.slice(i, stop) });
-      i = stop;
-    } else if (c === '"' || c === "'") {
-      const begin = prefixAt >= 0 ? prefixAt : i;
-      prefixAt = -1;
-      const triple = text.startsWith(c.repeat(3), i);
-      const quote = triple ? c.repeat(3) : c;
-      let j = i + quote.length;
-      while (j < text.length && !text.startsWith(quote, j)) {
-        if (text[j] === '\\') j++;
-        else if (!triple && text[j] === '\n') break;
-        j++;
-      }
-      const stop = Math.min(text.length, j + quote.length);
-      const lineEnd = text.indexOf('\n', stop);
-      const after = text.slice(stop, lineEnd < 0 ? text.length : lineEnd).replace(/#.*$/, '');
-      if (depth === 0 && !lineHasCode && /^\s*$/.test(after) && (previousLineEnd === null || previousLineEnd === ':')) {
-        found.push({ at: begin, text: text.slice(begin, stop), docstring: true });
-      }
-      lineHasCode = true;
-      lastSignificant = c;
-      i = stop;
-    } else if (c === '\n') {
-      if (depth === 0 && lineHasCode && lastSignificant !== '\\') {
-        previousLineEnd = lastSignificant;
-        lineHasCode = false;
-      }
-      i++;
-    } else if (c === ' ' || c === '\t' || c === '\r') {
-      i++;
-    } else {
-      const prefix = PY_PREFIX.exec(text.slice(i, i + 3));
-      if (prefix && !/\w/.test(text[i - 1] ?? '')) {
-        prefixAt = i;
-        i += prefix[0].length;
-        continue;
-      }
-      if ('([{'.includes(c)) depth++;
-      if (')]}'.includes(c)) depth = Math.max(0, depth - 1);
-      lineHasCode = true;
-      lastSignificant = c;
-      i++;
-    }
+def comments(text):
+    try:
+        strings = [n.value for n in ast.walk(ast.parse(text)) if isinstance(n, ast.Expr) and (
+            isinstance(n.value, ast.JoinedStr) or isinstance(n.value, ast.Constant) and isinstance(n.value.value, (str, bytes)))]
+        found = [(s.lineno, s.col_offset, ast.get_source_segment(text, s)) for s in strings]
+        found += [(*t.start, t.string) for t in tokenize.generate_tokens(io.StringIO(text, None).readline) if t.type == tokenize.COMMENT]
+        return [{"line": line, "text": source} for line, _, source in sorted(found)]
+    except Exception as error:
+        return [{"line": getattr(error, "lineno", None) or 1, "text": f"does not parse: {error}"}]
+
+json.dump([comments(text) for text in json.load(sys.stdin.buffer)], sys.stdout)
+`;
+
+function pythonComments(texts) {
+  if (!texts.length) return [];
+  const python = ['run', '--quiet', '--python', '3.11', '--no-project', 'python', '-I', '-c', PYTHON_COMMENTS];
+  return JSON.parse(execFileSync('uv', python, { cwd: ROOT, input: JSON.stringify(texts), encoding: 'utf8', maxBuffer: 1 << 28 }));
+}
+
+function commentsIn(path, language, text) {
+  try {
+    const found = language === 'script' || language === 'json' ? scriptComments(text, path) : tokenComments(text, TOKENS[language]);
+    return found.map(c => ({ line: lineAt(text, c.at), text: c.text }));
+  } catch (error) {
+    if (error.at === undefined) throw error;
+    return [{ line: lineAt(text, error.at), text: `does not parse: ${error.message}` }];
   }
-  return found;
 }
 
-const OPENS_SCALAR = /[\s:[,(=]/;
-
-function hashComments(text, { multilineQuotes }) {
-  const found = [];
-  let quote = null;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (quote) {
-      if (c === '\\' && quote === '"') { i++; continue; }
-      if (c === quote || (c === '\n' && !multilineQuotes)) quote = null;
-      continue;
-    }
-    const prev = i === 0 ? '\n' : text[i - 1];
-    if ((c === '"' || c === "'") && prev !== '\\' && (multilineQuotes || OPENS_SCALAR.test(prev))) { quote = c; continue; }
-    if (c === '#' && /\s/.test(prev)) {
-      const end = text.indexOf('\n', i);
-      const stop = end < 0 ? text.length : end;
-      found.push({ at: i, text: text.slice(i, stop) });
-      i = stop - 1;
-    }
-  }
-  return found;
-}
-
-export function commentsIn(path, text) {
-  const language = languageOf(path);
-  const raw =
-    language === 'go' ? goComments(text) :
-    language === 'script' ? scriptComments(text, path) :
-    language === 'python' ? pythonComments(text) :
-    language === 'css' ? cssComments(text) :
-    language === 'sql' ? sqlComments(text) :
-    language === 'shell' ? hashComments(text, { multilineQuotes: true }) :
-    language === 'hash' ? hashComments(text, { multilineQuotes: false }) : [];
-  return raw.map(c => ({ line: lineAt(text, c.at), text: c.text, docstring: !!c.docstring }));
-}
-
-export function allowedComment(path, comment) {
-  const language = languageOf(path);
-  if (comment.docstring) return false;
+function allowedComment(language, comment) {
   const first = comment.text.trim();
   if (comment.line === 1 && (language === 'go' || language === 'script') && GENERATED_HEADER.test(first)) return true;
-  if (comment.line === 1 && (language === 'shell' || language === 'script' || language === 'python') && first.startsWith('#!')) return true;
-  const rules = language === 'shell' ? ALLOWED.hash : ALLOWED[language] ?? [];
-  return rules.some(r => r.test(first));
+  if (comment.line === 1 && first.startsWith('#!')) return true;
+  return (ALLOWED[language] ?? []).some(rule => rule.test(first));
 }
 
-function* commentsOf(files, read) {
-  for (const path of files) {
-    if (!languageOf(path) || PROMPT_VERSION_INPUTS.includes(path)) continue;
-    const text = read(path);
-    if (text === null) continue;
-    for (const comment of commentsIn(path, text)) yield { path, comment, allowed: allowedComment(path, comment) };
-  }
+function commentsOf(files, read) {
+  const sources = files.filter(languageOf).map(path => {
+    const language = languageOf(path);
+    if (language === 'unknown') return { path, language, comments: [{ line: 1, text: 'no reader for this file type' }] };
+    try {
+      return { path, language, text: read(path) };
+    } catch (error) {
+      return { path, language, comments: [{ line: 1, text: `cannot be read: ${error.message}` }] };
+    }
+  });
+  const python = sources.filter(source => source.language === 'python' && !source.comments);
+  pythonComments(python.map(source => source.text)).forEach((comments, i) => { python[i].comments = comments; });
+  return sources.flatMap(({ path, language, text, comments }) =>
+    (comments ?? commentsIn(path, language, text)).map(comment => ({ path, comment, allowed: allowedComment(language, comment) })));
 }
 
-export function findComments(files, read) {
-  const found = [];
-  for (const { path, comment, allowed } of commentsOf(files, read)) {
-    if (!allowed) found.push({ path, line: comment.line, text: comment.text.split('\n')[0] });
-  }
-  return found;
-}
+const forbidden = comments => comments.filter(c => !c.allowed).map(({ path, comment }) => ({ path, line: comment.line, text: comment.text.split('\n')[0] }));
+
+export const findComments = (files, read) => forbidden(commentsOf(files, read));
 
 export const MARKDOWN_FILES = ['.github/pull_request_template.md', 'AGENTS.md', 'README.md', 'dataset/README.md', 'engine/README.md', 'llm/README.md', 'web/README.md'];
 
@@ -282,14 +185,16 @@ export const SUPPRESSIONS = {
   'type: ignore': { ceiling: 0, pattern: /^# type: ignore\b/, fix: 'fix the type error instead of ignoring it' },
 };
 
-export function findSuppressions(files, read) {
+function suppressions(comments) {
   const found = Object.fromEntries(Object.keys(SUPPRESSIONS).map(kind => [kind, []]));
-  for (const { path, comment, allowed } of commentsOf(files, read)) {
+  for (const { path, comment, allowed } of comments) {
     const kind = allowed && Object.keys(SUPPRESSIONS).find(k => SUPPRESSIONS[k].pattern.test(comment.text.trim()));
     if (kind) found[kind].push(`${path}:${comment.line}`);
   }
   return found;
 }
+
+export const findSuppressions = (files, read) => suppressions(commentsOf(files, read));
 
 export function ceilingProblems(found) {
   return Object.entries(found)
@@ -298,25 +203,26 @@ export function ceilingProblems(found) {
 }
 
 function trackedFiles() {
-  return execFileSync('git', ['ls-files', '-z'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28 }).split('\0').filter(Boolean);
+  const list = (...options) => execFileSync('git', ['ls-files', '-z', ...options], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28 }).split('\0').filter(Boolean);
+  const deleted = new Set(list('--deleted'));
+  return list().filter(path => !deleted.has(path));
 }
 
-function readTracked(path) {
-  try { return readFileSync(join(ROOT, path), 'utf8'); } catch { return null; }
-}
+const readTracked = path => new TextDecoder('utf-8', { fatal: true }).decode(readFileSync(join(ROOT, path)));
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const files = trackedFiles();
-  const found = findComments(files, readTracked);
-  const suppressions = findSuppressions(files, readTracked);
+  const comments = commentsOf(files, readTracked);
+  const found = forbidden(comments);
+  const suppressed = suppressions(comments);
   const problems = [
     ...found.map(f => `${f.path}:${f.line}: ${f.text}`),
-    ...(found.length ? [`${found.length} comment(s) in tracked source: intent belongs in names, types and tests`] : []),
+    ...(found.length ? [`${found.length} comment(s) or unread file(s) in tracked source: intent belongs in names, types and tests`] : []),
     ...markdownProblems(files),
-    ...ceilingProblems(suppressions),
+    ...ceilingProblems(suppressed),
   ];
   for (const problem of problems) console.log(problem);
   if (problems.length) process.exit(1);
   console.log(`no comments in ${files.filter(languageOf).length} tracked source files; ${MARKDOWN_FILES.length} Markdown files as listed`);
-  for (const [kind, at] of Object.entries(suppressions)) console.log(`${kind}: ${at.length} of ceiling ${SUPPRESSIONS[kind].ceiling}`);
+  for (const [kind, at] of Object.entries(suppressed)) console.log(`${kind}: ${at.length} of ceiling ${SUPPRESSIONS[kind].ceiling}`);
 }

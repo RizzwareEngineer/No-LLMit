@@ -1,4 +1,19 @@
-from pydantic import BaseModel
+from typing import Annotated, TypeVar
+
+from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, ValidationError, ValidatorFunctionWrapHandler, WrapValidator
+
+T = TypeVar("T")
+
+
+def none_when_odd(value: object, read: ValidatorFunctionWrapHandler) -> object:
+    try:
+        return read(value)
+    except ValidationError:
+        return None
+
+
+Reported = Annotated[T | None, WrapValidator(none_when_odd)]
+Tokens = Annotated[int, Field(ge=0, lt=2**63)]
 
 
 class Seat(BaseModel):
@@ -51,21 +66,22 @@ class ParsedMove(BaseModel):
 
 class Attempt(BaseModel):
     attempt: int
+    retry_prompt: str | None = None
     raw: str | None = None
     reasoning: str | None = None
     parsed: ParsedMove | None = None
     stated_action: str | None = None
     problem_code: str | None = None
     problem: str | None = None
-    finish_reason: str | None = None
-    model: str | None = None
-    upstream_provider: str | None = None
-    generation_id: str | None = None
-    tokens_in: int | None = None
-    tokens_out: int | None = None
-    reasoning_tokens: int | None = None
-    cached_tokens: int | None = None
-    cost_usd: float | None = None
+    finish_reason: Reported[str] = None
+    model: Reported[str] = None
+    upstream_provider: Reported[str] = None
+    generation_id: Reported[str] = None
+    tokens_in: Reported[Tokens] = None
+    tokens_out: Reported[Tokens] = None
+    reasoning_tokens: Reported[Tokens] = None
+    cached_tokens: Reported[Tokens] = None
+    cost_usd: Reported[FiniteFloat] = None
     latency_ms: int | None = None
     provider_retries: int = 0
     timed_out: bool = False
@@ -73,23 +89,18 @@ class Attempt(BaseModel):
 
 
 class DecisionResponse(BaseModel):
-    action: str | None = None
-    amount: int | None = None
+    model_config = ConfigDict(validate_assignment=True)
+
+    action: str | None
+    amount: int | None
     reason: str
-    raw: str
-    latency_ms: int
-    status: str = "ok"
-    retried: bool = False
-    error: str | None = None
-    prompt: str = ""
-    retry_prompt: str | None = None
+    status: str
+    error: str | None
+    latency_ms: int = 0
+    prompt: str
+    prompt_version: str
     provider: str = ""
-    model: str | None = None
     model_requested: str | None = None
-    tokens_in: int | None = None
-    tokens_out: int | None = None
-    cost_usd: float | None = None
-    prompt_version: str = ""
-    reasoning_tokens: int | None = None
-    upstream_provider: str | None = None
-    attempts: list[Attempt] = []
+    system_prompt: str = ""
+    settings: dict = {}
+    attempts: list[Attempt]

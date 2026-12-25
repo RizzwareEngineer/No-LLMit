@@ -25,7 +25,7 @@ func TestCurveDownsampling(t *testing.T) {
 	if len(short) != 4 || short[0] != [2]float64{0, 0} || short[3] != [2]float64{3, -0.5} {
 		t.Errorf("short curve: %v", short)
 	}
-	for n, points := range map[int]int{199: 200, 200: 101, 391: 197, 1000: 168, 1001: 168, 12345: 197} {
+	for n, points := range map[int]int{199: 200, 200: 101, 391: 197, 396: 199, 397: 134, 1000: 168, 1001: 168, 12345: 197} {
 		cum := make([]float64, n)
 		for i := range cum {
 			cum[i] = float64(i + 1)
@@ -64,12 +64,12 @@ func TestAIEVWithSidePotTheRecordOmits(t *testing.T) {
 			act("flop", 1, "BET", 200), act("flop", 2, "FOLD", 0),
 		},
 		Result: history.HandResult{
-			Pots:     []history.PotRecord{{Amount: 300, WinnerSeat: 0, PotNumber: 1}},
+			Pots:     []history.PotRecord{{Amount: 300, EligibleSeats: []int{0, 1}, WinnerSeats: []int{0}}},
 			Showdown: []history.ShowdownRecord{{Seat: 0, HoleCards: []string{"Ah", "2h"}}, {Seat: 1, HoleCards: []string{"Tc", "Js"}}},
-			Net:      map[string]int{"0": 200, "1": 100, "2": -300},
+			Net:      map[int]int{0: 200, 1: 100, 2: -300},
 		},
 	}
-	got := workAIEV(h)
+	got := AIEV(h)
 	want := map[int]float64{0: 362.0/990*300 - 100, 1: 628.0/990*300 + 100, 2: -300}
 	for seat, w := range want {
 		if !near(got[seat], w) {
@@ -91,13 +91,13 @@ func TestMissRateCountsOnlyTheModelsOwnMisses(t *testing.T) {
 		HandID: "misses", TableID: "t", Config: history.HandConfig{BigBlind: 10},
 		Seats:   []history.SeatRecord{{Seat: 0, Name: "A"}, {Seat: 1, Name: "B"}, {Seat: 2, Name: "C"}},
 		Actions: acts,
-		Result:  history.HandResult{Net: map[string]int{"0": 0, "1": 0, "2": 0}},
+		Result:  history.HandResult{Net: map[int]int{0: 0, 1: 0, 2: 0}},
 	}
 	m := map[string]Model{}
-	for _, x := range Compute([]history.HandRecord{h}).Models {
+	for _, x := range compute([]history.HandRecord{h}).Models {
 		m[x.Name] = x
 	}
-	if r := m["A"].MissRate; r == nil || !near(*r, 2.0/8) {
+	if r := m["A"].MissRate; r == nil || *r != 0.25 {
 		t.Errorf("A miss_rate = %v, want 2/8", r)
 	}
 	if r := m["B"].MissRate; r == nil || *r != 0 {

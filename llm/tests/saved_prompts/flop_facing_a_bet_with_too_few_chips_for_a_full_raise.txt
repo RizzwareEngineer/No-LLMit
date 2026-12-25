@@ -1,0 +1,12 @@
+Blinds 5/10.
+
+Opponents:
+Player 3 (BB): 5 (0.5 BB)
+Player 1 (BTN): 970 (97 BB)
+
+You are Player 2 (SB), 150 (15 BB), holding 7s 5d.
+
+Preflop: Player 2 (SB) posts 5, Player 3 (BB) posts 10, Player 1 (BTN) raises to 30, Player 2 (SB) calls 25, Player 3 (BB) calls 20. Pot 90.
+Flop [Kc 3c 8c]: Player 2 (SB) checks, Player 3 (BB) bets 100, Player 1 (BTN) folds. Pot 190.
+
+Legal actions: fold, call 100, all-in 150.

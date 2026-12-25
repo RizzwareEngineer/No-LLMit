@@ -40,14 +40,14 @@ def play(request, reply, name):
 
     def complete(r, messages, timeout):
         calls.append(1)
-        return {"raw": reply if len(calls) == 1 else "(no answer)", "model": "m", "usage": {}, "finish_reason": "stop"}
+        return {"raw": reply if len(calls) == 1 else "(no answer)", "model": "m", "finish_reason": "stop"}
 
     out = decide.decide(request, complete)
-    if out["status"] != "ok" or out["retried"]:
+    if out.status != "ok" or len(out.attempts) > 1:
         return None
-    if out["action"] == "RAISE":
-        return ("ALL_IN",) if out["amount"] == ALL_IN.get(name) else ("RAISE", out["amount"])
-    return ("ALL_IN",) if out["action"] == "CALL" and name == "covered" else (out["action"],)
+    if out.action == "RAISE":
+        return ("ALL_IN",) if out.amount == ALL_IN.get(name) else ("RAISE", out.amount)
+    return ("ALL_IN",) if out.action == "CALL" and name == "covered" else (out.action,)
 
 
 def test_no_reply_is_played_as_another_move():
@@ -60,7 +60,16 @@ def test_no_reply_is_played_as_another_move():
     assert not wrong, f"{len(wrong)} played as another move, e.g. {wrong[:3]}"
 
 
+def unread(corpus, wanted_style):
+    return [(reply, name) for style, reply, intent in corpus if style == wanted_style for name, request in SETS.items()
+            if meant(intent, name) is not None and play(request, reply, name) != meant(intent, name)]
+
+
 def test_a_well_formed_reply_is_always_read():
-    unread = [(reply, name) for style, reply, intent in CORPUS4 if style == "ord" for name, request in SETS.items()
-              if meant(intent, name) is not None and play(request, reply, name) != meant(intent, name)]
-    assert not unread, f"{len(unread)} well-formed replies not read, e.g. {unread[:3]}"
+    missed = unread(CORPUS4, "ord")
+    assert not missed, f"{len(missed)} well-formed replies not read, e.g. {missed[:3]}"
+
+
+def test_a_markdown_reply_is_always_read_unless_it_is_a_table():
+    refused_on_purpose = "| ACTION | call |\n|---|---|\n| AMOUNT | 0 |\n| REASON | odds |"
+    assert unread(CORPUS, "markdown") == [(refused_on_purpose, name) for name in SETS if meant("C", name)]

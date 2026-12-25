@@ -2,6 +2,7 @@ import hmac
 import os
 import time
 import logging
+from collections.abc import Iterable
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 
@@ -24,6 +25,7 @@ logging.basicConfig(
     level=logging.INFO,
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
 )
+logging.getLogger("httpx").setLevel(logging.WARNING)
 logger = logging.getLogger(__name__)
 
 app = FastAPI(title="No-LLMit LLM Service", docs_url=None, redoc_url=None, openapi_url=None)
@@ -52,20 +54,14 @@ def get_usage():
     return {"provider": PROVIDER, "spend": get_spend()}
 
 
-@app.get("/prompt")
-def get_prompt():
-    return {"prompt_version": prompt_version, "system_prompt": system_prompt, "provider": PROVIDER, "settings": decide.settings()}
-
-
 @app.post("/prompt")
 def render_prompt(request: DecisionRequest):
     return {"prompt_version": prompt_version, "prompt": render_user_prompt(request)}
 
 
 @app.get("/models")
-def get_models(session: int = 0):
-    seated = registry.rotated_lineup(session) if PROVIDER == "mock" else registry.LINEUP
-    return {"provider": PROVIDER, "seated": seated, "turn_budget_s": decide.TURN_BUDGET}
+def get_models():
+    return {"provider": PROVIDER, "seated": registry.LINEUP, "turn_budget_s": decide.TURN_BUDGET, "calls_per_turn": decide.ATTEMPTS}
 
 
 def requested_model(player_name: str) -> str | None:
@@ -74,23 +70,20 @@ def requested_model(player_name: str) -> str | None:
     return registry.MODELS.get(player_name)
 
 
+def total(counts: Iterable[int | None]) -> int | None:
+    named = [count for count in counts if count is not None]
+    return sum(named) if named else None
+
+
 @app.post("/decide", response_model=DecisionResponse)
 def decide_turn(request: DecisionRequest):
     start = time.time()
-    result = decide.decide(request, complete)
-    latency_ms = int((time.time() - start) * 1000)
-    usage = result.pop("usage")
-    response = DecisionResponse(
-        **result,
-        latency_ms=latency_ms,
-        provider=PROVIDER,
-        tokens_in=usage.get("prompt_tokens"),
-        tokens_out=usage.get("completion_tokens"),
-        cost_usd=usage.get("cost"),
-        reasoning_tokens=usage.get("reasoning_tokens"),
-        prompt_version=prompt_version,
-        model_requested=requested_model(request.player_name),
-    )
+    response = decide.decide(request, complete)
+    response.latency_ms = int((time.time() - start) * 1000)
+    response.provider = PROVIDER
+    response.model_requested = requested_model(request.player_name)
+    response.system_prompt = system_prompt
+    response.settings = decide.settings()
 
     ok = response.status == "ok"
     logger.log(
@@ -98,7 +91,8 @@ def decide_turn(request: DecisionRequest):
         "decide player=%s seat=%d position=%s status=%s action=%s amount=%s attempts=%d latency_ms=%d tokens_in=%s tokens_out=%s"
         + ("" if ok else " error=%r"),
         request.player_name, request.seat, request.position, response.status, response.action, response.amount,
-        len(response.attempts), latency_ms, response.tokens_in, response.tokens_out,
+        len(response.attempts), response.latency_ms,
+        total(a.tokens_in for a in response.attempts), total(a.tokens_out for a in response.attempts),
         *(() if ok else (response.error,)),
     )
     return response

@@ -1,14 +1,15 @@
 import importlib.util
+import time
 from pathlib import Path
 
+import httpx
 import pytest
-import requests
-import urllib3
 from fastapi.testclient import TestClient
 
 import app
+import registry
 from conftest import preflop_request
-from fakes import ScriptedProvider
+from fakes import NO_ANSWER, FakeTransport, ScriptedProvider
 from prompts import prompt_version
 from providers import mock, openrouter
 
@@ -39,46 +40,40 @@ def test_decide_log_line_carries_the_request_seat(client, caplog):
     assert f" seat={request.seat} " in line
 
 
-class FakeResponse:
-    def __init__(self, body):
-        self.body = body
+def test_the_response_says_how_long_the_turn_took(monkeypatch, client):
+    def slow(request, messages, timeout):
+        time.sleep(0.03)
+        return {"raw": CALL}
 
-    def raise_for_status(self):
-        pass
-
-    def json(self):
-        return self.body
+    monkeypatch.setattr(app, "complete", slow)
+    assert client.post("/decide", json=preflop_request().model_dump()).json()["latency_ms"] >= 20
 
 
-def openrouter_reply(monkeypatch, content, finish_reason, sent=None):
+def openrouter_reply(monkeypatch, content, finish_reason):
     monkeypatch.setenv("OPENROUTER_API_KEY", "test")
-
-    def post(url, headers, json, timeout):
-        if sent is not None:
-            sent.update(json)
-        return FakeResponse({
-            "id": "gen-123",
-            "provider": "DeepInfra",
-            "model": "microsoft/phi-4",
-            "choices": [{"finish_reason": finish_reason, "message": {"content": content, "reasoning": "Thinking..."}}],
-            "usage": {"prompt_tokens": 500, "completion_tokens": 1536, "completion_tokens_details": {"reasoning_tokens": 1500},
-                      "prompt_tokens_details": {"cached_tokens": 8}},
-        })
-
-    monkeypatch.setattr(openrouter.requests, "post", post)
+    return FakeTransport(httpx.Response(200, json={
+        "id": "gen-123",
+        "provider": "DeepInfra",
+        "model": "microsoft/phi-4",
+        "choices": [{"finish_reason": finish_reason, "message": {"content": content, "reasoning": "Thinking..."}}],
+        "usage": {"prompt_tokens": 500, "completion_tokens": 1536, "completion_tokens_details": {"reasoning_tokens": 1500},
+                  "prompt_tokens_details": {"cached_tokens": 8}},
+    })).install(monkeypatch)
 
 
-def test_openrouter_reply_and_metadata(monkeypatch):
-    sent = {}
-    openrouter_reply(monkeypatch, "ACTION: ALL IN\nAMOUNT: 0", "stop", sent)
+def test_openrouter_reply_and_metadata(monkeypatch, caplog):
+    caplog.set_level("INFO")
+    transport = openrouter_reply(monkeypatch, "ACTION: ALL IN\nAMOUNT: 0", "stop")
     result = openrouter.complete(preflop_request(), [{"role": "user", "content": "x"}], 7)
     assert result["raw"] == "ACTION: ALL IN\nAMOUNT: 0"
     assert result["reasoning_tokens"] == 1500 and result["finish_reason"] == "stop"
     assert result["upstream_provider"] == "DeepInfra" and result["model"] == "microsoft/phi-4"
     assert (result["reasoning"], result["generation_id"], result["cached_tokens"]) == ("Thinking...", "gen-123", 8)
+    sent = transport.sent_json()
     assert sent["model"] == "microsoft/phi-4"
     assert (sent["temperature"], sent["max_tokens"], sent["reasoning"]) == (0.7, 1536, {"max_tokens": 1024})
     assert sent["usage"] == {"include": True}
+    assert not [r for r in caplog.records if r.name == "httpx"]
 
 
 def test_openrouter_truncated_think_is_a_reply(monkeypatch):
@@ -86,26 +81,29 @@ def test_openrouter_truncated_think_is_a_reply(monkeypatch):
     assert openrouter.complete(preflop_request(), [], 7)["raw"] == ""
 
 
-def test_openrouter_body_read_stall_is_a_read_timeout(monkeypatch):
+def test_openrouter_no_answer_in_time_is_a_timeout_and_not_a_failed_provider(monkeypatch):
     monkeypatch.setenv("OPENROUTER_API_KEY", "test")
-    stall = urllib3.exceptions.ReadTimeoutError(None, None, "Read timed out.")
-
-    def post(url, headers, json, timeout):
-        raise requests.ConnectionError(stall)
-
-    monkeypatch.setattr(openrouter.requests, "post", post)
-    with pytest.raises(requests.ReadTimeout):
-        openrouter.complete(preflop_request(), [], 7)
+    FakeTransport(NO_ANSWER).install(monkeypatch)
+    with pytest.raises(TimeoutError) as failure:
+        openrouter.complete(preflop_request(), [], 0.05)
+    assert not isinstance(failure.value, openrouter.ProviderError)
 
 
-def test_openrouter_spend(monkeypatch):
+def test_openrouter_spend_is_asked_each_time_and_is_none_when_it_fails(monkeypatch):
     monkeypatch.setenv("OPENROUTER_API_KEY", "test")
-    monkeypatch.setattr(openrouter, "_spend_cache", {"at": 0.0, "value": None})
-    monkeypatch.setattr(openrouter.requests, "get", lambda url, headers, timeout: FakeResponse({"data": {"limit": 10, "limit_remaining": 7.5}}))
-    assert openrouter.get_spend() == {"used_usd": 2.5, "limit_usd": 10}
+    transport = FakeTransport(
+        httpx.Response(200, json={"data": {"limit": 10, "limit_remaining": 7.5}}),
+        httpx.Response(503),
+        httpx.ConnectError("network unreachable"),
+        httpx.Response(200, json={"data": {"limit": None, "usage": 4}}),
+    ).install(monkeypatch)
+    assert [openrouter.get_spend() for _ in range(4)] == [
+        {"used_usd": 2.5, "limit_usd": 10}, None, None, {"used_usd": 4, "limit_usd": None},
+    ]
+    assert {(r.method, str(r.url), r.headers["Authorization"]) for r in transport.requests} == {("GET", openrouter.KEY_URL, "Bearer test")}
 
 
-GUARDED_ROUTES = [("GET", "/usage"), ("GET", "/prompt"), ("POST", "/prompt"), ("GET", "/models"), ("POST", "/decide")]
+GUARDED_ROUTES = [("GET", "/usage"), ("POST", "/prompt"), ("GET", "/models"), ("POST", "/decide")]
 
 
 def test_token_guards_every_route_but_health(monkeypatch, client):
@@ -126,20 +124,71 @@ def test_token_guards_every_route_but_health(monkeypatch, client):
         assert client.request(method, path, json=body, headers={"Authorization": "Bearer s3cret"}).status_code == 200, (method, path)
 
 
+def decide_with_usage(monkeypatch, *replies):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test")
+    monkeypatch.setattr(app, "complete", openrouter.complete)
+    FakeTransport(*[httpx.Response(200, json={
+        "choices": [{"finish_reason": "stop", "message": {"content": content}}], "usage": usage,
+    }) for content, usage in replies]).install(monkeypatch)
+    return TestClient(app.app, raise_server_exceptions=False).post("/decide", json=preflop_request().model_dump())
+
+
+def test_a_token_count_of_5_point_0_leaves_as_5_because_the_engine_cannot_read_a_fraction(monkeypatch):
+    usage = {"prompt_tokens": 5.0, "completion_tokens": 6.0, "completion_tokens_details": {"reasoning_tokens": 7.0},
+             "prompt_tokens_details": {"cached_tokens": 8.0}}
+    response = decide_with_usage(monkeypatch, (CALL, usage))
+    [attempt] = response.json()["attempts"]
+    counts = [attempt[k] for k in ("tokens_in", "tokens_out", "reasoning_tokens", "cached_tokens")]
+    assert (response.status_code, repr(counts)) == (200, "[5, 6, 7, 8]")
+
+
+@pytest.mark.parametrize("count", [0, 2**63 - 1])
+def test_the_smallest_and_the_largest_token_count_are_kept(monkeypatch, count):
+    usage = {"prompt_tokens": count, "completion_tokens": count, "completion_tokens_details": {"reasoning_tokens": count},
+             "prompt_tokens_details": {"cached_tokens": count}}
+    [attempt] = decide_with_usage(monkeypatch, (CALL, usage)).json()["attempts"]
+    assert [attempt[k] for k in ("tokens_in", "tokens_out", "reasoning_tokens", "cached_tokens")] == [count] * 4
+
+
+@pytest.mark.parametrize("usage,field,number", [
+    pytest.param({"cost": "0.002"}, "cost_usd", 0.002, id="cost"),
+    pytest.param({"prompt_tokens": "100"}, "tokens_in", 100, id="tokens in"),
+    pytest.param({"completion_tokens": "20"}, "tokens_out", 20, id="tokens out"),
+    pytest.param({"completion_tokens_details": {"reasoning_tokens": "12"}}, "reasoning_tokens", 12, id="reasoning tokens"),
+    pytest.param({"prompt_tokens_details": {"cached_tokens": "8"}}, "cached_tokens", 8, id="cached tokens"),
+])
+def test_a_cost_or_a_token_count_that_arrives_as_text_is_read_as_that_number(monkeypatch, usage, field, number):
+    response = decide_with_usage(monkeypatch, (CALL, usage))
+    [attempt] = response.json()["attempts"]
+    assert (response.status_code, repr(attempt[field])) == (200, repr(number))
+
+
+def test_the_second_attempt_holds_the_retry_question_and_the_first_holds_none(monkeypatch):
+    body = decide_with_usage(monkeypatch, (CHECK_FACING_A_BET, {}), (CALL, {})).json()
+    assert (body["status"], body["action"]) == ("ok", "CALL")
+    assert [a["retry_prompt"] for a in body["attempts"]] == [None, (
+        "That reply wasn't legal: there is 10 to call, so check is not legal. "
+        "Reply again in the three-line format with one of: fold, call 10, raise to 20–2,057, raise all-in 2,057.")]
+
+
 def known_usage_replies():
     return ScriptedProvider(
         {"raw": CHECK_FACING_A_BET, "model": "vendor/model-2", "finish_reason": "stop", "reasoning_tokens": 12,
-         "usage": {"prompt_tokens": 100, "completion_tokens": 20, "cost": 0.25}},
+         "tokens_in": 100, "tokens_out": 20, "cost_usd": 0.25},
         {"raw": CALL, "model": "vendor/model-2", "finish_reason": "stop", "reasoning_tokens": 7,
-         "usage": {"prompt_tokens": 130, "completion_tokens": 25, "cost": 0.5}},
+         "tokens_in": 130, "tokens_out": 25, "cost_usd": 0.5},
     )
 
 
-def test_decide_answers_with_the_cost_and_token_counts_summed_over_the_turn(monkeypatch, client):
+def test_each_attempt_carries_its_own_cost_and_counts_and_the_log_line_names_the_tokens_of_the_turn(monkeypatch, client, caplog):
     monkeypatch.setattr(app, "complete", known_usage_replies())
-    body = client.post("/decide", json=preflop_request().model_dump()).json()
-    assert (body["status"], body["retried"], body["action"]) == ("ok", True, "CALL")
-    assert (body["tokens_in"], body["tokens_out"], body["reasoning_tokens"], body["cost_usd"]) == (230, 45, 19, 0.75)
+    with caplog.at_level("INFO", logger=app.logger.name):
+        body = client.post("/decide", json=preflop_request().model_dump()).json()
+    assert (body["status"], body["action"]) == ("ok", "CALL")
+    assert [(a["tokens_in"], a["tokens_out"], a["reasoning_tokens"], a["cost_usd"]) for a in body["attempts"]] == [
+        (100, 20, 12, 0.25), (130, 25, 7, 0.5)]
+    [line] = [r.getMessage() for r in caplog.records if r.getMessage().startswith("decide ")]
+    assert " attempts=2 " in line and line.endswith(" tokens_in=230 tokens_out=45")
 
 
 def app_loaded_under(monkeypatch, env):
@@ -169,6 +218,14 @@ def test_the_provider_chosen_at_start_follows_the_environment(monkeypatch, env, 
     assert loaded.PROVIDER == provider
     assert loaded.complete is {"mock": mock.complete, "openrouter": openrouter.complete}[provider]
     assert TestClient(loaded.app).get("/health").json() == {"status": "ok", "provider": provider}
+
+
+@pytest.mark.parametrize("provider", ["mock", "openrouter"])
+def test_models_seats_the_lineup_under_every_provider(monkeypatch, provider):
+    lineup = list(registry.MODELS)[-registry.SEATS:]
+    monkeypatch.setattr(registry, "LINEUP", lineup)
+    loaded = app_loaded_under(monkeypatch, {"LLM_PROVIDER": provider})
+    assert TestClient(loaded.app).get("/models").json()["seated"] == lineup
 
 
 def test_an_unknown_provider_stops_the_start(monkeypatch):

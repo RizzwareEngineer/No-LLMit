@@ -1,12 +1,10 @@
 import re
 from pathlib import Path
 
-import requests
-
 import decide
 from conftest import preflop_request
 from fakes import FakeClock, ScriptedProvider
-from providers.openrouter import ProviderError
+from providers.openrouter import ProviderConnectTimeout, ProviderError
 
 HISTORY_GO = Path(__file__).resolve().parents[2] / "engine" / "history" / "history.go"
 ENGINE_ONLY_STATUS = "engine_rejected"
@@ -21,14 +19,14 @@ def engine_statuses() -> set[str]:
 
 def status_after(provider, monkeypatch) -> str:
     monkeypatch.setattr(decide, "time", FakeClock())
-    return decide.decide(preflop_request(), provider)["status"]
+    return decide.decide(preflop_request(), provider).status
 
 
 SCENARIOS = {
     "ok": lambda: ScriptedProvider(GOOD),
     "illegal": lambda: ScriptedProvider(ILLEGAL, ILLEGAL),
     "unparseable": lambda: ScriptedProvider(UNREADABLE, UNREADABLE),
-    "timeout": lambda: ScriptedProvider(*[requests.ConnectTimeout("t")] * 3),
+    "timeout": lambda: ScriptedProvider(*[ProviderConnectTimeout("t")] * 3),
     "api_error": lambda: ScriptedProvider(*[ProviderError("502")] * 3),
 }
 

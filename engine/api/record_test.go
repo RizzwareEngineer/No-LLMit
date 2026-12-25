@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -13,7 +14,7 @@ import (
 
 var abc = []string{"A", "B", "C"}
 
-func playTable(t *testing.T, names []string, stacks []int, holes [][]string, board []string, script []client.LLMDecisionResponse) (history.HandRecord, []HandPrompt) {
+func playTable(t *testing.T, names []string, stacks []int, holes [][]string, board []string, script []client.LLMDecisionResponse) (history.HandRecord, []history.HandPrompt) {
 	t.Helper()
 	gs := game.NewGame(game.GameConfig{
 		PlayerNames:   names,
@@ -34,7 +35,7 @@ func playTable(t *testing.T, names []string, stacks []int, holes [][]string, boa
 			gs.CommunityCards = append(mustCards(t, board[:n]), gs.CommunityCards[n:]...)
 		}
 	}
-	rec := newHandRecorder(gs, "tbl_test", "", nil)
+	rec := newHandRecorder(gs, "tbl_test", "", 0, "", nil)
 
 	ask := func() (*client.LLMDecisionResponse, error) {
 		if len(script) == 0 {
@@ -43,7 +44,8 @@ func playTable(t *testing.T, names []string, stacks []int, holes [][]string, boa
 		reply := script[0]
 		script = script[1:]
 		idx := gs.CurrentPlayerIdx
-		reply.Provider, reply.PromptVersion, reply.Model = "test", "v1", "model-"+gs.Players[idx].Name
+		reply.Provider, reply.PromptVersion = "test", "v1"
+		reply.Attempts = answeredBy("model-"+gs.Players[idx].Name, reply.Attempts)
 		reply.Prompt = fmt.Sprintf("You are Player %d (%s).\n\nLegal actions:\n- FOLD", idx+1, gs.PositionName(idx))
 		return &reply, nil
 	}
@@ -51,17 +53,12 @@ func playTable(t *testing.T, names []string, stacks []int, holes [][]string, boa
 		if gs.IsHandComplete() {
 			t.Fatal("script is longer than the hand")
 		}
-		legal := buildLLMValidActions(gs)
-		rec.beginDecision(gs, legal)
-
 		turn := decideLLMTurn(gs, ask)
+		rec.recordDecision(gs, turn)
 		*gs = *turn.next
-		rec.endDecision(turn)
 
-		for gs.NeedToAdvanceStreet() {
-			if err := gs.AdvanceStreet(); err != nil {
-				t.Fatal(err)
-			}
+		for gs.IsStreetDue() {
+			gs.AdvanceStreet()
 			setBoard(len(gs.CommunityCards))
 		}
 	}
@@ -85,7 +82,18 @@ func mustCards(t *testing.T, ss []string) []game.Card {
 }
 
 func reply(action string, amount int) client.LLMDecisionResponse {
-	return client.LLMDecisionResponse{Action: action, Amount: amount, Reason: "because", Raw: "ACTION: " + action, Status: "ok"}
+	return client.LLMDecisionResponse{Action: action, Amount: amount, Reason: "because", Status: "ok",
+		Attempts: []client.Attempt{attempt(1, "ACTION: "+action, "", "", nil)}}
+}
+
+func answeredBy(model string, attempts []client.Attempt) []client.Attempt {
+	named := slices.Clone(attempts)
+	for i := range named {
+		if named[i].Raw != nil {
+			named[i].Model = &model
+		}
+	}
+	return named
 }
 
 func netSum(r history.HandRecord) int {
@@ -172,7 +180,11 @@ func TestHandRecordListsTheShowdownOnlyWhenTheHandWentToOne(t *testing.T) {
 
 func missed(status, action string, amount int) client.LLMDecisionResponse {
 	r := reply(action, amount)
-	r.Status, r.Retried, r.Raw = status, true, "ACTION: "+action+"\n\n--- retry ---\nACTION: "+action
-	r.RetryPrompt = "Your reply was invalid: ..."
+	r.Status, r.Attempts = status, append(r.Attempts, askedAgain("Your reply was invalid: ...", attempt(2, "ACTION: "+action, "", "", nil)))
 	return r
+}
+
+func askedAgain(question string, second client.Attempt) client.Attempt {
+	second.RetryPrompt = question
+	return second
 }

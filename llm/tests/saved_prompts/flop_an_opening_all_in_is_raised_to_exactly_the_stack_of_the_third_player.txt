@@ -1,0 +1,12 @@
+Blinds 100/200.
+
+Opponents:
+Player 2 (SB): 0 (0 BB)
+Player 3 (BB): 19,550 (97.8 BB)
+
+You are Player 1 (BTN), 9,000 (45 BB), holding 9c Jd.
+
+Preflop: Player 2 (SB) posts 100, Player 3 (BB) posts 200, Player 1 (BTN) raises to 1,200, Player 2 (SB) calls 1,100, Player 3 (BB) calls 1,000. Pot 3,600.
+Flop [Kh Ah 6d]: Player 2 (SB) all-in for 3,000, Player 3 (BB) raises to 9,000. Pot 15,600.
+
+Legal actions: fold, call all-in 9,000.

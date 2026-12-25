@@ -1,0 +1,548 @@
+{
+  "p_hand": {
+    "schema": 4,
+    "hand_id": "tbl_5c4e2a7f91d03b68-000003",
+    "table_id": "tbl_5c4e2a7f91d03b68",
+    "table_key": "5-10-100bb",
+    "hand_number": 3,
+    "started_at": "2026-12-02T10:25:00Z",
+    "ended_at": "2026-12-02T10:26:00Z",
+    "config": {
+      "small_blind": 5,
+      "big_blind": 10,
+      "starting_stack": 1000,
+      "provider": "test",
+      "prompt_version": "c8afdf7",
+      "memory": "none",
+      "engine_commit": "0123abcd"
+    },
+    "button_seat": 0,
+    "seats": [
+      {
+        "seat": 0,
+        "name": "A",
+        "model": "model-A",
+        "model_requested": "vendor/m-requested",
+        "position": "BTN",
+        "stack_start": 700,
+        "hole_cards": [
+          "Td",
+          "Qc"
+        ]
+      },
+      {
+        "seat": 1,
+        "name": "B",
+        "model": "model-B",
+        "model_requested": "vendor/m-requested",
+        "position": "SB",
+        "stack_start": 300,
+        "hole_cards": [
+          "3d",
+          "6c"
+        ]
+      },
+      {
+        "seat": 2,
+        "name": "C",
+        "model": "model-C",
+        "model_requested": "vendor/m-requested",
+        "position": "BB",
+        "stack_start": 1000,
+        "hole_cards": [
+          "As",
+          "Ah"
+        ]
+      }
+    ],
+    "blinds": [
+      {
+        "seat": 1,
+        "amount": 5
+      },
+      {
+        "seat": 2,
+        "amount": 10
+      }
+    ],
+    "deck": [
+      "3d",
+      "As",
+      "Td",
+      "6c",
+      "Ah",
+      "Qc",
+      "Qd",
+      "7d",
+      "9c",
+      "4c",
+      "9s",
+      "8c",
+      "7h",
+      "5s",
+      "2s",
+      "2c",
+      "Kh",
+      "7s",
+      "Kc",
+      "3c",
+      "Jd",
+      "4h",
+      "Jc",
+      "5d",
+      "Tc",
+      "Kd",
+      "8h",
+      "4s",
+      "Js",
+      "Qh",
+      "5h",
+      "6s",
+      "2d",
+      "3s",
+      "3h",
+      "Qs",
+      "8d",
+      "Ac",
+      "5c",
+      "4d",
+      "7c",
+      "6d",
+      "Ad",
+      "Ts",
+      "9d",
+      "Th",
+      "6h",
+      "8s",
+      "9h",
+      "2h",
+      "Jh",
+      "Ks"
+    ],
+    "board": [
+      "7d",
+      "9c",
+      "4c",
+      "8c",
+      "5s"
+    ],
+    "actions": [
+      {
+        "n": 1,
+        "street": "preflop",
+        "seat": 0,
+        "player": "A",
+        "pot_before": 15,
+        "to_call": 10,
+        "stack_before": 700,
+        "legal_actions": [
+          {
+            "type": "FOLD"
+          },
+          {
+            "type": "CALL",
+            "amount": 10
+          },
+          {
+            "type": "RAISE",
+            "min": 20,
+            "max": 700
+          },
+          {
+            "type": "ALL_IN",
+            "amount": 700
+          }
+        ],
+        "prompt_id": "tbl_5c4e2a7f91d03b68-000003-01",
+        "parsed": {
+          "action": "RAISE",
+          "amount": 40,
+          "reason": "because"
+        },
+        "status": "ok",
+        "retried": false,
+        "applied": {
+          "type": "RAISE",
+          "amount": 40
+        },
+        "latency_ms": 1234,
+        "prompt_version": "c8afdf7",
+        "model": "model-A",
+        "decided_at": "2026-12-02T10:25:01Z",
+        "model_requested": "vendor/m-requested",
+        "error": null,
+        "fallback_reason": null,
+        "attempts": [
+          {
+            "attempt": 1,
+            "parsed": {
+              "action": "RAISE",
+              "amount": 40,
+              "reason": "because"
+            },
+            "stated_action": "RAISE",
+            "problem_code": null,
+            "problem": null,
+            "finish_reason": "stop",
+            "model": "model-A",
+            "upstream_provider": "upstream-x",
+            "generation_id": "gen-812-1",
+            "tokens_in": 812,
+            "tokens_out": 203,
+            "reasoning_tokens": 101,
+            "cached_tokens": null,
+            "cost_usd": 0.00042,
+            "latency_ms": 900,
+            "provider_retries": 0,
+            "timed_out": false,
+            "error": null
+          }
+        ]
+      },
+      {
+        "n": 2,
+        "street": "preflop",
+        "seat": 1,
+        "player": "B",
+        "pot_before": 55,
+        "to_call": 35,
+        "stack_before": 295,
+        "legal_actions": [
+          {
+            "type": "FOLD"
+          },
+          {
+            "type": "CALL",
+            "amount": 35
+          },
+          {
+            "type": "RAISE",
+            "min": 70,
+            "max": 300
+          },
+          {
+            "type": "ALL_IN",
+            "amount": 300
+          }
+        ],
+        "prompt_id": "tbl_5c4e2a7f91d03b68-000003-02",
+        "parsed": {
+          "action": "ALL_IN",
+          "amount": 0,
+          "reason": "because"
+        },
+        "status": "ok",
+        "retried": false,
+        "applied": {
+          "type": "ALL_IN",
+          "amount": 300
+        },
+        "latency_ms": 1234,
+        "prompt_version": "c8afdf7",
+        "model": "model-B",
+        "decided_at": "2026-12-02T10:25:02Z",
+        "model_requested": "vendor/m-requested",
+        "error": null,
+        "fallback_reason": null,
+        "attempts": [
+          {
+            "attempt": 1,
+            "parsed": {
+              "action": "ALL_IN",
+              "amount": 0,
+              "reason": "because"
+            },
+            "stated_action": "ALL_IN",
+            "problem_code": null,
+            "problem": null,
+            "finish_reason": "stop",
+            "model": "model-B",
+            "upstream_provider": "upstream-x",
+            "generation_id": "gen-812-1",
+            "tokens_in": 812,
+            "tokens_out": 203,
+            "reasoning_tokens": 101,
+            "cached_tokens": null,
+            "cost_usd": 0.00042,
+            "latency_ms": 900,
+            "provider_retries": 0,
+            "timed_out": false,
+            "error": null
+          }
+        ]
+      },
+      {
+        "n": 3,
+        "street": "preflop",
+        "seat": 2,
+        "player": "C",
+        "pot_before": 350,
+        "to_call": 290,
+        "stack_before": 990,
+        "legal_actions": [
+          {
+            "type": "FOLD"
+          },
+          {
+            "type": "CALL",
+            "amount": 290
+          },
+          {
+            "type": "RAISE",
+            "min": 560,
+            "max": 1000
+          },
+          {
+            "type": "ALL_IN",
+            "amount": 1000
+          }
+        ],
+        "prompt_id": "tbl_5c4e2a7f91d03b68-000003-03",
+        "parsed": {
+          "action": "RAISE",
+          "amount": 1000,
+          "reason": "because"
+        },
+        "status": "ok",
+        "retried": false,
+        "applied": {
+          "type": "ALL_IN",
+          "amount": 1000
+        },
+        "latency_ms": 1234,
+        "prompt_version": "c8afdf7",
+        "model": "model-C",
+        "decided_at": "2026-12-02T10:25:03Z",
+        "model_requested": "vendor/m-requested",
+        "error": null,
+        "fallback_reason": null,
+        "attempts": [
+          {
+            "attempt": 1,
+            "parsed": {
+              "action": "RAISE",
+              "amount": 1000,
+              "reason": "because"
+            },
+            "stated_action": "RAISE",
+            "problem_code": null,
+            "problem": null,
+            "finish_reason": "stop",
+            "model": "model-C",
+            "upstream_provider": "upstream-x",
+            "generation_id": "gen-812-1",
+            "tokens_in": 812,
+            "tokens_out": 203,
+            "reasoning_tokens": 101,
+            "cached_tokens": null,
+            "cost_usd": 0.00042,
+            "latency_ms": 900,
+            "provider_retries": 0,
+            "timed_out": false,
+            "error": null
+          }
+        ]
+      },
+      {
+        "n": 4,
+        "street": "preflop",
+        "seat": 0,
+        "player": "A",
+        "pot_before": 1340,
+        "to_call": 960,
+        "stack_before": 660,
+        "legal_actions": [
+          {
+            "type": "FOLD"
+          },
+          {
+            "type": "CALL",
+            "amount": 660
+          },
+          {
+            "type": "ALL_IN",
+            "amount": 700
+          }
+        ],
+        "prompt_id": "tbl_5c4e2a7f91d03b68-000003-04",
+        "parsed": {
+          "action": "CALL",
+          "amount": 0,
+          "reason": "because"
+        },
+        "status": "ok",
+        "retried": false,
+        "applied": {
+          "type": "ALL_IN",
+          "amount": 700
+        },
+        "latency_ms": 1234,
+        "prompt_version": "c8afdf7",
+        "model": "model-A",
+        "decided_at": "2026-12-02T10:25:04Z",
+        "model_requested": "vendor/m-requested",
+        "error": null,
+        "fallback_reason": null,
+        "attempts": [
+          {
+            "attempt": 1,
+            "parsed": {
+              "action": "CALL",
+              "amount": 0,
+              "reason": "because"
+            },
+            "stated_action": "CALL",
+            "problem_code": null,
+            "problem": null,
+            "finish_reason": "stop",
+            "model": "model-A",
+            "upstream_provider": "upstream-x",
+            "generation_id": "gen-812-1",
+            "tokens_in": 812,
+            "tokens_out": 203,
+            "reasoning_tokens": 101,
+            "cached_tokens": null,
+            "cost_usd": 0.00042,
+            "latency_ms": 900,
+            "provider_retries": 0,
+            "timed_out": false,
+            "error": null
+          }
+        ]
+      }
+    ],
+    "result": {
+      "pots": [
+        {
+          "amount": 900,
+          "eligible_seats": [
+            1,
+            0,
+            2
+          ],
+          "winner_seats": [
+            1
+          ]
+        },
+        {
+          "amount": 800,
+          "eligible_seats": [
+            0,
+            2
+          ],
+          "winner_seats": [
+            2
+          ]
+        }
+      ],
+      "uncalled": [
+        {
+          "seat": 2,
+          "amount": 300
+        }
+      ],
+      "showdown": [
+        {
+          "seat": 0,
+          "hole_cards": [
+            "Td",
+            "Qc"
+          ],
+          "hand": "Q high"
+        },
+        {
+          "seat": 1,
+          "hole_cards": [
+            "3d",
+            "6c"
+          ],
+          "hand": "Straight, 9 high"
+        },
+        {
+          "seat": 2,
+          "hole_cards": [
+            "As",
+            "Ah"
+          ],
+          "hand": "Pair of Aces"
+        }
+      ],
+      "net": {
+        "0": -700,
+        "1": 600,
+        "2": 100
+      }
+    },
+    "aiev": {
+      "0": -419.14,
+      "1": -164.64,
+      "2": 583.78
+    }
+  },
+  "p_prompts": [
+    {
+      "prompt_id": "tbl_5c4e2a7f91d03b68-000003-01",
+      "n": 1,
+      "prompt": "You are Player 1 (BTN). Pot 15, 10 to call.",
+      "raw_reply": "ACTION: RAISE\nAMOUNT: 40\nREASON: because",
+      "attempts": [
+        {
+          "attempt": 1,
+          "raw": "ACTION: RAISE\nAMOUNT: 40\nREASON: because",
+          "reasoning": "thinking ACTION: RAISE\nAMOUNT: 40\nREASON: because",
+          "retry_prompt": null
+        }
+      ]
+    },
+    {
+      "prompt_id": "tbl_5c4e2a7f91d03b68-000003-02",
+      "n": 2,
+      "prompt": "You are Player 2 (SB). Pot 55, 35 to call.",
+      "raw_reply": "ACTION: ALL_IN\nAMOUNT: 0\nREASON: because",
+      "attempts": [
+        {
+          "attempt": 1,
+          "raw": "ACTION: ALL_IN\nAMOUNT: 0\nREASON: because",
+          "reasoning": "thinking ACTION: ALL_IN\nAMOUNT: 0\nREASON: because",
+          "retry_prompt": null
+        }
+      ]
+    },
+    {
+      "prompt_id": "tbl_5c4e2a7f91d03b68-000003-03",
+      "n": 3,
+      "prompt": "You are Player 3 (BB). Pot 350, 290 to call.",
+      "raw_reply": "ACTION: RAISE\nAMOUNT: 1000\nREASON: because",
+      "attempts": [
+        {
+          "attempt": 1,
+          "raw": "ACTION: RAISE\nAMOUNT: 1000\nREASON: because",
+          "reasoning": "thinking ACTION: RAISE\nAMOUNT: 1000\nREASON: because",
+          "retry_prompt": null
+        }
+      ]
+    },
+    {
+      "prompt_id": "tbl_5c4e2a7f91d03b68-000003-04",
+      "n": 4,
+      "prompt": "You are Player 1 (BTN). Pot 1340, 960 to call.",
+      "raw_reply": "ACTION: CALL\nAMOUNT: 0\nREASON: because",
+      "attempts": [
+        {
+          "attempt": 1,
+          "raw": "ACTION: CALL\nAMOUNT: 0\nREASON: because",
+          "reasoning": "thinking ACTION: CALL\nAMOUNT: 0\nREASON: because",
+          "retry_prompt": null
+        }
+      ]
+    }
+  ],
+  "p_system_prompt": "You are an expert No-Limit Texas Hold'em player.",
+  "p_settings": {
+    "temperature": 0.7,
+    "max_tokens": 1536,
+    "reasoning_max_tokens": 1024,
+    "turn_budget_s": 45,
+    "retry_limit": 1
+  }
+}
