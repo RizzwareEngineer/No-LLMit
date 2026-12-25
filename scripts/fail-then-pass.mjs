@@ -62,13 +62,14 @@ export const READ = {
   go({ output, file, tree }) {
     const events = output.split('\n').filter(line => line.startsWith('{')).map(line => JSON.parse(line));
     const count = action => events.filter(e => e.Test && e.Action === action).length;
+    const written = events.map(e => e.Output ?? '').join('');
     const built = events.filter(e => e.Action === 'build-output').map(e => e.Output).join('');
     const inTree = path => path && relative(tree, resolve(tree, 'engine', path));
     const errorsIn = [...built.matchAll(GO_ERROR)].map(m => [inTree(m[1]), inTree(m[2])])
       .map(places => places.find(p => p && p !== file && isTestSide(p)) ?? places.find(p => p === file)).filter(Boolean);
-    const startFailed = !built && !count('run') && events.some(e => e.Action === 'fail') && /^panic: /m.test(events.map(e => e.Output ?? '').join(''));
+    const startFailed = !built && !count('run') && events.some(e => e.Action === 'fail') && /^panic: /m.test(written);
     const [passed, skipped] = [count('pass'), count('skip')];
-    return { passed, failed: count('run') - passed - skipped, skipped, errorsIn: startFailed ? [file] : errorsIn };
+    return { passed, failed: count('run') - passed - skipped, skipped, errorsIn: startFailed ? [file] : errorsIn, written };
   },
   pytest({ output, code, file }) {
     const totals = output.trimEnd().split('\n').findLast(line => / in \d+\.\d+s/.test(line)) ?? '';
@@ -117,13 +118,15 @@ const MEANING = {
   error: 'ERROR OF THE CHECK: the run broke off or gave no result',
 };
 
+const firstOf = files => files.slice(0, 3).join(', ') + (files.length > 3 ? ` and ${files.length - 3} more` : '');
+
 export function problemsOf({ results, lines, code }) {
   const problems = results.filter(r => r.verdict === 'error').map(r => `${r.file} could not be judged; the log of this job shows why`);
   for (const { file } of results.filter(r => r.verdict === 'passes' && !allows(lines, r.file))) {
-    problems.push(`${file} passes on the old code, so it proves nothing about this change. Make it fail there, or write "Passes on the old code: ${file}: <reason>"`);
+    problems.push(`${file} passes on the old code, so it proves nothing about this change. Make it fail there, or write "Passes on the old code: ${file}: reason"`);
   }
   if (code.length && results.every(r => r.verdict === 'not checked') && !lines.some(line => line.startsWith('No '))) {
-    problems.push(`product code changes (${code.slice(0, 5).join(', ')}${code.length > 5 ? ` and ${code.length - 5} more` : ''}) and no test proves it. Add one, or write "No new test: <reason>" or "No behaviour change"`);
+    problems.push(`product code changes (${firstOf(code)}) and no test proves it. Add one, or write "No new test: reason" or "No behaviour change"`);
   }
   return problems;
 }
@@ -132,7 +135,7 @@ const plain = text => text.replace(/[&<>|`*[\]\\~@\p{C}]/gu, c => `&#${c.codePoi
 
 export function summaryOf({ base, head, changes, results, lines, problems }) {
   const list = (title, items) => items.length ? [title, '', ...items.map(item => `- ${plain(item)}`), ''] : [];
-  const row = r => `| ${plain(r.file)} | ${MEANING[r.verdict]}${r.without.length ? `; run without this pull request's ${r.without.map(plain).join(', ')}` : ''} | ${r.passed} / ${r.failed} / ${r.skipped} | ${r.seconds} |`;
+  const row = r => `| ${plain(r.file)} | ${MEANING[r.verdict]}${r.without.length ? `; run without ${plain(firstOf(r.without))}` : ''} | ${r.passed} / ${r.failed} / ${r.skipped} | ${r.seconds} |`;
   return [
     '## New tests on the old code', '',
     `Old code: merge base ${base}. Tests: ${head}.`, '',
@@ -147,7 +150,7 @@ export function summaryOf({ base, head, changes, results, lines, problems }) {
   ].join('\n');
 }
 
-const git = (cwd, ...args) => execFileSync('git', ['--literal-pathspecs', ...args], { cwd, encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'pipe'] });
+const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'pipe'] });
 
 function oldText(repo, base, file) {
   try { return execFileSync('git', ['show', `${base}:${file}`], { cwd: repo, maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'ignore'] }); } catch { return null; }
@@ -172,12 +175,17 @@ function run(cwd, [command, ...args], env = {}) {
   });
 }
 
+function oldGo(tree) {
+  const version = /^toolchain (\S+)/m.exec(readFileSync(join(tree, 'engine', 'go.mod'), 'utf8'))?.[1];
+  return version ? { GOTOOLCHAIN: version } : {};
+}
+
 const BUILD_SITE = { NEXT_DIST_DIR: '.next-e2e', NEXT_PUBLIC_API_URL: 'http://localhost:8190', NEXT_TELEMETRY_DISABLED: '1' };
 
 async function prepare(tree, runners) {
   const steps = [];
   const web = join(tree, 'web');
-  if (runners.has('go')) steps.push([join(tree, 'engine'), ['go', 'mod', 'download']]);
+  if (runners.has('go')) steps.push([join(tree, 'engine'), ['go', 'mod', 'download'], oldGo(tree)]);
   if (['vitest', 'playwright', 'node'].some(r => runners.has(r)) && existsSync(join(web, 'package-lock.json'))) steps.push([web, ['npm', 'ci']]);
   if (runners.has('playwright')) {
     if (process.env.CI) steps.push([web, ['npx', 'playwright', 'install', '--with-deps', 'chromium']]);
@@ -190,21 +198,21 @@ async function prepare(tree, runners) {
   }
 }
 
-function commandFor(runner, tree, file, report) {
+export function commandFor(runner, tree, file, report) {
   const [part] = file.split('/');
   const cwd = runner === 'node' ? tree : join(tree, part);
   const own = relative(cwd, join(tree, file));
   switch (runner) {
     case 'go': {
       const names = goTestNames(readFileSync(join(tree, file), 'utf8'));
-      return names.length ? [cwd, ['go', 'test', '-json', '-vet=off', '-count=1', '-timeout=0', '-run', `^(${names.join('|')})$`, `./${dirname(own)}`]] : null;
+      return names.length ? [cwd, ['go', 'test', '-json', '-vet=off', '-count=1', '-timeout=0', '-run', `^(${names.join('|')})$`, `./${dirname(own)}`], oldGo(tree)] : null;
     }
     case 'pytest':
       return [cwd, ['uv', 'run', '--quiet', '--python', '3.11', '--no-project', '--with-requirements', 'requirements-dev.txt', 'pytest', '-q', '-p', 'no:cacheprovider', '-m', 'not network', own], { CI: undefined }];
     case 'vitest':
       return [cwd, ['npx', 'vitest', 'run', '--reporter=default', '--reporter=json', `--outputFile.json=${report}`, own]];
     case 'playwright':
-      return [cwd, ['npx', 'playwright', 'test', '--reporter=list,json', `${join(tree, file).replace(/[^\w/-]/gu, '\\$&')}$`], { PLAYWRIGHT_JSON_OUTPUT_NAME: report }];
+      return [cwd, ['npx', 'playwright', 'test', '--reporter=list,json', `${join(tree, file).replace(/[^\w/-]/gu, '\\$&')}$`], { ...oldGo(tree), PLAYWRIGHT_JSON_OUTPUT_NAME: report }];
     default:
       return [cwd, ['node', '--test-reporter=tap', file]];
   }
@@ -223,7 +231,7 @@ async function judge({ repo, base, tree, file, report }) {
     const seen = READ[runner]({ ...ran, file, tree, report: existsSync(report) ? readFileSync(report, 'utf8') : null });
     const verdict = verdictOf(seen, ran);
     const others = seen.errorsIn.includes(file) ? [] : [...new Set(seen.errorsIn)];
-    console.log(`\n--- ${file}: ${verdict}${ran.cutOff ? ` (cut off after ${LIMIT_SECONDS}s)` : ''}\n${ran.output.split('\n').slice(-40).join('\n')}`);
+    console.log(`\n--- ${file}: ${verdict}${ran.cutOff ? ` (cut off after ${LIMIT_SECONDS}s)` : ''}\n${(seen.written || ran.output).split('\n').slice(-40).join('\n')}`);
     if (verdict !== 'does not compile' || !others.length) {
       if (without.size) git(tree, 'checkout', 'HEAD', '--', ...without);
       return { file, verdict, passed: seen.passed, failed: seen.failed, skipped: seen.skipped, seconds, without: [...without] };

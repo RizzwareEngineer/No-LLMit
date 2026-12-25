@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { READ, goTestNames, linesOf, sortChanges, verdictOf } from './fail-then-pass.mjs';
+import { READ, commandFor, goTestNames, linesOf, sortChanges, verdictOf } from './fail-then-pass.mjs';
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), 'fail-then-pass.mjs');
 
@@ -41,7 +41,7 @@ function pullRequest(t, before, change, { text = '', args = [], env = {}, moveBa
 const rowOf = (summary, file) => summary.split('\n').find(line => line.startsWith(`| ${file} |`)) ?? '';
 
 test('a new test that fails on the old code passes the check', t => {
-  const { code, summary } = pullRequest(t, {}, { 'scripts/sum.mjs': NEW_SUM, 'scripts/sum.test.mjs': PROVES });
+  const { code, summary } = pullRequest(t, {}, { 'scripts/sum.mjs': NEW_SUM, 'scripts/sum.test.mjs': PROVES }, { env: { NODE_TEST_CONTEXT: 'child-v8' } });
   assert.match(rowOf(summary, 'scripts/sum.test.mjs'), /fails, as it must \| 0 \/ 1 \/ 0/);
   assert.match(summary, /Result: PASS/);
   assert.equal(code, 0);
@@ -82,6 +82,20 @@ test('an old test renamed and edited beside a code change is judged and proves n
   });
   assert.match(pure.summary, /no test proves it/);
   assert.equal(pure.code, 1);
+});
+
+test('a test moved to where its runner finds it is a new test', t => {
+  const { code, summary } = pullRequest(t, { 'scripts/testdata/zero.test.mjs': PASSES_ON_BOTH }, ({ write, rename }) => {
+    rename('scripts/testdata/zero.test.mjs', 'scripts/zero.test.mjs');
+    write({ 'scripts/sum.mjs': NEW_SUM });
+  });
+  assert.match(rowOf(summary, 'scripts/zero.test.mjs'), /PASSES/);
+  assert.equal(code, 1);
+});
+
+test('a product file named like a pattern is restored alone', t => {
+  const { summary } = pullRequest(t, { 'scripts/s*.mjs': 'export {};\n', 'scripts/s.test.mjs': PASSES_ON_BOTH }, { 'scripts/s*.mjs': 'export const s = 1;\n', 'scripts/sum.mjs': NEW_SUM, 'scripts/s.test.mjs': PROVES });
+  assert.match(rowOf(summary, 'scripts/s.test.mjs'), /fails, as it must/);
 });
 
 test('a helper moved between test files does not make either file fail on the old code', t => {
@@ -134,11 +148,20 @@ test('Go: a test that passes on the old code is found out when another test file
     'engine/sum/moved_test.go': null,
     'engine/sum/moved2_test.go': goTest('TestMoved', 'if Sum(3, 0) != 3 { t.Fatal() }') + '\n',
   });
-  assert.match(rowOf(summary, 'engine/sum/a_test.go'), /PASSES; run without this pull request's engine\/sum\/b_test\.go/);
+  assert.match(rowOf(summary, 'engine/sum/a_test.go'), /PASSES; run without engine\/sum\/b_test\.go/);
   assert.match(rowOf(summary, 'engine/sum/b_test.go'), /\| does not compile: read what it asserts \|/);
   assert.match(rowOf(summary, 'engine/sum/c_test.go'), /fails, as it must/);
   assert.match(rowOf(summary, 'engine/sum/moved2_test.go'), /PASSES/);
   assert.equal(code, 1);
+});
+
+test('Go: the old code runs with the Go version that its own go.mod names', t => {
+  const version = execFileSync('go', ['env', 'GOVERSION'], { cwd: tmpdir(), encoding: 'utf8' }).trim();
+  const { log } = pullRequest(t, { 'engine/go.mod': `module x\n\ngo 1.21\n\ntoolchain ${version}\n` }, {
+    'engine/go.mod': 'module x\n\ngo 1.21\n',
+    'engine/v_test.go': 'package x\n\nimport (\n\t"os"\n\t"testing"\n)\n\nfunc TestV(t *testing.T) { t.Log("runs with " + os.Getenv("GOTOOLCHAIN")) }\n',
+  }, { env: { GOTOOLCHAIN: 'auto' } });
+  assert.ok(log.includes(`runs with ${version}\n`), log);
 });
 
 test('a deleted test file is named, and so is one moved to where no runner looks', t => {
@@ -208,7 +231,7 @@ test('the old code is the merge base, not the tip of the base branch', t => {
 
 test('without a product change nothing runs: only tests, or only documents', t => {
   for (const change of [{ 'scripts/zero.test.mjs': PASSES_ON_BOTH, 'README.md': 'b' }, { 'README.md': 'b', 'engine/README.md': 'c' }]) {
-    const { code, summary } = pullRequest(t, { 'README.md': 'a' }, change);
+    const { code, summary } = pullRequest(t, { 'README.md': 'a', 'engine/README.md': 'a' }, change);
     assert.match(summary, /No product file changes/);
     assert.doesNotMatch(summary, /\| Test file/);
     assert.equal(code, 0);
@@ -265,6 +288,7 @@ test('Go output: results are counted, and a compile error is traced to the file 
   const file = 'engine/game/z_test.go';
   assert.deepEqual(read('go', file, { output: goRun(['TestA', 'pass'], ['TestB', 'fail'], ['TestC', 'skip']) }), { verdict: 'fails', counts: [1, 1, 1], errorsIn: [] });
   assert.equal(read('go', file, { code: 0, output: goRun(['TestA', 'pass']) }).verdict, 'passes');
+  assert.equal(read('go', file, { code: null, cutOff: true, output: goRun(['TestB', 'fail']) }).verdict, 'error');
   assert.equal(read('go', file, { output: goRun(['TestExits', null]) }).verdict, 'fails');
   assert.equal(read('go', file, { code: 0, output: goEvents({ Action: 'start', Package: 'x/game' }, { Action: 'output', Package: 'x/game', Output: 'testing: warning: no tests to run\n' }, { Action: 'pass', Package: 'x/game' }) }).verdict, 'not checked');
   const own = read('go', file, { output: goBuild('# x/game [x/game.test]', 'game/z_test.go:2:9: undefined: Nope') });
@@ -316,4 +340,23 @@ test('Playwright report: results, a file that does not load, servers that do not
   assert.equal(read('playwright', file, { report: report({}, { message: 'Error: Process from config.webServer was not able to start. Exit code: 1' }) }).verdict, 'not checked');
   assert.equal(read('playwright', file, { report: report({}, noTests) }).verdict, 'error');
   assert.equal(read('playwright', file, {}).verdict, 'error');
+});
+
+test('node output: a test that never settles has failed', () => {
+  const output = "TAP version 13\nnot ok 1 - pend\n  ---\n  failureType: 'cancelledByParent'\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 0\n# fail 0\n# cancelled 1\n# skipped 0\n# todo 0\n";
+  assert.equal(read('node', 'scripts/a.test.mjs', { output }).verdict, 'fails');
+});
+
+test('pytest calls no live service and skips database tests when there is no database; Playwright gets exactly one file', t => {
+  const [, pytest, env] = commandFor('pytest', '/t', 'llm/tests/test_a.py');
+  assert.deepEqual(pytest.slice(-3), ['-m', 'not network', 'tests/test_a.py']);
+  assert.ok('CI' in env && env.CI === undefined);
+  const repo = mkdtempSync(join(tmpdir(), 'fail-then-pass-test-'));
+  t.after(() => rmSync(repo, { recursive: true }));
+  mkdirSync(join(repo, 'engine'));
+  writeFileSync(join(repo, 'engine', 'go.mod'), 'module x\n');
+  const [, playwright] = commandFor('playwright', repo, 'web/tests/a+b (1).spec.ts', '/r.json');
+  const pattern = new RegExp(playwright.at(-1));
+  assert.match(join(repo, 'web/tests/a+b (1).spec.ts'), pattern);
+  assert.doesNotMatch(join(repo, 'web/tests/a+b (1)xspec.ts'), pattern);
 });
