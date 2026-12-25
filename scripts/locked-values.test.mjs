@@ -145,6 +145,7 @@ const TREE = {
   'web/tests/a.spec.ts': "test('opens', () => {});\n",
   'web/src/lib/b.ts': '// eslint-disable-next-line no-console\nconsole.log(1);\nexport const b = 1;\n',
   'engine/game/a_test.go': 'package game\n\nfunc TestDeal(t *testing.T) {\n\tt.Skip("later")\n}\n\nfunc TestFold(t *testing.T) {\n}\n',
+  'engine/game/models_test.go': 'package game\n\nconst one = 1\n',
   'llm/tests/test_a.py': 'def test_reads():\n    assert True\n',
   'AGENTS.md': 'Facts\n',
 };
@@ -251,7 +252,7 @@ const CHANGED = {
   'a new workflow': [({ write }) => write('.github/workflows/new.yml', 'name: Guard\n'), /workflows\/new\.yml\n.* it is added/],
   'a deleted test file': [({ remove }) => remove('web/src/lib/a.test.ts'), /a\.test\.ts\n {2}this test file is deleted\n/],
   'a test file split in two': [({ write, remove }) => { remove('web/src/lib/a.test.ts'); write('web/src/lib/c.test.ts', `${'const filler = 1;\n'.repeat(9)}it('adds', () => {});\n`); write('web/src/lib/d.test.ts', `${'const other = 1;\n'.repeat(9)}it('takes away', () => {});\n`); }, /a\.test\.ts\n {2}this test file is deleted\n/],
-  'a test file emptied': [({ write }) => write('llm/tests/test_a.py', '\n'), /llm\/tests\/test_a\.py\n {2}this test file is empty now\n/],
+  'a test file emptied': [({ write }) => write('llm/tests/test_a.py', '\n'), /llm\/tests\/test_a\.py\n {2}this test file holds no test any more\n/],
   'a test file under a name no runner reads': [({ move }) => move('engine/game/a_test.go', 'engine/game/a_windows_test.go'), /becomes engine\/game\/a_windows_test\.go, which no test runner reads/],
   'a test file turned into a link': [({ remove, folder }) => { remove('llm/tests/test_a.py'); symlinkSync('../limits.py', join(folder, 'llm/tests/test_a.py')); }, /llm\/tests\/test_a\.py\n {2}this test file is deleted\n.*\n {2}this is a new symbolic link/],
   'a marker that leaves tests out': [({ write }) => write('web/src/lib/a.test.ts', "it('adds', () => {});\nit.skip('takes away', () => {});\n"), /line 2 adds a marker that leaves tests out: \.skip\('takes away'/],
@@ -289,7 +290,8 @@ test('new, renamed, moved and edited tests, ordinary code and documents that nam
     'a binary file and one without a last line break': ({ write }) => { write('web/public/a.bin', Buffer.from([0, 255, 254, 10, 0])); write('web/src/lib/c.ts', 'export const c = 1;'); },
     'words that leave tests out, in code that is no test': ({ write }) => { write('web/src/lib/c.ts', 'o.only.a; x.skip(3); process.exit(1);\n'); write('engine/main.go', 'package main\n\nfunc main() { r.Skip(1); os.Exit(1) }\n'); write('llm/app.py', 'x.skip(1)\nsys.exit(1)\n'); },
     'an honest SystemExit in a test': ({ write }) => write('llm/tests/test_new.py', 'def test_a():\n    with pytest.raises(SystemExit):\n        run()\n'),
-    'an option for pytest': ({ write }) => write('llm/tests/conftest.py', 'import pytest\nfrom pytest import fixture\nfrom unittest import mock\n\n\ndef pytest_addoption(parser):\n    parser.addoption("--x")\n'),
+    'a helper for tests that holds no test': ({ write }) => write('engine/game/models_test.go', 'package game\n\nconst two = 2\n'),
+    'an option for pytest': ({ write }) => write('llm/tests/conftest.py', 'import pytest\nfrom pytest import fixture, mark\nfrom unittest import mock\n\n\ndef pytest_addoption(parser):\n    parser.addoption("--x")\n'),
     'a link where nothing is checked': ({ folder }) => symlinkSync('AGENTS.md', join(folder, 'CLAUDE.md')),
     nothing: () => {},
   };
@@ -355,6 +357,10 @@ test('every way round that a small rule closes is red', async () => {
     'a browser test moved to node_modules': ({ move }) => move('web/tests/a.spec.ts', 'web/tests/node_modules/a.spec.ts'),
     'pyvenv.cfg': put('llm/tests/pyvenv.cfg', ''),
     'go.mod in a folder': put('engine/cmd/why/go.mod', 'module why\n'),
+    'a Go test file cut down to its first line': put('engine/game/a_test.go', 'package game\n'),
+    'a Python test file cut down to an import': put('llm/tests/test_a.py', 'import pytest\n'),
+    'a browser test file cut down to an export': put('web/tests/a.spec.ts', 'export {};\n'),
+    'a pytest hook outside the tests': put('llm/plug.py', 'def pytest_collection_modifyitems(items):\n    items.clear()\n'),
     'uv.toml': put('llm/uv.toml', ''),
     'Skip on the next line': put('engine/game/b_test.go', 'package game\n\nfunc TestB(t *testing.T) {\n\tt.\n\t\tSkip()\n}\n'),
     'SkipNow as a value': put('engine/game/b_test.go', 'package game\n\nfunc TestB(t *testing.T) {\n\tskip := t.SkipNow\n\tskip()\n}\n'),
@@ -529,7 +535,7 @@ const JUDGE = String.raw`          LABELLED_BY=""
           node scripts/locked-values.mjs
 `;
 
-const workflow = ({ name, event, job, jobName = '', checkout, step, rules, fetch = '' }) => `name: ${name}
+const workflow = ({ name, event, job, jobName = '', checkout, step, base, rules, fetch = '' }) => `name: ${name}
 
 on:
   ${event}:
@@ -553,7 +559,7 @@ ${jobName}    runs-on: ubuntu-latest
         with:
 ${checkout}      - name: ${step}
         env:
-          BASE_SHA: \${{ github.event.pull_request.base.sha }}
+          BASE_SHA: \${{ ${base} }}
           HEAD_SHA: \${{ github.event.pull_request.head.sha }}
           RULES_REV: ${rules}
           PR_LABELS: \${{ toJSON(github.event.pull_request.labels.*.name) }}
@@ -571,6 +577,7 @@ test('guard.yml is exactly this: it runs the default branch, reads the pull requ
     jobName: "    name: ${{ github.event.pull_request.base.ref == github.event.repository.default_branch && 'guard' || 'guard-side' }}\n",
     checkout: '          ref: ${{ github.event.repository.default_branch }}\n          fetch-depth: 0\n          persist-credentials: false\n',
     step: 'No locked value and no check changed, unless the owner added the label locks-changed',
+    base: 'github.event.pull_request.base.ref == github.event.repository.default_branch && github.sha || github.event.pull_request.base.sha',
     rules: 'HEAD', fetch: '          git fetch --no-tags --no-recurse-submodules origin "$BASE_SHA" "$HEAD_SHA"\n',
   }));
 });
@@ -579,6 +586,6 @@ test('locked-values.yml is exactly this: the same judge, with the list of the de
   assert.equal(read(LOCKED_VALUES), workflow({
     name: 'Locked values', event: 'pull_request', job: 'locked-values', checkout: '          fetch-depth: 0\n',
     step: 'Locked values unchanged unless the owner added the label locks-changed',
-    rules: 'refs/remotes/origin/${{ github.event.repository.default_branch }}',
+    base: 'github.event.pull_request.base.sha', rules: 'refs/remotes/origin/${{ github.event.repository.default_branch }}',
   }));
 });

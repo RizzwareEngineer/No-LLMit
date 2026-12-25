@@ -192,9 +192,8 @@ const LEAVES_OUT = {
     /\b(?:pytest|mark)\s*\.\s*(?:exit|network)\b.*/g,
     /\b(?:skipif|xfail|importorskip|SkipTest|skipTest|skipIf|skipUnless|expectedFailure|collect_ignore\w*)\b.*/g,
     /\bimport\b.*\b(?:pytest|unittest)\s+as\b.*|=\s*(?:pytest|unittest)\s*$/gm,
-    /\bfrom\s+_?(?:pytest|unittest)[\w.]*\s+import\s*(?:\([^)]*?|[^\n(]*?)(?:\*|\b(?:skip|exit|mark)\b).*/g,
+    /\bfrom\s+_?(?:pytest|unittest)[\w.]*\s+import\s*(?:\([^)]*?|[^\n(]*?)(?:\*|\b(?:skip|exit)\b).*/g,
     /\b__test__\s*=.*/g,
-    /\bdef pytest_(?!addoption\b)\w+.*/g,
     /\b(?:_exit|sys\s*\.\s*exit)\b.*/g,
   ],
   script: [
@@ -212,11 +211,18 @@ const QUIETS = {
   script: [/\beslint-disable\b.*/g, /\/\*\s*eslint\s.*/g, /@ts-(?:ignore|expect-error|nocheck)\b.*/g],
 };
 
+const HOLDS_A_TEST = { go: /^func (?:Test|Fuzz|Example)/m, python: /\bdef test/, script: /\b(?:it|test)\b[\w.]*\s*\(/ };
+const PYTEST_HOOK = /\bdef pytest_(?!addoption\b)\w+.*/g;
+
 const isConftest = path => /(^|\/)conftest\.py$/.test(path);
 const isTestCode = path => isTestFile(path) || isConftest(path) || /^(llm|dataset|web)\/tests\//.test(path);
 
 const MARKERS = [
-  { reason: 'adds a marker that leaves tests out', patterns: path => isTestCode(path) ? [...LEAVES_OUT[languageOf(path)] ?? [], ...isConftest(path) ? [/\bSystemExit\b.*|(?<![.\w])(?:exit|quit)\s*\(.*/g] : []] : [] },
+  { reason: 'adds a marker that leaves tests out', patterns: path => [
+    ...isTestCode(path) ? LEAVES_OUT[languageOf(path)] ?? [] : [],
+    ...languageOf(path) === 'python' ? [PYTEST_HOOK] : [],
+    ...isConftest(path) ? [/\bSystemExit\b.*|(?<![.\w])(?:exit|quit)\s*\(.*/g] : [],
+  ] },
   { reason: 'adds a marker that quiets a linter or type checker', patterns: path => QUIETS[languageOf(path)] ?? [] },
 ];
 
@@ -239,9 +245,10 @@ function markersAdded(files, { reason, patterns }) {
 }
 
 function testFilesDeleted(files) {
-  return files.filter(f => f.old !== null && isTestFile(f.oldPath) && (!f.new?.trim() || !isTestFile(f.path))).map(f => ({
+  const holdsATest = (path, text) => text !== null && isTestFile(path) && HOLDS_A_TEST[languageOf(path)].test(text);
+  return files.filter(f => f.old !== null && isTestFile(f.oldPath) && (f.new === null || !isTestFile(f.path) || holdsATest(f.oldPath, f.old) && !holdsATest(f.path, f.new))).map(f => ({
     path: f.oldPath,
-    reason: f.new === null ? 'this test file is deleted' : isTestFile(f.path) ? 'this test file is empty now' : `this test file becomes ${shownPath(f.path)}, which no test runner reads`,
+    reason: f.new === null ? 'this test file is deleted' : isTestFile(f.path) ? 'this test file holds no test any more' : `this test file becomes ${shownPath(f.path)}, which no test runner reads`,
   }));
 }
 
