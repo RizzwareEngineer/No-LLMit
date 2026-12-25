@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { execFileSync, spawn } from 'node:child_process';
-import { appendFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -13,7 +13,7 @@ const RUN_BY = {
   node: /^scripts\/[^/.][^/]*\.test\.mjs$/,
 };
 const NAMED_LIKE_A_TEST = /(_test\.(go|py)|(^|\/)test_[^/]*\.py|\.(test|spec)\.[cm]?[jt]sx?)$/;
-const ONLY_TESTS_USE = /(^|\/)(testdata|fixtures)\/|^(llm|dataset|web)\/tests\/|(^|\/)(conftest\.py|pytest\.ini|requirements-dev\.txt)$|^web\/(vitest|playwright)\.config\.ts$/;
+const ONLY_TESTS_USE = /(^|\/)(testdata|fixtures)\/|^(llm|dataset|web)\/tests\/|(^|\/)(conftest\.py|pytest\.ini)$|^web\/(vitest|playwright)\.config\.ts$/;
 const CODE = /\.(go|py|[cm]?[jt]sx?|css|sql|sh)$/;
 const PRODUCT_DATA = /^(engine|llm|dataset|web|scripts|supabase)\/(?!.*\.md$)/;
 
@@ -22,7 +22,7 @@ const isTestSide = path => NAMED_LIKE_A_TEST.test(path) || ONLY_TESTS_USE.test(p
 const isCode = path => CODE.test(path) && !isTestSide(path);
 
 export function sortChanges(nameStatusZ) {
-  const sorted = { judged: [], deletedTests: [], neverRun: [], restore: [], remove: [], code: [] };
+  const sorted = { judged: [], deletedTests: [], unjudged: [], restore: [], remove: [], code: [] };
   const fields = nameStatusZ.split('\0').slice(0, -1);
   while (fields.length) {
     const status = fields.shift();
@@ -31,8 +31,10 @@ export function sortChanges(nameStatusZ) {
     const moved = before !== after;
     if (after && runnerOf(after)) {
       if (status !== 'R100' || runnerOf(before) !== runnerOf(after)) sorted.judged.push(after);
-    } else if (after && NAMED_LIKE_A_TEST.test(after)) sorted.neverRun.push(after);
+    }
     if (before && moved && runnerOf(before) && !(after && runnerOf(after))) sorted.deletedTests.push(before);
+    const path = after ?? before;
+    if (CODE.test(path) && isTestSide(path) && !runnerOf(path)) sorted.unjudged.push(path);
     if (before && !isTestSide(before)) sorted.restore.push(before);
     if (after && moved && isCode(after)) sorted.remove.push(after);
   }
@@ -65,11 +67,13 @@ export const READ = {
     const written = events.map(e => e.Output ?? '').join('');
     const built = events.filter(e => e.Action === 'build-output').map(e => e.Output).join('');
     const inTree = path => path && relative(tree, resolve(tree, 'engine', path));
+    const emptied = [...built.matchAll(/: no non-test Go files in (.+)$/gm)].flatMap(([, folder]) =>
+      readdirSync(folder).filter(name => name.endsWith('_test.go')).map(name => inTree(join(folder, name))));
     const errorsIn = [...built.matchAll(GO_ERROR)].map(m => [inTree(m[1]), inTree(m[2])])
       .map(places => places.find(p => p && p !== file && isTestSide(p)) ?? places.find(p => p === file)).filter(Boolean);
     const startFailed = !built && !count('run') && events.some(e => e.Action === 'fail') && /^panic: /m.test(written);
     const [passed, skipped] = [count('pass'), count('skip')];
-    return { passed, failed: count('run') - passed - skipped, skipped, errorsIn: startFailed ? [file] : errorsIn, written };
+    return { passed, failed: count('run') - passed - skipped, skipped, errorsIn: startFailed ? [file] : [...errorsIn, ...emptied], written };
   },
   pytest({ output, code, file }) {
     const totals = output.trimEnd().split('\n').findLast(line => / in \d+\.\d+s/.test(line)) ?? '';
@@ -86,11 +90,12 @@ export const READ = {
     const total = result.assertionResults.length;
     return { passed: count('passed'), failed: count('failed'), skipped: total - count('passed') - count('failed'), errorsIn: result.status === 'failed' && !total ? [file] : [] };
   },
-  playwright({ report, file }) {
+  playwright({ report, output, file }) {
+    const configBroke = !report && /^( +at |- ).*\/web\/(tests\/|playwright\.config\.ts)/m.test(output);
     const { stats, errors } = report ? JSON.parse(report) : { stats: {}, errors: [] };
     return {
       passed: stats.expected ?? 0, failed: stats.unexpected ?? 0, skipped: stats.skipped ?? 0,
-      errorsIn: errors.some(e => e.location) ? [file] : [],
+      errorsIn: configBroke || errors.some(e => e.location) ? [file] : [],
       nothingRan: errors.some(e => /config\.webServer/.test(e.message)),
     };
   },
@@ -111,7 +116,7 @@ export function verdictOf({ passed, failed, errorsIn, nothingRan }, { code, cutO
 }
 
 const MEANING = {
-  fails: 'fails, as it must',
+  fails: 'fails',
   'does not compile': 'does not compile: read what it asserts',
   passes: 'PASSES',
   'not checked': 'not checked, no proof: none of its tests ran',
@@ -143,7 +148,7 @@ export function summaryOf({ base, head, changes, results, lines, problems }) {
     ...(results.length ? ['| Test file | On the old code | Passed / failed / skipped | Seconds |', '|---|---|---|---|', ...results.map(row), ''] : []),
     ...list('Lines in the pull request text, for the reviewer to judge:', lines),
     ...list('Deleted test files:', changes.deletedTests),
-    ...list('Named like a test, but no runner runs them:', changes.neverRun),
+    ...list('Changed code that is neither product nor a judged test:', changes.unjudged),
     ...list('Problems:', problems),
     ...(problems.length ? ['A line in the pull request text counts only when it stands alone, above the first code block or HTML comment.', ''] : []),
     `Result: ${problems.length ? 'FAIL' : 'PASS'}`,
@@ -158,18 +163,29 @@ function oldText(repo, base, file) {
 
 const LIMIT_SECONDS = Number(process.env.RUN_LIMIT_SECONDS || 600);
 
+let running = null;
+
+function killRunning() {
+  const processes = execFileSync('ps', ['-Ao', 'pid=,ppid='], { encoding: 'utf8' }).trim().split('\n').map(line => line.trim().split(/\s+/).map(Number));
+  const family = [running.pid];
+  for (const parent of family) family.push(...processes.filter(p => p[1] === parent).map(p => p[0]));
+  for (const pid of [-running.pid, ...family]) try { process.kill(pid, 'SIGKILL'); } catch { continue; }
+}
+
 function run(cwd, [command, ...args], env = {}) {
   return new Promise(done => {
     const started = Date.now();
     const child = spawn(command, args, { cwd, detached: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, NODE_TEST_CONTEXT: undefined, ...env } });
+    running = child;
     const chunks = [];
     let cutOff = false;
-    const timer = setTimeout(() => { cutOff = true; process.kill(-child.pid, 'SIGKILL'); }, LIMIT_SECONDS * 1000);
+    const timer = setTimeout(() => { cutOff = true; killRunning(); }, LIMIT_SECONDS * 1000);
     child.stdout.on('data', chunk => chunks.push(chunk));
     child.stderr.on('data', chunk => chunks.push(chunk));
     child.on('error', error => chunks.push(Buffer.from(String(error))));
     child.on('close', code => {
       clearTimeout(timer);
+      running = null;
       done({ code, cutOff, output: Buffer.concat(chunks).toString('utf8'), seconds: Math.round((Date.now() - started) / 1000) });
     });
   });
@@ -248,6 +264,15 @@ async function judge({ repo, base, tree, file, report }) {
 async function runOnOldCode({ repo, base, head, changes }) {
   const folder = realpathSync(mkdtempSync(join(process.env.RUNNER_TEMP || tmpdir(), 'fail-then-pass-')));
   const tree = join(folder, 'tree');
+  const clear = () => {
+    rmSync(folder, { recursive: true, force: true, maxRetries: 20 });
+    git(repo, 'worktree', 'remove', '--force', tree);
+  };
+  for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, (name, number) => {
+    if (running) killRunning();
+    clear();
+    process.exit(128 + number);
+  });
   try {
     git(repo, 'worktree', 'add', '--detach', tree, base);
     await prepare(tree, new Set(changes.judged.map(runnerOf)));
@@ -258,30 +283,20 @@ async function runOnOldCode({ repo, base, head, changes }) {
     for (const file of changes.judged) results.push(await judge({ repo, base, tree, file, report: join(folder, 'report.json') }));
     return results;
   } finally {
-    git(repo, 'worktree', 'remove', '--force', tree);
-    rmSync(folder, { recursive: true, force: true });
+    clear();
   }
 }
-
-const needsOf = ({ hasOldCode, judged }) => {
-  const any = (...runners) => hasOldCode && judged.some(file => runners.includes(runnerOf(file)));
-  return { go: any('go', 'playwright', 'node'), uv: any('pytest', 'playwright', 'node'), postgres: hasOldCode && judged.some(file => file.startsWith('dataset/')) };
-};
 
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   const repo = git(process.cwd(), 'rev-parse', '--show-toplevel').trim();
   const head = git(repo, 'rev-parse', process.env.HEAD_SHA || 'HEAD').trim();
   const base = git(repo, 'merge-base', process.env.BASE_SHA, head).trim();
   const changes = sortChanges(git(repo, 'diff', '--name-status', '-z', '-M', base, head));
-  if (process.argv[2] === 'needs') {
-    for (const [tool, needed] of Object.entries(needsOf(changes))) console.log(`${tool}=${needed}`);
-  } else {
-    const lines = linesOf(process.env.PR_TEXT);
-    const results = changes.hasOldCode && changes.judged.length ? await runOnOldCode({ repo, base, head, changes }) : [];
-    const problems = problemsOf({ results, lines, code: changes.code });
-    const summary = summaryOf({ base, head, changes, results, lines, problems });
-    console.log(`\n${summary}`);
-    if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${summary}\n`);
-    process.exitCode = problems.length ? 1 : 0;
-  }
+  const lines = linesOf(process.env.PR_TEXT);
+  const results = changes.hasOldCode && changes.judged.length ? await runOnOldCode({ repo, base, head, changes }) : [];
+  const problems = problemsOf({ results, lines, code: changes.code });
+  const summary = summaryOf({ base, head, changes, results, lines, problems });
+  console.log(`\n${summary}`);
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${summary}\n`);
+  process.exitCode = problems.length ? 1 : 0;
 }

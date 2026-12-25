@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { setTimeout } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { READ, commandFor, goTestNames, linesOf, sortChanges, verdictOf } from './fail-then-pass.mjs';
 
@@ -15,7 +17,7 @@ const NEW_SUM = 'export const sum = (a, b) => a + b;\n';
 const PROVES = testOf('adds', 'assert.equal(sum(1, 2), 3);');
 const PASSES_ON_BOTH = testOf('zero', 'assert.equal(sum(0, 0), 0);');
 
-function pullRequest(t, before, change, { text = '', args = [], env = {}, moveBase } = {}) {
+function repository(t, before, change, { text = '', env = {}, moveBase } = {}) {
   const repo = realpathSync(mkdtempSync(join(tmpdir(), 'fail-then-pass-test-')));
   t.after(() => rmSync(repo, { recursive: true, force: true }));
   const git = (...rest) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...rest], { cwd: repo, encoding: 'utf8' }).trim();
@@ -32,17 +34,41 @@ function pullRequest(t, before, change, { text = '', args = [], env = {}, moveBa
   const baseTip = moveBase ? commit(moveBase) : start;
   git('checkout', '-q', '-b', 'change', start);
   if (typeof change === 'function') { change({ write, rename: (from, to) => renameSync(join(repo, from), join(repo, to)) }); commit({}); } else commit(change);
+  const temp = join(repo, '.git', 'temp');
+  mkdirSync(temp);
   const summaryFile = join(repo, '.git', 'summary');
-  const ran = spawnSync('node', [SCRIPT, ...args], { cwd: repo, encoding: 'utf8', env: { ...process.env, BASE_SHA: baseTip, HEAD_SHA: 'change', PR_TEXT: text, GITHUB_STEP_SUMMARY: summaryFile, ...env } });
-  assert.equal(git('worktree', 'list').split('\n').length, 1, 'the separate tree is removed');
-  return { code: ran.status, log: ran.stdout + ran.stderr, summary: args.length ? '' : readFileSync(summaryFile, 'utf8') };
+  return {
+    options: { cwd: repo, encoding: 'utf8', env: { ...process.env, BASE_SHA: baseTip, HEAD_SHA: 'change', PR_TEXT: text, GITHUB_STEP_SUMMARY: summaryFile, RUNNER_TEMP: temp, ...env } },
+    summary: () => existsSync(summaryFile) ? readFileSync(summaryFile, 'utf8') : '',
+    assertClean: () => {
+      assert.equal(git('worktree', 'list').split('\n').length, 1, 'the separate tree has no entry left');
+      assert.deepEqual(readdirSync(temp), [], 'the separate tree is removed');
+    },
+  };
+}
+
+function pullRequest(...args) {
+  const { options, summary, assertClean } = repository(...args);
+  const ran = spawnSync('node', [SCRIPT], options);
+  assertClean();
+  return { code: ran.status, log: ran.stdout + ran.stderr, summary: summary() };
+}
+
+const beating = path => `import { spawn } from 'node:child_process';\nspawn('node', ['-e', 'setInterval(() => fs.appendFileSync(${JSON.stringify(path)}, "x"), 20)'], { detached: true, stdio: 'ignore' });\nsetInterval(() => {}, 1000);\n`;
+const beats = path => existsSync(path) ? readFileSync(path).length : 0;
+
+async function assertStopped(path) {
+  const before = beats(path);
+  assert.ok(before > 0, 'the process had started');
+  await setTimeout(300);
+  assert.equal(beats(path), before, 'no process lives on');
 }
 
 const rowOf = (summary, file) => summary.split('\n').find(line => line.startsWith(`| ${file} |`)) ?? '';
 
 test('a new test that fails on the old code passes the check', t => {
   const { code, summary } = pullRequest(t, {}, { 'scripts/sum.mjs': NEW_SUM, 'scripts/sum.test.mjs': PROVES }, { env: { NODE_TEST_CONTEXT: 'child-v8' } });
-  assert.match(rowOf(summary, 'scripts/sum.test.mjs'), /fails, as it must \| 0 \/ 1 \/ 0/);
+  assert.match(rowOf(summary, 'scripts/sum.test.mjs'), /\| fails \| 0 \/ 1 \/ 0/);
   assert.match(summary, /Result: PASS/);
   assert.equal(code, 0);
 });
@@ -95,7 +121,7 @@ test('a test moved to where its runner finds it is a new test', t => {
 
 test('a product file named like a pattern is restored alone', t => {
   const { summary } = pullRequest(t, { 'scripts/s*.mjs': 'export {};\n', 'scripts/s.test.mjs': PASSES_ON_BOTH }, { 'scripts/s*.mjs': 'export const s = 1;\n', 'scripts/sum.mjs': NEW_SUM, 'scripts/s.test.mjs': PROVES });
-  assert.match(rowOf(summary, 'scripts/s.test.mjs'), /fails, as it must/);
+  assert.match(rowOf(summary, 'scripts/s.test.mjs'), /\| fails[ ;]/);
 });
 
 test('a helper moved between test files does not make either file fail on the old code', t => {
@@ -143,15 +169,20 @@ test('Go: a test that passes on the old code is found out when another test file
   }, {
     'engine/sum/sum.go': 'package sum\n\nfunc Sum(a, b int) int { return a + b }\n\nfunc Twice(a int) int { return Sum(a, a) }\n',
     'engine/sum/a_test.go': weak,
+    'engine/extra/extra.go': 'package extra\n\nfunc One() int { return 1 }\n',
+    'engine/extra/extra_test.go': 'package extra_test\n\nimport (\n\t"testing"\n\t"x/extra"\n)\n\nfunc TestOne(t *testing.T) { extra.One() }\n',
+    'engine/sum/uses_test.go': 'package sum\n\nimport (\n\t"testing"\n\t"x/extra"\n)\n\nfunc TestUses(t *testing.T) { Sum(extra.One(), 1) }\n',
     'engine/sum/b_test.go': goTest('TestB', 'if !isZero(Twice(0)) { t.Fatal() }', isZero),
     'engine/sum/c_test.go': goTest('TestC', 'if Sum(1, 1) != 2 { t.Fatal() }'),
     'engine/sum/moved_test.go': null,
     'engine/sum/moved2_test.go': goTest('TestMoved', 'if Sum(3, 0) != 3 { t.Fatal() }') + '\n',
   });
-  assert.match(rowOf(summary, 'engine/sum/a_test.go'), /PASSES; run without engine\/sum\/b_test\.go/);
-  assert.match(rowOf(summary, 'engine/sum/b_test.go'), /\| does not compile: read what it asserts \|/);
-  assert.match(rowOf(summary, 'engine/sum/c_test.go'), /fails, as it must/);
+  assert.match(rowOf(summary, 'engine/sum/a_test.go'), /PASSES; run without engine\/extra\/extra_test\.go, engine\/sum\/uses_test\.go, engine\/sum\/b_test\.go/);
+  assert.match(rowOf(summary, 'engine/sum/b_test.go'), /\| does not compile: read what it asserts; run without engine\/extra\/extra_test\.go, engine\/sum\/uses_test\.go \|/);
+  assert.match(rowOf(summary, 'engine/sum/c_test.go'), /\| fails[ ;]/);
   assert.match(rowOf(summary, 'engine/sum/moved2_test.go'), /PASSES/);
+  assert.match(rowOf(summary, 'engine/extra/extra_test.go'), /\| does not compile: read what it asserts \|/);
+  assert.match(rowOf(summary, 'engine/sum/uses_test.go'), /does not compile: read what it asserts; run without engine\/extra\/extra_test\.go/);
   assert.equal(code, 1);
 });
 
@@ -167,7 +198,7 @@ test('Go: the old code runs with the Go version that its own go.mod names', t =>
 test('a deleted test file is named, and so is one moved to where no runner looks', t => {
   const { code, summary } = pullRequest(t, { 'scripts/gone.test.mjs': PASSES_ON_BOTH, 'scripts/moved.test.mjs': PROVES }, { 'scripts/gone.test.mjs': null, 'scripts/moved.test.mjs': null, 'scripts/testdata/moved.test.mjs': PROVES });
   assert.match(summary, /Deleted test files:\n\n- scripts\/gone\.test\.mjs\n- scripts\/moved\.test\.mjs\n/);
-  assert.match(summary, /no runner runs them:\n\n- scripts\/testdata\/moved\.test\.mjs/);
+  assert.match(summary, /neither product nor a judged test:\n\n- scripts\/testdata\/moved\.test\.mjs/);
   assert.equal(code, 0);
 });
 
@@ -201,7 +232,7 @@ test('file names with a space, a quote, an accent and a pattern sign are judged 
 
 test('a test that no runner runs, or that only skips, is no proof', t => {
   const nowhere = pullRequest(t, {}, { 'scripts/sum.mjs': NEW_SUM, 'scripts/testdata/sum.test.mjs': PROVES });
-  assert.match(nowhere.summary, /no runner runs them:\n\n- scripts\/testdata\/sum\.test\.mjs/);
+  assert.match(nowhere.summary, /neither product nor a judged test:\n\n- scripts\/testdata\/sum\.test\.mjs/);
   assert.equal(nowhere.code, 1);
   const skipped = pullRequest(t, {}, { 'scripts/sum.mjs': NEW_SUM, 'scripts/sum.test.mjs': PROVES.replace("'adds',", "'adds', { skip: true },") });
   assert.match(rowOf(skipped.summary, 'scripts/sum.test.mjs'), /not checked, no proof.*\| 0 \/ 0 \/ 1/);
@@ -215,16 +246,43 @@ test('a test that cannot load on the old code is marked for a person to read', t
   assert.equal(code, 0);
 });
 
-test('a run cut off by its time limit is an error of the check, even with the line that lets the file through', t => {
-  const { code, summary } = pullRequest(t, {}, { 'scripts/sum.mjs': NEW_SUM, 'scripts/slow.test.mjs': PROVES + 'setInterval(() => {}, 1000);\n' }, { text: 'Passes on the old code: scripts/slow.test.mjs: slow', env: { RUN_LIMIT_SECONDS: '1' } });
+test('a run cut off by its time limit is an error of the check, even with the line that lets the file through, and nothing it started lives on', async t => {
+  const beat = join(mkdtempSync(join(tmpdir(), 'fail-then-pass-test-')), 'beat');
+  t.after(() => rmSync(dirname(beat), { recursive: true }));
+  const { code, summary } = pullRequest(t, {}, { 'scripts/sum.mjs': NEW_SUM, 'scripts/slow.test.mjs': PROVES + beating(beat) }, { text: 'Passes on the old code: scripts/slow.test.mjs: slow', env: { RUN_LIMIT_SECONDS: '1' } });
   assert.match(rowOf(summary, 'scripts/slow.test.mjs'), /ERROR OF THE CHECK/);
   assert.match(summary, /- scripts\/slow\.test\.mjs could not be judged/);
+  assert.equal(code, 1);
+  await assertStopped(beat);
+});
+
+test('stopped by hand, in a test or while packages are installed, it leaves no process and no tree', async t => {
+  const folder = mkdtempSync(join(tmpdir(), 'fail-then-pass-test-'));
+  t.after(() => rmSync(folder, { recursive: true }));
+  const inTest = join(folder, 'test'), inInstall = join(folder, 'install');
+  const packages = { 'web/package.json': '{"name":"x","version":"1.0.0","scripts":{"preinstall":"node slow.mjs"}}', 'web/package-lock.json': '{"name":"x","version":"1.0.0","lockfileVersion":3,"packages":{"":{"name":"x","version":"1.0.0"}}}', 'web/slow.mjs': beating(inInstall) };
+  for (const [signal, exit, beat, before] of [['SIGINT', 130, inTest, {}], ['SIGTERM', 143, inInstall, packages]]) {
+    const { options, assertClean } = repository(t, before, { 'scripts/sum.mjs': NEW_SUM, 'scripts/slow.test.mjs': beating(inTest) });
+    const child = spawn('node', [SCRIPT], { ...options, stdio: 'ignore' });
+    const ended = once(child, 'exit');
+    while (!beats(beat) && child.exitCode === null) await setTimeout(20);
+    child.kill(signal);
+    assert.deepEqual(await ended, [exit, null]);
+    assertClean();
+    await assertStopped(beat);
+  }
+});
+
+test('an install that fails ends the check in an error, not in a verdict', t => {
+  const { code, log, summary } = pullRequest(t, { 'engine/go.mod': 'module x\n\ngo 1.21\n\nrequire example.invalid/x v1.0.0\n' }, { 'scripts/sum.mjs': NEW_SUM, 'engine/a_test.go': 'package x\n\nimport "testing"\n\nfunc TestA(t *testing.T) { t.Fatal() }\n' }, { env: { GOPROXY: 'off' } });
+  assert.match(log, /go mod download failed on the old code/);
+  assert.equal(summary, '');
   assert.equal(code, 1);
 });
 
 test('the old code is the merge base, not the tip of the base branch', t => {
   const { code, summary } = pullRequest(t, {}, { 'scripts/sum.mjs': NEW_SUM, 'scripts/sum.test.mjs': PROVES }, { moveBase: { 'scripts/sum.mjs': NEW_SUM, 'scripts/later.test.mjs': PASSES_ON_BOTH } });
-  assert.match(rowOf(summary, 'scripts/sum.test.mjs'), /fails, as it must/);
+  assert.match(rowOf(summary, 'scripts/sum.test.mjs'), /\| fails[ ;]/);
   assert.doesNotMatch(summary, /later/);
   assert.equal(code, 0);
 });
@@ -238,30 +296,21 @@ test('without a product change nothing runs: only tests, or only documents', t =
   }
 });
 
-test('the job installs only what the changed tests need', t => {
-  const needs = change => pullRequest(t, {}, change, { args: ['needs'] }).log.trim().split('\n');
-  assert.deepEqual(needs({ 'README.md': 'b' }), ['go=false', 'uv=false', 'postgres=false']);
-  assert.deepEqual(needs({ 'engine/a_test.go': '' }), ['go=false', 'uv=false', 'postgres=false']);
-  assert.deepEqual(needs({ 'engine/a.go': '', 'engine/a_test.go': '' }), ['go=true', 'uv=false', 'postgres=false']);
-  assert.deepEqual(needs({ 'llm/a.py': '', 'llm/tests/test_a.py': '' }), ['go=false', 'uv=true', 'postgres=false']);
-  assert.deepEqual(needs({ 'llm/a.py': '', 'dataset/tests/test_a.py': '' }), ['go=false', 'uv=true', 'postgres=true']);
-  assert.deepEqual(needs({ 'llm/a.py': '', 'web/src/a.test.ts': '' }), ['go=false', 'uv=false', 'postgres=false']);
-  assert.deepEqual(needs({ 'scripts/a.mjs': '', 'scripts/a.test.mjs': '' }), ['go=true', 'uv=true', 'postgres=false']);
-  assert.deepEqual(needs({ 'llm/a.py': '', 'web/tests/a.spec.ts': '' }), ['go=true', 'uv=true', 'postgres=false']);
-});
-
 test('a file counts as a test only where its runner runs it, and what only tests use is not product code', () => {
   const sorted = sortChanges([
     'engine/game/a_test.go', 'engine/main_test.go', 'engine/game/testdata/b_test.go', 'engine/_old/c_test.go', 'engine/game/_d_test.go',
-    'llm/tests/test_a.py', 'llm/tests/a_test.py', 'llm/test_b.py', 'llm/tests/conftest.py', 'llm/tests/fakes.py', 'dataset/test_c.py', 'dataset/requirements-dev.txt',
+    'llm/tests/test_a.py', 'llm/tests/a_test.py', 'llm/test_b.py', 'llm/tests/conftest.py', 'llm/tests/fakes.py', 'dataset/test_c.py', 'dataset/requirements-dev.txt', 'web/src/fixtures/rows.ts', 'web/tests/proof/run.ts',
     'web/src/lib/a.test.ts', 'web/src/b.test.tsx', 'web/tests/a.spec.ts', 'web/tests/fixture/table.ts', 'web/vitest.config.ts',
     'scripts/a.test.mjs', 'scripts/deep/b.test.mjs', 'engine/go.mod', 'engine/README.md',
   ].map(path => `M\0${path}\0`).join(''));
   assert.deepEqual(sorted.judged, ['engine/game/a_test.go', 'engine/main_test.go', 'llm/tests/test_a.py', 'llm/tests/a_test.py', 'llm/test_b.py', 'web/src/lib/a.test.ts', 'web/tests/a.spec.ts', 'scripts/a.test.mjs']);
-  assert.deepEqual(sorted.neverRun, ['engine/game/testdata/b_test.go', 'engine/_old/c_test.go', 'engine/game/_d_test.go', 'dataset/test_c.py', 'web/src/b.test.tsx', 'scripts/deep/b.test.mjs']);
-  assert.deepEqual(sorted.restore, ['engine/go.mod', 'engine/README.md']);
+  assert.deepEqual(sorted.unjudged, ['engine/game/testdata/b_test.go', 'engine/_old/c_test.go', 'engine/game/_d_test.go', 'llm/tests/conftest.py', 'llm/tests/fakes.py', 'dataset/test_c.py', 'web/src/fixtures/rows.ts', 'web/tests/proof/run.ts', 'web/src/b.test.tsx', 'web/tests/fixture/table.ts', 'web/vitest.config.ts', 'scripts/deep/b.test.mjs']);
+  assert.deepEqual(sorted.restore, ['dataset/requirements-dev.txt', 'engine/go.mod', 'engine/README.md']);
   assert.deepEqual(sorted.code, []);
   assert.equal(sorted.hasOldCode, true);
+  const product = ['web/src/app/a.css', 'supabase/migrations/a.sql', 'scripts/a.sh', 'web/src/a.tsx'];
+  assert.deepEqual(sortChanges(product.map(path => `M\0${path}\0`).join('')).code, product);
+  for (const path of ['web/public/a.json', 'engine/go.mod', 'llm/requirements.txt', 'dataset/requirements-dev.txt', 'scripts/a.json', 'supabase/a.toml']) assert.equal(sortChanges(`M\0${path}\0`).hasOldCode, true, path);
 });
 
 test('a line of the text counts only alone on its line and above anything that could hide it', () => {
@@ -299,6 +348,7 @@ test('Go output: results are counted, and a compile error is traced to the file 
   assert.deepEqual(read('go', file, { output: goBuild('game/deck.go:5:6: fullDeck redeclared in this block', '\tgame/z_test.go:9:6: other declaration of fullDeck') }).errorsIn, [file]);
   assert.deepEqual(read('go', file, { output: goBuild('game/z_test.go:5:13: method Deck.top already declared at game/y_test.go:7:13') }).errorsIn, ['engine/game/y_test.go']);
   assert.equal(read('go', file, { output: goBuild('game/deck.go:5:6: undefined: x') }).verdict, 'error');
+  assert.equal(read('go', file, { output: 'go: errors parsing go.mod:\ngo.mod:6: unknown directive: garbage\n' }).verdict, 'error');
   assert.equal(read('go', file, { output: 'go: download go1.27.5: dial tcp: no route to host' }).verdict, 'error');
   assert.equal(read('go', file, { output: goEvents({ Action: 'start', Package: 'x/game' }, { Action: 'output', Package: 'x/game', Output: 'panic: init\n' }, { Action: 'fail', Package: 'x/game' }) }).verdict, 'does not compile');
 });
@@ -339,6 +389,10 @@ test('Playwright report: results, a file that does not load, servers that do not
   assert.equal(read('playwright', file, { report: report({}, { message: "Error: Cannot find module './gone'", location: { file: '/t/web/tests/z.spec.ts', column: 1, line: 1 } }, noTests) }).verdict, 'does not compile');
   assert.equal(read('playwright', file, { report: report({}, { message: 'Error: Process from config.webServer was not able to start. Exit code: 1' }) }).verdict, 'not checked');
   assert.equal(read('playwright', file, { report: report({}, noTests) }).verdict, 'error');
+  const loader = '    at Object.<anonymous> (/t/web/node_modules/playwright/lib/common/index.js:1083:18)\n';
+  assert.equal(read('playwright', file, { output: `TypeError: Cannot read properties of undefined (reading 'slice')\n    at Object.<anonymous> (/t/web/tests/fixture/servers.ts:20:59)\n${loader}` }).verdict, 'does not compile');
+  assert.equal(read('playwright', file, { output: `Error: Cannot find module './gone'\nRequire stack:\n- /t/web/playwright.config.ts\n${loader}` }).verdict, 'does not compile');
+  assert.equal(read('playwright', file, { output: `Error: out of memory\n${loader}` }).verdict, 'error');
   assert.equal(read('playwright', file, {}).verdict, 'error');
 });
 

@@ -27,18 +27,13 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: "22"
-      - name: what the changed tests need
-        id: needs
-        run: node scripts/fail-then-pass.mjs needs >> "$GITHUB_OUTPUT"
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
-        if: steps.needs.outputs.go == 'true'
         with:
           go-version-file: engine/go.mod
       - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86
-        if: steps.needs.outputs.uv == 'true'
-      - name: Postgres
-        if: steps.needs.outputs.postgres == 'true'
+      - name: Postgres, when a dataset test changes
         run: |
+          git diff --quiet "$BASE_SHA...HEAD" -- dataset/tests && exit 0
           docker run --detach --name postgres --env POSTGRES_HOST_AUTH_METHOD=trust --publish 5432:5432 postgres:16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084
           timeout 60 sh -c 'until docker exec postgres pg_isready -h 127.0.0.1 -U postgres; do sleep 1; done'
       - name: new and changed tests on the old code
