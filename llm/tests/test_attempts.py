@@ -64,8 +64,8 @@ def test_an_attempt_itself_holds_no_odd_model_and_no_cost_that_is_not_finite(fie
     assert getattr(Attempt.model_validate({"attempt": 1, field: odd}), field) is None
 
 
-def calls_named_to_the_engine():
-    return TestClient(app.app).get("/models").json()["calls_per_turn"]
+def requests_named_to_the_engine():
+    return TestClient(app.app).get("/models").json()["requests_per_turn"]
 
 
 FAILED = ProviderError("502")
@@ -86,7 +86,7 @@ def test_the_attempts_name_every_request_of_a_turn(monkeypatch, outcomes, sent):
 def test_the_engine_is_told_the_most_requests_one_turn_can_send(monkeypatch):
     sent = [run(monkeypatch, preflop_request(), *script, *[FAILED] * 6)[1].count
             for n in range(7) for script in itertools.product(["hmm", FAILED, TimeoutError("slow")], repeat=n)]
-    assert max(sent) == calls_named_to_the_engine() == 6
+    assert max(sent) == requests_named_to_the_engine() == 6
 
 
 def test_a_retried_turn_has_two_attempts_and_the_first_says_why(monkeypatch):

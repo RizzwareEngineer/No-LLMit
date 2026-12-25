@@ -23,7 +23,7 @@ func TestTheDailyCallCap(t *testing.T) {
 			})
 		})
 	}
-	twoCalls := client.Lineup{CallsPerTurn: 2}
+	twoCalls := client.Lineup{RequestsPerTurn: 2}
 	counting := func(dailyCallCap, calls int) *floor {
 		return &floor{lineup: twoCalls, dailyCallCap: dailyCallCap, calls: calls, callsDay: day, tableCalls: map[string]int{}}
 	}
@@ -148,7 +148,7 @@ func TestATurnCountsEveryRequestOfItsAttempts(t *testing.T) {
 		r := sent(2, 1)
 		return &r, nil
 	}}
-	tbl.floor.pace, tbl.floor.lineup.CallsPerTurn = 1e-6, 6
+	tbl.floor.pace, tbl.floor.lineup.RequestsPerTurn = 1e-6, 6
 	if err := tbl.dealHand(); err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +166,7 @@ func TestTheLimitHoldsWithSeveralTablesWhenEveryTurnSendsTheMostRequests(t *test
 		turns, requests := 0, map[string]int{}
 		tables, _ := testTables(allRunning(defaultTables)...)
 		f := tables[0].floor
-		f.lineup.CallsPerTurn, f.dailyCallCap = 6, 40
+		f.lineup.RequestsPerTurn, f.dailyCallCap = 6, 40
 		f.models = fakeModels{decide: func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
 			mu.Lock()
 			turns++
@@ -201,7 +201,7 @@ func TestAnAnswerWithoutAttemptsCountsAsOneCallAndTheRestStaysSetAsideWhileTheTu
 		tbl.floor.models = fakeModels{decide: func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
 			return &client.LLMDecisionResponse{}, nil
 		}}
-		tbl.floor.pace, tbl.floor.lineup.CallsPerTurn, tbl.floor.dailyCallCap = 1, 5, 100
+		tbl.floor.pace, tbl.floor.lineup.RequestsPerTurn, tbl.floor.dailyCallCap = 1, 5, 100
 		if err := tbl.dealHand(); err != nil {
 			t.Fatal(err)
 		}
@@ -236,7 +236,7 @@ func TestNoTurnStartsThatCouldGoOverTheDailyLimitHoweverManyCallsATurnTakes(t *t
 				}
 				tbl := testTable(t)
 				tbl.floor.models = fakeModels{decide: decide}
-				tbl.floor.lineup.CallsPerTurn, tbl.floor.dailyCallCap = most, limit
+				tbl.floor.lineup.RequestsPerTurn, tbl.floor.dailyCallCap = most, limit
 				counted := made
 				if made == 0 {
 					counted = most

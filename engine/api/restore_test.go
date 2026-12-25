@@ -49,7 +49,7 @@ func loading(hands ...history.HandRecord) fakeLoader {
 }
 
 func sixCalls(dailyCallCap int) *floor {
-	return &floor{hub: newHub(), lineup: client.Lineup{CallsPerTurn: 6}, dailyCallCap: dailyCallCap}
+	return &floor{hub: newHub(), lineup: client.Lineup{RequestsPerTurn: 6}, dailyCallCap: dailyCallCap}
 }
 
 func counts(s *Server) map[string]int {
@@ -68,7 +68,7 @@ func TestASecondServerOnTheSameFolderCountsWhatTheFirstCounted(t *testing.T) {
 		turns := 0
 		models := foldingModels()
 		models.seated = func() (client.Lineup, error) {
-			return client.Lineup{Seated: abc, TurnBudget: 45 * time.Second, CallsPerTurn: 6}, nil
+			return client.Lineup{Seated: abc, TurnBudget: 45 * time.Second, RequestsPerTurn: 6}, nil
 		}
 		models.decide = func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
 			mu.Lock()
@@ -142,9 +142,7 @@ func TestOnlyTodaysRequestsOfTheSavedHandsAreRestored(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				time.Sleep(time.Until(noon))
 				f := sixCalls(1000)
-				if !f.restoreCalls(t.Context(), loading(c.hands...)) {
-					t.Fatal("not restored")
-				}
+				f.restoreCalls(loading(c.hands...))
 				today := utcDay(noon)
 				if all, atTable := f.callsOn(today), f.tableCallsOn(today, "t"); all != c.want || atTable != c.want {
 					t.Errorf("%d calls, %d at the table; want %d", all, atTable, c.want)
@@ -173,7 +171,8 @@ func TestAnUnreadableLineAndASavedAttemptWithoutRetriesDoNotStopTheRestore(t *te
 			t.Fatal(err)
 		}
 		f := sixCalls(1000)
-		if !f.restoreCalls(t.Context(), store.Open(store.Config{Dir: dir}).Loader) || f.calls != 5 {
+		f.restoreCalls(store.Open(store.Config{Dir: dir}).Loader)
+		if f.calls != 5 {
 			t.Errorf("%d calls restored, want 4 of the first line and 1 of the last", f.calls)
 		}
 	})
@@ -192,7 +191,7 @@ func TestADayThatEndsWhileTheHandsLoadIsNotCountedForTheNext(t *testing.T) {
 			return read(since, each)
 		}
 		f := sixCalls(1000)
-		f.restoreCalls(t.Context(), loader)
+		f.restoreCalls(loader)
 		if f.callsDay != utcDay(midnight) || f.calls != 2 || f.tableCalls["t"] != 2 {
 			t.Errorf("%d calls on %s, want the new day's 2", f.calls, f.callsDay)
 		}
@@ -251,13 +250,14 @@ func startOnDatabase(t *testing.T, d *databaseStandIn, dailyCallCap int) (s *Ser
 	t.Cleanup(func() {
 		stop()
 		time.Sleep(48 * time.Hour)
+		synctest.Wait()
 		http.DefaultTransport = before
 	})
 	var mu sync.Mutex
 	var asked []time.Time
 	models := foldingModels()
 	models.seated = func() (client.Lineup, error) {
-		return client.Lineup{Seated: abc, TurnBudget: 45 * time.Second, CallsPerTurn: 6}, nil
+		return client.Lineup{Seated: abc, TurnBudget: 45 * time.Second, RequestsPerTurn: 6}, nil
 	}
 	models.decide = func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
 		mu.Lock()
@@ -305,8 +305,12 @@ func TestNoTurnStartsBeforeTheDatabaseHasNamedTodaysCalls(t *testing.T) {
 		if want := "gte.2026-11-12T23:59:00Z"; database.since != want {
 			t.Errorf("asked for the hands saved since %s, want %s", database.since, want)
 		}
-		if database.asked[1].Sub(database.asked[0]) != statsRetryEvery {
-			t.Errorf("tried again after %v, want %v", database.asked[1].Sub(database.asked[0]), statsRetryEvery)
+		var tries []time.Duration
+		for _, at := range database.asked[:min(3, len(database.asked))] {
+			tries = append(tries, at.Sub(noon))
+		}
+		if want := []time.Duration{0, 15 * time.Second, 30 * time.Second}; !slices.Equal(tries, want) {
+			t.Errorf("the first tries came after %v, want %v", tries, want)
 		}
 	})
 }
@@ -320,5 +324,131 @@ func TestWithTheLimitReachedBeforeTheRestartNoTurnStartsUntilTheNextUTCDay(t *te
 		if asked := turns(); len(asked) == 0 || asked[0].Before(midnight) || asked[0].After(midnight.Add(11*time.Second)) {
 			t.Errorf("turns at %v, want the first within 11 s after %v", asked, midnight)
 		}
+	})
+}
+
+func TestALoadThatFailsAfterSomeHandsAndIsTriedAgainCountsEachHandOnce(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		time.Sleep(time.Until(noon))
+		loader := loading(handAt("a", "t", noon, decidedAt(noon, 0, 1)))
+		read, tries := loader.new, 0
+		loader.new = func(since time.Time, each store.EachHand) error {
+			tries++
+			read(since, each)
+			if tries == 1 {
+				return errors.New("connection lost")
+			}
+			return nil
+		}
+		f := sixCalls(1000)
+		f.restoreCalls(loader)
+		if tries != 2 || f.calls != 2 || f.tableCalls["t"] != 2 {
+			t.Errorf("%d calls, %d at the table after %d tries; want 2 and 2 after 2", f.calls, f.tableCalls["t"], tries)
+		}
+	})
+}
+
+func playedTables(t *testing.T, s *Server) int {
+	t.Helper()
+	synctest.Wait()
+	n := 0
+	for _, update := range received(t, s.floor.hub.since(0, true, false)) {
+		n += len(update.Tables)
+	}
+	return n
+}
+
+func TestNoTableStartsWhileTheHandsFileCannotBeRead(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		dir := t.TempDir()
+		unreadable := filepath.Join(dir, "hands.jsonl")
+		if err := os.Mkdir(unreadable, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		ctx, stop := context.WithCancel(t.Context())
+		s := NewServer(Config{Tables: []tableConfig{{5, 10, 200, false}}, DailyCallCap: 1000, Pace: 1}, foldingModels(), store.Open(store.Config{Dir: dir}))
+		go s.play(ctx)
+		time.Sleep(time.Minute - time.Second)
+		if n := playedTables(t, s); n != 0 {
+			t.Errorf("%d tables started on a file that can't be read", n)
+		}
+		if err := os.Remove(unreadable); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(statsRetryEvery)
+		if n := playedTables(t, s); n != 1 {
+			t.Errorf("%d tables started once the file could be read, want 1", n)
+		}
+		stop()
+		time.Sleep(time.Hour)
+	})
+}
+
+func TestTheStatisticsAreSentWhileTheCountCannotBeRead(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		loader := loading(statsHands(t)...)
+		read, began := loader.new, time.Now()
+		loader.new = func(since time.Time, each store.EachHand) error {
+			if time.Since(began) < time.Minute {
+				return errors.New("database unavailable")
+			}
+			return read(since, each)
+		}
+		ctx, stop := context.WithCancel(t.Context())
+		s := NewServer(Config{Tables: []tableConfig{{5, 10, 200, false}}, DailyCallCap: 1000, Pace: 1}, foldingModels(), store.Store{Saver: &fakeSaver{}, Loader: loader})
+		go s.play(ctx)
+		time.Sleep(time.Minute - time.Second)
+		synctest.Wait()
+		if _, sent := fullStats(t, s.stats); sent.Scope.Hands != 5 {
+			t.Errorf("the statistics on the stream hold %d hands, want 5", sent.Scope.Hands)
+		}
+		stop()
+		time.Sleep(time.Hour)
+	})
+}
+
+func TestAnEngineBesideAServiceWithOnlyTheOldFieldSeatsNobodyUntilTheNewFieldComes(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		defer func(network http.RoundTripper) { http.DefaultTransport = network }(http.DefaultTransport)
+		began := time.Now()
+		var mu sync.Mutex
+		asked := map[string]int{}
+		http.DefaultTransport = answeredHere{http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			mu.Lock()
+			defer mu.Unlock()
+			asked[r.URL.Path]++
+			rules := `"calls_per_turn":2`
+			if time.Since(began) >= time.Minute {
+				rules += `,"requests_per_turn":6`
+			}
+			switch r.URL.Path {
+			case "/models":
+				fmt.Fprintf(w, `{"seated":["A","B","C"],"turn_budget_s":45,%s}`, rules)
+			case "/decide":
+				fmt.Fprint(w, `{"action":"FOLD","status":"ok","attempts":[{"attempt":1}]}`)
+			default:
+				fmt.Fprint(w, `{}`)
+			}
+		})}
+		requests := func(path string) int {
+			mu.Lock()
+			defer mu.Unlock()
+			return asked[path]
+		}
+		ctx, stop := context.WithCancel(t.Context())
+		s := NewServer(Config{Tables: []tableConfig{{5, 10, 200, false}}, DailyCallCap: 1000, Pace: 1}, client.Client{URL: "http://models.test"}, store.Open(store.Config{Dir: t.TempDir()}))
+		go s.play(ctx)
+		time.Sleep(time.Minute - time.Second)
+		if n := playedTables(t, s); n != 0 || s.tables[0].seated != nil || requests("/models") != 12 || requests("/decide") != 0 {
+			t.Errorf("beside the old service: %d tables, %v seated, asked %d times, %d turns; want nobody seated and 12 questions", n, s.tables[0].seated, requests("/models"), requests("/decide"))
+		}
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		if s.floor.lineup.RequestsPerTurn != 6 || requests("/decide") == 0 {
+			t.Errorf("beside the new service: %d requests a turn and %d turns; want 6 and some", s.floor.lineup.RequestsPerTurn, requests("/decide"))
+		}
+		stop()
+		time.Sleep(time.Hour)
+		synctest.Wait()
 	})
 }

@@ -41,7 +41,7 @@ func (t *Table) playTurn(day string) {
 	time.Sleep(t.floor.paced(thinkingDuration) - time.Since(start))
 
 	saved := t.recorder.recordDecision(t.gs, turn)
-	t.floor.settle(day, t.cfg.key(), saved.Requests(t.floor.lineup.CallsPerTurn))
+	t.floor.settle(day, t.cfg.key(), saved.Requests(t.floor.lineup.RequestsPerTurn))
 	reason := t.publishMove(turn)
 
 	reasoning := time.Duration(len(reason))*25*time.Millisecond + 200*time.Millisecond

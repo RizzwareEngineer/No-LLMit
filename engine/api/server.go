@@ -85,9 +85,7 @@ func (s *Server) play(ctx context.Context) {
 		t.seatLineup(seated)
 	}
 	go s.stats.run(ctx, seated)
-	if !s.floor.restoreCalls(ctx, s.stats.saved) {
-		return
-	}
+	s.floor.restoreCalls(s.stats.saved)
 	for _, t := range s.tables {
 		go t.Run(ctx)
 	}

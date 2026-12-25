@@ -73,7 +73,7 @@ func TestEveryWaitOfATableLastsAsLongAsItShould(t *testing.T) {
 			return &r, nil
 		}
 		f := newFloor(Config{DailyCallCap: 1000, Pace: 0.6, OpenHour: 9, CloseHour: 21, Zone: newYork(t)}, fakeModels{decide: decide}, &fakeSaver{fails: 1})
-		f.lineup = client.Lineup{CallsPerTurn: 2}
+		f.lineup = client.Lineup{RequestsPerTurn: 2}
 		f.onSaved = func(history.HandRecord) {}
 		tbl := NewTable(f, tableConfig{5, 10, 100, false}, 0)
 		tbl.seatLineup(abc)

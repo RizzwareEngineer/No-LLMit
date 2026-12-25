@@ -119,6 +119,17 @@ func TestWithoutAnAddressHandsGoIntoTheFolderAndTheWaitlistStaysInMemory(t *test
 	}
 }
 
+func TestAHandsFileThatCannotBeReadIsAnErrorNotAnEmptyDay(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "hands.jsonl"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	saved := Open(Config{Dir: dir}).Loader
+	if hands, err := collect(func(each EachHand) error { return saved.LoadNew(time.Time{}, each) }); err == nil || len(hands) != 0 {
+		t.Errorf("%d hands and %v, want an error", len(hands), err)
+	}
+}
+
 func TestAFailureNeverShowsTheKey(t *testing.T) {
 	refusing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnauthorized) }))
 	defer refusing.Close()
