@@ -26,7 +26,7 @@ Cloud environment for cloud jobs: the one named in Facts about this Mac; its id 
 Never without David's yes: production settings of the engine and model service (`TABLES`, `DAILY_CALL_CAP`, `TABLE_OPEN_HOUR`, `TABLE_CLOSE_HOUR`, `LLM_PROVIDER`, `LINEUP`), `supabase/migrations/`, frozen values.
 
 ## Frozen values
-Listed in `.github/locked-values.json`. A pull request changing one fails unless the owner adds the label `locks-changed`.
+Listed in `.github/locked-values.json`, with the files that are or steer a check. A pull request that changes one of either, deletes a test file, or adds a marker that skips a test or quiets a linter fails unless the owner adds the label `locks-changed`.
 
 ## Big changes
 The groundbreaking list in `tier.ts`, the saved hand record or dataset format, the model roster in `llm/registry.py`.

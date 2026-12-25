@@ -1,10 +1,14 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { appendFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 export const MANIFEST = '.github/locked-values.json';
 export const UNLOCK_LABEL = 'locks-changed';
 export const ASK_THE_OWNER = `ask the owner to add the label ${UNLOCK_LABEL}`;
+
+const SUMMARY_LIMIT = 200_000;
 
 const STRING_RULES = {
   python: { quotes: ['"""', "'''", '"', "'"], comment: '#' },
@@ -15,7 +19,7 @@ const STRING_RULES = {
 export function languageOf(path) {
   if (path.endsWith('.py')) return 'python';
   if (path.endsWith('.go')) return 'go';
-  if (/\.(ts|tsx|js|mjs|cjs)$/.test(path)) return 'script';
+  if (/\.[cm]?[jt]sx?$/.test(path)) return 'script';
   return null;
 }
 
@@ -150,11 +154,11 @@ function entriesOf(manifestText) {
   return manifest.locked.flatMap(entry => entry.whole ? [{ path: entry.path, name: null }] : entry.names.map(name => ({ path: entry.path, name })));
 }
 
-export function lockedChanges({ manifestAtBase, manifestAtHead, readBase, readHead }) {
+export function lockedChanges({ manifestAtBase, manifestAtHead, manifestToday = manifestAtBase, readBase, readHead, readToday = readBase }) {
   const changes = [];
   if (manifestAtBase !== manifestAtHead) changes.push({ path: MANIFEST, name: '(whole file)', old: manifestAtBase, new: manifestAtHead });
   const seen = new Set();
-  for (const { path, name } of [...entriesOf(manifestAtBase), ...entriesOf(manifestAtHead)]) {
+  for (const { path, name } of [...entriesOf(manifestToday), ...(manifestAtBase === manifestAtHead ? [] : entriesOf(manifestAtHead))]) {
     const id = `${path}\0${name}`;
     if (seen.has(id) || path === MANIFEST) continue;
     seen.add(id);
@@ -162,9 +166,133 @@ export function lockedChanges({ manifestAtBase, manifestAtHead, readBase, readHe
     const old = name === null ? before : definitionOf(path, before, name);
     const now = name === null ? after : definitionOf(path, after, name);
     if (old !== now) changes.push({ path, name: name ?? '(whole file)', old, new: now });
-    if (old === null && now === null) changes.push({ path, name: name ?? '(whole file)', old, new: now, missing: true });
+    const today = () => name === null ? readToday(path) : definitionOf(path, readToday(path), name);
+    if (old === null && now === null && today() === null) changes.push({ path, name: name ?? '(whole file)', old, new: now, missing: true });
   }
   return changes;
+}
+
+const TEST_FILES = [
+  /^engine\/(?!(?:.*\/)?(?:testdata|vendor|[._][^/]*)\/)(?:.*\/)?[^._/][^/]*(?<!_(?:aix|android|darwin|dragonfly|freebsd|illumos|ios|js|netbsd|openbsd|plan9|solaris|wasip1|windows|386|arm|arm64|loong64|mips\w*|ppc64\w*|riscv64|s390x|wasm))_test\.go$/,
+  /^llm\/(?:.*\/)?(?:test_[^/]*|[^/]*_test)\.py$/,
+  /^dataset\/tests\/(?:.*\/)?(?:test_[^/]*|[^/]*_test)\.py$/,
+  /^web\/src\/.*\.test\.ts$/,
+  /^web\/tests\/.*\.(?:test|spec)\.[cm]?[jt]sx?$/,
+  /^web\/tests\/proof\/run\.ts$/,
+  /^scripts\/[^/]*\.test\.mjs$/,
+];
+
+export const isTestFile = path => TEST_FILES.some(pattern => pattern.test(path));
+
+const TEST_NAMES = {
+  go: /^func ((?:Test|Fuzz|Example)\w*)\(/gm,
+  python: /^\s*(?:async\s+)?def (test\w*)\(/gm,
+  script: /\b(?:it|test)(?:\.\w+)*\(\s*(['"`](?:\\.|[^\\])*?['"`])\s*,|\)\((['"`].*?['"`]),/g,
+};
+
+const LEAVES_OUT = {
+  go: [/\.Skip(?:f|Now)?\(.*/g, /^\s*\/\/(?:go:build| ?\+build)\b.*/gm],
+  python: [
+    /\b(?:pytest|mark|unittest|node)\.(?:skip|exit|network)\b.*/g,
+    /\b(?:skipif|xfail|importorskip|SkipTest|skipTest|skipIf|skipUnless|expectedFailure|collect_ignore\w*)\b.*/g,
+    /\b(?:from|import)\b.*\bskip\b.*/g,
+    /\b__test__\s*=.*/g,
+    /\bdef pytest_(?!addoption\b)\w+.*/g,
+  ],
+  script: [
+    /(?:\.|\[\s*['"`])(?:skip|only|todo|fixme|skipIf|runIf)\b['"`\]]*\s*[.(].*/g,
+    /\b(?:it|test|describe|suite|bench)(?:\.\w+)*\.(?:skip|only|todo|fixme|skipIf|runIf|fails?)\b(?!['"`\]]*\s*[.(]).*/g,
+    /\b(?:it|test|describe|suite)(?:\.\w+)*\.fails?\s*[.(].*/g,
+    /\b(?:it|test|describe|suite)(?:\.\w+)*\(\s*(['"`])(?:\\.|(?!\1)[^\\])*\1\s*,\s*\{[^{}]*?\b(?:skip|only|todo|fails)\b\s*(?:[,}]|:(?!\s*false\b)).*/g,
+  ],
+};
+
+const QUIETS = {
+  go: [/\bnolint\b.*/g, /\blint:(?:file-)?ignore\b.*/g],
+  python: [/#.*?\bnoqa\b.*/gi, /#\s*type:\s*ignore\b.*/g, /#\s*(?:pyright|ruff|mypy)\s*:.*/g, /\bno_type_check\w*\b.*/g],
+  script: [/\beslint-disable\b.*/g, /\/\*\s*eslint\s.*/g, /@ts-(?:ignore|expect-error|nocheck)\b.*/g],
+};
+
+const MARKERS = [
+  { reason: 'adds a marker that leaves tests out', patterns: LEAVES_OUT },
+  { reason: 'adds a marker that quiets a linter or type checker', patterns: QUIETS },
+];
+
+function* linesMatching(text, patterns) {
+  for (const pattern of patterns) {
+    for (const { 0: match, index } of text.matchAll(pattern)) {
+      const leading = match.length - match.trimStart().length;
+      yield { marker: match.trim().replace(/\s*\*\/.*$/, ''), at: index + leading };
+    }
+  }
+}
+
+function countBy(items) {
+  const counts = new Map();
+  for (const item of items) counts.set(item, (counts.get(item) ?? 0) + 1);
+  return counts;
+}
+
+function markersAdded(files, { reason, patterns }) {
+  const markersIn = (path, text) => languageOf(path) && text !== null ? [...linesMatching(text, patterns[languageOf(path)])] : [];
+  const sides = files.map(f => ({ path: f.path, text: f.new, before: markersIn(f.oldPath, f.old), after: markersIn(f.path, f.new) }));
+  const before = countBy(sides.flatMap(s => s.before.map(m => m.marker)));
+  const after = countBy(sides.flatMap(s => s.after.map(m => m.marker)));
+  const reported = new Map();
+  return sides.flatMap(side => {
+    const own = countBy(side.before.map(m => m.marker));
+    return side.after.flatMap(({ marker, at }) => {
+      if ((own.get(marker) ?? 0) > 0) { own.set(marker, own.get(marker) - 1); return []; }
+      const known = (before.get(marker) ?? 0) + (reported.get(marker) ?? 0);
+      if (after.get(marker) <= known) return [];
+      reported.set(marker, (reported.get(marker) ?? 0) + 1);
+      return [{ path: side.path, reason: `line ${side.text.slice(0, at).split('\n').length} ${reason}: ${marker}` }];
+    });
+  });
+}
+
+function testNamesIn(path, text) {
+  if (text === null || !isTestFile(path)) return [];
+  return [...text.matchAll(TEST_NAMES[languageOf(path)])].map(m => m[1] ?? m[2]);
+}
+
+function testFilesDeleted(files) {
+  const left = countBy(files.flatMap(f => testNamesIn(f.path, f.new)));
+  for (const f of files) {
+    if (f.new === null) continue;
+    for (const name of testNamesIn(f.oldPath, f.old)) if (left.get(name) > 0) left.set(name, left.get(name) - 1);
+  }
+  return files.filter(f => f.old !== null && isTestFile(f.oldPath) && !testNamesIn(f.path, f.new).length).flatMap(f => {
+    const names = testNamesIn(f.oldPath, f.old);
+    const gone = names.filter(name => {
+      const count = left.get(name) ?? 0;
+      left.set(name, count - 1);
+      return count <= 0;
+    });
+    if (names.length ? !gone.length : f.new !== null && isTestFile(f.path)) return [];
+    const where = f.new === null ? 'this test file is deleted' : isTestFile(f.path) ? 'this test file holds no test any more' : `this test file becomes ${shownPath(f.path)}, which no test runner reads`;
+    return [{ path: f.oldPath, reason: gone.length ? `${where}, and these tests are in no other test file of the pull request: ${gone.join(', ')}` : where }];
+  });
+}
+
+function coveredBy(entry, path) {
+  if (entry.endsWith('/')) return path.startsWith(entry);
+  const pattern = new RegExp(`^${entry.split('*').map(part => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('[^/]*')}$`);
+  return pattern.test(entry.includes('/') ? path : path.slice(path.lastIndexOf('/') + 1));
+}
+
+function checksTouched(manifestText, files) {
+  const { checks = [], locked } = JSON.parse(manifestText ?? '{"locked":[]}');
+  const lockedWhole = new Set(locked.filter(entry => entry.whole).map(entry => entry.path));
+  const isCheck = path => !lockedWhole.has(path) && checks.some(entry => coveredBy(entry, path));
+  return files.flatMap(f => {
+    const verbs = f.old === null ? [[f.path, 'added']] : f.new === null ? [[f.oldPath, 'deleted']] : f.oldPath === f.path ? [[f.path, 'changed']] : [[f.oldPath, `moved to ${shownPath(f.path)}`], [f.path, `moved here from ${shownPath(f.oldPath)}`]];
+    return verbs.filter(([path]) => isCheck(path)).map(([path, verb]) => ({ path, reason: `this file is a check or steers one, and it is ${verb}` }));
+  });
+}
+
+export function checksWeakened({ manifest, files }) {
+  return [...checksTouched(manifest, files), ...testFilesDeleted(files), ...MARKERS.flatMap(kind => markersAdded(files, kind))];
 }
 
 export function verdict(changes, { labels, labelledBy, owner }) {
@@ -186,9 +314,15 @@ function changedLines(a, b) {
   return { old: x.filter((_, i) => !keptOld.has(i)), new: y.filter((_, j) => !keptNew.has(j)) };
 }
 
+const shownPath = path => /[\p{C}\p{Zl}\p{Zp}]/u.test(path) ? JSON.stringify(path).replace(/[\p{C}\p{Zl}\p{Zp}]/gu, c => `\\u{${c.codePointAt(0).toString(16)}}`) : path;
+
 export function report(changes, result) {
   const out = [];
   for (const c of changes) {
+    if (c.reason) {
+      out.push(`check weakened: ${shownPath(c.path)}`, `  ${c.reason}`);
+      continue;
+    }
     const whole = c.name === '(whole file)';
     const absent = whole ? '(no such file)' : '(not defined)';
     const shown =
@@ -203,29 +337,65 @@ export function report(changes, result) {
     if (result.labelled && !result.byOwner) out.push(`the label ${UNLOCK_LABEL} was not added by the owner`);
     out.push(ASK_THE_OWNER);
   } else if (changes.length) out.push(`label ${UNLOCK_LABEL} present: these changes are unlocked`);
-  else out.push('no locked value changed');
+  else out.push('no locked value changed and no check weakened');
   return out.join('\n');
 }
 
+function git(...args) {
+  return execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 28 });
+}
+
 function gitShow(rev, path) {
-  try { return execFileSync('git', ['show', `${rev}:${path}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 28 }); } catch { return null; }
+  try { return git('show', `${rev}:${path}`); } catch (error) {
+    if (error.status === 128) return null;
+    throw error;
+  }
+}
+
+function changedFiles(base, head) {
+  const fields = git('diff', '--raw', '-z', '--no-abbrev', '--no-ext-diff', '-M', '-l0', base, head).split('\0');
+  const files = [];
+  for (let i = 0; i + 1 < fields.length;) {
+    const [oldMode, newMode, oldBlob, newBlob, status] = fields[i++].slice(1).split(' ');
+    const oldPath = fields[i++];
+    const path = status.startsWith('R') ? fields[i++] : oldPath;
+    const read = (name, mode, blob) => !mode.startsWith('100') ? null : languageOf(name) ? git('cat-file', 'blob', blob) : '';
+    files.push({ oldPath, path, old: read(oldPath, oldMode, oldBlob), new: read(path, newMode, newBlob) });
+  }
+  return files;
+}
+
+function summary(text) {
+  const shown = text.length > SUMMARY_LIMIT ? `${text.slice(0, SUMMARY_LIMIT)}\n(cut here; the log of the job has the rest)` : text;
+  const fence = '`'.repeat(Math.max(3, ...(shown.match(/`+/g) ?? []).map(run => run.length + 1)));
+  return `${fence}text\n${shown}\n${fence}\n`;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const head = process.env.HEAD_SHA || 'HEAD';
   if (!process.env.BASE_SHA) { console.log('BASE_SHA is not set'); process.exit(2); }
-  const base = execFileSync('git', ['merge-base', process.env.BASE_SHA, head], { encoding: 'utf8' }).trim();
-  const changes = lockedChanges({
-    manifestAtBase: gitShow(base, MANIFEST),
-    manifestAtHead: gitShow(head, MANIFEST),
-    readBase: p => gitShow(base, p),
-    readHead: p => gitShow(head, p),
-  });
+  const head = git('rev-parse', '--verify', `${process.env.HEAD_SHA || 'HEAD'}^{commit}`).trim();
+  const today = git('rev-parse', '--verify', `${process.env.RULES_REV || process.env.BASE_SHA}^{commit}`).trim();
+  const base = git('merge-base', head, process.env.BASE_SHA, today).trim();
+  const manifestToday = gitShow(today, MANIFEST);
+  const changes = [
+    ...lockedChanges({
+      manifestAtBase: gitShow(base, MANIFEST),
+      manifestAtHead: gitShow(head, MANIFEST),
+      manifestToday,
+      readBase: p => gitShow(base, p),
+      readHead: p => gitShow(head, p),
+      readToday: p => gitShow(today, p),
+    }),
+    ...checksWeakened({ manifest: manifestToday, files: changedFiles(base, head) }),
+  ];
   const result = verdict(changes, {
     labels: JSON.parse(process.env.PR_LABELS || '[]'),
     labelledBy: process.env.LABELLED_BY === undefined ? undefined : process.env.LABELLED_BY,
     owner: process.env.OWNER,
   });
-  console.log(report(changes, result));
+  const text = `read commit ${head}, compared with ${base}, judged by the list of ${today}\n${report(changes, result)}`;
+  const pause = randomUUID();
+  console.log(process.env.GITHUB_ACTIONS ? `::stop-commands::${pause}\n${text}\n::${pause}::` : text);
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary(text));
   process.exit(result.ok ? 0 : 1);
 }

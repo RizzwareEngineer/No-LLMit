@@ -1,0 +1,43 @@
+name: Guard
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+
+concurrency:
+  group: guard-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: No locked value changed and no check weakened, unless the owner added the label locks-changed
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RULES_REV: HEAD
+          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          OWNER: ${{ github.repository_owner }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git fetch --no-tags --no-recurse-submodules origin "$BASE_SHA" "$HEAD_SHA"
+          LABELLED_BY=""
+          case "$PR_LABELS" in
+            *'"locks-changed"'*) LABELLED_BY="$(gh api --paginate "repos/$REPO/issues/$PR_NUMBER/events" --jq '.[] | select(.event == "labeled" and .label.name == "locks-changed") | .actor.login' | tail -n 1)" ;;
+          esac
+          export LABELLED_BY
+          node scripts/locked-values.mjs

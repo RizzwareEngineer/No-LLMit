@@ -1,10 +1,18 @@
 {
+  "checks": [
+    ".github/workflows/", ".github/actions/", "web/tests/proof/compare.ts", "web/tests/proof/config.ts", "web/tests/proof/tier-check.ts",
+    "Makefile", "scripts/gate.sh", "scripts/no-new-comments.mjs", "scripts/smoke.sh", "scripts/fail-then-pass.mjs", "web/src/lib/tier.ts",
+    "eslint.config.*", "vitest.config.*", "vitest.workspace.*", "vite.config.*", "playwright.config.*", "tsconfig*.json", ".npmrc",
+    "ruff.toml", ".ruff.toml", "pyrightconfig.json", "pyproject.toml", "setup.cfg", "tox.ini", "pytest.ini", ".pytest.ini", "pytest.toml", ".pytest.toml", "requirements-dev.txt",
+    "staticcheck.conf", ".gremlins.yaml", "engine/go.mod", "go.work", "web/package.json"
+  ],
   "locked": [
     { "path": "llm/providers/openrouter.py", "names": ["TEMPERATURE", "MAX_TOKENS", "REASONING_TOKENS"] },
     { "path": "llm/registry.py", "names": ["MODELS", "SEATS", "DEFAULT_LINEUP"] },
     { "path": "llm/prompts.py", "names": ["system_prompt", "STREET_TITLES", "_n", "_bb", "_stack", "_player", "render_legal_actions", "render_user_prompt", "render_retry_prompt", "prompt_version"] },
     { "path": "llm/parsing.py", "names": ["MAX_REPLY", "MAX_VALUE", "MAX_AMOUNT", "NO_ACTION", "ONLY_THE_MOVE", "ONE_ACTION", "TOO_LONG", "NO_SIZE", "ONE_NUMBER", "NOT_CHIPS", "TWO_SIZES", "JOINERS", "ALL_IN", "SIZE", "ANY_NUMBER", "OPEN", "NOTE", "END", "LABEL_RE", "ACTION_RE", "AMOUNT_RE", "AMOUNT_ALL_IN_RE", "INLINE_REASON_RE", "INLINE_AMOUNT_RE", "INVISIBLE", "strip_markdown", "_move", "_size", "_text", "_reason_lines", "parse_response"] },
     { "path": "engine/api/table.go", "names": ["defaultTables", "defaultDailyCallCap"] },
+    { "path": "dataset/tests/conftest.py", "names": ["database", "is_local"] },
     { "path": "scripts/locked-values.mjs", "whole": true },
     { "path": ".github/workflows/locked-values.yml", "whole": true },
     { "path": ".github/locked-values.json", "whole": true }
