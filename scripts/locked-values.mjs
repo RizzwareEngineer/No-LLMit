@@ -172,38 +172,37 @@ export function lockedChanges({ manifestAtBase, manifestAtHead, manifestToday = 
   return changes;
 }
 
+const PYTEST_SKIPS = String.raw`(?!(?:.*\/)?(?:\.[^/]*|[^/]*\.egg|_darcs|\{arch\}|build|CVS|dist|node_modules|venv|__pycache__)\/)`;
+
 const TEST_FILES = [
   /^engine\/(?!(?:.*\/)?(?:testdata|vendor|[._][^/]*)\/)(?:.*\/)?[^._/][^/]*(?<!_(?:aix|android|darwin|dragonfly|freebsd|illumos|ios|js|netbsd|openbsd|plan9|solaris|wasip1|windows|386|arm|arm64|loong64|mips\w*|ppc64\w*|riscv64|s390x|wasm))_test\.go$/,
-  /^llm\/(?:.*\/)?(?:test_[^/]*|[^/]*_test)\.py$/,
-  /^dataset\/tests\/(?:.*\/)?(?:test_[^/]*|[^/]*_test)\.py$/,
-  /^web\/src\/.*\.test\.ts$/,
-  /^web\/tests\/.*\.(?:test|spec)\.[cm]?[jt]sx?$/,
+  new RegExp(String.raw`^(?:llm|dataset\/tests)\/${PYTEST_SKIPS}(?:.*\/)?(?:test_[^/]*|[^/]*_test)\.py$`),
+  /^web\/src\/(?!(?:.*\/)?node_modules\/).*\.test\.ts$/,
+  /^web\/tests\/(?!(?:.*\/)?node_modules\/).*\.(?:test|spec)\.[cm]?[jt]sx?$/,
   /^web\/tests\/proof\/run\.ts$/,
-  /^scripts\/[^/]*\.test\.mjs$/,
+  /^scripts\/[^./][^/]*\.test\.mjs$/,
 ];
 
 export const isTestFile = path => TEST_FILES.some(pattern => pattern.test(path));
 
-const TEST_NAMES = {
-  go: /^func ((?:Test|Fuzz|Example)\w*)\(/gm,
-  python: /^\s*(?:async\s+)?def (test\w*)\(/gm,
-  script: /\b(?:it|test)(?:\.\w+)*\(\s*(['"`](?:\\.|[^\\])*?['"`])\s*,|\)\((['"`].*?['"`]),/g,
-};
-
 const LEAVES_OUT = {
-  go: [/\.Skip(?:f|Now)?\(.*/g, /^\s*\/\/(?:go:build| ?\+build)\b.*/gm],
+  go: [/\.\s*Skip(?:f|Now)?\b.*/g, /^\s*\/\/(?:go:build| ?\+build)\b.*/gm, /\bos\s*\.\s*Exit\b.*/g, /\bfunc\s+TestMain\b.*/g],
   python: [
-    /\b(?:pytest|mark|unittest|node)\.(?:skip|exit|network)\b.*/g,
+    /\.\s*skip\b.*/g,
+    /\b(?:pytest|mark)\s*\.\s*(?:exit|network)\b.*/g,
     /\b(?:skipif|xfail|importorskip|SkipTest|skipTest|skipIf|skipUnless|expectedFailure|collect_ignore\w*)\b.*/g,
-    /\b(?:from|import)\b.*\bskip\b.*/g,
+    /\bimport\b.*\b(?:pytest|unittest)\s+as\b.*|=\s*(?:pytest|unittest)\s*$/gm,
+    /\bfrom\s+_?(?:pytest|unittest)[\w.]*\s+import\s*(?:\([^)]*?|[^\n(]*?)(?:\*|\b(?:skip|exit|mark)\b).*/g,
     /\b__test__\s*=.*/g,
     /\bdef pytest_(?!addoption\b)\w+.*/g,
+    /\b(?:_exit|sys\s*\.\s*exit)\b.*/g,
   ],
   script: [
     /(?:\.|\[\s*['"`])(?:skip|only|todo|fixme|skipIf|runIf)\b['"`\]]*\s*[.(].*/g,
     /\b(?:it|test|describe|suite|bench)(?:\.\w+)*\.(?:skip|only|todo|fixme|skipIf|runIf|fails?)\b(?!['"`\]]*\s*[.(]).*/g,
     /\b(?:it|test|describe|suite)(?:\.\w+)*\.fails?\s*[.(].*/g,
     /\b(?:it|test|describe|suite)(?:\.\w+)*\(\s*(['"`])(?:\\.|(?!\1)[^\\])*\1\s*,\s*\{[^{}]*?\b(?:skip|only|todo|fails)\b\s*(?:[,}]|:(?!\s*false\b)).*/g,
+    /\bprocess\s*\.\s*exit\b.*/g,
   ],
 };
 
@@ -213,69 +212,44 @@ const QUIETS = {
   script: [/\beslint-disable\b.*/g, /\/\*\s*eslint\s.*/g, /@ts-(?:ignore|expect-error|nocheck)\b.*/g],
 };
 
+const isConftest = path => /(^|\/)conftest\.py$/.test(path);
+const isTestCode = path => isTestFile(path) || isConftest(path) || /^(llm|dataset|web)\/tests\//.test(path);
+
 const MARKERS = [
-  { reason: 'adds a marker that leaves tests out', patterns: LEAVES_OUT },
-  { reason: 'adds a marker that quiets a linter or type checker', patterns: QUIETS },
+  { reason: 'adds a marker that leaves tests out', patterns: path => isTestCode(path) ? [...LEAVES_OUT[languageOf(path)] ?? [], ...isConftest(path) ? [/\bSystemExit\b.*|(?<![.\w])(?:exit|quit)\s*\(.*/g] : []] : [] },
+  { reason: 'adds a marker that quiets a linter or type checker', patterns: path => QUIETS[languageOf(path)] ?? [] },
 ];
 
-function* linesMatching(text, patterns) {
-  for (const pattern of patterns) {
-    for (const { 0: match, index } of text.matchAll(pattern)) {
-      const leading = match.length - match.trimStart().length;
-      yield { marker: match.trim().replace(/\s*\*\/.*$/, ''), at: index + leading };
-    }
-  }
-}
-
-function countBy(items) {
-  const counts = new Map();
-  for (const item of items) counts.set(item, (counts.get(item) ?? 0) + 1);
-  return counts;
+function markersIn(text, patterns) {
+  return patterns.flatMap(pattern => [...(text ?? '').matchAll(pattern)].map(({ 0: match, index }) => ({
+    marker: match.trim().replace(/\s*\*\/.*$/, '').replace(/\s+/g, ' '),
+    at: index + match.search(/\S/),
+  })));
 }
 
 function markersAdded(files, { reason, patterns }) {
-  const markersIn = (path, text) => languageOf(path) && text !== null ? [...linesMatching(text, patterns[languageOf(path)])] : [];
-  const sides = files.map(f => ({ path: f.path, text: f.new, before: markersIn(f.oldPath, f.old), after: markersIn(f.path, f.new) }));
-  const before = countBy(sides.flatMap(s => s.before.map(m => m.marker)));
-  const after = countBy(sides.flatMap(s => s.after.map(m => m.marker)));
-  const reported = new Map();
-  return sides.flatMap(side => {
-    const own = countBy(side.before.map(m => m.marker));
-    return side.after.flatMap(({ marker, at }) => {
-      if ((own.get(marker) ?? 0) > 0) { own.set(marker, own.get(marker) - 1); return []; }
-      const known = (before.get(marker) ?? 0) + (reported.get(marker) ?? 0);
-      if (after.get(marker) <= known) return [];
-      reported.set(marker, (reported.get(marker) ?? 0) + 1);
-      return [{ path: side.path, reason: `line ${side.text.slice(0, at).split('\n').length} ${reason}: ${marker}` }];
-    });
+  return files.flatMap(f => {
+    const before = markersIn(f.old, patterns(f.oldPath)).map(m => m.marker);
+    return markersIn(f.new, patterns(f.path)).filter(({ marker }) => {
+      const known = before.indexOf(marker);
+      if (known >= 0) before.splice(known, 1);
+      return known < 0;
+    }).map(({ marker, at }) => ({ path: f.path, reason: `line ${f.new.slice(0, at).split('\n').length} ${reason}: ${marker}` }));
   });
-}
-
-function testNamesIn(path, text) {
-  if (text === null || !isTestFile(path)) return [];
-  return [...text.matchAll(TEST_NAMES[languageOf(path)])].map(m => m[1] ?? m[2]);
 }
 
 function testFilesDeleted(files) {
-  const left = countBy(files.flatMap(f => testNamesIn(f.path, f.new)));
-  for (const f of files) {
-    if (f.new === null) continue;
-    for (const name of testNamesIn(f.oldPath, f.old)) if (left.get(name) > 0) left.set(name, left.get(name) - 1);
-  }
-  return files.filter(f => f.old !== null && isTestFile(f.oldPath) && !testNamesIn(f.path, f.new).length).flatMap(f => {
-    const names = testNamesIn(f.oldPath, f.old);
-    const gone = names.filter(name => {
-      const count = left.get(name) ?? 0;
-      left.set(name, count - 1);
-      return count <= 0;
-    });
-    if (names.length ? !gone.length : f.new !== null && isTestFile(f.path)) return [];
-    const where = f.new === null ? 'this test file is deleted' : isTestFile(f.path) ? 'this test file holds no test any more' : `this test file becomes ${shownPath(f.path)}, which no test runner reads`;
-    return [{ path: f.oldPath, reason: gone.length ? `${where}, and these tests are in no other test file of the pull request: ${gone.join(', ')}` : where }];
-  });
+  return files.filter(f => f.old !== null && isTestFile(f.oldPath) && (!f.new?.trim() || !isTestFile(f.path))).map(f => ({
+    path: f.oldPath,
+    reason: f.new === null ? 'this test file is deleted' : isTestFile(f.path) ? 'this test file is empty now' : `this test file becomes ${shownPath(f.path)}, which no test runner reads`,
+  }));
 }
 
-function coveredBy(entry, path) {
+function linksAdded(files) {
+  return files.filter(f => f.isLink && /^(engine|llm|dataset|web|scripts)\//.test(f.path)).map(f => ({ path: f.path, reason: 'this is a new symbolic link where a test runner or linter reads' }));
+}
+
+export function coveredBy(entry, path) {
   if (entry.endsWith('/')) return path.startsWith(entry);
   const pattern = new RegExp(`^${entry.split('*').map(part => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('[^/]*')}$`);
   return pattern.test(entry.includes('/') ? path : path.slice(path.lastIndexOf('/') + 1));
@@ -291,8 +265,8 @@ function checksTouched(manifestText, files) {
   });
 }
 
-export function checksWeakened({ manifest, files }) {
-  return [...checksTouched(manifest, files), ...testFilesDeleted(files), ...MARKERS.flatMap(kind => markersAdded(files, kind))];
+function checksChanged(manifest, files) {
+  return [...checksTouched(manifest, files), ...testFilesDeleted(files), ...linksAdded(files), ...MARKERS.flatMap(kind => markersAdded(files, kind))];
 }
 
 export function verdict(changes, { labels, labelledBy, owner }) {
@@ -320,7 +294,7 @@ export function report(changes, result) {
   const out = [];
   for (const c of changes) {
     if (c.reason) {
-      out.push(`check weakened: ${shownPath(c.path)}`, `  ${c.reason}`);
+      out.push(`check changed: ${shownPath(c.path)}`, `  ${c.reason}`);
       continue;
     }
     const whole = c.name === '(whole file)';
@@ -337,7 +311,7 @@ export function report(changes, result) {
     if (result.labelled && !result.byOwner) out.push(`the label ${UNLOCK_LABEL} was not added by the owner`);
     out.push(ASK_THE_OWNER);
   } else if (changes.length) out.push(`label ${UNLOCK_LABEL} present: these changes are unlocked`);
-  else out.push('no locked value changed and no check weakened');
+  else out.push('no locked value and no check changed');
   return out.join('\n');
 }
 
@@ -346,10 +320,7 @@ function git(...args) {
 }
 
 function gitShow(rev, path) {
-  try { return git('show', `${rev}:${path}`); } catch (error) {
-    if (error.status === 128) return null;
-    throw error;
-  }
+  return git('ls-tree', '--full-tree', rev, '--', path) ? git('show', `${rev}:${path}`) : null;
 }
 
 function changedFiles(base, head) {
@@ -360,7 +331,7 @@ function changedFiles(base, head) {
     const oldPath = fields[i++];
     const path = status.startsWith('R') ? fields[i++] : oldPath;
     const read = (name, mode, blob) => !mode.startsWith('100') ? null : languageOf(name) ? git('cat-file', 'blob', blob) : '';
-    files.push({ oldPath, path, old: read(oldPath, oldMode, oldBlob), new: read(path, newMode, newBlob) });
+    files.push({ oldPath, path, isLink: newMode === '120000', old: read(oldPath, oldMode, oldBlob), new: read(path, newMode, newBlob) });
   }
   return files;
 }
@@ -386,7 +357,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       readHead: p => gitShow(head, p),
       readToday: p => gitShow(today, p),
     }),
-    ...checksWeakened({ manifest: manifestToday, files: changedFiles(base, head) }),
+    ...checksChanged(manifestToday, changedFiles(base, head)),
   ];
   const result = verdict(changes, {
     labels: JSON.parse(process.env.PR_LABELS || '[]'),

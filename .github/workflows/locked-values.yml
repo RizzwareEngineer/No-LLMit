@@ -32,9 +32,10 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -o pipefail
           LABELLED_BY=""
           case "$PR_LABELS" in
-            *'"locks-changed"'*) LABELLED_BY="$(gh api --paginate "repos/$REPO/issues/$PR_NUMBER/events" --jq '.[] | select(.event == "labeled" and .label.name == "locks-changed") | .actor.login' | tail -n 1)" ;;
+            *'"locks-changed"'*) LABELLED_BY="$(gh api --paginate "repos/$REPO/issues/$PR_NUMBER/events" --jq '.[] | select((.event == "labeled" or .event == "unlabeled") and .label.name == "locks-changed") | if .event == "labeled" then .actor.login else "" end' | tail -n 1)" ;;
           esac
           export LABELLED_BY
           node scripts/locked-values.mjs

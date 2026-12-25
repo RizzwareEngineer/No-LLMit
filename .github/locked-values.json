@@ -1,10 +1,10 @@
 {
   "checks": [
     ".github/workflows/", ".github/actions/", "web/tests/proof/compare.ts", "web/tests/proof/config.ts", "web/tests/proof/tier-check.ts",
-    "Makefile", "scripts/gate.sh", "scripts/no-new-comments.mjs", "scripts/smoke.sh", "scripts/fail-then-pass.mjs", "web/src/lib/tier.ts",
+    "Makefile", "makefile", "GNUmakefile", "scripts/gate.sh", "scripts/no-new-comments.mjs", "scripts/smoke.sh", "scripts/fail-then-pass.mjs", "web/src/lib/tier.ts",
     "eslint.config.*", "vitest.config.*", "vitest.workspace.*", "vite.config.*", "playwright.config.*", "tsconfig*.json", ".npmrc",
-    "ruff.toml", ".ruff.toml", "pyrightconfig.json", "pyproject.toml", "setup.cfg", "tox.ini", "pytest.ini", ".pytest.ini", "pytest.toml", ".pytest.toml", "requirements-dev.txt",
-    "staticcheck.conf", ".gremlins.yaml", "engine/go.mod", "go.work", "web/package.json"
+    "ruff.toml", ".ruff.toml", "pyrightconfig.json", "pyproject.toml", "setup.cfg", "tox.ini", "pytest.ini", ".pytest.ini", "pytest.toml", ".pytest.toml", "requirements-dev.txt", "pyvenv.cfg", "uv.toml",
+    "staticcheck.conf", ".gremlins.yaml", "go.mod", "go.work", "web/package.json"
   ],
   "locked": [
     { "path": "llm/providers/openrouter.py", "names": ["TEMPERATURE", "MAX_TOKENS", "REASONING_TOKENS"] },
