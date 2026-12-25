@@ -104,11 +104,29 @@ func TestWithoutAnAddressHandsGoIntoTheFolderAndTheWaitlistStaysInMemory(t *test
 	if hands, err := collect(Open(Config{Dir: dir}).Loader.LoadAll); err != nil || len(hands) != 2 || !reflect.DeepEqual(hands[1], handOf("m1", "mock").Record) {
 		t.Errorf("a new start reads %+v, %v; want the mock hand too", hands, err)
 	}
-	if hands, err := collect(func(each EachHand) error { return s.Loader.LoadNew(time.Time{}, each) }); err != nil || len(hands) != 0 {
-		t.Errorf("a poll read %d hands from the files, %v; they are read once", len(hands), err)
+	late := handOf("late", "mock")
+	late.Record.EndedAt = time.Date(2026, 11, 13, 0, 0, 0, 0, time.UTC)
+	if err := s.Saver.Save(late); err != nil {
+		t.Error(err)
+	}
+	for since, want := range map[time.Time]int{{}: 3, late.Record.EndedAt: 1, late.Record.EndedAt.Add(1): 0} {
+		if hands, err := collect(func(each EachHand) error { return s.Loader.LoadNew(since, each) }); err != nil || len(hands) != want {
+			t.Errorf("%d hands ended since %v, %v; want %d", len(hands), since, err, want)
+		}
 	}
 	if n, err := Open(Config{Dir: dir}).Waitlist.Count(); err != nil || n != 0 {
 		t.Errorf("a new start counts %d on the waitlist, %v; want the list only in memory", n, err)
+	}
+}
+
+func TestAHandsFileThatCannotBeReadIsAnErrorNotAnEmptyDay(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "hands.jsonl"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	saved := Open(Config{Dir: dir}).Loader
+	if hands, err := collect(func(each EachHand) error { return saved.LoadNew(time.Time{}, each) }); err == nil || len(hands) != 0 {
+		t.Errorf("%d hands and %v, want an error", len(hands), err)
 	}
 }
 

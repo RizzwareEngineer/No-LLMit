@@ -67,4 +67,4 @@ def test_the_engines_usage_and_models_routes_in_mock():
     client = TestClient(app.app)
     assert client.get("/usage").json() == {"provider": "mock", "spend": None}
     body = client.get("/models").json()
-    assert body == {"provider": "mock", "seated": registry.LINEUP, "turn_budget_s": decide.TURN_BUDGET, "calls_per_turn": decide.ATTEMPTS}
+    assert body == {"provider": "mock", "seated": registry.LINEUP, "turn_budget_s": decide.TURN_BUDGET, "requests_per_turn": 6}

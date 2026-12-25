@@ -118,7 +118,7 @@ func TestUsageSendsTheMomentsTheTableOpensAndClosesToday(t *testing.T) {
 
 func TestTheLineupWaitsForAStartingService(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		want, calls := client.Lineup{Seated: abc, TurnBudget: 7 * time.Second, CallsPerTurn: 2}, 0
+		want, calls := client.Lineup{Seated: abc, TurnBudget: 7 * time.Second, RequestsPerTurn: 2}, 0
 		late := func() (client.Lineup, error) {
 			switch calls++; {
 			case calls <= 10:
@@ -146,9 +146,9 @@ func (a answeredHere) RoundTrip(r *http.Request) (*http.Response, error) {
 	return w.Result(), nil
 }
 
-func TestAServiceThatDoesNotSayHowManyCallsATurnTakesSeatsNobodyAndIsAskedAgain(t *testing.T) {
-	for _, old := range []string{`"turn_budget_s":45`, `"turn_budget_s":45,"calls_per_turn":0`, `"turn_budget_s":45,"calls_per_turn":-2`, `"calls_per_turn":2`} {
-		missing := "calls_per_turn"
+func TestAServiceThatDoesNotSayHowManyRequestsATurnTakesSeatsNobodyAndIsAskedAgain(t *testing.T) {
+	for _, old := range []string{`"turn_budget_s":45`, `"turn_budget_s":45,"requests_per_turn":0`, `"turn_budget_s":45,"requests_per_turn":-2`, `"requests_per_turn":2`} {
+		missing := "requests_per_turn"
 		if !strings.Contains(old, "turn_budget_s") {
 			missing = "turn_budget_s"
 		}
@@ -160,7 +160,7 @@ func TestAServiceThatDoesNotSayHowManyCallsATurnTakesSeatsNobodyAndIsAskedAgain(
 			calls, rules := 0, old
 			http.DefaultTransport = answeredHere{http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				if calls++; calls > 12 {
-					rules = `"turn_budget_s":45,"calls_per_turn":2`
+					rules = `"turn_budget_s":45,"requests_per_turn":2`
 				}
 				io.WriteString(w, `{"seated":["A","B","C"],`+rules+`}`)
 			})}
@@ -169,7 +169,7 @@ func TestAServiceThatDoesNotSayHowManyCallsATurnTakesSeatsNobodyAndIsAskedAgain(
 			synctest.Test(t, func(t *testing.T) {
 				began := time.Now()
 				got := lineup(client.Client{URL: "http://localhost:5001"})
-				if took := time.Since(began); got.CallsPerTurn != 2 || calls != 13 || took != time.Minute {
+				if took := time.Since(began); got.RequestsPerTurn != 2 || calls != 13 || took != time.Minute {
 					t.Errorf("%s: %+v after %d calls in %v, want the lineup of the 13th call after a minute", old, got, calls, took)
 				}
 			})
@@ -396,7 +396,7 @@ func allRunning(cfgs []tableConfig) []tableConfig {
 
 func testTables(cfgs ...tableConfig) ([]*Table, *hub) {
 	f := newFloor(Config{DailyCallCap: 1000, Pace: 1e-6}, fakeModels{}, &fakeSaver{})
-	f.lineup = client.Lineup{CallsPerTurn: 2}
+	f.lineup = client.Lineup{RequestsPerTurn: 2}
 	f.onSaved = func(history.HandRecord) {}
 	var out []*Table
 	for i, cfg := range cfgs {
@@ -568,7 +568,7 @@ func TestTablesNeverGoPastTheSharedCap(t *testing.T) {
 					if f.calls > f.dailyCallCap || f.calls+f.held > f.dailyCallCap {
 						over++
 					}
-					spent := f.held == 0 && f.calls+f.lineup.CallsPerTurn > f.dailyCallCap
+					spent := f.held == 0 && f.calls+f.lineup.RequestsPerTurn > f.dailyCallCap
 					f.countsMu.Unlock()
 					if spent {
 						return

@@ -60,4 +60,10 @@ func (f *files) LoadAll(each EachHand) error {
 	return history.EachHand(saved, each)
 }
 
-func (f *files) LoadNew(time.Time, EachHand) error { return nil }
+func (f *files) LoadNew(since time.Time, each EachHand) error {
+	return f.LoadAll(func(h history.HandRecord) {
+		if !h.EndedAt.Before(since) {
+			each(h)
+		}
+	})
+}

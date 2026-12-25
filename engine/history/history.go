@@ -93,6 +93,27 @@ type ActionRecord struct {
 	Attempts       []AttemptRecord    `json:"attempts"`
 }
 
+func (a ActionRecord) Requests(most int) int {
+	if a.LatencyMs == nil {
+		return most
+	}
+	sent := 0
+	for _, attempt := range a.Attempts {
+		sent += 1 + attempt.ProviderRetries
+	}
+	return max(sent, 1)
+}
+
+func (h HandRecord) AskedAt(a ActionRecord) time.Time {
+	if a.DecidedAt == nil {
+		return h.EndedAt
+	}
+	if a.LatencyMs == nil {
+		return *a.DecidedAt
+	}
+	return a.DecidedAt.Add(-time.Duration(*a.LatencyMs) * time.Millisecond)
+}
+
 type ParsedAction struct {
 	Action string `json:"action"`
 	Amount int    `json:"amount"`

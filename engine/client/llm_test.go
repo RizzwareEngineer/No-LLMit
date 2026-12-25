@@ -16,8 +16,8 @@ import (
 
 const turnBudget = 45 * time.Second
 
-func TestTheLineupComesWithTheTurnsTimeAndCalls(t *testing.T) {
-	rules := `,"turn_budget_s":60.0,"calls_per_turn":3`
+func TestTheLineupComesWithTheTurnsTimeAndRequests(t *testing.T) {
+	rules := `,"turn_budget_s":60.0,"requests_per_turn":3`
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/models" || r.URL.RawQuery != "" {
 			t.Errorf("unexpected request %s", r.URL)
@@ -27,21 +27,26 @@ func TestTheLineupComesWithTheTurnsTimeAndCalls(t *testing.T) {
 	defer srv.Close()
 
 	c := Client{URL: srv.URL}
-	want := Lineup{Seated: []string{"A", "B"}, TurnBudget: 60 * time.Second, CallsPerTurn: 3}
+	want := Lineup{Seated: []string{"A", "B"}, TurnBudget: 60 * time.Second, RequestsPerTurn: 3}
 	if got, err := c.Lineup(); err != nil || !reflect.DeepEqual(got, want) || decideTimeout(got.TurnBudget) != 65*time.Second {
 		t.Errorf("%+v, decide timeout %v, %v; want %+v and 65s", got, decideTimeout(got.TurnBudget), err, want)
 	}
+	rules = `,"turn_budget_s":60.0,"calls_per_turn":2,"requests_per_turn":3`
+	if got, err := c.Lineup(); err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("a service that also names calls_per_turn: %+v, %v; want %+v", got, err, want)
+	}
 	for _, bad := range []struct{ rules, missing string }{
 		{``, "turn_budget_s"},
-		{`,"calls_per_turn":2`, "turn_budget_s"},
-		{`,"turn_budget_s":null,"calls_per_turn":2`, "turn_budget_s"},
-		{`,"turn_budget_s":0,"calls_per_turn":2`, "turn_budget_s"},
-		{`,"turn_budget_s":-45,"calls_per_turn":2`, "turn_budget_s"},
-		{`,"turn_budget_s":45`, "calls_per_turn"},
-		{`,"turn_budget_s":45,"calls_per_turn":null`, "calls_per_turn"},
-		{`,"turn_budget_s":45,"calls_per_turn":0`, "calls_per_turn"},
-		{`,"turn_budget_s":45,"calls_per_turn":-1`, "calls_per_turn"},
-		{`,"turn_budget_s":45,"calls_per_turn":1.5`, "calls_per_turn"},
+		{`,"requests_per_turn":2`, "turn_budget_s"},
+		{`,"turn_budget_s":null,"requests_per_turn":2`, "turn_budget_s"},
+		{`,"turn_budget_s":0,"requests_per_turn":2`, "turn_budget_s"},
+		{`,"turn_budget_s":-45,"requests_per_turn":2`, "turn_budget_s"},
+		{`,"turn_budget_s":45`, "requests_per_turn"},
+		{`,"turn_budget_s":45,"calls_per_turn":2`, "requests_per_turn"},
+		{`,"turn_budget_s":45,"requests_per_turn":null`, "requests_per_turn"},
+		{`,"turn_budget_s":45,"requests_per_turn":0`, "requests_per_turn"},
+		{`,"turn_budget_s":45,"requests_per_turn":-1`, "requests_per_turn"},
+		{`,"turn_budget_s":45,"requests_per_turn":1.5`, "requests_per_turn"},
 	} {
 		rules = bad.rules
 		if got, err := c.Lineup(); err == nil || !strings.Contains(err.Error(), bad.missing) || got.Seated != nil {
@@ -99,7 +104,7 @@ func TestLLMServiceTokenIsSentOnEveryCall(t *testing.T) {
 			w.Write([]byte(`{"action":"FOLD","status":"ok"}`))
 			return
 		}
-		w.Write([]byte(`{"turn_budget_s":45,"calls_per_turn":2}`))
+		w.Write([]byte(`{"turn_budget_s":45,"requests_per_turn":2}`))
 	}))
 	defer srv.Close()
 
