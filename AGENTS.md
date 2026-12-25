@@ -15,7 +15,7 @@ Live: https://no-llmit.com and the engine https://no-llmit-engine-production.up.
 ## CI
 `.github/workflows/ci.yml`, on pull requests and main. Jobs: `gate` (pull requests only, on the merge with main), `scope`, `proof` (screens at base and head), `tier`.
 `tier` prints the tier in the job summary, from `web/src/lib/tier.ts`: groundbreaking when a path in its lists changes; routine when no screen can change or the proof is identical; else visible.
-Also: `locked-values`, `roster` (models on OpenRouter), `dataset` (nightly export), `health` (engine answers).
+Also: `locked-values`, `roster` (models on OpenRouter), `dataset` (nightly export), `health` (engine answers), `fail-then-pass` (each added or changed test file must fail on the old product code; the pull request text can say `No new test: <reason>`, `No behaviour change` or `Passes on the old code: <file>: <reason>`, each alone on a line above any code block or HTML comment).
 
 ## Test the real app
 No verification skill. Run `scripts/dev.sh`. Playwright tests in `web/tests` start their own engine and mock model.

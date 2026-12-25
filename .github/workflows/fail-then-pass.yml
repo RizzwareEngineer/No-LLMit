@@ -1,0 +1,48 @@
+name: Fail then pass
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fail-then-pass-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  fail-then-pass:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+      - name: what the changed tests need
+        id: needs
+        run: node scripts/fail-then-pass.mjs needs >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        if: steps.needs.outputs.go == 'true'
+        with:
+          go-version-file: engine/go.mod
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86
+        if: steps.needs.outputs.uv == 'true'
+      - name: Postgres
+        if: steps.needs.outputs.postgres == 'true'
+        run: |
+          docker run --detach --name postgres --env POSTGRES_HOST_AUTH_METHOD=trust --publish 5432:5432 postgres:16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084
+          timeout 60 sh -c 'until docker exec postgres pg_isready -h 127.0.0.1 -U postgres; do sleep 1; done'
+      - name: new and changed tests on the old code
+        env:
+          PR_TEXT: ${{ github.event.pull_request.body }}
+          PG_TEST_URL: postgresql://postgres@127.0.0.1:5432/postgres
+        run: node scripts/fail-then-pass.mjs
