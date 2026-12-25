@@ -13,7 +13,7 @@ const RUN_BY = {
   node: /^scripts\/[^/.][^/]*\.test\.mjs$/,
 };
 const NAMED_LIKE_A_TEST = /(_test\.(go|py)|(^|\/)test_[^/]*\.py|\.(test|spec)\.[cm]?[jt]sx?)$/;
-const ONLY_TESTS_USE = /(^|\/)(testdata|fixtures)\/|^(llm|dataset|web)\/tests\/|(^|\/)(conftest\.py|pytest\.ini)$|^web\/(vitest|playwright)\.config\.ts$/;
+const ONLY_TESTS_USE = /(^|\/)(testdata|fixtures)\/|^(llm|dataset|web)\/tests\/|(^|\/)conftest\.py$|^web\/playwright\.config\.ts$/;
 const CODE = /\.(go|py|[cm]?[jt]sx?|css|sql|sh)$/;
 const PRODUCT_DATA = /^(engine|llm|dataset|web|scripts|supabase)\/(?!.*\.md$)/;
 
@@ -69,11 +69,12 @@ export const READ = {
     const inTree = path => path && relative(tree, resolve(tree, 'engine', path));
     const emptied = [...built.matchAll(/: no non-test Go files in (.+)$/gm)].flatMap(([, folder]) =>
       readdirSync(folder).filter(name => name.endsWith('_test.go')).map(name => inTree(join(folder, name))));
+    const cycle = /import cycle not allowed in test/.test(built) && / from (.+_test\.go)$/m.exec(built);
     const errorsIn = [...built.matchAll(GO_ERROR)].map(m => [inTree(m[1]), inTree(m[2])])
       .map(places => places.find(p => p && p !== file && isTestSide(p)) ?? places.find(p => p === file)).filter(Boolean);
     const startFailed = !built && !count('run') && events.some(e => e.Action === 'fail') && /^panic: /m.test(written);
     const [passed, skipped] = [count('pass'), count('skip')];
-    return { passed, failed: count('run') - passed - skipped, skipped, errorsIn: startFailed ? [file] : [...errorsIn, ...emptied], written };
+    return { passed, failed: count('run') - passed - skipped, skipped, errorsIn: startFailed ? [file] : [...errorsIn, ...emptied, ...(cycle ? [`${dirname(file)}/${cycle[1]}`] : [])], written };
   },
   pytest({ output, code, file }) {
     const totals = output.trimEnd().split('\n').findLast(line => / in \d+\.\d+s/.test(line)) ?? '';
@@ -268,7 +269,7 @@ async function runOnOldCode({ repo, base, head, changes }) {
     rmSync(folder, { recursive: true, force: true, maxRetries: 20 });
     git(repo, 'worktree', 'remove', '--force', tree);
   };
-  for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, (name, number) => {
+  for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, (name, number) => {
     if (running) killRunning();
     clear();
     process.exit(128 + number);

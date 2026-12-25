@@ -266,7 +266,7 @@ test('stopped by hand, in a test or while packages are installed, it leaves no p
     const child = spawn('node', [SCRIPT], { ...options, stdio: 'ignore' });
     const ended = once(child, 'exit');
     while (!beats(beat) && child.exitCode === null) await setTimeout(20);
-    child.kill(signal);
+    while (child.exitCode === null && child.signalCode === null) { child.kill(signal); await setTimeout(5); }
     assert.deepEqual(await ended, [exit, null]);
     assertClean();
     await assertStopped(beat);
@@ -300,17 +300,17 @@ test('a file counts as a test only where its runner runs it, and what only tests
   const sorted = sortChanges([
     'engine/game/a_test.go', 'engine/main_test.go', 'engine/game/testdata/b_test.go', 'engine/_old/c_test.go', 'engine/game/_d_test.go',
     'llm/tests/test_a.py', 'llm/tests/a_test.py', 'llm/test_b.py', 'llm/tests/conftest.py', 'llm/tests/fakes.py', 'dataset/test_c.py', 'dataset/requirements-dev.txt', 'web/src/fixtures/rows.ts', 'web/tests/proof/run.ts',
-    'web/src/lib/a.test.ts', 'web/src/b.test.tsx', 'web/tests/a.spec.ts', 'web/tests/fixture/table.ts', 'web/vitest.config.ts',
+    'web/src/lib/a.test.ts', 'web/src/b.test.tsx', 'web/tests/a.spec.ts', 'web/tests/fixture/table.ts', 'web/playwright.config.ts',
     'scripts/a.test.mjs', 'scripts/deep/b.test.mjs', 'engine/go.mod', 'engine/README.md',
   ].map(path => `M\0${path}\0`).join(''));
   assert.deepEqual(sorted.judged, ['engine/game/a_test.go', 'engine/main_test.go', 'llm/tests/test_a.py', 'llm/tests/a_test.py', 'llm/test_b.py', 'web/src/lib/a.test.ts', 'web/tests/a.spec.ts', 'scripts/a.test.mjs']);
-  assert.deepEqual(sorted.unjudged, ['engine/game/testdata/b_test.go', 'engine/_old/c_test.go', 'engine/game/_d_test.go', 'llm/tests/conftest.py', 'llm/tests/fakes.py', 'dataset/test_c.py', 'web/src/fixtures/rows.ts', 'web/tests/proof/run.ts', 'web/src/b.test.tsx', 'web/tests/fixture/table.ts', 'web/vitest.config.ts', 'scripts/deep/b.test.mjs']);
+  assert.deepEqual(sorted.unjudged, ['engine/game/testdata/b_test.go', 'engine/_old/c_test.go', 'engine/game/_d_test.go', 'llm/tests/conftest.py', 'llm/tests/fakes.py', 'dataset/test_c.py', 'web/src/fixtures/rows.ts', 'web/tests/proof/run.ts', 'web/src/b.test.tsx', 'web/tests/fixture/table.ts', 'web/playwright.config.ts', 'scripts/deep/b.test.mjs']);
   assert.deepEqual(sorted.restore, ['dataset/requirements-dev.txt', 'engine/go.mod', 'engine/README.md']);
   assert.deepEqual(sorted.code, []);
   assert.equal(sorted.hasOldCode, true);
-  const product = ['web/src/app/a.css', 'supabase/migrations/a.sql', 'scripts/a.sh', 'web/src/a.tsx'];
+  const product = ['web/src/app/a.css', 'supabase/migrations/a.sql', 'scripts/a.sh', 'web/src/a.tsx', 'web/vitest.config.ts'];
   assert.deepEqual(sortChanges(product.map(path => `M\0${path}\0`).join('')).code, product);
-  for (const path of ['web/public/a.json', 'engine/go.mod', 'llm/requirements.txt', 'dataset/requirements-dev.txt', 'scripts/a.json', 'supabase/a.toml']) assert.equal(sortChanges(`M\0${path}\0`).hasOldCode, true, path);
+  for (const path of ['web/public/a.json', 'engine/go.mod', 'llm/requirements.txt', 'dataset/requirements-dev.txt', 'dataset/pytest.ini', 'scripts/a.json', 'supabase/a.toml']) assert.equal(sortChanges(`M\0${path}\0`).hasOldCode, true, path);
 });
 
 test('a line of the text counts only alone on its line and above anything that could hide it', () => {
@@ -347,6 +347,7 @@ test('Go output: results are counted, and a compile error is traced to the file 
   assert.deepEqual(read('go', file, { output: goBuild('game/z_test.go:5:6: fullDeck redeclared in this block', '\tgame/y_test.go:9:6: other declaration of fullDeck') }).errorsIn, ['engine/game/y_test.go']);
   assert.deepEqual(read('go', file, { output: goBuild('game/deck.go:5:6: fullDeck redeclared in this block', '\tgame/z_test.go:9:6: other declaration of fullDeck') }).errorsIn, [file]);
   assert.deepEqual(read('go', file, { output: goBuild('game/z_test.go:5:13: method Deck.top already declared at game/y_test.go:7:13') }).errorsIn, ['engine/game/y_test.go']);
+  assert.deepEqual(read('go', file, { output: goBuild('# x/game', 'package x/game', '\timports x/purse from y_test.go', '\timports x/game from purse.go: import cycle not allowed in test') }).errorsIn, ['engine/game/y_test.go']);
   assert.equal(read('go', file, { output: goBuild('game/deck.go:5:6: undefined: x') }).verdict, 'error');
   assert.equal(read('go', file, { output: 'go: errors parsing go.mod:\ngo.mod:6: unknown directive: garbage\n' }).verdict, 'error');
   assert.equal(read('go', file, { output: 'go: download go1.27.5: dial tcp: no route to host' }).verdict, 'error');
