@@ -1,3 +1,5 @@
+import itertools
+
 import parsing
 import pytest
 from fastapi.testclient import TestClient
@@ -66,19 +68,25 @@ def calls_named_to_the_engine():
     return TestClient(app.app).get("/models").json()["calls_per_turn"]
 
 
-def test_a_model_that_only_answers_nonsense_is_asked_as_often_as_the_engine_is_told(monkeypatch):
-    out, provider = run(monkeypatch, preflop_request(), *["hmm"] * 20)
-    assert provider.count == len(out.attempts) == calls_named_to_the_engine()
+FAILED = ProviderError("502")
 
 
-@pytest.mark.parametrize("outcomes", [
-    pytest.param([TimeoutError("slow")] * 20, id="never an answer"),
-    pytest.param([ProviderError("502")] * 20, id="always a failure"),
-    pytest.param([ProviderError("502"), ProviderError("502"), "hmm"] * 10, id="nonsense after two failures"),
+@pytest.mark.parametrize("outcomes,sent", [
+    pytest.param(["hmm"] * 20, 2, id="only nonsense"),
+    pytest.param([TimeoutError("slow")] * 20, 1, id="never an answer"),
+    pytest.param([FAILED] * 20, 3, id="always a failure"),
+    pytest.param(["hmm"] + [FAILED] * 20, 4, id="nonsense, then only failures"),
+    pytest.param([FAILED, FAILED, "hmm"] * 10, 6, id="nonsense after two failures"),
 ])
-def test_a_provider_that_fails_never_brings_more_attempts_than_the_engine_is_told(monkeypatch, outcomes):
-    out, _ = run(monkeypatch, preflop_request(), *outcomes)
-    assert 1 <= len(out.attempts) <= calls_named_to_the_engine()
+def test_the_attempts_name_every_request_of_a_turn(monkeypatch, outcomes, sent):
+    out, provider = run(monkeypatch, preflop_request(), *outcomes)
+    assert provider.count == sum(1 + a.provider_retries for a in out.attempts) == sent
+
+
+def test_the_engine_is_told_the_most_requests_one_turn_can_send(monkeypatch):
+    sent = [run(monkeypatch, preflop_request(), *script, *[FAILED] * 6)[1].count
+            for n in range(7) for script in itertools.product(["hmm", FAILED, TimeoutError("slow")], repeat=n)]
+    assert max(sent) == calls_named_to_the_engine() == 6
 
 
 def test_a_retried_turn_has_two_attempts_and_the_first_says_why(monkeypatch):

@@ -1,12 +1,16 @@
 package api
 
 import (
+	"context"
 	"errors"
+	"maps"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"github.com/rizzwareengineer/no-LLMit/engine/client"
+	"github.com/rizzwareengineer/no-LLMit/engine/history"
 )
 
 func TestTheDailyCallCap(t *testing.T) {
@@ -128,6 +132,67 @@ func TestATurnWhoseCallToTheModelServiceFailedCountsAsTwoCalls(t *testing.T) {
 	if got, atTable := tbl.floor.calls-before, tbl.Calls().CallsToday; got != 2 || atTable != 2 || tbl.floor.held != 0 {
 		t.Errorf("the day's count is %d higher, %d at the table, %d held; want 2, 2 and 0", got, atTable, tbl.floor.held)
 	}
+}
+
+func sent(retries ...int) client.LLMDecisionResponse {
+	var attempts []client.Attempt
+	for i, n := range retries {
+		attempts = append(attempts, client.Attempt{AttemptRecord: history.AttemptRecord{Attempt: i + 1, ProviderRetries: n}})
+	}
+	return withAttempts(reply("FOLD", 0), attempts...)
+}
+
+func TestATurnCountsEveryRequestOfItsAttempts(t *testing.T) {
+	tbl := testTable(t)
+	tbl.floor.models = fakeModels{decide: func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
+		r := sent(2, 1)
+		return &r, nil
+	}}
+	tbl.floor.pace, tbl.floor.lineup.CallsPerTurn = 1e-6, 6
+	if err := tbl.dealHand(); err != nil {
+		t.Fatal(err)
+	}
+	tbl.playTurn(tbl.waitForBudget())
+	if all, atTable := tbl.floor.calls, tbl.Calls().CallsToday; all != 5 || atTable != 5 || tbl.floor.held != 0 {
+		t.Errorf("%d calls, %d at the table, %d held; want 5, 5 and 0", all, atTable, tbl.floor.held)
+	}
+}
+
+func TestTheLimitHoldsWithSeveralTablesWhenEveryTurnSendsTheMostRequests(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		time.Sleep(time.Until(time.Date(2026, 11, 13, 12, 0, 0, 0, time.UTC)))
+		ctx, stop := context.WithCancel(t.Context())
+		var mu sync.Mutex
+		turns, requests := 0, map[string]int{}
+		tables, _ := testTables(allRunning(defaultTables)...)
+		f := tables[0].floor
+		f.lineup.CallsPerTurn, f.dailyCallCap = 6, 40
+		f.models = fakeModels{decide: func(client.DecisionRequest, time.Duration) (*client.LLMDecisionResponse, error) {
+			mu.Lock()
+			turns++
+			answered := turns%3 != 0
+			requests[utcDay(time.Now())] += 6
+			mu.Unlock()
+			time.Sleep(20 * time.Second)
+			if !answered {
+				return nil, errors.New("cut off by the time limit")
+			}
+			r := sent(2, 2)
+			return &r, nil
+		}}
+		for _, tbl := range tables {
+			go tbl.Run(ctx)
+		}
+		time.Sleep(48 * time.Hour)
+		mu.Lock()
+		got := maps.Clone(requests)
+		mu.Unlock()
+		if want := map[string]int{"2026-11-13": 36, "2026-11-14": 36, "2026-11-15": 36}; !maps.Equal(got, want) {
+			t.Errorf("requests sent each day under a limit of 40: %v, want %v", got, want)
+		}
+		stop()
+		time.Sleep(48 * time.Hour)
+	})
 }
 
 func TestAnAnswerWithoutAttemptsCountsAsOneCallAndTheRestStaysSetAsideWhileTheTurnThinks(t *testing.T) {

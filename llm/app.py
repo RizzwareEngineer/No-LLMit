@@ -30,6 +30,7 @@ logger = logging.getLogger(__name__)
 
 app = FastAPI(title="No-LLMit LLM Service", docs_url=None, redoc_url=None, openapi_url=None)
 
+CALLS_PER_TURN = decide.ATTEMPTS * (1 + len(decide.BACKOFF))
 SERVICE_TOKEN = os.getenv("LLM_SERVICE_TOKEN", "")
 
 
@@ -61,7 +62,7 @@ def render_prompt(request: DecisionRequest):
 
 @app.get("/models")
 def get_models():
-    return {"provider": PROVIDER, "seated": registry.LINEUP, "turn_budget_s": decide.TURN_BUDGET, "calls_per_turn": decide.ATTEMPTS}
+    return {"provider": PROVIDER, "seated": registry.LINEUP, "turn_budget_s": decide.TURN_BUDGET, "calls_per_turn": CALLS_PER_TURN}
 
 
 def requested_model(player_name: str) -> str | None:

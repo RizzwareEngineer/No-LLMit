@@ -48,17 +48,7 @@ func NewServer(c Config, models modelService, saved store.Store) *Server {
 const httpShutdownTimeout = 5 * time.Second
 
 func (s *Server) Start(ctx context.Context) error {
-	go func() {
-		s.floor.lineup = lineup(s.floor.models)
-		seated := s.floor.lineup.Seated
-		for _, t := range s.tables {
-			t.seatLineup(seated)
-		}
-		go s.stats.run(ctx, seated)
-		for _, t := range s.tables {
-			go t.Run(ctx)
-		}
-	}()
+	go s.play(ctx)
 
 	addr := fmt.Sprintf(":%d", s.port)
 	log.Printf("Starting server on %s", addr)
@@ -86,6 +76,21 @@ func (s *Server) Start(ctx context.Context) error {
 	s.floor.stopSaves()
 	log.Printf("Stopped")
 	return nil
+}
+
+func (s *Server) play(ctx context.Context) {
+	s.floor.lineup = lineup(s.floor.models)
+	seated := s.floor.lineup.Seated
+	for _, t := range s.tables {
+		t.seatLineup(seated)
+	}
+	go s.stats.run(ctx, seated)
+	if !s.floor.restoreCalls(ctx, s.stats.saved) {
+		return
+	}
+	for _, t := range s.tables {
+		go t.Run(ctx)
+	}
 }
 
 func handleCORS(next http.HandlerFunc) http.HandlerFunc {

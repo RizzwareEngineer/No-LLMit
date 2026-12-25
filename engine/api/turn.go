@@ -40,13 +40,13 @@ func (t *Table) playTurn(day string) {
 	log.Printf("%s: %s: %s %d (%dms)", t.cfg.key(), playerName, decision.Action, decision.Amount, time.Since(start).Milliseconds())
 	time.Sleep(t.floor.paced(thinkingDuration) - time.Since(start))
 
-	t.floor.settle(day, t.cfg.key(), turn.calls(t.floor.lineup.CallsPerTurn))
+	saved := t.recorder.recordDecision(t.gs, turn)
+	t.floor.settle(day, t.cfg.key(), saved.Requests(t.floor.lineup.CallsPerTurn))
 	reason := t.publishMove(turn)
 
 	reasoning := time.Duration(len(reason))*25*time.Millisecond + 200*time.Millisecond
 	t.sleep(min(max(reasoning, minReasoning), maxReasoning))
 
-	t.recorder.recordDecision(t.gs, turn)
 	*t.gs = *turn.next
 	if streetFollowsAtOnce(t.gs) {
 		t.advanceStreet()
@@ -123,13 +123,6 @@ func (t llmTurn) readInLastAttempt() *history.ParsedAction {
 }
 
 func (t llmTurn) retried() bool { return len(t.decision.Attempts) > 1 }
-
-func (t llmTurn) calls(most int) int {
-	if t.serviceErr {
-		return most
-	}
-	return max(len(t.decision.Attempts), 1)
-}
 
 func (t llmTurn) replies() []string {
 	var texts []string

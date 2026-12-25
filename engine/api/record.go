@@ -52,7 +52,7 @@ func newHandRecorder(gs *game.GameState, tableID, tableKey string, startingStack
 	return r
 }
 
-func (r *handRecorder) recordDecision(gs *game.GameState, turn llmTurn) {
+func (r *handRecorder) recordDecision(gs *game.GameState, turn llmTurn) history.ActionRecord {
 	d := turn.decision
 	idx := gs.CurrentPlayerIdx
 	player := gs.Players[idx]
@@ -112,6 +112,7 @@ func (r *handRecorder) recordDecision(gs *game.GameState, turn llmTurn) {
 			s.ModelRequested = cmp.Or(a.ModelRequested, s.ModelRequested)
 		}
 	}
+	return a
 }
 
 func nonEmpty(s string) *string {
