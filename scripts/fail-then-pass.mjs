@@ -150,7 +150,7 @@ export function summaryOf({ base, head, changes, results, lines, problems }) {
   ].join('\n');
 }
 
-const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'pipe'] });
+const git = (cwd, ...args) => execFileSync('git', ['--literal-pathspecs', ...args], { cwd, encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'pipe'] });
 
 function oldText(repo, base, file) {
   try { return execFileSync('git', ['show', `${base}:${file}`], { cwd: repo, maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'ignore'] }); } catch { return null; }
