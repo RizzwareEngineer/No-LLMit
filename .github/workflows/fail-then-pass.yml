@@ -48,6 +48,6 @@ jobs:
         run: node scripts/fail-then-pass.mjs
       - name: temporary, which test fails here
         run: |
-          node --test --test-reporter=tap scripts/*.test.mjs > all.tap; echo "exit $?"
-          grep -E "^not ok" -A 45 all.tap | cut -c1-600 | head -200
+          node --test --test-reporter=tap scripts/*.test.mjs > all.tap || echo "exit $?"
+          grep -E "^not ok" -A 45 all.tap | cut -c1-600 | head -200 || true
           grep -E "^# (tests|pass|fail|duration)" all.tap
