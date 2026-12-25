@@ -315,6 +315,17 @@ func TestNoTurnStartsBeforeTheDatabaseHasNamedTodaysCalls(t *testing.T) {
 	})
 }
 
+func TestALaterPageOfTheDatabaseThatFailsIsNotTheEndOfTheDaysHands(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		time.Sleep(time.Until(noon))
+		s, turns := startOnDatabase(t, &databaseStandIn{hands: fiveHands(), page: 2, afterPage: func(d *databaseStandIn) { d.fails = 2 }}, 9)
+		time.Sleep(statsRetryEvery + 5*time.Second)
+		if got := counts(s); got["all"] != 10 || len(turns()) != 0 {
+			t.Errorf("%v and %d turns, want all 10 calls and no turn", got, len(turns()))
+		}
+	})
+}
+
 func TestWithTheLimitReachedBeforeTheRestartNoTurnStartsUntilTheNextUTCDay(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		time.Sleep(time.Until(noon))
