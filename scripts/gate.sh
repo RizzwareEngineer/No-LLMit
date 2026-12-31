@@ -17,7 +17,13 @@ lane() {
 }
 
 engine_lane() { cd "$ROOT/engine" && go vet ./... && go test -count=1 -race ./api/... && go test -count=1 $(go list ./... | grep -v /api); }
-staticcheck_lane() { cd "$ROOT/engine" && GOTOOLCHAIN=go1.25.14 go run honnef.co/go/tools/cmd/staticcheck@v0.7.0 ./...; }
+checks_lane() { cd "$ROOT/checks" && go vet ./... && go test -count=1 ./...; }
+staticcheck_lane() {
+  local folder
+  for folder in engine checks; do
+    (cd "$ROOT/$folder" && GOTOOLCHAIN=go1.25.14 go run honnef.co/go/tools/cmd/staticcheck@v0.7.0 ./...) || return 1
+  done
+}
 python_lane() {
   cd "$ROOT/llm" && uv run --quiet --python 3.11 --no-project --with-requirements requirements-dev.txt pytest -q -p no:cacheprovider -rfEs -m "not network" &&
   cd "$ROOT/dataset" && uv run --quiet --python 3.11 --no-project --with-requirements requirements-dev.txt pytest -q -p no:cacheprovider -rfEs
@@ -38,6 +44,7 @@ web_lint_and_unit_lane() { cd "$ROOT/web" && npx eslint src tests playwright.con
 comments_lane() { cd "$ROOT" && node --test scripts/*.test.mjs && node scripts/no-new-comments.mjs; }
 
 lane engine engine_lane
+lane checks checks_lane
 lane staticcheck staticcheck_lane
 lane python python_lane
 lane python-lint python_lint_lane
