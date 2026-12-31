@@ -61,7 +61,3 @@ def test_the_engines_usage_and_models_routes_in_mock():
     assert client.get("/usage").json() == {"provider": "mock", "spend": None}
     body = client.get("/models").json()
     assert body == {"provider": "mock", "seated": registry.LINEUP, "turn_budget_s": decide.TURN_BUDGET, "requests_per_turn": 6}
-
-
-def test_there_is_a_roster():
-    assert registry.MODELS

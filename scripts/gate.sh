@@ -43,6 +43,7 @@ web_build_and_types_lane() {
 web_lint_and_unit_lane() { cd "$ROOT/web" && npx eslint src tests playwright.config.ts vitest.config.ts && npx vitest run; }
 comments_lane() { cd "$ROOT" && node --test scripts/*.test.mjs && node scripts/no-new-comments.mjs; }
 
+lane engine engine_lane
 lane checks checks_lane
 lane staticcheck staticcheck_lane
 lane python python_lane
