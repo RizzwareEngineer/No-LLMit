@@ -49,4 +49,6 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_TEXT: ${{ github.event.pull_request.body }}
           PG_TEST_URL: postgresql://postgres@127.0.0.1:5432/postgres
-        run: go run ./newtests
+        run: |
+          echo "::remove-matcher owner=go::"
+          go run ./newtests

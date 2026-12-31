@@ -68,6 +68,7 @@ func TestCheck(t *testing.T) {
 		"passes on the old code":           {new: changed(map[string]string{"engine/shop/new_test.go": weakTest}), problem: passesOnOldCode},
 		"passes there, named with reason":  {new: changed(map[string]string{"engine/shop/new_test.go": weakTest}), text: "Hello\r\nPasses on the old code: TestPrice: nothing guarded it\r\n", printed: "Passes on the old code: TestPrice: nothing guarded it"},
 		"passes there, named, no reason":   {new: changed(map[string]string{"engine/shop/new_test.go": weakTest}), text: "Passes on the old code: TestPrice: \r\n", problem: passesOnOldCode},
+		"passes there, reason not filled":  {new: changed(map[string]string{"engine/shop/new_test.go": weakTest}), text: "Passes on the old code: TestPrice: <reason>", problem: passesOnOldCode},
 		"passes there, another one named":  {new: changed(map[string]string{"engine/shop/new_test.go": weakTest}), text: "Passes on the old code: TestPrices: nothing guarded it", problem: passesOnOldCode},
 		"fails on the new code":            {new: changed(map[string]string{"engine/shop/new_test.go": brokenTest}), problem: failsOnNewCode},
 		"fails on the new code, but named": {new: changed(map[string]string{"engine/shop/new_test.go": brokenTest}), text: "Passes on the old code: TestPrice: nothing guarded it", problem: failsOnNewCode},
@@ -130,15 +131,15 @@ func TestCheckReportsAMissingCommit(t *testing.T) {
 }
 
 func TestCommand(t *testing.T) {
-	const name, pattern = `it\'s "[${x}]" (%s) 5%`, `(^| )it.*s "\[.*\]" \(.*\) 5%$`
+	const name, pattern = `it\'s "[${x}]" $y.z (%s) 5%`, `(^| )it.*s "\[.*\]" .* \(.*\) 5%$`
 	pytest := strings.Fields("uv run --quiet --python 3.11 --no-project --with-requirements requirements-dev.txt pytest -q -p no:cacheprovider")
 	for file, want := range map[string]struct {
 		name, folder string
 		args         []string
 	}{
 		"engine/api/a_test.go":      {"TestA", "engine", []string{"go", "test", "-count=1", "-race", "-run", "^TestA$", "./api"}},
-		"engine/main_test.go":       {"TestA", "engine", []string{"go", "test", "-count=1", "-race", "-run", "^TestA$", "./."}},
-		"checks/prtests/a_test.go":  {"TestA", "checks", []string{"go", "test", "-count=1", "-race", "-run", "^TestA$", "./prtests"}},
+		"engine/main_test.go":       {"TestA", "engine", []string{"go", "test", "-count=1", "-run", "^TestA$", "./."}},
+		"checks/prtests/a_test.go":  {"TestA", "checks", []string{"go", "test", "-count=1", "-run", "^TestA$", "./prtests"}},
 		"llm/tests/test_a.py":       {"test_a", "llm", append(pytest[:len(pytest):len(pytest)], "tests/test_a.py::test_a")},
 		"dataset/tests/test_a.py":   {"test_a", "dataset", append(pytest[:len(pytest):len(pytest)], "tests/test_a.py::test_a")},
 		"web/src/lib/a.test.ts":     {name, "web", []string{"npx", "vitest", "run", "src/lib/a.test.ts", "-t", pattern}},
@@ -153,5 +154,18 @@ func TestCommand(t *testing.T) {
 		if folder != want.folder || !reflect.DeepEqual(args, want.args) {
 			t.Errorf("%s: %q in %q, want %q in %q", file, args, folder, want.args, want.folder)
 		}
+	}
+}
+
+func TestCheckPutsBackTheCodeThePullRequestStartedFrom(t *testing.T) {
+	repo := t.TempDir()
+	git(t, repo, "init", "-q", "-b", "main")
+	commit(t, repo, map[string]string{"engine/go.mod": module, "engine/shop/price.go": oldPrice})
+	git(t, repo, "checkout", "-qb", "work")
+	commit(t, repo, map[string]string{"engine/go.mod": module, "engine/shop/price.go": newPrice, "engine/shop/new_test.go": strongTest})
+	git(t, repo, "checkout", "-q", "main")
+	commit(t, repo, map[string]string{"engine/go.mod": module, "engine/shop/price.go": newPrice})
+	if err := check(repo, "main", "work", "", &strings.Builder{}); err != nil {
+		t.Error(err)
 	}
 }

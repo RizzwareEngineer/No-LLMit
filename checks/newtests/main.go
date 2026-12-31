@@ -14,7 +14,7 @@ import (
 	"github.com/rizzwareengineer/no-LLMit/checks/prtests"
 )
 
-var filledIn = regexp.MustCompile(`\$\{[^}]*\}?|%[a-zA-Z%#$]|\\.`)
+var filledIn = regexp.MustCompile(`\$\{[^}]*\}?|\$[a-zA-Z_][\w.]*|%[a-zA-Z%#$]|\\.`)
 
 func main() {
 	if err := check(".", os.Getenv("BASE_SHA"), os.Getenv("HEAD_SHA"), os.Getenv("PR_TEXT"), os.Stdout); err != nil {
@@ -41,8 +41,9 @@ func check(repo, base, head, text string, out io.Writer) error {
 		return err
 	}
 
-	if err := errors.Join(prepare(path.Join(tree, "web"), added)); err != nil {
-		return err
+	installFailure, buildFailure := prepare(path.Join(tree, "web"), added)
+	if installFailure != nil || buildFailure != nil {
+		return errors.Join(installFailure, buildFailure)
 	}
 	var problems []error
 	for _, test := range added {
@@ -59,12 +60,12 @@ func check(repo, base, head, text string, out io.Writer) error {
 	if err := run(tree, strings.Fields(putOldCodeBack)...); err != nil {
 		return err
 	}
-	installFailure, buildFailure := prepare(path.Join(tree, "web"), added)
+	installFailure, buildFailure = prepare(path.Join(tree, "web"), added)
 	if installFailure != nil {
 		return installFailure
 	}
 	for _, test := range added {
-		excuse := regexp.MustCompile(`(?m)^[ \t]*Passes on the old code: ` + regexp.QuoteMeta(test.Name) + `:[ \t]*\S.*$`).FindString(text)
+		excuse := regexp.MustCompile(`(?m)^[ \t]*Passes on the old code: ` + regexp.QuoteMeta(test.Name) + `:[ \t]*[^\s<].*$`).FindString(text)
 		if buildFailure != nil && inBrowser(test) || runTest(tree, test) != nil {
 			fmt.Fprintf(out, "Good: %s: %s passes with the change and fails without it.\n", test.File, test.Name)
 		} else if excuse != "" {
@@ -115,8 +116,10 @@ func command(test prtests.Test) (folder string, args []string) {
 	top, file, _ := strings.Cut(test.File, "/")
 	pattern := "(^| )" + strings.ReplaceAll(regexp.QuoteMeta(filledIn.ReplaceAllString(test.Name, "\n")), "\n", ".*") + "$"
 	switch place := top + " " + path.Ext(file); {
-	case place == "engine .go", place == "checks .go":
+	case strings.HasPrefix(test.File, "engine/api/"):
 		return top, []string{"go", "test", "-count=1", "-race", "-run", "^" + test.Name + "$", "./" + path.Dir(file)}
+	case place == "engine .go", place == "checks .go":
+		return top, []string{"go", "test", "-count=1", "-run", "^" + test.Name + "$", "./" + path.Dir(file)}
 	case place == "llm .py", place == "dataset .py":
 		return top, append(strings.Fields("uv run --quiet --python 3.11 --no-project --with-requirements requirements-dev.txt pytest -q -p no:cacheprovider"), file+"::"+test.Name)
 	case strings.HasPrefix(test.File, "web/src/"):

@@ -41,7 +41,7 @@ func TestChanged(t *testing.T) {
 		"w/not-a-test.ts":  "it('is no test', () => {})\n",
 		"a/twice1_test.go": "func TestTwice(t *testing.T) {}\n",
 		"a/twice2_test.go": "func TestTwice(t *testing.T) {}\n",
-		"a/name_test.go":   "func TestOldName(t *testing.T) {\n\tsame()\n}\n\nfunc TestReplaced(t *testing.T) {\n\told()\n}\n",
+		"a/name_test.go":   "func TestOldName(t *testing.T) {\n\tsame()\n}\n\nfunc TestReplaced(t *testing.T) {\n\told()\n}\n\nfunc TestStartsTheSame(t *testing.T) {\n\tsame()\n\told()\n}\n",
 		"w/name.test.ts":   "it('old name', () => {\n  same();\n});\n\nit('emptied', () => check());\n",
 	})
 	git("tag", "base")
@@ -49,10 +49,12 @@ func TestChanged(t *testing.T) {
 		"a/stays_test.go":  "func TestStays(t *testing.T) {\n\tnew()\n}\n",
 		"a/new_test.go":    "func TestMoves(t *testing.T) {}\nfunc TestNew(t *testing.T) {}\nfunc TestMain(m *testing.M) {}\nfunc helper() {}\n",
 		"b/test_x.py":      "async def test_new():\n    pass\n",
-		"w/x.test.ts":      "it.skip('is switched off', () => {})\n  test.each([1, 2])('doubles %s', () => {})\n",
+		"w/x.test.ts":      "it.skip('is switched off', () => {})\n  test.each([1, 2])('doubles %s', () => {})\nit.each<number>([\n  1,\n])('spread out %s', () => {})\nit.each<number>([1])('typed %s', () => {})\n",
+		"w/z.test.mjs":     "test('in node', () => {})\n",
+		"a/fuzz_test.go":   "func FuzzNew(f *testing.F) {}\nfunc ExampleNew() {}\n",
 		"w/y.spec.ts":      "test(`opens ${name}`, async () => {})\ntest(\"it's open\", async () => {})\n",
 		"a/twice1_test.go": "func TestTwice(t *testing.T) {}\n",
-		"a/name_test.go":   "func TestNewName(t *testing.T) {\n\tsame()\n}\n\nfunc TestReplacement(t *testing.T) {\n\tnew()\n}\n",
+		"a/name_test.go":   "func TestNewName(t *testing.T) {\n\tsame()\n}\n\nfunc TestReplacement(t *testing.T) {\n\tnew()\n}\n\nfunc TestEndsOtherwise(t *testing.T) {\n\tsame()\n\tnew()\n}\n",
 		"w/name.test.ts":   "it('new name', () => {\n  same();\n});\n\nit('checks nothing', () => {});\n",
 	})
 
@@ -60,10 +62,10 @@ func TestChanged(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []Test{{"a/name_test.go", "TestReplacement"}, {"a/new_test.go", "TestNew"}, {"b/test_x.py", "test_new"}, {"w/name.test.ts", "checks nothing"}, {"w/x.test.ts", "doubles %s"}, {"w/y.spec.ts", "opens ${name}"}, {"w/y.spec.ts", "it's open"}}; !reflect.DeepEqual(added, want) {
+	if want := []Test{{"a/fuzz_test.go", "FuzzNew"}, {"a/fuzz_test.go", "ExampleNew"}, {"a/name_test.go", "TestReplacement"}, {"a/name_test.go", "TestEndsOtherwise"}, {"a/new_test.go", "TestNew"}, {"b/test_x.py", "test_new"}, {"w/name.test.ts", "checks nothing"}, {"w/x.test.ts", "doubles %s"}, {"w/x.test.ts", "spread out %s"}, {"w/x.test.ts", "typed %s"}, {"w/y.spec.ts", "opens ${name}"}, {"w/y.spec.ts", "it's open"}, {"w/z.test.mjs", "in node"}}; !reflect.DeepEqual(added, want) {
 		t.Errorf("added %q, want %q", added, want)
 	}
-	if want := []Test{{"a/gone_test.go", "TestGone"}, {"a/name_test.go", "TestReplaced"}, {"a/twice2_test.go", "TestTwice"}, {"b/test_x.py", "test_cut"}, {"w/name.test.ts", "emptied"}, {"w/x.test.ts", "is switched off"}}; !reflect.DeepEqual(removed, want) {
+	if want := []Test{{"a/gone_test.go", "TestGone"}, {"a/name_test.go", "TestReplaced"}, {"a/name_test.go", "TestStartsTheSame"}, {"a/twice2_test.go", "TestTwice"}, {"b/test_x.py", "test_cut"}, {"w/name.test.ts", "emptied"}, {"w/x.test.ts", "is switched off"}}; !reflect.DeepEqual(removed, want) {
 		t.Errorf("removed %q, want %q", removed, want)
 	}
 }

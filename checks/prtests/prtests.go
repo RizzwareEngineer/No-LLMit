@@ -15,19 +15,17 @@ var Files = []string{":/*_test.go", ":/*test_*.py", ":/*.test.ts", ":/*.test.tsx
 var declaration = map[string]*regexp.Regexp{
 	".go": regexp.MustCompile(`^func ((?:Test|Fuzz|Example)\w*)\((?:\w+ \*testing\.[TF])?\)`),
 	".py": regexp.MustCompile(`^(?:async )?def (test_\w*)\(`),
-	".ts": regexp.MustCompile("^\\s*(?:it|test)(?:\\.each\\(.*\\))?\\(\\s*(?:'((?:[^'\\\\]|\\\\.)*)'|\"((?:[^\"\\\\]|\\\\.)*)\"|`([^`]*)`)"),
+	".ts": regexp.MustCompile("^\\s*(?:(?:it|test)(?:\\.each(?:<.*>)?\\(.*\\))?|\\]\\))\\(\\s*(?:'((?:[^'\\\\]|\\\\.)*)'|\"((?:[^\"\\\\]|\\\\.)*)\"|`([^`]*)`)"),
 }
 
 func Changed(repo, base, head string) (added, removed []Test, err error) {
-	args := []string{"-C", repo, "-c", "core.quotePath=false", "diff", "-U0", "--text", "--no-renames", "--no-color", "--no-ext-diff", "--merge-base", base, head, "--"}
+	args := []string{"-C", repo, "-c", "core.quotePath=false", "diff", "-U1000000", "--text", "--no-renames", "--no-color", "--no-ext-diff", "--merge-base", base, head, "--"}
 	diff, err := exec.Command("git", append(args, Files...)...).Output()
 	if err != nil {
 		return nil, nil, err
 	}
 	return compare(string(diff))
 }
-
-var oneLineReplaced = regexp.MustCompile(`^@@ -\d+ \+\d+ @@`)
 
 func compare(diff string) (added, removed []Test, err error) {
 	file := ""
@@ -40,11 +38,9 @@ func compare(diff string) (added, removed []Test, err error) {
 				return nil, nil, fmt.Errorf("a test file has a quote, a backslash or a control character in its name: %s", line)
 			}
 			file = header[:(len(header)-len(" b/"))/2]
-		case strings.HasPrefix(line, "@@"):
-			if oneLineReplaced.MatchString(line) && onlyRenamed(file, lines[i+1][1:], lines[i+2][1:]) {
-				lines[i+1], lines[i+2] = "", ""
-			}
 		case line == "" || strings.HasPrefix(line, "--- a/") || strings.HasPrefix(line, "+++ b/"):
+		case onlyRenamed(file, lines[i:]):
+			lines[i+1] = ""
 		case line[0] == '+' && nameIn(file, line[1:]) != "":
 			added = append(added, Test{file, nameIn(file, line[1:])})
 		case line[0] == '-' && nameIn(file, line[1:]) != "":
@@ -54,9 +50,24 @@ func compare(diff string) (added, removed []Test, err error) {
 	return without(added, removed), without(removed, added), nil
 }
 
-func onlyRenamed(file, before, after string) bool {
+func onlyRenamed(file string, lines []string) bool {
+	if lines[0][0] != '-' || !strings.HasPrefix(lines[1], "+") {
+		return false
+	}
+	before, after := lines[0][1:], lines[1][1:]
 	old, now := nameIn(file, before), nameIn(file, after)
-	return old != "" && now != "" && strings.Replace(before, old, now, 1) == after
+	if old == "" || now == "" || strings.Replace(before, old, now, 1) != after {
+		return false
+	}
+	for _, line := range lines[2:] {
+		if line == "" || strings.HasPrefix(line, "diff --git ") || nameIn(file, line[1:]) != "" {
+			return true
+		}
+		if line[0] != ' ' {
+			return false
+		}
+	}
+	return true
 }
 
 func nameIn(file, line string) string {
