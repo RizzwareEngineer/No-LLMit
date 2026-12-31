@@ -174,3 +174,17 @@ func TestEveryPathOnTheRealListExists(t *testing.T) {
 		}
 	}
 }
+
+func TestTheProgramFailsUnlessThePullRequestMayGoThrough(t *testing.T) {
+	r := pullRequest(t, change{"llm/registry.py": "MODELS = 2\n"})
+	for _, c := range []struct {
+		head, labelledBy string
+		passes           bool
+	}{{"work", "", false}, {"work", "owner", true}, {"nowhere", "owner", false}, {"main", "", true}} {
+		command := exec.Command("go", "run", ".", r.folder, "main", c.head)
+		command.Env = append(os.Environ(), "LABELLED_BY="+c.labelledBy, "OWNER=owner")
+		if out, err := command.CombinedOutput(); (err == nil) != c.passes {
+			t.Errorf("%s labelled by %q: %v\n%s", c.head, c.labelledBy, err, out)
+		}
+	}
+}

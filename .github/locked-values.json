@@ -19,7 +19,6 @@
     "web/src/lib/tier.ts",
     "web/tests/proof/compare.ts",
     "web/tests/proof/config.ts",
-    "web/tests/proof/run.ts",
     "web/tests/proof/tier-check.ts",
     "web/package.json",
     "conftest.py",
