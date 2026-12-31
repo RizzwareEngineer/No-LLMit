@@ -39,13 +39,6 @@ func (c tableConfig) key() string {
 
 func (c tableConfig) startingStack() int { return c.Depth * c.BigBlind }
 
-var defaultTables = []tableConfig{
-	{SmallBlind: 1, BigBlind: 2, Depth: 200, Off: true},
-	{SmallBlind: 5, BigBlind: 10, Depth: 200},
-	{SmallBlind: 25, BigBlind: 50, Depth: 200, Off: true},
-	{SmallBlind: 100, BigBlind: 200, Depth: 200, Off: true},
-}
-
 const maxStartingStack = 1_000_000_000
 
 var tableItem = regexp.MustCompile(`^(\d{1,9})/(\d{1,9}):(\d{1,9})$`)
@@ -84,8 +77,6 @@ func parseTables(v string) ([]tableConfig, error) {
 	}
 	return out, nil
 }
-
-const defaultDailyCallCap = 5000
 
 type modelService interface {
 	Lineup() (client.Lineup, error)

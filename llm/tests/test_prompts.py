@@ -10,7 +10,7 @@ from prompts import prompt_version, render_legal_actions, render_user_prompt, sy
 from registry import MODELS
 
 LLM = Path(__file__).resolve().parents[1]
-VERSIONED_FILES = ("prompts.py", "parsing.py", "decide.py", "providers/openrouter.py")
+VERSIONED_FILES = ("prompts.py", "parsing.py", "decide.py", "providers/openrouter.py", "sampling.py")
 
 WEB_PROMPTS = Path(__file__).resolve().parents[2] / "web/src/components/about/systemPrompt.ts"
 
@@ -60,7 +60,7 @@ def version_loaded_from(folder):
     return loaded.prompt_version
 
 
-def test_the_prompt_version_is_the_first_7_hex_of_the_sha256_of_the_bytes_of_its_four_files(tmp_path):
+def test_the_prompt_version_is_the_first_7_hex_of_the_sha256_of_the_bytes_of_its_files(tmp_path):
     folder = copies_of_the_files_in(tmp_path)
     digest = hashlib.sha256(b"".join((folder / f).read_bytes() for f in VERSIONED_FILES)).hexdigest()
     version = version_loaded_from(folder)
@@ -69,7 +69,7 @@ def test_the_prompt_version_is_the_first_7_hex_of_the_sha256_of_the_bytes_of_its
 
 
 @pytest.mark.parametrize("changed", VERSIONED_FILES)
-def test_one_more_byte_in_any_one_of_the_four_files_changes_the_prompt_version(tmp_path, changed):
+def test_one_more_byte_in_any_one_of_the_files_changes_the_prompt_version(tmp_path, changed):
     unchanged = version_loaded_from(copies_of_the_files_in(tmp_path / "unchanged"))
     assert version_loaded_from(copies_of_the_files_in(tmp_path / "other_file", changed="registry.py")) == unchanged
     assert version_loaded_from(copies_of_the_files_in(tmp_path / "changed", changed=changed)) != unchanged

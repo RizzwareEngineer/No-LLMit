@@ -96,5 +96,5 @@ def render_retry_prompt(problem: str, request: DecisionRequest) -> str:
 
 _here = Path(__file__).parent
 prompt_version = hashlib.sha256(b"".join(
-    (_here / f).read_bytes() for f in ("prompts.py", "parsing.py", "decide.py", "providers/openrouter.py")
+    (_here / f).read_bytes() for f in ("prompts.py", "parsing.py", "decide.py", "providers/openrouter.py", "sampling.py")
 )).hexdigest()[:7]

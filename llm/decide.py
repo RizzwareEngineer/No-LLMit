@@ -4,7 +4,8 @@ from dataclasses import dataclass
 
 from parsing import NO_ACTION, NO_SIZE, Problem, Reply, parse_response
 from prompts import prompt_version, render_retry_prompt, render_user_prompt, system_prompt
-from providers.openrouter import MAX_TOKENS, REASONING_TOKENS, TEMPERATURE, ProviderError
+from providers.openrouter import ProviderError
+from sampling import MAX_TOKENS, REASONING_TOKENS, TEMPERATURE
 from schemas import Attempt, DecisionRequest, DecisionResponse, ParsedMove
 
 TURN_BUDGET = 45.0

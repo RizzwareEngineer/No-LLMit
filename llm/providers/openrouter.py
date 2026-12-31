@@ -4,12 +4,10 @@ import os
 import httpx
 
 from registry import MODELS
+from sampling import MAX_TOKENS, REASONING_TOKENS, TEMPERATURE
 from schemas import DecisionRequest
 
 API_URL = "https://openrouter.ai/api/v1/chat/completions"
-TEMPERATURE = 0.7
-MAX_TOKENS = 1536
-REASONING_TOKENS = 1024
 CONNECT_TIMEOUT = 10.0
 STORABLE = {0: None, **dict.fromkeys(range(0xD800, 0xE000), "\ufffd")}
 
