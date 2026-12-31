@@ -51,18 +51,49 @@ func newFloor(c Config, models modelService, saver store.HandSaver) *floor {
 	return f
 }
 
+func (f *floor) restoreCalls(saved store.HandLoader) {
+	type tableDay struct{ day, key string }
+	for {
+		calls := map[tableDay]int{}
+		midnight := time.Now().UTC().Truncate(24 * time.Hour)
+		err := saved.LoadNew(midnight.Add(-time.Minute), func(h history.HandRecord) {
+			for _, a := range h.Actions {
+				calls[tableDay{utcDay(h.AskedAt(a)), h.TableKey}] += a.Requests(f.lineup.RequestsPerTurn)
+			}
+		})
+		if err == nil {
+			f.countsMu.Lock()
+			defer f.countsMu.Unlock()
+			f.startDay(utcDay(time.Now()))
+			for on, made := range calls {
+				if on.day == f.callsDay {
+					f.count(on.key, made)
+				}
+			}
+			log.Printf("Calls today from the saved hands: %d of %d", f.calls, f.dailyCallCap)
+			return
+		}
+		log.Printf("!!! No table starts before today's calls are counted; loading the saved hands failed: %v", err)
+		time.Sleep(statsRetryEvery)
+	}
+}
+
+func (f *floor) startDay(day string) {
+	f.callsDay, f.calls, f.held, f.tableCalls = day, 0, 0, map[string]int{}
+}
+
 func (f *floor) reserve(key string) (day string, ok bool) {
 	f.countsMu.Lock()
 	defer f.countsMu.Unlock()
 	day = utcDay(time.Now())
 	if f.callsDay != day {
-		f.callsDay, f.calls, f.held, f.tableCalls = day, 0, 0, map[string]int{}
+		f.startDay(day)
 	}
-	if f.lineup.CallsPerTurn > f.dailyCallCap-f.calls-f.held {
+	if f.lineup.RequestsPerTurn > f.dailyCallCap-f.calls-f.held {
 		return day, false
 	}
 	f.count(key, 1)
-	f.held += f.lineup.CallsPerTurn - 1
+	f.held += f.lineup.RequestsPerTurn - 1
 	return day, true
 }
 
@@ -72,7 +103,7 @@ func (f *floor) settle(day, key string, made int) {
 	if f.callsDay != day {
 		return
 	}
-	f.held -= f.lineup.CallsPerTurn - 1
+	f.held -= f.lineup.RequestsPerTurn - 1
 	f.count(key, made-1)
 }
 

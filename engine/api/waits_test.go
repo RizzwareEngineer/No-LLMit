@@ -73,7 +73,7 @@ func TestEveryWaitOfATableLastsAsLongAsItShould(t *testing.T) {
 			return &r, nil
 		}
 		f := newFloor(Config{DailyCallCap: 1000, Pace: 0.6, OpenHour: 9, CloseHour: 21, Zone: newYork(t)}, fakeModels{decide: decide}, &fakeSaver{fails: 1})
-		f.lineup = client.Lineup{CallsPerTurn: 2}
+		f.lineup = client.Lineup{RequestsPerTurn: 2}
 		f.onSaved = func(history.HandRecord) {}
 		tbl := NewTable(f, tableConfig{5, 10, 100, false}, 0)
 		tbl.seatLineup(abc)
@@ -182,7 +182,15 @@ func TestTheStopSignalEndsTheEngineAtOnceDuringEveryKindOfWait(t *testing.T) {
 		models fakeModels
 		fails  int
 		until  func(TablePayload) bool
+		loader store.HandLoader
 	}{
+		"for the saved hands": {loader: fakeLoader{
+			all: func() ([]history.HandRecord, error) { return nil, nil },
+			new: func(time.Time, store.EachHand) error {
+				asked <- struct{}{}
+				return errors.New("database unavailable")
+			},
+		}},
 		"for the lineup":           {models: unreachable},
 		"between two button cards": {config: Config{Pace: 100}, until: func(row TablePayload) bool { return len(row.ButtonCards) == 1 }},
 		"for the opening hour":     {config: closedNow, until: noticed(NoticeClosed)},
@@ -198,6 +206,9 @@ func TestTheStopSignalEndsTheEngineAtOnceDuringEveryKindOfWait(t *testing.T) {
 		}
 		saved := store.Open(store.Config{Dir: t.TempDir()})
 		saved.Saver = &fakeSaver{fails: c.fails}
+		if c.loader != nil {
+			saved.Loader = c.loader
+		}
 		s := NewServer(c.config, c.models, saved)
 		ctx, stop := context.WithCancel(context.Background())
 		stopped := make(chan error, 1)
