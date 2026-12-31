@@ -4,7 +4,7 @@ The Go server that runs the poker tables, asks the LLM service for every move an
 
 ## How it works
 
-- `Server.Start` (`api/server.go`) builds one `Table` per entry in `TABLES`. Default (`defaultTables` in `api/table.go`): blinds 1/2, 5/10, 25/50 and 100/200, 200 bb deep, of which only 5/10 runs. A table that does not run (`Off`) never deals, seats nobody and calls no model; the stream and `/api/usage` mark it `off` so the site shows it greyed.
+- `Server.Start` (`api/server.go`) builds one `Table` per entry in `TABLES`. Default (`defaultTables` in `api/defaults.go`): blinds 1/2, 5/10, 25/50 and 100/200, 200 bb deep, of which only 5/10 runs. A table that does not run (`Off`) never deals, seats nobody and calls no model; the stream and `/api/usage` mark it `off` so the site shows it greyed.
 - The tables share one `floor`: the daily call cap, the opening hours and the pace.
 - At boot the engine asks the LLM service (`GET /models`) who is seated, how long a turn may last and the most calls it may take. It retries until the service answers with all three. Every running table seats the same nine models, rotated by table index.
 - Then it counts today's calls again from the saved hands, for the day and for each table (`restoreCalls` in `api/floor.go`). No table starts until the hands could be read; it tries again every 15 seconds. `/api/usage` shows 0 until then. A call belongs to the UTC day on which its turn began.

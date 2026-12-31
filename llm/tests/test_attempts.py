@@ -6,10 +6,10 @@ from fastapi.testclient import TestClient
 
 import app
 import decide
+import sampling
 from conftest import preflop_request, short_raise_request, turn_check_request
 from fakes import FakeClock, ScriptedProvider
 from prompts import prompt_version, system_prompt
-from providers import openrouter
 from providers.openrouter import ProviderError
 from schemas import Attempt, ParsedMove
 
@@ -196,8 +196,8 @@ def test_decide_returns_the_system_prompt_and_the_settings_it_was_made_with():
     assert body["provider"] == "mock" and body["prompt_version"] == prompt_version
     assert body["system_prompt"] == system_prompt
     assert body["settings"] == {
-        "temperature": openrouter.TEMPERATURE, "max_tokens": openrouter.MAX_TOKENS,
-        "reasoning_max_tokens": openrouter.REASONING_TOKENS, "turn_budget_s": decide.TURN_BUDGET,
+        "temperature": sampling.TEMPERATURE, "max_tokens": sampling.MAX_TOKENS,
+        "reasoning_max_tokens": sampling.REASONING_TOKENS, "turn_budget_s": decide.TURN_BUDGET,
         "request_timeout_s": decide.REQUEST_TIMEOUT, "retry_limit": 1, "provider_retry_limit": len(decide.BACKOFF),
         "provider_backoff_s": list(decide.BACKOFF), "min_request_s": decide.MIN_REQUEST,
     }

@@ -2,7 +2,7 @@ name: Locked values
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, labeled, unlabeled]
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
 
 permissions:
   contents: read
@@ -21,19 +21,22 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           fetch-depth: 0
-      - name: Locked values unchanged unless the owner added the label locks-changed
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version-file: checks/go.mod
+          cache: false
+      - name: No protected file changed and no test removed, unless the owner added the label locks-changed
+        shell: bash
+        working-directory: checks
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
           OWNER: ${{ github.repository_owner }}
           REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          LABELLED_BY=""
-          case "$PR_LABELS" in
-            *'"locks-changed"'*) LABELLED_BY="$(gh api --paginate "repos/$REPO/issues/$PR_NUMBER/events" --jq '.[] | select(.event == "labeled" and .label.name == "locks-changed") | .actor.login' | tail -n 1)" ;;
-          esac
+          LABELLED_BY="$(gh api --paginate "repos/$REPO/issues/$PR_NUMBER/events?per_page=100" --jq '.[] | select(.label.name == "locks-changed") | if .event == "labeled" then .actor.login else "" end' | tail -n 1)"
           export LABELLED_BY
-          node scripts/locked-values.mjs
+          go run ./guard .. "$BASE_SHA" "$HEAD_SHA"
