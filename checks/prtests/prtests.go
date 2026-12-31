@@ -1,6 +1,7 @@
 package prtests
 
 import (
+	"fmt"
 	"os/exec"
 	"path"
 	"regexp"
@@ -9,7 +10,7 @@ import (
 
 type Test struct{ File, Name string }
 
-var files = []string{":/*_test.go", ":/*test_*.py", ":/*.test.ts", ":/*.test.tsx", ":/*.spec.ts", ":/*.test.mjs"}
+var Files = []string{":/*_test.go", ":/*test_*.py", ":/*.test.ts", ":/*.test.tsx", ":/*.spec.ts", ":/*.test.mjs"}
 
 var declaration = map[string]*regexp.Regexp{
 	".go": regexp.MustCompile(`^func ((?:Test|Fuzz|Example)\w*)\((?:\w+ \*testing\.[TF])?\)`),
@@ -18,37 +19,44 @@ var declaration = map[string]*regexp.Regexp{
 }
 
 func Changed(repo, base, head string) (added, removed []Test, err error) {
-	args := []string{"-C", repo, "-c", "core.quotePath=false", "diff", "-U0", "--text", "--no-renames", "--no-color", "--no-ext-diff", base + "..." + head, "--"}
-	diff, err := exec.Command("git", append(args, files...)...).Output()
+	args := []string{"-C", repo, "-c", "core.quotePath=false", "diff", "-U0", "--text", "--no-renames", "--no-color", "--no-ext-diff", "--merge-base", base, head, "--"}
+	diff, err := exec.Command("git", append(args, Files...)...).Output()
 	if err != nil {
 		return nil, nil, err
 	}
-	added, removed = compare(string(diff))
-	return added, removed, nil
+	return compare(string(diff))
 }
 
-func compare(diff string) (added, removed []Test) {
+var oneLineReplaced = regexp.MustCompile(`^@@ -\d+ \+\d+ @@`)
+
+func compare(diff string) (added, removed []Test, err error) {
 	file := ""
-	for _, line := range strings.Split(diff, "\n") {
-		if header, ok := strings.CutPrefix(line, "diff --git a/"); ok {
+	lines := strings.Split(diff, "\n")
+	for i, line := range lines {
+		switch {
+		case strings.HasPrefix(line, "diff --git "):
+			header, ok := strings.CutPrefix(line, "diff --git a/")
+			if !ok {
+				return nil, nil, fmt.Errorf("a test file has a quote, a backslash or a control character in its name: %s", line)
+			}
 			file = header[:(len(header)-len(" b/"))/2]
-			continue
-		}
-		if line == "" || strings.HasPrefix(line, "--- a/") || strings.HasPrefix(line, "+++ b/") {
-			continue
-		}
-		name := nameIn(file, line[1:])
-		if name == "" {
-			continue
-		}
-		switch line[0] {
-		case '+':
-			added = append(added, Test{file, name})
-		case '-':
-			removed = append(removed, Test{file, name})
+		case strings.HasPrefix(line, "@@"):
+			if oneLineReplaced.MatchString(line) && onlyRenamed(file, lines[i+1][1:], lines[i+2][1:]) {
+				lines[i+1], lines[i+2] = "", ""
+			}
+		case line == "" || strings.HasPrefix(line, "--- a/") || strings.HasPrefix(line, "+++ b/"):
+		case line[0] == '+' && nameIn(file, line[1:]) != "":
+			added = append(added, Test{file, nameIn(file, line[1:])})
+		case line[0] == '-' && nameIn(file, line[1:]) != "":
+			removed = append(removed, Test{file, nameIn(file, line[1:])})
 		}
 	}
-	return without(added, removed), without(removed, added)
+	return without(added, removed), without(removed, added), nil
+}
+
+func onlyRenamed(file, before, after string) bool {
+	old, now := nameIn(file, before), nameIn(file, after)
+	return old != "" && now != "" && strings.Replace(before, old, now, 1) == after
 }
 
 func nameIn(file, line string) string {

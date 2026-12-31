@@ -89,7 +89,8 @@ func TestWhatIsBlocked(t *testing.T) {
 		"an ordinary file":               {change{"scripts/dev.sh": "x\n", "engine/b_test.go": "func TestC(t *testing.T) {}\n"}, nil},
 		"unusual names":                  {change{".github/a b": "x\n", ".github/a\"b": "x\n", ".github/ü": "x\n", ".github/a\n::x": "x\n"}, []string{`added: ".github/a\n::x"` + check, `added: ".github/a b"` + check, `added: ".github/a\"b"` + check, `added: ".github/ü"` + check}},
 		"a removed test":                 {change{"engine/a_test.go": "func TestA(t *testing.T) {}\n"}, []string{`removed: the test "TestB" from "engine/a_test.go"`}},
-		"a renamed test":                 {change{"engine/a_test.go": "func TestA(t *testing.T) {}\nfunc TestC(t *testing.T) {}\n"}, []string{`removed: the test "TestB" from "engine/a_test.go"`}},
+		"a renamed test":                 {change{"engine/a_test.go": "func TestA(t *testing.T) {}\nfunc TestC(t *testing.T) {}\n"}, nil},
+		"a replaced test":                {change{"engine/a_test.go": "func TestA(t *testing.T) {}\nfunc TestC(t *testing.T) { easier() }\n"}, []string{`removed: the test "TestB" from "engine/a_test.go"`}},
 		"a moved test":                   {change{"engine/a_test.go": "func TestA(t *testing.T) {}\n", "engine/b_test.go": "func TestB(t *testing.T) {}\n"}, nil},
 		"a test switched off":            {change{"web/a.test.ts": "it.skip('adds', () => {})\n"}, []string{`removed: the test "adds" from "web/a.test.ts"`}},
 	} {

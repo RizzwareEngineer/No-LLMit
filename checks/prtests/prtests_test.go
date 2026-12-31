@@ -41,6 +41,8 @@ func TestChanged(t *testing.T) {
 		"w/not-a-test.ts":  "it('is no test', () => {})\n",
 		"a/twice1_test.go": "func TestTwice(t *testing.T) {}\n",
 		"a/twice2_test.go": "func TestTwice(t *testing.T) {}\n",
+		"a/name_test.go":   "func TestOldName(t *testing.T) {\n\tsame()\n}\n\nfunc TestReplaced(t *testing.T) {\n\told()\n}\n",
+		"w/name.test.ts":   "it('old name', () => {\n  same();\n});\n\nit('emptied', () => check());\n",
 	})
 	git("tag", "base")
 	commit(map[string]string{
@@ -50,22 +52,32 @@ func TestChanged(t *testing.T) {
 		"w/x.test.ts":      "it.skip('is switched off', () => {})\n  test.each([1, 2])('doubles %s', () => {})\n",
 		"w/y.spec.ts":      "test(`opens ${name}`, async () => {})\ntest(\"it's open\", async () => {})\n",
 		"a/twice1_test.go": "func TestTwice(t *testing.T) {}\n",
+		"a/name_test.go":   "func TestNewName(t *testing.T) {\n\tsame()\n}\n\nfunc TestReplacement(t *testing.T) {\n\tnew()\n}\n",
+		"w/name.test.ts":   "it('new name', () => {\n  same();\n});\n\nit('checks nothing', () => {});\n",
 	})
 
 	added, removed, err := Changed(repo, "base", "HEAD")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []Test{{"a/new_test.go", "TestNew"}, {"b/test_x.py", "test_new"}, {"w/x.test.ts", "doubles %s"}, {"w/y.spec.ts", "opens ${name}"}, {"w/y.spec.ts", "it's open"}}; !reflect.DeepEqual(added, want) {
+	if want := []Test{{"a/name_test.go", "TestReplacement"}, {"a/new_test.go", "TestNew"}, {"b/test_x.py", "test_new"}, {"w/name.test.ts", "checks nothing"}, {"w/x.test.ts", "doubles %s"}, {"w/y.spec.ts", "opens ${name}"}, {"w/y.spec.ts", "it's open"}}; !reflect.DeepEqual(added, want) {
 		t.Errorf("added %q, want %q", added, want)
 	}
-	if want := []Test{{"a/gone_test.go", "TestGone"}, {"a/twice2_test.go", "TestTwice"}, {"b/test_x.py", "test_cut"}, {"w/x.test.ts", "is switched off"}}; !reflect.DeepEqual(removed, want) {
+	if want := []Test{{"a/gone_test.go", "TestGone"}, {"a/name_test.go", "TestReplaced"}, {"a/twice2_test.go", "TestTwice"}, {"b/test_x.py", "test_cut"}, {"w/name.test.ts", "emptied"}, {"w/x.test.ts", "is switched off"}}; !reflect.DeepEqual(removed, want) {
 		t.Errorf("removed %q, want %q", removed, want)
 	}
 }
 
 func TestChangedReportsAnUnknownCommit(t *testing.T) {
-	if _, _, err := Changed(t.TempDir(), "nowhere", "HEAD"); err == nil {
+	for _, base := range []string{"nowhere", ""} {
+		if _, _, err := Changed("..", base, "HEAD"); err == nil {
+			t.Errorf("no error for %q", base)
+		}
+	}
+}
+
+func TestCompareRefusesAFileNameThatGitWritesInQuotes(t *testing.T) {
+	if _, _, err := compare("diff --git \"a/q\\\"x_test.go\" \"b/q\\\"x_test.go\"\n@@ -1 +0,0 @@\n-func TestGone(t *testing.T) {}\n"); err == nil {
 		t.Error("no error")
 	}
 }
