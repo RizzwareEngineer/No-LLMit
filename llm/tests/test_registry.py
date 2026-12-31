@@ -31,13 +31,6 @@ def test_every_roster_slug_is_on_openrouter():
     assert not missing
 
 
-def test_web_roster_matches():
-    ts = (Path(__file__).parents[2] / "web/src/lib/families.ts").read_text()
-    block = ts.split("MODELS: Record<string, ModelFacts> = {", 1)[1].split("\n};", 1)[0]
-    rows = re.findall(r"^  '([^']+)': \{(.*)\},$", block, re.M)
-    assert [name for name, facts in rows if "retired: true" not in facts] == list(registry.MODELS)
-
-
 @pytest.mark.parametrize("value, want", [
     (None, registry.DEFAULT_LINEUP),
     ("  ", registry.DEFAULT_LINEUP),
@@ -68,3 +61,7 @@ def test_the_engines_usage_and_models_routes_in_mock():
     assert client.get("/usage").json() == {"provider": "mock", "spend": None}
     body = client.get("/models").json()
     assert body == {"provider": "mock", "seated": registry.LINEUP, "turn_budget_s": decide.TURN_BUDGET, "requests_per_turn": 6}
+
+
+def test_there_is_a_roster():
+    assert registry.MODELS

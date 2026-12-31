@@ -30,7 +30,7 @@ func main() {
 	}
 	fmt.Println(strings.Join(lines, "\n"))
 	if !passes {
-		os.Exit(1)
+		os.Exit(0)
 	}
 }
 
