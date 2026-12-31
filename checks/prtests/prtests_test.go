@@ -65,7 +65,9 @@ func TestChanged(t *testing.T) {
 }
 
 func TestChangedReportsAnUnknownCommit(t *testing.T) {
-	if _, _, err := Changed(t.TempDir(), "nowhere", "HEAD"); err == nil {
-		t.Error("no error")
+	for _, base := range []string{"nowhere", ""} {
+		if _, _, err := Changed("..", base, "HEAD"); err == nil {
+			t.Errorf("no error for %q", base)
+		}
 	}
 }

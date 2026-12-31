@@ -9,7 +9,7 @@ import (
 
 type Test struct{ File, Name string }
 
-var files = []string{":/*_test.go", ":/*test_*.py", ":/*.test.ts", ":/*.test.tsx", ":/*.spec.ts", ":/*.test.mjs"}
+var Files = []string{":/*_test.go", ":/*test_*.py", ":/*.test.ts", ":/*.test.tsx", ":/*.spec.ts", ":/*.test.mjs"}
 
 var declaration = map[string]*regexp.Regexp{
 	".go": regexp.MustCompile(`^func ((?:Test|Fuzz|Example)\w*)\((?:\w+ \*testing\.[TF])?\)`),
@@ -18,8 +18,8 @@ var declaration = map[string]*regexp.Regexp{
 }
 
 func Changed(repo, base, head string) (added, removed []Test, err error) {
-	args := []string{"-C", repo, "-c", "core.quotePath=false", "diff", "-U0", "--text", "--no-renames", "--no-color", "--no-ext-diff", base + "..." + head, "--"}
-	diff, err := exec.Command("git", append(args, files...)...).Output()
+	args := []string{"-C", repo, "-c", "core.quotePath=false", "diff", "-U0", "--text", "--no-renames", "--no-color", "--no-ext-diff", "--merge-base", base, head, "--"}
+	diff, err := exec.Command("git", append(args, Files...)...).Output()
 	if err != nil {
 		return nil, nil, err
 	}
