@@ -63,7 +63,7 @@ func onlyRenamed(file string, lines []string) bool {
 		if line == "" || strings.HasPrefix(line, "diff --git ") || nameIn(file, line[1:]) != "" {
 			return true
 		}
-		if line[0] != ' ' {
+		if line[0] != ' ' && line != "+" {
 			return false
 		}
 	}
