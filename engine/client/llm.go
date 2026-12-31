@@ -136,26 +136,26 @@ func (c Client) RenderPrompt(req DecisionRequest) (string, error) {
 }
 
 type Lineup struct {
-	Seated       []string
-	TurnBudget   time.Duration
-	CallsPerTurn int
+	Seated          []string
+	TurnBudget      time.Duration
+	RequestsPerTurn int
 }
 
 func (c Client) Lineup() (Lineup, error) {
 	body, err := call[struct {
-		Seated       []string `json:"seated"`
-		TurnBudgetS  float64  `json:"turn_budget_s"`
-		CallsPerTurn int      `json:"calls_per_turn"`
+		Seated          []string `json:"seated"`
+		TurnBudgetS     float64  `json:"turn_budget_s"`
+		RequestsPerTurn int      `json:"requests_per_turn"`
 	}](c, infoTimeout, http.MethodGet, "/models", nil)
 	if err != nil {
 		return Lineup{}, err
 	}
-	l := Lineup{body.Seated, time.Duration(body.TurnBudgetS * float64(time.Second)), body.CallsPerTurn}
+	l := Lineup{body.Seated, time.Duration(body.TurnBudgetS * float64(time.Second)), body.RequestsPerTurn}
 	switch {
 	case l.TurnBudget <= 0:
 		return Lineup{}, errors.New("the LLM service names no turn_budget_s above 0")
-	case l.CallsPerTurn <= 0:
-		return Lineup{}, errors.New("the LLM service names no calls_per_turn above 0")
+	case l.RequestsPerTurn <= 0:
+		return Lineup{}, errors.New("the LLM service names no requests_per_turn above 0")
 	}
 	return l, nil
 }

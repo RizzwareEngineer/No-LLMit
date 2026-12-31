@@ -108,7 +108,7 @@ func (w watchedModels) Decide(_ client.DecisionRequest, budget time.Duration) (*
 func TestTheTurnBudgetTheModelServiceNamesReachesEveryDecideCall(t *testing.T) {
 	service := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/models" {
-			w.Write([]byte(`{"provider":"mock","seated":["A","B","C"],"models":[],"turn_budget_s":7,"calls_per_turn":2}`))
+			w.Write([]byte(`{"provider":"mock","seated":["A","B","C"],"models":[],"turn_budget_s":7,"requests_per_turn":2}`))
 			return
 		}
 		w.Write([]byte(`{}`))
@@ -250,7 +250,7 @@ func foldingModels() fakeModels {
 		},
 		usage: func() (json.RawMessage, error) { return json.RawMessage(`{}`), nil },
 		seated: func() (client.Lineup, error) {
-			return client.Lineup{Seated: abc, TurnBudget: 7 * time.Second, CallsPerTurn: 2}, nil
+			return client.Lineup{Seated: abc, TurnBudget: 7 * time.Second, RequestsPerTurn: 2}, nil
 		},
 	}
 }
